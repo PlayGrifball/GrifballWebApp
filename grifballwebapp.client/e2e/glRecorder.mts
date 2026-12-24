@@ -53,7 +53,7 @@ export async function recordGl(page: Page): Promise<void> {
     const contexts = new Map<WebGLProgram, WebGL2RenderingContext>();
     const current = new WeakMap<WebGL2RenderingContext, WebGLProgram | null>();
     const gl = WebGL2RenderingContext.prototype;
-    const { getParameter, linkProgram, useProgram, drawElements, drawArrays, drawElementsInstanced, drawArraysInstanced } = gl;
+    const { getExtension, getParameter, linkProgram, useProgram, drawElements, drawArrays, drawElementsInstanced, drawArraysInstanced } = gl;
 
     gl.getParameter = function (name) {
       if (name === this.MAX_TEXTURE_IMAGE_UNITS) return limits.fragment;
@@ -183,6 +183,20 @@ export async function recordGl(page: Page): Promise<void> {
       drawArraysInstanced.call(this, mode, first, count, instances);
       after(this, count);
     };
+
+    // Many pieces in one call (a batch): each counts as a draw of its own
+    const wrapped = new WeakSet<object>();
+    gl.getExtension = function (this: WebGL2RenderingContext, name: string) {
+      const found = getExtension.call(this, name) as WEBGL_multi_draw | null;
+      if (name !== 'WEBGL_multi_draw' || !found || wrapped.has(found)) return found;
+      wrapped.add(found);
+      const multi = found.multiDrawElementsWEBGL.bind(found);
+      found.multiDrawElementsWEBGL = (mode, counts, countsFrom, type, offsets, offsetsFrom, pieces) => {
+        multi(mode, counts, countsFrom, type, offsets, offsetsFrom, pieces);
+        for (let piece = 0; piece < pieces; piece++) after(this, counts[countsFrom + piece]);
+      };
+      return found;
+    } as typeof gl.getExtension;
 
     // Looked up once a program: asked anew at every reading, a slow runner did little else
     const places = new WeakMap<WebGLProgram, Map<string, WebGLUniformLocation>>();

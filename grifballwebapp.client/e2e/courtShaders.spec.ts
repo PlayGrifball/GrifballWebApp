@@ -88,10 +88,12 @@ const everyPiece = {
   'the sun\'s cascades': 'CSM_cascades', 'the map\'s point light': 'pointLights[0].color', 'the map\'s spot light': 'spotLights[0].color',
 };
 /** The lit pieces, those of them the contact shading leaves out (see-through, cut-out or the water), and what each has of its own. */
-const litPieces: Piece[] = ['plain', 'textured', 'forgeBlock', 'glass', 'rock', 'water', 'emissive', 'cutOut', 'scoreLit', 'farRing', 'farTree', 'bed'];
+const litPieces: Piece[] = ['plain', 'textured', 'forgeBlock', 'glass', 'rock', 'water', 'emissive', 'cutOut', 'scoreLit', 'farRing', 'farTree', 'bed', 'blockPicture', 'blockGlow', 'blockDark', 'blockRed'];
 const unshaded: Piece[] = ['glass', 'cutOut', 'water'];
 const own: Partial<Record<Piece, string[]>> = {
   forgeBlock: ['cForge'], rock: ['rockOwnStrength'], water: ['gameWaterShown', 'gameWaterSeen'], emissive: ['emissive'], farRing: ['farBias'],
+  // Drawn as one, each with its own numbers (gameBatches.ts)
+  blockPicture: ['batchLooks'], blockGlow: ['batchLooks'], blockDark: ['batchLooks'], blockRed: ['batchLooks'],
 };
 /** What is drawn by a shader of its own: uniforms its program reads that are not 0, and none other's does together. */
 const ownShaders: Record<string, string[]> = {
@@ -118,7 +120,7 @@ const ownShaders: Record<string, string[]> = {
 /** What three.js's own lit shader has. */
 const lit = ['roughness', 'directionalLights[0].color'];
 /** The parts of the desktop's look by a uniform of each: those no phone has room for, and the game's light, which one that can carry it has. */
-const heavy = ['gameAoLights', 'gameWaterShown', 'CSM_cascades', 'cForge', 'rockOwnStrength'];
+const heavy = ['batchLooks', 'gameAoLights', 'gameWaterShown', 'CSM_cascades', 'cForge', 'rockOwnStrength'];
 const gameLight = ['gameFogB', 'gameSkyReach', 'paperWhite'];
 /** The light bridge and its beam have shaders of their own in the game's light; in the plain look they are lit as three.js does it, as the rest is. */
 const bridge: Piece[] = ['hardLight', 'lightBeam'];
