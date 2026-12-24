@@ -73,7 +73,7 @@ describe('gameAo', () => {
     expect(joinLayers(false)).toContain('seen = own.r * sum / weight;');
     expect(joinLayers(false)).toContain('gl_FragColor = vec4(seen, own.g, 0.0, 1.0);');
     expect(joinLayers(true)).toContain('vec4(vec3(pow(max(seen, 0.0), power)), 1.0)');
-    expect(joinLayers(true)).not.toContain('fine');
+    expect(joinLayers(true)).not.toContain('texture2D(fine');
   });
 
   it('gives each kind of light\'s diffuse its share and the sky\'s the whole, leaving three.js\'s light loops as they are', () => {
@@ -252,14 +252,21 @@ describe('gameAo', () => {
     const root = new THREE.Group(), solid = new THREE.MeshStandardMaterial(), glass = new THREE.MeshStandardMaterial({ transparent: true });
     const [own, untouched] = [solid.onBeforeCompile, glass.onBeforeCompile];
     root.visible = false;
-    root.add(new THREE.Mesh(new THREE.BufferGeometry(), solid), new THREE.Mesh(new THREE.BufferGeometry(), glass));
+    const water = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial()), still = water.material.onBeforeCompile;
+    root.add(new THREE.Mesh(new THREE.BufferGeometry(), solid), new THREE.Mesh(new THREE.BufferGeometry(), glass), water);
     const ao = gameAo(THREE, renderer);
 
-    ao.join(root);
+    ao.join(root, new Set([water]));
+    expect(water.material.onBeforeCompile).withContext('left out').toBe(still);
 
     expect(solid.onBeforeCompile).not.toBe(own);
     expect(glass.onBeforeCompile).toBe(untouched);
     expect(drawn).toEqual([]);
+    // A piece that comes later with a material joined already: once is enough
+    const once = solid.onBeforeCompile;
+    root.add(new THREE.Mesh(new THREE.BufferGeometry(), solid));
+    ao.join(root);
+    expect(solid.onBeforeCompile).toBe(once);
     ao.dispose();
   });
 

@@ -17,6 +17,8 @@
  * Ours: the pictures keep the game's heights and are as wide as the canvas's shape asks (the game's own at 16:9), so the
  * light spreads round on a narrow canvas too; and a pixel that is no number (a broken shader's) counts as black.
  */
+import { flatCamera } from './gameDepth';
+
 type Three = typeof import('three');
 
 /** What the game's bloom is made with. */
@@ -156,7 +158,7 @@ export function gameBloom(THREE: Three, renderer: BloomRenderer, frame: Instance
   const scene = new THREE.Scene();
   scene.name = 'game-bloom';
   scene.add(quad);
-  const camera = new THREE.Camera();
+  const camera = flatCamera(THREE);
   type Target = (typeof targets)[number][number];
   const draw = (material: InstanceType<Three['ShaderMaterial']>, picture: InstanceType<Three['Texture']>, to: Target, x: number, y: number) => {
     quad.material = material;

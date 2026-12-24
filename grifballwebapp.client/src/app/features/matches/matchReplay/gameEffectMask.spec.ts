@@ -41,6 +41,10 @@ describe('gameEffectMask', () => {
     const mask = gameEffectMask(THREE, renderer, root, depth, exposure)!;
 
     mask.resize(64, 32);
+    const remade = jasmine.createSpy('dispose');
+    mask.texture.renderTarget!.addEventListener('dispose', remade);
+    mask.resize(64, 32);
+    expect(remade).withContext('the same size again').not.toHaveBeenCalled();
     root.updateMatrixWorld(true);
     mask.draw(new THREE.Camera());
 

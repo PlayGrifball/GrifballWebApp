@@ -1,4 +1,4 @@
-import { GameFunction, gameFunction, SORT_PLACE } from './gameBeams';
+import { BEAM_FOG, GameFunction, gameFunction, NO_BEAM_FOG, SORT_PLACE } from './gameBeams';
 import { fadeAt, PlacedEffect } from './gameEffects';
 
 type Three = typeof import('three');
@@ -16,8 +16,9 @@ type Quad = [number, number, number, number];
  * EXACT (the tags and the shader's bytecode): the model, the pictures, the mix, the slide rates, the light by camera
  * distance, the far fade, the blend. MEASURED (the game's pictures): the model's length stands up the world from the
  * object, its width lies along the object's up; only the sheet facing the camera is drawn. INFERRED: the slide is
- * steady (the rate x seconds), a layer's scale x is the model's thickness. Not drawn: the depth fade against the scene, the fog
- * the game adds to it, and its small generator system.
+ * steady (the rate x seconds), a layer's scale x is the model's thickness. The fog dims it (its
+ * particles' tags do not say "no atmosphere fog") by what it lets through at each corner of the model. Not drawn: the depth
+ * fade against the scene, and its small generator system.
  */
 
 /** A layer's material: the five sampled pictures' transforms (uv x its xy + its zw) and the shader's switches and strengths. */
@@ -158,10 +159,14 @@ export function streamSlide(layer: Pick<StreamLayer, 'scroll'>, seconds: number)
   return out;
 }
 
-const VERTEX = /* glsl */ `
+/** The model's vertex shader, with the fog's dimming or none (gameBeams.ts's BEAM_FOG, NO_BEAM_FOG). */
+export const streamVertex = (fog: string) => /* glsl */ `
 varying vec2 vUv;
+varying vec3 vThrough;
+${fog}
 void main() {
   vUv = uv;
+  vThrough = beamFog((modelMatrix * vec4(position, 1.0)).xyz);
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }`;
 
@@ -190,6 +195,7 @@ uniform vec4 power;          // alpha 1, alpha 2, layer 1, layer 2
 uniform vec4 gain;           // alpha 1, alpha 2, layer 1, layer 2
 uniform float multiply, premultiplied;
 varying vec2 vUv;
+varying vec3 vThrough;
 vec2 placed(int i, vec2 uv) { return uv * transforms[i].xy + transforms[i].zw + slides[i]; }
 vec2 polarOf(vec2 uv) { vec2 d = uv - uvCenter; return vec2(atan(d.y, d.x) / 6.28318530718, 2.0 * length(d)); }
 vec2 turned(vec2 uv, float a) { vec2 d = uv - 0.5; return vec2(d.x * cos(a) - d.y * sin(a), d.x * sin(a) + d.y * cos(a)) + 0.5; }
@@ -228,7 +234,7 @@ void main() {
   vec3 S = clamp(C1 + C2, 0.0, 1.0);
   vec3 rgb = mix(S, C1 * C2, multiply) * tint;
   float a = mix(S.r * A1 * A2, A1 * A2, premultiplied) * alpha;
-  gl_FragColor = vec4(rgb, clamp(a, 0.0, 1.0));
+  gl_FragColor = vec4(rgb * vThrough, clamp(a, 0.0, 1.0));
 }`;
 
 const number = (constants: Record<string, number | boolean>, name: string, fallback: number): number => {
@@ -264,9 +270,11 @@ export function streamUniforms(material: StreamMaterial): Record<string, number 
 /**
  * The map's energy streams as a group to add to the court's model (their places are in the file's axes), played by
  * `clock` (seconds). `exposure` is 2 to the camera's exposure: the game's shader multiplies the stream's light by it.
+ * `fog` is the scene's fog (gameFogUniforms), when it has one.
  * A layer whose color is black (or that the map gives none) adds nothing and is not drawn. Release with dispose.
  */
-export function gameStream(THREE: Three, stream: GameStream, load: (url: string) => Texture, clock: () => number = () => performance.now() / 1000, exposure = 1) {
+export function gameStream(THREE: Three, stream: GameStream, load: (url: string) => Texture, clock: () => number = () => performance.now() / 1000, exposure = 1,
+  fog: Record<string, { value: unknown }> | null = null) {
   const group = new THREE.Group();
   group.name = 'game-stream';
   const disposables: { dispose(): void }[] = [];
@@ -315,7 +323,7 @@ export function gameStream(THREE: Three, stream: GameStream, load: (url: string)
       geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
       geometry.setAttribute('uv', new THREE.BufferAttribute(model.uvs, 2));
       geometry.setIndex(new THREE.BufferAttribute(model.indices, 1));
-      const uniforms: Record<string, { value: unknown }> = {};
+      const uniforms: Record<string, { value: unknown }> = { ...fog };
       for (const [name, value] of Object.entries(streamUniforms(layer.material))) {
         uniforms[name] = { value: Array.isArray(value) && Array.isArray(value[0]) ? (value as number[][]).map(v => new THREE.Vector4(...v as Quad)) : toVector(THREE, value as number | number[]) };
       }
@@ -329,7 +337,7 @@ export function gameStream(THREE: Three, stream: GameStream, load: (url: string)
       // camera is drawn (the model's two sheets face outward): with both, the fall is twice as bright as the game's
       // pictures and a rock that stands between the sheets shows as a dark notch the game does not have
       const material = new THREE.ShaderMaterial({
-        vertexShader: VERTEX, fragmentShader: STREAM_FRAGMENT, uniforms, transparent: true, depthWrite: false, side: THREE.FrontSide,
+        vertexShader: streamVertex(fog ? BEAM_FOG : NO_BEAM_FOG), fragmentShader: STREAM_FRAGMENT, uniforms, transparent: true, depthWrite: false, side: THREE.FrontSide,
         blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneFactor,
       });
       const mesh = new THREE.Mesh(geometry, material);
@@ -341,7 +349,8 @@ export function gameStream(THREE: Three, stream: GameStream, load: (url: string)
 
       const eye = new THREE.Vector3();
       mesh.onBeforeRender = (_renderer, _scene, camera: Camera) => {
-        camera.getWorldPosition(eye);
+        // In the court file's axes, as the stream's place (gameEffects.ts)
+        group.worldToLocal(camera.getWorldPosition(eye));
         const distance = eye.distanceTo(origin) / unit;
         const light = distance > stream.lodDropDistance ? { intensity: 0, alpha: 0 } : streamLight(stream, layer, distance);
         (uniforms['tint'].value as InstanceType<Three['Vector3']>).set(color[0], color[1], color[2]).multiplyScalar(light.intensity * exposure);

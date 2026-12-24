@@ -56,10 +56,13 @@ export const gpuName = (gl: Pick<WebGLRenderingContext, 'getExtension' | 'getPar
   return typeof name === 'string' && name.length > 0 ? name : null;
 };
 
-/** three.js's WebGL renderer, lit by a room's reflections, in the renders' view transform. */
-export const webglGraphics: SceneGraphicsFactory = async (THREE, canvas) => {
+/**
+ * three.js's WebGL renderer, lit by a room's reflections, in the renders' view transform. `reversedDepth`: far is 0, for
+ * a scene hundreds of meters deep, where the browser can (EXT_clip_control; three.js says so and goes on without).
+ */
+export const webglGraphics = async (THREE: Three, canvas: HTMLCanvasElement, reversedDepth = false): Promise<SceneGraphics> => {
   const { RoomEnvironment } = await import('three/examples/jsm/environments/RoomEnvironment.js');
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, reversedDepthBuffer: reversedDepth });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   // The renders' view transform (Khronos PBR Neutral): saturated colors, the blade's blue among them, stay saturated
   renderer.toneMapping = THREE.NeutralToneMapping;

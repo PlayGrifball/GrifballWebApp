@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { EffectSystem, fadeAt, GAME_GRAVITY, gameEffects, GameEffects, particlesOf, readGameEffects } from './gameEffects';
+import { EFFECT_FRAGMENT, EffectSystem, effectVertex, fadeAt, GAME_GRAVITY, gameEffects, GameEffects, particlesOf, readGameEffects } from './gameEffects';
 
 const flat = (value: number) => ({ min: value, max: value, of: 'random' as const, segments: [[1, 0, 0, 0, 0] as [number, number, number, number, number]] });
 
@@ -120,6 +120,20 @@ describe('gameEffects', () => {
     effects.dispose();
   });
 
+  it('takes the camera\'s distance where the scene has moved the court to, its floor down to the ground', () => {
+    const effects = gameEffects(THREE, readGameEffects(environment()) as GameEffects, () => new THREE.Texture(), () => 10);
+    const court = new THREE.Group();
+    court.position.y = -152.4;
+    court.add(effects.group);
+    court.updateMatrixWorld(true);
+    const mesh = effects.group.children[0] as THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
+
+    mesh.onBeforeRender(null as never, null as never, camera([10, 20 - 152.4, 40]), null as never, null as never, null as never);
+
+    expect(mesh.geometry.instanceCount).toBe(4);
+    effects.dispose();
+  });
+
   it('drops and fades an effect by the game\'s units, whatever its FX scale', () => {
     const effects = gameEffects(THREE, readGameEffects(environment()) as GameEffects, () => new THREE.Texture(), () => 10);
     const mesh = effects.group.children[0] as THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
@@ -134,6 +148,21 @@ describe('gameEffects', () => {
     expect(mesh.geometry.instanceCount).toBe(4);
     expect(mesh.geometry.getAttribute('tint').getW(3)).toBeCloseTo(0.5 * 0.5, 4);
     effects.dispose();
+  });
+
+  it('stands in the scene\'s fog: what covers the scene takes the fog\'s own light too, light added to it is only dimmed', () => {
+    const fog = { gameFogSun: { value: new THREE.Vector3(0, 1, 0) } };
+    const materialOf = (blend: 'alpha' | 'additive', through: typeof fog | null) => {
+      const effects = gameEffects(THREE, readGameEffects(environment({ ...steam(), blend })) as GameEffects, () => new THREE.Texture(), () => 10, 0.5, through);
+      return (effects.group.children[0] as THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>).material;
+    };
+
+    const steamy = materialOf('alpha', fog), spray = materialOf('additive', fog), clear = materialOf('alpha', null);
+
+    expect(steamy.uniforms['gameFogSun']).toBe(fog.gameFogSun);
+    expect([steamy.vertexShader, clear.vertexShader]).toEqual([effectVertex(true), effectVertex(false)]);
+    expect([steamy, spray].map(m => m.uniforms['hazed'].value)).withContext('at the camera\'s exposure, or none').toEqual([0.5, 0]);
+    expect(EFFECT_FRAGMENT).toContain('* vGameFogThrough + vGameFog * hazed');
   });
 
   it('is put in the see-through order by where its object stands, not by its mesh at the court\'s middle', () => {

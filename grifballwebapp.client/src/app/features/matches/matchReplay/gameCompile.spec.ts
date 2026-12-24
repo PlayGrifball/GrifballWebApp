@@ -3,12 +3,13 @@ import { CARD_MS, compileAhead, CompileRenderer, picturesOf } from './gameCompil
 
 describe('gameCompile', () => {
   /** A renderer that says what it was asked, whose card is done after `polls` looks. */
-  const stage = (polls = 0) => {
+  const stage = (polls = 0, extensions = ['KHR_parallel_shader_compile']) => {
     const said: string[] = [];
     let target: unknown = 'canvas', left = polls;
     const read = new THREE.Texture({ width: 1 } as never);
     const renderer = {
       compileAsync: (root: THREE.Object3D) => { said.push(`compile ${root.name} for ${String(target)}`); return Promise.resolve(root); },
+      compile: (root: THREE.Object3D) => { said.push(`hand over ${root.name}`); return new Set(); },
       initTexture: (texture: THREE.Texture) => { said.push(`send ${texture.name}`); },
       getRenderTarget: () => target,
       setRenderTarget: (next: unknown) => { target = next; },
@@ -16,7 +17,7 @@ describe('gameCompile', () => {
       properties: { get: () => ({ uniforms: { joined: { value: read }, number: { value: 1 } } }) },
       getContext: () => ({
         SYNC_GPU_COMMANDS_COMPLETE: 1, SYNC_STATUS: 2, SIGNALED: 3,
-        fenceSync: () => ({}), flush: () => undefined, deleteSync: () => said.push('done'),
+        getSupportedExtensions: () => extensions, fenceSync: () => ({}), flush: () => undefined, deleteSync: () => said.push('done'),
         getSyncParameter: () => (left-- > 0 ? 0 : 3),
       }),
     };
@@ -37,6 +38,33 @@ describe('gameCompile', () => {
 
     expect(said).toEqual(['compile court for float target', 'ask', 'send own', 'send joined', 'done']);
     expect(target()).toBe('canvas');
+  });
+
+  it('hands the shaders over without asking for what the browser has not got', async () => {
+    const { renderer, said, root } = stage(0, []);
+
+    await compileAhead(renderer, root, camera, root, null);
+
+    expect(said).toEqual(['hand over court', 'ask', 'send own', 'send joined', 'done']);
+  });
+
+  it('asks no shader when the renderer lists none', async () => {
+    const { renderer, said, root } = stage();
+    renderer.info = {} as never;
+
+    await compileAhead(renderer, root, camera, root, null);
+
+    expect(said).toEqual(['compile court for null', 'send own', 'send joined', 'done']);
+  });
+
+  it('waits for no card that cannot say when it is done', async () => {
+    const { renderer, said, root } = stage(1);
+    const context = renderer.getContext();
+    renderer.getContext = (() => ({ ...context, fenceSync: () => null })) as never;
+
+    await compileAhead(renderer, root, camera, root, null);
+
+    expect(said).toEqual(['compile court for null', 'ask', 'send own', 'send joined']);
   });
 
   it('puts the target back when the shaders cannot be asked for', async () => {

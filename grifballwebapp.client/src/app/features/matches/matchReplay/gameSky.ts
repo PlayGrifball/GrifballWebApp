@@ -11,6 +11,7 @@
  * constants), and the sun's direction and light as its native code makes them of the level's and the map's settings
  * (sunDirection, sunLight). A value that is not the game's own is marked INFERRED or FITTED where it is set.
  */
+import { flatCamera } from './gameDepth';
 import { SKY_EXPOSURE_OFFSET_EV } from './gameDisplay';
 
 type Three = typeof import('three');
@@ -461,7 +462,7 @@ function fullscreenPass(THREE: Three, renderer: SkyRenderer, fragmentShader: str
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
   quad.frustumCulled = false;
   scene.add(quad);
-  const camera = new THREE.Camera();
+  const camera = flatCamera(THREE);
   return {
     uniforms: material.uniforms,
     run: (target: unknown, layer = 0) => {
