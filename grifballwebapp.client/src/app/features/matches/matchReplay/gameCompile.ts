@@ -94,3 +94,22 @@ export async function compileAhead(renderer: unknown, root: Object3D, camera: Ca
   }
   await cardDone(renderer.getContext(), gone);
 }
+
+/** A piece of each kind three.js draws its own way (alone, one of a set, moved by bones), of one triangle in front of any camera. */
+export function standIns(THREE: Three): InstanceType<Three['Mesh']>[] {
+  const shape = () => {
+    const made = new THREE.BufferGeometry();
+    made.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 1e-6, 0, 0, 0, 1e-6, 0], 3));
+    made.setAttribute('normal', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1], 3));
+    made.setAttribute('skinIndex', new THREE.Uint8BufferAttribute(new Uint8Array(12), 4));
+    made.setAttribute('skinWeight', new THREE.Float32BufferAttribute(new Float32Array(12), 4));
+    made.setIndex([0, 1, 2]);
+    return made;
+  };
+  const look = () => new THREE.MeshStandardMaterial({ side: THREE.DoubleSide });
+  const bone = new THREE.Bone(), skinned = new THREE.SkinnedMesh(shape(), look());
+  skinned.bind(new THREE.Skeleton([bone]));
+  const kinds = [new THREE.Mesh(shape(), look()), new THREE.InstancedMesh(shape(), look(), 1), skinned];
+  for (const kind of kinds) kind.frustumCulled = false;
+  return kinds;
+}

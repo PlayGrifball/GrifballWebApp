@@ -12,7 +12,7 @@ import { gameEffects, readGameEffects } from './gameEffects';
 import { gameBanners, readGameBanners } from './gameBanner';
 import { keepFarMeshes } from './gameFar';
 import { partSides, partSkinned } from './gameBothSides';
-import { canCompile, compileAhead } from './gameCompile';
+import { canCompile, compileAhead, standIns } from './gameCompile';
 import { DepthFirst, depthFirst } from './gameDepthFirst';
 import { FarCopies, farCopies, mayJoin, oneOf } from './gameFarCopies';
 import { frameView } from './gameFrameView';
@@ -671,10 +671,15 @@ export const createReplayScene = async (
    */
   const rehearse = async () => {
     if (!canCompile(renderer)) return;
-    const nothing = new THREE.Scene(), unseen = new THREE.WebGLRenderTarget(1, 1), before = renderer.getRenderTarget();
+    // A piece of each kind (alone, one of a set, moved by bones), as small as can be: each has shaders of its own for its depth
+    const kinds = standIns(THREE), nothing = new THREE.Scene().add(...kinds), unseen = new THREE.WebGLRenderTarget(1, 1), before = renderer.getRenderTarget();
     renderer.setRenderTarget(unseen);
     occlusion?.draw(nothing, camera);
     display?.begin();
+    for (const kind of kinds) first?.add(kind);
+    first?.draw(nothing, camera, () => undefined);
+    for (const kind of kinds) first?.remove(kind);
+    display?.seen();
     const smoothing = temporal;
     // What it holds over is dropped at the first frame: that one is of another size
     display?.end(smoothing ? graded => smoothing.resolve(graded, []) : undefined);
@@ -682,6 +687,13 @@ export const createReplayScene = async (
     display?.meter?.restart();
     renderer.setRenderTarget(before);
     unseen.dispose();
+    for (const { geometry, material } of kinds) {
+      geometry.dispose();
+      material.dispose();
+    }
+    // The sun's maps, for good: the first frame has none left to draw
+    sunMaps();
+    if (effectMask) await compileAhead(renderer, effectMask.scene, camera, effectMask.scene, display?.target ?? null, () => disposed);
     // The last pass is drawn on the canvas, by a shader for the canvas: made without drawing there
     if (display) await compileAhead(renderer, display.screen, camera, display.screen, null, () => disposed);
   };
@@ -737,6 +749,15 @@ export const createReplayScene = async (
     }
     renderer.autoClear = clearing;
   };
+  /** Everything in its place, and the sun's maps for the view as it is now: those drawn for the last frame's would not reach all of it. */
+  const sunMaps = () => {
+    camera.updateMatrixWorld();
+    cascades?.csm.update();
+    placeAll();
+    // The sun sees copies the camera does not
+    copies?.all();
+    cascades?.kept?.draw(movers());
+  };
   const frame = () => {
     if (making === courtTurn) return;
     const now = performance.now();
@@ -749,19 +770,9 @@ export const createReplayScene = async (
     else controls.update();
     clearView();
     view.next();
-    if (cascades) {
-      // A Spartan may have come since: its materials take the shadows too (one look every second or so)
-      if (++cascadeFrames % 60 === 0) joinNewcomers(cascades);
-      // The view as it is now: the maps drawn for the last frame's would not reach all of it
-      camera.updateMatrixWorld();
-      cascades.csm.update();
-      placeAll();
-      // The sun sees copies the camera does not
-      copies?.all();
-      cascades.kept?.draw(movers());
-    } else {
-      placeAll();
-    }
+    // A Spartan may have come since: its materials take the shadows too (one look every second or so)
+    if (cascades && ++cascadeFrames % 60 === 0) joinNewcomers(cascades);
+    sunMaps();
     camera.updateMatrixWorld();
     copies?.seenBy(camera);
     view.see(camera, drawCourt);

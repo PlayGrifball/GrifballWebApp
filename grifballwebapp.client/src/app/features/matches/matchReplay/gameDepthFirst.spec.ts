@@ -88,6 +88,8 @@ describe('gameDepthFirst', () => {
     first.draw(seenOf(rocks, solid, leaves), camera, () => undefined);
     expect((said as { seen: unknown, clears: boolean }[]).map(({ seen, clears }) => [seen, clears])).toEqual([[[solid], true], [[rocks], false]]);
     expect(renderer.autoClear).toBeTrue();
+    first.remove(rocks);
+    expect(first.pieces.has(rocks)).toBeFalse();
     expect(() => first.dispose()).not.toThrow();
     // What is hidden takes nothing from what is shown beside it
     const shown = piece();

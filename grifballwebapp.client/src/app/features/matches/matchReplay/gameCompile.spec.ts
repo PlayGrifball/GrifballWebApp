@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CARD_MS, compileAhead, CompileRenderer, picturesOf } from './gameCompile';
+import { CARD_MS, compileAhead, CompileRenderer, picturesOf, standIns } from './gameCompile';
 
 describe('gameCompile', () => {
   /** A renderer that says what it was asked, whose card is done after `polls` looks. */
@@ -95,6 +95,13 @@ describe('gameCompile', () => {
     // After each of the three steps
     expect(turns).toHaveBeenCalledTimes(3);
     expect(CARD_MS).toBeGreaterThan(1000);
+  });
+
+  it('has a piece of each kind three.js draws its own way, solid and in any view', () => {
+    const kinds = standIns(THREE) as (THREE.Mesh & { isInstancedMesh?: boolean, isSkinnedMesh?: boolean })[];
+
+    expect(kinds.map(kind => [!!kind.isInstancedMesh, !!kind.isSkinnedMesh, kind.frustumCulled])).toEqual([[false, false, false], [true, false, false], [false, true, false]]);
+    expect(kinds.every(kind => !(kind.material as THREE.Material).transparent && kind.geometry.index!.count === 3)).toBeTrue();
   });
 
   it('finds each picture that has come once, and none the card draws itself', () => {

@@ -66,6 +66,8 @@ export function depthFirst(THREE: Three, renderer: DepthRenderer, court: Object3
     pieces: pieces as ReadonlySet<Object3D>,
     /** Takes a set of the court's near pieces too (they hide much for their triangles, as they did one by one). */
     add(set: Object3D) { if (firstInDepth(set, left, THREE, true)) pieces.add(set); },
+    /** Has a piece drawn with the rest from now on. */
+    remove(piece: Object3D) { pieces.delete(piece); },
     draw(scene: Object3D, camera: Camera, drawing: () => void) {
       const clearing = renderer.autoClear, shadows = renderer.shadowMap?.autoUpdate;
       // Their own places in the scene are left as they are: only listed here
