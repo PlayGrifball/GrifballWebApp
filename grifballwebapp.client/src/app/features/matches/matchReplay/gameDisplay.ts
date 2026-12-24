@@ -199,7 +199,7 @@ export function gameDisplayPass(THREE: Three, renderer: DisplayRenderer, setting
   const exposed = { value: 2 ** exposure };
   const glow = bloom && canBloom(renderer) ? gameBloom(THREE, renderer, target.texture, exposed, bloom) : null;
   const rays = raysOf(THREE, renderer, target, exposed, glow, toward);
-  const meter = metered && renderer.readRenderTargetPixelsAsync ? gameMeter(THREE, renderer, target.texture, exposed, EXPOSURE_RANGE_EV) : null;
+  const meter = metered && renderer.readRenderTargetPixelsAsync ? gameMeter(THREE, renderer, target.texture, exposed, EXPOSURE_RANGE_EV, undefined, target.depthTexture) : null;
   const material = new THREE.ShaderMaterial({
     defines: { ...(temporal && { GAME_TEMPORAL: '' }), ...(glow && { GAME_BLOOM: '' }), ...(meter && { GAME_METER: '' }) },
     vertexShader: VERTEX, fragmentShader: DISPLAY, depthTest: false, depthWrite: false,

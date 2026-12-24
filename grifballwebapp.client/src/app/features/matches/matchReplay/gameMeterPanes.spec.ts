@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { meteredFragment } from './gameMeter';
-import { covers, glowingPane, litPane, meterPanes } from './gameMeterPanes';
+import { covers, glowingPane, litPane, meterPanes, PANE_LAYER } from './gameMeterPanes';
 import { DRAWN_AS } from './shaderPatch';
 
 describe('gameMeterPanes', () => {
@@ -23,51 +23,75 @@ describe('gameMeterPanes', () => {
     expect(covers(THREE, new THREE.MeshStandardMaterial())).toBeFalse();
   });
 
-  it('gives a pane\'s own light times its opacity: from the cubemap, with what it mirrors, and no color', () => {
-    const lit = litPane(metered(`float gameKept( int a ) { return 1.0; }\n${THREE.ShaderLib.standard.fragmentShader}`)!);
+  /** A renderer that keeps how it stood at each drawing. */
+  const fakeRenderer = () => {
+    const drawn: { target: unknown, layers: number, background: unknown, clears: boolean | undefined, shadows: boolean, seen: string[] }[] = [];
+    let target: unknown = null;
+    const renderer = {
+      autoClear: false, shadowMap: { autoUpdate: true },
+      setRenderTarget: (to: unknown) => { target = to; },
+      render: (scene: THREE.Object3D, camera: THREE.Camera) => {
+        const seen: string[] = [];
+        scene.traverseVisible(part => { if ((part as THREE.Mesh).isMesh && part.layers.test(camera.layers)) seen.push(part.parent!.name); });
+        drawn.push({ target, layers: camera.layers.mask, background: (scene as THREE.Scene).background, clears: renderer.autoClear, shadows: renderer.shadowMap.autoUpdate, seen });
+      },
+    };
+    return { renderer, drawn };
+  };
+  const made = (depth: THREE.Texture | null = null, uniforms = {}) => {
+    const { renderer, drawn } = fakeRenderer();
+    return { renderer, drawn, panes: meterPanes(THREE, renderer, [8, 4], { luminance: 'vec3(1.0)', metered, uniforms, depth }) };
+  };
 
-    expect(lit).toContain('vec3 meterCube = getIBLIrradiance( geometryNormal );');
-    expect(lit).toMatch(/float meterLight = dot\( meterCube, vec3\([^)]*\) \) \* meterOcclusion \* \( 1\.0 - meterF \) \+ gameMeterDirect;/);
-    expect(lit).toMatch(/gl_FragColor = vec4\( 0\.0, 0\.0, 0\.0, diffuseColor\.a \* \( meterLight \* RECIPROCAL_PI \+ dot\( .*reflectedLight\.directSpecular \+ reflectedLight\.indirectSpecular, vec3\([^)]*\) \) \) \);/);
+  it('gives a pane\'s own light and its opacity: the sun\'s and the lamps\', nothing from all round', () => {
+    const solid = metered(`float gameKept( int a ) { return 1.0; }\n${THREE.ShaderLib.standard.fragmentShader}`)!, lit = litPane(solid);
+
+    expect(lit).toMatch(/gl_FragColor = vec4\( vec3\( gameMeterDirect \* RECIPROCAL_PI \+ dot\( reflectedLight\.directSpecular, vec3\([^)]*\) \) \) \* diffuseColor\.a, diffuseColor\.a \);\s+return;/);
     expect(lit).not.toContain('gl_FragColor.a =');
-    expect(glowingPane(hardLight().fragmentShader, 'vec3(1.0)')).toMatch(/vec4\(1\.0, 0\.0, 0\.0, 0\.5\);\s+gl_FragColor = vec4\( 0\.0, 0\.0, 0\.0, gl_FragColor\.a \* dot\( gl_FragColor\.rgb, vec3\(1\.0\) \) \);\n\}$/);
+    expect(lit).not.toContain('meterHidden');
+    expect(glowingPane(hardLight().fragmentShader, 'vec3(1.0)')).toMatch(/gl_FragColor = vec4\( vec3\( gl_FragColor\.a \* dot\( gl_FragColor\.rgb, vec3\(1\.0\) \) \), gl_FragColor\.a \);\n\}$/);
+    // Behind a solid piece it has none
+    for (const hidden of [litPane(solid, true), glowingPane(hardLight().fragmentShader, 'vec3(1.0)', true)]) expect(hidden).toContain('void main() {\n\tmeterHidden();');
   });
 
-  it('draws each pane once more for its light, sharing what changes, and hides it with its pane', () => {
-    const exposure = { value: 0.5 }, scene = new THREE.Scene(), glass = new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.66 }), bridge = hardLight();
-    glass.defines = { ...glass.defines, USE_CSM: 1 };
-    const [pane, other, light] = [new THREE.Mesh(geometry(), glass), new THREE.Mesh(geometry(), glass), new THREE.Mesh(geometry(), bridge)];
+  it('draws the panes\' light alone into a picture of its own, and leaves scene, camera and renderer as they were', () => {
+    const exposure = { value: 0.5 }, depth = new THREE.Texture(), scene = new THREE.Scene(), glass = new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.66 }), bridge = hardLight();
+    const named = (name: string, material: THREE.Material | THREE.Material[]) => Object.assign(new THREE.Mesh(geometry(), material as THREE.Material), { name });
+    const [pane, other, light] = [named('pane', glass), named('other', glass), named('light', bridge)], sun = new THREE.DirectionalLight();
     pane.renderOrder = 3;
-    const wall = new THREE.Mesh(geometry(), new THREE.MeshStandardMaterial()), beam = new THREE.Mesh(geometry(), new THREE.ShaderMaterial({ transparent: true })), several = new THREE.Mesh(geometry(), [glass]);
-    scene.add(pane, other, light, wall, beam, several);
-    const panes = meterPanes(THREE, 'vec3(1.0)', metered, { gameMeterExposure: exposure });
+    const wall = named('wall', new THREE.MeshStandardMaterial()), beam = named('beam', new THREE.ShaderMaterial({ transparent: true })), several = named('several', [glass]), plate = named('plate', new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.25 }));
+    scene.add(pane, other, light, wall, beam, several, plate, sun);
+    const sky = scene.background = new THREE.Color('blue'), camera = new THREE.PerspectiveCamera();
+    const { panes, renderer, drawn } = made(depth, { gameMeterExposure: exposure });
 
     panes.join(scene);
     panes.join(scene);
+    // Hidden from the camera
+    other.layers.set(5);
+    panes.draw(scene, camera);
 
-    expect([pane, other, light, wall, beam, several].map(mesh => twinsOf(mesh).length)).toEqual([1, 1, 1, 0, 0, 0]);
+    expect(drawn).toEqual([jasmine.objectContaining({ layers: 1 << PANE_LAYER, clears: true, shadows: false, seen: ['pane', 'light'] })]);
+    expect((drawn[0].target as THREE.WebGLRenderTarget).texture).toBe(panes.texture);
+    expect((drawn[0].background as THREE.Color).getHex()).toBe(0);
+    expect([camera.layers.mask, scene.background, renderer.autoClear, renderer.shadowMap.autoUpdate]).toEqual([1, sky, false, true]);
+    expect(sun.layers.isEnabled(PANE_LAYER)).withContext('the lights shine on them').toBeTrue();
+
     const [twin] = twinsOf(pane), material = twin.material as THREE.MeshStandardMaterial, glowing = twinsOf(light)[0].material as THREE.ShaderMaterial;
     expect(twinsOf(other)[0].material).withContext('one for a material').toBe(material);
-    expect([twin.geometry, twin.renderOrder, material.opacity, material.depthWrite]).toEqual([pane.geometry, 3, 0.66, false]);
-    for (const of of [material, glowing]) expect([of.blending, of.blendSrc, of.blendDst, of.blendSrcAlpha, of.blendDstAlpha]).toEqual([THREE.CustomBlending, THREE.ZeroFactor, THREE.OneFactor, THREE.OneFactor, THREE.OneFactor]);
+    expect([twin.geometry, twin.renderOrder, material.opacity]).toEqual([pane.geometry, 3, 0.66]);
+    for (const of of [material, glowing]) expect([of.blending, of.blendSrc, of.blendDst, of.blendSrcAlpha, of.depthTest, of.depthWrite]).toEqual([THREE.CustomBlending, THREE.OneFactor, THREE.OneMinusSrcAlphaFactor, null, false, false]);
     expect(material.userData[DRAWN_AS]).toBeTrue();
-    // What was put on its pane's material, or its shaders would be made again when it is given that too
-    expect(material.defines).toEqual({ STANDARD: '', USE_CSM: 1 });
-    expect(material.defines).not.toBe(glass.defines);
-    expect([glowing.uniforms, bridge.uniforms['hlExposure']]).toEqual([bridge.uniforms, { value: 1 }]);
-    expect(glowing.uniforms).toBe(bridge.uniforms);
+    // What moves it is shared, not copied
+    expect(glowing.uniforms['hlExposure']).toBe(bridge.uniforms['hlExposure']);
+    expect(Object.keys(bridge.uniforms)).toEqual(['hlExposure']);
     const shader = compiled(material);
-    expect(shader.fragmentShader).toContain('meterCube');
-    expect(shader.uniforms['gameMeterExposure']).toBe(exposure);
+    expect(shader.fragmentShader).toContain('gameMeterDirect * RECIPROCAL_PI');
+    expect([shader.uniforms['gameMeterExposure'], shader.uniforms['gameMeterDepth'], glowing.uniforms['gameMeterDepth']]).toEqual([exposure, { value: depth }, { value: depth }]);
     expect(compiled(material, 'void main() {}').fragmentShader).withContext('a shader it does not know').toBe('void main() {}');
     expect(material.customProgramCacheKey()).toBe(`${glass.customProgramCacheKey()}|meter-pane`);
     const hits: THREE.Intersection[] = [];
     twin.raycast(new THREE.Raycaster(), hits);
     expect(hits).toEqual([]);
-
-    pane.layers.set(5);
-    panes.follow();
-    expect(twin.layers.mask).toBe(pane.layers.mask);
 
     const gone = spyOn(material, 'dispose');
     panes.dispose();
@@ -75,16 +99,34 @@ describe('gameMeterPanes', () => {
     expect(gone).toHaveBeenCalledTimes(1);
   });
 
+  it('draws with a renderer that has no shadow maps, and puts the camera back when a drawing fails', () => {
+    const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(), render = jasmine.createSpy('render').and.throwError('lost');
+    const bare = { setRenderTarget: () => undefined, render };
+    const panes = meterPanes(THREE, bare, [8, 4], { luminance: 'vec3(1.0)', metered, uniforms: {}, depth: null });
+
+    panes.draw(scene, camera);
+    expect(render).withContext('no pane, no drawing').not.toHaveBeenCalled();
+    scene.add(new THREE.Mesh(geometry(), hardLight()));
+    panes.join(scene);
+    expect(() => panes.draw(scene, camera)).toThrowError('lost');
+    expect([camera.layers.mask, scene.background]).toEqual([1, null]);
+    panes.dispose();
+  });
+
   it('takes what joins a pane later, and its opacity\'s picture', () => {
     const scene = new THREE.Scene(), glass = new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.66 }), pane = new THREE.Mesh(geometry(), glass);
     scene.add(pane);
-    const panes = meterPanes(THREE, 'vec3(1.0)', metered, {});
+    const { panes } = made();
+    glass.defines = { ...glass.defines, CSM_CASCADES: 4 };
     panes.join(scene);
     const material = twinsOf(pane)[0].material as THREE.MeshStandardMaterial, before = material.version;
+    expect(material.defines).withContext('those it has already').toEqual(glass.defines);
 
+    glass.defines = { ...glass.defines, USE_CSM: 1 };
     glass.needsUpdate = true;
     panes.join(scene);
     expect([material.version, material.opacity, material.alphaMap]).toEqual([before + 1, 0.66, null]);
+    expect(material.defines).withContext('the sun\'s cascades').toEqual(glass.defines);
 
     glass.alphaMap = new THREE.Texture();
     glass.opacity = 1;

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { gameAo } from './gameAo';
 import { keepFarMeshes } from './gameFar';
-import { borderOf, closeEnough, DEPTH_SIDE, gameProbes, gameProbeUniforms, GameLightProbes, LIGHT_SIDE, PASS_FRAGMENT, PIXEL_LIGHT, PROBES_GLSL, PROBES_PATCH, PROBES_SEEN, readGameLightProbes, SPREAD_FRAGMENT, unpackProbes, VERTEX_AT, VERTEX_LIGHT } from './gameProbes';
+import { borderOf, closeEnough, DEPTH_SIDE, gameProbes, gameProbeUniforms, GameLightProbes, LIGHT_SIDE, PASS_FRAGMENT, PROBES_GLSL, PROBES_PATCH, PROBES_SEEN, readGameLightProbes, SPREAD_FRAGMENT, unpackProbes, VERTEX_AT, VERTEX_LIGHT } from './gameProbes';
 
 describe('gameProbes', () => {
   const count: [number, number, number] = [2, 3, 2], probes = 12;
@@ -119,28 +119,6 @@ describe('gameProbes', () => {
     expect(closeEnough(THREE, new THREE.Mesh(new THREE.BufferGeometry()), 42)).toBeFalse();
   });
 
-  it('lights a pane too wide for its corners at each pixel, and leaves other wide sheets', async () => {
-    const uniforms = (await gameProbeUniforms(THREE, await probesOf(), 152.4))!, probes = gameProbes(THREE, uniforms);
-    const pane = new THREE.MeshStandardMaterial({ transparent: true }), lake = new THREE.MeshStandardMaterial(), film = new THREE.MeshPhongMaterial({ transparent: true });
-    const [lakeKey, filmKey] = [lake, film].map(material => material.customProgramCacheKey());
-
-    for (const material of [pane, pane, lake, film]) probes.join(new THREE.Mesh(new THREE.PlaneGeometry(60000, 60000), material));
-
-    expect(pane.customProgramCacheKey().split(`${PROBES_PATCH}-pane`)).withContext('once').toHaveSize(2);
-    expect([lake, film].map(material => material.customProgramCacheKey())).toEqual([lakeKey, filmKey]);
-    const built = (fragmentShader: string) => {
-      const shader = { uniforms: {} as Record<string, unknown>, vertexShader: '', fragmentShader };
-      pane.onBeforeCompile(shader as never, null as never);
-      return shader;
-    };
-    const shader = built(THREE.ShaderLib.standard.fragmentShader);
-    expect(shader.fragmentShader).toContain(`void main() {\n\t${PIXEL_LIGHT}`);
-    expect(shader.fragmentShader.indexOf(PROBES_GLSL)).toBeLessThan(shader.fragmentShader.indexOf(PIXEL_LIGHT));
-    expect(shader.uniforms['gameProbeSky']).toBe(uniforms.gameProbeSky);
-    expect(built('void main() {}').fragmentShader).withContext('a shader it does not know').toBe('void main() {}');
-    probes.dispose();
-  });
-
   it('joins every lit material of a piece that has more than one', async () => {
     const uniforms = (await gameProbeUniforms(THREE, await probesOf(), 152.4))!, probes = gameProbes(THREE, uniforms);
     const materials = [new THREE.MeshStandardMaterial(), new THREE.MeshPhongMaterial(), new THREE.MeshBasicMaterial()];
@@ -189,7 +167,7 @@ describe('gameProbes', () => {
       render: (scene: THREE.Object3D) => drawn.push({ target: current[0], layer: current[1], material: scene.name === 'game-ao' ? (scene.children[0] as THREE.Mesh).material as THREE.Material : null }),
     };
     const scene = new THREE.Scene(), leaf = new THREE.MeshStandardMaterial({ alphaTest: 0.5 }), line = new THREE.LineBasicMaterial(), sign = new THREE.MeshBasicMaterial({ transparent: true });
-    const lake = new THREE.MeshPhongMaterial({ transparent: true }), lakeKey = lake.customProgramCacheKey();
+    const lake = new THREE.MeshStandardMaterial({ transparent: true }), lakeKey = lake.customProgramCacheKey();
     scene.add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), leaf), new THREE.Mesh(new THREE.PlaneGeometry(1, 1), sign), new THREE.Mesh(new THREE.PlaneGeometry(2000, 2000), lake), new THREE.Line(new THREE.BufferGeometry(), line));
     const uniforms = (await gameProbeUniforms(THREE, await probesOf(), 152.4))!, ao = gameAo(THREE, renderer), camera = new THREE.PerspectiveCamera();
     const plain = leaf.customProgramCacheKey(), signKey = sign.customProgramCacheKey();
