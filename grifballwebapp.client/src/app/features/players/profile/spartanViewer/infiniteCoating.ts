@@ -105,10 +105,11 @@ vec3 coatingRamp(float g, vec3 top, vec3 mid, vec3 bot) {
   return clamp(mix(c, bot, clamp(1.0 - 2.0 * g, 0.0, 1.0)), 0.0, 1.0);
 }
 
-// norm_normalize: a normal map's color as a unit normal, its green flipped (the game's are DirectX's), back as a color
+// norm_normalize: a normal map's color as a unit normal, back as a color. Ekur flips the green (the game's are DirectX's)
+// for Blender, whose v runs up; glTF's v and the frame made from it run down, as the game's, so it stays as it is here
 vec3 coatingNormalized(vec3 c) {
   float x = c.r * 2.0 - 1.0;
-  float y = (1.0 - c.g) * 2.0 - 1.0;
+  float y = c.g * 2.0 - 1.0;
   float z = sqrt(1.0 - clamp(x * x + y * y, 0.0, 1.0));
   return (normalize(vec3(x, y, z)) + 1.0) / 2.0;
 }
