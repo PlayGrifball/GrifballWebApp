@@ -8,6 +8,7 @@ import { WATER_FIELDS, WATER_PATCH, WATER_PICTURES } from './gameWater';
 import { FAR_DEPTH } from './gameFar';
 import { FOG_PATCH } from './gameFog';
 import { DIFFUSE_GLSL, DIFFUSE_CHUNK, DIFFUSE_PATCH } from './gameDiffuse';
+import { HIDDEN_LAYER } from './gameShadowKeep';
 import { GAME_DISTANCE } from './gameLights';
 import { GRAZING_GLSL, GRAZING_PATCH } from './gameReflections';
 import { gameFilteredCube } from './gameCubeFilter';
@@ -1324,9 +1325,10 @@ describe('with the game\'s own clips', () => {
     // It casts the game's shadows in cascades over the view: so many shadowed lights the sun's way, in its color and
     // strength, the sun itself standing in for them; from the court's solid pieces onto all of them
     const drawn = draw(0).scene;
-    const cascades: { castShadow: boolean, intensity: number, color: { r: number }, shadow: { mapSize: { x: number } } }[] = [];
+    const cascades: { castShadow: boolean, intensity: number, color: { r: number }, shadow: { mapSize: { x: number }, camera: Camera } }[] = [];
     drawn.traverse(o => { if ((o as { isDirectionalLight?: boolean }).isDirectionalLight && o.parent === drawn) cascades.push(o as never); });
     expect(cascades).toHaveSize(SHADOW_CASCADES);
+    expect(cascades.every(l => l.shadow.camera.layers.isEnabled(HIDDEN_LAYER))).withContext('a piece hidden from the camera keeps its shadow').toBeTrue();
     expect(cascades.every(l => l.castShadow && l.shadow.mapSize.x === SHADOW_MAP_SIZE && l.intensity === sun.intensity && l.color.r === sun.color.r)).toBeTrue();
     expect((sun as unknown as { visible: boolean }).visible).toBeFalse();
     const meshes: Mesh[] = [];
@@ -2407,15 +2409,20 @@ describe('with the game\'s own clips', () => {
     const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
     expect(await scene.court('data:model/gltf+json;base64,' + btoa(JSON.stringify(gltf)))).toBeTrue();
 
+    // Hidden from the camera alone: it stays in the scene, and the sun's maps, which look at its own layer, still have it
+    const wall = () => {
+      const { scene: drawn, camera } = draw(), part = drawn.getObjectByName('wall')!;
+      return { seen: part.layers.test(camera.layers), casts: part.visible && (part.layers.isEnabled(0) || part.layers.isEnabled(HIDDEN_LAYER)) };
+    };
     // From the side the camera looks through it at the middle
-    expect(draw().scene.getObjectByName('wall')!.visible).toBeFalse();
+    expect(wall()).toEqual({ seen: false, casts: true });
     scene.look('top', null);
-    expect(draw().scene.getObjectByName('wall')!.visible).toBeTrue();
+    expect(wall()).toEqual({ seen: true, casts: true });
     // Flown freely the camera is in the map: from the side again, the wall is part of the view
     scene.look('orbit', null);
-    expect(draw().scene.getObjectByName('wall')!.visible).toBeFalse();
+    expect(wall()).toEqual({ seen: false, casts: true });
     scene.look('free', null);
-    expect(draw().scene.getObjectByName('wall')!.visible).toBeTrue();
+    expect(wall()).toEqual({ seen: true, casts: true });
     scene.dispose();
   });
 
