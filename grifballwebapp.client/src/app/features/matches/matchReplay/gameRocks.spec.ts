@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { applyGameRocks, readRock, ROCK_EXTENSION, ROCK_FRAGMENT, ROCK_OCCLUSION, ROCK_OWN_PLACE, ROCK_OWN_VERTEX, ROCK_PATCH, ROCK_SURFACE, rockUniforms } from './gameRocks';
+import { applyGameRocks, packRocks, readRock, ROCK_EXTENSION, ROCK_FRAGMENT, ROCK_OCCLUSION, ROCK_OWN_PLACE, ROCK_OWN_VERTEX, ROCK_PATCH, ROCK_SIDE, ROCK_SURFACE, rockUniforms } from './gameRocks';
 
 describe('gameRocks', () => {
   // As the render service writes it: two gray layers under a darker third, the second read through the rock's own coordinates
@@ -86,7 +86,7 @@ describe('gameRocks', () => {
     expect(shader.uniforms['rockWeights'].value).toBe(made.get(10));
     for (const picture of [made.get(10)!, stackOf(material)]) expect([picture.wrapS, picture.wrapT, picture.anisotropy]).toEqual([THREE.RepeatWrapping, THREE.RepeatWrapping, 8]);
     expect(shader.vertexShader).toContain('vRockUv = uv;');
-    expect(shader.fragmentShader.startsWith(ROCK_FRAGMENT)).toBeTrue();
+    expect(shader.fragmentShader).toContain(ROCK_FRAGMENT);
     expect(shader.fragmentShader).toContain('#include <normal_fragment_maps>' + ROCK_SURFACE);
     expect(shader.fragmentShader).toContain('#include <aomap_fragment>' + ROCK_OCCLUSION);
     expect(material.customProgramCacheKey()).toContain(ROCK_PATCH);
@@ -117,10 +117,10 @@ describe('gameRocks', () => {
     expect(older.customProgramCacheKey()).not.toBe(material.customProgramCacheKey());
   });
 
-  it('stacks a rock\'s six repeating pictures in one array, whatever their sides and color spaces, shared by every rock that repeats them', async () => {
-    // Each picture of one gray, its texture's number: two sides among them, and one marked as colors
+  it('packs a rock\'s six repeating pictures in one array of four layers, whatever their sides and color spaces, shared by every rock that repeats them', async () => {
+    // Each picture of one color, its texture's number, one more and two more: two sides among them, and one marked as colors
     const load = async (index: number) => {
-      const side = index % 2 ? 2 : 4, texture = new THREE.Texture(await createImageBitmap(new ImageData(new Uint8ClampedArray(side * side * 4).map((_, i) => (i % 4 === 3 ? 255 : index)), side, side)));
+      const side = index % 2 ? 2 : 4, texture = new THREE.Texture(await createImageBitmap(new ImageData(new Uint8ClampedArray(side * side * 4).map((_, i) => (i % 4 === 3 ? 255 : index + i % 4)), side, side)));
       if (index === 13) texture.colorSpace = THREE.SRGBColorSpace;
       return texture;
     };
@@ -129,19 +129,46 @@ describe('gameRocks', () => {
     expect(await applyGameRocks(THREE, sceneOf(one, two, other), load, log(), 4)).toBe(3);
 
     const stack = stackOf(one), { width, height, depth, data } = stack.image as unknown as { width: number, height: number, depth: number, data: Uint8Array };
-    expect([width, height, depth]).toEqual([4, 4, 6]);
-    // In the order the shader reads them, the numbers as they are stored
-    expect([0, 1, 2, 3, 4, 5].map(k => data[k * 4 * 4 * 4])).toEqual([11, 12, 13, 14, 15, 16]);
+    expect([width, height, depth]).toEqual([4, 4, 4]);
+    // As the shader reads them, the numbers as they are stored: each control picture with its normal picture's x, then the three y
+    expect([0, 1, 2, 3].map(k => [...data.slice(k * 64, k * 64 + 4)])).toEqual([[11, 12, 13, 12], [13, 14, 15, 14], [15, 16, 17, 16], [13, 15, 17, 0]]);
+    expect([...data.slice(-4)]).withContext('to the last pixel').toEqual([13, 15, 17, 0]);
     expect([stack.minFilter, stack.generateMipmaps, stack.colorSpace]).toEqual([THREE.LinearMipmapLinearFilter, true, THREE.NoColorSpace]);
     expect(stackOf(two)).toBe(stack);
+    // On the GPU, the numbers are let go of, not the size
+    stack.onUpdate!(stack);
+    expect(stack.image as unknown).toEqual({ data: null, width: 4, height: 4, depth: 4 });
     expect(stackOf(other)).not.toBe(stack);
+  });
+
+  it('draws a rock\'s pictures at the largest one\'s side, at most ROCK_SIDE, and leaves one that did not come black', async () => {
+    const wide = await createImageBitmap(new ImageData(new Uint8ClampedArray((ROCK_SIDE + 4) * 4).fill(200), ROCK_SIDE + 4, 1));
+
+    const { side, data } = packRocks([wide, null]);
+
+    expect(side).toBe(ROCK_SIDE);
+    expect(data).toHaveSize(ROCK_SIDE * ROCK_SIDE * 4 * 4);
+    expect(data.slice(0, 4)).toEqual(new Uint8Array([200, 200, 200, 0]));
+    expect(packRocks([null, null, null, null, null, null])).toEqual({ side: 1, data: new Uint8Array(16) });
+  });
+
+  it('reads a normal picture\'s x beside its control picture, and apart where the two repeat otherwise', async () => {
+    const alike = extension(), apart = rockMaterial();
+    alike.layers.forEach(l => { l.bumpsOffset = [...l.offset]; });
+    const material = rockMaterial(alike);
+
+    expect(await applyGameRocks(THREE, sceneOf(material, apart), pictures().load, log())).toBe(2);
+
+    expect(compiled(material).fragmentShader).not.toContain('#define ROCK_BUMPS_APART');
+    expect(compiled(apart).fragmentShader.startsWith('#define ROCK_BUMPS_APART\n')).toBeTrue();
+    expect(material.customProgramCacheKey()).not.toBe(apart.customProgramCacheKey());
   });
 
   it('takes two of a shader\'s 16 textures, all that the scene\'s light leaves a rock on Windows and Macs', () => {
     const samplers = [...ROCK_FRAGMENT.matchAll(/^uniform (?:highp )?sampler\w+ ([^;]+);/gm)].flatMap(m => m[1].split(','));
 
     expect(samplers.map(name => name.trim())).toEqual(['rockWeights', 'rockPictures']);
-    for (let k = 0; k < 6; k++) expect(ROCK_SURFACE).toContain(`.zw, ${k}.0 ) )`);
+    expect(ROCK_SURFACE.match(/ROCK_BUMPS_AT\( \d \), 3\.0/g)).toHaveSize(3);
   });
 
   it('lays the third layer over the others as a hard light and turns the layers onto the rock\'s own normal', () => {

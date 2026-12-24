@@ -391,7 +391,13 @@ export const pictureArray = (THREE: Three, pictures: (CanvasImageSource | null)[
   array.magFilter = THREE.LinearFilter;
   array.generateMipmaps = true;
   array.needsUpdate = true;
+  dropOnUpload(array);
   return array;
+};
+
+/** Lets go of an array's pixels once they are on the graphics card: a Spartan's are tens of megabytes. */
+export const dropOnUpload = (array: InstanceType<Three['DataArrayTexture']>): void => {
+  array.onUpdate = () => { (array.image as { data: unknown }).data = null; };
 };
 
 /**

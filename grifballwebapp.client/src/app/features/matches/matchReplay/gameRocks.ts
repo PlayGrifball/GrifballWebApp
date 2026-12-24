@@ -20,8 +20,10 @@
  *   scale and all (gameNormals.ts). A file made before its rocks carried that picture (`own`) has it baked alone, in the
  *   tangent frame of the rock's coordinates (the material's normal picture).
  *
- * OURS: the six repeating pictures are the layers of one array texture, whatever side each has (drawn at the largest's),
- * with mipmaps of their own: a browser on Windows or a Mac gives a fragment shader 16 textures (MAX_TEXTURE_IMAGE_UNITS),
+ * OURS: the six repeating pictures are one array texture of four layers, whatever side each has (drawn at the largest's, at
+ * most ROCK_SIDE), with mipmaps of its own: layer k holds the k-th control picture's three channels and, as its alpha, its
+ * normal picture's x; the last holds the three normal pictures' y. That is two thirds of the memory of a layer for each, and as
+ * many reads: a rock layer's two pictures repeat alike (every one's in Sigma Stadium). One whose do not reads its x once more. A browser on Windows or a Mac gives a fragment shader 16 textures (MAX_TEXTURE_IMAGE_UNITS),
  * of which the sun's shadow maps, the clouds, the occlusion and the reflections take nine and the rock's own normal one.
  *
  * A layer's bumps lie in the frame the game's shaders make (EXACT): the way u runs over the surface, straightened against
@@ -30,7 +32,6 @@
  * stores it for the first set, and an angle to turn it by for the second. Left out, as the service leaves it out: the blend with the level's terrain.
  */
 import { AppLog } from '@core/telemetry/appLog';
-import { arraySide, pictureArray } from '../../players';
 import { joinShader } from './shaderPatch';
 
 type Three = typeof import('three');
@@ -44,9 +45,11 @@ export const ROCK_EXTENSION = 'PLAYGRIFBALL_rock';
 /** The rocks' name in a material's program cache key (joinShader: a program is shared only by materials patched alike). */
 export const ROCK_PATCH = 'gameRocks';
 const LAYERS = 3;
+/** The most pixels a side a repeating picture is drawn at. The game's are 2048 and 4096: at 1024 a far cliff lost its grain. */
+export const ROCK_SIDE = 2048;
 const PICTURES = ['weights', 'control0', 'bumps0', 'control1', 'bumps1', 'control2', 'bumps2'] as const;
 type Picture = typeof PICTURES[number];
-/** The pictures that repeat over a rock, in the order they are stacked: layer k's control picture is 2 k, its normal picture 2 k + 1. */
+/** The pictures that repeat over a rock, as packRocks takes them: layer k's control picture is 2 k, its normal picture 2 k + 1. */
 const STACKED = PICTURES.slice(1) as Exclude<Picture, 'weights'>[];
 
 interface RockLayer {
@@ -91,7 +94,7 @@ export const ROCK_OWN_PLACE = /* glsl */ `
 /** What the fragment shader declares: the rock's pictures and its layers' numbers, and the game's turn of one normal onto another. */
 export const ROCK_FRAGMENT = /* glsl */ `varying vec2 vRockUv;
 uniform sampler2D rockWeights;
-// each layer's control picture and its normal picture, one after the other
+// layer k: its control picture, and in alpha its normal picture's x; the last: the three normal pictures' y
 uniform highp sampler2DArray rockPictures;
 // scale and offset of each layer's control picture and of its normal picture
 uniform vec4 rockFrame[ 3 ];
@@ -143,12 +146,17 @@ export const ROCK_SURFACE = /* glsl */ `
 		vec2 rockOver = texture2D( rockWeights, vNormalMapUv ).rg;
 		#define ROCK_UV( k ) ( rockLayer[ k ].w > 0.5 ? vNormalMapUv : vRockUv )
 		#define ROCK_FRAME( k ) ( rockLayer[ k ].w > 0.5 ? rockSecond : rockFirst )
-		vec3 rockC0 = texture( rockPictures, vec3( ROCK_UV( 0 ) * rockFrame[ 0 ].xy + rockFrame[ 0 ].zw, 0.0 ) ).rgb;
-		vec3 rockC1 = texture( rockPictures, vec3( ROCK_UV( 1 ) * rockFrame[ 1 ].xy + rockFrame[ 1 ].zw, 2.0 ) ).rgb;
-		vec3 rockC2 = texture( rockPictures, vec3( ROCK_UV( 2 ) * rockFrame[ 2 ].xy + rockFrame[ 2 ].zw, 4.0 ) ).rgb;
-		vec3 rockN0 = rockBump( texture( rockPictures, vec3( ROCK_UV( 0 ) * rockBumpsFrame[ 0 ].xy + rockBumpsFrame[ 0 ].zw, 1.0 ) ).rg, rockLayer[ 0 ].z, ROCK_FRAME( 0 ) );
-		vec3 rockN1 = rockBump( texture( rockPictures, vec3( ROCK_UV( 1 ) * rockBumpsFrame[ 1 ].xy + rockBumpsFrame[ 1 ].zw, 3.0 ) ).rg, rockLayer[ 1 ].z, ROCK_FRAME( 1 ) );
-		vec3 rockN2 = rockBump( texture( rockPictures, vec3( ROCK_UV( 2 ) * rockBumpsFrame[ 2 ].xy + rockBumpsFrame[ 2 ].zw, 5.0 ) ).rg, rockLayer[ 2 ].z, ROCK_FRAME( 2 ) );
+		#define ROCK_CONTROL( k ) texture( rockPictures, vec3( ROCK_UV( k ) * rockFrame[ k ].xy + rockFrame[ k ].zw, float( k ) ) )
+		#define ROCK_BUMPS_AT( k ) ( ROCK_UV( k ) * rockBumpsFrame[ k ].xy + rockBumpsFrame[ k ].zw )
+		#define ROCK_ALONG( k, c ) c.a
+		#ifdef ROCK_BUMPS_APART
+			#undef ROCK_ALONG
+			#define ROCK_ALONG( k, c ) texture( rockPictures, vec3( ROCK_BUMPS_AT( k ), float( k ) ) ).a
+		#endif
+		vec4 rockC0 = ROCK_CONTROL( 0 ), rockC1 = ROCK_CONTROL( 1 ), rockC2 = ROCK_CONTROL( 2 );
+		vec3 rockN0 = rockBump( vec2( ROCK_ALONG( 0, rockC0 ), texture( rockPictures, vec3( ROCK_BUMPS_AT( 0 ), 3.0 ) ).r ), rockLayer[ 0 ].z, ROCK_FRAME( 0 ) );
+		vec3 rockN1 = rockBump( vec2( ROCK_ALONG( 1, rockC1 ), texture( rockPictures, vec3( ROCK_BUMPS_AT( 1 ), 3.0 ) ).g ), rockLayer[ 1 ].z, ROCK_FRAME( 1 ) );
+		vec3 rockN2 = rockBump( vec2( ROCK_ALONG( 2, rockC2 ), texture( rockPictures, vec3( ROCK_BUMPS_AT( 2 ), 3.0 ) ).b ), rockLayer[ 2 ].z, ROCK_FRAME( 2 ) );
 		// roughness: red times the layer's white plus its black; occlusion: green, as strong as the layer's normals (at most 1)
 		#define ROCK_ROUGH( k, c ) ( c.r * rockLayer[ k ].y + rockLayer[ k ].x )
 		#define ROCK_SHADE( k, c ) clamp( clamp( rockLayer[ k ].z, 0.0, 1.0 ) * ( c.g - 1.0 ) + 1.0, 0.0, 1.0 )
@@ -207,24 +215,51 @@ function layRock(THREE: Three, material: Standard, rock: RockExtension, pictures
     material.normalMap = pictures.own;
   }
   material.color.setRGB(1, 1, 1);
-  joinShader(material, pictures.own ? `${ROCK_PATCH}:own` : ROCK_PATCH, shader => {
+  const apart = rock.layers.some(l => `${l.scale}|${l.offset}` !== `${l.bumpsScale}|${l.bumpsOffset}`);
+  joinShader(material, `${ROCK_PATCH}${pictures.own ? ':own' : ''}${apart ? ':apart' : ''}`, shader => {
     if (!shader.fragmentShader.includes(NORMALS) || !shader.fragmentShader.includes(OCCLUSION) || !shader.vertexShader.includes(PLACED)) return;
     Object.assign(shader.uniforms, uniforms);
     const [vertex, place, own] = pictures.own ? [ROCK_OWN_VERTEX, ROCK_OWN_PLACE, `#define ROCK_OWN\n${ROCK_OWN_VERTEX}`] : ['', '', ''];
     shader.vertexShader = ROCK_VERTEX + vertex + shader.vertexShader.replace(PLACED, `${PLACED}\n\tvRockUv = uv;${place}`);
-    shader.fragmentShader = own + ROCK_FRAGMENT + shader.fragmentShader.replace(NORMALS, NORMALS + ROCK_SURFACE).replace(OCCLUSION, OCCLUSION + ROCK_OCCLUSION);
+    shader.fragmentShader = (apart ? '#define ROCK_BUMPS_APART\n' : '') + own + ROCK_FRAGMENT + shader.fragmentShader.replace(NORMALS, NORMALS + ROCK_SURFACE).replace(OCCLUSION, OCCLUSION + ROCK_OCCLUSION);
   });
 }
 
 /**
- * The pictures at `indices` as the layers of one array texture, each drawn at the largest one's side, with mipmaps. They
- * are numbers, not colors: read as they are stored, whatever color space a picture is marked with. Their own copies go.
+ * The six pictures that repeat over a rock (control, normal, control, ... : STACKED) as the four layers its shader reads.
+ * Each is drawn at the largest one's side, at most ROCK_SIDE. A picture that did not come is left black.
+ */
+export function packRocks(pictures: (ImageBitmap | null)[]): { side: number, data: Uint8Array<ArrayBuffer> } {
+  const side = Math.min(ROCK_SIDE, Math.max(1, ...pictures.map(p => (p ? Math.max(p.width, p.height) : 1))));
+  const layer = side * side * 4, data = new Uint8Array(layer * (LAYERS + 1));
+  const draw = new OffscreenCanvas(side, side).getContext('2d', { willReadFrequently: true })!;
+  draw.imageSmoothingQuality = 'high';
+  pictures.forEach((picture, n) => {
+    if (!picture) return;
+    draw.drawImage(picture, 0, 0, side, side);
+    const from = draw.getImageData(0, 0, side, side).data, k = n >> 1, at = k * layer;
+    if (n % 2) for (let i = 0; i < layer; i += 4) { data[at + i + 3] = from[i]; data[LAYERS * layer + i + k] = from[i + 1]; }
+    else for (let i = 0; i < layer; i += 4) { data[at + i] = from[i]; data[at + i + 1] = from[i + 1]; data[at + i + 2] = from[i + 2]; }
+  });
+  return { side, data };
+}
+
+/**
+ * The pictures at `indices` packed into one array texture (packRocks), with mipmaps. They are numbers, not colors: read as
+ * they are stored, whatever color space a picture is marked with. Their own copies go.
  */
 async function stackPictures(THREE: Three, indices: number[], loadTexture: (index: number) => Promise<Texture>, anisotropy: number): Promise<Texture> {
   const textures = await Promise.all(indices.map(index => loadTexture(index)));
-  const images = textures.map(texture => (texture.image ?? null) as ImageBitmap | null);
-  const stack = pictureArray(THREE, images, arraySide(images));
+  const { side, data } = packRocks(textures.map(texture => (texture.image ?? null) as ImageBitmap | null));
+  const stack = new THREE.DataArrayTexture(data, side, side, LAYERS + 1);
+  stack.wrapS = stack.wrapT = THREE.RepeatWrapping;
+  stack.minFilter = THREE.LinearMipmapLinearFilter;
+  stack.magFilter = THREE.LinearFilter;
+  stack.generateMipmaps = true;
+  stack.needsUpdate = true;
   stack.anisotropy = anisotropy;
+  // The numbers go once the GPU has them, as a picture's decoded copy does (closeOnUpload): they are 67 MB at 2048 a side
+  stack.onUpdate = () => { stack.image = { data: null, width: side, height: side, depth: LAYERS + 1 }; };
   for (const texture of new Set(textures)) texture.dispose();
   return stack;
 }
