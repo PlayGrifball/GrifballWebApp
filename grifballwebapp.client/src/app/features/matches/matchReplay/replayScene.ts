@@ -22,6 +22,7 @@ import { castShadowMeshes } from './gameShadowMeshes';
 import { joinShader } from './shaderPatch';
 import { sameLooks } from './gameFewerShaders';
 import { isShape, joinShapes, shapeOf } from './gameWhole';
+import { applyGamePanes } from './gamePanes';
 import { applyGameRocks } from './gameRocks';
 import { withGameNormals } from './gameNormals';
 import { fogTheSky, GAME_FOG_ACTIVE, gameFogUniforms, readGameFog, withGameFog } from './gameFog';
@@ -397,6 +398,8 @@ export const createReplayScene = async (
     // The rocks' three layers laid per pixel over each rock's own normals, as the game lays them: the grain of a
     // rock face, which a baked picture (a texel every meter or two of a cliff) cannot hold
     await applyGameRocks(THREE, gltf.scene, texture, log, drawing.anisotropy);
+    // The mottles of the glass panes inside them
+    await applyGamePanes(THREE, gltf.scene, texture, log, drawing.anisotropy);
     // Their light behind the glass panes inside them, as the game orders what is see-through
     (drawing.renderer as unknown as { setTransparentSort?: (order: ReturnType<typeof hardLightSort>) => void }).setTransparentSort?.(hardLightSort(camera));
   };
