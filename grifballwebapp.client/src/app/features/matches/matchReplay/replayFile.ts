@@ -251,6 +251,17 @@ function whole(column: number[] | undefined, samples: number): column is number[
   return column?.length === samples && samples > 0;
 }
 
+/** Seconds into a match within which its players come onto the court: the film has each from some ticks after its start. */
+const comeWithin = 2;
+
+/** A life that begins just after the match does, begun with it: they stand where they come in, or the court would be empty until it is played. */
+function fromTheStart(life: ReplayFileLife, start: number, tickRate: number): ReplayFileLife {
+  const wait = life.t[0] - start;
+  if (wait <= 0 || wait > comeWithin * tickRate) return life;
+  const still = (steps: number[]) => [steps[0], 0, ...steps.slice(1)], held = (values?: number[]) => (values?.length ? [values[0], ...values] : values);
+  return { ...life, t: [start, wait, ...life.t.slice(1)], x: still(life.x), y: still(life.y), z: life.z?.length ? still(life.z) : life.z, yaw: held(life.yaw), pitch: held(life.pitch) };
+}
+
 /** A life of the file ready to read; the levels stood on in it are added to `stood` (see `levels`). */
 function readLife(life: ReplayFileLife, units: ReplayFile['units'], stood: Map<number, number>): ReplayLife {
   const samples = life.t.length;
@@ -295,6 +306,7 @@ export function readReplay(file: ReplayFile): Replay {
   if (file.format !== replayFormat)
     throw new Error(`Replay format ${file.format} is not one this page reads`);
 
+  const start = file.film.match_start ?? 0;
   const players = new Map<number, ReplayPlayer>();
   const stood = new Map<number, number>();
   for (const p of file.players) {
@@ -304,7 +316,7 @@ export function readReplay(file: ReplayFile): Replay {
   for (const life of file.lives) {
     const player = players.get(life.player);
     if (!player || life.t.length < 2) continue;
-    player.lives.push(readLife(life, file.units, stood));
+    player.lives.push(readLife(fromTheStart(life, start, file.film.tick_rate), file.units, stood));
   }
   for (const player of players.values())
     player.lives.sort((a, b) => a.t[0] - b.t[0]);
@@ -316,7 +328,7 @@ export function readReplay(file: ReplayFile): Replay {
   const sorted = [...players.values()].sort((a, b) => (a.team ?? 9) - (b.team ?? 9) || a.name.localeCompare(b.name));
   return {
     tickRate: file.film.tick_rate,
-    start: file.film.match_start ?? 0,
+    start,
     end: file.film.end,
     bounds: { minX, minY, maxX, maxY },
     floor,
