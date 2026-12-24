@@ -1313,7 +1313,7 @@ describe('with the game\'s own clips', () => {
   /** Whether the graphics can draw a court's surroundings from a place in it (a reflection volume's). */
   let mirrors = true;
   /** The renderer's shadow maps, as the graphics made last have them. */
-  let shadowMaps: { enabled: boolean, type: number, autoUpdate: boolean } | null = null;
+  let shadowMaps: { enabled: boolean, type: number, autoUpdate: boolean, needsUpdate: boolean } | null = null;
   /**
    * Graphics whose renderer can draw into targets, as WebGL's can: the game's sky and display transform are built on it
    * (`fails`: it cannot). What the scene draws stays what the specs look at; the display pass's draws are kept apart.
@@ -1323,7 +1323,7 @@ describe('with the game\'s own clips', () => {
     let current: unknown = null;
     frames = [];
     skyLights = [];
-    const shadowMap = { enabled: false, type: 0, autoUpdate: true };
+    const shadowMap = { enabled: false, type: 0, autoUpdate: true, needsUpdate: false };
     shadowMaps = shadowMap;
     return {
       ...made,
@@ -1495,9 +1495,15 @@ describe('with the game\'s own clips', () => {
 
     expect(await scene.court(glowing(gameSkyEnvironment))).toBeTrue();
 
+    // Not while it was being made, with nothing of the court in the scene yet
+    expect(shadowMaps?.needsUpdate).toBeFalse();
+    draw(0);
+    expect(shadowMaps?.needsUpdate).withContext('drawn with the court\'s first frame').toBeTrue();
+    shadowMaps!.needsUpdate = false;
+    draw(0);
+    expect(shadowMaps?.needsUpdate).withContext('and no other').toBeFalse();
     expect(gameSkyOf()).toBeDefined();
     expect(glowOf()).toBe(13);
-    draw(0);
     expect(frames.at(-1)?.scene).withContext('the frame is drawn into the display\'s picture').not.toBeNull();
     const suns: DirectionalLight[] = [];
     draw(0).scene.traverse(o => { if ((o as { isDirectionalLight?: boolean }).isDirectionalLight && o.visible) suns.push(o as DirectionalLight); });
@@ -2105,9 +2111,9 @@ describe('with the game\'s own clips', () => {
     scene.dispose();
   });
 
-  it('draws the game\'s sky without shadows on a renderer that has no shadow map', async () => {
-    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
-    const withMap = targets();
+  for (const { screen, width } of [{ screen: 'a desktop', width: 1600 }, { screen: 'a phone', width: 390 }]) it(`draws the game's sky without shadows on ${screen} whose renderer has no shadow map`, async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(width);
+    const withMap = width < 700 ? phoneTargets() : targets();
     const noShadowMap: FakeGraphics['graphics'] = async (THREE, canvas) => {
       const made = await withMap(THREE, canvas);
       const renderer: typeof made.renderer & { shadowMap?: unknown } = { ...made.renderer };
