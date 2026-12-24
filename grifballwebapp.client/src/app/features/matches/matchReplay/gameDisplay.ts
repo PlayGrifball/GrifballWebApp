@@ -15,7 +15,7 @@ import { GAME_METER, gameMeter, MeterRenderer } from './gameMeter';
  * The game multiplies its light by the camera's exposure, 2^E (pvExposure), in its shaders: the lit scene, the sky, the
  * fog's light and the effects alike. Here the court is lit in the game's own units (its sun, its sky's light, its fog)
  * and the pass multiplies the whole frame by that one exposure. The game measures E from its lit scene (its
- * auto-exposure, 0x140596ca8: gameMeter.ts, off for now): see GAME_EXPOSURE_EV.
+ * auto-exposure, 0x140596ca8: gameMeter.ts): see GAME_EXPOSURE_EV.
  * The game's bloom is added before the shoulder (gameBloom.ts), where the renderer can draw into its pictures.
  * With the game's temporal antialiasing (`temporal`: gameTemporal.ts) the two are apart: the graded picture is
  * antialiased between them, and the composite sharpens it. Without it (four samples a pixel, no history) nothing is.

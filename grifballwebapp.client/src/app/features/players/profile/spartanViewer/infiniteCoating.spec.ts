@@ -415,7 +415,9 @@ describe('applyInfiniteCoatings', () => {
       const patched = patchCoatingShader('#include <aomap_fragment>');
 
       expect(patched).toContain('#include <aomap_fragment>');
-      expect(patched).toContain('reflectedLight.indirectDiffuse *= co.light;');
+      expect(patched).toContain('#ifndef GAME_AO\n  reflectedLight.indirectDiffuse *= co.light;');
+      // Where the court's contact shading is, its lights take the smaller of the two, from before they are summed
+      expect(patchCoatingShader('#include <map_fragment>')).toContain('#ifdef GAME_AO\n    gameAoSeen = min(gameAoSeen, co.light);\n  #endif');
       expect(patched).toContain('reflectedLight.directDiffuse *= 1.0 + 0.3 * ( co.light - 1.0 );');
       // A Spartan's part keeps its occlusion in its albedo, and its lights whole
       expect(coatingDeclarations).toContain('mix(vec3(0.5, 0.5, 1.0), detail, cGlobal.w), 1.0, vec2(0.0), 0.04, 0.0);');
