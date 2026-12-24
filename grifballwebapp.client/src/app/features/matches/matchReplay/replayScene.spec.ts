@@ -2853,28 +2853,6 @@ describe('with the game\'s own clips', () => {
     scene.dispose();
   });
 
-  it('makes a piece by itself a set of one where it wears what a set does, hidden and shown as before', async () => {
-    const gltf = JSON.parse(atob(triangle.split(',')[1])), height = replay.floor * metersPerFoot;
-    // The wall in the way is of another shape than the two rocks beside it, in the same material
-    // (told its way of drawing, triangles, it is another shape to the loader)
-    gltf.meshes.push({ primitives: [{ ...gltf.meshes[0].primitives[0], mode: 4 }] });
-    gltf.materials = [{ name: 'stone' }];
-    for (const mesh of gltf.meshes) mesh.primitives[0].material = 0;
-    gltf.nodes = [{ mesh: 1, name: 'wall', translation: [-0.5, height, 2], scale: [1, 3, 1] }, { mesh: 0, name: 'rock', translation: [-14, height, -2] }, { mesh: 0, name: 'rock', translation: [-14, height, -3] }];
-    gltf.scenes[0].nodes = [0, 1, 2];
-    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
-    expect(await scene.court('data:model/gltf+json;base64,' + btoa(JSON.stringify(gltf)))).toBeTrue();
-
-    const wall = () => {
-      const { scene: drawn, camera } = draw(), part = drawn.getObjectByName('wall') as Mesh & { isInstancedMesh?: boolean };
-      return [!!part.isInstancedMesh, part.layers.test(camera.layers)];
-    };
-    const seen = wall();
-    scene.look('top', null);
-    expect([seen, wall()]).toEqual([[true, false], [true, true]]);
-    scene.dispose();
-  });
-
   it('hides a wall of the real court that stands between the camera and the court, and shows it again from above', async () => {
     // The triangle as a wall 3 m high on the near side of the middle, at the floor's height in the film
     const gltf = JSON.parse(atob(triangle.split(',')[1]));

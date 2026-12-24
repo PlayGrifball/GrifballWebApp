@@ -451,8 +451,10 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
       list.overrideMaterial = material;
       renderer.render(list, camera);
     };
+    // (with nothing solid in the view the picture is drawn all the same, empty)
+    const none = kinds.every(kind => kind.length === 0);
     kinds.forEach((kind, index) => {
-      if (index === 0 || kind.length > 0) drawAll(kind, normals[index]);
+      if (kind.length > 0 || (none && index === 0)) drawAll(kind, normals[index]);
     });
     for (const { material, rocks } of reliefs.values()) if (rocks.length > 0) drawAll(rocks, material);
     if (!share) return;
