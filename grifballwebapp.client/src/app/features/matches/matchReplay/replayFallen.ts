@@ -45,11 +45,10 @@ const aloftFrom = 0.12;
 /** What a Spartan wears that comes off as they die, by its node's name: the armor ability. */
 const comesOff = ['thruster'];
 /**
- * Seconds after a death from which on it is gone. MEASURED on the film of a match: where it comes off, it is there 0.9 s after
- * the death (the median) and gone a few frames later, so none lies on the floor. INFERRED: so at every death, though the film
- * has it at under half of them; the replay does not say which.
+ * Seconds after a death from which on it is gone. MEASURED on three films: every body that dies drops it at that very tick
+ * (919 of 919), and it is taken away one to six ticks later (235 of 240 in one of them): none lies on the floor.
  */
-const goneAfter = 0.9;
+const goneAfter = 0.1;
 /** The most falls kept: a round's worth of deaths. */
 const keptMost = 32;
 /** The ticks between the two poses a dying player's speed is read from: the film's own. */

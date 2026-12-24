@@ -75,7 +75,7 @@ describe('fallenBodies', () => {
       return thruster.visible;
     };
 
-    expect([seen(1201), seen(1240), seen(1260), seen(1440), seen(1210)]).toEqual([true, true, false, false, true]);
+    expect([seen(1201), seen(1210), seen(1440), seen(1202)]).toEqual([true, false, false, true]);
     seen(1440);
     bodies.rise(1);
     expect(thruster.visible).toBeTrue();
