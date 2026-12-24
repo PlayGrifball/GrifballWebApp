@@ -65,6 +65,11 @@ describe('gameMeter', () => {
       eased.aim(-1, 1.3);
       eased.step(0.1, 1.5);
       expect(eased.value).toBeCloseTo(-0.015 - 0.1, 6);
+      // And up as down
+      const up = settled(0);
+      up.aim(0.5, 1);
+      up.step(0.02, 1.2);
+      expect(up.value).toBeCloseTo(0.5 * 1.5 * 0.02, 6);
     });
 
     it('holds while the last tenth of a second\'s targets lie on both sides of it', () => {
@@ -210,10 +215,13 @@ describe('gameMeter', () => {
     const tint = add(new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.MultiplyBlending, premultipliedAlpha: true }));
     const sky = add(new THREE.ShaderMaterial({ fragmentShader: 'void main() { gl_FragColor = vec4(1.0); }' }), 'game-sky') as ShaderMaterial;
 
+    // Two pieces of one material, and a piece of several: each material is joined once
+    scene.add(new THREE.Mesh(new THREE.BufferGeometry(), [solid, glass]));
+
     await frame();
     await frame();
 
-    expect(solid.customProgramCacheKey()).toContain(METER_PATCH);
+    expect(solid.customProgramCacheKey().split(METER_PATCH)).toHaveSize(2);
     // Its own shader, as three.js builds it, with the exposure the display has; one that is not lit so stays as it is
     const built = (fragmentShader: string) => {
       const shader = { uniforms: {} as Record<string, unknown>, vertexShader: '', fragmentShader };
