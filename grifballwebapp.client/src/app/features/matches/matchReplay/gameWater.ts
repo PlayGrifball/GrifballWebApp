@@ -469,7 +469,7 @@ function halved(whole: Float64Array, width: number, height: number): Float64Arra
 export function spreadCopies(data: Uint8Array, width: number, height: number): Copy[] {
   const copies: Copy[] = [{ data, width, height }], reds = data.filter((_, i) => i % 4 === 0);
   const mean = reds.reduce((sum, red) => sum + red, 0) / reds.length;
-  let whole = Float64Array.from(data);
+  let whole: Float64Array = Float64Array.from(data);
   while (width > 1 || height > 1) {
     whole = halved(whole, width, height);
     width = Math.max(1, width >> 1);
