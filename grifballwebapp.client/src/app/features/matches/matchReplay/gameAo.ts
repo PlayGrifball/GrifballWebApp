@@ -413,9 +413,9 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
 
   return {
     uniforms,
-    /** Joins all there is under `root` now, seen or not: its shaders can then be made before it is drawn. */
-    join(root: Object3D) {
-      root.traverse(part => { joinPart(part as Mesh); });
+    /** Joins all there is under `root` now, seen or not, but `left` (the waters, never drawn for this): its shaders can then be made before it is drawn. */
+    join(root: Object3D, left?: ReadonlySet<Object3D>) {
+      root.traverse(part => { if (!left?.has(part)) joinPart(part as Mesh); });
     },
     /** The solid pieces' depth as last drawn, as big as the canvas (the water reads what lies under it there: gameWater.ts). */
     depth,

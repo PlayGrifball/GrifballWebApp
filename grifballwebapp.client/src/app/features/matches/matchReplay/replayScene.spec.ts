@@ -1784,12 +1784,11 @@ describe('with the game\'s own clips', () => {
     const before = frames.length;
     draw(0);
 
-    // The contact shading's depth, then the two steps into the display pass's target, which is then shown
+    // The two steps into the display pass's target, which is then shown (the contact shading's depth is a drawing of its own pieces)
     const drawn = frames.slice(before);
-    expect(drawn).toHaveSize(3);
-    expect(drawn[1].scene).toBe(drawn[2].scene);
+    expect(drawn).toHaveSize(2);
+    expect(drawn[0].scene).toBe(drawn[1].scene);
     expect(drawn[1].scene).toEqual(jasmine.objectContaining({ isWebGLRenderTarget: true, width: 800, height: 450 }));
-    expect(drawn[0].scene).not.toBe(drawn[1].scene);
     expect(lake.layers.mask).toBe(1);
     // The court gone, the frame is drawn in one step again
     expect(await scene.court(triangle)).toBeTrue();
@@ -2090,11 +2089,14 @@ describe('with the game\'s own clips', () => {
     const probesFreed = () => freed.calls.all().map(call => (call.object as InstanceType<typeof THREE.Data3DTexture>).image).filter(({ width, depth }) => depth === 2 && width >= 16).length;
     const said = log(), scene = await createReplayScene(sized(), replay, null, colors, none, said, targets());
 
-    expect(await scene.court(withEnvironment({ ...wholeLook, lightProbes }))).toBeTrue();
+    // Its court waits for them, and another comes meanwhile
+    const waiting = scene.court(withEnvironment({ ...wholeLook, lightProbes }));
+    for (let i = 0; i < 200 && unpacking.calls.count() === 0; i++) await new Promise(done => setTimeout(done, 5));
     expect(unpacking).toHaveBeenCalledTimes(1);
     expect(await scene.court(triangle)).toBeTrue();
     expect(probesFreed()).toBe(0);
     unpacked();
+    expect(await waiting).withContext('the court that went').toBeFalse();
     for (let i = 0; i < 200 && probesFreed() < 3; i++) await new Promise(done => setTimeout(done, 5));
 
     expect(probesFreed()).toBe(3);

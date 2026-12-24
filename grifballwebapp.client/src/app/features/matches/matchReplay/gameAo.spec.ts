@@ -252,10 +252,12 @@ describe('gameAo', () => {
     const root = new THREE.Group(), solid = new THREE.MeshStandardMaterial(), glass = new THREE.MeshStandardMaterial({ transparent: true });
     const [own, untouched] = [solid.onBeforeCompile, glass.onBeforeCompile];
     root.visible = false;
-    root.add(new THREE.Mesh(new THREE.BufferGeometry(), solid), new THREE.Mesh(new THREE.BufferGeometry(), glass));
+    const water = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial()), still = water.material.onBeforeCompile;
+    root.add(new THREE.Mesh(new THREE.BufferGeometry(), solid), new THREE.Mesh(new THREE.BufferGeometry(), glass), water);
     const ao = gameAo(THREE, renderer);
 
-    ao.join(root);
+    ao.join(root, new Set([water]));
+    expect(water.material.onBeforeCompile).withContext('left out').toBe(still);
 
     expect(solid.onBeforeCompile).not.toBe(own);
     expect(glass.onBeforeCompile).toBe(untouched);
