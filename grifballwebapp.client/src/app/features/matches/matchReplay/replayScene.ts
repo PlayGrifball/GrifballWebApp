@@ -316,8 +316,8 @@ export const createReplayScene = async (
   let stillCourt: Object3D | null = null;
   /** What is still coming with a court that its shaders depend on: the map's light probes, the light of the level's cubemap. */
   let coming: Promise<void>[] = [];
-  /** Whether a court's shaders are being made: the last picture stands meanwhile. */
-  let making = false;
+  /** The court (its turn) whose shaders are being made: the last picture stands meanwhile. */
+  let making: number | null = null;
   /** A court with its water as the game's shader draws it (gameWater.ts): its contact shading, then its frame. Null without. */
   let water: { shade: () => void, draw: () => void } | null = null;
   /** The game's temporal antialiasing, with the game's display where the renderer can keep its pictures. Null: four samples a pixel. */
@@ -714,7 +714,7 @@ export const createReplayScene = async (
     renderer.autoClear = clearing;
   };
   const frame = () => {
-    if (making) return;
+    if (making === courtTurn) return;
     const now = performance.now();
     // A stalled frame (a hidden tab) does not fling the camera
     const seconds = Math.min((now - drawn) / 1000, 0.1);
@@ -1023,6 +1023,20 @@ export const createReplayScene = async (
   });
   /** Bumped when the real court is no longer wanted, so one still being loaded is let go of when it arrives. */
   let courtTurn = 0;
+  /** Makes the court's shaders and passes ready before it is drawn, once what they depend on has come: for one that went meanwhile, nothing. */
+  const makeReady = async (turn: number) => {
+    making = turn;
+    try {
+      // (the cubemap is drawn once it has come, which would wait for every shader being made)
+      await Promise.all(coming);
+      if (disposed || turn !== courtTurn) return;
+      await rehearse();
+      await makeShaders();
+    } finally {
+      // (another court's may be being made since)
+      if (making === turn) making = null;
+    }
+  };
   let outlinesOn = true;
 
   /** Puts the ball with its carrier: in the hand the game's clips hold it in, or without them (or the bone) held out ahead. */
@@ -1806,15 +1820,7 @@ export const createReplayScene = async (
         const floorAt = heights.length > 0 ? Math.max(...heights) : 0;
         for (const mark of lying) mark.part.position.y = mark.over + (mark.atFeet ? ringLift : floorAt);
         showAgain();
-        making = true;
-        try {
-          // (the cubemap is drawn once it has come, which would wait for every shader being made)
-          await Promise.all(coming);
-          await rehearse();
-          await makeShaders();
-        } finally {
-          making = false;
-        }
+        await makeReady(turn);
         // Another came, or this one went, while they were made: it was let go of with its scene
         if (disposed || turn !== courtTurn) return false;
         if (!courtLogged) log.info('The theater shows the real court', undefined, facts());

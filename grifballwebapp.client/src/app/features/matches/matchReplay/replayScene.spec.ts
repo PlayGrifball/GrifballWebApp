@@ -1512,12 +1512,9 @@ describe('with the game\'s own clips', () => {
     const room = draw(0).scene.environment;
     expect(await scene.court(withEnvironment({ ...gameSkyEnvironment, ...skyExtras }))).toBeTrue();
 
-    // At first the level's own sky, as a file without the cubemap keeps it
+    // The court is there once its cubemap is, which took the place of the level's own sky
     const drawn = draw(0).scene;
-    expect(skyLights).toHaveSize(1);
-    expect(drawn.environment).toBe(skyLights[0].texture);
     expect(drawn.getObjectByName('game-nebula')).toBeDefined();
-    for (let waited = 0; skyLights.length < 2 && waited < 100; waited++) await new Promise(resolve => setTimeout(resolve, 20));
     expect(skyLights).toHaveSize(2);
     expect(skyLights[1].lit).toEqual(['game-global-cubemap']);
     expect(drawn.environment).toBe(skyLights[1].texture);
@@ -1558,10 +1555,8 @@ describe('with the game\'s own clips', () => {
 
     const court = draw(0).scene.getObjectByName('real-court')!;
     const uniforms = cubeOf(court)!;
-    // Off until the cubemap's picture has loaded and its surroundings picture is drawn
-    expect(uniforms['gameCubeReach'].value).toBe(0);
-    await until(() => skyLights.some(light => light.lit[0] === 'game-global-cubemap'));
-    await until(() => uniforms['gameCubeReach'].value !== 0);
+    // The court is there once the cubemap's picture has loaded and its surroundings picture is drawn
+    expect(skyLights.some(light => light.lit[0] === 'game-global-cubemap')).toBeTrue();
     expect(uniforms['gameCubeReach'].value).toBe(GAME_SKY_REACH);
     // The volume's box, in the scene: the court stands lowered
     const box = [uniforms['gameCubeBoxMin'].value, uniforms['gameCubeBoxMax'].value] as InstanceType<typeof THREE.Vector3>[];
@@ -1580,10 +1575,13 @@ describe('with the game\'s own clips', () => {
     spyOn(THREE.TextureLoader.prototype, 'loadAsync').and.returnValue(new Promise<never>(resolve => { loading.loaded = resolve; }));
     const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());
     const room = draw(0).scene.environment;
-    expect(await scene.court(withEnvironment({ ...gameSkyEnvironment, ...skyExtras }))).toBeTrue();
+    // The court waits for its cubemap's picture, and goes before it has come
+    const first = scene.court(withEnvironment({ ...gameSkyEnvironment, ...skyExtras }));
+    await until(() => loading.loaded !== undefined && skyLights.length === 1);
     expect(await scene.court(triangle)).toBeTrue();
 
     loading.loaded?.(new THREE.Texture() as never);
+    expect(await first).toBeFalse();
     await until(() => skyLights.length === 2);
 
     expect(skyLights).toHaveSize(2);
