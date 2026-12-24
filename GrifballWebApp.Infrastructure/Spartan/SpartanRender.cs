@@ -35,6 +35,10 @@ public sealed class SpartanRenderReport
     public int Failed { get; set; }
     public int Retrying { get; set; }
     public int Marked { get; set; }
+    /// <summary>Files kept before models shared their pictures, whose pictures this run took out.</summary>
+    public int Split { get; set; }
+    /// <summary>Shared pictures no file has shown for long, deleted.</summary>
+    public int PicturesLetGo { get; set; }
     public bool Disabled { get; set; }
     public bool CatalogUnavailable { get; set; }
     public int Waiting { get; set; }
@@ -56,7 +60,8 @@ public sealed class SpartanRenderSource(
     TimeProvider time,
     XboxArmorThrottle throttle,
     ILogger<SpartanRenderSource> logger,
-    Application.Spartan.SpartanRenderProgress progress)
+    Application.Spartan.SpartanRenderProgress progress,
+    SpartanPictureStore pictures)
 {
     /// <summary>Users who show their equipped set and have no render row yet are queued this many at a time.</summary>
     private const int NewRendersPerRun = 100;
@@ -73,6 +78,8 @@ public sealed class SpartanRenderSource(
         }
         var now = time.GetUtcNow().UtcDateTime;
         report.Marked = await AskAgainForChangedSetsAsync(ct);
+        report.Split = await pictures.SplitOldFilesAsync(ct);
+        report.PicturesLetGo = await pictures.LetGoOfUnusedAsync(ct);
 
         var expired = now - _options.RenderingExpiresAfter;
         // Each with its user's display name for the report, in the same query
@@ -259,7 +266,7 @@ public sealed class SpartanRenderSource(
         await using var transaction = await context.Database.BeginTransactionAsync(ct);
         await DeleteFilesAsync(render.UserId, ct);
         foreach (var (name, file) in files)
-            context.UserSpartanFiles.Add(new UserSpartanFile { UserId = render.UserId, Name = name, ContentType = file.ContentType, Content = file.Content });
+            await pictures.KeepAsync(new UserSpartanFile { UserId = render.UserId, Name = name, ContentType = file.ContentType, Content = file.Content }, ct);
         await context.SaveChangesAsync(ct);
         // The files are a model and pictures, megabytes: not held for the rest of the run
         DetachFiles(render.UserId);
@@ -304,6 +311,8 @@ public sealed class SpartanRenderSource(
     private void DetachFiles(int userId)
     {
         foreach (var tracked in context.ChangeTracker.Entries<UserSpartanFile>().Where(e => e.Entity.UserId == userId).ToList())
+            tracked.State = EntityState.Detached;
+        foreach (var tracked in context.ChangeTracker.Entries<UserSpartanFilePicture>().Where(e => e.Entity.UserId == userId).ToList())
             tracked.State = EntityState.Detached;
     }
 
@@ -590,6 +599,7 @@ public sealed class SpartanRenderJob(SpartanRenderSource renders, ILogger<Sparta
         var result = report.Disabled || report.Waiting == 0 ? JobRunReport.Skipped(summary)
             : report.CatalogUnavailable || (report.Failed + report.Retrying > 0 && report.Done == 0) ? JobRunReport.Failed(summary)
             : JobRunReport.Succeeded(summary);
-        return result.With("waiting", report.Waiting).With("done", report.Done).With("failed", report.Failed).With("retrying", report.Retrying).With("marked", report.Marked);
+        return result.With("waiting", report.Waiting).With("done", report.Done).With("failed", report.Failed).With("retrying", report.Retrying).With("marked", report.Marked)
+            .With("split", report.Split).With("picturesLetGo", report.PicturesLetGo);
     }
 }

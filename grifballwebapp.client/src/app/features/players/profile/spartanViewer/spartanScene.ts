@@ -2,6 +2,7 @@ import { inject, InjectionToken } from '@angular/core';
 import { AppLog } from '@core/telemetry/appLog';
 import { applyEnergySwords } from './energySword';
 import { applyInfiniteCoatings } from './infiniteCoating';
+import { createSharedTextures } from './sharedTextures';
 import { boundsOf, FACING_CAMERA, onPhone, shrinkTextures, textureSize } from './spartanModel';
 import { SceneGraphicsFactory, webglGraphics } from './sceneGraphics';
 
@@ -65,6 +66,7 @@ export const createSpartanScene = async (
   ]);
 
   const drawing = await graphics(THREE, canvas);
+  const shared = createSharedTextures(drawing);
   const { renderer } = drawing;
   const scene = new THREE.Scene();
   scene.environment = drawing.environment;
@@ -122,7 +124,7 @@ export const createSpartanScene = async (
       const gltf = await loader.loadAsync(url);
       const swords = await applyEnergySwords(THREE, gltf.scene, index => gltf.parser.getDependency('texture', index), log);
       // A desktop draws the armor's coating as the game does; a phone keeps the baked pictures
-      if (!onPhone()) await applyInfiniteCoatings(THREE, gltf.scene, index => gltf.parser.getDependency('texture', index), log, drawing.anisotropy);
+      if (!onPhone()) await applyInfiniteCoatings(THREE, gltf.scene, shared.of(gltf.parser), log, drawing.anisotropy);
       // The textures as large as the model is on screen (it fills the view's height, less a margin); on a phone, smaller
       const textures = textureSize(window.innerWidth, 1, canvas.clientHeight * renderer.getPixelRatio() / FRAMING);
       if (textures !== null && !disposed && mine === latest) await shrinkTextures(THREE, gltf.scene, textures, log);

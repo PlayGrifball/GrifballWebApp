@@ -13,6 +13,8 @@ export interface SceneRenderer {
   autoClear: boolean;
   /** Clears the depth alone: what is drawn next is drawn over what was drawn, whatever its distance. */
   clearDepth(): void;
+  /** Puts a texture on the graphics card now, not when it is first drawn. */
+  initTexture?(texture: Texture): void;
 }
 
 /** A canvas's renderer and the light its models reflect, and the way to let go of both. */

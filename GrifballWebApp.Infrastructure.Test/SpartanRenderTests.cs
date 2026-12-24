@@ -137,7 +137,7 @@ public class SpartanRenderTests : SqliteContextFixture
     {
         var mapper = new SpartanArmorMapper(_halo, HybridCaches.InMemory()) { Delay = (_, _) => Task.CompletedTask };
         var client = new InfiniteSpartanRenderClient(new HttpClient(_service) { BaseAddress = new Uri("http://render.test/") });
-        return new SpartanRenderSource(Context, mapper, _catalogs, client, Options.Create(_options), _time, _throttle, NullLogger<SpartanRenderSource>.Instance, _progress)
+        return new SpartanRenderSource(Context, mapper, _catalogs, client, Options.Create(_options), _time, _throttle, NullLogger<SpartanRenderSource>.Instance, _progress, new SpartanPictureStore(Context, _time))
         {
             Delay = (_, _) =>
             {

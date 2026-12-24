@@ -153,7 +153,7 @@ public class DatabaseProviderUnitTests
     private static readonly string[] TablesWithoutHistory =
     [
         "Auth.ChatMonths", "Blog.BlogImages", "Discord.Outbox", "Event.HistoricalImportJobs", "Event.HistoricalProvenance", "Event.HistoricalSeasonReviews", "Event.HistoricalSourceSnapshots",
-        "Event.HistoricalSources", "Event.StatFlags", "Infinite.MapCourtModelFiles", "Infinite.MapCourtModelPriorities", "Infinite.MapCourtModels", "Infinite.MapFiles", "Infinite.MapInfos", "Infinite.MatchFilmChunks", "Infinite.MatchFilms", "Infinite.MatchReplays", "Infinite.ModeInfos", "Infinite.SpartanClipFiles", "Infinite.SpartanClips", "Xbox.HaloItems", "Xbox.UserSpartanFiles", "Xbox.UserSpartanRenders", "Xbox.XboxUserArmor", "Xbox.XboxUserGamertagChecks", "Xbox.XboxUserImages", "Xbox.XuidLookups",
+        "Event.HistoricalSources", "Event.StatFlags", "Infinite.MapCourtModelFiles", "Infinite.MapCourtModelPriorities", "Infinite.MapCourtModels", "Infinite.MapFiles", "Infinite.MapInfos", "Infinite.MatchFilmChunks", "Infinite.MatchFilms", "Infinite.MatchReplays", "Infinite.ModeInfos", "Infinite.SpartanClipFiles", "Infinite.SpartanClips", "Xbox.HaloItems", "Xbox.SpartanPictures", "Xbox.UserSpartanFilePictures", "Xbox.UserSpartanFiles", "Xbox.UserSpartanRenders", "Xbox.XboxUserArmor", "Xbox.XboxUserGamertagChecks", "Xbox.XboxUserImages", "Xbox.XuidLookups",
     ];
 
     // Every table keeps its rows' history but the background jobs' bookkeeping, whose rows churn and would grow it
