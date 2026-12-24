@@ -136,6 +136,13 @@ describe('gameEffects', () => {
     effects.dispose();
   });
 
+  it('is put in the see-through order by where its object stands, not by its mesh at the court\'s middle', () => {
+    const effects = gameEffects(THREE, readGameEffects(environment()) as GameEffects, () => new THREE.Texture());
+
+    expect(effects.group.children[0].userData['sortPlace']).toEqual([10, 20, 30]);
+    effects.dispose();
+  });
+
   it('adds an additive system\'s light, and stands an effect without a forward or with one along its up', () => {
     const raw = environment({ ...steam(), blend: 'additive' });
     raw.placedEffects[0] = { ...raw.placedEffects[0], forward: null as never };
