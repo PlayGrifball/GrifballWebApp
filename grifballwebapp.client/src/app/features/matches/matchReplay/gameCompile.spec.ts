@@ -1,0 +1,79 @@
+import * as THREE from 'three';
+import { CARD_MS, compileAhead, CompileRenderer, picturesOf } from './gameCompile';
+
+describe('gameCompile', () => {
+  /** A renderer that says what it was asked, whose card is done after `polls` looks. */
+  const stage = (polls = 0) => {
+    const said: string[] = [];
+    let target: unknown = 'canvas', left = polls;
+    const read = new THREE.Texture({ width: 1 } as never);
+    const renderer = {
+      compileAsync: (root: THREE.Object3D) => { said.push(`compile ${root.name} for ${String(target)}`); return Promise.resolve(root); },
+      initTexture: (texture: THREE.Texture) => { said.push(`send ${texture.name}`); },
+      getRenderTarget: () => target,
+      setRenderTarget: (next: unknown) => { target = next; },
+      info: { programs: [{ getUniforms: () => said.push('ask') }] },
+      properties: { get: () => ({ uniforms: { joined: { value: read }, number: { value: 1 } } }) },
+      getContext: () => ({
+        SYNC_GPU_COMMANDS_COMPLETE: 1, SYNC_STATUS: 2, SIGNALED: 3,
+        fenceSync: () => ({}), flush: () => undefined, deleteSync: () => said.push('done'),
+        getSyncParameter: () => (left-- > 0 ? 0 : 3),
+      }),
+    };
+    read.name = 'joined';
+    const own = new THREE.Texture({ width: 1 } as never);
+    own.name = 'own';
+    const root = new THREE.Group();
+    root.name = 'court';
+    root.add(new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ map: own })), new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ map: own })));
+    return { renderer: renderer as unknown as CompileRenderer & typeof renderer, said, root, target: () => target };
+  };
+  const camera = new THREE.PerspectiveCamera();
+
+  it('makes the shaders for the target they draw into, then asks each for its inputs, sends the pictures and waits for the card', async () => {
+    const { renderer, said, root, target } = stage(2);
+
+    await compileAhead(renderer, root, camera, new THREE.Scene(), 'float target');
+
+    expect(said).toEqual(['compile court for float target', 'ask', 'send own', 'send joined', 'done']);
+    expect(target()).toBe('canvas');
+  });
+
+  it('puts the target back when the shaders cannot be asked for', async () => {
+    const { renderer, root, target } = stage();
+    renderer.compileAsync = () => { throw new Error('lost'); };
+
+    await expectAsync(compileAhead(renderer, root, camera, root, 'float target')).toBeRejectedWithError('lost');
+    expect(target()).toBe('canvas');
+  });
+
+  it('stops once nobody waits for it, and does nothing with a renderer that cannot', async () => {
+    const { renderer, said, root } = stage();
+
+    await compileAhead(renderer, root, camera, root, null, () => true);
+    expect(said).toEqual(['compile court for null']);
+    await expectAsync(compileAhead({ render: () => undefined }, root, camera, root, null)).toBeResolved();
+    await expectAsync(compileAhead(null, root, camera, root, null)).toBeResolved();
+  });
+
+  it('lets the page have its turn between slices of work', async () => {
+    const { renderer, root } = stage();
+    let now = 0;
+    spyOn(performance, 'now').and.callFake(() => now += 100);
+    const turns = spyOn(window, 'setTimeout').and.callThrough();
+
+    await compileAhead(renderer, root, camera, root, null);
+
+    // After each of the three steps
+    expect(turns).toHaveBeenCalledTimes(3);
+    expect(CARD_MS).toBeGreaterThan(1000);
+  });
+
+  it('finds each picture that has come once, and none the card draws itself', () => {
+    const picture = new THREE.Texture({ width: 1 } as never), drawn = new THREE.WebGLRenderTarget(1, 1, { depthTexture: new THREE.DepthTexture(1, 1) }), root = new THREE.Group();
+    root.add(new THREE.Mesh(new THREE.BufferGeometry(), [new THREE.MeshStandardMaterial({ map: picture, aoMap: new THREE.Texture() }), new THREE.MeshBasicMaterial()]));
+
+    expect([...picturesOf(root, () => ({ a: { value: drawn.texture }, b: { value: drawn.depthTexture }, c: { value: picture }, d: { value: null } }))]).toEqual([picture]);
+    expect([...picturesOf(root, () => undefined)]).toEqual([picture]);
+  });
+});

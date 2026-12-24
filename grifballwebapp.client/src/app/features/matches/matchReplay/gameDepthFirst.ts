@@ -46,8 +46,9 @@ export function firstInDepth(part: Object3D, left: ReadonlySet<Object3D>, THREE:
 }
 
 /**
- * Draws a court's depth first: `draw(camera, drawing)` clears the renderer's target, draws the depth of what `camera` sees
- * into it and then runs `drawing` (the scene's own drawing) without clearing. `left` are pieces to leave out.
+ * Draws a court's depth first: `draw(scene, camera, drawing)` clears the renderer's target, draws the depth of the court's
+ * pieces among `scene`'s children (what the camera sees: gameFrameView.ts) into it and then runs `drawing` (the scene's own
+ * drawing) without clearing. `left` are pieces to leave out.
  *
  * The pieces are drawn from a list of their own. Drawn in their scene without its lights, they would have three.js take
  * the scene's lights for others every frame, and work every lit material's shader out again (a fifth of the page's time).
@@ -56,28 +57,18 @@ export function depthFirst(THREE: Three, renderer: DepthRenderer, court: Object3
   if (!withSamePositions(THREE)) return null;
   const both = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
   both.colorWrite = false;
-  const pieces: Mesh[] = [];
-  const holders = new Set<Object3D>();
-  court.traverse(part => {
-    if (!firstInDepth(part, left, THREE)) return;
-    pieces.push(part as Mesh);
-    part.traverseAncestors(holder => { holders.add(holder); });
-  });
+  const pieces = new Set<Object3D>();
+  court.traverse(part => { if (firstInDepth(part, left, THREE)) pieces.add(part); });
   const list = new THREE.Scene();
   list.name = 'depth-first';
   list.overrideMaterial = both;
   list.matrixWorldAutoUpdate = false;
-  /** Whether a piece is drawn with its scene: neither it nor a group it is in is hidden. */
-  const inScene = (piece: Object3D): boolean => {
-    for (let part: Object3D | null = piece; part; part = part.parent) if (!part.visible) return false;
-    return true;
-  };
   return {
-    pieces: pieces as readonly Mesh[],
-    draw(camera: Camera, drawing: () => void) {
+    pieces: pieces as ReadonlySet<Object3D>,
+    draw(scene: Object3D, camera: Camera, drawing: () => void) {
       const clearing = renderer.autoClear, shadows = renderer.shadowMap?.autoUpdate;
       // Their own places in the scene are left as they are: only listed here
-      list.children = [...holders].every(holder => holder.visible) ? pieces : pieces.filter(inScene);
+      list.children = scene.children.filter(part => pieces.has(part));
       try {
         if (renderer.shadowMap) renderer.shadowMap.autoUpdate = false;
         renderer.render(list, camera);
