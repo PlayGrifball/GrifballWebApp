@@ -45,7 +45,7 @@ describe('sharedTextures', () => {
     await Promise.all([load(0), load(1), load(2)]);
 
     expect(asked).toEqual([[PART, SWATCH]]);
-    expect(loads.toSorted((a, b) => a.localeCompare(b))).toEqual(['0 blob', '1 blob', '2 file']);
+    expect([...loads].sort((a, b) => a.localeCompare(b))).toEqual(['0 blob', '1 blob', '2 file']);
   });
 
   it('asks the store for nothing when the file holds its pictures', async () => {

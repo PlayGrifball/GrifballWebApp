@@ -27,22 +27,22 @@ public class SpartanModelPicturesUnitTests
             while (bin.Count % 4 != 0)
                 bin.Add(0);
         }
-        string View(int i) => $$"""{"buffer":0,"byteOffset":{{places[i]}},"byteLength":{{views[i].Length}}}""";
+        string View(int i) => $$"""{"buffer":0,"byteOffset":{{places[i]}},"byteLength":{{views[i].Length}} }""";
         var json = $$"""
             {
               "asset": {"version": "2.0"},
-              "buffers": [{"byteLength": {{bin.Count}}}, {"byteLength": 99, "extensions": {"EXT_meshopt_compression": {"fallback": true}}}],
+              "buffers": [{"byteLength": {{bin.Count}}}, {"byteLength": 99, "extensions": {"EXT_meshopt_compression": {"fallback": true} } }],
               "bufferViews": [{{string.Join(",", Enumerable.Range(0, 6).Select(View))}},
-                {"buffer": 1, "byteOffset": 8, "byteLength": 24, "extensions": {"EXT_meshopt_compression": {"buffer": 0, "byteOffset": {{places[6]}}, "byteLength": 3, "byteStride": 12, "count": 2, "mode": "ATTRIBUTES"}}}],
-              "accessors": [{"bufferView": 5, "count": 1}, {"bufferView": 6, "count": 2}, {"count": 3, "sparse": {"count": 1, "indices": {"bufferView": 5}, "values": {"bufferView": 5}}}],
+                {"buffer": 1, "byteOffset": 8, "byteLength": 24, "extensions": {"EXT_meshopt_compression": {"buffer": 0, "byteOffset": {{places[6]}}, "byteLength": 3, "byteStride": 12, "count": 2, "mode": "ATTRIBUTES"} } }],
+              "accessors": [{"bufferView": 5, "count": 1}, {"bufferView": 6, "count": 2}, {"count": 3, "sparse": {"count": 1, "indices": {"bufferView": 5}, "values": {"bufferView": 5} } }],
               "images": [{"bufferView": 0, "mimeType": "image/jpeg"}, {"bufferView": 1, "mimeType": "image/webp"}, {"bufferView": 2, "mimeType": "image/webp"},
                 {"bufferView": 3, "mimeType": "image/webp"}, {"bufferView": 4, "mimeType": "image/png"}],
-              "textures": [{"source": 0}, {"extensions": {"EXT_texture_webp": {"source": 1}}}, {"extensions": {"EXT_texture_webp": {"source": 2}}},
-                {"extensions": {"EXT_texture_webp": {"source": 3}}}, {"source": 4}],
+              "textures": [{"source": 0}, {"extensions": {"EXT_texture_webp": {"source": 1} } }, {"extensions": {"EXT_texture_webp": {"source": 2} } },
+                {"extensions": {"EXT_texture_webp": {"source": 3} } }, {"source": 4}],
               "materials": [
                 {"name": "armor", "pbrMetallicRoughness": {"baseColorTexture": {"index": 0, "texCoord": 1}, "metallicFactor": 1}, "extensions": {"PLAYGRIFBALL_infinite_coating": {
-                  "texCoord": 1, "textures": {"mask0": 1, "asg": 4}, "zones": [{"gradient": 2, "normal": 3}, null, {"gradient": 2, "normal": null}]}}},
-                {"name": "blade", "extensions": {"PLAYGRIFBALL_energy_sword": {"textures": {"AlphaMap": 4}, "values": {"index": 0.5}}}}]
+                  "texCoord": 1, "textures": {"mask0": 1, "asg": 4}, "zones": [{"gradient": 2, "normal": 3}, null, {"gradient": 2, "normal": null}]} } },
+                {"name": "blade", "extensions": {"PLAYGRIFBALL_energy_sword": {"textures": {"AlphaMap": 4}, "values": {"index": 0.5} } } }]
             }
             """;
         return Glb(json, [.. bin]);

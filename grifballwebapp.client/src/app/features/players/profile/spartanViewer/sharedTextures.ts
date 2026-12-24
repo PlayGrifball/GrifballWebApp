@@ -93,7 +93,8 @@ export const createSharedTextures = ({ renderer, anisotropy }: Pick<SceneGraphic
         });
       };
       const load = async (index: number, image: number) => {
-        await (ready ??= fetchAll());
+        ready ??= fetchAll();
+        await ready;
         const texture = await parser.getDependency('texture', index);
         // The loader keeps the decoded picture for the model's other textures of it
         if (images[image].uri?.startsWith('blob:')) URL.revokeObjectURL(images[image].uri);

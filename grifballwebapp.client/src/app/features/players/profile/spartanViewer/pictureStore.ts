@@ -63,7 +63,8 @@ export const createPictureStore = (fetching: (url: string) => Promise<Response> 
 
   /** The pictures not kept yet, fetched in packs. */
   const load = async (ids: string[]): Promise<Map<string, Blob>> => {
-    const store = await (cache ??= opening());
+    cache ??= opening();
+    const store = await cache;
     const found = new Map<string, Blob>();
     if (store) await Promise.all(ids.map(async id => {
       const kept = await store.match(address(id));

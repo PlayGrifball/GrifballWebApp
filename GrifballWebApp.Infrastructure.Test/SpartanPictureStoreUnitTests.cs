@@ -25,11 +25,11 @@ public class SpartanPictureStoreUnitTests : SqliteContextFixture
     {
         string List(Func<int, string> each) => string.Join(",", Enumerable.Range(0, pictures.Length).Select(each));
         var json = $$"""
-            {"buffers":[{"byteLength":{{pictures.Length * 4}}}],
+            {"buffers":[{"byteLength":{{pictures.Length * 4}} }],
              "bufferViews":[{{List(i => $$"""{"buffer":0,"byteOffset":{{i * 4}},"byteLength":4}""")}}],
              "images":[{{List(i => $$"""{"bufferView":{{i}},"mimeType":"image/webp"}""")}}],
-             "textures":[{{List(i => $$"""{"source":{{i}}}""")}}],
-             "materials":[{"extensions":{"PLAYGRIFBALL_infinite_coating":{"textures":{ {{List(i => $"\"t{i}\":{i}")}} }}}}]}
+             "textures":[{{List(i => $$"""{"source":{{i}} }""")}}],
+             "materials":[{"extensions":{"PLAYGRIFBALL_infinite_coating":{"textures":{ {{List(i => $"\"t{i}\":{i}")}} } } } }]}
             """;
         var text = Encoding.UTF8.GetBytes(json.PadRight((json.Length + 3) & ~3));
         var glb = new List<byte>();
