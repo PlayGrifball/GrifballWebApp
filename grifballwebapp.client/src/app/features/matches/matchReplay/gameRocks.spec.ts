@@ -12,6 +12,8 @@ describe('gameRocks', () => {
   });
   const rockMaterial = (ext: unknown = extension()) => {
     const material = new THREE.MeshStandardMaterial({ map: new THREE.Texture(), normalMap: new THREE.Texture(), roughnessMap: new THREE.Texture(), color: 0x2a2a2a });
+    // As the file gives it: a metal of 1 (glTF's own default) times the picture's, which says none
+    material.metalness = 1;
     material.aoMap = material.metalnessMap = material.roughnessMap;
     material.userData = { gltfExtensions: { [ROCK_EXTENSION]: ext } };
     return material;
@@ -72,6 +74,8 @@ describe('gameRocks', () => {
     expect(load.calls.allArgs().map(a => a[0])).toEqual([10, 11, 12, 13, 14, 15, 16]);
     expect([...made.values()].every(t => t.wrapS === THREE.RepeatWrapping && t.wrapT === THREE.RepeatWrapping && t.anisotropy === 8)).toBeTrue();
     expect([material.map, material.aoMap, material.roughnessMap, material.metalnessMap]).toEqual([null, null, null, null]);
+    // Without the picture that said so it would be all metal, which takes none of the sky's diffuse light: black in shade
+    expect(material.metalness).toBe(0);
     expect(baked.every(dispose => dispose.calls.count() === 1)).toBeTrue();
     expect(material.normalMap).toBe(own);
     expect(material.color.getHex()).toBe(0xffffff);
