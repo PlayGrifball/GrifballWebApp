@@ -205,6 +205,83 @@ describe('makeCrowd', () => {
     end();
   });
 
+  it('has every corner where its body has it, and those of what is hidden at one point, as the bodies move', async () => {
+    // A graphics card that takes everything: where the corners are is asked of the meshes themselves
+    const pictures = sharedPictures(THREE, { initTexture: () => undefined, copyTextureToTexture: () => undefined, getContext: () => ({ getParameter: () => 256 }) });
+    const scene = new THREE.Scene(), players = [await spartan(0, pictures), await spartan(1, pictures)], [one, two] = players, at = new THREE.Vector3();
+    scene.add(...players.map(({ group }) => group));
+    const isLit = (part: THREE.Object3D): part is THREE.Mesh => (part as THREE.Mesh).isMesh && part.name !== 'team-glow' && part.name !== SHAPE;
+    const cornersOf = (mesh: THREE.Mesh) => Array.from({ length: mesh.geometry.getAttribute('position').count }, (_, i) => mesh.getVertexPosition(i, at).applyMatrix4(mesh.matrixWorld).toArray().map(n => (Math.round(n * 1000) / 1000 + 0).toFixed(3)).join());
+    const own = players.flatMap(({ group }) => { const found: THREE.Mesh[] = []; group.traverse(part => { if (isLit(part)) found.push(part); }); return found.map(mesh => ({ mesh, holder: mesh.parent! })); });
+    const shown = (part: THREE.Object3D | null): boolean => !part || (part.visible && shown(part.parent));
+    /** Where the bodies' own meshes would have every corner that shows. */
+    const expected = () => {
+      scene.updateMatrixWorld(true);
+      return own.filter(({ holder }) => shown(holder)).flatMap(({ mesh, holder }) => {
+        // Off its body, a mesh is still told where it would be
+        mesh.updateMatrix();
+        mesh.matrixWorld.multiplyMatrices(holder.matrixWorld, mesh.matrix);
+        if ((mesh as THREE.SkinnedMesh).isSkinnedMesh) (mesh as THREE.SkinnedMesh).bindMatrixInverse.copy(mesh.matrixWorld).invert();
+        return cornersOf(mesh);
+      }).sort((a, b) => a.localeCompare(b));
+    };
+    const before = expected();
+    const crowd = (await makeCrowd(THREE, players.map(({ model, color }): Body => ({ model, color })), () => new THREE.MeshBasicMaterial()))!;
+    crowd.close();
+    scene.add(crowd.root);
+    const lit = crowd.root.children.filter(isLit) as THREE.SkinnedMesh[], [{ skeleton }] = lit;
+    /** Where the crowd has them; what is hidden is at the origin. */
+    const drawn = () => {
+      scene.updateMatrixWorld(true);
+      skeleton.update();
+      return lit.flatMap(mesh => Array.from({ length: mesh.geometry.getAttribute('position').count }, (_, i) => {
+        // As the shader has it, from the very matrices that are sent
+        const own4 = new THREE.Vector4(), sum = new THREE.Vector4(0, 0, 0, 0), bone = new THREE.Matrix4(), { skinIndex, skinWeight, position } = mesh.geometry.attributes;
+        for (let k = 0; k < 4; k++) sum.addScaledVector(own4.set(position.getX(i), position.getY(i), position.getZ(i), 1).applyMatrix4(bone.fromArray(skeleton.boneMatrices!, skinIndex.getComponent(i, k) * 16)), skinWeight.getComponent(i, k));
+        return [sum.x, sum.y, sum.z].map(n => (Math.round(n * 1000) / 1000 + 0).toFixed(3)).join();
+      })).filter(corner => corner !== '0.000,0.000,0.000').sort((a, b) => a.localeCompare(b));
+    };
+    expect(before).toHaveSize(40);
+    expect(drawn()).toEqual(before);
+    // The coatings of both are one material, and every corner says which of its parts it is of
+    const joined = lit.find(mesh => mesh.geometry.hasAttribute('coatedPart'))!, look = joined.material as THREE.MeshStandardMaterial;
+    expect(new Set(joined.geometry.getAttribute('coatedPart').array).size).toBe(look.userData['coatedParts'] as number);
+
+    one.bones[0].rotation.z = -0.4;
+    two.group.position.y = 0.7;
+    two.bones[1].rotation.z = 0.9;
+    expect(drawn()).toEqual(expected());
+    one.weapon.visible = false;
+    two.group.visible = false;
+    expect(expected()).toHaveSize(12);
+    expect(drawn()).toEqual(expected());
+
+    // Sent to the card once a frame, and the corners kept only until they are there
+    skeleton.computeBoneTexture();
+    const { version } = skeleton.boneTexture!;
+    skeleton.update();
+    expect(skeleton.boneTexture!.version).toBe(version + 1);
+    for (const mesh of lit) for (const attribute of [...Object.values(mesh.geometry.attributes), mesh.geometry.index!] as THREE.BufferAttribute[]) {
+      attribute.onUploadCallback();
+      expect(attribute.array).toBeNull();
+    }
+
+    // The shape is drawn of those a shadow map reaches
+    const shape = crowd.root.children.find(part => part.name === SHAPE) as THREE.SkinnedMesh, all = shape.geometry.index!.count;
+    crowd.only([two.group]);
+    expect([shape.geometry.drawRange.start, shape.geometry.drawRange.count]).toEqual([all / 2, all / 2]);
+    crowd.only([]);
+    expect(shape.geometry.drawRange.count).toBe(0);
+    crowd.only(null);
+    expect(shape.geometry.drawRange.count).toBe(all);
+
+    const freed = jasmine.createSpy('numbers');
+    (look as unknown as { uniforms: Record<string, { value: THREE.Texture }> }).uniforms['cNumbers'].value.addEventListener('dispose', freed);
+    crowd.open();
+    expect(freed).toHaveBeenCalledTimes(1);
+    expect(own.every(({ mesh, holder }) => mesh.parent === holder)).toBeTrue();
+  });
+
   it('leaves on the body what moves and hides by itself: a weapon that is one mesh, whatever hangs on a bone alone', async () => {
     const solid = () => new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
     const scene = new THREE.Scene(), model = new THREE.Group(), grip = new THREE.Group(), bone = new THREE.Bone(), [body, hammer, sword, worn] = [solid(), solid(), solid(), solid()];
