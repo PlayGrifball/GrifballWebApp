@@ -24,6 +24,7 @@ import { castShadowMeshes } from './gameShadowMeshes';
 import { joinShader } from './shaderPatch';
 import { sameLooks } from './gameFewerShaders';
 import { isShape, joinShapes, shapeOf } from './gameWhole';
+import { Crowd, makeCrowd } from './replayCrowd';
 import { applyGamePanes } from './gamePanes';
 import { applyGameRocks } from './gameRocks';
 import { phoneLakes } from './gamePhoneLake';
@@ -146,6 +147,8 @@ const outlineBehind = 0.15;
 /** From this far off (meters) the outline widens a little with the distance, up to so many times: more made a far-off Spartan a blob. */
 const outlineNear = 20;
 const outlineWidest = 2;
+/** How long after the last Spartan came they are put together in a few drawings (replayCrowd.ts). */
+const CROWD_AFTER_MS = 1500;
 /**
  * The sun's shadow map: its texels a side, and how far from the court's middle it reaches, in court spans: far enough
  * that the map's tall pieces round the court (its towers, which shade half the floor in the game's pictures) are in it.
@@ -888,7 +891,7 @@ export const createReplayScene = async (
     if (batched?.batches.map(partsTurned).some(Boolean)) cascades?.kept?.changed();
     // The sun sees copies the camera does not
     const whole = () => { copies?.all(); };
-    if (cascades?.kept) cascades.kept.draw(movers(), whole);
+    if (cascades?.kept) cascades.kept.draw(movers(), whole, crowd);
     else whole();
   };
   /** Whether a phone's one shadow map (shadeOnce) is still to be drawn: with the first frame of the court, when all of it stands. */
@@ -1236,6 +1239,35 @@ export const createReplayScene = async (
     }
   };
   let outlinesOn = true;
+
+  /** The Spartans in a few drawings (replayCrowd.ts), while none is on its way; null until then, and where they do not share their pictures. */
+  let crowd: Crowd | null = null, arriving = 0, crowdDue: ReturnType<typeof setTimeout> | undefined;
+  const gatherCrowd = async () => {
+    crowd?.open();
+    crowd = null;
+    const turn = crowdDue, gone = () => disposed || turn !== crowdDue || arriving > 0;
+    const bodies = [...actors.values()].flatMap(({ model, color }) => (model ? [{ model, color }] : []));
+    try {
+      const made = await makeCrowd(THREE, bodies, () => crowdOutline(THREE), gone);
+      if (!made) return;
+      await makeShaders(made.root);
+      if (gone()) {
+        made.open();
+        return;
+      }
+      made.outlines(outlinesOn);
+      made.close();
+      scene.add(made.root);
+      crowd = made;
+    } catch (error) {
+      log.warn('The Spartans could not be drawn together: each is by itself', { error: String(error) });
+    }
+  };
+  /** Once no Spartan has come for a moment. */
+  const crowdSoon = () => {
+    clearTimeout(crowdDue);
+    if (coatings && !onPhone() && !disposed && arriving === 0) crowdDue = setTimeout(() => void gatherCrowd(), CROWD_AFTER_MS);
+  };
 
   /** Puts the ball with its carrier: in the hand the game's clips hold it in, or without them (or the bone) held out ahead. */
   const carry = (actor: Actor, posed: boolean) => {
@@ -1911,6 +1943,7 @@ export const createReplayScene = async (
     async spartan(player, url) {
       const actor = actors.get(player);
       if (!actor) return false;
+      arriving++;
       try {
         const gltf = await loadModel(url);
         const stance = gltf.animations.find(c => c.name === 'stance') ?? gltf.animations.find(c => c.name === 'neutral');
@@ -1954,6 +1987,7 @@ export const createReplayScene = async (
         fallen.forget(player);
         if (actor.model) {
           // An older render of theirs gives way (it hangs on their group, not the scene)
+          crowd?.give(actor.model);
           actor.group.remove(actor.model);
           releaseModel(THREE, scene, actor.model);
         }
@@ -1979,6 +2013,9 @@ export const createReplayScene = async (
       } catch (error) {
         log.warn('A Spartan could not be shown in the replay', { url, error: String(error) });
         return false;
+      } finally {
+        arriving--;
+        crowdSoon();
       }
     },
     async arms(player, url) {
@@ -2165,6 +2202,7 @@ export const createReplayScene = async (
     outlines(on) {
       outlinesOn = on;
       for (const actor of actors.values()) actor.glow?.show(on);
+      crowd?.outlines(on);
     },
     dispose() {
       disposed = true;
@@ -2173,6 +2211,8 @@ export const createReplayScene = async (
       resizer.disconnect();
       watcher.disconnect();
       controls.dispose();
+      clearTimeout(crowdDue);
+      crowd?.open();
       for (const actor of actors.values()) if (actor.model) releaseModel(THREE, scene, actor.model);
       if (realCourt) releaseModel(THREE, scene, realCourt);
       if (ballModel) releaseModel(THREE, scene, ballModel);
@@ -2189,6 +2229,23 @@ export const createReplayScene = async (
 
 /** A Spartan's team marking, which can be shown or hidden (the outline shells' visibility, or the tint put on and given back). */
 export interface Glow { show(on: boolean): void }
+
+/**
+ * Has a material draw what wears it from behind, a little larger: `moved` and `placed` are the matrices that take a corner to
+ * the world and to the camera (a crowd's are its bones').
+ */
+function outlineLook(THREE: Three, look: Material, moved = 'modelMatrix', placed = 'modelViewMatrix'): Material {
+  look.side = THREE.BackSide;
+  look.onBeforeCompile = shader => {
+    shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n  float grown = max(length((${moved} * vec4(normalize(normal), 0.0)).xyz), 1e-6);\n  float away = length((${placed} * vec4(position, 1.0)).xyz);\n  transformed += normalize(normal) * ${outlineWidth.toFixed(4)} / grown * clamp(away / ${outlineNear.toFixed(1)}, 1.0, ${outlineWidest.toFixed(1)});`)
+      .replace('#include <project_vertex>', `#include <project_vertex>\n  vec4 behind = projectionMatrix * (mvPosition - vec4(0.0, 0.0, ${outlineBehind.toFixed(2)}, 0.0));\n  gl_Position.z = behind.z / behind.w * gl_Position.w;`);
+  };
+  look.customProgramCacheKey = () => `outline|${moved}`;
+  return look;
+}
+
+/** The outline of many Spartans at once (replayCrowd.ts), each corner in its team's color. */
+const crowdOutline = (THREE: Three) => outlineLook(THREE, new THREE.MeshBasicMaterial({ vertexColors: true }), 'boneMatX', 'viewMatrix * boneMatX');
 
 /**
  * Marks a Spartan as its team's, as the game does: an outline in the team's color around the armor (the armor drawn
@@ -2219,11 +2276,7 @@ export function teamGlow(THREE: Three, model: Object3D, color: string): Glow {
   }
   const shells: Mesh[] = [];
   // One for what bones move and one for the rest: three.js works a shared one's shader out again at each turn
-  const [still, moved] = [0, 1].map(() => new THREE.MeshBasicMaterial({ color, side: THREE.BackSide }));
-  still.onBeforeCompile = moved.onBeforeCompile = shader => {
-    shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n  float grown = length((modelMatrix * vec4(normalize(normal), 0.0)).xyz);\n  float away = length((modelViewMatrix * vec4(position, 1.0)).xyz);\n  transformed += normalize(normal) * ${outlineWidth.toFixed(4)} / grown * clamp(away / ${outlineNear.toFixed(1)}, 1.0, ${outlineWidest.toFixed(1)});`)
-      .replace('#include <project_vertex>', `#include <project_vertex>\n  vec4 behind = projectionMatrix * (mvPosition - vec4(0.0, 0.0, ${outlineBehind.toFixed(2)}, 0.0));\n  gl_Position.z = behind.z / behind.w * gl_Position.w;`);
-  };
+  const [still, moved] = [0, 1].map(() => outlineLook(THREE, new THREE.MeshBasicMaterial({ color })));
   // What is seen through (an energy sword's blade) has none: its shell, the back of a bare sheet, would show through it as solid color
   // Parts of one shape have one, of the shape
   const outlined = new Set(pieces.filter(p => ![p.material].flat().some(material => material.transparent)).map(p => shapeOf(p) ?? p));
