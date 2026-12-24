@@ -1,96 +1,119 @@
 import * as THREE from 'three';
-import { CARD_MS, compileAhead, CompileRenderer, drawAhead, onePerShader, picturesOf, standIns } from './gameCompile';
+import { CARD_MS, compileAhead, CompileRenderer, onePerShader, picturesOf, standIns } from './gameCompile';
 
 describe('gameCompile', () => {
-  /** A renderer that says what it was asked, whose card is done after `polls` looks. */
-  const stage = (polls = 0, extensions = ['KHR_parallel_shader_compile']) => {
+  /** A renderer that says what it was asked. Its shaders are done after so many looks at them, its card after `polls`. */
+  const stage = ({ polls = 0, looks = {} }: { polls?: number, looks?: Record<string, number> } = {}) => {
     const said: string[] = [];
     let target: unknown = 'canvas', left = polls;
-    const read = new THREE.Texture({ width: 1 } as never);
+    const picture = (name: string) => Object.assign(new THREE.Texture({ width: 1 } as never), { name });
+    const read = picture('joined'), own = picture('own');
+    const root = Object.assign(new THREE.Group(), { name: 'court' });
+    const shaders = new Map<unknown, { isReady(): boolean, getUniforms(): void }>();
+    const look = (name: string) => {
+      const material = new THREE.MeshStandardMaterial({ map: own });
+      let more = looks[name] ?? 0;
+      shaders.set(material, { isReady: () => more-- <= 0, getUniforms: () => { said.push(`ask ${name}`); } });
+      return material;
+    };
+    const [one, two] = ['one', 'two'].map(look);
+    const add = (name: string, material: THREE.Material | THREE.Material[]) => { root.add(Object.assign(new THREE.Mesh(new THREE.BufferGeometry(), material), { name })); };
+    add('first', one);
+    add('again', one);
+    add('other', two);
+    add('unmade', new THREE.MeshStandardMaterial({ map: own }));
+    add('several', [one, two]);
     const renderer = {
-      compileAsync: (root: THREE.Object3D) => { said.push(`compile ${root.name} for ${String(target)}`); return Promise.resolve(root); },
-      compile: (root: THREE.Object3D) => { said.push(`hand over ${root.name}`); return new Set(); },
+      compile: (compiled: THREE.Object3D) => { said.push(`compile ${compiled.name} for ${String(target)}`); },
       initTexture: (texture: THREE.Texture) => { said.push(`send ${texture.name}`); },
       getRenderTarget: () => target,
       setRenderTarget: (next: unknown) => { target = next; },
-      info: { programs: [{ getUniforms: () => said.push('ask') }] },
-      properties: { get: () => ({ uniforms: { joined: { value: read }, number: { value: 1 } } }) },
+      properties: { get: (material: unknown) => ({ currentProgram: shaders.get(material), uniforms: { joined: { value: read }, number: { value: 1 } } }) },
       getContext: () => ({
         SYNC_GPU_COMMANDS_COMPLETE: 1, SYNC_STATUS: 2, SIGNALED: 3,
-        getSupportedExtensions: () => extensions, fenceSync: () => ({}), flush: () => undefined, deleteSync: () => said.push('done'),
-        getSyncParameter: () => (left-- > 0 ? 0 : 3),
+        fenceSync: () => ({}), flush: () => undefined, deleteSync: () => said.push('done'), getSyncParameter: () => (left-- > 0 ? 0 : 3),
       }),
     };
-    read.name = 'joined';
-    const own = new THREE.Texture({ width: 1 } as never);
-    own.name = 'own';
-    const root = new THREE.Group();
-    root.name = 'court';
-    root.add(new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ map: own })), new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ map: own })));
-    return { renderer: renderer as unknown as CompileRenderer & typeof renderer, said, root, target: () => target };
+    return { renderer: renderer as unknown as CompileRenderer & typeof renderer, said, root, shaders: [shaders.get(one)!, shaders.get(two)!], target: () => target };
   };
   const camera = new THREE.PerspectiveCamera();
 
-  it('makes the shaders for the target they draw into, then asks each for its inputs, sends the pictures and waits for the card', async () => {
-    const { renderer, said, root, target } = stage(2);
+  it('makes the shaders for the target they draw into, asks each once for its inputs, sends the pictures and waits for the card', async () => {
+    const { renderer, said, root, target } = stage({ polls: 2 });
 
     await compileAhead(renderer, root, camera, new THREE.Scene(), 'float target');
 
-    expect(said).toEqual(['compile court for float target', 'done', 'ask', 'send own', 'send joined', 'done']);
+    expect(said).toEqual(['compile court for float target', 'done', 'ask one', 'ask two', 'send own', 'send joined', 'done']);
     expect(target()).toBe('canvas');
   });
 
-  it('makes the shaders while the pictures still come, and sends those once they are there', async () => {
-    const { renderer, said, root } = stage();
+  it('draws one thing for each shader as it is done, the next once the card is, and sends pictures while none is', async () => {
+    const { renderer, said, root } = stage({ looks: { one: 3, two: 1 } });
+
+    await compileAhead(renderer, root, camera, root, null, { draw: part => said.push(`draw ${part.name}`), held: on => said.push(on ? 'hold' : 'go on') });
+
+    // Three looks go by before the first shader is done: a picture is sent, then the second shader is, then the other picture
+    expect(said).toEqual(['compile court for null', 'hold', 'done', 'go on', 'send own', 'ask two', 'hold', 'draw other', 'done', 'go on', 'send joined', 'ask one', 'hold', 'draw first', 'done', 'go on', 'done']);
+  });
+
+  it('makes the shaders of what waits for its pictures meanwhile, and draws with them once those have come', async () => {
+    const { renderer, said, root } = stage(), one = (root.children[0] as THREE.Mesh).material, late = Object.assign(new THREE.Texture({ width: 1 } as never), { name: 'late' });
     let come = () => undefined as void;
 
-    const ahead = compileAhead(renderer, root, camera, new THREE.Scene(), 'float target', undefined, undefined, new Promise<void>(done => { come = done; }));
-    await new Promise(done => setTimeout(done, 30));
-    expect(said).toEqual(['compile court for float target', 'done']);
+    const making = compileAhead(renderer, root, camera, root, null, { draw: part => said.push(`draw ${part.name}`), later: { come: new Promise<void>(done => { come = done; }), waits: material => material === one } });
+    await new Promise(done => setTimeout(done, 40));
+    // The other's done with, its pictures sent; the one waits
+    expect(said).toEqual(['compile court for null', 'done', 'ask two', 'draw other', 'done', 'send own', 'send joined']);
+    (one as THREE.MeshStandardMaterial).map = late;
+    said.length = 0;
     come();
-    await ahead;
+    await making;
 
-    expect(said).toEqual(['compile court for float target', 'done', 'ask', 'send own', 'send joined', 'done']);
+    expect(said).toEqual(['ask one', 'draw first', 'done', 'send late', 'send joined', 'done']);
   });
 
-  it('hands the shaders over without asking for what the browser has not got', async () => {
-    const { renderer, said, root } = stage(0, []);
+  it('has the shaders of other passes made with its own, each for what it is drawn into, and never draws those', async () => {
+    const { renderer, said, root } = stage(), pass = Object.assign(new THREE.Group(), { name: 'pass' });
+    pass.add(Object.assign(new THREE.Mesh(new THREE.BufferGeometry(), (root.children[2] as THREE.Mesh).material), { name: 'screen' }));
 
-    await compileAhead(renderer, root, camera, root, null);
+    await compileAhead(renderer, root, camera, root, 'float target', { draw: part => said.push(`draw ${part.name}`), passes: [{ root: pass, target: null }] });
 
-    expect(said).toEqual(['hand over court', 'done', 'ask', 'send own', 'send joined', 'done']);
+    // Handed over together, before the card is waited for
+    expect(said.slice(0, 3)).toEqual(['compile pass for null', 'compile court for float target', 'done']);
+    expect(said.filter(line => line.startsWith('draw'))).toEqual(['draw first', 'draw other']);
   });
 
-  it('says while the card takes the shaders in: no frame should be asked for then, and any after', async () => {
-    const { renderer, said, root } = stage(1);
+  it('leaves a shader done with before, and has its own among them once each is done', async () => {
+    const { renderer, said, root, shaders: [one, two] } = stage(), seen = new WeakSet<object>([one]);
 
-    await compileAhead(renderer, root, camera, root, null, undefined, on => said.push(on ? 'hold' : 'go on'));
+    const making = compileAhead(renderer, root, camera, root, null, { draw: part => { said.push(`draw ${part.name} ${seen.has(two)}`); }, seen });
+    await making;
 
-    expect(said).toEqual(['compile court for null', 'hold', 'done', 'go on', 'ask', 'send own', 'send joined', 'done']);
+    expect(said.filter(line => line.startsWith('draw'))).toEqual(['draw other false']);
+    expect(seen.has(two)).toBeTrue();
+    expect(onePerShader(root, () => two, seen)).toEqual([]);
   });
 
-  it('asks no shader when the renderer lists none', async () => {
-    const { renderer, said, root } = stage();
-    renderer.info = {} as never;
+  it('goes on when a drawing fails, no longer holding anything up', async () => {
+    const { renderer, root } = stage(), held: boolean[] = [];
 
-    await compileAhead(renderer, root, camera, root, null);
-
-    expect(said).toEqual(['compile court for null', 'done', 'send own', 'send joined', 'done']);
+    await expectAsync(compileAhead(renderer, root, camera, root, null, { draw: () => { throw new Error('lost'); }, held: on => held.push(on) })).toBeRejectedWithError('lost');
+    expect(held).toEqual([true, false, true, false]);
   });
 
   it('waits for no card that cannot say when it is done', async () => {
-    const { renderer, said, root } = stage(1);
+    const { renderer, said, root } = stage({ polls: 1 });
     const context = renderer.getContext();
     renderer.getContext = (() => ({ ...context, fenceSync: () => null })) as never;
 
     await compileAhead(renderer, root, camera, root, null);
 
-    expect(said).toEqual(['compile court for null', 'ask', 'send own', 'send joined']);
+    expect(said).not.toContain('done');
   });
 
   it('puts the target back when the shaders cannot be asked for', async () => {
     const { renderer, root, target } = stage();
-    renderer.compileAsync = () => { throw new Error('lost'); };
+    renderer.compile = () => { throw new Error('lost'); };
 
     await expectAsync(compileAhead(renderer, root, camera, root, 'float target')).toBeRejectedWithError('lost');
     expect(target()).toBe('canvas');
@@ -99,7 +122,7 @@ describe('gameCompile', () => {
   it('stops once nobody waits for it, and does nothing with a renderer that cannot', async () => {
     const { renderer, said, root } = stage();
 
-    await compileAhead(renderer, root, camera, root, null, () => true);
+    await compileAhead(renderer, root, camera, root, null, { gone: () => true });
     expect(said).toEqual(['compile court for null', 'done']);
     await expectAsync(compileAhead({ render: () => undefined }, root, camera, root, null)).toBeResolved();
     await expectAsync(compileAhead(null, root, camera, root, null)).toBeResolved();
@@ -113,41 +136,17 @@ describe('gameCompile', () => {
 
     await compileAhead(renderer, root, camera, root, null);
 
-    // After each of the three steps
-    expect(turns).toHaveBeenCalledTimes(3);
+    // After each of the four steps
+    expect(turns).toHaveBeenCalledTimes(4);
     expect(CARD_MS).toBeGreaterThan(1000);
-  });
-
-  it('draws one thing for each shader, the next once the card is done with the last, until nobody waits', async () => {
-    const { renderer, said } = stage();
-    const root = new THREE.Group(), [one, two, none] = [0, 1, 2].map(() => new THREE.MeshStandardMaterial());
-    const add = (name: string, material: THREE.Material | THREE.Material[]) => { root.add(Object.assign(new THREE.Mesh(new THREE.BufferGeometry(), material), { name })); };
-    add('first', one);
-    add('again', one);
-    add('other', two);
-    add('unmade', none);
-    add('several', [one, two]);
-    const programs = new Map<unknown, object>([[one, {}], [two, {}]]);
-    renderer.properties.get = ((material: unknown) => ({ currentProgram: programs.get(material) })) as never;
-
-    expect(onePerShader(root, material => (renderer.properties.get(material) as { currentProgram?: object }).currentProgram).map(part => part.name)).toEqual(['first', 'other']);
-    await drawAhead(renderer, root, part => said.push(part.name));
-    expect(said).toEqual(['first', 'done', 'other', 'done']);
-    // A shader drawn with before has its code
-    said.length = 0;
-    await drawAhead(renderer, root, part => said.push(part.name), undefined, new WeakSet([programs.get(one)!]));
-    expect(said).toEqual(['other', 'done']);
-
-    said.length = 0;
-    await drawAhead(renderer, root, part => said.push(part.name), () => true);
-    await drawAhead(null, root, part => said.push(part.name));
-    expect(said).toEqual([]);
   });
 
   it('has a piece of each kind three.js draws its own way, solid and in any view', () => {
     const kinds = standIns(THREE) as (THREE.Mesh & { isInstancedMesh?: boolean, isSkinnedMesh?: boolean })[];
 
-    expect(kinds.map(kind => [!!kind.isInstancedMesh, !!kind.isSkinnedMesh, kind.frustumCulled])).toEqual([[false, false, false], [true, false, false], [false, true, false]]);
+    expect(kinds.map(kind => [!!kind.isInstancedMesh, !!kind.isSkinnedMesh, kind.frustumCulled])).toEqual([[false, false, false], [true, false, false], [false, true, false], [false, false, false], [true, false, false], [false, true, false]]);
+    // The contact shading draws those seen from their front alone with materials of their own
+    expect(kinds.map(kind => (kind.material as THREE.Material).side)).toEqual([...Array(3).fill(THREE.DoubleSide), ...Array(3).fill(THREE.FrontSide)]);
     expect(kinds.every(kind => !(kind.material as THREE.Material).transparent && kind.geometry.index!.count === 3)).toBeTrue();
   });
 

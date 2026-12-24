@@ -13,7 +13,7 @@ import { behindUniforms, lookBehind } from './gameSoftEdges';
 import { gameBanners, readGameBanners } from './gameBanner';
 import { keepFarMeshes } from './gameFar';
 import { partSides, partSkinned } from './gameBothSides';
-import { canCompile, compileAhead, drawAhead, standIns } from './gameCompile';
+import { canCompile, compileAhead, Pass, standIns } from './gameCompile';
 import { canShareDepth, DepthFirst, depthFirst, overDepth, startWithDepth } from './gameDepthFirst';
 import { FarCopies, farCopies, mayBeSet, mayJoin, oneOf, setOfOne } from './gameFarCopies';
 import { frameView } from './gameFrameView';
@@ -27,7 +27,7 @@ import { withGameNormals } from './gameNormals';
 import { fogTheSky, GAME_FOG_ACTIVE, gameFogUniforms, readGameFog, withGameFog } from './gameFog';
 import { gameStarsMesh, readGameStars, starsThroughFog, starsView } from './gameStars';
 import { gameNebulaMesh, readGameNebula } from './gameNebula';
-import { gameFilteredCube } from './gameCubeFilter';
+import { cubeFilter, gameFilteredCube } from './gameCubeFilter';
 import { gameCubemapUniforms, globalSurroundings, readGameCubemap, showCubemap, Surroundings, withGameCubemap } from './gameCubemap';
 import { gameCloudUniforms, readGameCloudShadows, withGameCloudShadows } from './gameCloudShadows';
 import { gameStream, readGameStream } from './gameStream';
@@ -319,6 +319,8 @@ export const createReplayScene = async (
   let occlusion: GameAo | null = null;
   /** Whether a court's light probes are still being unpacked: what its cubemaps are lit by. */
   let unpacking = false;
+  /** What the court's own cubemaps are blurred with, whose shader is made with the court's. */
+  const filter = cubeFilter(THREE);
   /** The court's depth, drawn before the court is lit, with the game's sky (null without it). */
   let first: DepthFirst | null = null;
   /** The court's pieces beyond the camera's far plane. */
@@ -684,17 +686,20 @@ export const createReplayScene = async (
   /**
    * The passes over the whole picture (contact shading, bloom, display) drawn once with nothing in them and out of
    * sight: their few shaders are made now, and not in a first frame that has the graphics card busy for a second or two.
+   * Gives those that cannot be drawn with yet, for their shaders to be made with the court's.
    */
-  const rehearse = async () => {
-    if (!canCompile(renderer)) return;
-    // A piece of each kind (alone, one of a set, moved by bones), as small as can be: each has shaders of its own for its depth
+  const rehearse = (): Pass[] => {
+    if (!canCompile(renderer)) return [];
+    // A piece of each kind (alone, one of a set, moved by bones; of both sides or one), as small as can be: each has shaders of its own for its depth
     const kinds = standIns(THREE), nothing = new THREE.Scene().add(...kinds), unseen = new THREE.WebGLRenderTarget(1, 1), before = renderer.getRenderTarget();
     renderer.setRenderTarget(unseen);
     occlusion?.draw(nothing, camera);
     display?.begin();
-    for (const kind of kinds) first?.add(kind);
-    first?.draw(nothing, camera, () => undefined);
-    for (const kind of kinds) first?.remove(kind);
+    // A frame that has the contact shading's depth never draws the court's own first
+    const own = sharedDepth() ? null : first;
+    for (const kind of kinds) own?.add(kind);
+    own?.draw(nothing, camera, () => undefined);
+    for (const kind of kinds) own?.remove(kind);
     display?.seen();
     const smoothing = temporal;
     // What it holds over is dropped at the first frame: that one is of another size
@@ -709,9 +714,14 @@ export const createReplayScene = async (
     }
     // The sun's maps, for good: the first frame has none left to draw
     sunMaps();
-    if (effectMask) await compileAhead(renderer, effectMask.scene, camera, effectMask.scene, display?.target ?? null, () => disposed);
-    // The last pass is drawn on the canvas, by a shader for the canvas: made without drawing there
-    if (display) await compileAhead(renderer, display.screen, camera, display.screen, null, () => disposed);
+    const target = display?.target ?? null;
+    return [
+      ...(effectMask ? [{ root: effectMask.scene, target }] : []),
+      // The last pass is drawn on the canvas, by a shader for the canvas: made without drawing there
+      ...(display ? [{ root: display.screen, target: null }] : []),
+      // The court's own cubemaps are drawn once it shows (drawVolume)
+      ...(mirrored ? [{ root: filter.box, target }] : []),
+    ];
   };
   /** Draws the view's list into a picture nobody sees, of the kind a frame is drawn into. */
   const drawUnseen = () => {
@@ -729,21 +739,20 @@ export const createReplayScene = async (
     }
   };
   /** Has the shaders of what is under `root` (the whole scene without one) made in the background, joined to all they are to be joined to. */
-  const makeShaders = async (root: Object3D = view.scene, pictures?: Promise<unknown>) => {
+  const makeShaders = async (root: Object3D = view.scene, pictures?: Promise<unknown>, passes?: readonly Pass[]) => {
     if (cascades) joinNewcomers(cascades, root);
     occlusion?.join(root, water?.waters);
     display?.meter?.join(root);
     preparing++;
     try {
       await display?.meter?.settled();
-      await compileAhead(renderer, root, camera, view.scene, display?.target ?? null, () => disposed, on => { heldUp += on ? 1 : -1; }, pictures);
-      // No frame is asked of the card meanwhile: the page would stand still behind it. The picture stands a moment instead
-      heldUp++;
-      try {
-        await drawAhead(renderer, root, part => view.alone(part, camera, drawUnseen), () => disposed, drawnWith);
-      } finally {
-        heldUp--;
-      }
+      await compileAhead(renderer, root, camera, view.scene, display?.target ?? null, {
+        draw: part => view.alone(part, camera, drawUnseen),
+        // No frame is asked of the card meanwhile: the page would stand still behind it. The picture stands a moment instead
+        held: on => { heldUp += on ? 1 : -1; },
+        gone: () => disposed, seen: drawnWith, passes,
+        later: pictures && { come: pictures, waits: material => (material as Material | undefined)?.userData['coated'] === true },
+      });
     } finally {
       preparing--;
     }
@@ -1189,8 +1198,7 @@ export const createReplayScene = async (
       // (the cubemap is drawn once it has come, which would wait for every shader being made)
       await Promise.all(coming);
       if (disposed || turn !== courtTurn) return;
-      await rehearse();
-      await makeShaders(view.scene, pictures);
+      await makeShaders(view.scene, pictures, rehearse());
     } finally {
       // (another court's may be being made since)
       if (making === turn) making = null;
@@ -1439,7 +1447,7 @@ export const createReplayScene = async (
     const shadows = (drawing.renderer as unknown as { shadowMap?: { autoUpdate: boolean } }).shadowMap, updating = shadows?.autoUpdate;
     const { lightFace, giveBack } = lightCubemaps(mirror);
     const drawnFrom = (position: [number, number, number]) => {
-      const cubemap = withTheCourtAlone(scene, new Set([mirror.court, mirror.sky]), () => drawing.environmentOf!(scene, { position, near: camera.near, far: camera.far, drawnBy: gameFilteredCube, ...lightFace }));
+      const cubemap = withTheCourtAlone(scene, new Set([mirror.court, mirror.sky]), () => drawing.environmentOf!(scene, { position, near: camera.near, far: camera.far, drawnBy: (three, drawer, court, from) => gameFilteredCube(three, drawer, court, from, filter), ...lightFace }));
       mirror.made.push(cubemap);
       return cubemap.texture;
     };
@@ -2031,6 +2039,7 @@ export const createReplayScene = async (
       if (ballModel) releaseModel(THREE, scene, ballModel);
       sky?.dispose();
       firstPerson.dispose();
+      filter.dispose();
       for (const thing of owned) thing.dispose();
       // The WebGL context goes back now (its loss no longer listened for, so not reported)
       drawing.dispose();
