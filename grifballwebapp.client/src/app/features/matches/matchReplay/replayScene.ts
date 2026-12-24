@@ -657,6 +657,8 @@ export const createReplayScene = async (
     const { clientWidth, clientHeight } = canvas;
     if (clientWidth === 0 || clientHeight === 0) return;
     renderer.setSize(clientWidth, clientHeight, false);
+    // As fast as it was at the other size says nothing of this one
+    drawingScale.pause();
     camera.aspect = clientWidth / clientHeight;
     camera.updateProjectionMatrix();
   };
