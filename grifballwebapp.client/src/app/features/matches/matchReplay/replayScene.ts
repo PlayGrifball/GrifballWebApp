@@ -732,7 +732,8 @@ export const createReplayScene = async (
     display?.meter?.join(root);
     preparing++;
     try {
-      await compileAhead(renderer, root, camera, view.scene, display?.target ?? null, () => disposed);
+      await display?.meter?.settled();
+      await compileAhead(renderer, root, camera, view.scene, display?.target ?? null, () => disposed, on => { heldUp += on ? 1 : -1; });
       // No frame is asked of the card meanwhile: the page would stand still behind it. The picture stands a moment instead
       heldUp++;
       try {

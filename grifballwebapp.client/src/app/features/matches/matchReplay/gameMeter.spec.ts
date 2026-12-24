@@ -188,6 +188,26 @@ describe('gameMeter', () => {
     meter.dispose();
   });
 
+  it('says when no reading is underway: at once before the first, and after one that failed', async () => {
+    const waiting: (() => void)[] = [];
+    const { meter, frame } = await metering((_t, _x, _y, _w, _h, buffer) => new Promise(resolve => waiting.push(() => resolve(buffer))));
+    await expectAsync(meter.settled()).toBeResolved();
+
+    await frame();
+    let settled = false;
+    const waited = meter.settled().then(() => { settled = true; });
+    await arrive();
+    expect(settled).toBeFalse();
+    waiting[0]();
+    await waited;
+    meter.dispose();
+
+    const lost = await metering(() => Promise.reject(new Error('lost')));
+    await lost.frame();
+    await expectAsync(lost.meter.settled()).toBeResolved();
+    lost.meter.dispose();
+  });
+
   it('starts anew after a drawing with nothing in it, whose reading may still come', async () => {
     const waiting: (() => void)[] = [], step = { now: 0 };
     const { exposed, meter, frame } = await metering((_t, _x, _y, _w, _h, buffer) => new Promise(resolve => waiting.push(() => { buffer.fill(step.now); resolve(buffer); })));

@@ -36,7 +36,7 @@ describe('gameCompile', () => {
 
     await compileAhead(renderer, root, camera, new THREE.Scene(), 'float target');
 
-    expect(said).toEqual(['compile court for float target', 'ask', 'send own', 'send joined', 'done']);
+    expect(said).toEqual(['compile court for float target', 'done', 'ask', 'send own', 'send joined', 'done']);
     expect(target()).toBe('canvas');
   });
 
@@ -45,7 +45,15 @@ describe('gameCompile', () => {
 
     await compileAhead(renderer, root, camera, root, null);
 
-    expect(said).toEqual(['hand over court', 'ask', 'send own', 'send joined', 'done']);
+    expect(said).toEqual(['hand over court', 'done', 'ask', 'send own', 'send joined', 'done']);
+  });
+
+  it('says while the card takes the shaders in: no frame should be asked for then, and any after', async () => {
+    const { renderer, said, root } = stage(1);
+
+    await compileAhead(renderer, root, camera, root, null, undefined, on => said.push(on ? 'hold' : 'go on'));
+
+    expect(said).toEqual(['compile court for null', 'hold', 'done', 'go on', 'ask', 'send own', 'send joined', 'done']);
   });
 
   it('asks no shader when the renderer lists none', async () => {
@@ -54,7 +62,7 @@ describe('gameCompile', () => {
 
     await compileAhead(renderer, root, camera, root, null);
 
-    expect(said).toEqual(['compile court for null', 'send own', 'send joined', 'done']);
+    expect(said).toEqual(['compile court for null', 'done', 'send own', 'send joined', 'done']);
   });
 
   it('waits for no card that cannot say when it is done', async () => {
@@ -79,7 +87,7 @@ describe('gameCompile', () => {
     const { renderer, said, root } = stage();
 
     await compileAhead(renderer, root, camera, root, null, () => true);
-    expect(said).toEqual(['compile court for null']);
+    expect(said).toEqual(['compile court for null', 'done']);
     await expectAsync(compileAhead({ render: () => undefined }, root, camera, root, null)).toBeResolved();
     await expectAsync(compileAhead(null, root, camera, root, null)).toBeResolved();
   });
