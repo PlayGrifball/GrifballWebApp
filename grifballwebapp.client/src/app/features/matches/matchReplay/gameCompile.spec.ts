@@ -50,10 +50,10 @@ describe('gameCompile', () => {
   it('draws one thing for each shader as it is done, the next once the card is, and sends pictures while none is', async () => {
     const { renderer, said, root } = stage({ looks: { one: 3, two: 1 } });
 
-    await compileAhead(renderer, root, camera, root, null, { draw: part => said.push(`draw ${part.name}`), held: on => said.push(on ? 'hold' : 'go on') });
+    await compileAhead(renderer, root, camera, root, null, { draw: part => said.push(`draw ${part.name}`) });
 
     // Three looks go by before the first shader is done: a picture is sent, then the second shader is, then the other picture
-    expect(said).toEqual(['compile court for null', 'hold', 'done', 'go on', 'send own', 'ask two', 'hold', 'draw other', 'done', 'go on', 'send joined', 'ask one', 'hold', 'draw first', 'done', 'go on', 'done']);
+    expect(said).toEqual(['compile court for null', 'done', 'send own', 'ask two', 'draw other', 'done', 'send joined', 'ask one', 'draw first', 'done', 'done']);
   });
 
   it('makes the shaders of what waits for its pictures meanwhile, and draws with them once those have come', async () => {
@@ -106,11 +106,9 @@ describe('gameCompile', () => {
     expect(onePerShader(root, () => two, seen)).toEqual([]);
   });
 
-  it('goes on when a drawing fails, no longer holding anything up', async () => {
-    const { renderer, root } = stage(), held: boolean[] = [];
-
-    await expectAsync(compileAhead(renderer, root, camera, root, null, { draw: () => { throw new Error('lost'); }, held: on => held.push(on) })).toBeRejectedWithError('lost');
-    expect(held).toEqual([true, false, true, false]);
+  it('says so when a drawing fails', async () => {
+    const { renderer, root } = stage();
+    await expectAsync(compileAhead(renderer, root, camera, root, null, { draw: () => { throw new Error('lost'); } })).toBeRejectedWithError('lost');
   });
 
   it('waits for no card that cannot say when it is done', async () => {

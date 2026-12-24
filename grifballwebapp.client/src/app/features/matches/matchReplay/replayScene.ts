@@ -279,8 +279,8 @@ export interface ReplayScene {
   dispose(): void;
 }
 
-/** What makeShaders is to make besides the shaders of what is under a root, and whether the picture stands while the graphics card is at it. */
-interface ToMake { pictures?: Promise<unknown>, passes?: readonly Pass[], jobs?: readonly (() => void)[], hold?: boolean }
+/** What makeShaders is to make besides the shaders of what is under a root. */
+interface ToMake { pictures?: Promise<unknown>, passes?: readonly Pass[], jobs?: readonly (() => void)[] }
 
 /** Makes the scene; `lost` is called if the browser takes the canvas's WebGL away (out of GPU memory, say). */
 export type ReplaySceneFactory = (canvas: HTMLCanvasElement, replay: Replay, court: ReplayCourt | null, colors: HudColors, lost: () => void) => Promise<ReplayScene>;
@@ -356,8 +356,6 @@ export const createReplayScene = async (
   let making: number | null = null;
   /** How many models' shaders and pictures are being made ready: the graphics card is busy with them. */
   let preparing = 0;
-  /** How many of them have the card making shaders' final code: the last picture stands. */
-  let heldUp = 0;
   /** The shaders whose final code is made. */
   const drawnWith = new WeakSet<object>();
   /** A court with its water as the game's shader draws it (gameWater.ts): its contact shading, then its frame. Null without. */
@@ -797,7 +795,7 @@ export const createReplayScene = async (
     }
   };
   /** Has the shaders of what is under `root` (the whole scene without one) made in the background, joined to all they are to be joined to. */
-  const makeShaders = async (root: Object3D = view.scene, { pictures, passes, jobs, hold = true }: ToMake = {}) => {
+  const makeShaders = async (root: Object3D = view.scene, { pictures, passes, jobs }: ToMake = {}) => {
     joinNewcomers(root);
     occlusion?.join(root, water?.waters);
     display?.meter?.join(root);
@@ -806,8 +804,6 @@ export const createReplayScene = async (
       await display?.meter?.settled();
       await compileAhead(renderer, root, camera, view.scene, display?.target ?? null, {
         draw: part => view.alone(part, camera, () => { drawUnseen(); }),
-        // No frame is asked of the card meanwhile: the page would stand still behind it. The picture stands a moment instead
-        held: on => { if (hold) heldUp += on ? 1 : -1; },
         gone: () => disposed, seen: drawnWith, passes, jobs,
         later: pictures && { come: pictures, waits: material => (material as Material | undefined)?.userData['coated'] === true },
       });
@@ -826,7 +822,6 @@ export const createReplayScene = async (
       await display?.meter?.settled();
       await compileAhead(renderer, root, camera, firstPerson.scene, display?.target ?? null, {
         draw: part => armsView.alone(part, camera, () => { drawUnseen(armsView.scene); }),
-        held: on => { heldUp += on ? 1 : -1; },
         gone: () => disposed, seen: drawnWith,
       });
     } finally {
@@ -911,7 +906,7 @@ export const createReplayScene = async (
     (renderer as unknown as { shadowMap: { needsUpdate: boolean } }).shadowMap.needsUpdate = true;
   };
   const frame = () => {
-    if (making === courtTurn || heldUp > 0) return;
+    if (making === courtTurn) return;
     const now = performance.now();
     // A stalled frame (a hidden tab) does not fling the camera
     const seconds = Math.min((now - drawn) / 1000, 0.1);
@@ -1260,7 +1255,7 @@ export const createReplayScene = async (
       const made = await makeCrowd(THREE, bodies, () => crowdOutline(THREE), gone);
       if (!made) return;
       // Each is drawn by itself until then, so the picture goes on
-      await makeShaders(made.root, { hold: false });
+      await makeShaders(made.root);
       if (gone()) {
         made.open();
         return;

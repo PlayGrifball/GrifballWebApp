@@ -2215,6 +2215,30 @@ describe('with the game\'s own clips', () => {
     scene.dispose();
   });
 
+  it('goes on drawing while an arriving Spartan\'s shaders are made: the plain figure in its place, then the older model', async () => {
+    const { said, ahead } = compiling();
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), ahead);
+    scene.show(momentsAt(replay, 1000), null);
+    const drawnAgain = () => { said.drawn.length = 0; draw(); return said.drawn.length > 0; };
+    const modelOf = () => named('player-0').getObjectByName('team-glow');
+    for (const before of [false, true]) {
+      said.done = false;
+      said.made.length = 0;
+      const older = modelOf(), coming = scene.spartan(0, triangle);
+      await until(() => said.made.length > 0);
+
+      expect(drawnAgain()).withContext(before ? 'the older model' : 'the figure').toBeTrue();
+      expect(named('player-0').getObjectByName('figure')!.visible).toBe(!before);
+      expect(modelOf()).toBe(older);
+
+      said.done = true;
+      expect(await coming).toBeTrue();
+      expect(modelOf()).not.toBe(older);
+    }
+    expect(named('player-0').getObjectByName('figure')!.visible).toBeFalse();
+    scene.dispose();
+  });
+
   it('leaves off joining the Spartans when another comes meanwhile, and begins again after', async () => {
     const { said, copying } = joining();
     said.done = true;
