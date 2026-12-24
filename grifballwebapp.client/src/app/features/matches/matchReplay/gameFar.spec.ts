@@ -1,5 +1,5 @@
 import { FOG_PATCH, withGameFog } from './gameFog';
-import { FAR_DEPTH, farMeshes, keepFarMeshes, withFarDepth } from './gameFar';
+import { FAR_DEPTH, farMeshes, isFarPiece, keepFarMeshes, withFarDepth } from './gameFar';
 
 describe('gameFar', () => {
   /** A court: a small box at the origin and a ring-sized one high above it, sharing a material. */
@@ -92,6 +92,7 @@ describe('gameFar', () => {
     expect(kept.uniforms.farBias.value).toBe(0.5);
     // Never culled, and out of the shadows
     expect(ring.frustumCulled).toBeFalse();
+    expect([isFarPiece(ring), isFarPiece(new THREE.Mesh())]).toEqual([true, false]);
     expect(ring.castShadow).toBeFalse();
     expect(ring.receiveShadow).toBeFalse();
     expect(near.castShadow).toBeTrue();
