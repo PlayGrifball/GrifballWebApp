@@ -195,7 +195,6 @@ export function gameStarsMesh(THREE: Three, stars: GameStars, load: (url: string
     texture.generateMipmaps = false;
     texture.minFilter = texture.magFilter = THREE.LinearFilter;
     texture.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-    texture.needsUpdate = true;
     return texture;
   };
   const textures = [picture(stars.pictures.color, true), picture(stars.pictures.twinkle, false)];

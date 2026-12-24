@@ -104,6 +104,8 @@ describe('gameStars', () => {
       expect(texture.flipY).toBeFalse();
       expect(texture.generateMipmaps).toBeFalse();
       expect(texture.minFilter).toBe(THREE.LinearFilter);
+      // Its loader asks for the upload once the picture is there: asked for here, three.js warns that there is none
+      expect(texture.version).toBe(0);
     }
     expect(material.blending).toBe(THREE.CustomBlending);
     expect(material.blendSrc).toBe(THREE.OneFactor);
