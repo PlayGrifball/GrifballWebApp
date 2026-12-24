@@ -21,8 +21,6 @@ public class SpartanRenderOptions
     public int UsersPerRun { get; set; } = 2;
     /// <summary>A render that takes longer than this fails.</summary>
     public TimeSpan Timeout { get; set; } = TimeSpan.FromMinutes(30);
-    /// <summary>A render the job began but never finished (a restart) is asked for again after this long.</summary>
-    public TimeSpan RenderingExpiresAfter { get; set; } = TimeSpan.FromHours(2);
     /// <summary>A render that hit a passing problem (Halo or the render service not answering) is tried again after this long.</summary>
     public TimeSpan RetryAfter { get; set; } = TimeSpan.FromMinutes(10);
     /// <summary>A render that failed for taking too long is asked for again this long after it did: each try holds the job up to <see cref="Timeout"/>.</summary>
@@ -80,10 +78,11 @@ public sealed class SpartanRenderSource(
         await TidyPicturesAsync(report, ct);
         report.Marked = await AskAgainForChangedSetsAsync(ct);
 
-        var expired = now - _options.RenderingExpiresAfter;
         // Each with its user's display name for the report, in the same query
         var due = await context.UserSpartanRenders
-            .Where(r => (r.State == UserSpartanRenderState.Requested && r.RequestedAt <= now) || (r.State == UserSpartanRenderState.Rendering && r.RequestedAt < expired))
+            // The job never runs twice at once, so one still being rendered as a run begins is a run's that was cut off (the
+            // server restarted while it waited): taken up again. The render service still has what it made meanwhile
+            .Where(r => (r.State == UserSpartanRenderState.Requested && r.RequestedAt <= now) || r.State == UserSpartanRenderState.Rendering)
             // Those a person asked for first, then the job's own, each the longest waiting first
             .OrderByDescending(r => r.Asked).ThenBy(r => r.RequestedAt)
             .Take(Math.Max(1, _options.UsersPerRun))
