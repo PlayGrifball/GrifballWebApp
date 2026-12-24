@@ -9,9 +9,10 @@ import { gameBeams, readGameBeams } from './gameBeams';
 import { gameEffects, readGameEffects } from './gameEffects';
 import { gameBanners, readGameBanners } from './gameBanner';
 import { keepFarMeshes } from './gameFar';
-import { partSides } from './gameBothSides';
+import { partSides, partSkinned } from './gameBothSides';
 import { DepthFirst, depthFirst } from './gameDepthFirst';
 import { FarCopies, farCopies } from './gameFarCopies';
+import { frameView } from './gameFrameView';
 import { canKeepShadows, castHidden, castMoving, HIDDEN_LAYER, keepShadows, KeptShadows } from './gameShadowKeep';
 import { joinShader } from './shaderPatch';
 import { applyGameRocks } from './gameRocks';
@@ -271,6 +272,7 @@ export const createReplayScene = async (
   scene.environment = drawing.environment;
   // Everything is put in its place once a frame (frame), not again for each of the frame's drawings
   scene.matrixWorldAutoUpdate = false;
+  const view = frameView(THREE, scene);
   const hemisphere = new THREE.HemisphereLight(HEMISPHERE_SKY, HEMISPHERE_GROUND, HEMISPHERE_INTENSITY);
   scene.add(hemisphere);
   /** The sky behind the real court, when its file gives one (freed with the scene, or when another court replaces it). */
@@ -299,6 +301,8 @@ export const createReplayScene = async (
   let first: DepthFirst | null = null;
   /** The copies of the real court's far pieces, of which only those in the view are drawn (null without a real court). */
   let copies: FarCopies | null = null;
+  /** The real court once it is in its place, where it stays. */
+  let stillCourt: Object3D | null = null;
   /** A court with its water as the game's shader draws it (gameWater.ts): its contact shading, then its frame. Null without. */
   let water: { shade: () => void, draw: () => void } | null = null;
 
@@ -627,11 +631,18 @@ export const createReplayScene = async (
    */
   const drawCourt = () => {
     if (water) water.shade();
-    else occlusion?.draw(scene, camera);
+    else occlusion?.draw(view.scene, camera);
     display?.begin(scene, camera);
-    const lit = () => (water ? water.draw() : renderer.render(scene, camera));
-    if (first) first.draw(camera, lit);
+    const lit = () => (water ? water.draw() : renderer.render(view.scene, camera));
+    if (first) first.draw(view.scene, camera, lit);
     else lit();
+  };
+  /** Puts everything in its place. The real court stands still, 1,400 pieces of it: only what the look adds to it moves. */
+  const placeAll = () => {
+    for (const part of scene.children) {
+      if (part.id !== stillCourt?.id) part.updateMatrixWorld();
+      else for (const added of part.children) if (added.matrixAutoUpdate) added.updateMatrixWorld();
+    }
   };
   const frame = () => {
     const now = performance.now();
@@ -643,22 +654,23 @@ export const createReplayScene = async (
     else if (mode === 'free') camera.rotation.set(tilt, turn, 0, 'YXZ');
     else controls.update();
     clearView();
+    view.next();
     if (cascades) {
       // A Spartan may have come since: its materials take the shadows too (one look every second or so)
       if (++cascadeFrames % 60 === 0) joinNewcomers(cascades);
       // The view as it is now: the maps drawn for the last frame's would not reach all of it
       camera.updateMatrixWorld();
       cascades.csm.update();
-      scene.updateMatrixWorld();
+      placeAll();
       // The sun sees copies the camera does not
       copies?.all();
       cascades.kept?.draw(movers());
     } else {
-      scene.updateMatrixWorld();
+      placeAll();
     }
     camera.updateMatrixWorld();
     copies?.seenBy(camera);
-    drawCourt();
+    view.see(camera, drawCourt);
     if (mode === 'first') {
       lightArms();
       firstPerson.draw(renderer, camera);
@@ -1234,8 +1246,8 @@ export const createReplayScene = async (
     const lake = settings ? gameWater(THREE, drawing.renderer as unknown as WaterRenderer, model, settings) : null;
     lake?.ready.catch((error: unknown) => log.warn('The water\'s pictures could not be read: it is drawn without its waves', error));
     const wet = lake && {
-      shade: () => lake.without(() => shade.draw(scene, camera)),
-      draw: () => lake.draw(scene, camera, { color: pass.target.texture, depth: shade.depth, width: pass.target.width, height: pass.target.height }),
+      shade: () => lake.without(() => shade.draw(view.scene, camera)),
+      draw: () => lake.draw(view.scene, camera, { color: pass.target.texture, depth: shade.depth, width: pass.target.width, height: pass.target.height }),
     };
     water = wet;
     // As the sun's maps have always been drawn: without the water, which lets the light through
@@ -1488,6 +1500,7 @@ export const createReplayScene = async (
           actor.group.remove(actor.model);
           releaseModel(THREE, scene, actor.model);
         }
+        partSkinned(model);
         castMoving(model);
         actor.group.add(model);
         actor.model = model;
@@ -1657,6 +1670,7 @@ export const createReplayScene = async (
         if (cascades) receiveCascades(cascades);
         cascades?.kept?.changed();
         copies = farCopies(THREE, model);
+        stillCourt = model;
         plain.visible = false;
         // Where the real floor is, a little off the middle (where the ball's stand is): the marks go just over it,
         // and the rings a little over the players' feet, which are on it
@@ -1679,7 +1693,7 @@ export const createReplayScene = async (
       scene.remove(realCourt);
       releaseModel(THREE, scene, realCourt);
       realCourt = null;
-      copies = null;
+      copies = stillCourt = null;
       scoreboard = null;
       standing = [];
       plain.visible = true;
@@ -1751,19 +1765,20 @@ export function teamGlow(THREE: Three, model: Object3D, color: string): Glow {
     return { show: tint };
   }
   const shells: Mesh[] = [];
-  const look = new THREE.MeshBasicMaterial({ color, side: THREE.BackSide });
-  look.onBeforeCompile = shader => {
+  // One for what bones move and one for the rest: three.js works a shared one's shader out again at each turn
+  const [still, moved] = [0, 1].map(() => new THREE.MeshBasicMaterial({ color, side: THREE.BackSide }));
+  still.onBeforeCompile = moved.onBeforeCompile = shader => {
     shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n  float away = length((modelViewMatrix * vec4(position, 1.0)).xyz);\n  transformed += normalize(normal) * ${outlineWidth.toFixed(4)} * clamp(away / ${outlineNear.toFixed(1)}, 1.0, ${outlineWidest.toFixed(1)});`);
   };
   for (const piece of pieces) {
     const skinned = piece as SkinnedMesh;
     let shell: Mesh;
     if (skinned.isSkinnedMesh) {
-      const bound = new THREE.SkinnedMesh(piece.geometry, look);
+      const bound = new THREE.SkinnedMesh(piece.geometry, moved);
       bound.bind(skinned.skeleton, skinned.bindMatrix);
       shell = bound;
     } else {
-      shell = new THREE.Mesh(piece.geometry, look);
+      shell = new THREE.Mesh(piece.geometry, still);
     }
     shell.name = 'team-glow';
     // Its piece's child: it moves, and hides, with it. Drawn wherever the armor may be, as the armor is

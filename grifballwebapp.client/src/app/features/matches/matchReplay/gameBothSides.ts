@@ -8,6 +8,29 @@ type Object3D = InstanceType<Three['Object3D']>;
 type Mesh = InstanceType<Three['Mesh']>;
 type Material = InstanceType<Three['Material']>;
 
+/**
+ * Gives the pieces under `root` that bones move materials of their own where they share one with pieces that none do (a
+ * Spartan's armor with its weapons): three.js works a shared material's shader out again at each turn from one to the
+ * other, every frame. To be called before anything is joined to the materials' shaders. How many materials were copied.
+ */
+export function partSkinned(root: Object3D): number {
+  const users = [new Map<Material, Mesh[]>(), new Map<Material, Mesh[]>()];
+  root.traverse(part => {
+    const mesh = part as Mesh & { isSkinnedMesh?: boolean };
+    if (!mesh.isMesh || Array.isArray(mesh.material)) return;
+    const of = users[Number(!!mesh.isSkinnedMesh)];
+    of.set(mesh.material, [...(of.get(mesh.material) ?? []), mesh]);
+  });
+  let copied = 0;
+  for (const [material, still] of users[0]) {
+    if (!users[1].has(material) || Object.hasOwn(material, 'onBeforeCompile')) continue;
+    const own = material.clone();
+    for (const mesh of still) mesh.material = own;
+    copied++;
+  }
+  return copied;
+}
+
 /** Whether three.js draws a material in two goes, and a copy of it would be the same (what is joined to a shader is not copied). */
 const inTwo = (THREE: Three, material: Material) =>
   material.transparent && material.side === THREE.DoubleSide && !material.forceSinglePass && !Object.hasOwn(material, 'onBeforeCompile');

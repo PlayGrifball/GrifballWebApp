@@ -85,6 +85,7 @@ export interface AoRenderer {
   getDrawingBufferSize(target: InstanceType<Three['Vector2']>): InstanceType<Three['Vector2']>;
   render(scene: Object3D, camera: InstanceType<Three['Camera']>): void;
   clear?(): void;
+  autoClear?: boolean;
   shadowMap?: { autoUpdate?: boolean };
 }
 
@@ -250,6 +251,9 @@ export function solidPiece(part: Object3D): boolean {
   return materials.length > 0 && materials.every(m => !m.transparent && !(m as { isShaderMaterial?: boolean }).isShaderMaterial && m.alphaTest === 0 && m.depthWrite && m.visible);
 }
 
+/** How three.js draws a piece, each with a shader of its own: 0 alone, 1 many in one go, 2 by bones. */
+const kindOf = (piece: Mesh & { isInstancedMesh?: boolean, isSkinnedMesh?: boolean }): number => (piece.isSkinnedMesh ? 2 : Number(!!piece.isInstancedMesh));
+
 /** What a lit material reads where there is no occlusion and there are no light probes: both layers of one texel. */
 export function unshadedLayers(THREE: Three) {
   const layers = new THREE.DataArrayTexture(new Float32Array([1, 1, 1, 1, 0, 0, 0, -1]), 1, 1, 2);
@@ -274,7 +278,12 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
   let probes: GameProbes | null = null;
   /** Whether the layer the materials read says that there are no probes, at its size of now. */
   let blank = false;
-  const normals = new THREE.MeshNormalMaterial({ side: THREE.DoubleSide });
+  // Pieces drawn alone, many in one go and by bones each have a material: three.js works a shared one's shader out again
+  // whenever a piece of another kind follows (some 40 times a frame, a fifth of this pass)
+  const normals = Array.from({ length: 3 }, () => new THREE.MeshNormalMaterial({ side: THREE.DoubleSide }));
+  const kinds: Mesh[][] = normals.map(() => []);
+  const list = new THREE.Scene();
+  list.matrixWorldAutoUpdate = false;
   const occlusion = new THREE.ShaderMaterial({
     vertexShader: VERTEX, fragmentShader: OCCLUSION, depthTest: false, depthWrite: false,
     uniforms: {
@@ -352,6 +361,7 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
       // Only the solid pieces are drawn for it (the rest keep their place in the scene, unseen by this camera's pass),
       // and each lit solid material is joined
       unseen.length = 0;
+      for (const kind of kinds) kind.length = 0;
       scene.traverseVisible(part => {
         const drawn = part as Mesh & { isLine?: boolean, isPoints?: boolean, isSprite?: boolean };
         if (!drawn.isMesh && !drawn.isLine && !drawn.isPoints && !drawn.isSprite) return;
@@ -361,19 +371,26 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
           part.layers.mask = 0;
           return;
         }
+        kinds[kindOf(drawn)].push(drawn);
         for (const material of Array.isArray(drawn.material) ? drawn.material : [drawn.material]) if (!ready.has(material)) join(material);
       });
-      const holder = scene as Object3D & { overrideMaterial?: Material | null };
-      const before = renderer.getRenderTarget(), override = holder.overrideMaterial, shadows = renderer.shadowMap?.autoUpdate;
+      const before = renderer.getRenderTarget(), clearing = renderer.autoClear, shadows = renderer.shadowMap?.autoUpdate;
       try {
-        holder.overrideMaterial = normals;
         // The sun's shadow maps are drawn with the scene itself, once
         if (renderer.shadowMap) renderer.shadowMap.autoUpdate = false;
         renderer.setRenderTarget(pieces);
         renderer.clear?.();
-        renderer.render(scene, camera);
+        renderer.autoClear = false;
+        kinds.forEach((kind, index) => {
+          if (index > 0 && kind.length === 0) return;
+          // Their own places in the scene are left as they are: only listed here
+          list.children = kind;
+          list.overrideMaterial = normals[index];
+          renderer.render(list, camera);
+        });
       } finally {
-        holder.overrideMaterial = override;
+        list.children = [];
+        renderer.autoClear = clearing;
         if (renderer.shadowMap) renderer.shadowMap.autoUpdate = shadows;
         for (const { part, mask } of unseen) part.layers.mask = mask;
         unseen.length = 0;
@@ -395,7 +412,7 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
       uniforms.gameAoMap.value = unshadedLayers(THREE);
       for (const target of [pieces, raw, shaded]) target.dispose();
       depth.dispose();
-      for (const material of [normals, occlusion, blur, dark]) material.dispose();
+      for (const material of [...normals, occlusion, blur, dark]) material.dispose();
       probes?.dispose();
       quad.geometry.dispose();
     },

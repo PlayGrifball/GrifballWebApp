@@ -1340,7 +1340,7 @@ describe('with the game\'s own clips', () => {
     // Gone with the game's sky
     expect(await scene.court(triangle)).toBeTrue();
     const after: unknown[] = [];
-    draw(0).scene.traverse(o => { if ((o as { isDirectionalLight?: boolean }).isDirectionalLight && o.parent === draw(0).scene) after.push(o); });
+    draw(0).scene.traverse(o => { if ((o as { isDirectionalLight?: boolean }).isDirectionalLight && o.parent?.type === 'Scene') after.push(o); });
     expect(after).toEqual([]);
     scene.dispose();
   });
