@@ -107,7 +107,7 @@ describe('gameCompile', () => {
     add('unmade', none);
     add('several', [one, two]);
     const programs = new Map<unknown, object>([[one, {}], [two, {}]]);
-    renderer.properties.get = (material: unknown) => ({ currentProgram: programs.get(material) }) as never;
+    renderer.properties.get = ((material: unknown) => ({ currentProgram: programs.get(material) })) as never;
 
     expect(onePerShader(root, material => (renderer.properties.get(material) as { currentProgram?: object }).currentProgram).map(part => part.name)).toEqual(['first', 'other']);
     await drawAhead(renderer, root, part => said.push(part.name));

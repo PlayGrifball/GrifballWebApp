@@ -21,10 +21,11 @@ describe('gameWhole', () => {
 
   it('puts the parts\' corners one after another, their numbers as they are, without what only colors need', () => {
     const made = joined(THREE, [part(1), part(2)])!;
+    const attribute = (name: string) => made.getAttribute(name) as THREE.BufferAttribute;
 
     expect(Object.keys(made.attributes)).toEqual(['position', 'normal']);
-    expect([...made.getAttribute('position').array].filter((_, i) => i % 3 === 1)).toEqual([1, 1, 1, 2, 2, 2]);
-    const normal = made.getAttribute('normal');
+    expect([...attribute('position').array].filter((_, i) => i % 3 === 1)).toEqual([1, 1, 1, 2, 2, 2]);
+    const normal = attribute('normal');
     expect([normal.array.constructor, normal.normalized, [...normal.array]]).toEqual([Int8Array, true, [0, 127, 0, 0, 126, 0, 0, 125, 0, 0, 127, 0, 0, 126, 0, 0, 125, 0]]);
     expect([...made.index!.array]).toEqual([0, 1, 2, 3, 4, 5]);
   });
