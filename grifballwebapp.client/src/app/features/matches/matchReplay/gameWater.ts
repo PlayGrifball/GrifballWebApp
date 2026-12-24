@@ -56,6 +56,13 @@
  * takes most of them, so the water's four pictures are packed in two (packWaves, packSpread), and the normal picture of
  * the material it stands on, which its own waves replace, is taken off it.
  *
+ * The sun's shadow on it is that of what lies under it. EXACT: the shader does not test the water's own place but reads
+ * the screen's shadow mask (floatingShadowTex2dIndex) at the pixel, which is made before the water is drawn; all of its
+ * sun is multiplied by it. So the court's shadow on the bed darkens the water's own light too, and there is one shadow,
+ * where the water's own would lie beside it. INFERRED, from the game's pictures (shots 3 and 20): the sun's highlight
+ * takes it too, and the one place where the shader does test the water's own (the inside of one cached cascade,
+ * whose reach was not read) is not seen there.
+ *
  * How it is drawn: the frame is drawn in two steps into the display pass's target. First the sky and every solid piece but
  * the water (what is see-through, and the water, left out); the renderer resolves the target's picture at the end of
  * that. Then the water and the see-through pieces over it, without clearing: the water reads the first step's picture
@@ -205,6 +212,8 @@ export const WATER_AT = {
   diffuse: 'vec3 totalDiffuse = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse;',
   specular: 'vec3 totalSpecular = reflectedLight.directSpecular + reflectedLight.indirectSpecular;',
 } as const;
+/** The step that lights a standard material, and what in it says where the sun's shadow is looked up: the place in each cascade's map, and how far off it is. */
+const LIGHTS = '#include <lights_fragment_begin>', SHADOW_AT = 'vDirectionalShadowCoord[ i ]', SHADOW_DEPTH = 'float linearDepth = (vViewPosition.z)';
 
 /** What the water's fragment shader declares, and the shader's functions with a water's own values in them. */
 export function waterGlsl(values: WaterValues, fogged: boolean): string {
@@ -222,6 +231,19 @@ ${GAME_AXES}
 #endif
 ${fogged ? FOG_GLSL : ''}
 vec3 gameWaterAt, gameWaterPlace;
+// What the sun's shadow is looked up for: the bed's place in each cascade's map, and its depth
+float gameWaterShadowDepth;
+#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
+uniform mat4 directionalShadowMatrix[ NUM_DIR_LIGHT_SHADOWS ];
+vec4 gameWaterShadowAt[ NUM_DIR_LIGHT_SHADOWS ];
+#endif
+void gameWaterShadowed(vec3 viewPosition) {
+	gameWaterShadowDepth = -viewPosition.z;
+	#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
+	vec4 world = vec4(cameraPosition + (vec4(viewPosition, 0.0) * viewMatrix).xyz, 1.0);
+	for (int i = 0; i < NUM_DIR_LIGHT_SHADOWS; i++) gameWaterShadowAt[i] = directionalShadowMatrix[i] * world;
+	#endif
+}
 vec4 gameWaterNoiseAt;
 float gameWaterFar, gameWaterFirst, gameWaterVista, gameWaterEdge;
 vec3 gameWaterView(vec2 uv, float depth) {
@@ -236,7 +258,9 @@ void gameWaterSurface(vec3 viewPosition) {
 	gameWaterFirst = 1000.0;
 	if (gameWaterSeen > 0.5) {
 		vec2 uv = gl_FragCoord.xy * gameWaterTexel;
-		float behind = -gameWaterView(uv, texture2D(gameWaterDepth, uv).r).z;
+		vec3 under = gameWaterView(uv, texture2D(gameWaterDepth, uv).r);
+		float behind = -under.z;
+		gameWaterShadowed(under);
 		gameWaterFirst = max(0.0, behind + viewPosition.z) / ${glsl(WATER_UNIT)} * ${one('occlusion_opacity_mask', 1)};
 	}
 	gameWaterNoiseAt = texture2D(gameWaterSpread, gameWaterPlace.xy * ${v('packed_noise_texture_transform', 2)} + gameWaterTime * ${v('packed_noise_speed')});
@@ -364,17 +388,23 @@ export const WATER_FOG = /* glsl */ `{
  * A lit standard material's fragment shader as the water's: the light on it taken without a surface color, the
  * waves' normal in place of its own, the shader's own light in place of its diffuse light, its highlights by the edge
  * fade, and its fog by pixel when it is fogged. `gameWaterShown` 0 leaves the material as it was. Null when the
- * shader is not the one this was written against, or is the water's already.
+ * shader is not the one this was written against, or is the water's already. `lights` is the text of the step that lights it
+ * (three.js's, or its cascades'), whose sun then looks for its shadow at what is under the water.
  */
-export function waterFragment(fragment: string, values: WaterValues): string | null {
+export function waterFragment(fragment: string, values: WaterValues, lights = ''): string | null {
   if (Object.values(WATER_AT).some(line => !fragment.includes(line)) || fragment.includes('gameWaterShown')) return null;
   const fogged = fragment.includes(FOG_COLOR);
   // The sky's light as the water's shader takes it, where the material has the game's (gameAmbient.ts)
   const lit = fragment.includes(AMBIENT_FRAGMENT) ? 'reflectedLight.directDiffuse * gameWaterWrap( normal ) + gameWaterSky( normal )' : 'totalDiffuse';
   return fragment
+    // The step may be written out already (gameAmbient.ts's)
+    .replace(LIGHTS, () => lights || LIGHTS)
+    .replaceAll(SHADOW_AT, 'gameWaterShadowAt[ i ]')
+    .replaceAll(SHADOW_DEPTH, 'float linearDepth = (gameWaterShadowDepth)')
     .replace(WATER_AT.main, `${waterGlsl(values, fogged)}${fragment.includes(AMBIENT_FRAGMENT) ? waterLight(values) : ''}${WATER_AT.main}`)
     .replace(WATER_AT.color, `${WATER_AT.color}\n\tdiffuseColor.rgb = mix( diffuseColor.rgb, vec3( 1.0 ), gameWaterShown );`)
     .replace(WATER_AT.normal, `${WATER_AT.normal}
+	gameWaterShadowed( - vViewPosition );
 	if ( gameWaterShown > 0.5 ) {
 		#ifdef GAME_BAKED_MIRRORS
 			// How much of what the lake mirrors reaches it: the contact shading's pass, which has it for the solid pieces, leaves the lake out
@@ -527,7 +557,7 @@ export function gameWater(THREE: Three, renderer: WaterRenderer, model: Object3D
         lit.normalMap = null;
         joinShader(material, `${WATER_PATCH}:${index}`, shader => {
           const lit = shader as unknown as Shader;
-          const fragment = waterFragment(lit.fragmentShader, surface.values);
+          const fragment = waterFragment(lit.fragmentShader, surface.values, THREE.ShaderChunk.lights_fragment_begin);
           if (!fragment) return;
           Object.assign(lit.uniforms, uniforms, samplers);
           lit.fragmentShader = fragment;
