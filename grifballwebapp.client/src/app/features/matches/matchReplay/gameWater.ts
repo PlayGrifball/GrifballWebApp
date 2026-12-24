@@ -52,6 +52,10 @@
  * OURS, not the game's: a map light on the water is wrapped as the sun is, by the sun's angle; the test for a refracted pixel
  * that lands in front of the water reads one depth where the game gathers four; the water takes no contact shading.
  *
+ * Its pictures: WebGL gives a fragment shader 16 textures on Windows (Direct3D 11) and on Macs, and the court's look
+ * takes most of them, so the water's four pictures are packed in two (packWaves, packSpread), and the normal picture of
+ * the material it stands on, which its own waves replace, is taken off it.
+ *
  * How it is drawn: the frame is drawn in two steps into the display pass's target. First the sky and every solid piece but
  * the water (what is see-through, and the water, left out); the renderer resolves the target's picture at the end of
  * that. Then the water and the see-through pieces over it, without clearing: the water reads the first step's picture
@@ -67,6 +71,7 @@ type Material = InstanceType<Three['Material']>;
 type Object3D = InstanceType<Three['Object3D']>;
 type Mesh = InstanceType<Three['Mesh']>;
 type Texture = InstanceType<Three['Texture']>;
+type Lit = InstanceType<Three['MeshStandardMaterial']>;
 type Camera = InstanceType<Three['PerspectiveCamera']>;
 type Shader = { uniforms: Record<string, { value: unknown }>, vertexShader: string, fragmentShader: string };
 
@@ -205,7 +210,7 @@ export function waterGlsl(values: WaterValues, fogged: boolean): string {
   const v = (field: WaterField, count: number = WATER_FIELDS[field]) => vec(values[field], count);
   const one = (field: WaterField, i: number) => glsl(values[field][i]);
   return /* glsl */ `
-uniform sampler2D gameWaterScene, gameWaterDepth, gameWaterNormal1, gameWaterNormal2, gameWaterNoise, gameWaterCaustics;
+uniform sampler2D gameWaterScene, gameWaterDepth, gameWaterWaves, gameWaterSpread;
 uniform mat4 gameWaterInverseProjection, gameWaterCameraWorld;
 uniform vec2 gameWaterTexel;
 uniform float gameWaterShown, gameWaterSeen, gameWaterTime;
@@ -232,7 +237,7 @@ void gameWaterSurface(vec3 viewPosition) {
 		float behind = -gameWaterView(uv, texture2D(gameWaterDepth, uv).r).z;
 		gameWaterFirst = max(0.0, behind + viewPosition.z) / ${glsl(WATER_UNIT)} * ${one('occlusion_opacity_mask', 1)};
 	}
-	gameWaterNoiseAt = texture2D(gameWaterNoise, gameWaterPlace.xy * ${v('packed_noise_texture_transform', 2)} + gameWaterTime * ${v('packed_noise_speed')});
+	gameWaterNoiseAt = texture2D(gameWaterSpread, gameWaterPlace.xy * ${v('packed_noise_texture_transform', 2)} + gameWaterTime * ${v('packed_noise_speed')});
 	gameWaterVista = clamp((gameWaterFar - ${one('vista_fade_distance', 0)}) / ${glsl(values.vista_fade_distance[1] - values.vista_fade_distance[0])}, 0.0, 1.0);
 	gameWaterEdge = ${values.water_fade_edge_reflection[0] > 1e-5
     ? `1.0 + (clamp(gameWaterFirst / ${v('water_fade_edge_reflection')}, 0.0, 1.0) - 1.0) * ${v('reflection_edge_fade_strength')}` : '1.0'};
@@ -242,8 +247,8 @@ vec3 gameWaterNormal(vec3 plane) {
 	vec2 at = gameWaterPlace.xy + (gameWaterNoiseAt.g * 0.02 * ${v('normalWarpIntensity')} - 1.0);
 	vec4 t1 = ${v('waterLayer1_normal_texture_transform')}, t2 = ${v('waterLayer2_normal_texture_transform')};
 	float speed = ${v('water_normal_scrolling_speed')};
-	vec2 first = texture2D(gameWaterNormal1, (at + speed * gameWaterTime * ${v('waterLayer1_scrolling')}) * t1.xy + t1.zw).rg;
-	vec2 second = texture2D(gameWaterNormal2, (at + speed * gameWaterTime * ${v('waterLayer2_scrolling')}) * t2.xy + t2.zw).rg;
+	vec2 first = texture2D(gameWaterWaves, (at + speed * gameWaterTime * ${v('waterLayer1_scrolling')}) * t1.xy + t1.zw).rg;
+	vec2 second = texture2D(gameWaterWaves, (at + speed * gameWaterTime * ${v('waterLayer2_scrolling')}) * t2.xy + t2.zw).ba;
 	vec2 n = mix(second, first, abs(fract(gameWaterTime * 0.05 * ${v('flow_blend_period')}) * 2.0 - 1.0));
 	n = vec2(n.x * 2.0 - 1.0, 1.0 - n.y * 2.0);
 	n *= ${v('water_normalIntensity')} * mix(${v('normalIntensityNear')}, ${v('normalIntensityFar')}, clamp((gameWaterFar - ${v('normalIntensityStart')}) / ${glsl(values.normalIntensityEnd[0] - values.normalIntensityStart[0])}, 0.0, 1.0))
@@ -297,7 +302,7 @@ vec3 gameWaterColor(vec3 light, vec3 viewNormal, vec3 viewDirection) {
 			vec2 at = bed.xy * ${v('caustics_texture_transform', 2)};
 			vec2 scroll = gameWaterTime * 0.1 * ${v('caustics_speed')} + ${v('caustics_noise_offset_multiplier')} * gameWaterNoiseAt.gb;
 			vec2 across = dFdx(at), down = dFdy(at);
-			float sum = textureGrad(gameWaterCaustics, fract(scroll + at), across, down).r + textureGrad(gameWaterCaustics, fract(0.5 - at + scroll), across, down).r;
+			float sum = textureGrad(gameWaterSpread, fract(scroll + at), across, down).r + textureGrad(gameWaterSpread, fract(0.5 - at + scroll), across, down).r;
 			vec3 caustics = ${v('caustics_color')} * light * (sum * ${one('occlusion_opacity_mask', 0)} / (${v('fog_opacity')} * D + 1.0))
 				* (${v('caustics_opacity')} * clamp(${v('caustics_depth_falloff')} * D, 0.0, 1.0));
 			refracted = under * (1.0 + caustics);
@@ -375,6 +380,42 @@ export function waterFragment(fragment: string, values: WaterValues): string | n
     .replace(FOG_COLOR, WATER_FOG);
 }
 
+/** A picture's pixels: red, green, blue and alpha, 8 bits each, from its top row. */
+export interface Pixels { data: Uint8ClampedArray, width: number, height: number }
+
+/** A stored 8-bit value as linear light, 8 bits again, for a picture the sampler would have turned linear. */
+const toLinear = (stored: number): number => {
+  const c = stored / 255;
+  return Math.round(255 * (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+};
+const byCurve = (curve: 'srgb' | 'linear') => (curve === 'srgb' ? toLinear : (stored: number) => stored);
+
+/** Two waves' normal pictures of one size in one: the first's red and green, then the second's in blue and alpha. */
+export function packWaves(first: Pixels, second: Pixels, curves: GameWaterSettings['curves']): Uint8Array {
+  const one = byCurve(curves.normal1), two = byCurve(curves.normal2);
+  return Uint8Array.from(first.data, (_, i) => (i % 4 < 2 ? one(first.data[i]) : two(second.data[i - 2])));
+}
+
+/** The caustics' picture (its red) and the noise's (its green and blue, where the shader reads them), of one size, in one. */
+export function packSpread(caustics: Pixels, noise: Pixels, curves: GameWaterSettings['curves']): Uint8Array {
+  const light = byCurve(curves.caustics), spread = byCurve(curves.noise);
+  return Uint8Array.from(caustics.data, (_, i) => [light(caustics.data[i]), spread(noise.data[i]), spread(noise.data[i]), 255][i % 4]);
+}
+
+/** A picture's pixels from its data URI, at its own size or stretched to one. */
+export async function readPixels(url: string, size?: { width: number, height: number }): Promise<Pixels> {
+  const image = new Image();
+  image.src = url;
+  await image.decode();
+  const width = size?.width ?? image.naturalWidth, height = size?.height ?? image.naturalHeight;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext('2d', { willReadFrequently: true })!;
+  context.drawImage(image, 0, 0, width, height);
+  return { data: context.getImageData(0, 0, width, height).data, width, height };
+}
+
 /** What drawing the water asks of the renderer: WebGL's own. */
 export interface WaterRenderer {
   render(scene: Object3D, camera: InstanceType<Three['Camera']>): void;
@@ -405,10 +446,10 @@ export function underWater(part: Object3D): boolean {
 /**
  * The court's waters drawn as the game's shader draws them: every mesh under `model` whose material is one of
  * `settings`' takes the water's shader (after its own, and after the fog's: `joinShader`), with its pictures
- * (`load`: a data URI's texture). Null when the model shows none of them. `draw` draws a frame in the two steps (see
+ * (`read`: a data URI's pixels; still water until they are read). Null when the model shows none of them. `draw` draws a frame in the two steps (see
  * the top); `without` runs something with the waters out of the scene (the contact shading's depth).
  */
-export function gameWater(THREE: Three, renderer: WaterRenderer, model: Object3D, settings: GameWaterSettings, load: (url: string) => Texture, now: () => number = () => performance.now()) {
+export function gameWater(THREE: Three, renderer: WaterRenderer, model: Object3D, settings: GameWaterSettings, read: typeof readPixels = readPixels, now: () => number = () => performance.now()) {
   const linear = new THREE.Matrix4();
   const uniforms = {
     gameWaterScene: { value: null as unknown }, gameWaterDepth: { value: null as unknown },
@@ -417,11 +458,43 @@ export function gameWater(THREE: Three, renderer: WaterRenderer, model: Object3D
     gameWaterShown: { value: 1 }, gameWaterSeen: { value: 0 }, gameWaterTime: { value: 0 },
   };
   const waters = new Set<Object3D>();
-  const pictures: Texture[] = [];
+  const pictures = new Set<Texture>();
+  let gone = false;
+  /** A packed picture, repeated, its smaller copies for the distance. */
+  const texture = (data: Uint8Array, width: number, height: number): Texture => {
+    const made = new THREE.DataTexture(data, width, height);
+    made.wrapS = made.wrapT = THREE.RepeatWrapping;
+    made.magFilter = THREE.LinearFilter;
+    made.minFilter = THREE.LinearMipmapLinearFilter;
+    made.generateMipmaps = true;
+    made.needsUpdate = true;
+    pictures.add(made);
+    return made;
+  };
+  /** A water's two pictures: flat waves, no caustics and the noise's middle, until its file's are read. */
+  const samplersOf = (surface: GameWaterSurface) => {
+    const waves = { value: texture(new Uint8Array([128, 128, 128, 128]), 1, 1) }, spread = { value: texture(new Uint8Array([0, 55, 55, 255]), 1, 1) };
+    const put = (sampler: { value: Texture }, data: Uint8Array, { width, height }: Pixels) => {
+      if (gone) return;
+      const was = sampler.value;
+      sampler.value = texture(data, width, height);
+      pictures.delete(was);
+      was.dispose();
+    };
+    const packed = async () => {
+      const first = await read(surface.pictures.normal1), second = await read(surface.pictures.normal2, first);
+      put(waves, packWaves(first, second, settings.curves), first);
+      const caustics = await read(surface.pictures.caustics), noise = await read(surface.pictures.noise, caustics);
+      put(spread, packSpread(caustics, noise, settings.curves), caustics);
+    };
+    return { gameWaterWaves: waves, gameWaterSpread: spread, ready: packed() };
+  };
+  const reading: Promise<void>[] = [];
+  const normalPictures: { material: Lit, picture: Texture | null }[] = [];
   const done = new Set<Material>();
   const started = now();
   settings.surfaces.forEach((surface, index) => {
-    let own: Record<string, { value: unknown }> | null = null;
+    let own: { gameWaterWaves: { value: Texture }, gameWaterSpread: { value: Texture } } | null = null;
     model.traverse(part => {
       if (!drawable(part)) return;
       const materials = materialsOf(part);
@@ -430,16 +503,16 @@ export function gameWater(THREE: Three, renderer: WaterRenderer, model: Object3D
       for (const material of materials) {
         if (material.name !== surface.material || done.has(material) || !(material as { isMeshStandardMaterial?: boolean }).isMeshStandardMaterial) continue;
         done.add(material);
-        own ??= Object.fromEntries(WATER_PICTURES.map(name => {
-          const picture = load(surface.pictures[name]);
-          // Read as the game reads them: the picture's top row at v = 0, repeated, the sRGB one turned linear
-          picture.flipY = false;
-          picture.wrapS = picture.wrapT = THREE.RepeatWrapping;
-          picture.colorSpace = settings.curves[name] === 'srgb' ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-          pictures.push(picture);
-          return [`gameWater${name[0].toUpperCase()}${name.slice(1)}`, { value: picture }];
-        }));
+        if (!own) {
+          const { ready, ...made } = samplersOf(surface);
+          own = made;
+          reading.push(ready);
+        }
         const samplers = own;
+        // The waves are the shader's own: the material's normal picture would take a texture for nothing
+        const lit = material as Lit;
+        normalPictures.push({ material: lit, picture: lit.normalMap });
+        lit.normalMap = null;
         joinShader(material, `${WATER_PATCH}:${index}`, shader => {
           const lit = shader as unknown as Shader;
           const fragment = waterFragment(lit.fragmentShader, surface.values);
@@ -467,6 +540,8 @@ export function gameWater(THREE: Three, renderer: WaterRenderer, model: Object3D
   return {
     uniforms,
     waters,
+    /** Settles once every picture is read; fails with one that cannot be, which leaves the water without it. */
+    ready: Promise.all(reading),
     /** Runs `drawing` with the waters out of the scene: what is drawn then has what lies under them. */
     without<T>(drawing: () => T): T {
       // Unseen, not only undrawn: what looks the scene over for its solid pieces (the contact shading) passes them by
@@ -523,8 +598,15 @@ export function gameWater(THREE: Three, renderer: WaterRenderer, model: Object3D
     /** The water is its plain material again, its pictures freed. */
     dispose() {
       uniforms.gameWaterShown.value = 0;
+      gone = true;
       for (const picture of pictures) picture.dispose();
-      pictures.length = 0;
+      pictures.clear();
+      for (const { material, picture } of normalPictures) {
+        material.normalMap = picture;
+        // Its model may have been let go of already, without it
+        picture?.dispose();
+        material.needsUpdate = true;
+      }
     },
   };
 }
