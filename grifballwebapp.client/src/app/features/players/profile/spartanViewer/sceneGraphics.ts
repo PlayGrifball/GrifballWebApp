@@ -37,6 +37,8 @@ export interface EnvironmentView {
   readonly position: readonly [number, number, number];
   readonly near: number;
   readonly far: number;
+  /** For `drawnBy`: what is drawn before each of its faces, with the face's camera and its pixels a side. */
+  readonly beforeFace?: (camera: InstanceType<Three['PerspectiveCamera']>, side: number) => void;
   /** Draws and blurs them its own way (a game's), instead of three.js's prefiltered levels. */
   readonly drawnBy?: (THREE: Three, renderer: InstanceType<Three['WebGLRenderer']>, scene: Object3D, view: EnvironmentView) => { readonly texture: Texture, dispose(): void };
 }

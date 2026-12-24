@@ -395,6 +395,19 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
     return true;
   };
 
+  /** Every picture as big as what is drawn. */
+  const fit = (width: number, height: number) => {
+    if (pieces.width === width && pieces.height === height) return;
+    pieces.setSize(width, height);
+    shaded.setSize(width, height, 2);
+    for (const [i, layer] of layers.entries()) {
+      layer.size.value.set(Math.ceil(width / layerPixels(i)), Math.ceil(height / layerPixels(i)));
+      for (const target of new Set([layer.alone, layer.joined])) target.setSize(layer.size.value.x, layer.size.value.y);
+    }
+    blank = false;
+    uniforms.gameAoTexel.value.set(1 / width, 1 / height);
+  };
+
   return {
     uniforms,
     /** Joins all there is under `root` now, seen or not: its shaders can then be made before it is drawn. */
@@ -403,20 +416,12 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
     },
     /** The solid pieces' depth as last drawn, as big as the canvas (the water reads what lies under it there: gameWater.ts). */
     depth,
-    /** The occlusion of what `camera` sees of `scene`, ready for the scene's own drawing. */
-    draw(scene: Object3D, camera: Camera) {
-      renderer.getDrawingBufferSize(canvasSize);
+    /** The occlusion of what `camera` sees of `scene`, ready for the scene's own drawing: over the canvas, or a picture of `side` pixels a side. */
+    draw(scene: Object3D, camera: Camera, side?: number) {
+      if (side === undefined) renderer.getDrawingBufferSize(canvasSize);
+      else canvasSize.set(side, side);
       const width = Math.max(1, canvasSize.x), height = Math.max(1, canvasSize.y);
-      if (pieces.width !== width || pieces.height !== height) {
-        pieces.setSize(width, height);
-        shaded.setSize(width, height, 2);
-        for (const [i, layer] of layers.entries()) {
-          layer.size.value.set(Math.ceil(width / layerPixels(i)), Math.ceil(height / layerPixels(i)));
-          for (const target of new Set([layer.alone, layer.joined])) target.setSize(layer.size.value.x, layer.size.value.y);
-        }
-        blank = false;
-        uniforms.gameAoTexel.value.set(1 / width, 1 / height);
-      }
+      fit(width, height);
       // Only the solid pieces are drawn for it (the rest keep their place in the scene, unseen by this camera's pass),
       // and each lit solid material is joined
       unseen.length = 0;
@@ -461,6 +466,8 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
       blank = !probes;
       renderer.setRenderTarget(before);
     },
+    /** Whether the map's light probes light the pieces. */
+    lit: () => probes !== null,
     /** The map's light probes from now on (their pass runs with the occlusion's, from the same pictures); null takes them away. */
     light(given: GameProbes | null) {
       probes = given;
