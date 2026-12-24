@@ -2152,7 +2152,7 @@ describe('with the game\'s own clips', () => {
     const coming = scene.ballModel(triangle);
     expect(play(10, 1)).toEqual([800]);
     await coming;
-    expect(play(10, 1)).toEqual([800, 680, 600]);
+    expect(play(10, 1)).toEqual([800, 680]);
     expect(tags.length).toBeGreaterThan(0);
     expect(tags.every(target => target === null)).toBeTrue();
     scene.dispose();

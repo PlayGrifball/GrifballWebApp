@@ -20,14 +20,14 @@ describe('gameScale', () => {
     };
   };
 
-  it('goes down a step at a time to three quarters while the graphics card holds the frames under 50 a second', () => {
+  it('goes down to 85%, and no lower, while the graphics card holds the frames under 50 a second', () => {
     const { scale, play } = player();
 
-    expect(SCALES).toEqual([1, 0.85, 0.75]);
+    expect(SCALES).toEqual([1, 0.85]);
     expect(play(2.5, 40, 18, 33)).toEqual([1]);
     expect(play(1, 40, 18, 33)).toEqual([1, 0.85]);
-    expect(play(30, 30, 18, 24)).toEqual([0.85, 0.75]);
-    expect(scale.value).toBe(0.75);
+    expect(play(30, 30, 18, 24)).toEqual([0.85]);
+    expect(scale.value).toBe(SCALES[1]);
   });
 
   it('stays whole where it would gain nothing: smooth, held up by the page, or the card\'s time not known', () => {
@@ -49,15 +49,14 @@ describe('gameScale', () => {
   it('comes back up only after half a minute in which the whole picture would have fitted, and for good only once', () => {
     const { scale, play } = player();
     play(7, 40, 18, 33);
-    expect(scale.value).toBe(0.75);
-    // 13 ms at three quarters would be 17 at 85%
-    expect(play(60, 17, 8, 13)).toEqual([0.75]);
-    expect(play(25, 17, 8, 8)).toEqual([0.75]);
-    expect(play(10, 17, 8, 8)).toEqual([0.75, 0.85]);
-    expect(play(40, 17, 8, 9)).toEqual([0.85, 1]);
+    expect(scale.value).toBe(SCALES[1]);
+    // 13 ms at 85% would be 18 for the whole
+    expect(play(60, 17, 8, 13)).toEqual([0.85]);
+    expect(play(25, 17, 8, 8)).toEqual([0.85]);
+    expect(play(10, 17, 8, 8)).toEqual([0.85, 1]);
     // It does not hold: down again, and there it stays
-    expect(play(7, 40, 18, 33)).toEqual([1, 0.85, 0.75]);
-    expect(play(300, 17, 8, 5)).toEqual([0.75]);
+    expect(play(7, 40, 18, 33)).toEqual([1, 0.85]);
+    expect(play(300, 17, 8, 5)).toEqual([0.85]);
   });
 });
 
