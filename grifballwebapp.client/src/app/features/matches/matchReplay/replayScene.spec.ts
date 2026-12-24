@@ -858,6 +858,27 @@ describe('with the game\'s own clips', () => {
       scene.dispose();
     });
 
+    it('draws a sword\'s blade as strong as the game does in the court\'s own light, held down in any other, and flowing', async () => {
+      spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+      const scene = await createReplayScene(sized(), readReplay(realMoments()), null, colors, none, log(), targets());
+      const model = read(texturedTriangle(4));
+      model.nodes[0].name = 'triangle';
+      const textures = Object.fromEntries(['AlphaMap', 'EnergyLayer1', 'EnergyLayer2', 'Flowmap', 'FlowmapOffset', 'Palette', 'RevealGradient', 'UvDistort'].map(slot => [slot, 0]));
+      model.materials = [{ alphaMode: 'BLEND', extensions: { PLAYGRIFBALL_energy_sword: { textures, values: { emissive_strength: 30, noon_exposure: -1.25, midnight_exposure: 1, noon_exposure_mult: 1, midnight_exposure_mult: 0.4 } } } }];
+      expect(await scene.spartan(1, address(model))).toBeTrue();
+      const blade = part('triangle', 1) as Mesh, { uniforms } = blade.material as unknown as { uniforms: Record<string, { value: number }> };
+      const seen = () => { blade.onBeforeRender(null as never, null as never, null as never, null as never, null as never, null as never); return uniforms['emissive'].value; };
+
+      expect(seen()).toBeCloseTo(3, 10);
+      expect(await scene.court(withEnvironment(gameSkyEnvironment))).toBeTrue();
+      now += 2000;
+      expect(seen()).toBeCloseTo(30 * (1 - 0.6 / 9), 10);
+      expect(uniforms['time'].value).toBeCloseTo(now / 1000, 10);
+      expect(await scene.court(triangle)).toBeTrue();
+      expect(seen()).toBeCloseTo(3, 10);
+      scene.dispose();
+    });
+
     it('puts the ball in the hand of a carrier the clips pose, and ahead of one whose model has no such bone', async () => {
       const THREE = await import('three');
       const replay = readReplay(acting());
@@ -1865,17 +1886,21 @@ describe('with the game\'s own clips', () => {
     reversed.widths.forEach((width, i) => expect(width).toBeCloseTo(usual.widths[i], 1));
   });
 
-  it('draws a court whose file carries its water in the water\'s two steps, its contact shading without the water', async () => {
-    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
-    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());
-    // The triangle as a lake: its material named as the file's water names it
+  /** The triangle as a lake, its material named as the file's water names it, in a court of this environment. */
+  const lakeWith = (environment: object) => {
     const gltf = JSON.parse(atob(triangle.split(',')[1]));
     gltf.materials = [{ name: 'lake' }];
     gltf.meshes[0].primitives[0].material = 0;
     const values = Object.fromEntries(Object.entries(WATER_FIELDS).map(([field, count]) => [field, new Array(count).fill(0.5)]));
     const water = { unitMeters: 3.048, curves: { noise: 'srgb' }, surfaces: [{ material: 'lake', values, pictures: Object.fromEntries(WATER_PICTURES.map(name => [name, 'data:image/png;base64,iVBORw0KGgo='])) }] };
-    gltf.scenes[0].extras = { environment: { ...gameSkyEnvironment, water } };
-    expect(await scene.court('data:model/gltf+json;base64,' + btoa(JSON.stringify(gltf)))).toBeTrue();
+    gltf.scenes[0].extras = { environment: { ...environment, water } };
+    return 'data:model/gltf+json;base64,' + btoa(JSON.stringify(gltf));
+  };
+
+  it('draws a court whose file carries its water in the water\'s two steps, its contact shading without the water', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());
+    expect(await scene.court(lakeWith(gameSkyEnvironment))).toBeTrue();
     const lake = named('real-court').getObjectByProperty('isMesh', true) as unknown as { layers: { mask: number }, material: { customProgramCacheKey(): string } };
     expect(lake.material.customProgramCacheKey()).toContain(WATER_PATCH);
     // Never joined to the contact shading: its depth is drawn without the water
@@ -1895,6 +1920,27 @@ describe('with the game\'s own clips', () => {
     const after = frames.length;
     draw(0);
     expect(frames.length - after).toBe(1);
+    scene.dispose();
+  });
+
+  it('leaves the lake out of the contact shading its cubemaps\' faces get too: it would show the shade of its bed', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    mirrors = true;
+    const packed = new Uint8Array(await new Response(new Blob([new Uint8Array(8 * (36 * 5 + 196 * 2))]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());
+    const lightProbes = { min: [-20, -20, 40], max: [20, 20, 80], count: [2, 2, 2], fade: [0.5, 0.5], farthest: 36, widest: 18, data: btoa(Array.from(packed, b => String.fromCharCode(b)).join('')) };
+    const THREE = await import('three');
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());
+    expect(await scene.court(lakeWith({ ...wholeLook, lightProbes }))).toBeTrue();
+    for (let frame = 0; frame < VOLUME_AFTER_FRAMES + 1; frame++) draw();
+
+    const faces = skyLights.flatMap(light => (light.view ? [light.view as { beforeFace?: (camera: unknown, side: number) => void }] : []));
+    expect(faces.length).toBeGreaterThan(0);
+    const lake = named('real-court').getObjectByProperty('isMesh', true) as unknown as { visible: boolean, material: { customProgramCacheKey(): string } };
+    for (const { beforeFace } of faces) beforeFace!(new THREE.PerspectiveCamera(-90, 1, 0.2, 500), 128);
+
+    expect(lake.material.customProgramCacheKey()).toContain(WATER_PATCH);
+    expect(lake.material.customProgramCacheKey()).not.toContain(AO_PATCH);
+    expect(lake.visible).toBeTrue();
     scene.dispose();
   });
 
@@ -2050,6 +2096,11 @@ describe('with the game\'s own clips', () => {
     expect(first.length).withContext('birds in the air when the film begins').toBeGreaterThan(0);
     expect(later).not.toEqual(first);
     expect(at(replay.start)).toEqual(first);
+    // Nobody alive says what time it is: the birds stay as they were
+    scene.show([], null);
+    const camera = draw(0).camera;
+    flock.onBeforeRender(null as never, null as never, camera as never, null as never, null as never, null as never);
+    expect([...(flock.geometry.getAttribute('center').array as Float32Array).slice(0, first.length)]).toEqual(first);
   });
 
   it('shows the sky dome\'s stars, the map\'s lights and its energy stream when the court\'s file has them, and takes them away with the court', async () => {

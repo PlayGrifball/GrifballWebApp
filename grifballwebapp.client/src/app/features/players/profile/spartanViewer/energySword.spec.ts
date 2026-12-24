@@ -1,6 +1,6 @@
 import { webgl } from '@shared/testing/spartanModels';
 import { releaseModel } from './spartanScene';
-import { applyEnergySwords, BLADE_DAY_NIGHT, BLADE_EXPOSURE, ENERGY_SWORD_EXTENSION, EnergySwordExtension } from './energySword';
+import { applyEnergySwords, BLADE_DAY_NIGHT, BLADE_EXPOSURE, bladeDayNight, BladeView, ENERGY_SWORD_EXTENSION, EnergySwordExtension } from './energySword';
 
 describe('applyEnergySwords', () => {
   // The default blade's slots and a few of its values, as the render service writes them
@@ -10,7 +10,7 @@ describe('applyEnergySwords', () => {
     ...changes,
   });
 
-  async function setup(ext: EnergySwordExtension | null, failing = false) {
+  async function setup(ext: EnergySwordExtension | null, failing = false, view?: () => BladeView) {
     const warned: unknown[] = [];
     const THREE = await import('three');
     const root = new THREE.Group();
@@ -27,7 +27,7 @@ describe('applyEnergySwords', () => {
       loaded.push(index);
       if (failing) throw new Error('The texture would not decode');
       return new THREE.Texture();
-    }, { warn: (_message, cause) => warned.push(cause) });
+    }, { warn: (_message, cause) => warned.push(cause) }, view);
     return { THREE, root, halfA, halfB, plain, armor, bladeMaterial, blades, loaded, warned };
   }
 
@@ -59,6 +59,35 @@ describe('applyEnergySwords', () => {
     expect(u['energyTransform2'].value.toArray()).toEqual([2, 1, 0.5, 0]);
     expect(u['uvDistortTransform'].value.toArray()).toEqual([1, 1, 0, 0]);
     expect(u['time'].value).toBe(0);
+  });
+
+  it('is lit, each time it is drawn, as the frame it is drawn into: at the renders\' exposure, or in the game\'s own light, and flows on', async () => {
+    const values = { ...blade().values, noon_exposure: -1.25, midnight_exposure: 1, noon_exposure_mult: 1, midnight_exposure_mult: 0.4, alpha_multiplier: 0.5 };
+    let view: BladeView = { seconds: 3, exposure: null };
+    const { halfA, halfB, plain, blades } = await setup(blade({ values }), false, () => view);
+    const draw = (mesh: typeof halfB | typeof plain) => { mesh.onBeforeRender(null as never, null as never, null as never, null as never, null as never, null as never); };
+    const now = () => ['time', 'emissive', 'alphaMultiplier'].map(name => blades[0].uniforms[name].value as number);
+
+    draw(halfA);
+    expect(now()).toEqual([3, 30 * BLADE_EXPOSURE, 0.5 * BLADE_DAY_NIGHT]);
+    // The game's frame takes the camera's exposure whole, after: the blade's strength as its material has it, by the time of day alone
+    view = { seconds: 4, exposure: 0.5 };
+    draw(halfB);
+    const day = 1 - 0.6 / 9;
+    [4, 30 * day, 0.5 * day].forEach((value, i) => expect(now()[i]).toBeCloseTo(value, 10));
+    view = { seconds: 5, exposure: 2 };
+    draw(plain);
+    expect(now()[0]).withContext('armor is no blade').toBe(4);
+  });
+
+  it('dims a blade from its noon strength to its midnight one as the camera\'s exposure rises, and one without the two not at all', () => {
+    const values = { noon_exposure: -1.25, midnight_exposure: 1, noon_exposure_mult: 1, midnight_exposure_mult: 0.4 };
+
+    // The shader's measure is -1 up to an exposure of a half, 1.25 from two on
+    [[0.25, 1 - 0.6 / 9], [0.5, 1 - 0.6 / 9], [1, 1 - 0.6 * (2.25 / 3 + 0.25) / 2.25], [2, 0.4], [8, 0.4]]
+      .forEach(([exposure, strength]) => expect(bladeDayNight(values, exposure)).withContext(String(exposure)).toBeCloseTo(strength, 10));
+    expect(bladeDayNight({ noon_exposure: 0, midnight_exposure: 0, noon_exposure_mult: 1, midnight_exposure_mult: 1 }, 0.5)).toBe(1);
+    expect(bladeDayNight({}, 0.5)).toBe(1);
   });
 
   it('reads the palette as color and the masks and flow maps as data', async () => {

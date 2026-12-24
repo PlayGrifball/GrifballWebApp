@@ -38,7 +38,7 @@ import { gameAmbientUniforms, readGameAmbient, withGameAmbient } from './gameAmb
 import { gameDiffuseUniforms, withGameDiffuse, withGameDiffuseChunk } from './gameDiffuse';
 import { BAKED_CUBEMAP_HEIGHT, GameBakedUniforms, gameBakedUniforms, withGameBakedMirrors } from './gameBakedMirrors';
 import { GAME_VOLUME_FOG, gameVolumeUniforms, GameReflectionVolume, GameVolumeUniforms, readGameReflectionVolumes, showVolume, VOLUME_AFTER_FRAMES, volumeInScene, withGameReflectionVolume, withTheCourtAlone } from './gameReflectionVolume';
-import { applyEnergySwords, applyHardLights, applyInfiniteCoatings, boundsOf, hardLightSort, keepInView, onPhone, releaseDecodedPictures, releaseModel, SceneGraphicsFactory, sharpenTextures, shrinkTextures, textureMegabytes, webglGraphics } from '../../players';
+import { applyEnergySwords, applyHardLights, BladeView, applyInfiniteCoatings, boundsOf, hardLightSort, keepInView, onPhone, releaseDecodedPictures, releaseModel, SceneGraphicsFactory, sharpenTextures, shrinkTextures, textureMegabytes, webglGraphics } from '../../players';
 import { PlayerMoment, Replay, ReplayCourt, ReplayLife } from './replayFile';
 import { teamColor } from './replayCourt';
 import { Gait, gaitAt } from './replayGait';
@@ -326,7 +326,7 @@ export const createReplayScene = async (
   /** The court (its turn) whose shaders are being made: the last picture stands meanwhile. */
   let making: number | null = null;
   /** A court with its water as the game's shader draws it (gameWater.ts): its contact shading, then its frame. Null without. */
-  let water: { waters: ReadonlySet<Object3D>, shade: () => void, draw: () => void } | null = null;
+  let water: { waters: ReadonlySet<Object3D>, shade: () => void, shadeFace: (from: InstanceType<Three['PerspectiveCamera']>, side: number) => void, draw: () => void } | null = null;
   /** The game's temporal antialiasing, with the game's display where the renderer can keep its pictures. Null: four samples a pixel. */
   let temporal: GameTemporal | null = null;
   /** Where the court's effects lie on the picture, for it. */
@@ -387,6 +387,9 @@ export const createReplayScene = async (
     (drawing.renderer as unknown as { setTransparentSort?: (order: ReturnType<typeof hardLightSort>) => void }).setTransparentSort?.(hardLightSort(camera));
   };
 
+  /** What the swords' blades are drawn into now: they flow on the page's clock, as the court's effects do. */
+  const blades = (): BladeView => ({ seconds: performance.now() / 1000, exposure: display?.exposed.value ?? null });
+
   // Through a player's eyes, their own arms, drawn over the court and lit as it is (its sky's light and its sun)
   const firstPerson = createFirstPersonArms(THREE, async url => {
     const gltf = await loadModel(url);
@@ -394,7 +397,7 @@ export const createReplayScene = async (
     if (onPhone()) await shrinkTextures(THREE, gltf.scene, armsTextureOnPhone, log);
     else await applyInfiniteCoatings(THREE, gltf.scene, i => gltf.parser.getDependency('texture', i), log, drawing.anisotropy);
     return gltf;
-  }, log);
+  }, log, blades);
   firstPerson.scene.environment = scene.environment;
   const armsSky = new THREE.HemisphereLight(HEMISPHERE_SKY, HEMISPHERE_GROUND, HEMISPHERE_INTENSITY);
   const armsSun = new THREE.DirectionalLight(0xffffff, 0);
@@ -1261,7 +1264,11 @@ export const createReplayScene = async (
   const lightCubemaps = (mirror: NonNullable<typeof mirrored>) => {
     const shading = occlusion;
     if (!shading) return { lightFace: {}, giveBack: () => { /* Nothing was taken */ } };
-    if (mirror.baked && shading.lit()) return { lightFace: { beforeFace: (from: InstanceType<Three['PerspectiveCamera']>, side: number) => shading.draw(scene, from, side) }, giveBack: () => { /* The next frame draws its own */ } };
+    if (mirror.baked && shading.lit()) {
+      // Without the lake, as each frame's: what the shading has seen takes it, and the lake would show the shade of its bed in what it mirrors
+      const beforeFace = (from: InstanceType<Three['PerspectiveCamera']>, side: number) => (water ? water.shadeFace(from, side) : shading.draw(scene, from, side));
+      return { lightFace: { beforeFace }, giveBack: () => { /* The next frame draws its own */ } };
+    }
     const picture = shading.uniforms.gameAoMap, shaded = picture.value, unshaded = unshadedLayers(THREE);
     picture.value = unshaded;
     return { lightFace: {}, giveBack: () => {
@@ -1385,6 +1392,7 @@ export const createReplayScene = async (
     const wet = lake && {
       waters: lake.waters,
       shade: () => lake.without(() => shade.draw(view.scene, camera)),
+      shadeFace: (from: InstanceType<Three['PerspectiveCamera']>, side: number) => lake.without(() => shade.draw(scene, from, side)),
       draw: () => lake.draw(view.scene, camera, { get color() { return pass.seen(); }, depth: shade.depth, width: pass.target.width, height: pass.target.height }),
     };
     water = wet;
@@ -1628,7 +1636,7 @@ export const createReplayScene = async (
         // Read before the blades are given their shader: a blade is known by its first material
         const weapons = weaponNodes(gltf.scene);
         const holds = weapons.length > 0 ? { hammer: null, sword: null, none: null } : heldClips(THREE, gltf.scene, gltf.animations);
-        await applyEnergySwords(THREE, gltf.scene, i => gltf.parser.getDependency('texture', i), log);
+        await applyEnergySwords(THREE, gltf.scene, i => gltf.parser.getDependency('texture', i), log, blades);
         if (!onPhone()) await applyInfiniteCoatings(THREE, gltf.scene, i => gltf.parser.getDependency('texture', i), log, drawing.anisotropy);
         const model = gltf.scene;
         if (!disposed) await shrinkTextures(THREE, model, spartanTextureHere(), log);

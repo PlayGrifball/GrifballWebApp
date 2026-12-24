@@ -122,6 +122,18 @@ describe('a flock', () => {
     expect([250, 260, 270, 280].some(s => JSON.stringify(alive(system, s)) !== JSON.stringify(alive(system, s, 8)))).toBeTrue();
   });
 
+  it('sends birds out at the one rate of an emitter that gives no least one', () => {
+    const system = flock();
+    delete system.emitters[0].leastRate;
+    const { from, to } = burstsUntil(system.bursts!, 300, 7)[3];
+
+    // The birds of that burst: each 1 / 6.5 s after the one before
+    const born = alive(system, to).map(p => to - p.seconds).filter(at => at >= from - 1e-6).sort((a, b) => a - b);
+
+    expect(born.length).toBeGreaterThan(5);
+    born.forEach((at, n) => expect(at).toBeCloseTo(from + n / 6.5, 6));
+  });
+
   it('sends its birds out within its bursts, at a rate between its two, from within its cube', () => {
     const system = { ...flock(), speed: flat(0), acceleration: undefined };
     const { from, to } = burstsUntil(system.bursts!, 300, 7)[3];
