@@ -121,6 +121,11 @@ export function keepShadows(THREE: Three, renderer: ShadowRenderer, csm: CSM, sc
   const moverEye = new THREE.OrthographicCamera();
   moverEye.matrixAutoUpdate = moverEye.matrixWorldAutoUpdate = false;
   moverEye.layers.set(MOVER_LAYER);
+  // The court as the sun's drawing has it: a scene of its own, or three.js takes the scene's lights for others after each
+  // (that drawing has the sun's alone) and works every lit material's shader out again
+  const sunny = new THREE.Scene();
+  sunny.name = 'shadow-still';
+  sunny.matrixWorldAutoUpdate = false;
   const at = new THREE.Vector3();
   const corners = Array.from({ length: 8 }, () => new THREE.Vector3());
 
@@ -153,9 +158,11 @@ export function keepShadows(THREE: Three, renderer: ShadowRenderer, csm: CSM, sc
     const before = renderer.getRenderTarget(), clearing = renderer.autoClear;
     renderer.setRenderTarget(null);
     renderer.autoClear = false;
+    sunny.children = scene.children;
     try {
-      renderer.render(scene, sunEye);
+      renderer.render(sunny, sunEye);
     } finally {
+      sunny.children = [];
       renderer.autoClear = clearing;
       renderer.setRenderTarget(before);
     }

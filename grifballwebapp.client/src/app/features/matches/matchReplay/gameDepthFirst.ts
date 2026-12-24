@@ -14,8 +14,6 @@ type Mesh = InstanceType<Three['Mesh']>;
 type Material = InstanceType<Three['Material']>;
 type Camera = InstanceType<Three['Camera']>;
 
-/** The layer the pieces drawn first are on, beside their own. */
-export const DEPTH_LAYER = 28;
 /** A chunk every one of three.js's mesh vertex shaders has outside its main(). */
 const VERTEX_TOP = 'clipping_planes_pars_vertex';
 const INVARIANT = 'invariant gl_Position;\n';
@@ -48,32 +46,43 @@ export function firstInDepth(part: Object3D, left: ReadonlySet<Object3D>, THREE:
 }
 
 /**
- * Draws a court's depth first: `draw(scene, camera, drawing)` clears the renderer's target, draws the depth into it and
- * then runs `drawing` (the scene's own drawing) without clearing. `left` are pieces to leave out.
+ * Draws a court's depth first: `draw(camera, drawing)` clears the renderer's target, draws the depth of what `camera` sees
+ * into it and then runs `drawing` (the scene's own drawing) without clearing. `left` are pieces to leave out.
+ *
+ * The pieces are drawn from a list of their own. Drawn in their scene without its lights, they would have three.js take
+ * the scene's lights for others every frame, and work every lit material's shader out again (a fifth of the page's time).
  */
 export function depthFirst(THREE: Three, renderer: DepthRenderer, court: Object3D, left: ReadonlySet<Object3D> = new Set()) {
   if (!withSamePositions(THREE)) return null;
   const both = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
   both.colorWrite = false;
   const pieces: Mesh[] = [];
+  const holders = new Set<Object3D>();
   court.traverse(part => {
     if (!firstInDepth(part, left, THREE)) return;
-    part.layers.enable(DEPTH_LAYER);
     pieces.push(part as Mesh);
+    part.traverseAncestors(holder => { holders.add(holder); });
   });
+  const list = new THREE.Scene();
+  list.name = 'depth-first';
+  list.overrideMaterial = both;
+  list.matrixWorldAutoUpdate = false;
+  /** Whether a piece is drawn with its scene: neither it nor a group it is in is hidden. */
+  const inScene = (piece: Object3D): boolean => {
+    for (let part: Object3D | null = piece; part; part = part.parent) if (!part.visible) return false;
+    return true;
+  };
   return {
     pieces: pieces as readonly Mesh[],
-    draw(scene: Object3D, camera: Camera, drawing: () => void) {
-      const holder = scene as Object3D & { overrideMaterial?: Material | null };
-      const override = holder.overrideMaterial, mask = camera.layers.mask, clearing = renderer.autoClear, shadows = renderer.shadowMap?.autoUpdate;
+    draw(camera: Camera, drawing: () => void) {
+      const clearing = renderer.autoClear, shadows = renderer.shadowMap?.autoUpdate;
+      // Their own places in the scene are left as they are: only listed here
+      list.children = [...holders].every(holder => holder.visible) ? pieces : pieces.filter(inScene);
       try {
-        holder.overrideMaterial = both;
-        camera.layers.set(DEPTH_LAYER);
         if (renderer.shadowMap) renderer.shadowMap.autoUpdate = false;
-        renderer.render(scene, camera);
+        renderer.render(list, camera);
       } finally {
-        holder.overrideMaterial = override;
-        camera.layers.mask = mask;
+        list.children = [];
         if (renderer.shadowMap) renderer.shadowMap.autoUpdate = shadows;
       }
       try {
@@ -84,7 +93,6 @@ export function depthFirst(THREE: Three, renderer: DepthRenderer, court: Object3
       }
     },
     dispose() {
-      for (const piece of pieces) piece.layers.disable(DEPTH_LAYER);
       both.dispose();
     },
   };

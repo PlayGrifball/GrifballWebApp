@@ -630,7 +630,7 @@ export const createReplayScene = async (
     else occlusion?.draw(scene, camera);
     display?.begin(scene, camera);
     const lit = () => (water ? water.draw() : renderer.render(scene, camera));
-    if (first) first.draw(scene, camera, lit);
+    if (first) first.draw(camera, lit);
     else lit();
   };
   const frame = () => {

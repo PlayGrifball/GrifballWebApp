@@ -17,6 +17,7 @@ describe('gameShadowKeep', () => {
     let target: unknown = 'the canvas';
     /** What the renderer did since it was last asked. */
     let said: string[] = [];
+    const itself = new Set<boolean>();
     const nameOf = (texture: unknown) => {
       const index = csm.lights.findIndex(light => light.shadow.map?.depthTexture === texture);
       return index < 0 ? 'still' : `map ${index}`;
@@ -28,10 +29,11 @@ describe('gameShadowKeep', () => {
       clear: () => { said.push('clear'); },
       copyTextureToTexture: (from, to) => { said.push(`${nameOf(from)} to ${nameOf(to)}`); },
       render: (drawn, eye) => {
-        if (drawn !== scene) {
+        if (drawn.children !== scene.children) {
           said.push(`${drawn.children.map(child => child.name).join()} over ${nameOf((target as THREE.WebGLRenderTarget).depthTexture)}, ${renderer.autoClear ? 'cleared' : 'kept'}`);
           return;
         }
+        itself.add(drawn === scene);
         scene.updateMatrixWorld();
         csm.lights.forEach((light, index) => {
           const { shadow } = light;
@@ -54,17 +56,19 @@ describe('gameShadowKeep', () => {
       kept.draw(movers);
       return said;
     };
-    return { scene, camera, csm, wall, renderer, kept, frame, target: () => target };
+    return { scene, camera, csm, wall, renderer, kept, frame, target: () => target, drew: () => [...itself] };
   };
   const ALL = ['map 0', 'map 1', 'map 2', 'map 3'];
 
   it('draws every map once, and none again while nothing changes', () => {
-    const { frame, renderer, target } = stage();
+    const { frame, renderer, target, drew } = stage();
 
     expect(frame()).toEqual(ALL);
     expect(frame()).toEqual([]);
     expect(frame(0.5)).toEqual([]);
     expect([renderer.autoClear, target()]).toEqual([true, 'the canvas']);
+    // The scene itself is never drawn for the sun: its lights stay those three.js has for it
+    expect(drew()).toEqual([false]);
   });
 
   it('gives each map more room, in texels as large as before, so a kept map lies on the court as a new one would', () => {

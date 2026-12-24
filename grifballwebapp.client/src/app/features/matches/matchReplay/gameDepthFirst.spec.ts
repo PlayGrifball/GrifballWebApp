@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { DEPTH_LAYER, depthFirst, firstInDepth, withSamePositions } from './gameDepthFirst';
+import { depthFirst, firstInDepth, withSamePositions } from './gameDepthFirst';
 
 describe('gameDepthFirst', () => {
   const VERTEX_TOP = 'clipping_planes_pars_vertex';
@@ -52,8 +52,8 @@ describe('gameDepthFirst', () => {
   });
 
   it('draws the depth into the cleared target, then the scene over it uncleared, and leaves all as it was', () => {
-    const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(), solid = piece(), glass = piece(material({ transparent: true }));
-    scene.add(solid, glass);
+    const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(), solid = piece(), glass = piece(material({ transparent: true })), group = new THREE.Group();
+    scene.add(group.add(solid), glass, new THREE.PointLight());
     const said: unknown[] = [];
     const renderer = {
       autoClear: true, shadowMap: { autoUpdate: true },
@@ -61,25 +61,28 @@ describe('gameDepthFirst', () => {
         const over = (drawn as THREE.Scene).overrideMaterial;
         said.push({
           clears: renderer.autoClear, shadows: renderer.shadowMap.autoUpdate, colors: over ? over.colorWrite : true,
-          seen: [solid, glass].map(part => part.layers.test(eye.layers)),
+          seen: drawn === scene ? 'the scene' : [...drawn.children], as: eye.layers.mask,
         });
       },
     };
     const first = depthFirst(THREE, renderer, scene)!;
     expect(first.pieces).toEqual([solid]);
 
-    first.draw(scene, camera, () => renderer.render(scene, camera));
+    first.draw(camera, () => renderer.render(scene, camera));
     expect(said).toEqual([
-      { clears: true, shadows: false, colors: false, seen: [true, false] },
-      { clears: false, shadows: true, colors: true, seen: [true, true] },
+      { clears: true, shadows: false, colors: false, seen: [solid], as: 1 },
+      { clears: false, shadows: true, colors: true, seen: 'the scene', as: 1 },
     ]);
-    expect([scene.overrideMaterial, renderer.autoClear, camera.layers.mask]).toEqual([null, true, 1]);
-
-    first.dispose();
-    expect(solid.layers.isEnabled(DEPTH_LAYER)).toBeFalse();
+    expect([scene.overrideMaterial, renderer.autoClear, solid.parent]).toEqual([null, true, group]);
+    // What is hidden, or in something hidden, has no depth
+    group.visible = false;
+    said.length = 0;
+    first.draw(camera, () => undefined);
+    expect((said[0] as { seen: unknown }).seen).toEqual([]);
+    expect(() => first.dispose()).not.toThrow();
     // A renderer without shadow maps
     const bare = { autoClear: true, render: jasmine.createSpy('render') };
-    depthFirst(THREE, bare, scene)!.draw(scene, camera, () => undefined);
+    depthFirst(THREE, bare, scene)!.draw(camera, () => undefined);
     expect(bare.render).toHaveBeenCalledTimes(1);
   });
 });
