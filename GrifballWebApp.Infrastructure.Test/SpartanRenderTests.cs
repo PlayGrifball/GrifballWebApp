@@ -614,7 +614,9 @@ public class SpartanRenderTests : SqliteContextFixture
     public async Task ARender_IsMade_WhenTheSharedPicturesCannotBeTidiedUp()
     {
         await UserAsync(Choice);
-        await Context.Database.ExecuteSqlAsync($"DROP TABLE SpartanPictures");
+        Context.SpartanPictures.Add(SpartanPicture.Of([1], "image/webp", Start.UtcDateTime.AddYears(-1)));
+        await Context.SaveChangesAsync();
+        await Context.Database.ExecuteSqlAsync($"CREATE TRIGGER Stuck BEFORE DELETE ON SpartanPictures BEGIN SELECT RAISE(ABORT, 'stuck'); END");
 
         var report = await Source().RunAsync();
 
