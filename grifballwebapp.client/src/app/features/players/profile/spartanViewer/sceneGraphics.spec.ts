@@ -50,6 +50,15 @@ describe('webglGraphics', () => {
     expect(surroundings).not.toBe(made);
     mirrored.dispose();
 
+    // Or drawn the way the view says, with the renderer
+    const own = { texture: new THREE.Texture(), dispose: () => undefined };
+    const drawnBy = jasmine.createSpy('drawnBy').and.returnValue(own);
+    const view = { position: [1, 2, 3], near: 0.2, far: 500, drawnBy } as const;
+    lit.calls.reset();
+    expect(graphics.environmentOf!(court, view)).toBe(own);
+    expect(drawnBy).toHaveBeenCalledOnceWith(THREE, renderer, court, view);
+    expect(lit).not.toHaveBeenCalled();
+
     graphics.dispose();
 
     expect(gl.isContextLost()).toBeTrue();

@@ -23,16 +23,17 @@
  *   not read), and that the two 1s are the box's reach up and down;
  * - what the cubemap holds: the court as it stands, drawn from the volume's place with its sky, its light bridges and
  *   its lights, without what moves (the code that fills it was not read), without the atmospheric fog
- *   (`GAME_VOLUME_FOG`): the game's fog is a pass over the finished frame, which a cubemap's drawing would not have;
- *   and without the sun's disc: the sun is a light of the game's, whose highlight on the floor its sun shader draws.
- *   MEASURED: the game's patch is soft all through, where a cubemap with the disc in it shows a white core in the
- *   patch's middle. Its glare round the disc stays;
- * - its roughness: three.js's prefiltered levels (the game's own filter was not read).
+ *   (`GAME_VOLUME_FOG`): the game's fog is a pass over the finished frame, which a cubemap's drawing would not have.
+ *
+ * EXACT too: its levels and their blur are the game's own (gameCubeFilter.ts). The sky in it has its sun, the disc and
+ * the glare round it: nothing in the game's capture leaves them out. Its filter is what keeps them from showing as a
+ * bright spot in the middle of the floor's patch.
  *
  * OURS, not the game's: a surface is in the volume or out of it, with no blend at the box's faces (the court's floor
  * and base walls lie well inside); outside it the sky alone is mirrored, as before.
  */
 import { GAME_SKY_REACH, SKY_VISIBILITY } from './gameAmbient';
+import { CUBE_LEVEL_GLSL } from './gameCubeFilter';
 import { joinShader } from './shaderPatch';
 
 type Three = typeof import('three');
@@ -103,7 +104,7 @@ export const VOLUME_GLSL = /* glsl */ `vec4 envMapColor;
 				vec3 gameAway = sign( reflectVec ) * max( abs( reflectVec ), vec3( 0.000001 ) );
 				vec3 gameReach = ( mix( gameVolumeMin, gameVolumeMax, step( 0.0, reflectVec ) ) - gameWorld ) / gameAway;
 				vec3 gameLeaves = gameWorld + reflectVec * min( min( gameReach.x, gameReach.y ), gameReach.z );
-				envMapColor = textureLod( gameVolumeMap, normalize( gameLeaves - gameVolumeAt ), roughnessToMip( roughness ) );
+				envMapColor = textureLod( gameVolumeMap, normalize( gameLeaves - gameVolumeAt ), ${CUBE_LEVEL_GLSL} );
 				// The sky's visibility on this surface, as its ambient light has it near the camera: 0.6 + 0.4 x the normal's rise, x the reach
 				envMapColor.rgb *= gameVolumeReach * ( 0.6 + 0.4 * transformDirectionByInverseViewMatrix( normal, viewMatrix ).y );
 			} else {
