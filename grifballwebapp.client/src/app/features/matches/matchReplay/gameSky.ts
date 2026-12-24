@@ -226,8 +226,10 @@ export function asLevelSky<T>(uniforms: Record<string, { value: unknown }>, sett
  * quarter about the vertical, so the game's x is the scene's -z and the game's y the scene's -x. The shaders here
  * (GAME_AXES) go the other way.
  */
-export const sunInScene = (THREE: Three, sun: readonly number[]): Vector3 => new THREE.Vector3(-sun[1], sun[2], -sun[0]).normalize();
-/** GLSL: a scene vector (y up) in the game's axes (z up), as a court's file is turned (see sunInScene). */
+export const inScene = (game: readonly number[]): [number, number, number] => [-game[1], game[2], -game[0]];
+/** The way to the sun in the scene's axes (see inScene), of unit length. */
+export const sunInScene = (THREE: Three, sun: readonly number[]): Vector3 => new THREE.Vector3(...inScene(sun)).normalize();
+/** GLSL: a scene vector (y up) in the game's axes (z up), as a court's file is turned (see inScene). */
 export const GAME_AXES = /* glsl */ `vec3 gameAxes(vec3 scene) { return vec3(-scene.z, -scene.x, scene.y); }`;
 
 const COMMON = /* glsl */ `

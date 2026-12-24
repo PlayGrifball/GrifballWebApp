@@ -18,7 +18,9 @@
  *   0.98 (cbPerViewConstants pvAoParams);
  * - what takes it (the deferred lighting passes): a sun's diffuse light x 1 + 0.3 (ao - 1), a spot's x 1 + 0.5 (ao - 1),
  *   a point's x 1 + 0.98 (ao - 1); the sky's and the probes' diffuse light x ao, whole (the indirect irradiance pass);
- *   ao = min(the material's baked occlusion, the screen's).
+ *   ao = min(the material's baked occlusion, the screen's);
+ * - the sun's highlight takes the sun's share too: the deferred sun (compute shader shbc 1980331037) multiplies its
+ *   specular by the same occlusion factor as its diffuse.
  * - the shader's constants (the render tunables the game registers at 0x140196b30.., their defaults; cb rows 7 and 13):
  *   OuterWorldRadius 0.177 and InnerWorldRadius 0 (a = outer, b = 1 / (outer - inner)); the step's depth in the weight
  *   kept between MinRadiusWorldDistance 4 and MaxRadiusWorldDistance 1000; the step on screen is 2 x clamp(1 / |P|,
@@ -33,8 +35,9 @@
  *   view was not followed either;
  * - the intensity makes the screen's ao 1 + 0.75 (v - 1): the pass that applies it is not among the shaders read, and
  *   the three other numbers of the same tag block are used that way;
- * - the sun's share on its specular light, and the "specular occlusion" of the reflections: not followed in the game's
- *   shader. Here the lights' specular is left alone and the reflections take three.js's own specular occlusion.
+ * - the spot and point lights' share on their specular light, and the "specular occlusion" of the reflections: not
+ *   followed in the game's shaders. Here those lights' specular is left alone and the reflections take three.js's own
+ *   specular occlusion.
  *
  * OURS, not the game's: the noise is a 4 x 4 ordered pattern, not the game's blue-noise picture; one 4 x 4 depth-aware
  * blur stands for the game's blur and its filter over time; the game's hierarchy of resolutions is one resolution; the
@@ -187,6 +190,7 @@ uniform vec2 gameAoTexel;
 uniform vec3 gameAoLights;
 float gameAoSeen = 1.0;
 float gameAoLight = 0.0;
+float gameAoHighlight = 0.0;
 `;
 
 /** three.js's name for each lighting model's direct light, by the chunk that defines it. */
@@ -198,15 +202,16 @@ const DIRECT: [string, string][] = [
 /**
  * What stands before a lit material's main(): three.js's light loops are left as they are (the stock ones, the
  * cascades', another patch's), and what they call is renamed. Each loop reads its light (getXLightInfo), which now also
- * sets that kind's share; each direct light (RE_Direct) is `direct`, with its diffuse taken by 1 + share x (ao - 1).
+ * sets that kind's share; each direct light (RE_Direct) is `direct`, with its diffuse taken by 1 + share x (ao - 1),
+ * and the sun's highlight by the same (the other kinds' highlights are left as they are).
  * A macro that names itself is not expanded again, so the first three still call three.js's functions.
  */
 export const shares = (direct: string): string => /* glsl */ `
-#define getDirectionalLightInfo( light, lit ) getDirectionalLightInfo( light, lit ); gameAoLight = gameAoLights.x
-#define getSpotLightInfo( light, at, lit ) getSpotLightInfo( light, at, lit ); gameAoLight = gameAoLights.y
-#define getPointLightInfo( light, at, lit ) getPointLightInfo( light, at, lit ); gameAoLight = gameAoLights.z
+#define getDirectionalLightInfo( light, lit ) getDirectionalLightInfo( light, lit ); gameAoLight = gameAoLights.x; gameAoHighlight = gameAoLights.x
+#define getSpotLightInfo( light, at, lit ) getSpotLightInfo( light, at, lit ); gameAoLight = gameAoLights.y; gameAoHighlight = 0.0
+#define getPointLightInfo( light, at, lit ) getPointLightInfo( light, at, lit ); gameAoLight = gameAoLights.z; gameAoHighlight = 0.0
 #undef RE_Direct
-#define RE_Direct( lit, at, normal, view, coat, surface, reflected ) { vec3 gameAoBefore = reflected.directDiffuse; ${direct}( lit, at, normal, view, coat, surface, reflected ); reflected.directDiffuse = gameAoBefore + ( reflected.directDiffuse - gameAoBefore ) * ( 1.0 + gameAoLight * ( gameAoSeen - 1.0 ) ); }
+#define RE_Direct( lit, at, normal, view, coat, surface, reflected ) { vec3 gameAoBefore = reflected.directDiffuse, gameAoShine = reflected.directSpecular; ${direct}( lit, at, normal, view, coat, surface, reflected ); reflected.directDiffuse = gameAoBefore + ( reflected.directDiffuse - gameAoBefore ) * ( 1.0 + gameAoLight * ( gameAoSeen - 1.0 ) ); reflected.directSpecular = gameAoShine + ( reflected.directSpecular - gameAoShine ) * ( 1.0 + gameAoHighlight * ( gameAoSeen - 1.0 ) ); }
 `;
 
 /**
@@ -299,6 +304,8 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
 
   return {
     uniforms,
+    /** The solid pieces' depth as last drawn, as big as the canvas (the water reads what lies under it there: gameWater.ts). */
+    depth,
     /** The occlusion of what `camera` sees of `scene`, ready for the scene's own drawing. */
     draw(scene: Object3D, camera: Camera) {
       renderer.getDrawingBufferSize(canvasSize);

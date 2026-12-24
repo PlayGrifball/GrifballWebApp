@@ -3,7 +3,7 @@ import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyR
 import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
 import { readHudColors } from '@shared/charts/hudColors';
 import { MatchReplayStore, ReplayUser } from './matchReplay.store';
-import { clock, lifeAt, looseBallAt, momentsAt, recentKills, Replay, ReplayCourt, ReplayKill, ReplayPlayer, scoreAt } from './replayFile';
+import { clock, lifeAt, looseBallAt, momentsAt, recentKills, Replay, ReplayCourt, ReplayKill, ReplayPlayer, boardScoreAt, scoreAt } from './replayFile';
 import { courtAspect, drawCourt } from './replayCourt';
 import { CameraMode, REPLAY_SCENE, ReplayScene } from './replayScene';
 import { onPhone, phoneCopy } from '../../players';
@@ -226,6 +226,7 @@ export class MatchReplayComponent {
       if (!replay || !scene) return;
       scene.look(this.camera(), this.selected());
       scene.show(momentsAt(replay, this.tick()), looseBallAt(replay, this.tick()));
+      scene.score([0, 1].map(team => boardScoreAt(replay, team, this.tick())));
     });
 
     // In the theater, the players' own Spartans, each standing in for its figure as it loads

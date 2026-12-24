@@ -72,12 +72,15 @@ describe('gameAo', () => {
     // Before main(), after three.js's own definitions: each kind of light sets its share as its loop reads it
     const before = fragment.slice(0, fragment.indexOf('void main() {'));
     expect(before).toContain('#include <lights_physical_pars_fragment>');
-    expect(before).toContain('#define getDirectionalLightInfo( light, lit ) getDirectionalLightInfo( light, lit ); gameAoLight = gameAoLights.x');
-    expect(before).toContain('#define getSpotLightInfo( light, at, lit ) getSpotLightInfo( light, at, lit ); gameAoLight = gameAoLights.y');
-    expect(before).toContain('#define getPointLightInfo( light, at, lit ) getPointLightInfo( light, at, lit ); gameAoLight = gameAoLights.z');
-    // Each direct light: only its diffuse, by 1 + share x (ao - 1), as one statement (an `if` before it still holds)
-    expect(before).toContain('#undef RE_Direct\n#define RE_Direct( lit, at, normal, view, coat, surface, reflected ) { vec3 gameAoBefore = reflected.directDiffuse; RE_Direct_Physical( lit, at, normal, view, coat, surface, reflected );');
-    expect(before).toContain('reflected.directDiffuse = gameAoBefore + ( reflected.directDiffuse - gameAoBefore ) * ( 1.0 + gameAoLight * ( gameAoSeen - 1.0 ) ); }');
+    expect(before).toContain('#define getDirectionalLightInfo( light, lit ) getDirectionalLightInfo( light, lit ); gameAoLight = gameAoLights.x; gameAoHighlight = gameAoLights.x');
+    expect(before).toContain('#define getSpotLightInfo( light, at, lit ) getSpotLightInfo( light, at, lit ); gameAoLight = gameAoLights.y; gameAoHighlight = 0.0');
+    expect(before).toContain('#define getPointLightInfo( light, at, lit ) getPointLightInfo( light, at, lit ); gameAoLight = gameAoLights.z; gameAoHighlight = 0.0');
+    // Each direct light: its diffuse by 1 + share x (ao - 1), and the sun's highlight by the sun's share (a spot's and a
+    // point's highlights stay whole), as one statement (an `if` before it still holds)
+    expect(before).toContain('#undef RE_Direct\n#define RE_Direct( lit, at, normal, view, coat, surface, reflected ) { vec3 gameAoBefore = reflected.directDiffuse, gameAoShine = reflected.directSpecular; RE_Direct_Physical( lit, at, normal, view, coat, surface, reflected );');
+    expect(before).toContain('reflected.directDiffuse = gameAoBefore + ( reflected.directDiffuse - gameAoBefore ) * ( 1.0 + gameAoLight * ( gameAoSeen - 1.0 ) );');
+    expect(before).toContain('reflected.directSpecular = gameAoShine + ( reflected.directSpecular - gameAoShine ) * ( 1.0 + gameAoHighlight * ( gameAoSeen - 1.0 ) ); }');
+    expect(AO_FRAGMENT_TOP).toContain('float gameAoHighlight = 0.0;');
     expect(fragment).toContain('void main() {\n\tgameAoSeen = texture2D( gameAoMap, gl_FragCoord.xy * gameAoTexel ).r;');
     // The loops themselves stay, for the cascades and any other patch to replace
     expect(fragment).toContain('#include <lights_fragment_begin>');

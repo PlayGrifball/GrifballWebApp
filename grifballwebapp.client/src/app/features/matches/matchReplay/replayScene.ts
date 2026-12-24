@@ -3,6 +3,7 @@ import { AppLog } from '@core/telemetry/appLog';
 import { HudColors } from '@shared/charts/hudColors';
 import { asLevelSky, gameSkyMesh, readGameSky, SkyRenderer, sunInScene } from './gameSky';
 import { holdCourtGlow } from './gameGlow';
+import { gameScoreboard, ScoreboardView } from './gameScoreboard';
 import { DisplayRenderer, GAME_EXPOSURE_EV, GameDisplayPass, gameDisplayPass, readGameDisplay } from './gameDisplay';
 import { gameBeams, readGameBeams } from './gameBeams';
 import { gameEffects, readGameEffects } from './gameEffects';
@@ -16,6 +17,7 @@ import { gameCubemapUniforms, globalSurroundings, readGameCubemap, showCubemap, 
 import { gameCloudUniforms, readGameCloudShadows, withGameCloudShadows } from './gameCloudShadows';
 import { gameStream, readGameStream } from './gameStream';
 import { AoRenderer, GameAo, gameAo } from './gameAo';
+import { gameWater, readGameWater, WaterRenderer } from './gameWater';
 import { gameLights } from './gameLights';
 import { gameAmbientUniforms, readGameAmbient, withGameAmbient } from './gameAmbient';
 import { gameDiffuseUniforms, withGameDiffuse, withGameDiffuseChunk } from './gameDiffuse';
@@ -199,6 +201,8 @@ const flyKeys: Record<string, [number, number, number]> = {
 export interface ReplayScene {
   /** Puts everyone alive where they are (the others are not shown), and the ball where it lies when nobody has it. */
   show(moments: readonly PlayerMoment[], looseBall: { x: number, y: number } | null): void;
+  /** Shows each team's score of the moment (the first team's first) on the real court's own scoreboard, where its file has one. */
+  score(scores: readonly number[]): void;
   /** Holds the camera this way; `player` is who it stays on when following (null: nobody, so it only turns). */
   look(mode: CameraMode, player: number | null): void;
   /** Stands the player's own Spartan model in for their figure. False when it could not be shown. */
@@ -282,6 +286,8 @@ export const createReplayScene = async (
   let display: GameDisplayPass | null = null;
   /** The game's contact shading, with the game's sky (null without it). */
   let occlusion: GameAo | null = null;
+  /** A court with its water as the game's shader draws it (gameWater.ts): its contact shading, then its frame. Null without. */
+  let water: { shade: () => void, draw: () => void } | null = null;
 
   const { minX, minY, maxX, maxY } = replay.bounds;
   const [left, , near] = toScene(replay, minX, minY, null);
@@ -326,12 +332,12 @@ export const createReplayScene = async (
     await applyInfiniteCoatings(THREE, gltf.scene, texture, log, drawing.anisotropy);
     // The light bridges' panels as the game draws them: their frame, glyphs, circuits and moving energy. Through the
     // game's display transform they take the game's camera exposure, as the game's shader does
-    await applyHardLights(THREE, gltf.scene, texture, log, undefined, throughGame ? GAME_HARD_LIGHT : undefined);
+    await applyHardLights(THREE, gltf.scene, texture, log, undefined, throughGame ? GAME_HARD_LIGHT : undefined, throughGame ? 2 ** GAME_EXPOSURE_EV : undefined);
     // The rocks' three layers laid per pixel over each rock's own normals, as the game lays them: the grain of a
     // rock face, which a baked picture (a texel every meter or two of a cliff) cannot hold
     await applyGameRocks(THREE, gltf.scene, texture, log, drawing.anisotropy);
-    // Their light over the glass panes inside them, as the game shows it (three.js's own order for everything else)
-    (drawing.renderer as unknown as { setTransparentSort?: (order: typeof hardLightSort) => void }).setTransparentSort?.(hardLightSort);
+    // Their light behind the glass panes inside them, as the game orders what is see-through
+    (drawing.renderer as unknown as { setTransparentSort?: (order: ReturnType<typeof hardLightSort>) => void }).setTransparentSort?.(hardLightSort(camera));
   };
 
   // Through a player's eyes, their own arms, drawn over the court and lit as it is (its sky's light and its sun)
@@ -593,6 +599,18 @@ export const createReplayScene = async (
     if (mirrored) withGameReflectionVolume(THREE, scene, mirrored.uniforms, mirrored.ready);
     if (diffusing) withGameDiffuse(scene, diffusing.uniforms, diffusing.ready);
   };
+  /**
+   * Draws the scene into the display pass (or the canvas): the contact shading first, then the frame. A court with
+   * water (gameWater.ts) is drawn in the water's two steps, and its contact shading's depth without the water: the
+   * water reads what lies under it there.
+   */
+  const drawCourt = () => {
+    if (water) water.shade();
+    else occlusion?.draw(scene, camera);
+    display?.begin(scene, camera);
+    if (water) water.draw();
+    else renderer.render(scene, camera);
+  };
   const frame = () => {
     const now = performance.now();
     // A stalled frame (a hidden tab) does not fling the camera
@@ -608,9 +626,7 @@ export const createReplayScene = async (
       if (++cascadeFrames % 60 === 0) joinNewcomers(cascades);
       cascades.csm.update();
     }
-    occlusion?.draw(scene, camera);
-    display?.begin();
-    renderer.render(scene, camera);
+    drawCourt();
     if (mode === 'first') {
       lightArms();
       firstPerson.draw(renderer, camera);
@@ -853,6 +869,9 @@ export const createReplayScene = async (
     return gltf;
   };
   let realCourt: Group | null = null;
+  // The real court's own scoreboard (gameScoreboard.ts), and the score it was last asked to show
+  let scoreboard: ScoreboardView | null = null;
+  let scores: readonly number[] = [];
   /** The largest side this device keeps a Spartan's pictures at (spartanTexture). */
   const spartanTextureHere = (): number => {
     if (onPhone()) return spartanTextureOnPhone;
@@ -1001,7 +1020,7 @@ export const createReplayScene = async (
       };
       sun.position.copy(sunInScene(THREE, settings.sun).multiplyScalar(span * SUN_DISTANCE_SPANS)).add(middle);
       const lighting = sky;
-      const unshade = shadeCourt(model, sun, middle, renderer as AoRenderer, [fogged?.ready, lit?.ready, grazed.ready, mirror?.ready, diffused?.ready, dimmed?.ready, clouded?.ready]);
+      const unshade = shadeCourt(model, sun, middle, renderer as AoRenderer, pass, [fogged?.ready, lit?.ready, grazed.ready, mirror?.ready, diffused?.ready, dimmed?.ready, clouded?.ready]);
       sky = { dispose: () => { lighting?.dispose(); unshade(); } };
       return true;
     } catch (error) {
@@ -1093,10 +1112,14 @@ export const createReplayScene = async (
     const fogs = fogging && !GAME_VOLUME_FOG ? [fogging.uniforms['gameFogB'], fogging.uniforms['gameFogVolume']].flatMap(u => (u ? [u.value as { x: number }] : [])) : [];
     const fogged = fogs.map(fog => fog.x);
     const shadows = (drawing.renderer as unknown as { shadowMap?: { autoUpdate: boolean } }).shadowMap, updating = shadows?.autoUpdate;
+    // The sun's disc is left out of it (gameReflectionVolume.ts says why): its glare stays
+    const disc = ((mirror.sky as Mesh).material as { uniforms?: Record<string, { value: unknown }> } | undefined)?.uniforms?.['sunDiskSize'];
+    const discSize = disc?.value;
     const unshaded = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
     unshaded.needsUpdate = true;
     try {
       if (shade) shade.value = unshaded;
+      if (disc) disc.value = 0;
       for (const fog of fogs) fog.x = 0;
       if (shadows) shadows.autoUpdate = false;
       const inScene = volumeInScene(THREE, mirror.court, mirror.volume);
@@ -1106,6 +1129,7 @@ export const createReplayScene = async (
       log.warn('The court\'s reflection volume could not be drawn: it mirrors the sky alone', error);
     } finally {
       if (shade) shade.value = shaded;
+      if (disc) disc.value = discSize;
       fogs.forEach((fog, index) => { fog.x = fogged[index]; });
       if (shadows && updating !== undefined) shadows.autoUpdate = updating;
       unshaded.dispose();
@@ -1161,7 +1185,7 @@ export const createReplayScene = async (
    * the fog's and the sky light's, and their next look over the scene leaves it alone); the game's contact shading
    * (its GTAO) on the court's and the Spartans' lit materials. Gives what takes them away again.
    */
-  const shadeCourt = (model: Object3D, sun: InstanceType<Three['DirectionalLight']>, middle: InstanceType<Three['Vector3']>, renderer: AoRenderer, joined: (WeakSet<Material> | undefined)[]): (() => void) => {
+  const shadeCourt = (model: Object3D, sun: InstanceType<Three['DirectionalLight']>, middle: InstanceType<Three['Vector3']>, renderer: AoRenderer, pass: GameDisplayPass, joined: (WeakSet<Material> | undefined)[]): (() => void) => {
     const shading = castShadows(model, sun, middle);
     cascades = shading;
     const mapLights = gameLights(THREE, model.userData['environment'], GAME_LIGHT_SCALE, model);
@@ -1170,7 +1194,18 @@ export const createReplayScene = async (
     for (const ready of [...joined, shading?.ready]) for (const material of far.materials) ready?.add(material);
     const shade = gameAo(THREE, renderer);
     occlusion = shade;
+    // After the fog and every other join: the water's shader takes the material's fog by pixel
+    const settings = readGameWater(model.userData['environment']);
+    const lake = settings ? gameWater(THREE, drawing.renderer as unknown as WaterRenderer, model, settings) : null;
+    lake?.ready.catch((error: unknown) => log.warn('The water\'s pictures could not be read: it is drawn without its waves', error));
+    const wet = lake && {
+      shade: () => lake.without(() => shade.draw(scene, camera)),
+      draw: () => lake.draw(scene, camera, { color: pass.target.texture, depth: shade.depth, width: pass.target.width, height: pass.target.height }),
+    };
+    water = wet;
     return () => {
+      lake?.dispose();
+      if (water === wet) water = null;
       mapLights?.removeFromParent();
       shading?.csm.remove();
       shading?.csm.dispose();
@@ -1289,6 +1324,10 @@ export const createReplayScene = async (
   };
 
   const api: ReplayScene = {
+    score(now) {
+      scores = [...now];
+      scoreboard?.show(scores);
+    },
     show(moments, looseBall) {
       shown = [moments, looseBall];
       const now = new Map(moments.map(m => [m.player.id, m]));
@@ -1506,9 +1545,11 @@ export const createReplayScene = async (
         // since a piece of it may have to get out of the way of the view
         const parts: { part: Object3D, box: Box3 }[] = [];
         const far = new Map<string, Mesh[]>();
+        const board = gameScoreboard(model, model.userData['environment']);
         model.traverse(part => {
           const mesh = part as Mesh;
-          if (!mesh.isMesh) return;
+          // A segment of the scoreboard is shown by the score alone: it is never drawn with others in one go, nor shown again for being out of the view's way
+          if (!mesh.isMesh || board?.has(mesh)) return;
           // A court that comes with its far objects already instanced (EXT_mesh_gpu_instancing) keeps them as they are
           if ((mesh as InstancedMesh).isInstancedMesh) {
             (mesh as InstancedMesh).computeBoundingSphere();
@@ -1541,6 +1582,8 @@ export const createReplayScene = async (
           releaseModel(THREE, scene, realCourt);
         }
         realCourt = model;
+        scoreboard = board;
+        board?.show(scores);
         scene.add(model);
         // What the court made of its pieces since it was lit (a far set drawn in one go) takes the shadows too
         if (cascades) receiveCascades(cascades);
@@ -1566,6 +1609,7 @@ export const createReplayScene = async (
       scene.remove(realCourt);
       releaseModel(THREE, scene, realCourt);
       realCourt = null;
+      scoreboard = null;
       standing = [];
       plain.visible = true;
       plainLook();

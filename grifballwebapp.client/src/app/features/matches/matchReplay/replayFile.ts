@@ -123,6 +123,8 @@ export interface Replay {
   weapons: { tick: number, player: number, weapon: string | null }[],
   /** Each team's score where it changes, in tick order. */
   scores: { tick: number, team: number, score: number }[],
+  /** The tick each round after the first starts, in order: empty when the film gives none. */
+  rounds: number[],
   /** The level the map is built on, when the film names it. */
   level: string | null,
   /** The team whose end is the low-x one (the left of the court as drawn): where its players first stand. Null when the film doesn't tell. */
@@ -307,6 +309,7 @@ export function readReplay(file: ReplayFile): Replay {
     thrusts: actions(file.actions.thrust),
     weapons: file.weapons.map(w => ({ tick: w.tick, player: w.player, weapon: w.weapon ?? null })).sort((a, b) => a.tick - b.tick),
     scores: file.score.teams.map(([tick, team, score]) => ({ tick, team, score })).sort((a, b) => a.tick - b.tick),
+    rounds: [...file.score.rounds].sort((a, b) => a - b),
     level: file.map.level ?? null,
     lowEnd: lowEnd(sorted),
   };
@@ -467,6 +470,27 @@ export function scoreAt(replay: Replay, team: number, tick: number): number {
     if (change.team === team) score = change.score;
   }
   return score;
+}
+
+/**
+ * A team's score on the map's own scoreboard at a tick: the score as of the last round's start or end at or before it,
+ * since the map's script redraws the board at those alone (gameScoreboard.ts). It depends on the tick and nothing
+ * shown before, so the board is the same whichever way the replay is moved.
+ *
+ * The film gives the later rounds' starts, not a round's end. INFERRED: a round ends at the last score before the next
+ * one starts (or before the film's end). In the 27 replays looked at, 157 of the 158 scores with a round after them have
+ * its start 8 seconds later (475 to 505 ticks), the pause after a goal, and no round had two scores.
+ * A film with no round starts at all has no boundaries to go by: the board then follows each change of the score.
+ */
+export function boardScoreAt(replay: Replay, team: number, tick: number): number {
+  if (replay.rounds.length === 0) return scoreAt(replay, team, tick);
+  let redrawn = -Infinity;
+  for (const next of [...replay.rounds, Infinity]) {
+    const end = replay.scores.filter(change => change.tick < next).at(-1)?.tick ?? -Infinity;
+    if (end <= tick) redrawn = Math.max(redrawn, end);
+    if (next <= tick) redrawn = Math.max(redrawn, next);
+  }
+  return scoreAt(replay, team, redrawn);
 }
 
 /** The kills of the `seconds` before a tick, newest first. */

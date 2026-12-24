@@ -35,6 +35,20 @@ describe('readEnvironment', () => {
     expect(readEnvironment({ sky: { zenith: [0, 0, 1] } })).toEqual({ zenith: [0, 0, 1], horizon: [0, 0, 1] });
   });
 
+  it('takes the way to the sun from the map\'s own sun when the file carries the game\'s sky, not from the level\'s probe', () => {
+    // Sigma Stadium's file: its level's sun (the probe's brightest spot, 18.5 degrees up) and its map's (yaw 210, pitch 35: 55 up)
+    const file = {
+      sun: { direction: [0.5872, 0.3175, -0.7446], color: [1, 0.3633, 0.0287], intensity: 45.806 },
+      dws: { sun: { latitudeModifier: 65, azimuth: 230 } },
+      mapLighting: { sunDirection: { yaw: 210, pitch: 35 } },
+    };
+    const sun = readEnvironment(file)!.sun!;
+    [0.497, 0.819, -0.287].forEach((along, axis) => expect(sun.direction[axis]).toBeCloseTo(along, 3));
+    expect([sun.color, sun.intensity]).withContext('its color and strength stay the probe\'s').toEqual([[1, 0.3633, 0.0287], 45.806]);
+    // Another probe under the same map: the same way to the sun
+    expect(readEnvironment({ ...file, sun: { ...file.sun, direction: [0.5631, 0.4157, -0.7142] } })!.sun!.direction).toEqual(sun.direction);
+  });
+
   it('ignores a sun with no direction, or one of no length', () => {
     expect(readEnvironment({ sun: { color: [1, 1, 1] } })).toBeNull();
     expect(readEnvironment({ sun: { direction: [0, 0, 0] }, ambient: [1, 1, 1] })).toEqual({ ambient: [1, 1, 1] });

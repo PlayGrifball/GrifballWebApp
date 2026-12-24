@@ -7,6 +7,9 @@
  * grime). A port of Ekur's Halo Infinite Shader node groups (the add-on's src/nodes: hims, color_mixer, infinite_color,
  * infinite_matts, infinite_masking_sorter*, emission, detail_normals, norm_normalize, normal_map_combine_orientation,
  * layer, better_uv_scaling, roughness_math), patched into a MeshStandardMaterial so three.js lights it as any other.
+ *
+ * A court's Forge block is drawn by another road (`forge` below): the game's own Forge layered shader, read from its
+ * bytecode, not Ekur's graph. The armor's shader is another one, not read: a Spartan keeps the port of Ekur's.
  */
 import type { AppLog } from '@core/telemetry/appLog';
 import { closeOnUpload } from './spartanModel';
@@ -17,8 +20,11 @@ type Texture = InstanceType<Three['Texture']>;
 export const INFINITE_COATING_EXTENSION = 'PLAYGRIFBALL_infinite_coating';
 /** Zones 1..7, then grime. */
 export const ZONES = 8;
-/** The largest side a swatch picture is drawn at in the arrays the shader reads them from (the render service's largest). */
-export const SWATCH_SIDE = 512;
+/**
+ * The largest side a swatch picture is drawn at in the arrays the shader reads them from (the render service's largest:
+ * 1024 for the panels engraved in a tower, which one picture spreads over all of it; 512 for the rest).
+ */
+export const SWATCH_SIDE = 1024;
 
 /** The side of an array of these pictures: the largest of theirs (the render service makes a model's all one size), at most SWATCH_SIDE. */
 export const arraySide = (pictures: ({ width: number, height: number } | null)[]): number =>
@@ -34,6 +40,9 @@ export interface CoatingZone {
   roughness: number; roughnessBlack: number; roughnessWhite: number; metallic: number;
   scratchColor: number[]; scratchMetallic: number; scratchRoughness: number;
   emissive: number;
+  /** The game's own fields a Forge block's shader reads, where the file carries them (left out: the shader's defaults). */
+  ior?: number; albedoTintSpec?: number; scratchIor?: number; scratchAlbedoTintSpec?: number;
+  layerOpacity?: number; colorBlend?: boolean; normalBlend?: boolean;
 }
 
 /** The extension as the render service writes it (blender/coating.py add_coatings). */
@@ -41,6 +50,11 @@ export interface CoatingExtension {
   texCoord: number;
   /** The set the swatches are read through, where it is another (a court's Forge block: its UV0, its pictures' UV1). */
   swatchTexCoord?: number;
+  /**
+   * A Forge block's: the set its grime is read through where the map scales the block (its pictures' set, stretched as
+   * the placed object stretches the face: the game's vertex shader). A mesh without that set is not scaled: its pictures' own.
+   */
+  grimeTexCoord?: number;
   textures: Partial<Record<'asg' | 'mask0' | 'mask1' | 'normal', number>>;
   density: [number, number];
   offset: [number, number];
@@ -49,6 +63,8 @@ export interface CoatingExtension {
   ao: number;
   detailNormals: boolean;
   zones: (CoatingZone | null)[];
+  /** A Forge block's scratch_clip and grunge_clip (0..255: how sharp the ASG picture's scratches and grime cut in); left out: 255. */
+  scratchClip?: number; grungeClip?: number;
 }
 
 export const coatingDeclarations = /* glsl */ `
@@ -62,6 +78,13 @@ uniform vec4 cScale[${ZONES}];
 uniform vec3 cTop[${ZONES}], cMid[${ZONES}], cBot[${ZONES}], cScratchColor[${ZONES}];
 uniform vec4 cSpec[${ZONES}];  // roughness, roughness black, roughness white, metallic
 uniform vec4 cExtra[${ZONES}]; // scratch metallic, scratch roughness, emissive amount, on
+uniform float cForge;          // 1: a court's Forge block, drawn as the game's Forge layered shader does
+uniform vec2 cClip;            // scratch_clip, grunge_clip, each / 255
+uniform vec4 cForgeSlot[${ZONES}];    // forge_layer_opacity, ior, albedo tint spec, normal_blend
+uniform vec3 cForgeScratch[${ZONES}]; // scratch ior, scratch albedo tint spec, color_blend
+#ifdef GRIME_UV
+  varying vec2 vGrimeUv;
+#endif
 
 // better_uv_scaling: the part's UV0 (Blender's orientation, v up) scaled by its texel density and the swatch's own
 // scale, moved by the material offset
@@ -82,10 +105,11 @@ vec3 coatingRamp(float g, vec3 top, vec3 mid, vec3 bot) {
   return clamp(mix(c, bot, clamp(1.0 - 2.0 * g, 0.0, 1.0)), 0.0, 1.0);
 }
 
-// norm_normalize: a normal map's color as a unit normal, its green flipped (the game's are DirectX's), back as a color
+// norm_normalize: a normal map's color as a unit normal, back as a color. Ekur flips the green (the game's are DirectX's)
+// for Blender, whose v runs up; glTF's v and the frame made from it run down, as the game's, so it stays as it is here
 vec3 coatingNormalized(vec3 c) {
   float x = c.r * 2.0 - 1.0;
-  float y = (1.0 - c.g) * 2.0 - 1.0;
+  float y = c.g * 2.0 - 1.0;
   float z = sqrt(1.0 - clamp(x * x + y * y, 0.0, 1.0));
   return (normalize(vec3(x, y, z)) + 1.0) / 2.0;
 }
@@ -99,7 +123,10 @@ vec3 coatingCombined(vec3 base, vec3 detail) {
 
 // normal: the part's and its swatches' as one, in one UV set's frame; base and detail: each apart, for a part whose
 // swatches repeat over another set (each then turns in its own set's frame)
-struct Coating { vec3 color; float roughness; float metallic; float emissive; vec3 normal; float ao; vec3 base; vec3 detail; };
+// glow: what it lights by itself; ao: the part's occlusion as the albedo takes it (a Spartan's), light: as the lights do (a
+// Forge block's); xy: a Forge block's swatch normals summed, in the frame of the set they repeat over; f0, tint: its
+// specular at a right angle before metal, and how much of the albedo tints it
+struct Coating { vec3 color; float roughness; float metallic; vec3 glow; vec3 normal; float ao; vec3 base; vec3 detail; float light; vec2 xy; float f0; float tint; };
 
 // uv: the part's own set as glTF holds it (v down), which its own pictures are read with as they are; tiles: the set its
 // swatches repeat over (the same, but for a Forge block: its UV0, beside its pictures' UV1)
@@ -147,7 +174,74 @@ Coating coating(vec2 uv, vec2 tiles) {
   vec3 base = coatingNormalized(texture2D(cBaseNormal, uv).rgb);
   vec3 detail = coatingNormalized(n);
   vec3 normal = mix(base, coatingCombined(base, detail), cGlobal.w);
-  return Coating(c, r, m, e, normal, pow(max(asg.r, 1e-4), cGlobal.z), base, mix(vec3(0.5, 0.5, 1.0), detail, cGlobal.w));
+  return Coating(c, r, m, c * e, normal, pow(max(asg.r, 1e-4), cGlobal.z), base, mix(vec3(0.5, 0.5, 1.0), detail, cGlobal.w), 1.0, vec2(0.0), 0.04, 0.0);
+}
+
+// A normal map's color as the x and y the game's shader adds up, neither flipped: its y runs along v, which the frame
+// here does too (getTangentFrame's B is where glTF's v grows, and glTF's v is the game's own)
+vec2 forgeXy(vec3 c) {
+  return c.rg * 2.0 - 1.0;
+}
+
+// Halo Infinite's Forge layered shader (shdv -611533125; its gbuffer pixel shader shbc 1172209746, and the one of its
+// emissive template, shdv -803605551 shbc -610329488): four slots and grime. Slot 0 is the base; slots 1..3 lie where
+// the block's mask picture's red, green and blue are. Every slot's share is its pattern's GREEN x its layer opacity
+// (x its mask); a slot's color, roughness, metal and specular go over the last by that share, its normal's x and y are
+// added by it (normal_blend on: the shader's default) and its scratches cut in by share x the ASG picture's scratch
+// mask. Grime comes last, read through the block's OWN set (not the one the swatches repeat over), its normal added.
+Coating forge(vec2 uv, vec2 tiles) {
+  vec2 blender = vec2(tiles.x, 1.0 - tiles.y);
+  vec3 asg = texture2D(cAsg, uv).rgb;
+  vec3 mask = texture2D(cMask0, uv).rgb;
+  float scratchMask = clamp((asg.g - 1.0 + cGlobal.y) / cClip.x, 0.0, 1.0);
+  float grungeMask = clamp((asg.b - 1.0 + cGlobal.x) / cClip.y, 0.0, 1.0);
+  vec3 c = vec3(0.0);
+  vec2 n = vec2(0.0);
+  float r = 0.0, m = 0.0, f = 0.0, t = 0.0, e = 0.0, scratched = 0.0;
+  for (int k = 0; k < 4; k++) {
+    vec4 g = swatch(cGradients, swatchUv(blender, cScale[k].xy), cLayers[k].x);
+    vec2 d = forgeXy(swatch(cNormals, swatchUv(blender, cScale[k].zw), cLayers[k].y).rgb) * cGlobal.w;
+    float share = g.g * cForgeSlot[k].x * cExtra[k].w * (k == 0 ? 1.0 : mask[max(k - 1, 0)]);
+    vec3 ramp = coatingRamp(g.r, cTop[k], cMid[k], cBot[k]);
+    // The shader's pattern blue x rm_white + rm_black: the game fills them with white - black and black
+    float rough = mix(cSpec[k].y, cSpec[k].z, g.b) * (cSpec[k].x / 4.0);
+    if (k == 0) {
+      c = ramp * share * cForgeScratch[k].z;
+      n = d * share;
+      r = rough * share; m = cSpec[k].w * share; f = cForgeSlot[k].y * share; t = cForgeSlot[k].z * share;
+    } else {
+      c = mix(c, ramp, share * cForgeScratch[k].z);
+      n = mix(mix(n, d, share), n + d * share, cForgeSlot[k].w);
+      r = mix(r, rough, share); m = mix(m, cSpec[k].w, share); f = mix(f, cForgeSlot[k].y, share); t = mix(t, cForgeSlot[k].z, share);
+    }
+    e += cExtra[k].z * share;
+    float s = clamp(share * scratchMask, 0.0, 1.0);
+    scratched = max(scratched, s);
+    r = mix(r, cExtra[k].y, s); m = mix(m, cExtra[k].x, s); f = mix(f, cForgeScratch[k].x, s); t = mix(t, cForgeScratch[k].y, s);
+    c = mix(c, cScratchColor[k], s);
+  }
+  // A scratch's normal is the slope of the ASG picture's scratches on screen (the game's screen runs down, WebGL's up)
+  n = mix(n, vec2(dFdx(asg.g), -dFdy(asg.g)), scratched);
+  // Grime: through the block's own set, scaled about its middle by how much the placed object stretches the face along
+  // the swatches' u and v (the game's vertex shader, shbc 1440994712), which the file carries as a set of its own
+  #ifdef GRIME_UV
+    vec2 own = vec2(vGrimeUv.x, 1.0 - vGrimeUv.y);
+  #else
+    vec2 own = vec2(uv.x, 1.0 - uv.y);
+  #endif
+  vec4 gg = swatch(cGradients, swatchUv(own, cScale[7].xy), cLayers[7].x);
+  vec2 gd = forgeXy(swatch(cNormals, swatchUv(own, cScale[7].zw), cLayers[7].y).rgb) * cGlobal.w;
+  float grime = gg.g * grungeMask * cExtra[7].w;
+  r = mix(r, mix(cSpec[7].y, cSpec[7].z, gg.b), grime);
+  m = mix(m, cSpec[7].w, grime); f = mix(f, cForgeSlot[7].y, grime); t = mix(t, cForgeSlot[7].z, grime);
+  n += (gd + vec2(dFdx(asg.b), -dFdy(asg.b))) * grime;
+  // The glow: the slots' amounts by their shares, off where scratched or under grime, in the color before the grime
+  vec3 glow = c * e * (1.0 - scratchMask) * (1.0 - grime);
+  c = mix(c, coatingRamp(gg.r, cTop[7], cMid[7], cBot[7]), grime);
+  vec2 b = forgeXy(texture2D(cBaseNormal, uv).rgb);
+  vec3 base = vec3(b, sqrt(clamp(1.0 - dot(b, b), 0.0, 1.0))) * 0.5 + 0.5;
+  // The occlusion is the lights' (the game writes it to its own channel), never the albedo's
+  return Coating(c, clamp(r, 0.0, 1.0), clamp(m, 0.0, 1.0), glow, base, 1.0, base, vec3(0.5, 0.5, 1.0), asg.r, n, f, t);
 }
 `;
 
@@ -158,7 +252,18 @@ Coating coating(vec2 uv, vec2 tiles) {
  * part's normal is turned by its own set's frame, and the swatches' by the frame of the set they repeat over, about it.
  */
 export const coatingNormal = /* glsl */ `vec3 mapN = co.normal * 2.0 - 1.0;
-  if ( cFrames > 0.5 ) {
+  if ( cForge > 0.5 ) {
+    // The game's: the block's own normal map, turned by its own set's frame, then read in the frame of the set the
+    // swatches repeat over; the swatches' x and y added to it; z from what is left
+    vec3 own = normalize( tbn * ( co.base * 2.0 - 1.0 ) );
+    mat3 tiles = getTangentFrame( - vViewPosition, normal, vMapUv );
+    #if defined( DOUBLE_SIDED ) && ! defined( FLAT_SHADED )
+      tiles[0] *= faceDirection;
+      tiles[1] *= faceDirection;
+    #endif
+    vec2 xy = co.xy + vec2( dot( own, tiles[0] ), dot( own, tiles[1] ) );
+    normal = normalize( tiles[0] * xy.x + tiles[1] * xy.y + normal * sqrt( clamp( 1.0 - dot( xy, xy ), 0.0, 1.0 ) ) );
+  } else if ( cFrames > 0.5 ) {
     vec3 own = normalize( tbn * ( co.base * 2.0 - 1.0 ) );
     mat3 tiles = getTangentFrame( - vViewPosition, own, vMapUv );
     #if defined( DOUBLE_SIDED ) && ! defined( FLAT_SHADED )
@@ -170,15 +275,32 @@ export const coatingNormal = /* glsl */ `vec3 mapN = co.normal * 2.0 - 1.0;
     normal = normalize( tbn * mapN );
   }`;
 
+/** A sun's share of a surface's occlusion (the level's SSAO "Sun AO", dwsg -760765905: gameAo.ts). */
+export const FORGE_SUN_AO = '0.3';
+
 /** Patches a MeshStandardMaterial's shader to draw the coating: its color, roughness, metalness, normal and glow. */
 export const patchCoatingShader = (fragmentShader: string): string => fragmentShader
   .replace('#include <common>', `#include <common>\n${coatingDeclarations}`)
-  .replace('#include <map_fragment>', 'Coating co = coating(vNormalMapUv, vMapUv);\n  diffuseColor.rgb = co.color * co.ao;')
+  .replace('#include <map_fragment>', 'Coating co;\n  if (cForge > 0.5) co = forge(vNormalMapUv, vMapUv); else co = coating(vNormalMapUv, vMapUv);\n  diffuseColor.rgb = co.color * co.ao;')
   .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = co.roughness;')
   .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = co.metallic;')
   .replace('#include <normal_fragment_maps>', coatingNormal)
   // Beside the material's own glow (the theater's team tint), never in place of it
-  .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += co.color * co.emissive;');
+  .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += co.glow;')
+  // A Forge block's own occlusion, as the game's lights take it: the sky's light whole, a sun's by 0.3 (pvAoParams)
+  .replace('#include <aomap_fragment>', `#include <aomap_fragment>
+  reflectedLight.indirectDiffuse *= co.light;
+  reflectedLight.directDiffuse *= 1.0 + ${FORGE_SUN_AO} * ( co.light - 1.0 );`);
+
+
+/** Patches the standard vertex shader to hand on the set a scaled Forge block's grime is read through (GRIME_UV names it). */
+export const patchGrimeVertex = (vertexShader: string): string => vertexShader
+  .replace('#include <common>', '#include <common>\n#ifdef GRIME_UV\n  attribute vec2 GRIME_UV;\n  varying vec2 vGrimeUv;\n#endif')
+  .replace('#include <uv_vertex>', '#include <uv_vertex>\n#ifdef GRIME_UV\n  vGrimeUv = GRIME_UV;\n#endif');
+
+/** Whether a coating is a court's Forge block: the only one whose swatches repeat over another set than its own pictures'. */
+export const forgeBlock = (ext: Pick<CoatingExtension, 'texCoord' | 'swatchTexCoord'>): boolean =>
+  ext.swatchTexCoord !== undefined && ext.swatchTexCoord !== ext.texCoord;
 
 type Vec = number[] | undefined;
 const triple = (c: Vec): [number, number, number] => [c?.[0] ?? 0, c?.[1] ?? 0, c?.[2] ?? 0];
@@ -199,7 +321,12 @@ export const coatingUniforms = (
     cDensity: { value: new THREE.Vector2(...ext.density) },
     cOffset: { value: new THREE.Vector2(...ext.offset) },
     cGlobal: { value: new THREE.Vector4(ext.grime, ext.scratch, ext.ao, ext.detailNormals ? 1 : 0) },
-    cFrames: { value: ext.swatchTexCoord !== undefined && ext.swatchTexCoord !== ext.texCoord ? 1 : 0 },
+    cFrames: { value: forgeBlock(ext) ? 1 : 0 },
+    cForge: { value: forgeBlock(ext) ? 1 : 0 },
+    cClip: { value: new THREE.Vector2((ext.scratchClip ?? 255) / 255, (ext.grungeClip ?? 255) / 255) },
+    // The shader's defaults (shdv -611533125): layer opacity 1, ior 0.04, albedo tint spec 0, color and normal blend on
+    cForgeSlot: { value: each(z => new THREE.Vector4(z?.layerOpacity ?? 1, z?.ior ?? 0.04, z?.albedoTintSpec ?? 0, (z?.normalBlend ?? true) ? 1 : 0)) },
+    cForgeScratch: { value: each(z => new THREE.Vector3(z?.scratchIor ?? 0.04, z?.scratchAlbedoTintSpec ?? 0, (z?.colorBlend ?? true) ? 1 : 0)) },
     cLayers: { value: each(z => new THREE.Vector2(layers.gradients.get(z?.gradient ?? -1) ?? 0, layers.normals.get(z?.normal ?? -1) ?? 0)) },
     cScale: { value: each(z => new THREE.Vector4(...(z?.gradientScale ?? [1, 1]), ...(z?.normalScale ?? [1, 1]))) },
     cTop: { value: each(z => new THREE.Vector3(...triple(z?.top))) },
@@ -262,18 +389,17 @@ export const applyInfiniteCoatings = async (
   // A see-through or cut-out part keeps its baked look: the coating draws neither
   const coated = new Set(meshes.flatMap(materialsOf).filter(m => extOf(m) && !m.transparent && m.alphaTest <= 0));
   if (coated.size === 0) return 0;
-  const swatches = swatchLayers(coated);
   const textures = new Map<number, Texture>();
-  let arrays: Arrays;
+  let arrays: Map<Material, Arrays>;
   try {
-    arrays = await loadPictures(THREE, coated, swatches, textures, loadTexture);
+    arrays = await loadPictures(THREE, coated, textures, loadTexture);
   } catch (error) {
     log.warn('The armor coating\'s pictures did not load: the baked look stays', error);
     return 0;
   }
-  arrays.gradients.anisotropy = arrays.normals.anisotropy = anisotropy;
+  for (const { gradients, normals } of arrays.values()) gradients.anisotropy = normals.anisotropy = anisotropy;
   const fallbacks = { none: single(THREE, [0, 0, 0, 255]), lit: single(THREE, [255, 0, 0, 255]), flat: single(THREE, [128, 128, 255, 255]) };
-  const made = new Map([...coated].map(old => [old, coatedMaterial(THREE, old, { textures, arrays, swatches, fallbacks, anisotropy })] as const));
+  const made = new Map([...coated].map(old => [old, coatedMaterial(THREE, old, { textures, arrays: arrays.get(old)!, fallbacks, anisotropy })] as const));
   for (const mesh of meshes) replaceIn(mesh, made);
   releaseBaked(THREE, meshes, made, textures);
   return made.size;
@@ -281,38 +407,53 @@ export const applyInfiniteCoatings = async (
 
 type Mesh = InstanceType<Three['Mesh']>;
 type Material = InstanceType<Three['Material']>;
-type Arrays = { gradients: Texture, normals: Texture };
 type Swatches = { gradients: Map<number, number>, normals: Map<number, number> };
+/** The two arrays a material reads its swatches from, and which layer of them each swatch picture is. */
+type Arrays = { gradients: Texture, normals: Texture, layers: Swatches };
 
 const materialsOf = (mesh: Mesh): Material[] => (Array.isArray(mesh.material) ? mesh.material : [mesh.material]);
 const extOf = (m: Material) => (m.userData?.['gltfExtensions'] as Record<string, CoatingExtension> | undefined)?.[INFINITE_COATING_EXTENSION];
 
-/** Each swatch picture the coatings use, once, numbered as its layer: the patterns and the normal maps apart. */
-const swatchLayers = (coated: Set<Material>): Swatches => {
-  const swatches: Swatches = { gradients: new Map(), normals: new Map() };
-  const add = (layers: Map<number, number>, index: number | null | undefined) => {
-    if (index != null && !layers.has(index)) layers.set(index, layers.size);
-  };
+/** Each swatch picture of one kind the coatings use, once, numbered as its layer. */
+const swatchLayers = (coated: Iterable<Material>, kind: 'gradient' | 'normal'): Map<number, number> => {
+  const layers = new Map<number, number>();
   for (const m of coated) for (const z of extOf(m)!.zones) {
-    add(swatches.gradients, z?.gradient);
-    add(swatches.normals, z?.normal);
+    const index = z?.[kind];
+    if (index != null && !layers.has(index)) layers.set(index, layers.size);
   }
-  return swatches;
+  return layers;
 };
 
-/** Every picture the coatings use, loaded once (into `textures`); the swatches stacked into their two arrays. */
-const loadPictures = async (THREE: Three, coated: Set<Material>, swatches: Swatches, textures: Map<number, Texture>, loadTexture: (index: number) => Promise<Texture>): Promise<Arrays> => {
+/**
+ * Every picture the coatings use, loaded once (into `textures`), the swatches stacked into arrays: the patterns in one,
+ * the normal maps in one for each side the materials' largest has (an array's layers are all one size: a tower's one
+ * large picture would have every other swatch take four times its memory). By material.
+ */
+const loadPictures = async (THREE: Three, coated: Set<Material>, textures: Map<number, Texture>, loadTexture: (index: number) => Promise<Texture>): Promise<Map<Material, Arrays>> => {
   const texture = async (index: number) => {
     if (!textures.has(index)) textures.set(index, await loadTexture(index));
     return textures.get(index)!;
   };
   const picture = async (index: number) => (await texture(index)).image as ImageBitmap;
-  const gradients = await Promise.all([...swatches.gradients.keys()].map(picture));
-  const normals = await Promise.all([...swatches.normals.keys()].map(picture));
-  for (const m of coated) for (const index of Object.values(extOf(m)!.textures)) await texture(index);
-  const arrays = { gradients: pictureArray(THREE, gradients, arraySide(gradients)), normals: pictureArray(THREE, normals, arraySide(normals)) };
+  const pictures = (layers: Map<number, number>) => Promise.all([...layers.keys()].map(picture));
+  const patterns = swatchLayers(coated, 'gradient'), bumps = swatchLayers(coated, 'normal');
+  const drawn = await pictures(patterns);
+  await pictures(bumps);
+  const sides = new Map<number, Material[]>();
+  for (const m of coated) {
+    for (const index of Object.values(extOf(m)!.textures)) await texture(index);
+    const side = arraySide(await pictures(swatchLayers([m], 'normal')));
+    sides.set(side, [...sides.get(side) ?? [], m]);
+  }
+  const gradients = pictureArray(THREE, drawn, arraySide(drawn));
+  const arrays = new Map<Material, Arrays>();
+  for (const [side, materials] of sides) {
+    const layers = swatchLayers(materials, 'normal');
+    const normals = pictureArray(THREE, await pictures(layers), side);
+    for (const m of materials) arrays.set(m, { gradients, normals, layers: { gradients: patterns, normals: layers } });
+  }
   // The swatches are in the arrays now: their own pictures go
-  for (const index of [...swatches.gradients.keys(), ...swatches.normals.keys()]) {
+  for (const index of [...patterns.keys(), ...bumps.keys()]) {
     const t = textures.get(index)!;
     (t.image as { close?: () => void } | null)?.close?.();
     t.dispose();
@@ -324,7 +465,7 @@ const loadPictures = async (THREE: Three, coated: Set<Material>, swatches: Swatc
 const coatedMaterial = (
   THREE: Three,
   old: Material,
-  { textures, arrays, swatches, fallbacks, anisotropy }: { textures: Map<number, Texture>, arrays: Arrays, swatches: Swatches, fallbacks: Record<'none' | 'lit' | 'flat', Texture>, anisotropy: number },
+  { textures, arrays, fallbacks, anisotropy }: { textures: Map<number, Texture>, arrays: Arrays, fallbacks: Record<'none' | 'lit' | 'flat', Texture>, anisotropy: number },
 ) => {
   const ext = extOf(old)!;
   const part = (key: keyof CoatingExtension['textures'], fallback: Texture) => {
@@ -346,9 +487,11 @@ const coatedMaterial = (
   tiles.channel = ext.swatchTexCoord ?? ext.texCoord;
   // The normal map is what turns on three.js's per-pixel tangent frame, read through the coating's UV set
   const material = new THREE.MeshStandardMaterial({ name: old.name, side: old.side, normalMap: pictures.normal, map: tiles });
-  const uniforms = coatingUniforms(THREE, ext, pictures, arrays, swatches);
+  const uniforms = coatingUniforms(THREE, ext, pictures, arrays, arrays.layers);
+  if (ext.grimeTexCoord !== undefined) material.defines = { ...material.defines, GRIME_UV: attributeOf(ext.grimeTexCoord) };
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = patchGrimeVertex(shader.vertexShader);
     shader.fragmentShader = patchCoatingShader(shader.fragmentShader);
   };
   material.customProgramCacheKey = () => INFINITE_COATING_EXTENSION;
@@ -358,11 +501,22 @@ const coatedMaterial = (
   return material;
 };
 
-/** A mesh wearing a coated material wears its replacement, and loses the bake unwrap's tangents. */
+/** What three.js names the attribute of a TEXCOORD set. */
+const attributeOf = (set: number): string => (set === 0 ? 'uv' : `uv${set}`);
+
+/**
+ * A mesh wearing a coated material wears its replacement, and loses the bake unwrap's tangents. One the map does not
+ * scale has no set for its grime: its pictures' own stands in (the same buffer, not a copy).
+ */
 const replaceIn = (mesh: Mesh, made: Map<Material, Material>) => {
   const materials = materialsOf(mesh);
   if (!materials.some(m => made.has(m))) return;
   mesh.geometry.deleteAttribute('tangent');
+  for (const ext of materials.filter(m => made.has(m)).map(m => extOf(m)!)) {
+    const own = mesh.geometry.getAttribute(attributeOf(ext.texCoord));
+    if (ext.grimeTexCoord !== undefined && own && !mesh.geometry.hasAttribute(attributeOf(ext.grimeTexCoord)))
+      mesh.geometry.setAttribute(attributeOf(ext.grimeTexCoord), own);
+  }
   const replaced = materials.map(m => made.get(m) ?? m);
   mesh.material = Array.isArray(mesh.material) ? replaced : replaced[0];
 };

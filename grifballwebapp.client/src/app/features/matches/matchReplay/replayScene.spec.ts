@@ -4,6 +4,7 @@ import { DEFAULT_HUD_COLORS } from '@shared/charts/hudColors';
 import { testDisplay } from './gameDisplay.testing';
 import { AMBIENT_PATCH, GAME_SKY_REACH } from './gameAmbient';
 import { AO_PATCH } from './gameAo';
+import { WATER_FIELDS, WATER_PATCH, WATER_PICTURES } from './gameWater';
 import { FAR_DEPTH } from './gameFar';
 import { FOG_PATCH } from './gameFog';
 import { DIFFUSE_GLSL, DIFFUSE_CHUNK, DIFFUSE_PATCH } from './gameDiffuse';
@@ -1056,6 +1057,33 @@ describe('with the game\'s own clips', () => {
     scene.dispose();
   });
 
+  it('shows the score of the moment on the real court\'s own scoreboard, whichever way the replay is moved', async () => {
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+    // Asked before the court is there: the court comes showing it
+    scene.score([1, 0]);
+    const gltf = JSON.parse(atob(withEnvironment({ scoreboard: { teams: [{ team: 0, segments: [5], scores: { 1: [5] } }] } }).split(',')[1]));
+    gltf.nodes[0].name = 'Lamp @5';
+    expect(await scene.court('data:model/gltf+json;base64,' + btoa(JSON.stringify(gltf)))).toBeTrue();
+    const lamp = (): Object3D => {
+      const found: Object3D[] = [];
+      named('real-court').traverse(part => { if (part.userData['name'] === 'Lamp @5') found.push(part); });
+      return found[0];
+    };
+
+    expect(lamp().visible).toBeTrue();
+    scene.score([0, 0]);
+    expect(lamp().visible).withContext('a score the board has no segment for').toBeFalse();
+    scene.score([1, 3]);
+    expect(lamp().visible).toBeTrue();
+    // A court whose file has no board is left as it is, and so is the plain court
+    expect(await scene.court(triangle)).toBeTrue();
+    scene.score([0, 0]);
+    scene.plainCourt();
+    scene.score([2, 2]);
+    expect(named('plain-court').visible).toBeTrue();
+    scene.dispose();
+  });
+
   it('puts the plain court back, with its look, when asked, and lets go of the real one', async () => {
     const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
     const hemisphere = () => hemisphereOf().color.getHex();
@@ -1225,7 +1253,9 @@ describe('with the game\'s own clips', () => {
   /** Where the frames were drawn: the scene's target (null: the screen), and the game's display pass's, as drawn. */
   let frames: { scene: unknown, display: unknown }[] = [];
   /** The sky lights the graphics made: what lit each (the names of the scene's children), and whether it was freed. */
-  let skyLights: { texture: Texture, lit: string[], view: unknown, shadows: unknown, dispose: jasmine.Spy }[] = [];
+  let skyLights: { texture: Texture, lit: string[], view: unknown, shadows: unknown, disc: unknown, dispose: jasmine.Spy }[] = [];
+  /** The size of the sun's disc in the sky a scene shows, as its shader has it now. */
+  const discOf = (lit: Object3D) => ((lit.getObjectByName('game-sky') as Mesh | undefined)?.material as { uniforms?: Record<string, { value: unknown }> } | undefined)?.uniforms?.['sunDiskSize']?.value;
   /** Whether the graphics can draw a court's surroundings from a place in it (a reflection volume's). */
   let mirrors = true;
   /** The renderer's shadow maps, as the graphics made last have them. */
@@ -1247,7 +1277,7 @@ describe('with the game\'s own clips', () => {
         if (view && !mirrors) throw new Error('no cube targets');
         // What it draws: what shows of the scene, the lights aside
         const shown = lit.children.filter(child => child.visible && !(child as { isLight?: boolean }).isLight).map(child => child.name);
-        skyLights.push({ texture: new THREE.Texture(), lit: shown, view, shadows: shadowMap.autoUpdate, dispose: jasmine.createSpy('dispose') });
+        skyLights.push({ texture: new THREE.Texture(), lit: shown, view, shadows: shadowMap.autoUpdate, disc: discOf(lit), dispose: jasmine.createSpy('dispose') });
         return skyLights[skyLights.length - 1];
       },
       renderer: {
@@ -1405,6 +1435,9 @@ describe('with the game\'s own clips', () => {
     // The sun's shadow maps are not drawn again for it, and are for the frames after
     expect(skyLights[1].shadows).toBeFalse();
     expect(shadowMaps?.autoUpdate).toBeTrue();
+    // Nor is the sun's disc in it, which the sky shows again after
+    expect(skyLights[1].disc).toBe(0);
+    expect(discOf(drawn.scene)).toBe(1.5);
     // The scene's own surroundings stay the sky: the volume's cubemap is read by the materials, with its box in the scene's axes
     expect(drawn.scene.environment).toBe(skyLights[0].texture);
     expect(uniforms['gameVolumeMap'].value).toBe(skyLights[1].texture);
@@ -1684,6 +1717,40 @@ describe('with the game\'s own clips', () => {
     expect(await scene.court(triangle)).toBeTrue();
     draw(0);
     expect(frames[frames.length - 1]).toEqual({ scene: null, display: undefined });
+    scene.dispose();
+  });
+
+  it('draws a court whose file carries its water in the water\'s two steps, its contact shading without the water', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());
+    // The triangle as a lake: its material named as the file's water names it
+    const gltf = JSON.parse(atob(triangle.split(',')[1]));
+    gltf.materials = [{ name: 'lake' }];
+    gltf.meshes[0].primitives[0].material = 0;
+    const values = Object.fromEntries(Object.entries(WATER_FIELDS).map(([field, count]) => [field, new Array(count).fill(0.5)]));
+    const water = { unitMeters: 3.048, curves: { noise: 'srgb' }, surfaces: [{ material: 'lake', values, pictures: Object.fromEntries(WATER_PICTURES.map(name => [name, 'data:image/png;base64,iVBORw0KGgo='])) }] };
+    gltf.scenes[0].extras = { environment: { ...gameSkyEnvironment, water } };
+    expect(await scene.court('data:model/gltf+json;base64,' + btoa(JSON.stringify(gltf)))).toBeTrue();
+    const lake = named('real-court').getObjectByProperty('isMesh', true) as unknown as { layers: { mask: number }, material: { customProgramCacheKey(): string } };
+    expect(lake.material.customProgramCacheKey()).toContain(WATER_PATCH);
+    // Never joined to the contact shading: its depth is drawn without the water
+    expect(lake.material.customProgramCacheKey()).not.toContain(AO_PATCH);
+
+    const before = frames.length;
+    draw(0);
+
+    // The contact shading's depth, then the two steps into the display pass's target, which is then shown
+    const drawn = frames.slice(before);
+    expect(drawn).toHaveSize(3);
+    expect(drawn[1].scene).toBe(drawn[2].scene);
+    expect(drawn[1].scene).toEqual(jasmine.objectContaining({ isWebGLRenderTarget: true, width: 800, height: 450 }));
+    expect(drawn[0].scene).not.toBe(drawn[1].scene);
+    expect(lake.layers.mask).toBe(1);
+    // The court gone, the frame is drawn in one step again
+    expect(await scene.court(triangle)).toBeTrue();
+    const after = frames.length;
+    draw(0);
+    expect(frames.length - after).toBe(1);
     scene.dispose();
   });
 

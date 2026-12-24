@@ -1,3 +1,5 @@
+import { inScene, readGameSky } from './gameSky';
+
 type Three = typeof import('three');
 type Color = InstanceType<Three['Color']>;
 type Texture = InstanceType<Three['Texture']>;
@@ -11,7 +13,9 @@ export type Triple3 = readonly [number, number, number];
  *
  * NOTE: for the maps shown now these values come from the level template's placeholder light probe (the file says
  * `source: "level-template-probe"`): a dusk sky with a low orange sun, not the game's own daylight sky. The owner knows
- * and wants them applied anyway; the constants below are the knobs for tuning the look.
+ * and wants them applied anyway; the constants below are the knobs for tuning the look. The way to the sun alone is not
+ * the probe's when the file carries the game's sky (its dws): the map turns its sun (Sigma Stadium's is 55 degrees up, its
+ * level's 18.5), and the shadows and the light come from there on every device (readGameSky, exact).
  */
 export interface CourtEnvironment {
   /** The sky's colors: both or neither (one known alone stands for both). */
@@ -58,7 +62,9 @@ export function readEnvironment(raw: unknown): CourtEnvironment | null {
     environment.zenith = zenith ?? horizon;
     environment.horizon = horizon ?? zenith;
   }
-  const direction = triple(sun?.direction);
+  const probed = triple(sun?.direction);
+  const settled = probed ? readGameSky(raw) : null;
+  const direction = settled ? inScene(settled.sun) : probed;
   if (direction && Math.hypot(...direction) > 1e-6) {
     const color = triple(sun?.color);
     const intensity = sun?.intensity;

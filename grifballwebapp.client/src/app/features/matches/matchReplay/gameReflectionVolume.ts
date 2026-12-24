@@ -22,8 +22,11 @@
  * - that the game fits a volume's cubemap to its box (the patch's place is the evidence; the shader's code for it was
  *   not read), and that the two 1s are the box's reach up and down;
  * - what the cubemap holds: the court as it stands, drawn from the volume's place with its sky, its light bridges and
- *   its lights, without what moves (the code that fills it was not read), and without the atmospheric fog
+ *   its lights, without what moves (the code that fills it was not read), without the atmospheric fog
  *   (`GAME_VOLUME_FOG`): the game's fog is a pass over the finished frame, which a cubemap's drawing would not have;
+ *   and without the sun's disc: the sun is a light of the game's, whose highlight on the floor its sun shader draws.
+ *   MEASURED: the game's patch is soft all through, where a cubemap with the disc in it shows a white core in the
+ *   patch's middle. Its glare round the disc stays;
  * - its roughness: three.js's prefiltered levels (the game's own filter was not read).
  *
  * OURS, not the game's: a surface is in the volume or out of it, with no blend at the box's faces (the court's floor
