@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { AO_AMBIENT, AO_FRAGMENT_TOP, AO_PATCH, AO_INFERRED, AO_INTENSITY, AO_LIGHTS, AO_TUNABLES, AoRenderer, ARC_COSINE, BLUR, GAME_UNIT, gameAo, occludedFragment, OCCLUSION, shares, solidPiece } from './gameAo';
+import { AO_AMBIENT, AO_FRAGMENT_TOP, AO_PATCH, AO_INTENSITY, AO_LIGHTS, AO_TUNABLES, AoRenderer, ARC_COSINE, BLUR, GAME_UNIT, gameAo, occludedFragment, OCCLUSION, shares, solidPiece, stepOnScreen } from './gameAo';
 import { FOG_PATCH, withGameFog } from './gameFog';
 
 describe('gameAo', () => {
@@ -34,8 +34,8 @@ describe('gameAo', () => {
     expect([AO_TUNABLES.outerWorldRadius, AO_TUNABLES.innerWorldRadius, AO_TUNABLES.strideMultiplier, AO_TUNABLES.strideNoiseIntensity]).toEqual([0.177, 0, 0.03, 1]);
     expect(AO_TUNABLES.steps).toEqual([50, 100]);
     expect([AO_TUNABLES.maxStepWorldDistance, AO_TUNABLES.minStepWorldDistance, AO_TUNABLES.minRadiusWorldDistance, AO_TUNABLES.maxRadiusWorldDistance]).toEqual([400, 800, 4, 1000]);
-    // A step on screen: step x multiplier (then 2 / 400 of it for all that is near)
-    expect(AO_INFERRED.stepOnScreen(50)).toBeCloseTo(1.5, 9);
+    // A step on screen: step x multiplier x 2, the occlusion's picture being half the screen (then 2 / 400 of it for all that is near)
+    expect(stepOnScreen(50)).toBeCloseTo(3, 9);
   });
 
   it('takes the arc cosine as the game\'s polynomial does', () => {
@@ -240,9 +240,10 @@ describe('gameAo', () => {
     expect((occlusion['falloff'].value as THREE.Vector2).y).toBeCloseTo(1 / 0.177, 9);
     expect((occlusion['limits'].value as THREE.Vector2).toArray()).toEqual([1 / 800, 1 / 400]);
     expect((occlusion['depths'].value as THREE.Vector2).toArray()).toEqual([4 * 3.048, 1000 * 3.048]);
-    expect((occlusion['steps'].value as THREE.Vector2).x).toBeCloseTo(1.5, 9);
-    expect((occlusion['steps'].value as THREE.Vector2).y).toBeCloseTo(3, 9);
-    expect((occlusion['stride'].value as THREE.Vector2).toArray()).toEqual([450 / 800, 1]);
+    expect((occlusion['steps'].value as THREE.Vector2).x).toBeCloseTo(3, 9);
+    expect((occlusion['steps'].value as THREE.Vector2).y).toBeCloseTo(6, 9);
+    // Shares of the picture's width across and of its height up, whatever its shape
+    expect(OCCLUSION).toContain('vec2 scale = vec2(2.0 * near');
     expect([occlusion['jitter'].value, occlusion['unit'].value]).toEqual([1, 3.048]);
     expect(seen[1]['intensity'].value).toBe(0.75);
     ao.dispose();

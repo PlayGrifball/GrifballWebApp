@@ -26,13 +26,14 @@
  *   kept between MinRadiusWorldDistance 4 and MaxRadiusWorldDistance 1000; the step on screen is 2 x clamp(1 / |P|,
  *   1 / 800, 1 / 400) x the row's step, |P| the pixel's distance from the camera: one size on screen for all that is
  *   nearer than 400 of the game's units (3.048 m each), which the whole court is; the noise moves the steps by
- *   1 + (noise - 0.5) x the row's noise strength.
+ *   1 + (noise - 0.5) x the row's noise strength, StrideNoiseIntensity 1;
+ * - the row's steps (0x1405dbb54, `AO_STEP_ON_SCREEN`): FirstStep 50 and SecondStep 100 x StrideMultiplier 0.03 x the
+ *   screen's size / the size of the picture the occlusion is worked out in, half the screen's (the shader gathers 2 x 2
+ *   depths for each of its pixels): 3 and 6, shares of the picture's width across and of its height up.
+ *   The game has three qualities: 2 slices of 2 steps (this one), 3 of 3 and 4 of 4 (ThirdStep 200, FourthStep 400).
+ *   On the floor by the court's walls the three differ by about 0.02.
  *
  * INFERRED:
- * - the two steps of the row (`AO_INFERRED`): how FirstStep 50, SecondStep 100 and StrideMultiplier 0.03 make them was
- *   not followed in the CPU's code: taken as step x multiplier, in the picture's heights, the same length across as
- *   up; and the row's noise strength as StrideNoiseIntensity 1. Whether a quality setting replaces the defaults per
- *   view was not followed either;
  * - the intensity makes the screen's ao 1 + 0.75 (v - 1): the pass that applies it is not among the shaders read, and
  *   the three other numbers of the same tag block are used that way;
  * - the spot and point lights' share on their specular light, and the "specular occlusion" of the reflections: not
@@ -75,8 +76,10 @@ export const AO_TUNABLES = {
   maxStepWorldDistance: 400, minStepWorldDistance: 800, minRadiusWorldDistance: 4, maxRadiusWorldDistance: 1000,
 };
 export type AoTunables = typeof AO_TUNABLES;
-/** INFERRED (see the top): a step on screen is 2 x clamp(1 / |P|, ..) x step x multiplier of the picture's height. */
-export const AO_INFERRED = { stepOnScreen: (step: number, tunables: AoTunables = AO_TUNABLES): number => step * tunables.strideMultiplier };
+/** Exact: how many of the occlusion picture's pixels the screen has across, and up. */
+export const AO_HALVES = 2;
+/** Exact (see the top): a step on screen is 2 x clamp(1 / |P|, ..) x this, of the picture's width across and its height up. */
+export const stepOnScreen = (step: number, tunables: AoTunables = AO_TUNABLES): number => step * tunables.strideMultiplier * AO_HALVES;
 
 /** What the passes ask of the renderer: WebGL's own. */
 export interface AoRenderer {
@@ -99,7 +102,6 @@ varying vec2 vUv;
 uniform sampler2D depthMap, normalMap;
 uniform mat4 inverseProjection;
 uniform vec2 size;      // of the picture, in pixels
-uniform vec2 stride;    // one step of the row, in the picture's widths and heights
 uniform vec2 steps, falloff, limits, depths;
 uniform float jitter, unit;
 const float HALF_PI = 1.57079637, PI = 3.14159274;
@@ -157,7 +159,7 @@ void main() {
   float turn = ordered(pixel), along = ordered(pixel.yx + vec2(1.0, 2.0));
   // The pixel's distance in the game's units
   float near = clamp(unit * inversesqrt(dot(P, P)), limits.x, limits.y);
-  vec2 scale = stride * 2.0 * near * ((along - 0.5) * jitter + 1.0);
+  vec2 scale = vec2(2.0 * near * ((along - 0.5) * jitter + 1.0));
   float angle = turn * HALF_PI;
   float seen = (slice(P, n, vUv, angle, scale) + slice(P, n, vUv, angle + HALF_PI, scale)) * 0.25;
   gl_FragColor = vec4(clamp(seen, 0.0, 1.0), -P.z, 0.0, 1.0);
@@ -283,8 +285,8 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
     vertexShader: VERTEX, fragmentShader: OCCLUSION, depthTest: false, depthWrite: false,
     uniforms: {
       depthMap: { value: depth }, normalMap: { value: pieces.texture }, inverseProjection: { value: new THREE.Matrix4() },
-      size: { value: new THREE.Vector2(1, 1) }, stride: { value: new THREE.Vector2(1, 1) },
-      steps: { value: new THREE.Vector2(AO_INFERRED.stepOnScreen(tunables.steps[0], tunables), AO_INFERRED.stepOnScreen(tunables.steps[1], tunables)) },
+      size: { value: new THREE.Vector2(1, 1) },
+      steps: { value: new THREE.Vector2(stepOnScreen(tunables.steps[0], tunables), stepOnScreen(tunables.steps[1], tunables)) },
       falloff: { value: new THREE.Vector2(tunables.outerWorldRadius, 1 / (tunables.outerWorldRadius - tunables.innerWorldRadius)) },
       limits: { value: new THREE.Vector2(1 / tunables.minStepWorldDistance, 1 / tunables.maxStepWorldDistance) },
       depths: { value: new THREE.Vector2(tunables.minRadiusWorldDistance * GAME_UNIT, tunables.maxRadiusWorldDistance * GAME_UNIT) },
@@ -350,8 +352,6 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
         uniforms.gameAoTexel.value.set(1 / width, 1 / height);
         blur.uniforms['texel'].value.set(1 / width, 1 / height);
         occlusion.uniforms['size'].value.set(width, height);
-        // The same length across as up
-        occlusion.uniforms['stride'].value.set(height / width, 1);
       }
       // Only the solid pieces are drawn for it (the rest keep their place in the scene, unseen by this camera's pass),
       // and each lit solid material is joined
