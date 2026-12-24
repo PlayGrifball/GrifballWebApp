@@ -2050,6 +2050,11 @@ describe('with the game\'s own clips', () => {
     expect(first.length).withContext('birds in the air when the film begins').toBeGreaterThan(0);
     expect(later).not.toEqual(first);
     expect(at(replay.start)).toEqual(first);
+    // Nobody alive says what time it is: the birds stay as they were
+    scene.show([], null);
+    const camera = draw(0).camera;
+    flock.onBeforeRender(null as never, null as never, camera as never, null as never, null as never, null as never);
+    expect([...(flock.geometry.getAttribute('center').array as Float32Array).slice(0, first.length)]).toEqual(first);
   });
 
   it('shows the sky dome\'s stars, the map\'s lights and its energy stream when the court\'s file has them, and takes them away with the court', async () => {
