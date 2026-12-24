@@ -9,6 +9,9 @@
  *   landscape, for every surface no volume covers (0x140b734f0);
  * - nothing in a capture mirrors anything: the whole reflection pass is skipped for its view (0x141f65607). A metal floor
  *   or wall is close to black in it, but for the sun and the lights on it;
+ * - every strength is 1: a capture is drawn at an exposure of 1, the level's reflection intensity and cubemap tint are 1;
+ * - a capture is lit as the frame is, by the map's light probes (their pass has no test that leaves it out); its faces have
+ *   contact shading of their own (INFERRED: no test was found for it either);
  * - a capture has both fogs: the volumetric one leaves out only its picture of the frame before (0x140659d70). It is drawn
  *   at an exposure of 1, into faces of 128 pixels, and blurred by the game's own filter (gameCubeFilter.ts);
  * - a surface mirrors a volume's cubemap by smoothstep(how deep it lies inside the box / the volume's blend distance, the
@@ -37,13 +40,6 @@ type Texture = InstanceType<Three['Texture']>;
 
 /** Exact: how high over the map's origin the cubemap of the whole map is drawn, in meters. */
 export const BAKED_CUBEMAP_HEIGHT = 100 * 3.048;
-/**
- * MEASURED: how much of a volume's cubemap a surface mirrors. The game's code has 1 (a capture is drawn at an exposure of
- * 1, the level's reflection intensity and cubemap tint are 1). In the game's own pictures (20 cameras, their exposure
- * divided out) the court's base walls ask for a half. Most of what they mirror stands on the screen as well, where the
- * game's screen-space reflections, which are not drawn here, take the cubemap's place: this stands in for them.
- */
-export const VOLUME_REACH = 0.5;
 /** Exact: a volume's blend distance, in meters. */
 export const VOLUME_BLEND = 0.5 * 3.048;
 /** The mirrors' name in a lit material's program cache key (joinShader). */
@@ -75,7 +71,7 @@ export const BAKED_GLSL = /* glsl */ `vec4 envMapColor = vec4( 1.0 );
 					vec3 gameAway = sign( gameRay ) * max( abs( gameRay ), vec3( 0.000001 ) );
 					vec3 gameReach = ( mix( gameVolumeMin, gameVolumeMax, step( 0.0, gameRay ) ) - gameWorld ) / gameAway;
 					vec3 gameLeaves = gameWorld + gameRay * min( min( gameReach.x, gameReach.y ), gameReach.z );
-					envMapColor.rgb = mix( envMapColor.rgb, textureLod( gameVolumeMap, normalize( gameLeaves - gameVolumeAt ), gameLevel ).rgb * ${VOLUME_REACH.toFixed(1)}, gameShare );
+					envMapColor.rgb = mix( envMapColor.rgb, textureLod( gameVolumeMap, normalize( gameLeaves - gameVolumeAt ), gameLevel ).rgb, gameShare );
 				}
 			}`;
 /** three.js's line of the same chunk that reads the surroundings' diffuse light, which the game's sky light replaces (gameAmbient.ts). */

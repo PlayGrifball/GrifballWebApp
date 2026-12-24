@@ -216,9 +216,12 @@ export function gameDisplayPass(THREE: Three, renderer: DisplayRenderer, setting
   return {
     material,
     target,
+    exposed,
     composite,
     bloom: glow,
     meter,
+    /** What `end` draws on the canvas (its shader can be made before the first frame). */
+    screen,
     /** Before the frame of `shown` from `camera` (what the exposure is measured of). */
     begin(shown?: InstanceType<Three['Object3D']>, from?: InstanceType<Three['Camera']>) {
       if (shown && from) meter?.look(shown, from);

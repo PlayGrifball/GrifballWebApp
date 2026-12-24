@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { webgl } from '@shared/testing/spartanModels';
+import { reverseDepth } from './gameDepth';
 import { gameTemporal, JITTER, Mover, MOVERS, TEMPORAL } from './gameTemporal';
 
 /** A renderer that keeps where it draws. */
@@ -87,15 +88,18 @@ describe('gameTemporal', () => {
     smoothing.dispose();
   });
 
-  it('settles on a still picture frame by frame and shows a changed one at once, where the browser can draw WebGL', () => {
-    if (!webgl) { pending('This browser has no WebGL.'); return; }
-    const renderer = new THREE.WebGLRenderer({ canvas: document.createElement('canvas') });
+  /** What is shown of frames of one level each, and how much each counted; `mask`: how much of the picture effects cover. */
+  const drawn = (levels: readonly number[], mask: number | null = null, reversedDepthBuffer = false) => {
+    const renderer = new THREE.WebGLRenderer({ canvas: document.createElement('canvas'), reversedDepthBuffer });
     let error = '';
     renderer.debug.onShaderError = (gl, program, vertex, fragment) => { error += `${gl.getShaderInfoLog(vertex)} ${gl.getShaderInfoLog(fragment)}`; };
     const pieces = new THREE.WebGLRenderTarget(8, 8, { depthTexture: new THREE.DepthTexture(8, 8) });
     renderer.setRenderTarget(pieces);
     renderer.clear();
-    const smoothing = gameTemporal(THREE, renderer, pieces.depthTexture!, null), eye = camera();
+    const cover = mask === null ? null : new THREE.DataTexture(new Float32Array(8 * 8 * 4).fill(mask), 8, 8, THREE.RGBAFormat, THREE.FloatType);
+    if (cover) cover.needsUpdate = true;
+    const smoothing = gameTemporal(THREE, renderer, pieces.depthTexture!, null, cover), eye = camera();
+    reverseDepth(eye, renderer.capabilities.reversedDepthBuffer);
     const read = new THREE.WebGLRenderTarget(8, 8, { depthBuffer: false });
     const look = new THREE.ShaderMaterial({ fragmentShader: 'uniform sampler2D map; void main() { gl_FragColor = texelFetch(map, ivec2(gl_FragCoord.xy), 0); }', vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }', uniforms: { map: { value: null } }, blending: THREE.NoBlending });
     const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), look);
@@ -113,17 +117,35 @@ describe('gameTemporal', () => {
       return [...pixel];
     };
 
-    const still = Array.from({ length: 12 }, () => step(0.5)), changed = step(0.1);
-
+    const shown = levels.map(step);
     expect(error).toBe('');
+    for (const thing of [smoothing, pieces, read, look]) thing.dispose();
+    renderer.forceContextLoss();
+    renderer.dispose();
+    return shown;
+  };
+
+  it('settles on a still picture frame by frame and shows a changed one at once, where the browser can draw WebGL', () => {
+    if (!webgl) { pending('This browser has no WebGL.'); return; }
+    const shown = drawn([...new Array<number>(12).fill(0.5), 0.1]), still = shown.slice(0, 12), changed = shown[12];
+
     for (const [r] of still) expect(Math.abs(r - 128)).toBeLessThan(2);
     // How much each frame counts: all of the first, a half, a third .. and never less than a tenth
     [255, 128, 85].forEach((counted, i) => expect(Math.abs(still[i][3] - counted)).toBeLessThan(3));
     expect(Math.abs(still[11][3] - 25.5)).toBeLessThan(2);
     expect(Math.abs(changed[0] - 25.5)).toBeLessThan(2);
     expect(changed[3]).toBe(255);
-    for (const thing of [smoothing, pieces, read, look]) thing.dispose();
-    renderer.forceContextLoss();
-    renderer.dispose();
+  });
+
+  it('settles the same with the depth reversed, where the browser can draw WebGL', () => {
+    if (!webgl) { pending('This browser has no WebGL.'); return; }
+    [255, 128, 85].forEach((counted, i) => expect(Math.abs(drawn([0.5, 0.5, 0.5], null, true)[i][3] - counted)).toBeLessThan(3));
+  });
+
+  it('counts the new frame for more where effects cover the picture, where the browser can draw WebGL', () => {
+    if (!webgl) { pending('This browser has no WebGL.'); return; }
+    // Half covered: 0.1 + 0.9 x 0.5 from the second frame on
+    drawn([0.5, 0.5, 0.5], 0.5).slice(1).forEach(([, , , counted]) => expect(Math.abs(counted - 0.55 * 255)).toBeLessThan(3));
+    expect(drawn([0.5, 0.5], 1)[1][3]).toBe(255);
   });
 });

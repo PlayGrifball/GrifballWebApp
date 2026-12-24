@@ -73,7 +73,7 @@ describe('gameAo', () => {
     expect(joinLayers(false)).toContain('seen = own.r * sum / weight;');
     expect(joinLayers(false)).toContain('gl_FragColor = vec4(seen, own.g, 0.0, 1.0);');
     expect(joinLayers(true)).toContain('vec4(vec3(pow(max(seen, 0.0), power)), 1.0)');
-    expect(joinLayers(true)).not.toContain('fine');
+    expect(joinLayers(true)).not.toContain('texture2D(fine');
   });
 
   it('gives each kind of light\'s diffuse its share and the sky\'s the whole, leaving three.js\'s light loops as they are', () => {
@@ -178,6 +178,43 @@ describe('gameAo', () => {
     ao.dispose();
   });
 
+  it('works a picture of its own size out for another drawing than the canvas\'s, and the canvas\'s again after it', () => {
+    const { renderer, drawn } = fakeRenderer();
+    const scene = new THREE.Scene(), ao = gameAo(THREE, renderer), camera = new THREE.PerspectiveCamera(-90, 1, 0.2, 500);
+
+    ao.draw(scene, camera, 128);
+    expect((drawn[1].target as THREE.WebGLRenderTarget).width).toBe(64);
+    expect(ao.uniforms.gameAoTexel.value.toArray()).toEqual([1 / 128, 1 / 128]);
+    ao.draw(scene, camera);
+    expect(ao.uniforms.gameAoTexel.value.toArray()).toEqual([1 / 800, 1 / 450]);
+    expect(ao.lit()).toBeFalse();
+    ao.dispose();
+  });
+
+  it('draws pieces of a kind together, each kind with a material of its own, over one cleared picture', () => {
+    const { renderer, drawn } = fakeRenderer();
+    const shown: string[] = [], own = renderer.render.bind(renderer);
+    renderer.autoClear = true;
+    renderer.render = ((drawing: THREE.Object3D) => {
+      if (drawing.name === '') shown.push(`${drawing.children.map(part => part.name).join()} ${renderer.autoClear ? 'cleared' : 'kept'}`);
+      own(drawing);
+    }) as never;
+    const scene = new THREE.Scene(), named = <T extends THREE.Object3D>(name: string, part: T): T => Object.assign(part, { name });
+    const material = new THREE.MeshStandardMaterial();
+    scene.add(named('rocks', new THREE.InstancedMesh(new THREE.BufferGeometry(), material, 2)), named('wall', new THREE.Mesh(new THREE.BufferGeometry(), material)),
+      named('spartan', new THREE.SkinnedMesh(new THREE.BufferGeometry(), material)), named('floor', new THREE.Mesh(new THREE.BufferGeometry(), material)));
+    const ao = gameAo(THREE, renderer);
+
+    ao.draw(scene, new THREE.PerspectiveCamera());
+
+    expect(shown).toEqual(['wall,floor kept', 'rocks kept', 'spartan kept']);
+    expect(new Set(drawn.slice(0, 3).map(d => d.override)).size).toBe(3);
+    expect(renderer.clear).toHaveBeenCalledTimes(1);
+    expect(renderer.autoClear).toBeTrue();
+    expect(scene.children).toHaveSize(4);
+    ao.dispose();
+  });
+
   it('joins each lit solid material once, after its own shader, and not the see-through ones', () => {
     const { renderer } = fakeRenderer();
     const scene = new THREE.Scene();
@@ -207,6 +244,22 @@ describe('gameAo', () => {
     scene.add(new THREE.Mesh(new THREE.BufferGeometry(), late));
     ao.draw(scene, camera);
     expect(late.onBeforeCompile).not.toBe(lateOwn);
+    ao.dispose();
+  });
+
+  it('joins all there is when asked, seen or not, so that its shaders can be made before it is drawn', () => {
+    const { renderer, drawn } = fakeRenderer();
+    const root = new THREE.Group(), solid = new THREE.MeshStandardMaterial(), glass = new THREE.MeshStandardMaterial({ transparent: true });
+    const [own, untouched] = [solid.onBeforeCompile, glass.onBeforeCompile];
+    root.visible = false;
+    root.add(new THREE.Mesh(new THREE.BufferGeometry(), solid), new THREE.Mesh(new THREE.BufferGeometry(), glass));
+    const ao = gameAo(THREE, renderer);
+
+    ao.join(root);
+
+    expect(solid.onBeforeCompile).not.toBe(own);
+    expect(glass.onBeforeCompile).toBe(untouched);
+    expect(drawn).toEqual([]);
     ao.dispose();
   });
 

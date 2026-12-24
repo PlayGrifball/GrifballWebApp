@@ -103,6 +103,7 @@ export interface AoRenderer {
   getDrawingBufferSize(target: InstanceType<Three['Vector2']>): InstanceType<Three['Vector2']>;
   render(scene: Object3D, camera: InstanceType<Three['Camera']>): void;
   clear?(): void;
+  autoClear?: boolean;
   shadowMap?: { autoUpdate?: boolean };
 }
 
@@ -188,14 +189,15 @@ void main() {
 export const joinLayers = (finest: boolean): string => /* glsl */ `
 precision highp float;
 varying vec2 vUv;
+${DEPTH_GLSL}
 uniform sampler2D coarse, ${finest ? 'depthMap' : 'fine'};
 uniform vec2 coarseSize;
 uniform float apart;   // how far apart two depths of one surface may lie, of the depth
 ${finest ? 'uniform mat4 inverseProjection;\nuniform float power;' : ''}
 void main() {
   ${finest ? `float at = texture2D(depthMap, vUv).r;
-  vec4 view = inverseProjection * vec4(vUv * 2.0 - 1.0, at * 2.0 - 1.0, 1.0);
-  vec2 own = vec2(1.0, at >= 1.0 ? 0.0 : - view.z / view.w);` : 'vec2 own = texture2D(fine, vUv).rg;'}
+  vec4 view = inverseProjection * vec4(vUv * 2.0 - 1.0, DEPTH_IN_CLIP(at), 1.0);
+  vec2 own = vec2(1.0, DEPTH_EMPTY(at) ? 0.0 : - view.z / view.w);` : 'vec2 own = texture2D(fine, vUv).rg;'}
   float seen = 1.0;
   if (own.g > 0.0) {
     vec2 place = vUv * coarseSize - 0.5, mid = floor(place + 0.5);
@@ -288,6 +290,9 @@ export function solidPiece(part: Object3D): boolean {
   return materials.length > 0 && materials.every(m => !m.transparent && !(m as { isShaderMaterial?: boolean }).isShaderMaterial && m.alphaTest === 0 && m.depthWrite && m.visible);
 }
 
+/** How three.js draws a piece, each with a shader of its own: 0 alone, 1 many in one go, 2 by bones. */
+const kindOf = (piece: Mesh & { isInstancedMesh?: boolean, isSkinnedMesh?: boolean }): number => (piece.isSkinnedMesh ? 2 : Number(!!piece.isInstancedMesh));
+
 /** What a lit material reads where there is no occlusion and there are no light probes: both layers of one texel. */
 export function unshadedLayers(THREE: Three) {
   const layers = new THREE.DataArrayTexture(new Float32Array([1, 1, 1, 1, 0, 0, 0, -1]), 1, 1, 2);
@@ -312,7 +317,12 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
   let probes: GameProbes | null = null;
   /** Whether the layer the materials read says that there are no probes, at its size of now. */
   let blank = false;
-  const normals = new THREE.MeshNormalMaterial({ side: THREE.DoubleSide });
+  // Pieces drawn alone, many in one go and by bones each have a material: three.js works a shared one's shader out again
+  // whenever a piece of another kind follows (some 40 times a frame, a fifth of this pass)
+  const normals = Array.from({ length: 3 }, () => new THREE.MeshNormalMaterial({ side: THREE.DoubleSide }));
+  const kinds: Mesh[][] = normals.map(() => []);
+  const list = new THREE.Scene();
+  list.matrixWorldAutoUpdate = false;
   const inverseProjection = { value: new THREE.Matrix4() };
   const pass = (fragmentShader: string, given: Record<string, { value: unknown }>) => new THREE.ShaderMaterial({ vertexShader: VERTEX, fragmentShader, depthTest: false, depthWrite: false, uniforms: given });
   /** Finest first: a layer's occlusion alone, and with the coarser ones multiplied in (the coarsest has none). */
@@ -378,49 +388,74 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
     if (probes && part.isMesh) probes.join(part);
   };
 
+  /** Joins what is drawn under `root`: a solid piece's materials here, the rest to the probes. Whether it is a solid piece. */
+  const joinPart = (part: Mesh): boolean => {
+    if (!solidPiece(part)) {
+      joinUnseen(part);
+      return false;
+    }
+    for (const material of Array.isArray(part.material) ? part.material : [part.material]) if (!ready.has(material)) join(material);
+    return true;
+  };
+
+  /** Every picture as big as what is drawn. */
+  const fit = (width: number, height: number) => {
+    if (pieces.width === width && pieces.height === height) return;
+    pieces.setSize(width, height);
+    shaded.setSize(width, height, 2);
+    for (const [i, layer] of layers.entries()) {
+      layer.size.value.set(Math.ceil(width / layerPixels(i)), Math.ceil(height / layerPixels(i)));
+      for (const target of new Set([layer.alone, layer.joined])) target.setSize(layer.size.value.x, layer.size.value.y);
+    }
+    blank = false;
+    uniforms.gameAoTexel.value.set(1 / width, 1 / height);
+  };
+
   return {
     uniforms,
+    /** Joins all there is under `root` now, seen or not: its shaders can then be made before it is drawn. */
+    join(root: Object3D) {
+      root.traverse(part => { joinPart(part as Mesh); });
+    },
     /** The solid pieces' depth as last drawn, as big as the canvas (the water reads what lies under it there: gameWater.ts). */
     depth,
-    /** The occlusion of what `camera` sees of `scene`, ready for the scene's own drawing. */
-    draw(scene: Object3D, camera: Camera) {
-      renderer.getDrawingBufferSize(canvasSize);
+    /** The occlusion of what `camera` sees of `scene`, ready for the scene's own drawing: over the canvas, or a picture of `side` pixels a side. */
+    draw(scene: Object3D, camera: Camera, side?: number) {
+      if (side === undefined) renderer.getDrawingBufferSize(canvasSize);
+      else canvasSize.set(side, side);
       const width = Math.max(1, canvasSize.x), height = Math.max(1, canvasSize.y);
-      if (pieces.width !== width || pieces.height !== height) {
-        pieces.setSize(width, height);
-        shaded.setSize(width, height, 2);
-        for (const [i, layer] of layers.entries()) {
-          layer.size.value.set(Math.ceil(width / layerPixels(i)), Math.ceil(height / layerPixels(i)));
-          for (const target of new Set([layer.alone, layer.joined])) target.setSize(layer.size.value.x, layer.size.value.y);
-        }
-        blank = false;
-        uniforms.gameAoTexel.value.set(1 / width, 1 / height);
-      }
+      fit(width, height);
       // Only the solid pieces are drawn for it (the rest keep their place in the scene, unseen by this camera's pass),
       // and each lit solid material is joined
       unseen.length = 0;
+      for (const kind of kinds) kind.length = 0;
       scene.traverseVisible(part => {
         const drawn = part as Mesh & { isLine?: boolean, isPoints?: boolean, isSprite?: boolean };
         if (!drawn.isMesh && !drawn.isLine && !drawn.isPoints && !drawn.isSprite) return;
-        if (!solidPiece(part)) {
-          joinUnseen(drawn);
+        if (!joinPart(drawn)) {
           unseen.push({ part, mask: part.layers.mask });
           part.layers.mask = 0;
           return;
         }
-        for (const material of Array.isArray(drawn.material) ? drawn.material : [drawn.material]) if (!ready.has(material)) join(material);
+        kinds[kindOf(drawn)].push(drawn);
       });
-      const holder = scene as Object3D & { overrideMaterial?: Material | null };
-      const before = renderer.getRenderTarget(), override = holder.overrideMaterial, shadows = renderer.shadowMap?.autoUpdate;
+      const before = renderer.getRenderTarget(), clearing = renderer.autoClear, shadows = renderer.shadowMap?.autoUpdate;
       try {
-        holder.overrideMaterial = normals;
         // The sun's shadow maps are drawn with the scene itself, once
         if (renderer.shadowMap) renderer.shadowMap.autoUpdate = false;
         renderer.setRenderTarget(pieces);
         renderer.clear?.();
-        renderer.render(scene, camera);
+        renderer.autoClear = false;
+        kinds.forEach((kind, index) => {
+          if (index > 0 && kind.length === 0) return;
+          // Their own places in the scene are left as they are: only listed here
+          list.children = kind;
+          list.overrideMaterial = normals[index];
+          renderer.render(list, camera);
+        });
       } finally {
-        holder.overrideMaterial = override;
+        list.children = [];
+        renderer.autoClear = clearing;
         if (renderer.shadowMap) renderer.shadowMap.autoUpdate = shadows;
         for (const { part, mask } of unseen) part.layers.mask = mask;
         unseen.length = 0;
@@ -434,6 +469,8 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
       blank = !probes;
       renderer.setRenderTarget(before);
     },
+    /** Whether the map's light probes light the pieces. */
+    lit: () => probes !== null,
     /** The map's light probes from now on (their pass runs with the occlusion's, from the same pictures); null takes them away. */
     light(given: GameProbes | null) {
       probes = given;
@@ -443,7 +480,7 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
       uniforms.gameAoMap.value = unshadedLayers(THREE);
       for (const target of [pieces, shaded, ...layers.flatMap(({ alone, joined }) => [alone, joined])]) target.dispose();
       depth.dispose();
-      for (const material of [normals, whole, dark, ...layers.map(layer => layer.occlusion), ...joins.map(join => join.material)]) material.dispose();
+      for (const material of [...normals, whole, dark, ...layers.map(layer => layer.occlusion), ...joins.map(join => join.material)]) material.dispose();
       probes?.dispose();
       quad.geometry.dispose();
     },

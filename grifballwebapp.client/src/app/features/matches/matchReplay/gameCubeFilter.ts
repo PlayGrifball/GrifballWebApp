@@ -73,7 +73,35 @@ void main() {
 }`;
 
 /** Where the cubemap is drawn from (the scene's axes), and how near and far it sees. */
-export interface CubeView { readonly position: readonly [number, number, number], readonly near: number, readonly far: number }
+export interface CubeView {
+  readonly position: readonly [number, number, number];
+  readonly near: number;
+  readonly far: number;
+  /** What is drawn before each face, for it (a pass over what its camera sees, into a picture of its own): the camera, and the pixels a side. */
+  readonly beforeFace?: (camera: InstanceType<Three['PerspectiveCamera']>, side: number) => void;
+}
+
+/** The six faces of the scene as three.js's own CubeCamera draws them, with `beforeFace` before each. */
+function drawFaces(renderer: WebGLRenderer, court: InstanceType<Three['CubeCamera']>, scene: Object3D, beforeFace: NonNullable<CubeView['beforeFace']>) {
+  const { renderTarget } = court, before = renderer.getRenderTarget(), automatic = renderTarget.texture.mipmapsAutoUpdate;
+  if (court.coordinateSystem !== renderer.coordinateSystem) {
+    court.coordinateSystem = renderer.coordinateSystem;
+    court.updateCoordinateSystem();
+  }
+  court.updateMatrixWorld();
+  try {
+    for (const [face, camera] of (court.children as InstanceType<Three['PerspectiveCamera']>[]).entries()) {
+      beforeFace(camera, renderTarget.width);
+      // Its levels are made with the last face, when all six are there
+      renderTarget.texture.mipmapsAutoUpdate = automatic && face === 5;
+      renderer.setRenderTarget(renderTarget, face);
+      renderer.render(scene, camera);
+    }
+  } finally {
+    renderTarget.texture.mipmapsAutoUpdate = automatic;
+    renderer.setRenderTarget(before);
+  }
+}
 
 /**
  * `scene` drawn from the view's place into a cubemap whose levels are the game's. Release with dispose.
@@ -96,7 +124,8 @@ export function gameFilteredCube(THREE: Three, renderer: WebGLRenderer, scene: O
     renderer.autoClear = true;
     const court = new THREE.CubeCamera(view.near, view.far, drawn);
     court.position.set(...view.position);
-    court.update(renderer, scene as InstanceType<Three['Scene']>);
+    if (view.beforeFace) drawFaces(renderer, court, scene, view.beforeFace);
+    else court.update(renderer, scene as InstanceType<Three['Scene']>);
     const filter = new THREE.CubeCamera(1, 10, made);
     for (let level = 0; level < CUBE_LEVELS; level++) {
       material.uniforms['roughness'].value = levelRoughness(level);

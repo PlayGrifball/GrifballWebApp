@@ -1,4 +1,4 @@
-import type { Object3D } from 'three';
+import type { Object3D, Vector3Like } from 'three';
 
 /**
  * A map's own scoreboard, showing the score of the replay's moment.
@@ -15,6 +15,10 @@ import type { Object3D } from 'three';
  * The script reads the score with its "Get Team Score" node (the pin "Total Score") and redraws on "On Round Start"
  * and "On Round End" alone.
  *
+ * The game stops drawing the segments far off: MEASURED, in 20 in-game pictures of one map they are there up to 82 m from
+ * the camera, seen flat on or almost from the side, and gone from 101 m on, with the board itself still there
+ * (SEGMENTS_SEEN is the middle of the two). The objects' own files hold distances to disappear at, but not this one.
+ *
  * So the scores given to `show` are those of the last round's start or end (boardScoreAt in replayFile.ts, which says
  * what of that is inferred).
  */
@@ -22,9 +26,14 @@ export interface GameScoreboard {
   teams: { team: number, segments: number[], scores: Record<number, number[]> }[],
 }
 
+/** How far from the camera the game still draws the segments, in meters. */
+export const SEGMENTS_SEEN = 91;
+
 /** What draws the score: `show` takes each team's score (the first team's first). */
 export interface ScoreboardView {
   show(scores: readonly number[]): void,
+  /** Hides the segments too far from an eye there (in the scene) for the game to draw them; to be told before each frame. */
+  seenFrom(eye: Vector3Like): void,
   /** Whether a part of the court is a segment's (the segment itself or a piece of it). */
   has(part: Object3D): boolean,
 }
@@ -90,10 +99,25 @@ export function gameScoreboard(court: Object3D, environment: unknown): Scoreboar
     node.traverse(part => parts.add(part));
   });
   if (segments.length === 0) return null;
+  let lit = litSegments(board, []);
+  const far = new Set<Object3D>();
+  const draw = () => { for (const { place, node } of segments) node.visible = lit.has(place) && !far.has(node); };
   return {
     show(scores) {
-      const lit = litSegments(board, scores);
-      for (const { place, node } of segments) node.visible = lit.has(place);
+      lit = litSegments(board, scores);
+      draw();
+    },
+    seenFrom(eye) {
+      let changed = false;
+      for (const { node } of segments) {
+        const [x, y, z] = node.matrixWorld.elements.slice(12);
+        const gone = Math.hypot(x - eye.x, y - eye.y, z - eye.z) > SEGMENTS_SEEN;
+        if (gone === far.has(node)) continue;
+        if (gone) far.add(node);
+        else far.delete(node);
+        changed = true;
+      }
+      if (changed) draw();
     },
     has: part => parts.has(part),
   };
