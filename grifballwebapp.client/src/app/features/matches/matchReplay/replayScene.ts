@@ -7,8 +7,9 @@ import { gameScoreboard, ScoreboardView } from './gameScoreboard';
 import { canBloom } from './gameBloom';
 import { reverseDepth } from './gameDepth';
 import { DisplayRenderer, GAME_EXPOSURE_EV, GameDisplayPass, gameDisplayPass, readGameDisplay } from './gameDisplay';
-import { gameBeams, readGameBeams } from './gameBeams';
+import { gameBeams, hash, readGameBeams } from './gameBeams';
 import { gameEffects, readGameEffects } from './gameEffects';
+import { behindUniforms, lookBehind } from './gameSoftEdges';
 import { gameBanners, readGameBanners } from './gameBanner';
 import { keepFarMeshes } from './gameFar';
 import { partSides, partSkinned } from './gameBothSides';
@@ -29,6 +30,7 @@ import { gameCubemapUniforms, globalSurroundings, readGameCubemap, showCubemap, 
 import { gameCloudUniforms, readGameCloudShadows, withGameCloudShadows } from './gameCloudShadows';
 import { gameStream, readGameStream } from './gameStream';
 import { GameEffectMask, gameEffectMask, MaskRenderer } from './gameEffectMask';
+import { gameScreenMirrors } from './gameScreenMirrors';
 import { GameTemporal, gameTemporal, TemporalRenderer } from './gameTemporal';
 import { AoRenderer, GameAo, gameAo, unshadedLayers } from './gameAo';
 import { gameProbes, gameProbeUniforms, readGameLightProbes } from './gameProbes';
@@ -38,7 +40,7 @@ import { gameAmbientUniforms, readGameAmbient, withGameAmbient } from './gameAmb
 import { gameDiffuseUniforms, withGameDiffuse, withGameDiffuseChunk } from './gameDiffuse';
 import { BAKED_CUBEMAP_HEIGHT, GameBakedUniforms, gameBakedUniforms, withGameBakedMirrors } from './gameBakedMirrors';
 import { GAME_VOLUME_FOG, gameVolumeUniforms, GameReflectionVolume, GameVolumeUniforms, readGameReflectionVolumes, showVolume, VOLUME_AFTER_FRAMES, volumeInScene, withGameReflectionVolume, withTheCourtAlone } from './gameReflectionVolume';
-import { applyEnergySwords, applyHardLights, applyInfiniteCoatings, boundsOf, hardLightSort, keepInView, onPhone, releaseDecodedPictures, releaseModel, SceneGraphicsFactory, sharpenTextures, shrinkTextures, textureMegabytes, webglGraphics } from '../../players';
+import { applyEnergySwords, applyHardLights, BladeView, applyInfiniteCoatings, boundsOf, hardLightSort, keepInView, onPhone, releaseDecodedPictures, releaseModel, SceneGraphicsFactory, sharpenTextures, shrinkTextures, textureMegabytes, webglGraphics } from '../../players';
 import { PlayerMoment, Replay, ReplayCourt, ReplayLife } from './replayFile';
 import { teamColor } from './replayCourt';
 import { Gait, gaitAt } from './replayGait';
@@ -207,6 +209,9 @@ export function toScene(replay: Replay, x: number, y: number, z: number | null, 
   return [x * metersPerFoot, sunk ? up : Math.max(0, up), -y * metersPerFoot];
 }
 
+/** A number of a film's own, the same each time it is watched: another film has other birds. */
+const filmSeed = (replay: Replay): number => Math.trunc(hash(replay.start, replay.end, replay.kills.length, replay.carries.length) * 2 ** 31);
+
 /** The keys that fly the camera: forward, back, left, right, down and up. */
 const flyKeys: Record<string, [number, number, number]> = {
   KeyW: [0, 0, 1], ArrowUp: [0, 0, 1],
@@ -325,7 +330,7 @@ export const createReplayScene = async (
   /** How many models' shaders and pictures are being made ready: the graphics card is busy with them. */
   let preparing = 0;
   /** A court with its water as the game's shader draws it (gameWater.ts): its contact shading, then its frame. Null without. */
-  let water: { waters: ReadonlySet<Object3D>, shade: () => void, draw: () => void } | null = null;
+  let water: { waters: ReadonlySet<Object3D>, shade: () => void, shadeFace: (from: InstanceType<Three['PerspectiveCamera']>, side: number) => void, draw: () => void } | null = null;
   /** The game's temporal antialiasing, with the game's display where the renderer can keep its pictures. Null: four samples a pixel. */
   let temporal: GameTemporal | null = null;
   /** Where the court's effects lie on the picture, for it. */
@@ -386,6 +391,9 @@ export const createReplayScene = async (
     (drawing.renderer as unknown as { setTransparentSort?: (order: ReturnType<typeof hardLightSort>) => void }).setTransparentSort?.(hardLightSort(camera));
   };
 
+  /** What the swords' blades are drawn into now: they flow on the page's clock, as the court's effects do. */
+  const blades = (): BladeView => ({ seconds: performance.now() / 1000, exposure: display?.exposed.value ?? null });
+
   // Through a player's eyes, their own arms, drawn over the court and lit as it is (its sky's light and its sun)
   const firstPerson = createFirstPersonArms(THREE, async url => {
     const gltf = await loadModel(url);
@@ -393,7 +401,7 @@ export const createReplayScene = async (
     if (onPhone()) await shrinkTextures(THREE, gltf.scene, armsTextureOnPhone, log);
     else await applyInfiniteCoatings(THREE, gltf.scene, i => gltf.parser.getDependency('texture', i), log, drawing.anisotropy);
     return gltf;
-  }, log);
+  }, log, blades);
   firstPerson.scene.environment = scene.environment;
   const armsSky = new THREE.HemisphereLight(HEMISPHERE_SKY, HEMISPHERE_GROUND, HEMISPHERE_INTENSITY);
   const armsSun = new THREE.DirectionalLight(0xffffff, 0);
@@ -714,6 +722,7 @@ export const createReplayScene = async (
    * water (gameWater.ts) is drawn in the water's two steps, and its contact shading's depth without the water: the
    * water reads what lies under it there.
    */
+  const behind = behindUniforms(THREE);
   const drawCourt = () => {
     if (temporal) {
       const { x, y } = (renderer as unknown as DisplayRenderer).getDrawingBufferSize(drawingSize);
@@ -723,6 +732,8 @@ export const createReplayScene = async (
     if (water) water.shade();
     else occlusion?.draw(view.scene, camera);
     display?.begin(scene, camera);
+    const { width, height } = display?.target ?? drawingSize;
+    lookBehind(behind, occlusion?.depth ?? null, width, height, camera);
     const lit = () => (water ? water.draw() : renderer.render(view.scene, camera));
     if (first) first.draw(view.scene, camera, lit);
     else lit();
@@ -1133,6 +1144,8 @@ export const createReplayScene = async (
   };
   /** What was last shown, to show again when something that changes it arrives (clips, a model, the court) while the replay is stopped. */
   let shown: [readonly PlayerMoment[], { x: number, y: number } | null] | null = null;
+  /** Where the film is, in seconds: what comes and goes by the film (a flock of birds) does by this. */
+  let shownAt = replay.start / replay.tickRate;
   const showAgain = () => {
     if (shown) api.show(...shown);
   };
@@ -1175,7 +1188,7 @@ export const createReplayScene = async (
       const fog = GAME_FOG_ACTIVE ? readGameFog(environment) : null;
       const fogged = fog ? { uniforms: gameFogUniforms(THREE, (built.mesh.material as InstanceType<Three['ShaderMaterial']>).uniforms, fog, replay.floor * metersPerFoot, 1), ready: new WeakSet<Material>() } : null;
       // After the fog's uniforms: the beacons' fogged systems read them (their own shaders, not the lit materials below)
-      const sights = gameSights(model, environment, fogged?.uniforms ?? null);
+      const sights = gameSights(model, environment, fogged?.uniforms ?? null, made.exposed);
       if (fogged) withGameFog(model, fogged.uniforms, fogged.ready);
       // The stars are behind the fog as the sky is: what of them it lets through
       if (fogged && sights.stars) starsThroughFog(sights.stars, fogged.uniforms);
@@ -1333,7 +1346,11 @@ export const createReplayScene = async (
   const lightCubemaps = (mirror: NonNullable<typeof mirrored>) => {
     const shading = occlusion;
     if (!shading) return { lightFace: {}, giveBack: () => { /* Nothing was taken */ } };
-    if (mirror.baked && shading.lit()) return { lightFace: { beforeFace: (from: InstanceType<Three['PerspectiveCamera']>, side: number) => shading.draw(scene, from, side) }, giveBack: () => { /* The next frame draws its own */ } };
+    if (mirror.baked && shading.lit()) {
+      // Without the lake, as each frame's: what the shading has seen takes it, and the lake would show the shade of its bed in what it mirrors
+      const beforeFace = (from: InstanceType<Three['PerspectiveCamera']>, side: number) => (water ? water.shadeFace(from, side) : shading.draw(scene, from, side));
+      return { lightFace: { beforeFace }, giveBack: () => { /* The next frame draws its own */ } };
+    }
     const picture = shading.uniforms.gameAoMap, shaded = picture.value, unshaded = unshadedLayers(THREE);
     picture.value = unshaded;
     return { lightFace: {}, giveBack: () => {
@@ -1389,7 +1406,7 @@ export const createReplayScene = async (
    * camera's exposure for the whole frame. `fog` is the scene's fog, when it has one: the beacons' fogged systems take
    * it. Gives the stars' material (the fog covers them with the sky) and what takes them all away again.
    */
-  const gameSights = (model: Object3D, environment: unknown, fog: Record<string, { value: unknown }> | null): { stars: InstanceType<Three['ShaderMaterial']> | null, remove: () => void } => {
+  const gameSights = (model: Object3D, environment: unknown, fog: Record<string, { value: unknown }> | null, exposed: { value: number }): { stars: InstanceType<Three['ShaderMaterial']> | null, remove: () => void } => {
     const textures = new THREE.TextureLoader();
     const load = (url: string) => textures.load(url);
     const starSphere = readGameStars(environment);
@@ -1404,10 +1421,10 @@ export const createReplayScene = async (
     const beams = effect ? gameBeams(THREE, effect, load, undefined, 1, fog) : null;
     if (beams) model.add(beams.group);
     const placedEffects = readGameEffects(environment);
-    const effects = placedEffects ? gameEffects(THREE, placedEffects, load, undefined, 1, fog) : null;
+    const effects = placedEffects ? gameEffects(THREE, placedEffects, load, undefined, 1, fog, { seconds: () => shownAt, seed: filmSeed(replay) }, { behind, exposed }) : null;
     if (effects) model.add(effects.group);
     const placedStream = readGameStream(environment);
-    const stream = placedStream ? gameStream(THREE, placedStream, load, undefined, 1, fog) : null;
+    const stream = placedStream ? gameStream(THREE, placedStream, load, undefined, 1, fog, behind) : null;
     if (stream) model.add(stream.group);
     const teamBanners = readGameBanners(environment);
     const banners = teamBanners ? gameBanners(THREE, teamBanners, model, load) : null;
@@ -1445,6 +1462,8 @@ export const createReplayScene = async (
     for (const ready of [...joined, shading?.ready]) for (const material of far.materials) ready?.add(material);
     const shade = gameAo(THREE, renderer);
     occlusion = shade;
+    // What a baked map mirrors is looked for in the last frame first
+    if (mirrored?.baked) shade.mirror(gameScreenMirrors(THREE, pass.target));
     const aside = pass.target.depthTexture;
     const mask = pass.composite && aside ? gameEffectMask(THREE, renderer as unknown as MaskRenderer, model, aside, pass.exposed) : null;
     effectMask = mask;
@@ -1459,6 +1478,7 @@ export const createReplayScene = async (
     const wet = lake && {
       waters: lake.waters,
       shade: () => lake.without(() => shade.draw(view.scene, camera)),
+      shadeFace: (from: InstanceType<Three['PerspectiveCamera']>, side: number) => lake.without(() => shade.draw(scene, from, side)),
       draw: () => lake.draw(view.scene, camera, { get color() { return pass.seen(); }, depth: shade.depth, width: pass.target.width, height: pass.target.height }),
     };
     water = wet;
@@ -1629,6 +1649,7 @@ export const createReplayScene = async (
     },
     show(moments, looseBall) {
       shown = [moments, looseBall];
+      shownAt = moments[0]?.seconds ?? shownAt;
       const now = new Map(moments.map(m => [m.player.id, m]));
       let carried = false;
       for (const [id, actor] of actors) {
@@ -1701,7 +1722,7 @@ export const createReplayScene = async (
         // Read before the blades are given their shader: a blade is known by its first material
         const weapons = weaponNodes(gltf.scene);
         const holds = weapons.length > 0 ? { hammer: null, sword: null, none: null } : heldClips(THREE, gltf.scene, gltf.animations);
-        await applyEnergySwords(THREE, gltf.scene, i => gltf.parser.getDependency('texture', i), log);
+        await applyEnergySwords(THREE, gltf.scene, i => gltf.parser.getDependency('texture', i), log, blades);
         if (!onPhone()) await applyInfiniteCoatings(THREE, gltf.scene, i => gltf.parser.getDependency('texture', i), log, drawing.anisotropy);
         const model = gltf.scene;
         if (!disposed) await shrinkTextures(THREE, model, spartanTextureHere(), log);

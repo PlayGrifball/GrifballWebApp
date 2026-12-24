@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { BAKED_CUBEMAP_HEIGHT, BAKED_GLSL, BAKED_PATCH, BAKED_UNIFORMS, DIFFUSE_LINE, gameBakedUniforms, MIRRORED_AT, MIRRORED_GLSL, withGameBakedMirrors } from './gameBakedMirrors';
+import { FACE_AT, FACE_GLSL } from './gameScreenMirrors';
 import { gameVolumeUniforms, VOLUME_CHUNK, VOLUME_LINE } from './gameReflectionVolume';
 
 describe('gameBakedMirrors', () => {
@@ -37,6 +38,9 @@ describe('gameBakedMirrors', () => {
     expect(glow.customProgramCacheKey()).toBe(before);
     expect([ready.has(wall), ready.has(glow)]).toEqual([true, false]);
 
+    // The piece's own face, kept before its normal map is read
+    expect(compiled(wall, `void main() {}\n${FACE_AT}\n#include <${VOLUME_CHUNK}>`).fragmentShader).toContain(FACE_GLSL);
+
     // Once
     const patched = wall.onBeforeCompile;
     withGameBakedMirrors(THREE, root, uniforms, ready);
@@ -48,7 +52,7 @@ describe('gameBakedMirrors', () => {
     expect(BAKED_GLSL).toContain('float gameShare = gameVolumeOn * smoothstep( 0.0, 1.0, gameInside.x * gameInside.y * gameInside.z );');
     // The probes' visibility as the ambient light has it, the level's scalar by distance in it, and no strength beside it
     expect(BAKED_GLSL).toContain('gameSeen = gameProbeLight.a >= 0.0 ? gameProbeLight.a : gameSeen * gameSeen;');
-    expect(BAKED_GLSL).toContain('normalize( gameLeaves - gameVolumeAt ), gameLevel ).rgb, gameShare );\n\t\t\t\t}\n\t\t\t}');
+    expect(BAKED_GLSL).toContain('normalize( gameLeaves - gameVolumeAt ), gameLevel ).rgb, gameShare );\n\t\t\t\t}\n\t\t\t\t#ifdef GAME_AO');
     expect(BAKED_GLSL).toContain('envMapColor.rgb = gameSeen * textureLod( gameMapMap, gameRay, gameLevel ).rgb;');
   });
 

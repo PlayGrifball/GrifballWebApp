@@ -27,7 +27,8 @@ export interface MaskRenderer {
 const EFFECT_MASKS: readonly { name: string, strength: number, byAlpha: number }[] = [
   { name: 'game-stream-', strength: 5, byAlpha: 1 },
   // The splashes at the waterfall's foot
-  { name: 'game-effect--106979345', strength: 2, byAlpha: 1 },
+  { name: 'game-effect-splashes-', strength: 2, byAlpha: 1 },
+  { name: 'game-effect-birds-', strength: 2, byAlpha: 1 },
   { name: 'game-effect-', strength: 2, byAlpha: 0.25 },
   { name: 'game-beam-ballLayer', strength: 2, byAlpha: 0.25 },
   { name: 'game-beam-ball', strength: 2, byAlpha: 1 },
@@ -58,7 +59,7 @@ export function gameEffectMask(THREE: Three, renderer: MaskRenderer, court: Obje
     if (!numbers || !mesh.isMesh || !own?.isShaderMaterial) return;
     // The effect's own uniforms, which move with it
     const material = materials.get(own) ?? new THREE.ShaderMaterial({
-      vertexShader: own.vertexShader, fragmentShader: maskedFragment(own.fragmentShader), side: own.side, transparent: true, depthWrite: false,
+      vertexShader: own.vertexShader, fragmentShader: maskedFragment(own.fragmentShader), defines: own.defines, side: own.side, transparent: true, depthWrite: false,
       uniforms: { ...own.uniforms, maskExposure: exposure, maskNumbers: { value: new THREE.Vector2(numbers.strength, numbers.byAlpha) } },
       blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
     });

@@ -307,6 +307,35 @@ export const FOG_PLACE = `	vec4 gameFogAt = vec4(transformed, 1.0);
 	#endif
 	vGameFog = gameFog((modelMatrix * gameFogAt).xyz, cameraPosition, vGameFogThrough);`;
 
+const FOG_VARYINGS = 'varying vec3 vGameFog, vGameFogThrough;', PLACE_VARYING = 'varying vec3 vGameFogAt;';
+const FOG_AT_VERTEX = 'vGameFog = gameFog((modelMatrix * gameFogAt).xyz, cameraPosition, vGameFogThrough);';
+
+/**
+ * The fog of a fogged lit material (withGameFog's) worked out at each pixel, not between its corners' (once). Exact:
+ * the game's fog is a full-screen pass, by each pixel's depth. By vertex it is the same but for a piece whose
+ * triangles are hundreds of meters long, whose corners' fog says nothing about what is between them: Sigma Stadium's
+ * ring has faces 1.5 km long, and had twice the fog's light where it passes behind the towers. For the far pieces
+ * alone (gameFar.ts): a pixel's fog is a dozen reads of its tables. False when the shader has no fog by vertex.
+ */
+export function fogByPixel(shader: { vertexShader: string, fragmentShader: string }): boolean {
+  const { vertexShader, fragmentShader } = shader;
+  if (![FOG_VARYINGS, FOG_AT_VERTEX].every(line => vertexShader.includes(line)) || ![FOG_FRAGMENT, FOG_COLOR].every(line => fragmentShader.includes(line))) return false;
+  shader.vertexShader = vertexShader.replace(FOG_VARYINGS, PLACE_VARYING).replace(FOG_AT_VERTEX, 'vGameFogAt = (modelMatrix * gameFogAt).xyz;');
+  shader.fragmentShader = fragmentShader
+    .replace(FOG_VARYINGS, PLACE_VARYING)
+    // Right before main: another patch may have the game's axes already
+    .replace('void main() {', `#ifndef GAME_AXES
+#define GAME_AXES
+${GAME_AXES}
+#endif
+${FOG_GLSL}
+void main() {`)
+    .replace(FOG_COLOR, `vec3 gameFogThrough;
+	vec3 gameFogLight = gameFog(vGameFogAt, cameraPosition, gameFogThrough);
+	gl_FragColor.rgb = gl_FragColor.rgb * gameFogThrough + gameFogLight * gameFogExposure;`);
+  return true;
+}
+
 /** The fog's name in a lit material's program cache key. */
 export const FOG_PATCH = 'game-fog';
 

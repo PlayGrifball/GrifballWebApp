@@ -25,11 +25,12 @@
  *   where three.js bends the ray to the normal and takes a rough surface's lost light into account;
  * - contact shading dims it by 1 + 0.8 x (the screen's occlusion - 1), without the material's own (gameAo.ts).
  *
- * Not here: the game's screen-space reflections, which replace the cubemaps where a ray meets something on the screen.
+ * The game's screen-space reflections replace them where a ray meets something on the screen (gameScreenMirrors.ts).
  */
 import { GAME_SKY_REACH, PROBE_LIGHT } from './gameAmbient';
 import { CUBE_LEVEL_GLSL } from './gameCubeFilter';
 import { GameVolumeUniforms, VOLUME_CHUNK, VOLUME_LINE } from './gameReflectionVolume';
+import { FACE_AT, FACE_GLSL, SCREEN_MIRRORED_GLSL } from './gameScreenMirrors';
 import { joinShader } from './shaderPatch';
 
 type Three = typeof import('three');
@@ -51,6 +52,7 @@ ${PROBE_LIGHT}#define GAME_BAKED_MIRRORS
 uniform samplerCube gameVolumeMap, gameMapMap;
 uniform vec3 gameVolumeMin, gameVolumeMax, gameVolumeAt;
 uniform float gameVolumeOn;
+vec3 gameFace = vec3( 0.0, 0.0, 1.0 );
 `;
 /**
  * In place of three.js's one line that reads the scene's surroundings, which these materials then read nowhere: they
@@ -72,7 +74,7 @@ export const BAKED_GLSL = /* glsl */ `vec4 envMapColor = vec4( 1.0 );
 					vec3 gameReach = ( mix( gameVolumeMin, gameVolumeMax, step( 0.0, gameRay ) ) - gameWorld ) / gameAway;
 					vec3 gameLeaves = gameWorld + gameRay * min( min( gameReach.x, gameReach.y ), gameReach.z );
 					envMapColor.rgb = mix( envMapColor.rgb, textureLod( gameVolumeMap, normalize( gameLeaves - gameVolumeAt ), gameLevel ).rgb, gameShare );
-				}
+				}${SCREEN_MIRRORED_GLSL}
 			}`;
 /** three.js's line of the same chunk that reads the surroundings' diffuse light, which the game's sky light replaces (gameAmbient.ts). */
 export const DIFFUSE_LINE = 'vec4 envMapColor = textureLod( envMap, envMapRotation * worldNormal, ENVMAP_MAX_LOD );';
@@ -114,7 +116,7 @@ export function withGameBakedMirrors(THREE: Three, root: Object3D, uniforms: Gam
         Object.assign(shader.uniforms, uniforms);
         shader.fragmentShader = BAKED_UNIFORMS + shader.fragmentShader
           .replace(include, chunk.replace(VOLUME_LINE, BAKED_GLSL).replace(DIFFUSE_LINE, 'vec4 envMapColor = vec4( 0.0 );'))
-          .replace(MIRRORED_AT, MIRRORED_GLSL);
+          .replace(MIRRORED_AT, MIRRORED_GLSL).replace(FACE_AT, FACE_GLSL);
       });
     }
   });
