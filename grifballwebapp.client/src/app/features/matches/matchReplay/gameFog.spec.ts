@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {
-  FOG_COLOR, FOG_FRAGMENT, FOG_GLSL, FOG_PATCH, FOG_VERTEX, fogHardLight, fogTheSky, GAME_FOG_ACTIVE, gameFogUniforms, LEVEL_FOG, readGameFog, readVolumeFog,
+  FOG_COLOR, FOG_FRAGMENT, FOG_GLSL, FOG_PATCH, FOG_THROUGH, FOG_VERTEX, fogHardLight, fogTheSky, GAME_FOG_ACTIVE, gameFogUniforms, LEVEL_FOG, readGameFog, readVolumeFog,
   SKY_FOG_METERS, VOLUME_FOG, withGameFog,
 } from './gameFog';
 
@@ -182,6 +182,13 @@ describe('gameFog', () => {
     expect(bridge.fragmentShader).toContain(`${FOG_FRAGMENT}\nvoid main() {`);
     expect(bridge.fragmentShader).toContain(FOG_COLOR);
     expect(bridge.uniforms['gameFogExposure']).toBe(uniforms.gameFogExposure);
+
+    // Its beam is added to what is behind it, which has the fog's light already: only what the fog lets through of it
+    const beam = made();
+    beam.userData['hardLight'] = 'lightBeam';
+    expect(fogHardLight(beam, uniforms)).toBeTrue();
+    expect(beam.fragmentShader).toContain(FOG_THROUGH);
+    expect(beam.fragmentShader).not.toContain(FOG_COLOR);
 
     // Through withGameFog: the bridge's material, not another drawn by its own shaders
     const walled = made(), plain = new THREE.ShaderMaterial();
