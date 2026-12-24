@@ -79,6 +79,19 @@ describe('replayStowed', () => {
     expect(seen()).toEqual([false, false]);
   });
 
+  it('has none on a body, whatever its hands are told to hold, and the same as before on one who lives again', () => {
+    const { model, torso, thigh } = spartan(), stowed = stowWeapons(THREE, model, weaponNodes(model));
+    const seen = () => [stowedUnder(thigh)[0].visible, stowedUnder(torso)[0].visible];
+    stowed.show('hammer', true);
+
+    stowed.wear(false);
+    expect(seen()).toEqual([false, false]);
+    stowed.show('sword', true);
+    expect(seen()).toEqual([false, false]);
+    stowed.wear(true);
+    expect(seen()).toEqual([false, true]);
+  });
+
   it('leaves a model without those bones, or without marked weapons, as it is', () => {
     const { model, torso, thigh } = spartan(), bare = new THREE.Group();
     const weapons = weaponNodes(model);

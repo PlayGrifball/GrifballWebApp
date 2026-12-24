@@ -736,6 +736,38 @@ describe('with the game\'s own clips', () => {
       scene.dispose();
     });
 
+    it('takes the second weapon off the body as he dies, by the game\'s falls and without them, and gives it back when he lives again', async () => {
+      const file = sampleReplayFile(), model = read(skeletonModel(triangle));
+      file.lives[2].t = [1443, 300];
+      const film = readReplay(file), bone = (name: string) => model.nodes.findIndex((node: { name: string }) => node.name === name);
+      model.nodes.push({ name: 'weapon:Energy Sword', mesh: 0, scale: [0, 0, 0], extras: { weapon: 'Energy Sword' } }, { name: 'weapon:Gravity Hammer', mesh: 0, scale: [0, 0, 0], extras: { weapon: 'Gravity Hammer' } });
+      const grip = model.nodes[bone('b_r_grip')];
+      grip.children = [...grip.children ?? [], model.nodes.length - 2, model.nodes.length - 1];
+      const scene = await createReplayScene(sized(), { ...film, grifball: true }, null, colors, none, log(), graphics);
+      expect(await scene.spartan(1, address(model))).toBeTrue();
+      const worn = (tick: number) => {
+        scene.show(momentsAt(film, tick), null, tick);
+        const seen: string[] = [];
+        named('player-1').traverseVisible(part => { if (part.userData['stowed']) seen.push(part.userData['stowed'] as string); });
+        return seen;
+      };
+
+      for (const shared of [false, true]) {
+        if (shared) {
+          const deaths = read(clipsOf('any')), [idle] = deaths.animations;
+          deaths.scenes[0].extras = { ragdoll: { bodies: [{ bone: 'b_pelvis', mass: 30, center: [0, 0, 0], inertia: [1, 1, 1], drag: [0, 0], balls: [[0, 0, 0, 0.2]] }], joints: [], hinges: [], pairs: [] } };
+          deaths.animations = [{ ...idle, name: 'death:soft:back:gut', extras: { ragdoll: 1, travels: true } }, { ...idle, name: 'lean:any', extras: { layer: 'overlay', aims: [[0, 0]] } }];
+          expect(await scene.animations('hammer', clipsOf('hammer'))).toBeTrue();
+          expect(await scene.animations('shared', address(deaths))).toBeTrue();
+        }
+        expect(worn(1190).length).withContext('alive').toBe(1);
+        for (const tick of [1201, 1300, 1230, 1442]) expect(worn(tick)).withContext(`dead, tick ${tick}, shared file: ${shared}`).toEqual([]);
+        expect(worn(1443).length).withContext('again').toBe(1);
+        expect(worn(1300)).withContext('jumped back to').toEqual([]);
+      }
+      scene.dispose();
+    });
+
     it('finds the pose that shows a weapon by what the pose shows, whatever it is called, or the stance\'s', async () => {
       const file = acting();
       // Ana holds a sword from tick 800; Bo a sword throughout

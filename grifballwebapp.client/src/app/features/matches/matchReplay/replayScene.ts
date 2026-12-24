@@ -1815,6 +1815,7 @@ export const createReplayScene = async (
   /** Shows a player who lives as they are at a moment. */
   const showLiving = (id: number, actor: Actor, moment: PlayerMoment): boolean => {
     fallen.rise(id);
+    actor.stowed?.wear(true);
     const posed = stand(actor, moment, !alive.has(id));
     // Through their own eyes a player is not seen
     actor.group.visible = !unseen(id);
@@ -1828,6 +1829,7 @@ export const createReplayScene = async (
   const showDead = (id: number, actor: Actor, tick: number): boolean => {
     const death = deathAt(replay, actor.player, tick);
     if (!death || !fallen.show(id, actor, death, tick)) return false;
+    actor.stowed?.wear(false);
     actor.group.visible = true;
     actor.ring.visible = actor.tag.visible = actor.carrier.visible = false;
     keepOn(id, actor);
