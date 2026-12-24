@@ -61,11 +61,12 @@ describe('gameShadowKeep', () => {
   const ALL = ['map 0', 'map 1', 'map 2', 'map 3'];
 
   it('draws every map once, and none again while nothing changes', () => {
-    const { frame, renderer, target, drew } = stage();
+    const { frame, renderer, kept, target, drew } = stage();
 
     expect(frame()).toEqual(ALL);
     expect(frame()).toEqual([]);
     expect(frame(0.5)).toEqual([]);
+    expect(kept.draw()).withContext('nor with nothing said to move').toEqual([]);
     expect([renderer.autoClear, target()]).toEqual([true, 'the canvas']);
     // The scene itself is never drawn for the sun: its lights stay those three.js has for it
     expect(drew()).toEqual([false]);
@@ -156,6 +157,15 @@ describe('gameShadowKeep', () => {
     spartan.position.z = 100;
     expect(frame(0, [spartan])).toEqual([]);
     expect(() => kept.dispose()).not.toThrow();
+  });
+
+  it('copies no map that the renderer has not made', () => {
+    const { frame, renderer } = stage(), behind = new THREE.Group();
+    const render = renderer.render = jasmine.createSpy('render');
+    behind.position.set(0, 0, 100);
+
+    expect(frame(0, [behind])).toEqual([]);
+    expect(render).withContext('the still court alone').toHaveBeenCalledTimes(1);
   });
 
   it('has the solid parts of what moves cast, and all of it take shadows', () => {

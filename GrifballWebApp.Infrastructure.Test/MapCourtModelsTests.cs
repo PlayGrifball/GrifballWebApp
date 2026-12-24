@@ -136,11 +136,12 @@ public class MapCourtModelsTests : SqliteContextFixture
         Assert.That(_renderer.LightProbes.Single(), Is.EqualTo(new byte[] { 5, 6 }));
     }
 
-    [Test]
-    public async Task RunAsync_Should_AskForTheCourtWithoutLightProbes_When_TheyCannotBeFetched()
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task RunAsync_Should_AskForTheCourtWithoutLightProbes_When_TheyCannotBeFetched(bool answered)
     {
         await AddReplayAsync(Asset, Version);
-        _maps.ServeLightProbes = () => throw new HttpRequestException("reset");
+        _maps.ServeLightProbes = () => throw (answered ? new InvalidOperationException("The light probe's address answered 503") : new HttpRequestException("reset"));
 
         var report = await Source().RunAsync();
 
