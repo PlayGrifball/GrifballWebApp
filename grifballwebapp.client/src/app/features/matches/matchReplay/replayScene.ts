@@ -1432,6 +1432,8 @@ export const createReplayScene = async (
     diffusing = diffused;
     const volume = drawing.environmentOf ? readGameReflectionVolumes(environment)[0] : undefined;
     const uniforms = gameVolumeUniforms(THREE), baked = drawing.environmentOf && readGameLightProbes(environment) ? gameBakedUniforms(uniforms) : null;
+    // The level's sky, a dusk its map has not, is left for what lies outside the volume where there is nothing better
+    uniforms.gameVolumeAll.value = onPhone() ? 1 : 0;
     const mirror: typeof mirrored = volume || baked
       ? { volume: volume ?? null, court: model, sky: skyMesh, frames: 0, drawn: false, made: [], uniforms, baked, ready: new WeakSet<Material>() } : null;
     if (mirror?.baked) withGameBakedMirrors(THREE, model, mirror.baked, mirror.ready);
