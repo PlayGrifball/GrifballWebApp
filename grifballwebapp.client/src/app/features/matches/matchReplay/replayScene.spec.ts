@@ -1864,7 +1864,7 @@ describe('with the game\'s own clips', () => {
 
   /** Graphics that can make shaders ahead, whose card is done with them when the spec says so: what was drawn, and asked to be made, for which target. */
   const compiling = () => {
-    const said = { drawn: [] as { name: string, target: unknown }[], made: [] as { name: string, target: unknown }[], done: false };
+    const said = { drawn: [] as { name: string, target: unknown }[], made: [] as { name: string, target: unknown }[], done: false, program: undefined as object | undefined };
     const ahead: FakeGraphics['graphics'] = async (THREE, canvas) => {
       const made = await targets()(THREE, canvas), renderer = made.renderer as typeof made.renderer & { getRenderTarget(): unknown };
       return { ...made, renderer: {
@@ -1874,7 +1874,7 @@ describe('with the game\'s own clips', () => {
           if (!['game-bloom', 'game-temporal', 'name-tag'].includes(drawn.name)) renderer.render(drawn, camera);
         },
         compileAsync: (root: Object3D) => { said.made.push({ name: root.name, target: renderer.getRenderTarget() }); return Promise.resolve(root); },
-        compile: () => undefined, initTexture: () => undefined, info: { programs: [] }, properties: { get: () => ({}) },
+        compile: () => undefined, initTexture: () => undefined, info: { programs: [] }, properties: { get: () => ({ currentProgram: said.program }) },
         getContext: () => ({
           SIGNALED: 1, getSupportedExtensions: () => ['KHR_parallel_shader_compile'],
           fenceSync: () => ({}), flush: () => undefined, deleteSync: () => undefined, getSyncParameter: () => (said.done ? 1 : 0),
@@ -1909,6 +1909,28 @@ describe('with the game\'s own clips', () => {
     expect(said.made[1].target).toEqual(jasmine.objectContaining({ isWebGLRenderTarget: true, width: 800, height: 450 }));
     draw();
     expect(said.drawn[said.drawn.length - 1]).toEqual({ name: 'game-display', target: null });
+    scene.dispose();
+  });
+
+  it('draws each new shader once out of sight before the court is shown, the sun\'s maps left alone, and never again', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const { said, ahead } = compiling();
+    said.done = true;
+    said.program = {};
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), ahead);
+    /** What was drawn as a frame's scene is, into a picture of one pixel. */
+    const unseen = () => said.drawn.filter(({ target }) => (target as { width?: number } | null)?.width === 1 && (target as { texture?: { name: string } }).texture !== undefined);
+    draw();
+    said.drawn.length = 0;
+
+    expect(await scene.court(withEnvironment(gameSkyEnvironment))).toBeTrue();
+
+    expect(unseen().filter(({ name }) => name === '')).not.toEqual([]);
+    expect(shadowMaps?.autoUpdate).toBeTrue();
+    // A Spartan with the same shader: drawn with before
+    said.drawn.length = 0;
+    expect(await scene.spartan(0, triangle)).toBeTrue();
+    expect(unseen()).toEqual([]);
     scene.dispose();
   });
 

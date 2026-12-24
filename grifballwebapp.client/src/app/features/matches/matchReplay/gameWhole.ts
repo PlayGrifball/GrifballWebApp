@@ -13,7 +13,7 @@ type Three = typeof import('three');
 type Object3D = InstanceType<Three['Object3D']>;
 type Mesh = InstanceType<Three['Mesh']>;
 type SkinnedMesh = InstanceType<Three['SkinnedMesh']>;
-type Geometry = InstanceType<Three['BufferGeometry']>;
+type Geometry = Mesh['geometry'];
 type Attribute = InstanceType<Three['BufferAttribute']>;
 type Numbers = Float32Array | Int8Array | Int16Array | Uint8Array | Uint16Array;
 
