@@ -28,8 +28,8 @@ describe('the game\'s cubemap filter', () => {
     expect(CUBE_SOLID_ANGLE).toBeCloseTo(6 * 512 ** 2 / (CUBE_SAMPLES * Math.PI), 3);
   });
 
-  it('weights each direction down by its brightness as the game\'s cubemap holds it, and reads ten times the roughness', () => {
-    expect(CUBE_FILTER_FRAGMENT).toContain('float weight = nl / ( 1.0 + dot( vec3( 0.2125, 0.7154, 0.0721 ), light * exposure ) );');
+  it('weights each direction down by its brightness, and reads ten times the roughness', () => {
+    expect(CUBE_FILTER_FRAGMENT).toContain('float weight = nl / ( 1.0 + dot( vec3( 0.2125, 0.7154, 0.0721 ), light ) );');
     expect(CUBE_FILTER_FRAGMENT).toContain('i < 32u;');
     expect(CUBE_LEVEL_GLSL).toBe('max( 10.0 * min( roughness, 0.99 ), 0.05 )');
   });
@@ -50,7 +50,6 @@ describe('the game\'s cubemap filter', () => {
     ]);
     const box = filtered[0].scene as THREE.Mesh<THREE.BoxGeometry, THREE.ShaderMaterial>;
     expect(box.material.uniforms['source'].value).toBe(court[0].target.texture);
-    expect(box.material.uniforms['exposure'].value).toBe(0.5);
     expect(filtered[0].target.texture).toBe(made.texture);
     expect(made.texture.mipmaps).toHaveSize(CUBE_LEVELS);
     // The renderer is left as it was

@@ -12,12 +12,10 @@
  *   bright thing (the glare round the sun) from standing out of the blur as a spot;
  * - a surface reads level 10 x its roughness (at least 0.05), the last level past it (the reflection pass, shbc
  *   -1074107663). So a surface of roughness 0.22 reads what was blurred for 0.44.
- * - the cubemap holds the frame's own light times the camera's exposure (2^-1 on this map), which the luminance in the
- *   weight counts with. Here the light is stored without it, so the filter is given it.
+ * - the cubemap holds the light as it is: a capture is drawn at an exposure of 1 (0x1422e50a9), not the camera's, so the
+ *   luminance in the weight is the light's own.
  * INFERRED: a direction reads one level of the drawn faces, not a mix of two (the sampler's name, BilinearWrap).
  */
-import { GAME_EXPOSURE_EV } from './gameDisplay';
-
 type Three = typeof import('three');
 type Object3D = InstanceType<Three['Object3D']>;
 type Texture = InstanceType<Three['Texture']>;
@@ -41,7 +39,7 @@ export const CUBE_LEVEL_GLSL = 'max( 10.0 * min( roughness, 0.99 ), 0.05 )';
 export const CUBE_FILTER_FRAGMENT = /* glsl */ `
 varying vec3 vWorldDirection;
 uniform samplerCube source;
-uniform float roughness, exposure;
+uniform float roughness;
 void main() {
 	vec3 n = normalize( vWorldDirection );
 	if ( roughness == 0.0 ) {
@@ -66,7 +64,7 @@ void main() {
 			float density = a2 / ( k * k ) * nh / ( 4.0 * clamp( dot( l, h ), 0.0, 1.0 ) );
 			float level = clamp( 0.5 * log2( ${CUBE_SOLID_ANGLE} / density ), 0.0, ${CUBE_LEVELS}.0 );
 			vec3 light = textureLod( source, l, floor( level + 0.5 ) ).rgb;
-			float weight = nl / ( 1.0 + dot( vec3( 0.2125, 0.7154, 0.0721 ), light * exposure ) );
+			float weight = nl / ( 1.0 + dot( vec3( 0.2125, 0.7154, 0.0721 ), light ) );
 			sum += light * weight;
 			weights += weight;
 		}
@@ -89,7 +87,7 @@ export function gameFilteredCube(THREE: Three, renderer: WebGLRenderer, scene: O
   for (let level = 0; level < CUBE_LEVELS; level++) made.texture.mipmaps.push({ width: CUBE_SIZE >> level, height: CUBE_SIZE >> level } as never);
   const material = new THREE.ShaderMaterial({
     name: 'game-cube-filter', side: THREE.BackSide, blending: THREE.NoBlending, depthTest: false, depthWrite: false,
-    uniforms: { source: { value: drawn.texture }, roughness: { value: 0 }, exposure: { value: 2 ** GAME_EXPOSURE_EV } },
+    uniforms: { source: { value: drawn.texture }, roughness: { value: 0 } },
     vertexShader: THREE.ShaderChunk.cube_vert, fragmentShader: CUBE_FILTER_FRAGMENT,
   });
   const box = new THREE.Mesh(new THREE.BoxGeometry(5, 5, 5), material);
