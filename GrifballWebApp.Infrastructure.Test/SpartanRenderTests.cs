@@ -614,8 +614,7 @@ public class SpartanRenderTests : SqliteContextFixture
     public async Task ARender_IsMade_WhenTheSharedPicturesCannotBeTidiedUp()
     {
         await UserAsync(Choice);
-        var table = Context.Model.FindEntityType(typeof(SpartanPicture))!.GetTableName();
-        await Context.Database.ExecuteSqlRawAsync($"DROP TABLE \"{table}\"");
+        await Context.Database.ExecuteSqlAsync($"DROP TABLE SpartanPictures");
 
         var report = await Source().RunAsync();
 
