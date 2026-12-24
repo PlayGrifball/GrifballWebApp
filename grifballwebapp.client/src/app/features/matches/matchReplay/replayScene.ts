@@ -322,6 +322,8 @@ export const createReplayScene = async (
   let coming: Promise<void>[] = [];
   /** The court (its turn) whose shaders are being made: the last picture stands meanwhile. */
   let making: number | null = null;
+  /** How many models' shaders and pictures are being made ready: the graphics card is busy with them. */
+  let preparing = 0;
   /** A court with its water as the game's shader draws it (gameWater.ts): its contact shading, then its frame. Null without. */
   let water: { waters: ReadonlySet<Object3D>, shade: () => void, draw: () => void } | null = null;
   /** The game's temporal antialiasing, with the game's display where the renderer can keep its pictures. Null: four samples a pixel. */
@@ -593,17 +595,21 @@ export const createReplayScene = async (
   const sight = new THREE.Ray();
   const met = new THREE.Vector3();
   const toward = new THREE.Vector3();
+  /** Shows the camera all that was hidden to clear its view. */
+  const showStanding = () => {
+    for (const piece of standing) {
+      if (!piece.hidden) continue;
+      piece.hidden = false;
+      piece.hide(false);
+    }
+  };
   /**
    * Hides what stands between the camera and anyone on the court (or what it looks at), as a wall seen from outside does.
    * From the camera alone (HIDDEN_LAYER): it stands in the game, so its shadow stays on the court.
    */
   const clearView = () => {
     if (standing.length === 0) return;
-    for (const piece of standing) {
-      if (!piece.hidden) continue;
-      piece.hidden = false;
-      piece.hide(false);
-    }
+    showStanding();
     // Flown freely or through a player's eyes the camera is in the map: its walls are part of the view
     if (mode === 'free' || mode === 'first') return;
     const looked = [controls.target, ...[...actors.values()].filter(a => a.group.visible).map(a => a.group.position)];
@@ -684,7 +690,12 @@ export const createReplayScene = async (
     if (cascades) joinNewcomers(cascades, root);
     occlusion?.join(root, water?.waters);
     display?.meter?.join(root);
-    await compileAhead(renderer, root, camera, view.scene, display?.target ?? null, () => disposed);
+    preparing++;
+    try {
+      await compileAhead(renderer, root, camera, view.scene, display?.target ?? null, () => disposed);
+    } finally {
+      preparing--;
+    }
   };
   /**
    * Draws the scene into the display pass (or the canvas): the contact shading first, then the frame. A court with
@@ -763,9 +774,9 @@ export const createReplayScene = async (
     if (smoothing) {
       smoothing.straighten(camera);
       const going = [...actors].filter(([, { group }]) => group.visible).map(([id, { group }]) => [id, { position: group.position, yaw: group.rotation.y }] as const);
-      display?.end(graded => smoothing.resolve(graded, going, armed));
+      display?.end(graded => smoothing.resolve(graded, going, armed), preparing === 0);
       drawTags();
-    } else display?.end();
+    } else display?.end(undefined, preparing === 0);
     if (mirrored && !mirrored.drawn && ++mirrored.frames > VOLUME_AFTER_FRAMES && !unpacking) drawVolume(mirrored);
   };
   const resizer = new ResizeObserver(resize);
@@ -1329,6 +1340,8 @@ export const createReplayScene = async (
   const drawVolume = (mirror: NonNullable<typeof mirrored>) => {
     mirror.drawn = true;
     copies?.all();
+    // What clears this moment's view stands in the game: the surfaces mirror it whatever the camera looked at
+    showStanding();
     // Both fogs: the atmospheric one's strength and the volumetric one's density. The game's own capture has them
     const fogs = fogging && !GAME_VOLUME_FOG && !mirror.baked ? [fogging.uniforms['gameFogB'], fogging.uniforms['gameFogVolume']].flatMap(u => (u ? [u.value as { x: number }] : [])) : [];
     const fogged = fogs.map(fog => fog.x), reflections = scene.environmentIntensity;

@@ -1281,7 +1281,7 @@ describe('with the game\'s own clips', () => {
   /** Where the frames were drawn: the scene's target (null: the screen), and the game's display pass's, as drawn. */
   let frames: { scene: unknown, display: unknown }[] = [];
   /** The sky lights the graphics made: what lit each (the names of the scene's children), and whether it was freed. */
-  let skyLights: { texture: Texture, lit: string[], view: unknown, shadows: unknown, disc: unknown, dispose: jasmine.Spy }[] = [];
+  let skyLights: { texture: Texture, lit: string[], hidden: string[], view: unknown, shadows: unknown, disc: unknown, dispose: jasmine.Spy }[] = [];
   /** The size of the sun's disc in the sky a scene shows, as its shader has it now. */
   const discOf = (lit: Object3D) => ((lit.getObjectByName('game-sky') as Mesh | undefined)?.material as { uniforms?: Record<string, { value: unknown }> } | undefined)?.uniforms?.['sunDiskSize']?.value;
   /** Whether the graphics can draw a court's surroundings from a place in it (a reflection volume's). */
@@ -1305,7 +1305,9 @@ describe('with the game\'s own clips', () => {
         if (view && !mirrors) throw new Error('no cube targets');
         // What it draws: what shows of the scene, the lights aside
         const shown = lit.children.filter(child => child.visible && !(child as { isLight?: boolean }).isLight).map(child => child.name);
-        skyLights.push({ texture: new THREE.Texture(), lit: shown, view, shadows: shadowMap.autoUpdate, disc: discOf(lit), dispose: jasmine.createSpy('dispose') });
+        const hidden: string[] = [];
+        lit.traverse(part => { if (part.layers.mask === 1 << HIDDEN_LAYER) hidden.push(part.name); });
+        skyLights.push({ texture: new THREE.Texture(), lit: shown, hidden, view, shadows: shadowMap.autoUpdate, disc: discOf(lit), dispose: jasmine.createSpy('dispose') });
         return skyLights[skyLights.length - 1];
       },
       renderer: {
@@ -1488,6 +1490,28 @@ describe('with the game\'s own clips', () => {
     expect(uniforms['gameVolumeOn'].value).toBe(0);
     expect(uniforms['gameVolumeMap'].value).toBeNull();
     expect(draw(0).scene.environment).toBe(room);
+    scene.dispose();
+  });
+
+  it('mirrors what is hidden to clear the camera\'s view: it stands there', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    mirrors = true;
+    const gltf = JSON.parse(atob(withEnvironment({ ...gameSkyEnvironment, reflectionVolumes: [slab] }).split(',')[1]));
+    gltf.nodes[0] = { ...gltf.nodes[0], name: 'wall', translation: [-0.5, replay.floor * metersPerFoot, 2], scale: [1, 3, 1] };
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());
+    expect(await scene.court('data:model/gltf+json;base64,' + btoa(JSON.stringify(gltf)))).toBeTrue();
+    const seen = () => {
+      const { scene: drawn, camera } = draw();
+      return drawn.getObjectByName('wall')!.layers.test(camera.layers);
+    };
+    expect(seen()).toBeFalse();
+
+    for (let frame = 0; frame < VOLUME_AFTER_FRAMES + 1; frame++) draw();
+
+    expect(skyLights).toHaveSize(2);
+    expect(skyLights[1].hidden).toEqual([]);
+    // From the camera it is hidden as before
+    expect(seen()).toBeFalse();
     scene.dispose();
   });
 
