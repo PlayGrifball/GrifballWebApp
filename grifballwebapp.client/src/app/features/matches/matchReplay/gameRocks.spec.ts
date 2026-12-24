@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { applyGameRocks, readRock, ROCK_EXTENSION, ROCK_FRAGMENT, ROCK_OCCLUSION, ROCK_PATCH, ROCK_SURFACE, rockUniforms } from './gameRocks';
+import { applyGameRocks, readRock, ROCK_EXTENSION, ROCK_FRAGMENT, ROCK_OCCLUSION, ROCK_OWN_PLACE, ROCK_OWN_VERTEX, ROCK_PATCH, ROCK_SURFACE, rockUniforms } from './gameRocks';
 
 describe('gameRocks', () => {
   // As the render service writes it: two gray layers under a darker third, the second read through the rock's own coordinates
@@ -94,6 +94,29 @@ describe('gameRocks', () => {
     expect(compiled(plain).fragmentShader).toBe(THREE.ShaderLib.standard.fragmentShader);
   });
 
+  it('reads a rock\'s own normals in the model\'s axes where the file has them, in the place of the baked ones', async () => {
+    const material = rockMaterial({ ...extension(), textures: { ...extension().textures, own: 17 } });
+    const baked = material.normalMap!, gone = spyOn(baked, 'dispose');
+    baked.channel = 1;
+    const { made, load } = pictures();
+
+    expect(await applyGameRocks(THREE, sceneOf(material), load, log(), 8)).toBe(1);
+
+    const own = material.normalMap!;
+    expect(own).toBe(made.get(17)!);
+    expect(gone).toHaveBeenCalledTimes(1);
+    expect([own.channel, own.wrapS, own.wrapT, own.anisotropy, own.colorSpace]).toEqual([1, THREE.RepeatWrapping, THREE.RepeatWrapping, 8, THREE.NoColorSpace]);
+    const shader = compiled(material);
+    expect(shader.fragmentShader).toContain('#define ROCK_OWN');
+    expect(shader.vertexShader).toContain(ROCK_OWN_PLACE);
+    expect([shader.vertexShader, shader.fragmentShader].every(text => text.includes(ROCK_OWN_VERTEX))).toBeTrue();
+    // A rock without that picture keeps the baked one, and a program of its own
+    const older = rockMaterial();
+    await applyGameRocks(THREE, sceneOf(older), pictures().load, log());
+    expect(compiled(older).fragmentShader).not.toContain('#define ROCK_OWN');
+    expect(older.customProgramCacheKey()).not.toBe(material.customProgramCacheKey());
+  });
+
   it('stacks a rock\'s six repeating pictures in one array, whatever their sides and color spaces, shared by every rock that repeats them', async () => {
     // Each picture of one gray, its texture's number: two sides among them, and one marked as colors
     const load = async (index: number) => {
@@ -125,6 +148,7 @@ describe('gameRocks', () => {
     expect(ROCK_SURFACE).toContain('mix( 1.0 - 2.0 * ( 1.0 - rockTop ) * ( 1.0 - rockUnder ), 2.0 * rockTop * rockUnder, step( rockTop, vec3( 0.5 ) ) )');
     expect(ROCK_SURFACE).toContain('normal = normalize( rockTurn( rockFlat, normal * rockOwnStrength, rockLayers ) );');
     expect(ROCK_SURFACE).toContain('rockTurn( rockFlat, rockN2, rockLayers )');
+    expect(ROCK_SURFACE).withContext('a frame one long each way, however far the rock is drawn out').not.toContain('getTangentFrame');
   });
 
   it('lays a rock that is one of a mesh\'s several materials', async () => {

@@ -15,6 +15,7 @@ import { FarCopies, farCopies } from './gameFarCopies';
 import { canKeepShadows, castHidden, castMoving, HIDDEN_LAYER, keepShadows, KeptShadows } from './gameShadowKeep';
 import { joinShader } from './shaderPatch';
 import { applyGameRocks } from './gameRocks';
+import { withGameNormals } from './gameNormals';
 import { fogTheSky, GAME_FOG_ACTIVE, gameFogUniforms, readGameFog, withGameFog } from './gameFog';
 import { gameStarsMesh, readGameStars, starsThroughFog, starsView } from './gameStars';
 import { gameNebulaMesh, readGameNebula } from './gameNebula';
@@ -334,6 +335,8 @@ export const createReplayScene = async (
     // A whole map has a couple of hundred pictures: at the size they come in they are hundreds of megabytes of
     // graphics memory, more than a phone has
     await shrinkTextures(THREE, gltf.scene, onPhone() ? courtTextureOnPhone : courtTexture, log);
+    // A piece scaled more along one axis than another is lit as the game lights it
+    withGameNormals(gltf.scene);
     // The file's glow is in the game's units (gameGlow.ts): drawn so through the game's display alone, else held to
     // its own colors, before the coatings read their zones
     const throughGame = !onPhone() && readGameDisplay(gltf.scene.userData['environment']) !== null;
