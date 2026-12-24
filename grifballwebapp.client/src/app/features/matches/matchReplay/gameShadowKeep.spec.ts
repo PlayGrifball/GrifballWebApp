@@ -38,7 +38,7 @@ describe('gameShadowKeep', () => {
         csm.lights.forEach((light, index) => {
           const { shadow } = light;
           if (!light.layers.test(eye.layers) || (!shadow.autoUpdate && !shadow.needsUpdate)) return;
-          shadow.map ??= new THREE.WebGLRenderTarget(4, 4, { depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) }) as typeof shadow.map;
+          if (!shadow.map) Object.assign(shadow, { map: new THREE.WebGLRenderTarget(4, 4, { depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) }) });
           shadow.updateMatrices(light);
           shadow.needsUpdate = false;
           said.push(`map ${index}`);

@@ -47,35 +47,36 @@ export function farCopies(THREE: Three, court: Object3D) {
   });
   const view = new THREE.Matrix4(), frustum = new THREE.Frustum();
 
+  /** Whether the sphere at `n` touches the view: 1 or 0. */
+  const touches = (spheres: Float64Array, n: number): number => {
+    for (const { normal, constant } of frustum.planes)
+      if (normal.x * spheres[n] + normal.y * spheres[n + 1] + normal.z * spheres[n + 2] + constant < -spheres[n + 3]) return 0;
+    return 1;
+  };
+  /** The copies `held` says are seen, one after another in `seen`. */
+  const gather = ({ count, whole, seen, held }: Copies) => {
+    let to = 0;
+    for (let copy = 0; copy < count; copy++) {
+      if (!held[copy]) continue;
+      for (let k = 0; k < 16; k++) seen.array[to * 16 + k] = whole.array[copy * 16 + k];
+      to++;
+    }
+    seen.clearUpdateRanges();
+    seen.addUpdateRange(0, to * 16);
+    seen.needsUpdate = true;
+  };
   const only = (kind: Copies) => {
-    const { mesh, count, whole, seen, spheres, held } = kind;
+    const { mesh, count, seen, spheres, held } = kind;
     let drawn = 0, turned = false;
     for (let copy = 0; copy < count; copy++) {
-      let inside = 1;
-      for (const plane of frustum.planes) {
-        const { normal } = plane, n = copy * 4;
-        if (normal.x * spheres[n] + normal.y * spheres[n + 1] + normal.z * spheres[n + 2] + plane.constant < -spheres[n + 3]) {
-          inside = 0;
-          break;
-        }
-      }
+      const inside = touches(spheres, copy * 4);
       if (held[copy] !== inside) {
         held[copy] = inside;
         turned = true;
       }
       drawn += inside;
     }
-    if (turned) {
-      let to = 0;
-      for (let copy = 0; copy < count; copy++) {
-        if (!held[copy]) continue;
-        for (let k = 0; k < 16; k++) seen.array[to * 16 + k] = whole.array[copy * 16 + k];
-        to++;
-      }
-      seen.clearUpdateRanges();
-      seen.addUpdateRange(0, to * 16);
-      seen.needsUpdate = true;
-    }
+    if (turned) gather(kind);
     mesh.instanceMatrix = seen;
     mesh.count = drawn;
   };
