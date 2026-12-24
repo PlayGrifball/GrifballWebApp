@@ -192,8 +192,8 @@ function sorted(bodies: readonly Body[]) {
     if (!solids) continue;
     within.push(body);
     replaced.push(...solids.lit, ...solids.shapes);
-    // A part of no coating is a mesh of its own, but on the same bones: its depth must be the shape's to the last digit
-    for (const piece of solids.lit) put(kinds, [coatedKind(piece.mesh) ?? piece.mesh.uuid, formOf(piece.mesh.geometry)].join(), piece);
+    // A part of no coating is drawn with those of its very material (all the Thrusters), on the same bones: its depth must be the shape's to the last digit
+    for (const piece of solids.lit) put(kinds, [coatedKind(piece.mesh) ?? (piece.mesh.material as Material).uuid, formOf(piece.mesh.geometry)].join(), piece);
     for (const piece of solids.shapes) put(forms, formOf(piece.mesh.geometry, SHAPED), piece);
   }
   return { kinds, forms, replaced, within };

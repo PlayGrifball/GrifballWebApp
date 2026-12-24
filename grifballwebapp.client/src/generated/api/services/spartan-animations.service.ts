@@ -16,6 +16,8 @@ import { getFirstPersonAnimations } from '../fn/spartan-animations/get-first-per
 import { GetFirstPersonAnimations$Params } from '../fn/spartan-animations/get-first-person-animations';
 import { getSpartanAnimations } from '../fn/spartan-animations/get-spartan-animations';
 import { GetSpartanAnimations$Params } from '../fn/spartan-animations/get-spartan-animations';
+import { getThrusterModel } from '../fn/spartan-animations/get-thruster-model';
+import { GetThrusterModel$Params } from '../fn/spartan-animations/get-thruster-model';
 
 @Injectable({ providedIn: 'root' })
 export class SpartanAnimationsService extends BaseService {
@@ -147,6 +149,43 @@ export class SpartanAnimationsService extends BaseService {
    */
   getBallModel(params?: GetBallModel$Params, context?: HttpContext): Observable<Blob> {
     const resp = this.getBallModel$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<Blob>): Blob => r.body)
+    );
+  }
+
+  /** Path part for operation `getThrusterModel()` */
+  static readonly GetThrusterModelPath = '/objects/thruster';
+
+  /**
+   * The game's own Thruster (a GLB: the scene's node `thruster`), the armor ability the replay's theater view hangs on
+   * the Spartans of a match that is played with it. Kept and served as the ball model is; 503 only while none has ever been kept.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `getThrusterModel()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getThrusterModel$Response(params?: GetThrusterModel$Params, context?: HttpContext): Observable<StrictHttpResponse<Blob>> {
+    const obs = getThrusterModel(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * The game's own Thruster (a GLB: the scene's node `thruster`), the armor ability the replay's theater view hangs on
+   * the Spartans of a match that is played with it. Kept and served as the ball model is; 503 only while none has ever been kept.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `getThrusterModel$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getThrusterModel(params?: GetThrusterModel$Params, context?: HttpContext): Observable<Blob> {
+    const resp = this.getThrusterModel$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<Blob>): Blob => r.body)
     );

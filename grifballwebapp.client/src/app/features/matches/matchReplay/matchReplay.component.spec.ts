@@ -52,11 +52,12 @@ describe('MatchReplayComponent', () => {
             await whenMade;
             if (noScene) throw new Error('no WebGL');
             sceneCourts.push(court);
-            const scene = jasmine.createSpyObj<ReplayScene>('ReplayScene', ['show', 'score', 'look', 'flight', 'spartan', 'court', 'plainCourt', 'outlines', 'animations', 'ballModel', 'arms', 'firstPersonAnimations', 'dispose']);
+            const scene = jasmine.createSpyObj<ReplayScene>('ReplayScene', ['show', 'score', 'look', 'flight', 'spartan', 'court', 'plainCourt', 'outlines', 'animations', 'ballModel', 'thruster', 'arms', 'firstPersonAnimations', 'dispose']);
             scene.arms.and.resolveTo(true);
             scene.firstPersonAnimations.and.resolveTo(true);
             scene.animations.and.callFake(() => whenClips ?? Promise.resolve(true));
             scene.ballModel.and.resolveTo(true);
+            scene.thruster.and.resolveTo(true);
             scene.court.and.callFake(() => whenCourt ?? Promise.resolve(true));
             scene.spartan.and.callFake(() => whenShown ?? Promise.resolve(true));
             scenes.push(scene);
@@ -756,6 +757,51 @@ describe('MatchReplayComponent', () => {
     const blocked = fresh();
     fixture.debugElement.injector.get(ReplayPlayback).chooseMap('plain');
     expect(blocked.map()).toBe('plain');
+  });
+
+  describe('the Thruster', () => {
+    /** The theater of a match where Ana and Bo use theirs in every life, or in none, with Ana's Spartan. */
+    const theater = async (used: boolean) => {
+      fixture.componentRef.setInput('users', [{ xuid: '1', userID: 7 }]);
+      const file = sampleReplayFile();
+      await load(sampleReplayFile({ weapons: [[600, 0, 'Gravity Hammer']] as unknown as ReturnType<typeof sampleReplayFile>['weapons'], actions: { ...file.actions, thrust: used ? [[700, 0], [700, 1]] : [] } }));
+      button('Theater').click();
+      fixture.detectChanges();
+      await settle();
+      fixture.detectChanges();
+      http.expectOne('/api/users/7/spartan').flush({ files: ['glb'], renderedAt: null });
+      for (let i = 0; i < 4; i++) {
+        await settle();
+        fixture.detectChanges();
+      }
+    };
+    const address = '/api/objects/thruster';
+
+    it('is given to the scene before the Spartans, where everybody has one', async () => {
+      await theater(true);
+      expect(scenes[0].spartan).not.toHaveBeenCalled();
+      http.expectOne(address).flush(new Blob(['glTF']));
+      await settle();
+      await settle();
+      expect(scenes[0].thruster).toHaveBeenCalledOnceWith(jasmine.stringMatching(/^blob:/));
+      expect(scenes[0].thruster).toHaveBeenCalledBefore(scenes[0].spartan);
+    });
+
+    it('is not waited for when the server has none to give', async () => {
+      await theater(true);
+      http.expectOne(address).flush(new Blob(), { status: 503, statusText: 'Service Unavailable', headers: { 'Retry-After': '30' } });
+      await settle();
+      await settle();
+      expect(scenes[0].thruster).not.toHaveBeenCalled();
+      expect(scenes[0].spartan).toHaveBeenCalledTimes(1);
+      http.expectNone(address);
+    });
+
+    it('is not asked for where nobody uses one', async () => {
+      await theater(false);
+      http.expectNone(address);
+      expect(scenes[0].spartan).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('shows the players\' own Spartans in the theater: only there are they looked for', async () => {

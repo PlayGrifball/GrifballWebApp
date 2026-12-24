@@ -54,6 +54,7 @@ public sealed class HttpSpartanAnimations(HttpClient http, ILogger<HttpSpartanAn
             "fp-sword" => "first-person-animations/sword",
             "fp-ball" => "first-person-animations/ball",
             SpartanClips.BallModel => "objects/ball",
+            SpartanClips.ThrusterModel => "objects/thruster",
             _ => null,
         };
         if (address is null)

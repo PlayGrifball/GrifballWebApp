@@ -68,6 +68,7 @@ import { PoseFacts, poseLibrary, readPoses, spartanPoser } from './replayPoser';
 import { Footfall, footfallsOf } from './replayStride';
 import { bodyOnly, heldClips, showWeapon, weaponNodes } from './replayHeld';
 import { StowedWeapons, stowWeapons } from './replayStowed';
+import { thrusterIn, wearThruster } from './replayThruster';
 import { gameGrazingUniforms, withGameGrazing } from './gameReflections';
 import { GROUND_TINT, HEMISPHERE_GROUND, HEMISPHERE_INTENSITY, HEMISPHERE_SKY, linear, readEnvironment, SKY_TINT, skyBackground, SUN_DISTANCE_SPANS, sunDirection, sunIntensity } from './replaySky';
 
@@ -267,6 +268,8 @@ export interface ReplayScene {
    * False when it could not be shown (the sphere stays).
    */
   ballModel(url: string): Promise<boolean>;
+  /** Gives the Spartans that come from now on the game's Thruster on their backs. False when the file could not be read. */
+  thruster(url: string): Promise<boolean>;
   /** Stands the map's real court (its 3D model) in for the plain floor. False when it could not be shown. `arrived` is called once its file is here, which leaves the line to others. */
   court(url: string, arrived?: () => void): Promise<boolean>;
   /** Puts the plain court back, letting go of the real one (and of one still on its way): what the visitor chose, not a fallback. */
@@ -603,6 +606,8 @@ export const createReplayScene = async (
   castsMoving(ball);
   /** The game's ball model, centered and sized, once it has come; and how high the ball's middle is where it lies on the floor. */
   let ballModel: Group | null = null;
+  /** The Thruster every Spartan wears; null in a match without, and until its file is here. */
+  let thruster: Mesh | null = null, thrusterFile: Group | null = null;
   let ballRest = ballRadius;
   /** Where the real court's ball stand is, when it has one. */
   let ballStand: Vector3 | null = null;
@@ -1977,6 +1982,7 @@ export const createReplayScene = async (
         partSkinned(model);
         // Before what makes its shadow and outline of the parts it has
         const stowed = stowWeapons(THREE, model, weapons);
+        wearThruster(THREE, model, thruster);
         castsMoving(model);
         joinShapes(THREE, model);
         const glow = teamGlow(THREE, model, actor.color);
@@ -2114,6 +2120,18 @@ export const createReplayScene = async (
         return false;
       }
     },
+    async thruster(url) {
+      try {
+        const file = (await loadModel(url)).scene;
+        thruster = disposed ? null : thrusterIn(file);
+        if (thruster) thrusterFile = file as Group;
+        else releaseModel(THREE, scene, file);
+        return !!thruster;
+      } catch (error) {
+        log.warn('The Thruster could not be read: the Spartans are without', { url, error: String(error) });
+        return false;
+      }
+    },
     async court(url, arrived) {
       const turn = ++courtTurn;
       try {
@@ -2217,6 +2235,7 @@ export const createReplayScene = async (
       for (const actor of actors.values()) if (actor.model) releaseModel(THREE, scene, actor.model);
       if (realCourt) releaseModel(THREE, scene, realCourt);
       if (ballModel) releaseModel(THREE, scene, ballModel);
+      if (thrusterFile) releaseModel(THREE, scene, thrusterFile);
       sky?.dispose();
       firstPerson.dispose();
       filter.dispose();

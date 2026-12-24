@@ -2,7 +2,7 @@ import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyR
 import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
 import { readHudColors } from '@shared/charts/hudColors';
 import { MatchReplayStore, ReplayUser } from './matchReplay.store';
-import { boardScoreAt, looseBallAt, momentsAt, ReplayCourt } from './replayFile';
+import { boardScoreAt, looseBallAt, momentsAt, Replay, ReplayCourt } from './replayFile';
 import { courtAspect, drawCourt, teamHues } from './replayCourt';
 import { ClipsFile, REPLAY_SCENE, ReplayScene } from './replayScene';
 import { onPhone, phoneCopy } from '../../players';
@@ -14,6 +14,7 @@ import { ReplayIconComponent } from './replayIcon.component';
 import { ReplayPlayback, ReplayView } from './replayPlayback';
 import { ReplayRosterComponent } from './replayRoster.component';
 import { ReplayStageComponent } from './replayStage.component';
+import { hasThrusters } from './replayThruster';
 import { ReplayTimelineComponent } from './replayTimeline.component';
 import { ReplayTransportComponent } from './replayTransport.component';
 
@@ -213,7 +214,8 @@ export class MatchReplayComponent {
       ];
       untracked(() => this.spartansArriving.update(n => n + known.length));
       const small = new Map<number, Promise<boolean>>();
-      for (let line = 0; line < spartansAtOnce; line++) void this.loadSpartans(scene, waiting, small);
+      // What they wear is a small file, asked for once: without it they come as they are
+      void this.loadThruster(scene, replay).then(() => { for (let line = 0; line < spartansAtOnce; line++) void this.loadSpartans(scene, waiting, small); });
     });
 
     // In the theater, the game's own clips for the Spartans: the hammer's first (everyone starts with one), then the others
@@ -369,6 +371,18 @@ export class MatchReplayComponent {
       if (untracked(this.scene) !== scene) return;
       if (last) this.spartansArriving.update(n => n - 1);
       if (shown && !before) this.spartansShown.update(n => n + 1);
+    }
+  }
+
+  /** Gives a scene the Thruster its Spartans wear, in a match where everybody has one and when the server has it. */
+  private async loadThruster(scene: ReplayScene, replay: Replay): Promise<void> {
+    const file = hasThrusters(replay) ? await this.store.thruster() : null;
+    if (!file || untracked(this.scene) !== scene) return;
+    const url = URL.createObjectURL(file);
+    try {
+      await scene.thruster(url);
+    } finally {
+      URL.revokeObjectURL(url);
     }
   }
 

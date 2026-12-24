@@ -170,6 +170,22 @@ public class SpartanAnimationsEndpointUnitTests
     }
 
     [Test]
+    public async Task GetThrusterModel_Should_ServeTheKeptModel_AndSayToAskAgain_When_NoneIsKept()
+    {
+        var none = await Controller().GetThrusterModel(CancellationToken.None) as ObjectResult;
+        _clips.VersionAsync("thruster-model", Arg.Any<CancellationToken>()).Returns("7a57");
+        _clips.OpenAsync("thruster-model", Arg.Any<CancellationToken>()).Returns(Content(1, 2));
+
+        var served = await Controller().GetThrusterModel(CancellationToken.None) as FileStreamResult;
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(none!.StatusCode, Is.EqualTo(StatusCodes.Status503ServiceUnavailable));
+            Assert.That((served!.ContentType, served.EntityTag?.ToString()), Is.EqualTo(("model/gltf-binary", "\"7a57\"")));
+        }
+    }
+
+    [Test]
     public async Task GetBallModel_Should_ServeTheKeptBallModelWithItsVersion()
     {
         _clips.VersionAsync("ball-model", Arg.Any<CancellationToken>()).Returns("b411");
