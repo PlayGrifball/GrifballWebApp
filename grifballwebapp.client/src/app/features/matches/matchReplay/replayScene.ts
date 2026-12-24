@@ -17,7 +17,8 @@ import { gameFilteredCube } from './gameCubeFilter';
 import { gameCubemapUniforms, globalSurroundings, readGameCubemap, showCubemap, Surroundings, withGameCubemap } from './gameCubemap';
 import { gameCloudUniforms, readGameCloudShadows, withGameCloudShadows } from './gameCloudShadows';
 import { gameStream, readGameStream } from './gameStream';
-import { AoRenderer, GameAo, gameAo } from './gameAo';
+import { AoRenderer, GameAo, gameAo, unshadedLayers } from './gameAo';
+import { gameProbes, gameProbeUniforms, readGameLightProbes } from './gameProbes';
 import { gameWater, readGameWater, WaterRenderer } from './gameWater';
 import { gameLights } from './gameLights';
 import { gameAmbientUniforms, readGameAmbient, withGameAmbient } from './gameAmbient';
@@ -1113,8 +1114,7 @@ export const createReplayScene = async (
     const fogs = fogging && !GAME_VOLUME_FOG ? [fogging.uniforms['gameFogB'], fogging.uniforms['gameFogVolume']].flatMap(u => (u ? [u.value as { x: number }] : [])) : [];
     const fogged = fogs.map(fog => fog.x);
     const shadows = (drawing.renderer as unknown as { shadowMap?: { autoUpdate: boolean } }).shadowMap, updating = shadows?.autoUpdate;
-    const unshaded = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
-    unshaded.needsUpdate = true;
+    const unshaded = unshadedLayers(THREE);
     try {
       if (shade) shade.value = unshaded;
       for (const fog of fogs) fog.x = 0;
@@ -1192,6 +1192,7 @@ export const createReplayScene = async (
     for (const ready of [...joined, shading?.ready]) for (const material of far.materials) ready?.add(material);
     const shade = gameAo(THREE, renderer);
     occlusion = shade;
+    lightByProbes(model.userData['environment'], shade);
     // After the fog and every other join: the water's shader takes the material's fog by pixel
     const settings = readGameWater(model.userData['environment']);
     const lake = settings ? gameWater(THREE, drawing.renderer as unknown as WaterRenderer, model, settings) : null;
@@ -1212,6 +1213,22 @@ export const createReplayScene = async (
       shade.dispose();
       if (occlusion === shade) occlusion = null;
     };
+  };
+
+  /** The map's baked light probes, when the court's file carries them: their light joins the contact shading's pass once they are unpacked. */
+  const lightByProbes = (environment: unknown, shade: GameAo) => {
+    const probes = readGameLightProbes(environment);
+    if (!probes) return;
+    gameProbeUniforms(THREE, probes, replay.floor * metersPerFoot).then(uniforms => {
+      if (!uniforms) {
+        log.warn('The map\'s light probes are not as long as their count says: the court keeps the sky\'s light without them');
+        return;
+      }
+      const lit = gameProbes(THREE, uniforms);
+      // The court may have gone while they were unpacked
+      if (occlusion === shade) shade.light(lit);
+      else lit.dispose();
+    }).catch((error: unknown) => log.warn('The map\'s light probes could not be read: the court keeps the sky\'s light without them', error));
   };
 
   /** Every lit material in the scene, and the watched player's arms, takes the game's sky light (a Spartan may come after the court). */

@@ -6,7 +6,7 @@
  * - the court is drawn into faces of 128 pixels, whose smaller levels are plain averages of four (shader entry 2, called
  *   for a capture without its limit on bright texels);
  * - the cubemap has levels while a face has 4 pixels or more: 128, 64, 32, 16, 8, 4. Level i is blurred for roughness
- *   i / 5 (entry 0, `prefilter` below): GGX with a = roughness^2, 32 directions (Hammersley's), each read at the level
+ *   i / 5 (entry 0, the shader below): GGX with a = roughness^2, 32 directions (Hammersley's), each read at the level
  *   whose texels cover 1 / 32 of the lobe, worked out as if the faces had 512 pixels (so two levels blurrier than the
  *   faces need), and weighted by the cosine over (1 + the color's luminance). That last weight is what keeps a small
  *   bright thing (the glare round the sun) from standing out of the blur as a spot;

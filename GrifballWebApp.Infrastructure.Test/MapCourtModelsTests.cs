@@ -35,11 +35,17 @@ public class MapCourtModelsTests : SqliteContextFixture
             Asked.Add((assetID, versionID));
             return Task.FromResult(Serve());
         }
+
+        /// <summary>The map's light probes: none by default (its author baked none).</summary>
+        public Func<byte[]?> ServeLightProbes { get; set; } = () => null;
+
+        public Task<byte[]?> DownloadLightProbesAsync(Guid assetID, Guid versionID, int maxBytes, CancellationToken ct) => Task.FromResult(ServeLightProbes());
     }
 
     private sealed class Renderer : ICourtRenderer
     {
         public List<byte[]> Submitted { get; } = [];
+        public List<byte[]?> LightProbes { get; } = [];
         /// <summary>The ID given to the next job; null: there is no court export to ask.</summary>
         public string? NextID { get; set; } = "render-1";
         public Func<string, CourtRenderStatus> Status { get; set; } = _ => new CourtRenderStatus(CourtRenderState.Pending);
@@ -50,12 +56,15 @@ public class MapCourtModelsTests : SqliteContextFixture
         /// <summary>Set: the render service refuses the map file.</summary>
         public string? Refuses { get; set; }
 
-        public Task<string?> SubmitAsync(byte[] mapFile, CancellationToken ct)
+        public Task<string?> SubmitAsync(byte[] mapFile, byte[]? lightProbes, CancellationToken ct)
         {
             if (Refuses is not null)
                 throw new InvalidOperationException(Refuses);
             if (NextID is not null)
+            {
                 Submitted.Add(mapFile);
+                LightProbes.Add(lightProbes);
+            }
             return Task.FromResult(NextID);
         }
 
@@ -113,6 +122,32 @@ public class MapCourtModelsTests : SqliteContextFixture
                 Is.EqualTo((Asset, Version, MapCourtModelState.Rendering, "render-1", Start.UtcDateTime)));
             Assert.That(model.Recipe, Is.EqualTo($"v{MapCourtModelSource.ModelVersion} radius 1000"), "What it was asked with: the whole map, by this version of the app's way");
             Assert.That((again.Requested, again.Finished), Is.EqualTo((0, 0)), "Still being rendered: not asked for twice");
+        }
+    }
+
+    [Test]
+    public async Task RunAsync_Should_SendTheMapsLightProbesWithIt_When_ItHasThem()
+    {
+        await AddReplayAsync(Asset, Version);
+        _maps.ServeLightProbes = () => [5, 6];
+
+        await Source().RunAsync();
+
+        Assert.That(_renderer.LightProbes.Single(), Is.EqualTo(new byte[] { 5, 6 }));
+    }
+
+    [Test]
+    public async Task RunAsync_Should_AskForTheCourtWithoutLightProbes_When_TheyCannotBeFetched()
+    {
+        await AddReplayAsync(Asset, Version);
+        _maps.ServeLightProbes = () => throw new HttpRequestException("reset");
+
+        var report = await Source().RunAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((report.Requested, report.Failed), Is.EqualTo((1, 0)));
+            Assert.That(_renderer.LightProbes.Single(), Is.Null);
         }
     }
 
@@ -561,7 +596,7 @@ public class MapCourtModelsTests : SqliteContextFixture
         var server = new Server(_ => Json("""{"id":"abc123","state":"queued"}""", HttpStatusCode.Accepted));
         _options.CourtModelRadius = 35;
 
-        var id = await Http(server).SubmitAsync([1, 2, 3], CancellationToken.None);
+        var id = await Http(server).SubmitAsync([1, 2, 3], null, CancellationToken.None);
 
         using (Assert.EnterMultipleScope())
         {
@@ -577,7 +612,7 @@ public class MapCourtModelsTests : SqliteContextFixture
     [TestCase(HttpStatusCode.Unauthorized, TestName = "HttpCourtRenderer_Should_HaveNothingToAsk_When_TheRenderServiceTurnsTheKeyAway")]
     public async Task HttpCourtRenderer_Should_HaveNothingToAsk(HttpStatusCode status)
     {
-        var id = await Http(new Server(_ => new HttpResponseMessage(status))).SubmitAsync([1], CancellationToken.None);
+        var id = await Http(new Server(_ => new HttpResponseMessage(status))).SubmitAsync([1], null, CancellationToken.None);
 
         Assert.That(id, Is.Null);
     }
@@ -591,14 +626,18 @@ public class MapCourtModelsTests : SqliteContextFixture
     {
         var map = new byte[size];
         new Random(size).NextBytes(map);
-        using var content = new CourtJobContent(map, 35.5);
+        using var content = new CourtJobContent(map, null, 35.5);
+        using var lit = new CourtJobContent([1, 2, 3], map, 35.5);
 
         var body = await content.ReadAsStringAsync();
+        var litBody = await lit.ReadAsStringAsync();
 
         using (Assert.EnterMultipleScope())
         {
             Assert.That(body, Is.EqualTo($$"""{"map":"{{Convert.ToBase64String(map)}}","radius":35.5}"""));
             Assert.That(content.Headers.ContentLength, Is.EqualTo(System.Text.Encoding.UTF8.GetByteCount(body)));
+            Assert.That(litBody, Is.EqualTo($$"""{"map":"AQID","lightProbes":"{{Convert.ToBase64String(map)}}","radius":35.5}"""), "the light probes beside the map");
+            Assert.That(lit.Headers.ContentLength, Is.EqualTo(System.Text.Encoding.UTF8.GetByteCount(litBody)));
             Assert.That(content.Headers.ContentType!.ToString(), Is.EqualTo("application/json; charset=utf-8"));
         }
     }
@@ -606,10 +645,10 @@ public class MapCourtModelsTests : SqliteContextFixture
     [Test]
     public async Task HttpCourtRenderer_Should_HaveNothingToAsk_When_TheRenderServiceDoesNotAnswerOrAnswersNoID()
     {
-        var down = await Http(new Server(_ => throw new HttpRequestException("refused"))).SubmitAsync([1], CancellationToken.None);
-        var slow = await Http(new Server(_ => throw new TaskCanceledException("timed out"))).SubmitAsync([1], CancellationToken.None);
-        var nothing = await Http(new Server(_ => Json("{}"))).SubmitAsync([1], CancellationToken.None);
-        var notJson = await Http(new Server(_ => Json("<html>"))).SubmitAsync([1], CancellationToken.None);
+        var down = await Http(new Server(_ => throw new HttpRequestException("refused"))).SubmitAsync([1], null, CancellationToken.None);
+        var slow = await Http(new Server(_ => throw new TaskCanceledException("timed out"))).SubmitAsync([1], null, CancellationToken.None);
+        var nothing = await Http(new Server(_ => Json("{}"))).SubmitAsync([1], null, CancellationToken.None);
+        var notJson = await Http(new Server(_ => Json("<html>"))).SubmitAsync([1], null, CancellationToken.None);
 
         Assert.That(new[] { down, slow, nothing, notJson }, Is.All.Null);
     }
@@ -620,7 +659,7 @@ public class MapCourtModelsTests : SqliteContextFixture
     {
         var renderer = Http(new Server(_ => new HttpResponseMessage(status)));
 
-        Assert.That(() => renderer.SubmitAsync([1], CancellationToken.None),
+        Assert.That(() => renderer.SubmitAsync([1], null, CancellationToken.None),
             Throws.InvalidOperationException.With.Message.EqualTo($"the render service refused the map file ({(int)status})"));
     }
 
@@ -631,7 +670,7 @@ public class MapCourtModelsTests : SqliteContextFixture
         stopped.Cancel();
         var renderer = Http(new Server(_ => throw new OperationCanceledException(stopped.Token)));
 
-        Assert.That(() => renderer.SubmitAsync([1], stopped.Token), Throws.InstanceOf<OperationCanceledException>());
+        Assert.That(() => renderer.SubmitAsync([1], null, stopped.Token), Throws.InstanceOf<OperationCanceledException>());
     }
 
     [TestCase("""{"id":"a","state":"queued"}""", CourtRenderState.Pending)]
