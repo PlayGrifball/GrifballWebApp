@@ -702,7 +702,7 @@ export const createReplayScene = async (
     unseen.dispose();
     for (const { geometry, material } of kinds) {
       geometry.dispose();
-      material.dispose();
+      for (const one of [material].flat()) one.dispose();
     }
     // The sun's maps, for good: the first frame has none left to draw
     sunMaps();
