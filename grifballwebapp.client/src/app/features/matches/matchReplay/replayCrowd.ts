@@ -35,6 +35,8 @@ export interface Crowd {
   /** Gives one body its own back, which is about to go: the crowd draws the others. */
   give(model: Object3D): void;
   outlines(on: boolean): void;
+  /** Has the meshes drawn that something shown now is in, and no others: to be called once a frame, before anything is drawn. */
+  look(): void;
   /** Has the shape drawn of the bodies under these alone, and of those listed between them; null for all. */
   only(holders: readonly Object3D[] | null): void;
 }
@@ -46,6 +48,20 @@ interface Range { start: number, count: number }
 interface Gathered { geometry: Geometry, starts: readonly number[], counts: readonly number[], ranges: readonly Range[] }
 /** What a shape has of its pieces' corners. */
 const SHAPED = ['position', 'normal'];
+
+/** Says of a node whether it is in the scene with nothing above it hidden. Each is looked at once: made anew for each time things may have changed. */
+function shownNow(): (holder: Object3D) => boolean {
+  const seen = new Map<Object3D, boolean>();
+  const shown = (holder: Object3D): boolean => {
+    let is = seen.get(holder);
+    if (is === undefined) {
+      is = holder.visible && (holder.parent ? shown(holder.parent) : (holder as { isScene?: boolean }).isScene === true);
+      seen.set(holder, is);
+    }
+    return is;
+  };
+  return shown;
+}
 
 /** The bones of a crowd: what each follows, what a corner is put through before it, and what hides it. */
 function boneList(THREE: Three) {
@@ -62,19 +78,9 @@ function boneList(THREE: Three) {
       return sources.length - 1;
     },
     skeleton() {
-      const skeleton = new THREE.Skeleton(sources as InstanceType<Three['Bone']>[], before), place = new THREE.Matrix4(), seen = new Map<Object3D, boolean>();
-      /** In the scene, and nothing above it hidden. */
-      const shown = (holder: Object3D): boolean => {
-        let is = seen.get(holder);
-        if (is === undefined) {
-          is = holder.visible && (holder.parent ? shown(holder.parent) : (holder as { isScene?: boolean }).isScene === true);
-          seen.set(holder, is);
-        }
-        return is;
-      };
+      const skeleton = new THREE.Skeleton(sources as InstanceType<Three['Bone']>[], before), place = new THREE.Matrix4();
       skeleton.update = () => {
-        seen.clear();
-        const to = skeleton.boneMatrices as Float32Array;
+        const to = skeleton.boneMatrices as Float32Array, shown = shownNow();
         sources.forEach((source, bone) => {
           if (shown(holders[bone])) place.multiplyMatrices(source.matrixWorld, before[bone]).toArray(to, bone * 16);
           else to.fill(0, bone * 16, bone * 16 + 16);
@@ -272,6 +278,7 @@ export async function makeCrowd(THREE: Three, bodies: readonly Body[], outlineLo
     dropOnceSent(mesh.geometry);
   }
 
+  let outlined = true;
   const give = (pieces: readonly Piece[]) => { for (const { mesh, holder } of pieces) holder.add(mesh); };
   return {
     root, bodies: within,
@@ -289,9 +296,16 @@ export async function makeCrowd(THREE: Three, bodies: readonly Body[], outlineLo
     },
     give(model) {
       give(replaced.filter(piece => piece.model === model));
-      for (const { mesh, pieces } of made) if (pieces.every(piece => piece.model === model)) mesh.visible = false;
     },
-    outlines(on) { for (const outline of outlines) outline.visible = on; },
+    outlines(on) {
+      outlined = on;
+      for (const outline of outlines) outline.visible = on;
+    },
+    look() {
+      // Shrunk to nothing it would not be seen, but drawn all the same: a weapon put away, a body between two lives
+      const shown = shownNow();
+      for (const { mesh, pieces } of made) mesh.visible = (outlined || !outlines.includes(mesh)) && pieces.some(({ holder }) => shown(holder));
+    },
     only(holders) {
       for (const { geometry, pieces, ranges } of shapes) {
         const asked = holders ? ranges.filter((_, at) => holders.some(holder => pieces[at].model === holder || pieces[at].model.parent === holder)) : ranges;

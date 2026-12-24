@@ -913,6 +913,7 @@ export const createReplayScene = async (
     else controls.update();
     clearView();
     view.next();
+    crowd?.look();
     // A Spartan may have come since: its materials take the shadows too (one look every second or so)
     if (display && ++cascadeFrames % 60 === 0) joinNewcomers();
     sunMaps();

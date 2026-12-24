@@ -147,8 +147,20 @@ describe('makeCrowd', () => {
     expect(shape.geometry.drawRange.count).toBe(0);
     crowd.only(null);
     expect([shape.geometry.drawRange.start, shape.geometry.drawRange.count]).toEqual([0, all]);
+    const outline = crowd.root.children.find(part => part.name === 'team-glow')!;
     crowd.outlines(false);
     expect(crowd.root.children.filter(part => part.name === 'team-glow').map(part => part.visible)).toEqual([false]);
+
+    // What nobody shown is in is not drawn at all: the plain part of a hidden body, which is a mesh of its own
+    const drawnNow = () => { crowd.look(); return crowd.root.children.filter(part => part.visible).length; };
+    const whole = drawnNow();
+    one.group.visible = false;
+    expect(drawnNow()).toBeLessThan(whole);
+    two.group.visible = false;
+    expect(drawnNow()).toBe(0);
+    one.group.visible = two.group.visible = true;
+    expect(drawnNow()).toBe(whole);
+    expect(outline.visible).toBeFalse();
 
     // A newer render of the first comes: its body has its meshes again, and goes
     crowd.give(one.model);
