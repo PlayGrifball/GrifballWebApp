@@ -1243,7 +1243,7 @@ export const createReplayScene = async (
       for (const set of from.keys()) first?.remove(set);
       first?.add(mesh);
     }
-    made?.materials.forEach(joined);
+    made?.materials.forEach(material => joined(material));
     return made;
   };
   /** Bumped when the real court is no longer wanted, so one still being loaded is let go of when it arrives. */
@@ -1592,7 +1592,7 @@ export const createReplayScene = async (
     if (mapLights) model.add(mapLights);
     const far = keepFarMeshes(THREE, model, camera.far, camera.near);
     const known = (copy: Material) => { for (const ready of [...joined, shading?.ready]) ready?.add(copy); };
-    far.materials.forEach(known);
+    far.materials.forEach(material => known(material));
     asJoined = known;
     const shade = gameAo(THREE, renderer);
     occlusion = shade;
