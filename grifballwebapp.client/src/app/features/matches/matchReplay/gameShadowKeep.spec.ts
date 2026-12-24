@@ -160,9 +160,10 @@ describe('gameShadowKeep', () => {
   });
 
   it('copies no map that the renderer has not made', () => {
-    const { frame, renderer } = stage(), behind = new THREE.Group();
+    const { scene, frame, renderer } = stage(), behind = new THREE.Group();
     const render = renderer.render = jasmine.createSpy('render');
     behind.position.set(0, 0, 100);
+    scene.add(behind);
 
     expect(frame(0, [behind])).toEqual([]);
     expect(render).withContext('the still court alone').toHaveBeenCalledTimes(1);
