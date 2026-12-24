@@ -181,12 +181,15 @@ void main() {
 
 /**
  * The light beam the game adds over a panel (shader 1924643363's forward pass): two tinted pictures blended by a mask,
- * through an alpha picture, all scrolled and warped by a distortion picture, as strong as a fresnel makes it.
+ * through an alpha picture, all scrolled and warped by a distortion picture, as strong as a fresnel makes it. Exact: it
+ * multiplies its color by the camera's exposure and its opacity too, and is added as color x opacity, so the camera's
+ * exposure counts twice (at the court's half, the beam is a quarter of its own light, not a half). Left out: its fade
+ * within DepthFadeRange (0.1 units, 0.3 m) of the solid things behind it, which needs the scene's depth.
  */
 export const lightBeamFragment = (): string => /* glsl */ `
 #include <common>
 #include <logdepthbuf_pars_fragment>
-uniform float hlTime, hlExposure;
+uniform float hlTime, hlExposure, hlCamera;
 uniform sampler2D hlDiffuse1, hlDiffuse2, hlMask, hlAlpha, hlUvd;
 ${Object.entries(LIGHT_BEAM_FIELDS).map(([name, size]) => `uniform ${GLSL_TYPE[size]} ${name};`).join('\n')}
 varying vec2 vUv0, vUv1, vScale;
@@ -214,30 +217,52 @@ void main() {
   // no beam); edge on or from behind, 0 (all of it)
   float f = clamp(dot(normalize(vViewPosition), normalize(vNormal)), 0.0, 1.0);
   float fresnel = min(pow(max(f + fresnel_inv - 2.0 * fresnel_inv * f, 0.0), fresnel_power), 1.0);
-  gl_FragColor = vec4(color * hlExposure, clamp(fresnel_intensity * alpha * fresnel * alpha_multiplier, 0.0, 1.0));
+  // The camera's exposure is in the color and, once more, in the opacity (%549-%552)
+  gl_FragColor = vec4(color * hlExposure, clamp(fresnel_intensity * alpha * fresnel * alpha_multiplier, 0.0, 1.0) * hlCamera);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }
 `;
 
 /**
- * A light bridge's light is drawn over the glass pane that stands inside its panel. Measured in the game's pictures of
- * a court: the panel's bright frame lies over the dark pane, never under it. A panel is a thin box round the pane and
- * shows its near face, which is nearer the camera than the pane; three.js orders see-through things by their middles,
- * which here are a few centimeters apart either way round. So in that order a light bridge's layers count as this many
- * meters nearer than their middle: more than half a panel's thickness, far less than the gap to any other wall.
+ * How much farther than it is a light bridge's hard light is taken to be when see-through things are put in order, in
+ * meters. Exact: the "sort offset" of its material's tag (781714776, float at 0x64) is 15 units of 3.048 m, where the
+ * light beam's (1675974704) and the glass pane's (-418854719) are 0, and all three have the same sort layer ("normal").
+ * So the hard light is drawn before the pane that stands inside its panel, whichever is nearer, and is seen through the
+ * pane; the beam and the pane go by their own distance. MEASURED, that the offset puts it farther and not nearer: in
+ * the game's picture of a wall from inside (shot 10) its frame shows (0.105, 0.201, 0.241), what a pane 0.656 solid
+ * leaves of the frame's own (0.258, 0.493, 0.513) with the pane's (0.018, 0.033, 0.054) added.
  */
-export const HARD_LIGHT_SORT_BIAS = 0.3;
+export const HARD_LIGHT_SORT_OFFSET = 15 * 3.048;
 
+/**
+ * Where the light beam's bridge has its middle along its length, as a share of the beam's half length. Exact: the
+ * bridge's model (tag 226217404) is bounded from -5.2023492 to 5.2037439 units along it, its beam reaches 5.0033 to
+ * either side. The game puts a model's parts in order by the model's own place, and a panel seen lengthwise has its
+ * pane within a millimeter of its beam: these 6 mm on a court's side walls decide which lies over the other.
+ */
+export const LIGHT_BEAM_MIDDLE = (5.2037439 - 5.2023492) / 2 / 5.0033;
+
+interface Placed { matrixWorld: { elements: ArrayLike<number> } }
 /** A see-through thing in three.js's draw list. */
-export interface SortedDraw { groupOrder: number, renderOrder: number, z: number, id: number, material: { userData: Record<string, unknown> } }
+export interface SortedDraw { groupOrder: number, renderOrder: number, id: number, object: Placed & { userData: Record<string, unknown> }, material: { userData: Record<string, unknown> } }
 
-/** three.js's own order for see-through things (farthest first), with a light bridge's layers taken as nearer (HARD_LIGHT_SORT_BIAS). */
-export const hardLightSort = (a: SortedDraw, b: SortedDraw): number => {
-  if (a.groupOrder !== b.groupOrder) return a.groupOrder - b.groupOrder;
-  if (a.renderOrder !== b.renderOrder) return a.renderOrder - b.renderOrder;
-  const za = a.z - (a.material.userData['hardLight'] ? HARD_LIGHT_SORT_BIAS : 0), zb = b.z - (b.material.userData['hardLight'] ? HARD_LIGHT_SORT_BIAS : 0);
-  return za !== zb ? zb - za : a.id - b.id;
+/**
+ * The game's order for see-through things as `camera` sees them: farthest first by the depth of their middles, each as
+ * much farther as its material's sort offset says (HARD_LIGHT_SORT_OFFSET). A light beam's middle is its bridge's
+ * (LIGHT_BEAM_MIDDLE). MEASURED, that the depth and those middles are what the game goes by: the beams and the panes lie a
+ * few centimeters apart, and on all four walls that two of the game's pictures show from the side it is as they say (over
+ * its pane: both side walls in shot 8 and one near wall in shot 5; under it: the other near wall in shot 5).
+ */
+export const hardLightSort = (camera: Placed) => {
+  const far = ({ object, material }: SortedDraw) => {
+    const at = object.matrixWorld.elements, eye = camera.matrixWorld.elements, along = Number(object.userData['sortMiddle']) || 0;
+    // The camera looks down its own z axis
+    const depth = [0, 1, 2].reduce((sum, i) => sum - (at[12 + i] + along * at[i] - eye[12 + i]) * eye[8 + i], 0);
+    return depth + (Number(material.userData['sortOffset']) || 0);
+  };
+  return (a: SortedDraw, b: SortedDraw): number =>
+    a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || far(b) - far(a) || a.id - b.id;
 };
 
 const extOf = (m: Material) => (m.userData?.['gltfExtensions'] as Record<string, HardLightExtension> | undefined)?.[HARD_LIGHT_EXTENSION];
@@ -256,9 +281,9 @@ const fieldUniform = (THREE: Three, values: number[] | undefined, size: FieldSiz
 };
 
 /** The hard light material in place of `old`: its name, drawn see-through over what is behind it. */
-export const hardLightMaterial = (THREE: Three, old: Material, ext: HardLightExtension, textures: Partial<Record<Slot, Texture>>, time: { value: number }, exposure = HARD_LIGHT_EXPOSURE) => {
+export const hardLightMaterial = (THREE: Three, old: Material, ext: HardLightExtension, textures: Partial<Record<Slot, Texture>>, time: { value: number }, exposure = HARD_LIGHT_EXPOSURE, camera = HARD_LIGHT_EXPOSURE) => {
   const beam = ext.shader === 'lightBeam';
-  const uniforms: Record<string, { value: unknown }> = { hlTime: time, hlExposure: { value: exposure } };
+  const uniforms: Record<string, { value: unknown }> = { hlTime: time, hlExposure: { value: exposure }, ...(beam && { hlCamera: { value: camera } }) };
   for (const [name, size] of Object.entries(beam ? LIGHT_BEAM_FIELDS : HARD_LIGHT_FIELDS)) uniforms[name] = fieldUniform(THREE, ext.values[name], size);
   const sampler = (slot: Slot) => `hl${slot[0].toUpperCase()}${slot.slice(1)}`;
   for (const slot of slotsOf(ext)) {
@@ -282,7 +307,8 @@ export const hardLightMaterial = (THREE: Three, old: Material, ext: HardLightExt
   });
   // The beam is added to what is behind it, as much as its alpha says (the game's AddSrcTimesSrcAlpha)
   if (beam) Object.assign(material, { blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneFactor, blendEquation: THREE.AddEquation });
-  material.userData['hardLight'] = true;
+  material.userData['hardLight'] = beam ? 'lightBeam' : 'hardLight';
+  if (!beam) material.userData['sortOffset'] = HARD_LIGHT_SORT_OFFSET;
   return material;
 };
 
@@ -290,7 +316,8 @@ export const hardLightMaterial = (THREE: Three, old: Material, ext: HardLightExt
  * Draws every light bridge panel of a model that carries the extension with its hard light, on a device with room for it
  * (the caller decides: a phone keeps the flat look). Its pictures are the file's; `time` is the shader's clock in seconds,
  * moved on as each panel is drawn. A model whose pictures fail to load keeps its flat panels. Returns how many materials
- * it replaced.
+ * it replaced. `exposure` is what the shaders' color is multiplied by here, `camera` the camera's exposure, which the
+ * beam's opacity takes whoever multiplies the color by it (a frame drawn through the game's display does so at its end).
  */
 export const applyHardLights = async (
   THREE: Three,
@@ -299,6 +326,7 @@ export const applyHardLights = async (
   log: Pick<AppLog, 'warn'>,
   clock: () => number = () => performance.now() / 1000,
   exposure = HARD_LIGHT_EXPOSURE,
+  camera = HARD_LIGHT_EXPOSURE,
 ): Promise<number> => {
   const meshes: Mesh[] = [];
   root.traverse(o => { if (o instanceof THREE.Mesh) meshes.push(o); });
@@ -310,7 +338,7 @@ export const applyHardLights = async (
     for (const old of lit) {
       const ext = extOf(old)!;
       const entries = await Promise.all(slotsOf(ext).map(async slot => [slot, await loadTexture(ext.textures[slot]!)] as const));
-      made.set(old, hardLightMaterial(THREE, old, ext, Object.fromEntries(entries) as Record<Slot, Texture>, time, exposure));
+      made.set(old, hardLightMaterial(THREE, old, ext, Object.fromEntries(entries) as Record<Slot, Texture>, time, exposure, camera));
     }
   } catch (error) {
     log.warn('The light bridges\' pictures did not load: their flat look stays', error);
@@ -322,6 +350,11 @@ export const applyHardLights = async (
     if (!materials.some(m => made.has(m))) continue;
     const replaced = materials.map(m => made.get(m) ?? m);
     mesh.material = Array.isArray(mesh.material) ? replaced : replaced[0];
+    if (replaced.some(m => m.userData['hardLight'] === 'lightBeam')) {
+      mesh.geometry.computeBoundingBox();
+      const { min, max } = mesh.geometry.boundingBox!;
+      mesh.userData['sortMiddle'] = LIGHT_BEAM_MIDDLE * (max.x - min.x) / 2;
+    }
     mesh.onBeforeRender = () => { time.value = clock(); };
   }
   for (const old of made.keys()) old.dispose();
