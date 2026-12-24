@@ -1,9 +1,10 @@
 /**
  * How large the court is drawn, of the canvas: whole, and smaller (brought to the canvas's size by the display's last pass)
  * only where the graphics card cannot keep up. A stretch of a few seconds is judged at a time. Every value here is chosen:
- * 75% is the least whose picture still held up beside the whole one (measured at 1920x1080 on a processor's own graphics).
+ * at 75% the thin lights on the far towers were lost while the camera turned, for 2 frames a second more (measured at
+ * 1920x1080 on a processor's own graphics).
  */
-export const SCALES = [1, 0.85, 0.75] as const;
+export const SCALES = [1, 0.85] as const;
 /** Frames a second under which it is drawn smaller. */
 const SLOW = 50;
 /** How long a stretch judged is, and the longest a frame may take in it (a hidden tab), both in ms. */
