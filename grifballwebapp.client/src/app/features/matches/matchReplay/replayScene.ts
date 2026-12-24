@@ -118,8 +118,10 @@ const steepestLook = 1.5;
 const wheelStep = 0.02;
 /** How quickly the third-person camera catches up with where it should be: the share of the way left, a second (as a rate). */
 const chaseCatchUp = 10;
-/** How far a Spartan's outline in its team's color stands off its armor, in the model's units (meters). */
+/** How far a Spartan's outline in its team's color stands off its armor and what it holds, in meters. */
 const outlineWidth = 0.022;
+/** How far behind itself (meters) the outline is taken to be where depths are compared: farther than armor plates and a hammer's ribs stand off what is behind them, so it shows round the whole and not over them. CHOSEN by eye between 0.06 and 0.15. */
+const outlineBehind = 0.15;
 /** From this far off (meters) the outline widens a little with the distance, up to so many times: more made a far-off Spartan a blob. */
 const outlineNear = 20;
 const outlineWidest = 2;
@@ -1874,7 +1876,7 @@ export interface Glow { show(on: boolean): void }
 
 /**
  * Marks a Spartan as its team's, as the game does: an outline in the team's color around the armor (the armor drawn
- * again from behind, a little larger, in that color alone), which moves with it. One in many pieces is tinted instead.
+ * again from behind, a little larger, in that color alone), as wide on a weapon as on the armor, which moves with it. One in many pieces is tinted instead.
  */
 export function teamGlow(THREE: Three, model: Object3D, color: string): Glow {
   const pieces: Mesh[] = [];
@@ -1903,9 +1905,11 @@ export function teamGlow(THREE: Three, model: Object3D, color: string): Glow {
   // One for what bones move and one for the rest: three.js works a shared one's shader out again at each turn
   const [still, moved] = [0, 1].map(() => new THREE.MeshBasicMaterial({ color, side: THREE.BackSide }));
   still.onBeforeCompile = moved.onBeforeCompile = shader => {
-    shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n  float away = length((modelViewMatrix * vec4(position, 1.0)).xyz);\n  transformed += normalize(normal) * ${outlineWidth.toFixed(4)} * clamp(away / ${outlineNear.toFixed(1)}, 1.0, ${outlineWidest.toFixed(1)});`);
+    shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n  float grown = length((modelMatrix * vec4(normalize(normal), 0.0)).xyz);\n  float away = length((modelViewMatrix * vec4(position, 1.0)).xyz);\n  transformed += normalize(normal) * ${outlineWidth.toFixed(4)} / grown * clamp(away / ${outlineNear.toFixed(1)}, 1.0, ${outlineWidest.toFixed(1)});`)
+      .replace('#include <project_vertex>', `#include <project_vertex>\n  vec4 behind = projectionMatrix * (mvPosition - vec4(0.0, 0.0, ${outlineBehind.toFixed(2)}, 0.0));\n  gl_Position.z = behind.z / behind.w * gl_Position.w;`);
   };
-  for (const piece of pieces) {
+  // What is seen through (an energy sword's blade) has none: its shell, the back of a bare sheet, would show through it as solid color
+  for (const piece of pieces.filter(p => ![p.material].flat().some(material => material.transparent))) {
     const skinned = piece as SkinnedMesh;
     let shell: Mesh;
     if (skinned.isSkinnedMesh) {
