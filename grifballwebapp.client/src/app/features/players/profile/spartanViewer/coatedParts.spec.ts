@@ -1,4 +1,6 @@
 import { webgl } from '@shared/testing/spartanModels';
+import { releaseModel } from './spartanScene';
+import { sharedPictures } from './sharedPictures';
 import { joinCoatedParts, partsFragment, partsVertex, ROW, rowOf } from './coatedParts';
 import { applyInfiniteCoatings, CoatingExtension, CoatingZone, coatingDeclarations, INFINITE_COATING_EXTENSION, patchCoatingShader } from './infiniteCoating';
 
@@ -204,5 +206,71 @@ describe('joinCoatedParts', () => {
     expect(Math.max(...joined.map((value, i) => Math.abs(value - apart[i])))).toBeLessThanOrEqual(1);
     renderer.forceContextLoss();
     renderer.dispose();
+  });
+
+  it('draws the same with the whole scene\'s arrays, as bodies come and go', async () => {
+    if (!webgl) { pending('This browser has no WebGL.'); return; }
+    // The second wears two of the first's coatings and one of its own; what the first alone wears goes with it
+    const wears = [[0, 1, 2], [2, 1, 3], [4, 5, 0]].map(coatings => coatings.map(at => coating(at)));
+    const THREE = await import('three');
+    const canvas = Object.assign(document.createElement('canvas'), { width: 96, height: 64 });
+    const renderer = new THREE.WebGLRenderer({ canvas, preserveDrawingBuffer: true }), camera = new THREE.OrthographicCamera(-1.5, 1.5, 1, -1, 0.1, 10);
+    camera.position.z = 5;
+    const drawn = (root: InstanceType<Three['Object3D']>) => {
+      const scene = new THREE.Scene(), sun = new THREE.DirectionalLight(0xffffff, 2);
+      sun.position.set(1, 2, 3);
+      scene.add(root, sun, new THREE.AmbientLight(0xffffff, 0.5));
+      renderer.render(scene, camera);
+      const pixels = new Uint8Array(96 * 64 * 4), gl = renderer.getContext();
+      gl.readPixels(0, 0, 96, 64, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      return pixels;
+    };
+    const expected: Uint8Array[] = [];
+    for (const coatings of wears) {
+      const { root } = await weapon(coatings);
+      await joinCoatedParts(THREE, root);
+      expected.push(drawn(root));
+    }
+    // No room over: the arrays grow with each
+    const pictures = sharedPictures(THREE, renderer, 0)!;
+    const dressed = async (at: number) => {
+      const { root } = await weapon(wears[at]);
+      expect(await joinCoatedParts(THREE, root, () => false, pictures)).toBe(3);
+      return root;
+    };
+    const same = (root: InstanceType<Three['Object3D']>, at: number) => {
+      const now = drawn(root);
+      expect(Math.max(...now.map((value, i) => Math.abs(value - expected[at][i])))).withContext(`body ${at}`).toBeLessThanOrEqual(1);
+    };
+
+    const [first, second] = await Promise.all([dressed(0), dressed(1)]);
+    same(first, 0);
+    same(second, 1);
+    const both = pictures.megabytes();
+    releaseModel(THREE, new THREE.Scene(), first as InstanceType<Three['Group']>);
+    same(second, 1);
+    // The third takes the layers the first left
+    const third = await dressed(2);
+    same(second, 1);
+    same(third, 2);
+    expect(pictures.megabytes()).toBeLessThan(both * 1.5);
+    expect(new Set(expected.map(pixels => pixels.join())).size).toBe(3);
+    expect(renderer.getContext().getError()).toBe(0);
+    pictures.dispose();
+    renderer.forceContextLoss();
+    renderer.dispose();
+  });
+
+  it('keeps arrays of its own where the scene\'s have no room', async () => {
+    const { THREE, root, node } = await weapon([coating(0), coating(1)]);
+    const release = jasmine.createSpy('release');
+    let asked = 0;
+    const full = { place: () => Promise.resolve(asked++ ? null : { uniform: { value: new THREE.Texture() }, layers: [0, 1, 2, 3, 4, 5], release }), megabytes: () => 0, dispose: () => undefined };
+
+    expect(await joinCoatedParts(THREE, root, () => false, full)).toBe(2);
+
+    expect(release).toHaveBeenCalledTimes(1);
+    const { uniforms } = (node.children[0] as InstanceType<Three['Mesh']>).material as unknown as { uniforms: Record<string, { value: { image: { depth: number } } }> };
+    expect(uniforms['cMasks'].value.image.depth).toBe(6);
   });
 });
