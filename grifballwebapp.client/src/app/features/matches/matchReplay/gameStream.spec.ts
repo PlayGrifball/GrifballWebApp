@@ -224,7 +224,10 @@ describe('gameStream', () => {
   it('lights it by the camera\'s distance and the exposure, slides its pictures by the clock and drops it beyond its reach', () => {
     const drawn = gameStream(THREE, readGameStream(environment()) as GameStream, () => new THREE.Texture(), () => 0.5, 0.5);
     const made = drawn.group.children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
-    const from = (units: number) => made.onBeforeRender(null as never, null as never, camera([10, 20, 30 + units * 3.048]), null as never, null as never, null as never);
+    // The scene moves the court's floor down to the ground: the distance is to where it stands then
+    drawn.group.position.y = -152.4;
+    drawn.group.updateMatrixWorld(true);
+    const from = (units: number) => made.onBeforeRender(null as never, null as never, camera([10, 20 - 152.4, 30 + units * 3.048]), null as never, null as never, null as never);
 
     from(60);
     const tint = made.material.uniforms['tint'].value as THREE.Vector3;

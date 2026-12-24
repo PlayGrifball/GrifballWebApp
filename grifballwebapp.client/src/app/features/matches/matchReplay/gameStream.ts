@@ -349,7 +349,8 @@ export function gameStream(THREE: Three, stream: GameStream, load: (url: string)
 
       const eye = new THREE.Vector3();
       mesh.onBeforeRender = (_renderer, _scene, camera: Camera) => {
-        camera.getWorldPosition(eye);
+        // In the court file's axes, as the stream's place (gameEffects.ts)
+        group.worldToLocal(camera.getWorldPosition(eye));
         const distance = eye.distanceTo(origin) / unit;
         const light = distance > stream.lodDropDistance ? { intensity: 0, alpha: 0 } : streamLight(stream, layer, distance);
         (uniforms['tint'].value as InstanceType<Three['Vector3']>).set(color[0], color[1], color[2]).multiplyScalar(light.intensity * exposure);

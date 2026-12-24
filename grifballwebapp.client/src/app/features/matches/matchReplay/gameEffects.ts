@@ -268,7 +268,8 @@ export function gameEffects(THREE: Three, effects: GameEffects, load: (url: stri
     const where = new THREE.Vector3();
     const eye = new THREE.Vector3();
     mesh.onBeforeRender = (_renderer, _scene, camera: Camera) => {
-      camera.getWorldPosition(eye);
+      // The camera as the effects' places are given: in the court file's axes, which the scene moves the court in
+      group.worldToLocal(camera.getWorldPosition(eye));
       // Beyond the distance the game drops it at (its lod, in the game's units: the FX scale sizes the effect, not how
       // far it shows. MEASURED: the game's pictures show no steam from 57 to 76 units away; the streaks they show from
       // there are another object, the map's energy stream, which the game draws to 200 units): nothing
