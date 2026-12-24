@@ -56,6 +56,7 @@ import { PROBE_LIGHT } from './gameAmbient';
 import { GameProbes } from './gameProbes';
 import { GameScreenMirrors } from './gameScreenMirrors';
 import { joinShader } from './shaderPatch';
+import { shapeOf } from './gameWhole';
 
 type Three = typeof import('three');
 type Material = InstanceType<Three['Material']>;
@@ -324,6 +325,8 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
   // whenever a piece of another kind follows (some 40 times a frame, a fifth of this pass)
   const normals = Array.from({ length: 3 }, () => new THREE.MeshNormalMaterial({ side: THREE.DoubleSide }));
   const kinds: Mesh[][] = normals.map(() => []);
+  /** The shapes drawn in their parts' place (gameWhole.ts), and the layers they are on: no camera sees them otherwise. */
+  const inPlace = new Map<Mesh, number>();
   const list = new THREE.Scene();
   list.matrixWorldAutoUpdate = false;
   const inverseProjection = { value: new THREE.Matrix4() };
@@ -440,7 +443,10 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
           part.layers.mask = 0;
           return;
         }
-        kinds[kindOf(drawn)].push(drawn);
+        const shape = shapeOf(drawn);
+        if (shape && inPlace.has(shape)) return;
+        if (shape) inPlace.set(shape, shape.layers.mask);
+        kinds[kindOf(drawn)].push(shape ?? drawn);
       });
       const before = renderer.getRenderTarget(), clearing = renderer.autoClear, shadows = renderer.shadowMap?.autoUpdate;
       try {
@@ -449,6 +455,7 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
         renderer.setRenderTarget(pieces);
         renderer.clear?.();
         renderer.autoClear = false;
+        for (const shape of inPlace.keys()) shape.layers.mask |= camera.layers.mask;
         kinds.forEach((kind, index) => {
           if (index > 0 && kind.length === 0) return;
           // Their own places in the scene are left as they are: only listed here
@@ -458,6 +465,8 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
         });
       } finally {
         list.children = [];
+        for (const [shape, mask] of inPlace) shape.layers.mask = mask;
+        inPlace.clear();
         renderer.autoClear = clearing;
         if (renderer.shadowMap) renderer.shadowMap.autoUpdate = shadows;
         for (const { part, mask } of unseen) part.layers.mask = mask;

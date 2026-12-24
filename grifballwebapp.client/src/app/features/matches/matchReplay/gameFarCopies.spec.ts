@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { farCopies } from './gameFarCopies';
+import { farCopies, mayJoin, oneOf } from './gameFarCopies';
 
 describe('gameFarCopies', () => {
   /** A court at a height, with copies of a finely cut ball in a row along x, and a camera at the middle looking along +x. */
@@ -19,6 +19,65 @@ describe('gameFarCopies', () => {
     const at = new THREE.Matrix4();
     copies.getMatrixAt(copy, at);
     return at.elements[12];
+  });
+
+  it('makes one set of pieces of a shape and a material, each copy where its piece stood', () => {
+    const holder = new THREE.Group(), shape = new THREE.BoxGeometry(), look = new THREE.MeshStandardMaterial();
+    holder.position.set(0, -10, 0);
+    const pieces = [1, 2, 3].map(x => {
+      const piece = new THREE.Mesh(shape, look);
+      piece.position.x = x;
+      piece.castShadow = piece.receiveShadow = true;
+      return piece;
+    });
+    holder.add(...pieces);
+    holder.updateMatrixWorld(true);
+
+    const set = oneOf(THREE, pieces, holder.matrixWorld.clone().invert());
+
+    expect(holder.children).toEqual([]);
+    expect(drawn(set)).toEqual([1, 2, 3]);
+    expect([set.geometry, set.material, set.castShadow, set.receiveShadow, set.matrixAutoUpdate]).toEqual([shape, look, true, true, false]);
+    holder.add(set);
+    holder.updateMatrixWorld(true);
+    expect(set.matrixWorld.elements[13]).toBe(-10);
+  });
+
+  it('joins a solid still mesh by itself alone: none see-through, mirrored, moving, hidden, kept in the picture, holding others or drawn in parts', () => {
+    const piece = (change: (mesh: THREE.Mesh) => void = () => undefined) => {
+      const mesh = new THREE.Mesh<THREE.BufferGeometry, THREE.Material | THREE.Material[]>(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+      mesh.matrixAutoUpdate = false;
+      change(mesh);
+      mesh.updateMatrix();
+      mesh.updateMatrixWorld(true);
+      return mesh;
+    };
+    expect(mayJoin(piece())).toBeTrue();
+    const not: ((mesh: THREE.Mesh) => void)[] = [
+      mesh => { (mesh.material as THREE.Material).transparent = true; }, mesh => { mesh.scale.x = -1; }, mesh => { mesh.matrixAutoUpdate = true; }, mesh => { mesh.visible = false; },
+      mesh => { mesh.frustumCulled = false; }, mesh => { mesh.add(new THREE.Group()); }, mesh => { mesh.material = [new THREE.MeshStandardMaterial()]; },
+    ];
+    for (const change of not) expect(mayJoin(piece(change))).withContext(change.toString()).toBeFalse();
+    expect(mayJoin(new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial(), 2))).toBeFalse();
+    expect(mayJoin(new THREE.Group())).toBeFalse();
+  });
+
+  it('hides a copy of a near set from the camera alone, however few triangles the set has', () => {
+    const { root, camera } = court(), set = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial(), 3);
+    for (let copy = 0; copy < 3; copy++) set.setMatrixAt(copy, new THREE.Matrix4().makeTranslation(10 * (copy + 1), 10, 0));
+    root.add(set);
+    const copies = farCopies(THREE, root, new Set([set]));
+
+    copies.hide(set, 1, true);
+    copies.seenBy(camera);
+    expect(drawn(set)).toEqual([10, 30]);
+    // The sun has it
+    copies.all();
+    expect(drawn(set)).toEqual([10, 20, 30]);
+    copies.hide(set, 1, false);
+    copies.seenBy(camera);
+    expect(drawn(set)).toEqual([10, 20, 30]);
+    expect(() => copies.hide(new THREE.Group(), 0, true)).not.toThrow();
   });
 
   it('draws the copies in the view alone, in their order, and all of them again when asked', () => {

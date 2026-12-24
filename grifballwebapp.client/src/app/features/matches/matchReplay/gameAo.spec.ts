@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { AO_AMBIENT, AO_FRAGMENT_TOP, AO_PATCH, AO_INTENSITY, AO_LAYERS, AO_LIGHTS, AO_POWER, AO_TUNABLES, AoRenderer, ARC_COSINE, GAME_UNIT, gameAo, joinLayers, layerPixels, occludedFragment, OCCLUSION, shares, solidPiece, stepOnScreen } from './gameAo';
 import { FOG_PATCH, withGameFog } from './gameFog';
+import { castMoving } from './gameShadowKeep';
+import { joinShapes, shapeOf } from './gameWhole';
 
 describe('gameAo', () => {
   const lit = '#include <lights_physical_pars_fragment>\nvoid main() {\n#include <lights_fragment_begin>\n#include <lights_fragment_end>\n#include <aomap_fragment>\n}';
@@ -263,6 +265,30 @@ describe('gameAo', () => {
     scene.add(new THREE.Mesh(new THREE.BufferGeometry(), late));
     ao.draw(scene, camera);
     expect(late.onBeforeCompile).not.toBe(lateOwn);
+    ao.dispose();
+  });
+
+  it('draws a Spartan\'s shape once in place of its parts, seen for that alone', () => {
+    const { renderer } = fakeRenderer();
+    const root = new THREE.Group(), bone = new THREE.Bone(), skeleton = new THREE.Skeleton([bone]);
+    const parts = [1, 2].map(() => {
+      const mesh = new THREE.SkinnedMesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+      mesh.geometry.setAttribute('skinIndex', new THREE.Uint8BufferAttribute(new Uint8Array(96), 4)).setAttribute('skinWeight', new THREE.Float32BufferAttribute(new Float32Array(96), 4));
+      mesh.bind(skeleton);
+      return mesh;
+    });
+    root.add(bone, ...parts);
+    castMoving(root);
+    joinShapes(THREE, root);
+    const shape = shapeOf(parts[0])!, camera = new THREE.PerspectiveCamera(), drawn: unknown[] = [];
+    renderer.render = ((drawing: THREE.Object3D) => { if (drawing.name === '' && drawing.children.length > 0) drawn.push([[...drawing.children], shape.layers.test(camera.layers)]); }) as never;
+    const ao = gameAo(THREE, renderer);
+
+    ao.draw(root, camera);
+    ao.draw(root, camera);
+
+    expect(drawn).toEqual([[[shape], true], [[shape], true]]);
+    expect(shape.layers.test(camera.layers)).toBeFalse();
     ao.dispose();
   });
 

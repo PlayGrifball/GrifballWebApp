@@ -109,6 +109,11 @@ describe('gameDisplay', () => {
     // The light's own picture is drawn after the frame, before the frame goes on
     expect(renderer.drawn.map(d => d.target)).toEqual([pass.meter!.target, null]);
     expect(pass.material.defines).toEqual({ GAME_METER: '' });
+    // Nothing is read back while the card has other work to do
+    renderer.drawn.length = 0;
+    pass.begin();
+    pass.end(undefined, false);
+    expect(renderer.drawn.map(d => d.target)).toEqual([null]);
     expect(pass.material.uniforms['exposure'].value).toBe(0.5);
     pass.dispose();
     for (const plain of [gameDisplayPass(THREE, renderer, settings, -1, null, false), gameDisplayPass(THREE, recording(), settings, -1, null, true)]) {

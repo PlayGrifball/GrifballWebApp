@@ -52,7 +52,7 @@ export interface CoatingExtension {
   swatchTexCoord?: number;
   /**
    * A Forge block's: the set its grime is read through where the map scales the block (its pictures' set, stretched as
-   * the placed object stretches the face: the game's vertex shader). A mesh without that set is not scaled: its pictures' own.
+   * the placed object stretches the face: the game's vertex shader), and so what says how much it does. A mesh without that set is not scaled: its pictures' own.
    */
   grimeTexCoord?: number;
   textures: Partial<Record<'asg' | 'mask0' | 'mask1' | 'normal', number>>;
@@ -261,6 +261,17 @@ export const coatingNormal = /* glsl */ `vec3 mapN = co.normal * 2.0 - 1.0;
       tiles[0] *= faceDirection;
       tiles[1] *= faceDirection;
     #endif
+    #ifdef GRIME_UV
+      // The game takes this frame from the set BEFORE the block's scale stretches it, its two axes by the longer one's
+      // length: along the axis that is stretched the most the normals' tilt all but goes. How much each is stretched is
+      // what the grime's set has of the pictures' own
+      vec4 stretched = vec4( dFdx( vGrimeUv ), dFdy( vGrimeUv ) ), whole = vec4( dFdx( vNormalMapUv ), dFdy( vNormalMapUv ) );
+      tiles[0] *= length( whole.xz ) / max( length( stretched.xz ), 1e-9 );
+      tiles[1] *= length( whole.yw ) / max( length( stretched.yw ), 1e-9 );
+      float longer = inversesqrt( max( max( dot( tiles[0], tiles[0] ), dot( tiles[1], tiles[1] ) ), 1e-12 ) );
+      tiles[0] *= longer;
+      tiles[1] *= longer;
+    #endif
     vec2 xy = co.xy + vec2( dot( own, tiles[0] ), dot( own, tiles[1] ) );
     normal = normalize( tiles[0] * xy.x + tiles[1] * xy.y + normal * sqrt( clamp( 1.0 - dot( xy, xy ), 0.0, 1.0 ) ) );
   } else if ( cFrames > 0.5 ) {
@@ -341,6 +352,16 @@ export const coatingUniforms = (
     cExtra: { value: each((z, k) => new THREE.Vector4(z?.scratchMetallic ?? 0, z?.scratchRoughness ?? 0, z?.emissive ?? 0, z && (z.on || k === 0) ? 1 : 0)) },
   };
 };
+
+/**
+ * The uniforms as three.js sends them soonest: a list of vectors as its numbers in one row. It would put them in a row
+ * itself each time a part's material is drawn, a dozen lists for each of a Spartan's 30 or so parts, every frame.
+ */
+export const inRows = (uniforms: Record<string, { value: unknown }>): Record<string, { value: unknown }> =>
+  Object.fromEntries(Object.entries(uniforms).map(([name, uniform]) => {
+    const list = uniform.value as { toArray(): number[] }[];
+    return [name, Array.isArray(list) && typeof list[0]?.toArray === 'function' ? { value: new Float32Array(list.flatMap(vector => vector.toArray())) } : uniform];
+  }));
 
 /** One picture of each color, for a part missing one: no mask, no grime or scratches and full light, a flat normal. */
 const single = (THREE: Three, rgba: [number, number, number, number]) => {
@@ -492,8 +513,9 @@ const coatedMaterial = (
   const material = new THREE.MeshStandardMaterial({ name: old.name, side: old.side, normalMap: pictures.normal, map: tiles });
   const uniforms = coatingUniforms(THREE, ext, pictures, arrays, arrays.layers);
   if (ext.grimeTexCoord !== undefined) material.defines = { ...material.defines, GRIME_UV: attributeOf(ext.grimeTexCoord) };
+  const rows = inRows(uniforms);
   material.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, uniforms);
+    Object.assign(shader.uniforms, rows);
     shader.vertexShader = patchGrimeVertex(shader.vertexShader);
     shader.fragmentShader = patchCoatingShader(shader.fragmentShader);
   };
