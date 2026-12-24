@@ -89,7 +89,7 @@ export interface FirstPersonArms {
   pose(pose: FirstPersonPose, camera: Camera): boolean;
   /** Draws nothing until posed again. */
   hide(): void;
-  /** Draws the arms over what the renderer drew, with the camera they were last posed for. */
+  /** Draws the arms over what the renderer drew, with the camera they were last posed for. Whether there were any. */
   draw(renderer: SceneRenderer, camera: Camera): boolean;
   /** The scene the arms are drawn in, to light like the court. */
   readonly scene: InstanceType<Three['Scene']>;

@@ -1,5 +1,5 @@
 import { webgl } from '@shared/testing/spartanModels';
-import { DISPLAY, EXPOSURE_RANGE_EV, GAME_EXPOSURE_EV, gameDisplayPass, lutScale, readGameDisplay, SKY_EXPOSURE_OFFSET_EV } from './gameDisplay';
+import { COMPOSITE, DISPLAY, EXPOSURE_RANGE_EV, GAME_EXPOSURE_EV, GAME_SHARPENING, gameDisplayPass, lutScale, readGameDisplay, SKY_EXPOSURE_OFFSET_EV } from './gameDisplay';
 import { testDisplay } from './gameDisplay.testing';
 
 describe('gameDisplay', () => {
@@ -119,6 +119,42 @@ describe('gameDisplay', () => {
     }
   });
 
+  it('draws one sample a pixel for the temporal antialiasing: graded, then smoothed, then to the screen, sharpened', async () => {
+    const THREE = await import('three');
+    const renderer = recording();
+    const pass = gameDisplayPass(THREE, renderer, readGameDisplay({ display: testDisplay() })!, -1, null, false, true);
+    const smoothed = new THREE.Texture();
+    let graded: unknown = null;
+
+    pass.begin();
+    // What is drawn next reads a copy of the frame so far, and goes on in the frame
+    const copy = pass.seen();
+    expect(copy).not.toBe(pass.target.texture);
+    expect(renderer.getRenderTarget()).toBe(pass.target);
+    pass.end(picture => { graded = picture; return smoothed; });
+
+    expect([pass.target.samples, pass.target.depthTexture !== null]).toEqual([0, true]);
+    expect(renderer.drawn.map(d => (d.target as { texture?: unknown } | null)?.texture ?? null)).toEqual([copy, graded, null]);
+    expect(pass.material.defines).toEqual({ GAME_TEMPORAL: '' });
+    expect(pass.composite!.uniforms['resolved'].value).toBe(smoothed);
+    expect(pass.composite!.uniforms['strength'].value).toBe(0.6);
+    // Not smoothed (the court is not lit yet): the graded picture itself
+    pass.begin();
+    pass.end();
+    expect(pass.composite!.uniforms['resolved'].value).toBe(graded);
+    const freed = jasmine.createSpy('dispose');
+    pass.composite!.addEventListener('dispose', freed);
+    pass.dispose();
+    expect(freed).toHaveBeenCalledTimes(1);
+    // The game's strength is its setting's 60 of 100, and 0.28 of it for what is brighter
+    expect(GAME_SHARPENING).toEqual({ strength: 0.6, brighter: 0.28 });
+    expect(COMPOSITE).toContain('vec3(0.28)');
+
+    const plain = gameDisplayPass(THREE, renderer, readGameDisplay({ display: testDisplay() })!);
+    expect([plain.composite, plain.target.samples, plain.seen()]).toEqual([null, 4, plain.target.texture]);
+    plain.dispose();
+  });
+
   it('turns the table into floats the pass filters by hand (texel by texel, as the game\'s trilinear sampler), and lets go of all it made', async () => {
     const THREE = await import('three');
     const pass = gameDisplayPass(THREE, recording(), readGameDisplay({ display: testDisplay(2, 65535) })!);
@@ -140,14 +176,17 @@ describe('gameDisplay', () => {
     const renderer = new THREE.WebGLRenderer({ canvas: document.createElement('canvas') });
     let error = '';
     renderer.debug.onShaderError = (gl, program, vertex, fragment) => { error += `${gl.getShaderInfoLog(vertex)} ${gl.getShaderInfoLog(fragment)}`; };
-    const pass = gameDisplayPass(THREE, renderer, readGameDisplay({ display: testDisplay(4) })!);
+    for (const temporal of [false, true]) {
+      const pass = gameDisplayPass(THREE, renderer, readGameDisplay({ display: testDisplay(4) })!, 0, undefined, undefined, temporal);
 
-    pass.begin();
-    renderer.render(new THREE.Scene(), new THREE.PerspectiveCamera());
-    pass.end();
+      pass.begin();
+      renderer.render(new THREE.Scene(), new THREE.PerspectiveCamera());
+      pass.seen();
+      pass.end();
 
-    expect(error).toBe('');
-    pass.dispose();
+      expect(error).toBe('');
+      pass.dispose();
+    }
     renderer.forceContextLoss();
     renderer.dispose();
   });

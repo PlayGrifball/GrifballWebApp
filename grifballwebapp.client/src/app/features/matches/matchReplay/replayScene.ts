@@ -4,6 +4,7 @@ import { HudColors } from '@shared/charts/hudColors';
 import { asLevelSky, gameSkyMesh, readGameSky, SkyRenderer, sunInScene } from './gameSky';
 import { holdCourtGlow } from './gameGlow';
 import { gameScoreboard, ScoreboardView } from './gameScoreboard';
+import { canBloom } from './gameBloom';
 import { DisplayRenderer, GAME_EXPOSURE_EV, GameDisplayPass, gameDisplayPass, readGameDisplay } from './gameDisplay';
 import { gameBeams, readGameBeams } from './gameBeams';
 import { gameEffects, readGameEffects } from './gameEffects';
@@ -96,6 +97,8 @@ const chestHeight = 1.2;
  * a player looking the way they aim (third person), or at their eyes (first person).
  */
 export type CameraMode = 'orbit' | 'top' | 'free' | 'follow' | 'third' | 'first';
+/** Where the names are kept, drawn over the antialiased picture by themselves: no camera looks at this layer. */
+const TAG_LAYER = 31;
 /** The modes that put the camera where a player is, turned as they aim: the visitor does not move it. */
 const rides = (mode: CameraMode) => mode === 'third' || mode === 'first';
 
@@ -301,10 +304,9 @@ export const createReplayScene = async (
   /** The copies of the real court's far pieces, of which only those in the view are drawn (null without a real court). */
   let copies: FarCopies | null = null;
   /** A court with its water as the game's shader draws it (gameWater.ts): its contact shading, then its frame. Null without. */
-  /** PROTOTYPE (?taa=1): one sample a pixel and the game's temporal antialiasing. */
-  const TEMPORAL_ON = globalThis.location?.search.includes('taa=1') ?? false;
-  let temporal: GameTemporal | null = null;
   let water: { shade: () => void, draw: () => void } | null = null;
+  /** The game's temporal antialiasing, with the game's display where the renderer can keep its pictures. Null: four samples a pixel. */
+  let temporal: GameTemporal | null = null;
 
   const { minX, minY, maxX, maxY } = replay.bounds;
   const [left, , near] = toScene(replay, minX, minY, null);
@@ -454,7 +456,7 @@ export const createReplayScene = async (
   const visorShape = keep(new THREE.BoxGeometry(figureRadius * 0.7, 0.22, figureRadius * 1.3));
   const visorLook = flat(colors.heading);
   interface Actor {
-    group: Group, figure: Object3D, carrier: Object3D, model: Group | null, rig: Rig | null,
+    group: Group, figure: Object3D, carrier: Object3D, tag: Object3D, model: Group | null, rig: Rig | null,
     /** The model's mixer, the clips it has been given an action for, and those playing now. */
     mixer: AnimationMixer | null, actions: Map<AnimationClip, AnimationAction>, playing: Set<AnimationAction>,
     /** The model's own stance, held until the game's clips take the body over. */
@@ -493,10 +495,11 @@ export const createReplayScene = async (
     figure.add(visor);
     castMoving(figure);
     visor.position.y -= figureHeight / 2;
-    group.add(figure, ring, carrier, nameTag(THREE, player.name, color, colors, keep));
+    const tag = nameTag(THREE, player.name, color, colors, keep);
+    group.add(figure, ring, carrier, tag);
     group.visible = false;
     scene.add(group);
-    actors.set(player.id, { group, figure, carrier, model: null, rig: null, mixer: null, actions: new Map(), playing: new Set(), stance: null, holds: { hammer: null, sword: null, none: null }, held: null, holding: null, weapons: [], glow: null, grip: null, pitch: null, color });
+    actors.set(player.id, { group, figure, carrier, tag, model: null, rig: null, mixer: null, actions: new Map(), playing: new Set(), stance: null, holds: { hammer: null, sword: null, none: null }, held: null, holding: null, weapons: [], glow: null, grip: null, pitch: null, color });
   }
   // The ball: a gold sphere until the game's own model comes (or when it cannot), which takes its place in the same group
   const ball = new THREE.Group();
@@ -630,9 +633,9 @@ export const createReplayScene = async (
    * water reads what lies under it there.
    */
   const drawCourt = () => {
-    if (temporal && display) {
-      const size = (renderer as unknown as DisplayRenderer).getDrawingBufferSize(new THREE.Vector2());
-      temporal.aside(camera, size.x, size.y);
+    if (temporal) {
+      const { x, y } = (renderer as unknown as DisplayRenderer).getDrawingBufferSize(drawingSize);
+      temporal.aside(camera, x, y);
     }
     if (water) water.shade();
     else occlusion?.draw(scene, camera);
@@ -641,16 +644,16 @@ export const createReplayScene = async (
     if (first) first.draw(camera, lit);
     else lit();
   };
+  const drawingSize = new THREE.Vector2();
   /** The names over the finished picture: sharp, and never part of what is held over. */
   const drawTags = () => {
     const clearing = renderer.autoClear;
     renderer.autoClear = false;
-    for (const { group } of actors.values()) {
-      const tag = group.getObjectByName('name-tag');
-      if (!tag || !group.visible) continue;
+    for (const { group, tag } of actors.values()) {
+      if (!group.visible) continue;
       tag.layers.set(0);
       renderer.render(tag, camera);
-      tag.layers.set(31);
+      tag.layers.set(TAG_LAYER);
     }
     renderer.autoClear = clearing;
   };
@@ -685,10 +688,11 @@ export const createReplayScene = async (
       lightArms();
       armed = firstPerson.draw(renderer, camera);
     }
-    if (temporal) {
-      temporal.straighten(camera);
-      const going = [...actors].filter(([, a]) => a.group.visible).map(([id, a]) => [id, { position: a.group.position, yaw: a.group.rotation.y }] as const);
-      display?.end(frame => temporal!.resolve(frame, going, armed));
+    const smoothing = temporal;
+    if (smoothing) {
+      smoothing.straighten(camera);
+      const going = [...actors].filter(([, { group }]) => group.visible).map(([id, { group }]) => [id, { position: group.position, yaw: group.rotation.y }] as const);
+      display?.end(graded => smoothing.resolve(graded, going, armed));
       drawTags();
     } else display?.end();
     if (mirrored && !mirrored.drawn && ++mirrored.frames > VOLUME_AFTER_FRAMES) drawVolume(mirrored);
@@ -1000,10 +1004,7 @@ export const createReplayScene = async (
     let made: GameDisplayPass | null = null;
     try {
       // The frame takes the camera's exposure whole, in the pass: the sky, the effects and the fog are in the game's units
-      made = gameDisplayPass(THREE, renderer as DisplayRenderer, shown, GAME_EXPOSURE_EV, undefined, undefined, TEMPORAL_ON);
-      // PROTOTYPE: ?sharp=<strength> of the game's sharpening
-      const sharp = new URLSearchParams(globalThis.location?.search).get('sharp');
-      if (made.composite && sharp !== null) made.composite.uniforms['strength'].value = Number(sharp);
+      made = gameDisplayPass(THREE, renderer as DisplayRenderer, shown, GAME_EXPOSURE_EV, undefined, undefined, canBloom(renderer as DisplayRenderer));
       const built = gameSkyMesh(THREE, renderer as SkyRenderer, settings, replay.floor * metersPerFoot);
       scene.add(built.mesh);
       // The sun's and the lights' diffuse light as the game gives it, and the map's own reflection volume
@@ -1258,10 +1259,9 @@ export const createReplayScene = async (
     for (const ready of [...joined, shading?.ready]) for (const material of far.materials) ready?.add(material);
     const shade = gameAo(THREE, renderer);
     occlusion = shade;
-    if (TEMPORAL_ON) {
-      temporal = gameTemporal(THREE, renderer as unknown as TemporalRenderer, shade.depth, pass.target.depthTexture);
-      for (const { group } of actors.values()) group.getObjectByName('name-tag')?.layers.set(31);
-    }
+    const smoothing = pass.composite ? gameTemporal(THREE, renderer as unknown as TemporalRenderer, shade.depth, pass.target.depthTexture) : null;
+    temporal = smoothing;
+    if (smoothing) for (const { tag } of actors.values()) tag.layers.set(TAG_LAYER);
     lightByProbes(model.userData['environment'], shade);
     // After the fog and every other join: the water's shader takes the material's fog by pixel
     const settings = readGameWater(model.userData['environment']);
@@ -1288,9 +1288,11 @@ export const createReplayScene = async (
       if (cascades === shading) cascades = null;
       far.dispose();
       shade.dispose();
-      temporal?.dispose();
-      temporal = null;
-      for (const { group } of actors.values()) group.getObjectByName('name-tag')?.layers.set(0);
+      if (smoothing) {
+        smoothing.dispose();
+        temporal = null;
+        for (const { tag } of actors.values()) tag.layers.set(0);
+      }
       if (occlusion === shade) occlusion = null;
     };
   };

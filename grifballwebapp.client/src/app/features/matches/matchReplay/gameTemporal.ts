@@ -168,8 +168,6 @@ export function gameTemporal(THREE: Three, renderer: TemporalRenderer, depth: Te
   let dropped = true;
   return {
     material,
-    /** Nothing shown before counts any more: the picture jumped (a scrub, another view). */
-    drop() { dropped = true; },
     /** Sets the camera a part of a pixel aside for the frame; `straighten` puts it back. */
     aside(camera: PerspectiveCamera, width: number, height: number) {
       const [x, y] = JITTER[turn++ & 7], j = uniforms.jitter.value.set(x - 0.5, y - 0.5);

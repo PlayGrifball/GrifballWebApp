@@ -128,11 +128,14 @@ describe('createFirstPersonArms', () => {
       getPixelRatio: () => 1, setSize: () => undefined, setAnimationLoop: () => undefined,
     };
 
-    arms.draw(renderer, camera);
+    expect(arms.draw(renderer, camera)).toBeFalse();
     expect(drawn).toEqual([]);
 
     arms.pose(posed(), camera);
-    arms.draw(renderer, camera);
+    // As far aside in the pixel as the court is drawn
+    camera.projectionMatrix.elements[8] = 0.003;
+    expect(arms.draw(renderer, camera)).toBeTrue();
+    expect(drawn[0].camera.projectionMatrix.elements[8]).toBe(0.003);
     expect(renderer.clearDepth).toHaveBeenCalledTimes(1);
     expect(drawn).toHaveSize(1);
     expect(drawn[0].scene).toBe(arms.scene);
