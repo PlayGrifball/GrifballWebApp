@@ -25,6 +25,7 @@ import { joinShader } from './shaderPatch';
 import { sameLooks } from './gameFewerShaders';
 import { isShape, joinShapes, shapeOf } from './gameWhole';
 import { Crowd, makeCrowd } from './replayCrowd';
+import { cardTurns } from './cardTurns';
 import { applyGamePanes } from './gamePanes';
 import { applyGameRocks } from './gameRocks';
 import { phoneLakes } from './gamePhoneLake';
@@ -279,8 +280,8 @@ export interface ReplayScene {
   dispose(): void;
 }
 
-/** What makeShaders is to make besides the shaders of what is under a root. */
-interface ToMake { pictures?: Promise<unknown>, passes?: readonly Pass[], jobs?: readonly (() => void)[] }
+/** What makeShaders is to make besides the shaders of what is under a root, and whether nobody waits for them any more. */
+interface ToMake { pictures?: Promise<unknown>, passes?: readonly Pass[], jobs?: readonly (() => void)[], gone?: () => boolean }
 
 /** Makes the scene; `lost` is called if the browser takes the canvas's WebGL away (out of GPU memory, say). */
 export type ReplaySceneFactory = (canvas: HTMLCanvasElement, replay: Replay, court: ReplayCourt | null, colors: HudColors, lost: () => void) => Promise<ReplayScene>;
@@ -356,6 +357,8 @@ export const createReplayScene = async (
   let making: number | null = null;
   /** How many models' shaders and pictures are being made ready: the graphics card is busy with them. */
   let preparing = 0;
+  /** Whoever sends the graphics card something large, or has shaders made, waits for a turn. */
+  const atCard = cardTurns();
   /** The shaders whose final code is made. */
   const drawnWith = new WeakSet<object>();
   /** A court with its water as the game's shader draws it (gameWater.ts): its contact shading, then its frame. Null without. */
@@ -454,7 +457,7 @@ export const createReplayScene = async (
     if (onPhone()) await shrinkTextures(THREE, gltf.scene, armsTextureOnPhone, log);
     else await applyInfiniteCoatings(THREE, gltf.scene, i => gltf.parser.getDependency('texture', i), log, drawing.anisotropy);
     return gltf;
-  }, log, blades, arms => makeArmsShaders(arms));
+  }, log, blades, arms => atCard(() => makeArmsShaders(arms)));
   firstPerson.scene.environment = scene.environment;
   const armsSky = new THREE.HemisphereLight(HEMISPHERE_SKY, HEMISPHERE_GROUND, HEMISPHERE_INTENSITY);
   const armsSun = new THREE.DirectionalLight(0xffffff, 0);
@@ -795,7 +798,7 @@ export const createReplayScene = async (
     }
   };
   /** Has the shaders of what is under `root` (the whole scene without one) made in the background, joined to all they are to be joined to. */
-  const makeShaders = async (root: Object3D = view.scene, { pictures, passes, jobs }: ToMake = {}) => {
+  const makeShaders = async (root: Object3D = view.scene, { pictures, passes, jobs, gone = () => disposed }: ToMake = {}) => {
     joinNewcomers(root);
     occlusion?.join(root, water?.waters);
     display?.meter?.join(root);
@@ -804,7 +807,7 @@ export const createReplayScene = async (
       await display?.meter?.settled();
       await compileAhead(renderer, root, camera, view.scene, display?.target ?? null, {
         draw: part => view.alone(part, camera, () => { drawUnseen(); }),
-        gone: () => disposed, seen: drawnWith, passes, jobs,
+        gone, seen: drawnWith, passes, jobs,
         later: pictures && { come: pictures, waits: material => (material as Material | undefined)?.userData['coated'] === true },
       });
     } finally {
@@ -1229,14 +1232,21 @@ export const createReplayScene = async (
   };
   /** Bumped when the real court is no longer wanted, so one still being loaded is let go of when it arrives. */
   let courtTurn = 0;
+  /** Told when it is bumped: a court on its way gives up its turn at the card. */
+  let overtaken: () => void = () => undefined;
+  const nextCourt = (): number => {
+    overtaken();
+    return ++courtTurn;
+  };
   /** Makes the court's shaders and passes ready before it is drawn, once what they depend on has come: for one that went meanwhile, nothing. */
   const makeReady = async (turn: number, pictures: Promise<unknown>, jobs?: readonly (() => void)[]) => {
     making = turn;
     try {
       // (the cubemap is drawn once it has come, which would wait for every shader being made)
-      await Promise.all(coming);
-      if (disposed || turn !== courtTurn) return;
-      await makeShaders(view.scene, { pictures, passes: rehearse(), jobs });
+      const gone = () => disposed || turn !== courtTurn;
+      if (!gone()) await Promise.race([Promise.all(coming), new Promise<void>(go => { overtaken = go; })]);
+      if (gone()) return;
+      await makeShaders(view.scene, { pictures, passes: rehearse(), jobs, gone });
     } finally {
       // (another court's may be being made since)
       if (making === turn) making = null;
@@ -1247,9 +1257,12 @@ export const createReplayScene = async (
   /** The Spartans in a few drawings (replayCrowd.ts), while none is on its way; null until then, and where they do not share their pictures. */
   let crowd: Crowd | null = null, arriving = 0, crowdDue: ReturnType<typeof setTimeout> | undefined;
   const gatherCrowd = async () => {
+    const turn = crowdDue, gone = () => disposed || turn !== crowdDue || arriving > 0;
+    await atCard(async () => { if (!gone()) await joinAll(gone); });
+  };
+  const joinAll = async (gone: () => boolean) => {
     crowd?.open();
     crowd = null;
-    const turn = crowdDue, gone = () => disposed || turn !== crowdDue || arriving > 0;
     const bodies = [...actors.values()].flatMap(({ model, color }) => (model ? [{ model, color }] : []));
     try {
       const made = await makeCrowd(THREE, bodies, () => crowdOutline(THREE), gone);
@@ -1963,35 +1976,37 @@ export const createReplayScene = async (
         const model = gltf.scene;
         if (!disposed) await shrinkTextures(THREE, model, spartanTextureHere(), log);
         keepInView(THREE, model);
-        await joinCoatedParts(THREE, model, () => disposed, coatings);
-        if (disposed) {
+        // Its coatings' pictures go to the card as its parts are joined
+        const ready = await atCard(async () => {
+          await joinCoatedParts(THREE, model, () => disposed, coatings);
+          if (disposed) return null;
+          // Standing as posed in its stance (still: a replay moves it about, it does not act yet), feet on the floor
+          const mixer = new THREE.AnimationMixer(model);
+          let standing: AnimationAction | null = null;
+          if (stance) {
+            // Its body only: what is in the hands is the film's to say (the stance shows what its owner picked)
+            standing = mixer.clipAction(bodyOnly(THREE, stance));
+            standing.play();
+            mixer.update(0);
+          }
+          // Where its own origin is (under its hips), not at the middle of its box: a hammer held out to one side would
+          // push the Spartan off the spot the film has them on
+          model.position.set(0, -boundsOf(THREE, model).min.y, 0);
+          partSkinned(model);
+          // Before what makes its shadow and outline of the parts it has
+          const stowed = stowWeapons(THREE, model, weapons);
+          wearThruster(THREE, model, thruster);
+          castsMoving(model);
+          joinShapes(THREE, model);
+          const glow = teamGlow(THREE, model, actor.color);
+          await makeShaders(model);
+          return { mixer, standing, stowed, glow };
+        });
+        if (!ready || disposed) {
           releaseModel(THREE, scene, model);
           return false;
         }
-        // Standing as posed in its stance (still: a replay moves it about, it does not act yet), feet on the floor
-        const mixer = new THREE.AnimationMixer(model);
-        let standing: AnimationAction | null = null;
-        if (stance) {
-          // Its body only: what is in the hands is the film's to say (the stance shows what its owner picked)
-          standing = mixer.clipAction(bodyOnly(THREE, stance));
-          standing.play();
-          mixer.update(0);
-        }
-        // Where its own origin is (under its hips), not at the middle of its box: a hammer held out to one side would
-        // push the Spartan off the spot the film has them on
-        model.position.set(0, -boundsOf(THREE, model).min.y, 0);
-        partSkinned(model);
-        // Before what makes its shadow and outline of the parts it has
-        const stowed = stowWeapons(THREE, model, weapons);
-        wearThruster(THREE, model, thruster);
-        castsMoving(model);
-        joinShapes(THREE, model);
-        const glow = teamGlow(THREE, model, actor.color);
-        await makeShaders(model);
-        if (disposed) {
-          releaseModel(THREE, scene, model);
-          return false;
-        }
+        const { mixer, standing, stowed, glow } = ready;
         fallen.forget(player);
         if (actor.model) {
           // An older render of theirs gives way (it hangs on their group, not the scene)
@@ -2097,9 +2112,11 @@ export const createReplayScene = async (
         pivot.add(model);
         castsMoving(pivot);
         // Made before it is seen, as a Spartan's are: one that joins a scene in play has its shaders made as it is drawn, and the page stands still for each
-        await makeShaders(pivot);
-        // It is in the hands of the player looked through too
-        await makeArmsShaders(pivot);
+        await atCard(async () => {
+          await makeShaders(pivot);
+          // It is in the hands of the player looked through too
+          await makeArmsShaders(pivot);
+        });
         if (disposed) {
           releaseModel(THREE, scene, model);
           return false;
@@ -2134,68 +2151,72 @@ export const createReplayScene = async (
       }
     },
     async court(url, arrived) {
-      const turn = ++courtTurn;
+      const turn = nextCourt();
       try {
         const gltf = await loadModel(url, arrived);
         const model = gltf.scene;
         // Its coatings' pictures: the shaders are made while they are read
         const pictures: Promise<void>[] = [];
         if (!disposed && turn === courtTurn) await courtPictures(gltf, more => pictures.push(more));
-        // The scene gone, or the plain court asked for while this one came
-        if (disposed || turn !== courtTurn) {
-          releaseModel(THREE, scene, model);
-          return false;
-        }
-        // The model is the map as the film measures it, in meters; the scene's floor is at height 0
-        model.name = 'real-court';
-        model.position.y = -replay.floor * metersPerFoot;
-        partSides(THREE, model);
-        // The court stands still: its pieces' places are worked out once
-        model.traverse(part => {
-          part.updateMatrix();
-          part.matrixAutoUpdate = false;
-        });
-        coming = [];
-        lightCourt(model);
-        model.updateMatrixWorld(true);
-        ballStand = null;
-        model.traverse(part => { if (!ballStand && part.name.startsWith('Ball_Stand')) ballStand = part.getWorldPosition(new THREE.Vector3()); });
-        // What is see-through is never one of a set near the court; before the scoreboard looks for its segments among it
-        const clear: Mesh[] = [];
-        model.traverse(part => { if (mayBeSet(part) && (part.material as Material).transparent) clear.push(part); });
-        clear.forEach(inSets);
-        const board = gameScoreboard(model, model.userData['environment']);
-        const { parts, sets } = gatherPieces(model, board);
-        standing = parts;
-        // (the others' are small, and soon made)
-        const lakes = new Set([...(water?.waters ?? [])].flatMap(lake => (lake as Mesh).material));
-        if (occlusion) sameLooks(THREE, model, material => lakes.has(material));
-        const made = inBatches(model, board);
-        if (realCourt) {
-          scene.remove(realCourt);
-          releaseModel(THREE, scene, realCourt);
-        }
-        realCourt = model;
-        scoreboard = board;
-        board?.show(scores);
-        scene.add(model);
-        // What the court made of its pieces since it was lit (a far set drawn in one go) takes the shadows too
-        if (cascades) receiveCascades(cascades);
-        cascades?.kept?.changed();
-        batched = made;
-        copies = farCopies(THREE, model, sets, made?.batches);
-        stillCourt = model;
-        plain.visible = false;
-        // Where the real floor is, a little off the middle (where the ball's stand is): the marks go just over it,
-        // and the rings a little over the players' feet, which are on it
-        const down = new THREE.Raycaster(new THREE.Vector3(center.x + length * 0.2, floorSearch, center.z + depth * 0.2), new THREE.Vector3(0, -1, 0));
-        const heights = down.intersectObject(model, true).map(hit => hit.point.y).filter(y => Math.abs(y) < floorWithin);
-        const floorAt = heights.length > 0 ? Math.max(...heights) : 0;
-        for (const mark of lying) mark.part.position.y = mark.over + (mark.atFeet ? ringLift : floorAt);
-        showAgain();
-        await makeReady(turn, Promise.all(pictures), canBatch(renderer) ? made?.jobs(renderer) : undefined);
-        // Another came, or this one went, while they were made: it was let go of with its scene
-        if (disposed || turn !== courtTurn) return false;
+        // Before the Spartans that wait: the plain court goes on until the one being made is
+        const stands = await atCard(async () => {
+          // The scene gone, or the plain court asked for while this one came
+          if (disposed || turn !== courtTurn) {
+            releaseModel(THREE, scene, model);
+            return false;
+          }
+          // The model is the map as the film measures it, in meters; the scene's floor is at height 0
+          model.name = 'real-court';
+          model.position.y = -replay.floor * metersPerFoot;
+          partSides(THREE, model);
+          // The court stands still: its pieces' places are worked out once
+          model.traverse(part => {
+            part.updateMatrix();
+            part.matrixAutoUpdate = false;
+          });
+          coming = [];
+          lightCourt(model);
+          model.updateMatrixWorld(true);
+          ballStand = null;
+          model.traverse(part => { if (!ballStand && part.name.startsWith('Ball_Stand')) ballStand = part.getWorldPosition(new THREE.Vector3()); });
+          // What is see-through is never one of a set near the court; before the scoreboard looks for its segments among it
+          const clear: Mesh[] = [];
+          model.traverse(part => { if (mayBeSet(part) && (part.material as Material).transparent) clear.push(part); });
+          clear.forEach(inSets);
+          const board = gameScoreboard(model, model.userData['environment']);
+          const { parts, sets } = gatherPieces(model, board);
+          standing = parts;
+          // (the others' are small, and soon made)
+          const lakes = new Set([...(water?.waters ?? [])].flatMap(lake => (lake as Mesh).material));
+          if (occlusion) sameLooks(THREE, model, material => lakes.has(material));
+          const made = inBatches(model, board);
+          if (realCourt) {
+            scene.remove(realCourt);
+            releaseModel(THREE, scene, realCourt);
+          }
+          realCourt = model;
+          scoreboard = board;
+          board?.show(scores);
+          scene.add(model);
+          // What the court made of its pieces since it was lit (a far set drawn in one go) takes the shadows too
+          if (cascades) receiveCascades(cascades);
+          cascades?.kept?.changed();
+          batched = made;
+          copies = farCopies(THREE, model, sets, made?.batches);
+          stillCourt = model;
+          plain.visible = false;
+          // Where the real floor is, a little off the middle (where the ball's stand is): the marks go just over it,
+          // and the rings a little over the players' feet, which are on it
+          const down = new THREE.Raycaster(new THREE.Vector3(center.x + length * 0.2, floorSearch, center.z + depth * 0.2), new THREE.Vector3(0, -1, 0));
+          const heights = down.intersectObject(model, true).map(hit => hit.point.y).filter(y => Math.abs(y) < floorWithin);
+          const floorAt = heights.length > 0 ? Math.max(...heights) : 0;
+          for (const mark of lying) mark.part.position.y = mark.over + (mark.atFeet ? ringLift : floorAt);
+          showAgain();
+          await makeReady(turn, Promise.all(pictures), canBatch(renderer) ? made?.jobs(renderer) : undefined);
+          // Another came, or this one went, while they were made: it was let go of with its scene
+          return !disposed && turn === courtTurn;
+        }, true);
+        if (!stands) return false;
         if (!courtLogged) log.info('The theater shows the real court', undefined, facts());
         courtLogged = true;
         return true;
@@ -2205,7 +2226,7 @@ export const createReplayScene = async (
       }
     },
     plainCourt() {
-      courtTurn++;
+      nextCourt();
       if (!realCourt) return;
       scene.remove(realCourt);
       releaseModel(THREE, scene, realCourt);
@@ -2226,6 +2247,7 @@ export const createReplayScene = async (
     },
     dispose() {
       disposed = true;
+      overtaken();
       canvas.removeEventListener('webglcontextlost', onLost);
       renderer.setAnimationLoop(null);
       resizer.disconnect();
