@@ -91,6 +91,8 @@
   gap: 8px 12px;
 }
 
+.mr-full { padding-inline: 18px; }
+
 @media (max-width: 600px) {
   .mr-options { gap: 8px; }
   .mr-full { padding-inline: 12px; letter-spacing: 0.06em; }
