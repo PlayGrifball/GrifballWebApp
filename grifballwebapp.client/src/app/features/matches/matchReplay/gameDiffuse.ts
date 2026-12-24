@@ -18,6 +18,10 @@
  * with each light switched off in turn, linear light): the game's floor takes 0.33 to 0.40 of the sun's diffuse light
  * three.js gives it, and all of the sky's ambient light. These terms come to 0.38 there: (1 - 0.57) x 0.93 x 0.95.
  *
+ * EXACT too: a surface's roughness is its maps' alone (the default material's shader, shbc 1172209746, and the sun's).
+ * three.js adds to it how much the geometry's normal turns from one pixel to the next (its geometryRoughness), which on
+ * a narrow bevel is most of a whole unit: a dark block's edges caught the sun as pale dotted lines the game does not have.
+ *
  * Not done: the game's wrapped diffuse (its subsurface materials).
  */
 import { joinShader } from './shaderPatch';
@@ -40,6 +44,10 @@ export const DIFFUSE_GLSL = /* glsl */ `float gameRough = material.roughness;
 	vec3 gameF0 = min( material.specularColorBlended, vec3( 1.0 - gameRough ) );
 	vec3 gameF = material.specularColorBlended + ( max( vec3( 1.0 - gameRough ), gameF0 ) - gameF0 ) * pow( 1.0 - dotVH, 5.0 );
 	reflectedLight.directDiffuse += irradiance * diffuseBRDF * mix( 1.0 - F, ( 1.0 - min( gameF, vec3( 1.0 ) ) ) * ( 1.0 - gameRough / 3.0 ) * gameDisney, gameDiffuse );`;
+/** three.js's chunk that sets a surface's roughness up, and the line that adds the geometry's to it: left out where `gameDiffuse` is 1. */
+export const ROUGHNESS_CHUNK = 'lights_physical_fragment';
+export const ROUGHNESS_LINE = 'material.roughness += geometryRoughness;';
+export const ROUGHNESS_GLSL = 'material.roughness += geometryRoughness * ( 1.0 - gameDiffuse );';
 export const DIFFUSE_UNIFORM = 'uniform float gameDiffuse;\n';
 
 /**
@@ -53,6 +61,7 @@ export function withGameDiffuseChunk(THREE: Three): boolean {
   if (chunk.includes(DIFFUSE_GLSL)) return true;
   if (!chunk.includes(DIFFUSE_LINE)) return false;
   THREE.ShaderChunk[DIFFUSE_CHUNK] = DIFFUSE_UNIFORM + chunk.replace(DIFFUSE_LINE, DIFFUSE_GLSL);
+  THREE.ShaderChunk[ROUGHNESS_CHUNK] = THREE.ShaderChunk[ROUGHNESS_CHUNK].replace(ROUGHNESS_LINE, ROUGHNESS_GLSL);
   return true;
 }
 

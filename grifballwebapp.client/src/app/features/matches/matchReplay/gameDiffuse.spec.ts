@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import { DIFFUSE_CHUNK, DIFFUSE_GLSL, DIFFUSE_LINE, DIFFUSE_PATCH, DIFFUSE_UNIFORM, gameDiffuseUniforms, withGameDiffuse, withGameDiffuseChunk } from './gameDiffuse';
+import { DIFFUSE_CHUNK, DIFFUSE_GLSL, DIFFUSE_LINE, DIFFUSE_PATCH, DIFFUSE_UNIFORM, gameDiffuseUniforms, ROUGHNESS_CHUNK, ROUGHNESS_GLSL, ROUGHNESS_LINE, withGameDiffuse, withGameDiffuseChunk } from './gameDiffuse';
 
 describe('gameDiffuse', () => {
-  let chunk: string;
-  beforeEach(() => { chunk = THREE.ShaderChunk[DIFFUSE_CHUNK]; });
-  afterEach(() => { THREE.ShaderChunk[DIFFUSE_CHUNK] = chunk; });
+  let chunk: string, roughness: string;
+  beforeEach(() => { chunk = THREE.ShaderChunk[DIFFUSE_CHUNK]; roughness = THREE.ShaderChunk[ROUGHNESS_CHUNK]; });
+  afterEach(() => { THREE.ShaderChunk[DIFFUSE_CHUNK] = chunk; THREE.ShaderChunk[ROUGHNESS_CHUNK] = roughness; });
 
   it('puts the game\'s diffuse terms beside three.js\'s own in its standard direct light, once', () => {
     const plain = chunk.split(DIFFUSE_UNIFORM).join('').replace(DIFFUSE_GLSL, DIFFUSE_LINE);
@@ -26,6 +26,17 @@ describe('gameDiffuse', () => {
     // Again: the chunk stays as it is
     expect(withGameDiffuseChunk(THREE)).toBeTrue();
     expect(THREE.ShaderChunk[DIFFUSE_CHUNK]).toBe(made);
+  });
+
+  it('leaves out what three.js adds to a surface\'s roughness where its geometry turns, on the court alone', () => {
+    const plain = roughness.replace(ROUGHNESS_GLSL, ROUGHNESS_LINE);
+    expect(plain.split(ROUGHNESS_LINE)).toHaveSize(2);
+    THREE.ShaderChunk[ROUGHNESS_CHUNK] = plain;
+    THREE.ShaderChunk[DIFFUSE_CHUNK] = chunk.split(DIFFUSE_UNIFORM).join('').replace(DIFFUSE_GLSL, DIFFUSE_LINE);
+
+    expect(withGameDiffuseChunk(THREE)).toBeTrue();
+
+    expect(THREE.ShaderChunk[ROUGHNESS_CHUNK]).toBe(plain.replace(ROUGHNESS_LINE, 'material.roughness += geometryRoughness * ( 1.0 - gameDiffuse );'));
   });
 
   it('leaves a chunk that is not the one it knows', () => {
