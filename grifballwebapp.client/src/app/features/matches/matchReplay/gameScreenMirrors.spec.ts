@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { BAKED_GLSL } from './gameBakedMirrors';
-import { gameScreenMirrors, HALVED_FRAGMENT, MIRRORED_LEVEL, RAY_FRAGMENT, SCREEN_MIRRORED_GLSL, SCREEN_MIRRORS, SPREAD_FRAGMENT } from './gameScreenMirrors';
+import { FACE_AT, FACE_GLSL, gameScreenMirrors, HALVED_FRAGMENT, HIGHEST, MIRRORED_LEVEL, RAY_FRAGMENT, SCREEN_MIRRORED_GLSL, SCREEN_MIRRORS, SPREAD_FRAGMENT } from './gameScreenMirrors';
 
 describe('gameScreenMirrors', () => {
   /** The passes a frame draws, by name, with where they are drawn to. */
@@ -60,10 +60,36 @@ describe('gameScreenMirrors', () => {
     mirrors.dispose();
   });
 
+  it('is not looked for from so high up that no floor could show any, and says so to the materials once', () => {
+    const { camera, frame } = mirroring();
+    expect(HIGHEST).toBeCloseTo(27.4, 1);
+    frame();
+    camera.position.y = HIGHEST - 0.1;
+    expect(frame()).toHaveSize(3);
+    camera.position.y = HIGHEST + 0.1;
+    expect(frame()).toEqual(['game-mirrors-none']);
+    expect(frame()).toEqual([]);
+    // Another size is another picture to clear, and down again it is looked for
+    expect(frame({ width: 640, height: 360 })).toEqual(['game-mirrors-none']);
+    frame();
+    camera.position.y = 2;
+    expect(frame()).toHaveSize(3);
+  });
+
+  it('is looked up where the pixel\'s own normal sends the light: the piece\'s face kept before its normal map', () => {
+    expect(THREE.ShaderLib.standard.fragmentShader).toContain(FACE_AT);
+    expect(FACE_GLSL).toBe(FACE_AT + '\n\tgameFace = normal;');
+    expect(SCREEN_MIRRORED_GLSL).toContain('reflect( reflect( - viewDir, normal ), gameFace )');
+  });
+
   it('leaves a cubemap\'s face without', () => {
-    const { drawn, target, mirrors, pass } = mirroring();
+    const { drawn, target, mirrors, pass, frame } = mirroring();
     mirrors.leave(pass);
     expect(drawn).toEqual([{ name: 'game-mirrors-none', target, layer: 2 }]);
+    // What the frames have cleared before does not stand for it
+    expect(frame()).toEqual(['game-mirrors-none']);
+    mirrors.leave(pass);
+    expect(frame({ width: 802 })).toEqual(['game-mirrors-none']);
     mirrors.dispose();
   });
 });

@@ -178,6 +178,38 @@ describe('gameAo', () => {
     ao.dispose();
   });
 
+  it('has what is mirrored on the screen worked out from its pictures for each frame, and none of it for a cubemap\'s face', () => {
+    const { renderer, drawn } = fakeRenderer();
+    const scene = new THREE.Scene(), ao = gameAo(THREE, renderer), camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.2, 500);
+    const mirrors = { draw: jasmine.createSpy('draw'), leave: jasmine.createSpy('leave'), dispose: jasmine.createSpy('dispose') };
+    ao.mirror(mirrors);
+
+    ao.draw(scene, camera);
+
+    const read = drawn.find(d => (d.target as THREE.WebGLRenderTarget).texture === ao.uniforms.gameAoMap.value)!.target;
+    const pieces = drawn[0].target as THREE.WebGLRenderTarget;
+    expect(mirrors.draw).toHaveBeenCalledOnceWith(jasmine.objectContaining({ depth: pieces.depthTexture, normals: pieces.texture, width: 800, height: 450, camera, target: read, layer: 2 }));
+    expect(mirrors.leave).not.toHaveBeenCalled();
+    ao.draw(scene, camera, 128);
+    expect(mirrors.draw).toHaveBeenCalledTimes(1);
+    expect(mirrors.leave).toHaveBeenCalledOnceWith(jasmine.objectContaining({ width: 128, target: read, layer: 2 }));
+    ao.dispose();
+    expect(mirrors.dispose).toHaveBeenCalledTimes(1);
+  });
+
+  it('says where a way in the camera\'s view lies on the picture, for a lens moved within its pixel too', () => {
+    const { renderer } = fakeRenderer();
+    const ao = gameAo(THREE, renderer), camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.2, 500), way = new THREE.Vector3(0.4, -0.3, -2);
+    camera.setViewOffset(800, 450, 30, -20, 800, 450);
+
+    ao.draw(new THREE.Scene(), camera);
+
+    const [x, y, right, up] = ao.uniforms.gameAoLens.value.toArray(), there = way.clone().applyMatrix4(camera.projectionMatrix);
+    expect(way.x * x / -way.z + right).toBeCloseTo(there.x / 2 + 0.5, 9);
+    expect(way.y * y / -way.z + up).toBeCloseTo(there.y / 2 + 0.5, 9);
+    ao.dispose();
+  });
+
   it('works a picture of its own size out for another drawing than the canvas\'s, and the canvas\'s again after it', () => {
     const { renderer, drawn } = fakeRenderer();
     const scene = new THREE.Scene(), ao = gameAo(THREE, renderer), camera = new THREE.PerspectiveCamera(-90, 1, 0.2, 500);

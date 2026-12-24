@@ -295,7 +295,7 @@ export function solidPiece(part: Object3D): boolean {
 /** How three.js draws a piece, each with a shader of its own: 0 alone, 1 many in one go, 2 by bones. */
 const kindOf = (piece: Mesh & { isInstancedMesh?: boolean, isSkinnedMesh?: boolean }): number => (piece.isSkinnedMesh ? 2 : Number(!!piece.isInstancedMesh));
 
-/** What a lit material reads where there is no occlusion and there are no light probes: nor anything mirrored on the screen: the layers of one texel. */
+/** What a lit material reads where there is no occlusion, there are no light probes and nothing is mirrored on the screen: the layers of one texel. */
 export function unshadedLayers(THREE: Three) {
   const layers = new THREE.DataArrayTexture(new Float32Array([1, 1, 1, 1, 0, 0, 0, -1, 0, 0, 0, 0]), 1, 1, 3);
   layers.type = THREE.FloatType;
