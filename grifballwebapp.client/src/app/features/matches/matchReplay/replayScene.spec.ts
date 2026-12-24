@@ -2030,13 +2030,13 @@ describe('with the game\'s own clips', () => {
     let unpacked = () => undefined as void;
     const held = new Promise<void>(done => { unpacked = done; });
     const Real = window.DecompressionStream;
-    const unpacking = spyOn(window, 'DecompressionStream').and.callFake(((format: CompressionFormat) => {
+    const unpacking = spyOn(window, 'DecompressionStream').and.callFake((function(format: CompressionFormat) {
       const { readable, writable } = new Real(format);
       return { writable, readable: readable.pipeThrough(new TransformStream({ flush: () => held })) };
     }) as never);
     const freed = spyOn(THREE.Data3DTexture.prototype, 'dispose').and.callThrough();
-    // The probes' pictures alone are two slices deep
-    const probesFreed = () => freed.calls.all().filter(call => (call.object as InstanceType<typeof THREE.Data3DTexture>).image.depth === 2).length;
+    // The probes' pictures: two slices deep, and wide enough for two probes (the display's small table is as deep, not as wide)
+    const probesFreed = () => freed.calls.all().map(call => (call.object as InstanceType<typeof THREE.Data3DTexture>).image).filter(({ width, depth }) => depth === 2 && width >= 16).length;
     const said = log(), scene = await createReplayScene(sized(), replay, null, colors, none, said, targets());
 
     expect(await scene.court(withEnvironment({ ...wholeLook, lightProbes }))).toBeTrue();

@@ -83,7 +83,7 @@ export function readGameLightProbes(environment: unknown): GameLightProbes | nul
 
 /** The bytes that are deflated in `data`, a base64 text. */
 async function inflated(data: string): Promise<Uint8Array> {
-  const bytes = Uint8Array.from(atob(data), c => c.charCodeAt(0));
+  const bytes = Uint8Array.from(atob(data), c => c.codePointAt(0)!);
   return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
 }
 
