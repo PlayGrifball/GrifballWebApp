@@ -1065,6 +1065,8 @@ describe('with the game\'s own clips', () => {
     scene.score([1, 0]);
     const gltf = JSON.parse(atob(withEnvironment({ scoreboard: { teams: [{ team: 0, segments: [5], scores: { 1: [5] } }] } }).split(',')[1]));
     gltf.nodes[0].name = 'Lamp @5';
+    // Farther from the camera than the game still draws a segment (101 m): the score is to be read from anywhere
+    gltf.nodes[0].translation = [0, replay.floor * metersPerFoot, -300];
     expect(await scene.court('data:model/gltf+json;base64,' + btoa(JSON.stringify(gltf)))).toBeTrue();
     const lamp = (): Object3D => {
       const found: Object3D[] = [];
@@ -1072,6 +1074,8 @@ describe('with the game\'s own clips', () => {
       return found[0];
     };
 
+    const from = draw(0).camera.position, at = lamp().matrixWorld.elements;
+    expect(Math.hypot(at[12] - from.x, at[13] - from.y, at[14] - from.z)).toBeGreaterThan(101);
     expect(lamp().visible).toBeTrue();
     scene.score([0, 0]);
     expect(lamp().visible).withContext('a score the board has no segment for').toBeFalse();
@@ -1780,12 +1784,11 @@ describe('with the game\'s own clips', () => {
     const before = frames.length;
     draw(0);
 
-    // The contact shading's depth, then the two steps into the display pass's target, which is then shown
+    // The two steps into the display pass's target, which is then shown (the contact shading's depth is a drawing of its own pieces)
     const drawn = frames.slice(before);
-    expect(drawn).toHaveSize(3);
-    expect(drawn[1].scene).toBe(drawn[2].scene);
+    expect(drawn).toHaveSize(2);
+    expect(drawn[0].scene).toBe(drawn[1].scene);
     expect(drawn[1].scene).toEqual(jasmine.objectContaining({ isWebGLRenderTarget: true, width: 800, height: 450 }));
-    expect(drawn[0].scene).not.toBe(drawn[1].scene);
     expect(lake.layers.mask).toBe(1);
     // The court gone, the frame is drawn in one step again
     expect(await scene.court(triangle)).toBeTrue();
@@ -1937,10 +1940,10 @@ describe('with the game\'s own clips', () => {
     expect(lights.children.map(light => (light as { isPointLight?: boolean }).isPointLight)).toEqual([true]);
     // Made after the sun's cascades, which put three.js's own light shader back: the game's falloff is in it
     expect(THREE.ShaderChunk.lights_pars_begin).toContain(GAME_DISTANCE);
-    // One frame on, before the scene's next look for new materials: what was in the scene before the court (the ball,
-    // the goals) has the cascades and the contact shading but not the fog and the sky light yet. three.js shares a
-    // program between materials with one program cache key, and a piece without the fog drawing with a fogged
-    // program leaves the fog's samplers on texture units it gives to others: each kind has a key of its own
+    // What was in the scene before the court (the ball, the goals) has the fog and the sky light as soon as the court is
+    // there, joined after its cascades: its shaders are made ready with the court's. three.js shares a program between
+    // materials with one program cache key, and one that names not all the patches it draws with leaves the fog's samplers
+    // on texture units it gives to others: each kind has a key of its own
     draw();
     const keysOf = (root: Object3D) => {
       const keys = new Set<string>();
@@ -1951,7 +1954,7 @@ describe('with the game\'s own clips', () => {
       return keys;
     };
     const courtKeys = keysOf(named('real-court')), sceneKeys = keysOf(draw(0).scene);
-    const others = [...sceneKeys].filter(key => !key.includes(`|${FOG_PATCH}|`));
+    const others = [...sceneKeys].filter(key => !courtKeys.has(key));
     expect(courtKeys.size).toBeGreaterThan(0);
     expect([...courtKeys].every(key => key.endsWith(`|${FOG_PATCH}|${AMBIENT_PATCH}|${CASCADES_PATCH}|${AO_PATCH}`) || key.endsWith(`|${FOG_PATCH}|${AMBIENT_PATCH}|${CASCADES_PATCH}`))).toBeTrue();
     // The court's pieces mirror their surroundings at a grazing angle as the game does, joined before the fog
@@ -1960,8 +1963,7 @@ describe('with the game\'s own clips', () => {
     expect([...courtKeys].every(key => key.includes(`|${DIFFUSE_PATCH}|${GRAZING_PATCH}|`))).toBeTrue();
     expect(THREE.ShaderChunk[DIFFUSE_CHUNK]).toContain(DIFFUSE_GLSL);
     expect(others.length).toBeGreaterThan(0);
-    expect(others.filter(key => courtKeys.has(key))).toEqual([]);
-    expect(others.every(key => key.includes(`|${CASCADES_PATCH}`))).toBeTrue();
+    expect(others.every(key => key.includes(`|${CASCADES_PATCH}|${FOG_PATCH}|`))).withContext([...others].join('\n')).toBeTrue();
     // A lit piece's shader takes them all, whatever joined it first: the sky's light goes into the light the contact
     // shading then takes its share of, and the map's lights' loops are the ones written out
     for (let frames = 0; frames < 60; frames++) draw();
@@ -2056,11 +2058,14 @@ describe('with the game\'s own clips', () => {
     const probesFreed = () => freed.calls.all().map(call => (call.object as InstanceType<typeof THREE.Data3DTexture>).image).filter(({ width, depth }) => depth === 2 && width >= 16).length;
     const said = log(), scene = await createReplayScene(sized(), replay, null, colors, none, said, targets());
 
-    expect(await scene.court(withEnvironment({ ...wholeLook, lightProbes }))).toBeTrue();
+    // Its court waits for them, and another comes meanwhile
+    const waiting = scene.court(withEnvironment({ ...wholeLook, lightProbes }));
+    for (let i = 0; i < 200 && unpacking.calls.count() === 0; i++) await new Promise(done => setTimeout(done, 5));
     expect(unpacking).toHaveBeenCalledTimes(1);
     expect(await scene.court(triangle)).toBeTrue();
     expect(probesFreed()).toBe(0);
     unpacked();
+    expect(await waiting).withContext('the court that went').toBeFalse();
     for (let i = 0; i < 200 && probesFreed() < 3; i++) await new Promise(done => setTimeout(done, 5));
 
     expect(probesFreed()).toBe(3);

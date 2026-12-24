@@ -5,6 +5,7 @@ import { asLevelSky, gameSkyMesh, readGameSky, SkyRenderer, sunInScene } from '.
 import { holdCourtGlow } from './gameGlow';
 import { gameScoreboard, ScoreboardView } from './gameScoreboard';
 import { canBloom } from './gameBloom';
+import { reverseDepth } from './gameDepth';
 import { DisplayRenderer, GAME_EXPOSURE_EV, GameDisplayPass, gameDisplayPass, readGameDisplay } from './gameDisplay';
 import { gameBeams, readGameBeams } from './gameBeams';
 import { gameEffects, readGameEffects } from './gameEffects';
@@ -265,7 +266,7 @@ export const createReplayScene = async (
   colors: HudColors,
   lost: () => void,
   log: Pick<AppLog, 'warn' | 'info'>,
-  graphics: SceneGraphicsFactory = webglGraphics,
+  graphics: SceneGraphicsFactory = (three, canvas) => webglGraphics(three, canvas, !onPhone()),
 ): Promise<ReplayScene> => {
   const [THREE, { GLTFLoader }, { OrbitControls }, { MeshoptDecoder }, { CSM }] = await Promise.all([
     import('three'),
@@ -320,7 +321,7 @@ export const createReplayScene = async (
   /** The court (its turn) whose shaders are being made: the last picture stands meanwhile. */
   let making: number | null = null;
   /** A court with its water as the game's shader draws it (gameWater.ts): its contact shading, then its frame. Null without. */
-  let water: { shade: () => void, draw: () => void } | null = null;
+  let water: { waters: ReadonlySet<Object3D>, shade: () => void, draw: () => void } | null = null;
   /** The game's temporal antialiasing, with the game's display where the renderer can keep its pictures. Null: four samples a pixel. */
   let temporal: GameTemporal | null = null;
   /** Where the court's effects lie on the picture, for it. */
@@ -335,6 +336,8 @@ export const createReplayScene = async (
   const span = Math.max(length, depth);
 
   const camera = new THREE.PerspectiveCamera(45, 1, 0.2, span * 8);
+  const reversed = (renderer as { capabilities?: { reversedDepthBuffer?: boolean } }).capabilities?.reversedDepthBuffer === true;
+  reverseDepth(camera, reversed);
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
   controls.target.copy(center);
@@ -656,7 +659,7 @@ export const createReplayScene = async (
     const nothing = new THREE.Scene(), unseen = new THREE.WebGLRenderTarget(1, 1), before = renderer.getRenderTarget();
     renderer.setRenderTarget(unseen);
     occlusion?.draw(nothing, camera);
-    display?.begin(nothing, camera);
+    display?.begin();
     const smoothing = temporal;
     // What it holds over is dropped at the first frame: that one is of another size
     display?.end(smoothing ? graded => smoothing.resolve(graded, []) : undefined);
@@ -670,7 +673,7 @@ export const createReplayScene = async (
   /** Has the shaders of what is under `root` (the whole scene without one) made in the background, joined to all they are to be joined to. */
   const makeShaders = async (root: Object3D = view.scene) => {
     if (cascades) joinNewcomers(cascades, root);
-    occlusion?.join(root);
+    occlusion?.join(root, water?.waters);
     display?.meter?.join(root);
     await compileAhead(renderer, root, camera, view.scene, display?.target ?? null, () => disposed);
   };
@@ -741,7 +744,6 @@ export const createReplayScene = async (
     }
     camera.updateMatrixWorld();
     copies?.seenBy(camera);
-    scoreboard?.seenFrom(camera.position);
     view.see(camera, drawCourt);
     let armed = false;
     if (mode === 'first') {
@@ -1318,10 +1320,10 @@ export const createReplayScene = async (
     const beams = effect ? gameBeams(THREE, effect, load, undefined, 1, fog) : null;
     if (beams) model.add(beams.group);
     const placedEffects = readGameEffects(environment);
-    const effects = placedEffects ? gameEffects(THREE, placedEffects, load, undefined, 1) : null;
+    const effects = placedEffects ? gameEffects(THREE, placedEffects, load, undefined, 1, fog) : null;
     if (effects) model.add(effects.group);
     const placedStream = readGameStream(environment);
-    const stream = placedStream ? gameStream(THREE, placedStream, load, undefined, 1) : null;
+    const stream = placedStream ? gameStream(THREE, placedStream, load, undefined, 1, fog) : null;
     if (stream) model.add(stream.group);
     const teamBanners = readGameBanners(environment);
     const banners = teamBanners ? gameBanners(THREE, teamBanners, model, load) : null;
@@ -1373,6 +1375,7 @@ export const createReplayScene = async (
     const lake = settings ? gameWater(THREE, drawing.renderer as unknown as WaterRenderer, model, settings) : null;
     lake?.ready.catch((error: unknown) => log.warn('The water\'s pictures could not be read: it is drawn without its waves', error));
     const wet = lake && {
+      waters: lake.waters,
       shade: () => lake.without(() => shade.draw(view.scene, camera)),
       draw: () => lake.draw(view.scene, camera, { get color() { return pass.seen(); }, depth: shade.depth, width: pass.target.width, height: pass.target.height }),
     };
@@ -1449,6 +1452,11 @@ export const createReplayScene = async (
       shadowMapSize: SHADOW_MAP_SIZE, lightDirection: toward, lightIntensity: sun.intensity,
       lightMargin: span * SHADOW_SUN_SPANS, lightFar: span * SHADOW_SUN_SPANS * 2,
     });
+    if (reversed) {
+      // Its corners of the view are where the depth is 1 and 0, not -1 and 1: three.js's cascades are not told
+      Object.assign(csm.mainFrustum, { zNear: 1, zFar: 0 });
+      csm.updateFrustums();
+    }
     for (const light of csm.lights) {
       light.color.copy(sun.color);
       light.shadow.normalBias = 0.05;

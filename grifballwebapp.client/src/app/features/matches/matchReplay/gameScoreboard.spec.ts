@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { gameScoreboard, litSegments, placeOf, readGameScoreboard, SEGMENTS_SEEN } from './gameScoreboard';
+import { gameScoreboard, litSegments, placeOf, readGameScoreboard } from './gameScoreboard';
 
 describe('gameScoreboard', () => {
   // The digits of the map the board was read from: each team's seven segments, and the ones lit for 0, 1 and 3
@@ -71,29 +71,6 @@ describe('gameScoreboard', () => {
     expect(shown(segments)).toEqual([]);
     expect(wall.visible && banner.visible).withContext('nothing but the segments is touched').toBeTrue();
     expect((segments[0].material as THREE.MeshStandardMaterial).emissiveIntensity).withContext('a segment keeps its glow').toBe(13);
-  });
-
-  it('draws the segments only near enough to the eye, whichever score is shown meanwhile', () => {
-    const { root, wall, segments } = court();
-    // Two meters apart along the board, its middle at the root's own place
-    segments.forEach((node, index) => node.position.set(index / 14 - 1, 0, 0));
-    root.position.set(0, 5, 0);
-    root.updateMatrixWorld(true);
-    const board = gameScoreboard(root, environment())!;
-    board.show([1, 2]);
-    const near = shown(segments);
-
-    board.seenFrom({ x: 0, y: 5, z: SEGMENTS_SEEN + 1 });
-    expect(shown(segments)).toEqual([]);
-    board.show([0, 0]);
-    expect(shown(segments)).withContext('a new score from far off').toEqual([]);
-    expect(wall.visible).withContext('the board stays').toBeTrue();
-    board.show([1, 2]);
-    board.seenFrom({ x: 0, y: 5, z: 1 - SEGMENTS_SEEN });
-    expect(shown(segments)).toEqual(near);
-    board.seenFrom({ x: SEGMENTS_SEEN, y: 5, z: 0 });
-    expect(shown(segments).length).withContext('the far half of it alone gone').toBeLessThan(near.length);
-    expect(shown(segments)).not.toEqual([]);
   });
 
   it('knows a segment\'s parts, its pieces too, from the rest of the court', () => {

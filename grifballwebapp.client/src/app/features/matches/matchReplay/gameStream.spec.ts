@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { gameStream, GameStream, readGameStream, STREAM_FRAGMENT, STREAM_PICTURES, streamGeometry, streamLight, streamPoint, streamSlide, streamUniforms } from './gameStream';
+import { BEAM_FOG, NO_BEAM_FOG } from './gameBeams';
+import { gameStream, GameStream, readGameStream, STREAM_FRAGMENT, STREAM_PICTURES, streamGeometry, streamLight, streamPoint, streamSlide, streamUniforms, streamVertex } from './gameStream';
 
 const base64 = (values: number[]) => btoa(values.map(v => String.fromCharCode(v & 255, v >> 8)).join(''));
 
@@ -236,6 +237,21 @@ describe('gameStream', () => {
     from(250);
     expect(made.material.uniforms['alpha'].value).toBe(0);
     drawn.dispose();
+  });
+
+  it('is dimmed by the scene\'s fog where there is one, at every corner of its model', () => {
+    const fog = { gameFogSun: { value: new THREE.Vector3(0, 1, 0) } };
+    const read = readGameStream(environment()) as GameStream;
+    const materialOf = (drawn: ReturnType<typeof gameStream>) => (drawn.group.children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>).material;
+
+    const fogged = gameStream(THREE, read, () => new THREE.Texture(), () => 0, 1, fog), clear = gameStream(THREE, read, () => new THREE.Texture());
+
+    expect(materialOf(fogged).uniforms['gameFogSun']).toBe(fog.gameFogSun);
+    expect(materialOf(fogged).vertexShader).toBe(streamVertex(BEAM_FOG));
+    expect(materialOf(clear).vertexShader).toBe(streamVertex(NO_BEAM_FOG));
+    expect(STREAM_FRAGMENT).toContain('rgb * vThrough');
+    fogged.dispose();
+    clear.dispose();
   });
 
   it('is put in the see-through order by where its object stands, not by its mesh at the court\'s middle', () => {

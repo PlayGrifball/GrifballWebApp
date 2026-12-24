@@ -23,6 +23,7 @@
  * JUMP_DEGREES), after which the exposure is told to adapt at once; the measured light comes back a frame or more later
  * (never waited for), as the game's own does.
  */
+import { flatCamera } from './gameDepth';
 import { joinShader } from './shaderPatch';
 
 type Three = typeof import('three');
@@ -235,7 +236,7 @@ export function gameMeter(THREE: Three, renderer: MeterRenderer, frame: Instance
   const scene = new THREE.Scene();
   scene.name = 'game-meter';
   scene.add(quad);
-  const flat = new THREE.Camera();
+  const flat = flatCamera(THREE);
   const eased = easedExposure(range);
   const ready = new WeakSet<Material>();
   const place = new THREE.Vector3(), was = new THREE.Vector3(), way = new THREE.Vector3(), before = new THREE.Vector3();

@@ -25,6 +25,7 @@
  * normals, not their normal maps' (gameAo.ts's picture; the game's has them). What that picture leaves out (leaves,
  * glass) takes the probes by vertex, and a sheet of a few corners as wide as the lake does not take them.
  */
+import { DEPTH_GLSL } from './gameDepth';
 import { PROBE_LIGHT, SKY_VISIBILITY } from './gameAmbient';
 import { GAME_AXES, mapOverrides } from './gameSky';
 import { joinShader } from './shaderPatch';
@@ -230,14 +231,15 @@ void main() { vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }`;
 /** The pass: each pixel of the pieces' depth and normals, at half the picture's size. */
 export const PASS_FRAGMENT = /* glsl */ `
 varying vec2 vUv;
+${DEPTH_GLSL}
 uniform sampler2D depthMap, normalMap;
 uniform mat4 inverseProjection, cameraWorld;
 ${PROBES_GLSL}
 void main() {
 	float depth = texture2D( depthMap, vUv ).r;
 	gl_FragColor = vec4( 0.0, 0.0, 0.0, 1.0 );
-	if ( depth >= 1.0 ) return;
-	vec4 view = inverseProjection * vec4( vec3( vUv, depth ) * 2.0 - 1.0, 1.0 );
+	if ( DEPTH_EMPTY( depth ) ) return;
+	vec4 view = inverseProjection * vec4( vUv * 2.0 - 1.0, DEPTH_IN_CLIP( depth ), 1.0 );
 	vec3 normal = normalize( texture2D( normalMap, vUv ).xyz * 2.0 - 1.0 );
 	gl_FragColor = gameProbesAt( ( cameraWorld * vec4( view.xyz / view.w, 1.0 ) ).xyz, normalize( mat3( cameraWorld ) * normal ) );
 }`;
@@ -249,9 +251,10 @@ void main() {
  */
 export const SPREAD_FRAGMENT = /* glsl */ `
 varying vec2 vUv;
+${DEPTH_GLSL}
 uniform sampler2D depthMap, normalMap, lightMap;
 uniform vec2 half2;
-float depthAt( vec2 uv ) { return 1.0 - texture2D( depthMap, uv ).r; }
+float depthAt( vec2 uv ) { return abs( DEPTH_FAR - texture2D( depthMap, uv ).r ); }
 vec3 normalAt( vec2 uv ) { return normalize( texture2D( normalMap, uv ).xyz * 2.0 - 1.0 ); }
 void main() {
 	float depth = depthAt( vUv );
