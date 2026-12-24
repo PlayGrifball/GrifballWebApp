@@ -36,7 +36,7 @@ export function withSamePositions(THREE: Three): boolean {
   return true;
 }
 
-const kindOf = (part: { isInstancedMesh?: boolean, isBatchedMesh?: boolean }): number => (part.isBatchedMesh ? 2 : Number(!!part.isInstancedMesh));
+const kindOf = (part: Object3D & { isInstancedMesh?: boolean, isBatchedMesh?: boolean }): number => (part.isBatchedMesh ? 2 : Number(!!part.isInstancedMesh));
 
 /** Whether a piece's depth may be drawn first (see the top): every solid piece of a court is seen from both sides, and so is its depth. */
 export function firstInDepth(part: Object3D, left: ReadonlySet<Object3D>, THREE: Pick<Three, 'DoubleSide'>, sets = false): boolean {

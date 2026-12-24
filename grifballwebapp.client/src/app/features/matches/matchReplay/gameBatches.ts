@@ -8,7 +8,12 @@
  * The look is the same. A picture keeps its pixels and its smaller copies are made of them as before; the numbers are the
  * same 32-bit floats; the shader is the pieces' own with whatever has joined it, given those. The pieces are drawn in the
  * order three.js drew their kinds in, so where two lie in one plane the same one is seen. Only what the camera may see is
- * drawn (`only`), copy by copy, as gameFarCopies.ts does with sets.
+ * drawn (`only`), copy by copy, as gameFarCopies.ts does with sets. A piece may be part of something that comes and goes
+ * (a segment of the scoreboard: a third of what was still drawn one by one): it is there while that is `visible`.
+ *
+ * Pieces of one material that come and go are a batch of their own with that material, whatever its shader: a lamp's
+ * glowing tube and its coated housing are the very same shape in the same place, and the tube is seen only while both are
+ * placed by the same steps, to the last bit (`twins`).
  *
  * A piece that is not like the rest (mirrored, coated, of other pictures or corners) is left as it is.
  */
@@ -17,14 +22,16 @@ import { programKeyOf } from './shaderPatch';
 
 type Three = typeof import('three');
 type Object3D = InstanceType<Three['Object3D']>;
+type Mesh = InstanceType<Three['Mesh']>;
 type InstancedMesh = InstanceType<Three['InstancedMesh']>;
 type BatchedMesh = InstanceType<Three['BatchedMesh']>;
-type Geometry = InstanceType<Three['BufferGeometry']>;
+type Geometry = Mesh['geometry'];
 type Attribute = InstanceType<Three['BufferAttribute']>;
 type Lit = InstanceType<Three['MeshStandardMaterial']>;
 type Material = InstanceType<Three['Material']>;
 type Texture = InstanceType<Three['Texture']>;
 type Matrix4 = InstanceType<Three['Matrix4']>;
+type Box3 = InstanceType<Three['Box3']>;
 
 interface Shader { uniforms: Record<string, { value: unknown }>, vertexShader: string, fragmentShader: string }
 /** What copies a picture into a layer: WebGL's own. */
@@ -83,20 +90,20 @@ function cornersFit({ attributes, index, morphAttributes }: Geometry): boolean {
     && position.array instanceof Int16Array && position.normalized && position.itemSize === 3 && normal.array instanceof Int8Array && normal.normalized && normal.itemSize === 3
     && (!uv || (uv.array instanceof Uint16Array && uv.normalized && uv.itemSize === 2));
 }
-/** A shape's corners by themselves, in whole words as graphics cards read them, whatever row of the file they stood in. */
-function plainCorners(THREE: Three, from: Geometry): Geometry {
+type Numbers = Float32Array | Int16Array | Int8Array | Uint16Array | Uint8Array;
+/** How many numbers of a kind fill whole words. */
+const wholeWords = (size: number, bytes: number): number => Math.ceil((size * bytes) / 4) * 4 / bytes;
+/** A shape's corners by themselves, in whole words as graphics cards read them, whatever row of the file they stood in; with places on a picture for one of the `plain` pieces that has none. */
+function plainCorners(THREE: Three, from: Geometry, plain: boolean): Geometry {
   const made = new THREE.BufferGeometry(), { count } = from.getAttribute('position');
-  const copied = <T extends Int16Array | Int8Array | Uint16Array>(name: string, out: T, size: number, wide: number) => {
-    const attribute = from.getAttribute(name) as (Attribute & { data?: { array: T, stride: number }, offset?: number }) | undefined;
-    if (attribute) {
-      const row = attribute.data?.array ?? attribute.array, stride = attribute.data?.stride ?? size, start = attribute.offset ?? 0;
-      for (let corner = 0; corner < count; corner++) for (let k = 0; k < size; k++) out[corner * wide + k] = row[start + corner * stride + k];
-    }
-    made.setAttribute(name, new THREE.BufferAttribute(out, wide, true));
-  };
-  copied('position', new Int16Array(count * 4), 3, 4);
-  copied('normal', new Int8Array(count * 4), 3, 4);
-  copied('uv', new Uint16Array(count * 2), 2, 2);
+  for (const name of Object.keys(from.attributes).sort((a, b) => a.localeCompare(b))) {
+    const attribute = from.getAttribute(name) as Attribute & { data?: { array: Numbers, stride: number }, offset?: number }, size = attribute.itemSize;
+    const row = attribute.data?.array ?? (attribute.array as Numbers), stride = attribute.data?.stride ?? size, start = attribute.offset ?? 0;
+    const wide = wholeWords(size, row.BYTES_PER_ELEMENT), out = new (row.constructor as new (length: number) => Numbers)(count * wide);
+    for (let corner = 0; corner < count; corner++) for (let k = 0; k < size; k++) out[corner * wide + k] = row[start + corner * stride + k];
+    made.setAttribute(name, new THREE.BufferAttribute(out, wide, attribute.normalized));
+  }
+  if (plain && !made.hasAttribute('uv')) made.setAttribute('uv', new THREE.BufferAttribute(new Uint16Array(count * 2), 2, true));
   made.setIndex(from.index);
   if (!from.boundingSphere) from.computeBoundingSphere();
   if (!from.boundingBox) from.computeBoundingBox();
@@ -105,49 +112,90 @@ function plainCorners(THREE: Three, from: Geometry): Geometry {
   return made;
 }
 
-interface Group { like: string, map: string | null, glow: string | null, sets: InstancedMesh[] }
-interface Looks { like: string, map: string | null, glow: string | null }
+/** A piece drawn alone, or a set of them. */
+type Pieces = Mesh & Partial<Pick<InstancedMesh, 'isInstancedMesh' | 'count' | 'instanceColor' | 'morphTexture' | 'getMatrixAt'>>;
+const countOf = (set: Pieces): number => (set.isInstancedMesh ? set.count! : 1);
+/** Where a copy stands in the world. */
+const placeOf = (set: Pieces, copy: number, at: Matrix4): Matrix4 => {
+  if (!set.isInstancedMesh) return at.copy(set.matrixWorld);
+  set.getMatrixAt!(copy, at);
+  return at.premultiply(set.matrixWorld);
+};
+
+/** What pieces must have in common; `own` is the one material of those that keep it. */
+interface Looks { like: string, map: string | null, glow: string | null, own: Material | null }
+interface Group extends Looks { sets: Pieces[] }
+
+/** Whether a piece stands still, is solid, and is drawn as any other is. */
+function isPlaced(set: Pieces, at: Matrix4): boolean {
+  const material = set.material as Lit;
+  if ((set as { isSkinnedMesh?: boolean }).isSkinnedMesh || set.matrixAutoUpdate || Array.isArray(material) || !material.isMeshStandardMaterial || material.transparent || !material.depthWrite || !material.depthTest || material.polygonOffset) return false;
+  if (!set.visible || !set.frustumCulled || set.renderOrder !== 0 || set.layers.mask !== 1 || set.children.length > 0 || set.instanceColor || set.morphTexture || !set.geometry.index || Object.keys(set.geometry.morphAttributes).length > 0) return false;
+  // Which way triangles face is told for a whole drawing
+  for (let copy = 0; copy < countOf(set); copy++) if (placeOf(set, copy, at).determinant() <= 0) return false;
+  return true;
+}
+/** How a shape's corners are kept. */
+const cornersOf = ({ attributes }: Geometry): string => Object.entries(attributes).map(([name, { array, itemSize, normalized }]) => [name, array.constructor.name, itemSize, normalized].join(':')).sort((a, b) => a.localeCompare(b)).join();
 
 /** What a set must have in common with others to be drawn with them; null when it has to stay as it is. */
-function looksOf(set: InstancedMesh, at: Matrix4): Looks | null {
-  const material = set.material as Lit;
-  if (!set.isInstancedMesh || Array.isArray(material) || !plainLook(material) || material.transparent || !material.depthWrite || !material.depthTest || material.polygonOffset || material.lightMap || material.bumpMap || material.displacementMap) return null;
-  if (!set.visible || !set.frustumCulled || set.renderOrder !== 0 || set.layers.mask !== 1 || set.children.length > 0 || set.instanceColor || set.morphTexture || !cornersFit(set.geometry)) return null;
-  // Which way triangles face is told for a whole drawing
-  for (let copy = 0; copy < set.count; copy++) {
-    set.getMatrixAt(copy, at);
-    if (at.premultiply(set.matrixWorld).determinant() <= 0) return null;
-  }
+function looksOf(set: Pieces, at: Matrix4, comesAndGoes: boolean): Looks | null {
+  if (!isPlaced(set, at)) return null;
+  const material = set.material as Lit, shadows = [set.castShadow, set.receiveShadow];
+  if (!plainLook(material)) return comesAndGoes ? { like: [material.uuid, ...shadows, cornersOf(set.geometry)].join('|'), map: null, glow: null, own: material } : null;
+  if (material.lightMap || material.bumpMap || material.displacementMap || !cornersFit(set.geometry)) return null;
   const { map, emissiveMap } = material;
   if (!map || !emissiveMap || ![material.roughnessMap, material.metalnessMap, material.aoMap].every(isWhite)) return null;
   const kinds = [map, emissiveMap].map(picture => (isWhite(picture) ? null : kindOfPicture(picture) ?? 'unfit'));
   if (kinds.includes('unfit')) return null;
-  const like = [material.side, set.castShadow, set.receiveShadow, JSON.stringify(material.defines ?? {}), material.customProgramCacheKey(), material.opacity, material.envMapIntensity, material.aoMapIntensity, material.vertexColors, material.toneMapped, material.fog].join('|');
-  return { like, map: kinds[0], glow: kinds[1] };
+  const like = [material.side, ...shadows, JSON.stringify(material.defines ?? {}), material.customProgramCacheKey(), material.opacity, material.envMapIntensity, material.aoMapIntensity, material.vertexColors, material.toneMapped, material.fog].join('|');
+  return { like, map: kinds[0], glow: kinds[1], own: null };
+}
+
+/** Whether two boxes are of one size and place, but for a tenth. */
+function sameBox(a: Box3, b: Box3): boolean {
+  const slack = a.min.distanceTo(a.max) / 10;
+  return a.min.distanceTo(b.min) < slack && a.max.distanceTo(b.max) < slack;
+}
+/** The groups of enough kinds, without the pieces whose twin stays apart: one of the same place and size would come through them here and there, or no longer. */
+function worthIt(THREE: Three, groups: readonly Group[], sets: readonly Pieces[]): Group[] {
+  const worth = groups.filter(group => group.sets.length >= WORTH_KINDS), batched = new Set(worth.flatMap(group => group.sets));
+  const placeOfOne = (set: Pieces) => (countOf(set) === 1 ? placeOf(set, 0, new THREE.Matrix4()).elements.join() : null);
+  const boxOf = (set: Pieces) => {
+    if (!set.geometry.boundingBox) set.geometry.computeBoundingBox();
+    return set.geometry.boundingBox!;
+  };
+  const apart = new Map<string, Pieces[]>();
+  for (const set of sets) {
+    const place = batched.has(set) || [set.material].flat().some(material => material.transparent) ? null : placeOfOne(set);
+    if (place) apart.set(place, [...(apart.get(place) ?? []), set]);
+  }
+  const twins = (set: Pieces) => (apart.get(placeOfOne(set) ?? '') ?? []).some(other => sameBox(boxOf(set), boxOf(other)));
+  return worth.map(group => ({ ...group, sets: group.sets.filter(set => !twins(set)) })).filter(group => group.sets.length >= WORTH_KINDS);
 }
 
 const fits = (a: string | null, b: string | null) => a === null || b === null || a === b;
 /** The sets in as few groups as their pictures' sizes allow: one without a picture goes with any. */
-function grouped(sets: readonly InstancedMesh[], THREE: Three): Group[] {
+function grouped(sets: readonly Pieces[], partOf: PartOf, THREE: Three): Group[] {
   const at = new THREE.Matrix4(), groups: Group[] = [];
   const known = sets.flatMap(set => {
-    const looks = looksOf(set, at);
+    const looks = looksOf(set, at, !!partOf(set));
     return looks ? [{ set, looks }] : [];
   });
   const pictures = ({ map, glow }: Looks) => Number(map !== null) + Number(glow !== null);
-  for (const { set, looks: { like, map, glow } } of known.sort((a, b) => pictures(b.looks) - pictures(a.looks))) {
-    const group = groups.find(g => g.like === like && fits(g.map, map) && fits(g.glow, glow));
+  for (const { set, looks } of known.sort((a, b) => pictures(b.looks) - pictures(a.looks))) {
+    const group = groups.find(g => g.like === looks.like && fits(g.map, looks.map) && fits(g.glow, looks.glow));
     if (group) {
-      group.map ??= map;
-      group.glow ??= glow;
+      group.map ??= looks.map;
+      group.glow ??= looks.glow;
       group.sets.push(set);
-    } else groups.push({ like, map, glow, sets: [set] });
+    } else groups.push({ ...looks, sets: [set] });
   }
-  return groups.filter(({ sets: of }) => of.length >= WORTH_KINDS);
+  return worthIt(THREE, groups, sets);
 }
 
 /** Pictures as the layers of an array yet to be filled, read as they were: `fill` has a job for each. */
-function layered(THREE: Three, pictures: readonly Texture[], shared: (texture: Texture) => boolean) {
+function layered(THREE: Three, pictures: readonly Texture[]) {
   const [first] = pictures as readonly (Texture | undefined)[], { width, height } = (first?.image ?? { width: 1, height: 1 }) as { width: number, height: number };
   const array = new THREE.DataArrayTexture(null, width, height, Math.max(pictures.length, 1));
   if (first) {
@@ -163,8 +211,6 @@ function layered(THREE: Three, pictures: readonly Texture[], shared: (texture: T
     // The smaller copies are made once, when all are there
     array.mipmapsAutoUpdate = layer === pictures.length - 1;
     renderer.copyTextureToTexture(picture, array, null, { x: 0, y: 0, z: layer });
-    // Sent: its decoded copy goes, as one that is sent by itself has it (releaseDecodedPictures)
-    if (!shared(picture)) (picture.onUpdate as ((texture: Texture) => void) | null)?.(picture);
   });
   return { array, fill };
 }
@@ -203,40 +249,52 @@ export interface Batch {
   /** Each piece's sphere in the world, four numbers a piece (its middle, its radius). */
   spheres: Float64Array,
   hidden: Uint8Array, held: Uint8Array,
+  /** What some pieces are part of, and from which to before which those are. */
+  parts: readonly { of: Object3D, from: number, to: number }[],
+  /** Which pieces are not there, part of what is not `visible`: neither the camera nor the sun sees them. */
+  gone: Uint8Array,
+}
+
+/** The pieces' own numbers and pictures, a row a piece, and the material that reads them. */
+function looksOfPieces(THREE: Three, materials: readonly Lit[], counts: readonly number[]) {
+  const maps = layersOf(materials.map(material => material.map)), glows = layersOf(materials.map(material => material.emissiveMap));
+  const mapArray = layered(THREE, maps.all), glowArray = layered(THREE, glows.all), glow = new THREE.Color();
+  const rows = materials.flatMap(({ color, emissive, emissiveIntensity, roughness, metalness, map, emissiveMap }, n) => {
+    glow.copy(emissive).multiplyScalar(emissiveIntensity);
+    const row = [color.r, color.g, color.b, roughness, glow.r, glow.g, glow.b, metalness, maps.layerOf(map), glows.layerOf(emissiveMap), 0, 0];
+    return new Array<number[]>(counts[n]).fill(row).flat();
+  });
+  const looks = new THREE.DataTexture(new Float32Array(rows), TEXELS, rows.length / TEXELS / 4, THREE.RGBAFormat, THREE.FloatType);
+  looks.needsUpdate = true;
+  const uniforms = { batchMaps: { value: mapArray.array }, batchGlows: { value: glowArray.array }, batchLooks: { value: looks } };
+  return { material: batchMaterial(materials[0], uniforms, materials[0].roughnessMap!), pictures: [...maps.all, ...glows.all], fill: (renderer: LayerRenderer) => [...mapArray.fill(renderer), ...glowArray.fill(renderer)] };
 }
 
 /** One batch in the place of a group's sets, under `court`. */
-function batchOf(THREE: Three, court: Object3D, sets: readonly InstancedMesh[], shared: (texture: Texture) => boolean) {
+function batchOf(THREE: Three, court: Object3D, { sets, own }: Group, partOf: PartOf) {
   // As three.js orders what is solid: by its material first
   const order = [...sets].sort((a, b) => (a.material as Lit).id - (b.material as Lit).id || a.id - b.id);
-  const materials = order.map(set => set.material as Lit), count = order.reduce((sum, set) => sum + set.count, 0);
+  const looks = own ? null : looksOfPieces(THREE, order.map(set => set.material as Lit), order.map(countOf)), count = order.reduce((sum, set) => sum + countOf(set), 0);
   const shapes = new Map<Geometry, Geometry>(order.map(set => [set.geometry, set.geometry]));
-  for (const shape of shapes.keys()) shapes.set(shape, plainCorners(THREE, shape));
+  for (const shape of shapes.keys()) shapes.set(shape, plainCorners(THREE, shape, !own));
   const corners = [...shapes.values()].reduce((sum, shape) => sum + shape.getAttribute('position').count, 0), indices = [...shapes.values()].reduce((sum, shape) => sum + shape.index!.count, 0);
-  const maps = layersOf(materials.map(material => material.map)), glows = layersOf(materials.map(material => material.emissiveMap));
-  const mapArray = layered(THREE, maps.all, shared), glowArray = layered(THREE, glows.all, shared);
-  const rows = new Float32Array(TEXELS * 4 * count);
-  const looks = new THREE.DataTexture(rows, TEXELS, count, THREE.RGBAFormat, THREE.FloatType);
-  const uniforms = { batchMaps: { value: mapArray.array }, batchGlows: { value: glowArray.array }, batchLooks: { value: looks } };
-  const mesh = new THREE.BatchedMesh(count, corners, indices, batchMaterial(materials[0], uniforms, materials[0].roughnessMap!));
+  const mesh = new THREE.BatchedMesh(count, corners, indices, own ?? looks!.material);
   const ids = new Map([...shapes].map(([shape, plain]) => [shape, mesh.addGeometry(plain)]));
   const from = new Map<Object3D, number>(), spheres = new Float64Array(count * 4), sphere = new THREE.Sphere();
-  const inCourt = court.matrixWorld.clone().invert(), at = new THREE.Matrix4(), glow = new THREE.Color();
+  const inCourt = court.matrixWorld.clone().invert(), at = new THREE.Matrix4();
+  const parts: { of: Object3D, from: number, to: number }[] = [];
   let piece = 0;
-  for (const [n, set] of order.entries()) {
-    const { color, emissive, emissiveIntensity, roughness, metalness, map, emissiveMap } = materials[n];
+  for (const set of order) {
     from.set(set, piece);
-    for (let copy = 0; copy < set.count; copy++, piece++) {
+    const of = partOf(set);
+    if (of) parts.push({ of, from: piece, to: piece + countOf(set) });
+    for (let copy = 0; copy < countOf(set); copy++, piece++) {
       mesh.addInstance(ids.get(set.geometry)!);
-      set.getMatrixAt(copy, at);
-      sphere.copy(set.geometry.boundingSphere!).applyMatrix4(at.premultiply(set.matrixWorld));
+      sphere.copy(set.geometry.boundingSphere!).applyMatrix4(placeOf(set, copy, at));
       spheres.set([sphere.center.x, sphere.center.y, sphere.center.z, sphere.radius], piece * 4);
       mesh.setMatrixAt(piece, at.premultiply(inCourt));
-      glow.copy(emissive).multiplyScalar(emissiveIntensity);
-      rows.set([color.r, color.g, color.b, roughness, glow.r, glow.g, glow.b, metalness, maps.layerOf(map), glows.layerOf(emissiveMap), 0, 0], piece * TEXELS * 4);
     }
   }
-  looks.needsUpdate = true;
   // Which of them are drawn is told from here (`only`), once a frame and not for each drawing; and in the order they were added
   mesh.perObjectFrustumCulled = mesh.sortObjects = mesh.frustumCulled = false;
   mesh.castShadow = order[0].castShadow;
@@ -246,9 +304,12 @@ function batchOf(THREE: Three, court: Object3D, sets: readonly InstancedMesh[], 
   for (const set of order) set.removeFromParent();
   court.add(mesh);
   mesh.updateMatrixWorld(true);
-  const batch: Batch = { mesh, from, spheres, hidden: new Uint8Array(count), held: new Uint8Array(count).fill(1) };
-  return { batch, like: materials[0], fill: (renderer: LayerRenderer) => [...mapArray.fill(renderer), ...glowArray.fill(renderer)] };
+  const batch: Batch = { mesh, from, spheres, hidden: new Uint8Array(count), held: new Uint8Array(count).fill(1), parts, gone: new Uint8Array(count) };
+  return { batch, looks };
 }
+
+/** What a piece is part of that comes and goes, if it is. */
+type PartOf = (part: Object3D) => Object3D | undefined;
 
 /** The pictures of whatever is still under `court`: not to be let go of with the pieces'. */
 function sourcesUnder(court: Object3D, but: ReadonlySet<Object3D>): Set<unknown> {
@@ -262,24 +323,29 @@ function sourcesUnder(court: Object3D, but: ReadonlySet<Object3D>): Set<unknown>
 }
 
 /**
- * Batches the plain sets under a court that has been put in its place, `left` ones aside. To be called when the looks have
+ * Batches the plain pieces and sets under a court that has been put in its place, `left` ones aside; `partOf` says which are part of something that comes and goes. To be called when the looks have
  * their white pictures (sameLooks) and before any is drawn. Gives what `farCopies` is to look after, the materials made,
  * and the `jobs` that fill their pictures, to be done before the court shows; null when nothing was batched.
  */
-export function batchPieces(THREE: Three, court: Object3D, left: (part: Object3D) => boolean = () => false) {
+export function batchPieces(THREE: Three, court: Object3D, left: (part: Object3D) => boolean = () => false, partOf: PartOf = () => undefined) {
   // The shader must be the one this knows
   if (!batchedShader(THREE.ShaderLib.standard)) return null;
   court.updateMatrixWorld(true);
-  const sets: InstancedMesh[] = [];
-  court.traverse(part => { if ((part as InstancedMesh).isInstancedMesh && !left(part)) sets.push(part as InstancedMesh); });
-  const groups = grouped(sets, THREE);
+  const sets: Pieces[] = [];
+  court.traverse(part => { if ((part as Mesh).isMesh && !left(part)) sets.push(part as Pieces); });
+  const groups = grouped(sets, partOf, THREE);
   if (groups.length === 0) return null;
   const kept = sourcesUnder(court, new Set(groups.flatMap(group => group.sets)));
-  const made = groups.map(group => batchOf(THREE, court, group.sets, texture => kept.has(texture.source)));
+  const made = groups.map(group => batchOf(THREE, court, group, partOf));
+  /** All sent: the decoded copies go, as each does that is sent by itself (releaseDecodedPictures). Not before, for one may be in several arrays: a tube's color is its glow too. */
+  const letGo = () => {
+    const sent = new Map(made.flatMap(({ looks }) => looks?.pictures ?? []).map(picture => [picture.source, picture]));
+    for (const [source, picture] of sent) if (!kept.has(source)) (picture.onUpdate as ((texture: Texture) => void) | null)?.(picture);
+  };
   return {
     batches: made.map(({ batch }) => batch) as readonly Batch[],
-    materials: made.map(({ batch }) => batch.mesh.material as Material),
-    jobs: (renderer: LayerRenderer) => made.flatMap(({ fill }) => fill(renderer)),
+    materials: made.flatMap(({ looks }) => (looks ? [looks.material as Material] : [])),
+    jobs: (renderer: LayerRenderer) => [...made.flatMap(({ looks }) => looks?.fill(renderer) ?? []), letGo],
   };
 }
 
@@ -291,10 +357,22 @@ export const canBatch = (renderer: unknown): renderer is LayerRenderer => {
   return typeof asked?.copyTextureToTexture === 'function' && asked.extensions?.has?.('WEBGL_multi_draw') === true;
 };
 
-/** Has the pieces `seen` says are to be drawn, and no other, drawn from now on. */
-export function only({ mesh, held }: Batch, seen: (piece: number) => number | boolean): void {
+/** Looks again at which pieces are there. Whether that has changed: the sun's maps are then not what they were. */
+export function partsTurned({ parts, gone }: Batch): boolean {
+  let turned = false;
+  for (const { of, from, to } of parts) {
+    const away = Number(!of.visible);
+    if (gone[from] === away) continue;
+    gone.fill(away, from, to);
+    turned = true;
+  }
+  return turned;
+}
+
+/** Has the pieces `seen` says are to be drawn, of those that are there, and no other, drawn from now on. */
+export function only({ mesh, held, gone }: Batch, seen: (piece: number) => number | boolean): void {
   for (let piece = 0; piece < held.length; piece++) {
-    const inside = Number(seen(piece));
+    const inside = gone[piece] ? 0 : Number(seen(piece));
     if (held[piece] === inside) continue;
     held[piece] = inside;
     mesh.setVisibleAt(piece, inside === 1);

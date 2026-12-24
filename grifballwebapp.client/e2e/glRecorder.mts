@@ -187,13 +187,13 @@ export async function recordGl(page: Page): Promise<void> {
     // Many pieces in one call (a batch): each counts as a draw of its own
     const wrapped = new WeakSet<object>();
     gl.getExtension = function (this: WebGL2RenderingContext, name: string) {
-      const found = getExtension.call(this, name) as WEBGL_multi_draw | null;
+      const found = (getExtension as (this: WebGL2RenderingContext, name: string) => WEBGL_multi_draw | null).call(this, name);
       if (name !== 'WEBGL_multi_draw' || !found || wrapped.has(found)) return found;
       wrapped.add(found);
       const multi = found.multiDrawElementsWEBGL.bind(found);
       found.multiDrawElementsWEBGL = (mode, counts, countsFrom, type, offsets, offsetsFrom, pieces) => {
         multi(mode, counts, countsFrom, type, offsets, offsetsFrom, pieces);
-        for (let piece = 0; piece < pieces; piece++) after(this, counts[countsFrom + piece]);
+        for (let piece = 0; piece < pieces; piece++) after(this, (counts as Int32Array)[countsFrom + piece]);
       };
       return found;
     } as typeof gl.getExtension;

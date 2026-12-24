@@ -10,7 +10,7 @@ import { DisplayRenderer, GAME_EXPOSURE_EV, GameDisplayPass, gameDisplayPass, re
 import { gameBeams, hash, readGameBeams } from './gameBeams';
 import { gameEffects, readGameEffects } from './gameEffects';
 import { behindUniforms, lookBehind } from './gameSoftEdges';
-import { Batches, batchPieces, canBatch } from './gameBatches';
+import { Batches, batchPieces, canBatch, partsTurned } from './gameBatches';
 import { gameBanners, readGameBanners } from './gameBanner';
 import { isFarPiece, keepFarMeshes } from './gameFar';
 import { partSides, partSkinned } from './gameBothSides';
@@ -332,6 +332,8 @@ export const createReplayScene = async (
   let first: DepthFirst | null = null;
   /** The copies of the real court's far pieces, of which only those in the view are drawn (null without a real court). */
   let copies: FarCopies | null = null;
+  /** The real court's plain pieces in batches (null without any). */
+  let batched: Batches | null = null;
   /** The real court once it is in its place, where it stays. */
   let stillCourt: Object3D | null = null;
   /** What is still coming with a court that its shaders depend on: the map's light probes, the light of the level's cubemap. */
@@ -845,6 +847,8 @@ export const createReplayScene = async (
     camera.updateMatrixWorld();
     cascades?.csm.update();
     placeAll();
+    // A segment of the scoreboard came or went
+    if (batched?.batches.map(partsTurned).some(Boolean)) cascades?.kept?.changed();
     // The sun sees copies the camera does not
     copies?.all();
     cascades?.kept?.draw(movers());
@@ -1233,7 +1237,7 @@ export const createReplayScene = async (
   const inBatches = (model: Object3D, board: ScoreboardView | null): Batches | null => {
     const joined = asJoined;
     if (!occlusion || !joined || !canBatch(renderer)) return null;
-    const made = batchPieces(THREE, model, part => !!board?.has(part as Mesh) || isFarPiece(part) || !!water?.waters.has(part));
+    const made = batchPieces(THREE, model, part => isFarPiece(part) || !!water?.waters.has(part), part => board?.segmentOf(part));
     for (const { mesh, from } of made?.batches ?? []) {
       for (const set of from.keys()) first?.remove(set);
       first?.add(mesh);
@@ -2056,7 +2060,7 @@ export const createReplayScene = async (
         // (the others' are small, and soon made)
         const lakes = new Set([...(water?.waters ?? [])].flatMap(lake => (lake as Mesh).material));
         if (occlusion) sameLooks(THREE, model, material => lakes.has(material));
-        const batched = inBatches(model, board);
+        const made = inBatches(model, board);
         if (realCourt) {
           scene.remove(realCourt);
           releaseModel(THREE, scene, realCourt);
@@ -2068,7 +2072,8 @@ export const createReplayScene = async (
         // What the court made of its pieces since it was lit (a far set drawn in one go) takes the shadows too
         if (cascades) receiveCascades(cascades);
         cascades?.kept?.changed();
-        copies = farCopies(THREE, model, sets, batched?.batches);
+        batched = made;
+        copies = farCopies(THREE, model, sets, made?.batches);
         stillCourt = model;
         plain.visible = false;
         // Where the real floor is, a little off the middle (where the ball's stand is): the marks go just over it,
@@ -2078,7 +2083,7 @@ export const createReplayScene = async (
         const floorAt = heights.length > 0 ? Math.max(...heights) : 0;
         for (const mark of lying) mark.part.position.y = mark.over + (mark.atFeet ? ringLift : floorAt);
         showAgain();
-        await makeReady(turn, Promise.all(pictures), canBatch(renderer) ? batched?.jobs(renderer) : undefined);
+        await makeReady(turn, Promise.all(pictures), canBatch(renderer) ? made?.jobs(renderer) : undefined);
         // Another came, or this one went, while they were made: it was let go of with its scene
         if (disposed || turn !== courtTurn) return false;
         if (!courtLogged) log.info('The theater shows the real court', undefined, facts());
@@ -2095,7 +2100,7 @@ export const createReplayScene = async (
       scene.remove(realCourt);
       releaseModel(THREE, scene, realCourt);
       realCourt = null;
-      copies = stillCourt = null;
+      copies = stillCourt = batched = null;
       scoreboard = null;
       standing = [];
       plain.visible = true;

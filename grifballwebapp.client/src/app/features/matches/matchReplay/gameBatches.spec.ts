@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { batchedShader, batchPieces, canBatch, only } from './gameBatches';
+import { batchedShader, batchPieces, canBatch, only, partsTurned } from './gameBatches';
 import { farCopies, setOfOne } from './gameFarCopies';
 import { sameLooks } from './gameFewerShaders';
 import { joinShader } from './shaderPatch';
@@ -68,16 +68,17 @@ describe('gameBatches', () => {
 
   it('fills the arrays with the pictures one by one, the smaller copies made with the last, and lets each go but one that is shown elsewhere', () => {
     const [own, shared] = [picture(4, 'own'), picture(4, 'shared')], copied: unknown[] = [];
-    const { court } = courtOf([own, shared, own, shared].map((map, x) => ({ material: look({ map }), x })));
+    // A picture that is a piece's color and its glow is sent twice before it goes
+    const { court } = courtOf([own, shared, own, shared].map((map, x) => ({ material: look({ map, emissiveMap: x === 0 ? map : null }), x })));
     court.add(new THREE.Mesh(shape(), new THREE.MeshStandardMaterial({ map: shared, transparent: true })));
-    const renderer = { copyTextureToTexture: (from: THREE.Texture, to: THREE.Texture, _: null, { z }: { z: number }) => { copied.push([from.name, z, to.mipmapsAutoUpdate]); } };
+    const renderer = { copyTextureToTexture: (from: THREE.Texture, to: THREE.Texture, _: null, { z }: { z: number }) => { copied.push([from.name, z, to.mipmapsAutoUpdate, own.onUpdate.calls.count()]); } };
 
     const made = batchPieces(THREE, court)!;
     const jobs = made.jobs(renderer);
     expect(copied).toEqual([]);
     for (const job of jobs) job();
 
-    expect(copied).toEqual([['own', 0, false], ['shared', 1, true]]);
+    expect(copied).toEqual([['own', 0, false, 0], ['shared', 1, true, 0], ['own', 0, true, 0]]);
     expect(own.onUpdate).toHaveBeenCalledOnceWith(own as never);
     expect(shared.onUpdate).not.toHaveBeenCalled();
   });
@@ -128,6 +129,22 @@ describe('gameBatches', () => {
     const told = spyOn(mesh, 'setVisibleAt');
     only(batches[0], () => 1);
     expect(told).not.toHaveBeenCalled();
+  });
+
+  it('shows a part of what comes and goes while that is there, to the camera and to the sun', () => {
+    const { court, sets } = courtOf([1, 2, 3, 4].map(x => ({ material: look(), x }))), segment = new THREE.Group();
+    segment.visible = false;
+    const { batches } = batchPieces(THREE, court, undefined, part => (sets.indexOf(part as THREE.InstancedMesh) > 1 ? segment : undefined))!, [{ mesh, from }] = batches;
+    const drawn = () => sets.map(set => mesh.getVisibleAt(from.get(set)!)), copies = farCopies(THREE, court, new Set(), batches);
+
+    expect(partsTurned(batches[0])).toBeTrue();
+    copies.all();
+    expect(drawn()).toEqual([true, true, false, false]);
+    expect(partsTurned(batches[0])).toBeFalse();
+    segment.visible = true;
+    expect(partsTurned(batches[0])).toBeTrue();
+    copies.all();
+    expect(drawn()).toEqual([true, true, true, true]);
   });
 
   it('has the pieces\' own shader with all that joined it, reading each piece\'s numbers and pictures', () => {
