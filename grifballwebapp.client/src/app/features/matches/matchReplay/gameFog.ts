@@ -305,6 +305,9 @@ export const FOG_PLACE = `	vec4 gameFogAt = vec4(transformed, 1.0);
 	#ifdef USE_INSTANCING
 		gameFogAt = instanceMatrix * gameFogAt;
 	#endif
+	#ifdef USE_BATCHING
+		gameFogAt = batchingMatrix * gameFogAt;
+	#endif
 	vGameFog = gameFog((modelMatrix * gameFogAt).xyz, cameraPosition, vGameFogThrough);`;
 
 const FOG_VARYINGS = 'varying vec3 vGameFog, vGameFogThrough;', PLACE_VARYING = 'varying vec3 vGameFogAt;';

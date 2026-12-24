@@ -21,6 +21,9 @@ export const GAME_NORMAL = /* glsl */ `mat3 gameTurn = mat3( modelViewMatrix );
 	#ifdef USE_INSTANCING
 		gameTurn = gameTurn * mat3( instanceMatrix );
 	#endif
+	#ifdef USE_BATCHING
+		gameTurn = gameTurn * mat3( batchingMatrix );
+	#endif
 	vec3 transformedNormal = gameTurn * objectNormal;
 	#ifdef FLIP_SIDED
 		transformedNormal = - transformedNormal;
