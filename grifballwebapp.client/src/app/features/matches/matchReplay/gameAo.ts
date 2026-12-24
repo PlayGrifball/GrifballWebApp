@@ -231,8 +231,16 @@ uniform vec3 gameAoLights;
 // What the lights take (a Forge block's shader puts its own baked occlusion in: the smaller of the two), and the screen's alone
 float gameAoSeen = 1.0;
 float gameAoScreen = 1.0;
+// The occlusion in a surface's own grain (a rock's layers, gameRocks.ts)
+float gameAoGrain = 1.0;
 float gameAoLight = 0.0;
 float gameAoHighlight = 0.0;
+// What is left of a light that falls on the surface at this angle (EXACT, rock shader shbc 948808172 and the sun's 1980331037):
+// the grain's occlusion, from it to the screen's by the light's share, and a shadow in the grain's hollows where the light comes in flat
+float gameAoLeft( float share, vec3 normal, vec3 toward ) {
+	float left = gameAoGrain + share * ( min( gameAoSeen, gameAoGrain ) - gameAoGrain );
+	return left * clamp( 2.0 * gameAoGrain * gameAoGrain - 1.0 + clamp( dot( normal, toward ), 0.0, 1.0 ), 0.0, 1.0 );
+}
 `;
 
 /** three.js's name for each lighting model's direct light, by the chunk that defines it. */
@@ -245,7 +253,8 @@ const DIRECT: [string, string][] = [
  * What stands before a lit material's main(): three.js's light loops are left as they are (the stock ones, the
  * cascades', another patch's), and what they call is renamed. Each loop reads its light (getXLightInfo), which now also
  * sets that kind's share; each direct light (RE_Direct) is `direct`, with its diffuse taken by 1 + share x (ao - 1),
- * and the sun's highlight by the same (the other kinds' highlights are left as they are).
+ * and the sun's highlight by the same (the other kinds' highlights are left as they are). A rock's grain takes from every
+ * light besides (gameAoLeft; 1 everywhere else, which leaves the sum above).
  * A macro that names itself is not expanded again, so the first three still call three.js's functions.
  */
 export const shares = (direct: string): string => /* glsl */ `
@@ -253,7 +262,7 @@ export const shares = (direct: string): string => /* glsl */ `
 #define getSpotLightInfo( light, at, lit ) getSpotLightInfo( light, at, lit ); gameAoLight = gameAoLights.y; gameAoHighlight = 0.0
 #define getPointLightInfo( light, at, lit ) getPointLightInfo( light, at, lit ); gameAoLight = gameAoLights.z; gameAoHighlight = 0.0
 #undef RE_Direct
-#define RE_Direct( lit, at, normal, view, coat, surface, reflected ) { vec3 gameAoBefore = reflected.directDiffuse, gameAoShine = reflected.directSpecular; ${direct}( lit, at, normal, view, coat, surface, reflected ); reflected.directDiffuse = gameAoBefore + ( reflected.directDiffuse - gameAoBefore ) * ( 1.0 + gameAoLight * ( gameAoSeen - 1.0 ) ); reflected.directSpecular = gameAoShine + ( reflected.directSpecular - gameAoShine ) * ( 1.0 + gameAoHighlight * ( gameAoSeen - 1.0 ) ); }
+#define RE_Direct( lit, at, normal, view, coat, surface, reflected ) { vec3 gameAoBefore = reflected.directDiffuse, gameAoShine = reflected.directSpecular; ${direct}( lit, at, normal, view, coat, surface, reflected ); reflected.directDiffuse = gameAoBefore + ( reflected.directDiffuse - gameAoBefore ) * gameAoLeft( gameAoLight, normal, lit.direction ); reflected.directSpecular = gameAoShine + ( reflected.directSpecular - gameAoShine ) * gameAoLeft( gameAoHighlight, normal, lit.direction ); }
 `;
 
 /**
@@ -268,13 +277,13 @@ export function occludedFragment(fragment: string): string | null {
     .replace('#include <aomap_fragment>', /* glsl */ `vec3 gameAoMirrored = reflectedLight.indirectSpecular;
 #include <aomap_fragment>
 	{
-		// The game: ao = min(the material's own, the screen's), on the sky's diffuse light whole
+		// The game: ao = min(the material's own, the screen's, the grain's: shbc 975957751), on the sky's diffuse light whole
 		float gameAoOwn = 1.0;
 		#ifdef USE_AOMAP
 			gameAoOwn = max( ambientOcclusion, 1e-4 );
 		#endif
 		float gameAoBoth = min( gameAoSeen, gameAoOwn ) / gameAoOwn;
-		reflectedLight.indirectDiffuse *= gameAoBoth;
+		reflectedLight.indirectDiffuse *= min( gameAoBoth, gameAoGrain / gameAoOwn );
 		#if defined( USE_ENVMAP ) && defined( STANDARD )
 			float gameAoFacing = saturate( dot( geometryNormal, geometryViewDir ) );
 			reflectedLight.indirectSpecular *= computeSpecularOcclusion( gameAoFacing, gameAoBoth, material.roughness );

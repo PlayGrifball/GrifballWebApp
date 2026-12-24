@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { applyGameRocks, packRocks, readRock, ROCK_EXTENSION, ROCK_FRAGMENT, ROCK_OCCLUSION, ROCK_OWN_PLACE, ROCK_OWN_VERTEX, ROCK_PATCH, ROCK_SIDE, ROCK_SURFACE, rockUniforms } from './gameRocks';
+import { applyGameRocks, packRocks, readRock, ROCK_EXTENSION, ROCK_FRAGMENT, ROCK_OWN_PLACE, ROCK_OWN_VERTEX, ROCK_PATCH, ROCK_SIDE, ROCK_SURFACE, rockUniforms } from './gameRocks';
 
 describe('gameRocks', () => {
   // As the render service writes it: two gray layers under a darker third, the second read through the rock's own coordinates
@@ -88,7 +88,8 @@ describe('gameRocks', () => {
     expect(shader.vertexShader).toContain('vRockUv = uv;');
     expect(shader.fragmentShader).toContain(ROCK_FRAGMENT);
     expect(shader.fragmentShader).toContain('#include <normal_fragment_maps>' + ROCK_SURFACE);
-    expect(shader.fragmentShader).toContain('#include <aomap_fragment>' + ROCK_OCCLUSION);
+    // The layers' occlusion is every light's (gameAo.ts), where the court's occlusion is on
+    expect(ROCK_SURFACE).toContain('#ifdef GAME_AO\n\t\t\tgameAoGrain = rockShade;\n\t\t#endif');
     expect(material.customProgramCacheKey()).toContain(ROCK_PATCH);
     // the plain material is as it was
     expect(compiled(plain).fragmentShader).toBe(THREE.ShaderLib.standard.fragmentShader);
