@@ -22,7 +22,7 @@
  * bounce holds the sun's light alone: its color is the sun's, not the sky's, so nothing is counted twice.
  *
  * REDUCED: the file's distances have 8 bits (their mean and their spread), the game's 16. The pass reads the pieces' own
- * normals and the rocks' sculpted ones, not the other normal maps' (gameAo.ts's picture; the game's has them). What that picture leaves out (leaves,
+ * normals and the rocks' whole relief, not the other normal maps' (gameAo.ts's picture; the game's has them). What that picture leaves out (leaves,
  * glass) takes the probes by vertex, and a sheet of a few corners as wide as the lake does not take them.
  */
 import { DEPTH_GLSL } from './gameDepth';

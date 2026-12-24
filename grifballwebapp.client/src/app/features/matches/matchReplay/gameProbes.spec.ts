@@ -132,8 +132,8 @@ describe('gameProbes', () => {
 
   it('lights a mountain past the far plane at its vertices: the pass cuts it off, and what is empty there has the whole sky\'s light', async () => {
     const uniforms = (await gameProbeUniforms(THREE, await probesOf(), 152.4))!, material = new THREE.MeshStandardMaterial();
-    const renderer = { setRenderTarget: () => undefined, getRenderTarget: () => null, getDrawingBufferSize: (size: THREE.Vector2) => size.set(80, 45), render: () => undefined };
-    const root = new THREE.Group(), mountain = new THREE.Mesh(new THREE.PlaneGeometry(100, 100, 10, 10), material), wall = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), material);
+    const renderer = { setRenderTarget: () => undefined, getRenderTarget: () => null, getDrawingBufferSize: (size: THREE.Vector2) => size.set(80, 45), render: (scene: THREE.Object3D) => { if (scene.name === '') listed.push(...scene.children); } };
+    const listed: THREE.Object3D[] = [], root = new THREE.Group(), mountain = new THREE.Mesh(new THREE.PlaneGeometry(100, 100, 10, 10), material), wall = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), material);
     mountain.position.x = 2000;
     root.add(mountain, wall);
     keepFarMeshes(THREE, root, 1000);
@@ -142,6 +142,7 @@ describe('gameProbes', () => {
     ao.draw(root, new THREE.PerspectiveCamera());
     ao.light(gameProbes(THREE, uniforms));
     ao.draw(root, new THREE.PerspectiveCamera());
+    expect(new Set(listed)).withContext('the mountain is not in the pass').toEqual(new Set([wall]));
 
     const compiled = (of: THREE.Material) => {
       const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
