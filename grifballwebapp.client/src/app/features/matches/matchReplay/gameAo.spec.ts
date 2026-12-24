@@ -201,7 +201,7 @@ describe('gameAo', () => {
   it('has what is mirrored on the screen worked out from its pictures for each frame, and none of it for a cubemap\'s face', () => {
     const { renderer, drawn } = fakeRenderer();
     const scene = new THREE.Scene(), ao = gameAo(THREE, renderer), camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.2, 500);
-    const mirrors = { draw: jasmine.createSpy('draw'), leave: jasmine.createSpy('leave'), dispose: jasmine.createSpy('dispose') };
+    const mirrors = { draw: jasmine.createSpy('draw'), leave: jasmine.createSpy('leave'), looks: new THREE.Group(), dispose: jasmine.createSpy('dispose') };
     ao.mirror(mirrors);
 
     ao.draw(scene, camera);
@@ -241,20 +241,21 @@ describe('gameAo', () => {
     const scene = new THREE.Scene(), named = <T extends THREE.Object3D>(name: string, part: T): T => Object.assign(part, { name });
     const material = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide });
     scene.add(named('rocks', new THREE.InstancedMesh(new THREE.BufferGeometry(), material, 2)), named('wall', new THREE.Mesh(new THREE.BufferGeometry(), material)),
-      named('spartan', new THREE.SkinnedMesh(new THREE.BufferGeometry(), material)), named('floor', new THREE.Mesh(new THREE.BufferGeometry(), material)));
+      named('spartan', new THREE.SkinnedMesh(new THREE.BufferGeometry(), material)), named('floor', new THREE.Mesh(new THREE.BufferGeometry(), material)),
+      named('batch', new THREE.BatchedMesh(1, 3, 3, material)));
     const ao = gameAo(THREE, renderer);
 
     ao.draw(scene, new THREE.PerspectiveCamera());
 
-    expect(shown).toEqual(['wall,floor kept', 'rocks kept', 'spartan kept']);
-    expect(new Set(drawn.slice(0, 3).map(d => d.override)).size).toBe(3);
+    expect(shown).toEqual(['wall,floor kept', 'rocks kept', 'spartan kept', 'batch kept']);
+    expect(new Set(drawn.slice(0, 4).map(d => d.override)).size).toBe(4);
     expect(renderer.clear).toHaveBeenCalledTimes(1);
     expect(renderer.autoClear).toBeTrue();
-    expect(scene.children).toHaveSize(4);
+    expect(scene.children).toHaveSize(5);
     ao.dispose();
   });
 
-  it('draws rocks with their relief, all of one kind together, and every other piece with its own normals as the game turns them', async () => {
+  it('draws rocks with their relief, all of one kind together, and every other piece with its own normals square to it', async () => {
     const { renderer, drawn } = fakeRenderer();
     const shown: string[] = [], own = renderer.render.bind(renderer);
     renderer.render = ((drawing: THREE.Object3D) => {
@@ -277,9 +278,11 @@ describe('gameAo', () => {
     const materials = drawn.filter(d => d.name === '').map(d => d.override as THREE.MeshNormalMaterial);
     expect(materials.slice(0, 3).map(material => material.normalMap)).toEqual([null, cliff.normalMap, stone.normalMap]);
     expect(materials.slice(3).every((material, i) => material === materials[i])).withContext('made once').toBeTrue();
+    // Not leaned as the lit materials' are: the ribs of the floor's cyan lines, drawn out 35 times, lay dark
+    expect(materials[0].customProgramCacheKey()).toBe(new THREE.MeshNormalMaterial().customProgramCacheKey());
     const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.normal.vertexShader, fragmentShader: THREE.ShaderLib.normal.fragmentShader };
-    materials[0].onBeforeCompile(shader as never, null as never);
-    expect(shader.vertexShader).toContain(GAME_NORMAL);
+    materials[1].onBeforeCompile(shader as never, null as never);
+    expect(shader.vertexShader).withContext('a rock leans').toContain(GAME_NORMAL);
     const gone = materials.slice(0, 3).map(material => spyOn(material, 'dispose'));
     ao.dispose();
     for (const dispose of gone) expect(dispose).toHaveBeenCalledTimes(1);
@@ -330,15 +333,15 @@ describe('gameAo', () => {
     ao.dispose();
   });
 
-  it('hands its depth on once every solid piece is in it but the ones left, which it draws after', () => {
+  it('hands its depth on once every solid piece is in it', () => {
     const { renderer } = fakeRenderer(), scene = new THREE.Scene(), said: string[] = [];
     renderer.render = ((drawing: THREE.Scene) => { if (drawing.name === '') said.push(drawing.children.map(part => part.name).join()); }) as never;
     const [floor, ring] = ['floor', 'ring'].map(name => Object.assign(new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ side: THREE.DoubleSide })), { name }));
     scene.add(ring, floor);
     const ao = gameAo(THREE, renderer), camera = new THREE.PerspectiveCamera();
 
-    ao.draw(scene, camera, undefined, { left: new Set([ring]), take: () => said.push('taken') });
-    expect(said).toEqual(['floor', 'taken', 'ring']);
+    ao.draw(scene, camera, undefined, () => said.push('taken'));
+    expect(said).toEqual(['ring,floor', 'taken']);
     // Its own again the next time
     said.length = 0;
     ao.draw(scene, camera);

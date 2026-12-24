@@ -63,6 +63,15 @@ export function withFarDepth(vertexShader: string): string {
   return end < 0 ? vertexShader : `uniform float farBias;\n${vertexShader.slice(0, end)}  ${FAR_DEPTH}\n${vertexShader.slice(end)}`;
 }
 
+const SHADOW_READERS = '#include <shadowmap_pars_fragment>';
+/**
+ * A fragment shader that finds no shadow without looking at a map. A far piece takes none (keepFarMeshes), but its shader
+ * would still have the sun's four maps among the 16 pictures Windows and Macs allow: the ring had all 16. The compiler
+ * leaves out a picture that nothing reads.
+ */
+export const withoutShadowMaps = (fragmentShader: string): string =>
+  fragmentShader.replace(SHADOW_READERS, `${SHADOW_READERS}\n#define getShadow( map, size, intensity, bias, radius, coord ) 1.0`);
+
 /**
  * Keeps the far meshes under `root` (farMeshes: beyond `beyond` scene units of the origin, the camera's far plane or a
  * little less) from being clipped by the far plane. Each gets its own copy of its material, since a near mesh may share
@@ -96,6 +105,7 @@ export function keepFarMeshes(THREE: Three, root: Object3D, beyond: number, bias
       if (!coated) fogByPixel(patched);
       patched.uniforms['farBias'] = uniforms.farBias;
       patched.vertexShader = withFarDepth(patched.vertexShader);
+      patched.fragmentShader = withoutShadowMaps(patched.fragmentShader);
     };
     made.customProgramCacheKey = () => `${key()}|far-depth`;
     copies.set(material, made);

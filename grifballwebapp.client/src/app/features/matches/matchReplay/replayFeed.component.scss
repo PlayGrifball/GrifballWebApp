@@ -1,0 +1,41 @@
+.mr-feed {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  // The feed's lines come and go: keep its height so the page below doesn't move
+  min-height: 9.5em;
+  font-size: var(--hud-text-sm);
+  list-style: none;
+}
+
+.mr-feed__line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 6px;
+}
+
+.mr-first { color: var(--team-first-text); }
+.mr-second { color: var(--team-second-text); }
+
+.mr-feed__verb,
+.mr-feed__weapon,
+.mr-feed__line--none { color: var(--hud-muted); }
+
+// Over the picture in full screen: each line on its own glass, nothing where there is nothing to tell
+:host(.over) {
+  .mr-feed { align-items: flex-end; min-height: 0; }
+  .mr-feed__line { padding: 3px 12px; background: rgba(6, 9, 14, 0.62); }
+  .mr-feed__line--none { display: none; }
+  .mr-feed__verb, .mr-feed__weapon { color: var(--hud-muted-2); }
+}
+
+// A phone on its side: who killed whom, the last three
+@media (max-height: 480px) {
+  :host(.over) {
+    .mr-feed { gap: 2px; }
+    .mr-feed__line { padding: 1px 8px; font-size: 12px; }
+    .mr-feed__line:nth-child(n + 4), .mr-feed__weapon { display: none; }
+  }
+}

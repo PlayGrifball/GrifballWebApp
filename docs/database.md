@@ -780,7 +780,7 @@ would only grow:
 | `Infinite.MapFiles` | A map version's file (map.mvar) as Halo's map storage gave it, kept the first time it was fetched: one whole file that never changes |
 | `Infinite.ModeInfos` | What Halo's UGC discovery says of each game mode version a match was played in (name, author, the mode's latest version; unread for one its author took down), read again every day and after a failure; bookkeeping the film job rewrites |
 | `Infinite.MapInfos` | What Halo's map service says of each map version a replay was played on (name, author, the map's latest version), read again every day and after a failure; bookkeeping the film job rewrites |
-| `Infinite.SpartanClips` | Where the game's Spartan clips of each weapon class, their first-person clips (keys `fp-hammer`, `fp-sword`, `fp-ball`), and the game's ball model (key `ball-model`), stand (kept, waiting for the render service to build them, or refused), and the version of the app's fetching that kept them; bookkeeping the clips job rewrites |
+| `Infinite.SpartanClips` | Where the game's Spartan clips of each weapon class, their first-person clips (keys `fp-hammer`, `fp-sword`, `fp-ball`), the clips every weapon shares (key `shared`), and the game's ball model (key `ball-model`), stand (kept, waiting for the render service to build them, or refused), and the version of the app's fetching that kept them; bookkeeping the clips job rewrites |
 | `Infinite.SpartanClipFiles` | A weapon class's clips: one whole file, replaced when the render service gives a newer one |
 
 A test (`EveryTable_KeepsHistory_ButTheBackgroundJobsBookkeeping`) fails for any other table without history. This section is about SQL Server and Postgres; SQLite keeps the same history with a few

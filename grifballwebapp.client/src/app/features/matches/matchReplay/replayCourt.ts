@@ -53,11 +53,15 @@ export function toCanvas(view: CourtView, x: number, y: number): [number, number
   return [view.originX + x * view.scale, view.originY - y * view.scale];
 }
 
-/** A team's color: the first team red, the second blue, as on the scoreboard above. */
+/**
+ * The colors of the game's teams, by team ID (the film's and the match's own): the first, Eagle, is blue, and the second, Cobra,
+ * red. The court's scoreboard has them so, each team's banner beside its score, and everything else in a replay follows it.
+ */
+export const teamHues = ['blue', 'red'] as const;
+
+/** A team's color: that of its banner on the court's scoreboard (teamHues); someone on no team has none. */
 export function teamColor(colors: HudColors, team: number | null): string {
-  if (team === 0) return colors.red;
-  if (team === 1) return colors.blue;
-  return colors.muted;
+  return team === 0 || team === 1 ? colors[teamHues[team]] : colors.muted;
 }
 
 /** A marker's radius for a court drawn at this scale: about a Spartan's reach, never too small to see. */

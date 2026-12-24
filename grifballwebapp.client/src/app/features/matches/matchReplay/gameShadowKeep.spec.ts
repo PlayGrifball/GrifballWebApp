@@ -135,6 +135,13 @@ describe('gameShadowKeep', () => {
     expect(frame()).toEqual([]);
     kept.changed();
     expect(frame()).toEqual(ALL);
+    // The whole court is asked for only then
+    const whole = jasmine.createSpy('whole');
+    kept.draw([], whole);
+    expect(whole).not.toHaveBeenCalled();
+    kept.changed();
+    kept.draw([], whole);
+    expect(whole).toHaveBeenCalledTimes(1);
   });
 
   it('draws what moves over a copy of the still map, in the cascades it is seen in, and puts the still map back after', () => {

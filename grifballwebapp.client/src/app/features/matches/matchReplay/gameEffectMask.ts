@@ -66,6 +66,8 @@ export function gameEffectMask(THREE: Three, renderer: MaskRenderer, court: Obje
     materials.set(own, material);
     const stand = new THREE.Mesh(mesh.geometry, material);
     stand.frustumCulled = stand.matrixAutoUpdate = false;
+    // One that says by itself whether it is in the view (a beacon's) is masked when it is drawn
+    if (Object.hasOwn(mesh, 'intersectsFrustum')) Object.assign(stand, { frustumCulled: mesh.frustumCulled, intersectsFrustum: mesh.intersectsFrustum });
     stand.matrixWorld = mesh.matrixWorld;
     scene.add(stand);
   });

@@ -16,9 +16,11 @@ import { VOLUME_AFTER_FRAMES, VOLUME_CHUNK } from './gameReflectionVolume';
 import { coatedTriangle, fakeAnisotropy, fakeGpu, fakeGraphics, FakeGraphics, skipHeavyGraphics, triangle, triangleWith, webgl, texturedTriangle } from '@shared/testing/spartanModels';
 import type { Camera, DirectionalLight, Material, Mesh, MeshStandardMaterial, Object3D, OrthographicCamera, PerspectiveCamera, Scene, Texture, Vector2, Vector3 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { ReplayFlight } from './replayFlight';
 import { momentsAt, readReplay } from './replayFile';
 import { sampleReplayFile } from './replayFile.testing';
 import { aimOf, chaseShot, eyeFieldOfView, eyeHeight, eyeShot } from './replayCamera';
+import { skeletonModel } from './replaySkeleton.testing';
 import { testArms, testFirstPersonClips } from './replayArms.testing';
 import { CASCADES_PATCH, createReplayScene, GAME_LIGHT_SCALE, GAME_SKY_REFLECTION, metersPerFoot, REPLAY_SCENE, SHADOW_CASCADES, SHADOW_MAP_SIZE, teamGlow, toScene } from './replayScene';
 import { HEMISPHERE_INTENSITY } from './replaySky';
@@ -98,12 +100,6 @@ describe('createReplayScene', () => {
     named('real-court').traverse(part => { for (const look of [(part as Mesh).material ?? []].flat()) if ((look as MeshStandardMaterial).isMeshStandardMaterial) looks.push(look as MeshStandardMaterial); });
     return looks[0];
   };
-  const key = (canvas: HTMLCanvasElement, type: 'keydown' | 'keyup', code: string, init: KeyboardEventInit = {}) => {
-    const event = new KeyboardEvent(type, { code, cancelable: true, ...init });
-    canvas.dispatchEvent(event);
-    return event;
-  };
-
   it('draws at the canvas\'s size, with the whole court in view from the side', async () => {
     const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
 
@@ -275,7 +271,9 @@ describe('createReplayScene', () => {
 
     // The camera is hers, not the keys' or the wheel's
     canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: -500 }));
-    key(canvas, 'keydown', 'KeyW');
+    const flight = new ReplayFlight();
+    scene.flight(flight);
+    flight.press('KeyW', false);
     expect(Math.hypot(x - draw(100).camera.position.x, z - draw(100).camera.position.z)).toBeLessThan(0.01);
 
     // Bo is down at tick 1300: the camera asked onto him stays where it was
@@ -388,66 +386,67 @@ describe('createReplayScene', () => {
     scene.dispose();
   });
 
-  it('flies freely the way it looks: dragged to turn, faster with Shift, the wheel along the view', async () => {
-    const canvas = sized();
-    const scene = await createReplayScene(canvas, replay, null, colors, none, log(), graphics);
-    const start = draw().camera;
-    const from = start.position.clone();
+  it('flies freely as its flight says, from where the camera was and looking as it looked', async () => {
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+    const flight = new ReplayFlight(false);
+    const from = draw().camera.position.clone();
     const looking = () => draw(0).camera.getWorldDirection(from.clone());
     const before = looking();
-    const point = (type: string, x: number, y: number, id = 1) => canvas.dispatchEvent(new PointerEvent(type, { pointerId: id, clientX: x, clientY: y }));
 
-    // A move with nothing pressed, in another mode, is not the free camera's
-    point('pointermove', 300, 0);
+    // Free with nobody to fly it: it stands
     scene.look('free', null);
-    // Where it was, looking as it looked
+    expect(draw(100).camera.position.distanceTo(from)).toBeLessThan(0.001);
+    scene.look('orbit', null);
+    scene.flight(flight);
+    scene.look('free', null);
     expect(draw(0).camera.position.distanceTo(from)).toBeLessThan(0.001);
     expect(looking().distanceTo(before)).toBeLessThan(0.001);
 
-    // Dragged up the screen it looks up; another finger, or no button down, turns nothing
-    point('pointerdown', 100, 400);
-    point('pointermove', 100, 100);
-    point('pointermove', 500, 500, 2);
-    const up = looking();
-    expect(up.y).toBeGreaterThan(before.y + 0.5);
-    point('pointermove', 200, 100);
+    flight.look(100, -200, 0.005);
     const turned = looking();
-    expect(turned.y).toBeCloseTo(up.y, 5);
-    expect(turned.distanceTo(up)).toBeGreaterThan(0.1);
-    point('pointerup', 200, 100);
-    point('pointermove', 900, 900);
-    expect(looking().distanceTo(turned)).toBeLessThan(0.001);
-    // Never over the top
-    point('pointerdown', 0, 5000);
-    point('pointermove', 0, 0);
-    point('pointercancel', 0, 0);
-    expect(looking().y).toBeLessThan(1);
-    const steep = looking();
-
-    // Forward is the way it looks: up, here
-    key(canvas, 'keydown', 'KeyW');
+    expect(turned.y).toBeGreaterThan(before.y + 0.5);
+    flight.press('KeyW', false);
     const flown = draw(100).camera.position.clone();
-    expect(flown.y).toBeGreaterThan(from.y + 1);
-    expect(flown.clone().sub(from).normalize().distanceTo(steep)).toBeLessThan(0.01);
-    key(canvas, 'keyup', 'KeyW');
-    // Three times as far with Shift
-    key(canvas, 'keydown', 'KeyW', { shiftKey: true });
-    const faster = draw(100).camera.position.clone();
-    expect(faster.distanceTo(flown)).toBeCloseTo(flown.distanceTo(from) * 3, 3);
-    key(canvas, 'keyup', 'KeyW');
+    expect(flown.distanceTo(from)).toBeCloseTo(1.4, 3);
+    expect(flown.clone().sub(from).normalize().distanceTo(turned)).toBeLessThan(0.01);
 
-    // The wheel moves it along its view, and does not scroll the page
-    const wheel = new WheelEvent('wheel', { deltaY: -100, cancelable: true });
-    canvas.dispatchEvent(wheel);
-    expect(wheel.defaultPrevented).toBeTrue();
-    expect(draw(0).camera.position.distanceTo(faster)).toBeCloseTo(2, 3);
-    expect(draw(0).camera.position.clone().sub(faster).normalize().distanceTo(steep)).toBeLessThan(0.01);
+    // Down for a long while: it stops above the floor
+    flight.letGo();
+    flight.press('KeyQ', true);
+    for (let i = 0; i < 200; i++) draw(100);
+    expect(draw(100).camera.position.y).toBe(0.5);
+    scene.dispose();
+  });
 
-    // Leaving the view lets go of the drag too
-    point('pointerdown', 0, 0);
-    canvas.dispatchEvent(new Event('blur'));
-    point('pointermove', 300, 300);
-    expect(looking().distanceTo(steep)).toBeLessThan(0.001);
+  it('flies out of a player\'s eyes as wide as it saw, not seeing them until it is clear of their head', async () => {
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+    const flight = new ReplayFlight(false);
+    scene.flight(flight);
+    scene.show(momentsAt(replay, 1200), null);
+    scene.look('first', 0);
+    const eyes = draw(16).camera.position.clone();
+    const wide = draw(0).camera.fov;
+
+    scene.look('free', 0);
+    expect(draw(0).camera.position.distanceTo(eyes)).toBeLessThan(0.001);
+    expect(draw(0).camera.fov).toBe(wide);
+    scene.show(momentsAt(replay, 1201), null);
+    expect(named('player-0').visible).toBeFalse();
+
+    flight.press('KeyE', false);
+    draw(100);
+    expect(named('player-0').visible).toBeTrue();
+    // Clear of them once, they stay in sight; and any other camera has its own width again
+    scene.look('orbit', 0);
+    expect(draw(0).camera.fov).toBe(45);
+
+    // Out of the eyes of one who is down there is no head to clear: living again, they are seen at once
+    flight.letGo();
+    scene.look('first', 1);
+    scene.show(momentsAt(replay, 1300), null);
+    scene.look('free', 1);
+    scene.show(momentsAt(replay, 1550), null);
+    expect(named('player-1').visible).toBeTrue();
     scene.dispose();
   });
 
@@ -458,9 +457,9 @@ describe('createReplayScene', () => {
 
     const glow = named('player-0').getObjectByName('team-glow') as InstanceType<typeof THREE.Mesh>;
     const look = glow.material as InstanceType<typeof THREE.MeshBasicMaterial>;
-    // The armor again from behind, in red, a little larger: its piece's child, so it moves with it
+    // The armor again from behind, in the team's color, a little larger: its piece's child, so it moves with it
     expect(look.side).toBe(THREE.BackSide);
-    expect(look.color.getHexString()).toBe(new THREE.Color(colors.red).getHexString());
+    expect(look.color.getHexString()).toBe(new THREE.Color(colors.blue).getHexString());
     expect((glow.parent as InstanceType<typeof THREE.Mesh>).geometry).toBe(glow.geometry);
     const shader = { vertexShader: 'void main() {\n#include <begin_vertex>\n#include <project_vertex>\n}' };
     look.onBeforeCompile(shader as never, null as never);
@@ -511,48 +510,6 @@ describe('createReplayScene', () => {
     expect(lit.emissive.getHexString()).toBe('000000');
   });
 
-  it('flies the camera with the keys while they are held, and not below the floor', async () => {
-    const canvas = sized();
-    const scene = await createReplayScene(canvas, replay, null, colors, none, log(), graphics);
-    const start = draw().camera.position.clone();
-
-    const pressed = key(canvas, 'keydown', 'KeyW');
-    const flown = draw(100).camera.position.clone();
-    // Forward is into the screen, toward the court
-    expect(pressed.defaultPrevented).toBeTrue();
-    expect(flown.z).toBeLessThan(start.z);
-    expect(flown.y).toBeCloseTo(start.y, 3);
-
-    key(canvas, 'keyup', 'KeyW');
-    expect(draw(100).camera.position.z).toBeCloseTo(flown.z, 1);
-
-    // Right, then up; a key with Ctrl is the browser's, and any other key is nothing here
-    key(canvas, 'keydown', 'KeyD');
-    key(canvas, 'keydown', 'KeyE');
-    expect(key(canvas, 'keydown', 'KeyS', { ctrlKey: true }).defaultPrevented).toBeFalse();
-    expect(key(canvas, 'keydown', 'KeyP').defaultPrevented).toBeFalse();
-    const sideways = draw(100).camera.position.clone();
-    expect(sideways.x).toBeGreaterThan(flown.x);
-    expect(sideways.y).toBeGreaterThan(flown.y);
-
-    // Leaving the view lets go of every key
-    canvas.dispatchEvent(new Event('blur'));
-    expect(draw(100).camera.position.x).toBeCloseTo(sideways.x, 1);
-
-    // Down for a long while: it stops above the floor
-    key(canvas, 'keydown', 'KeyQ');
-    for (let i = 0; i < 200; i++) draw(100);
-    expect(draw(100).camera.position.y).toBeGreaterThanOrEqual(0.5);
-
-    // Opposite keys together go nowhere
-    key(canvas, 'keyup', 'KeyQ');
-    const still = draw(100).camera.position.clone();
-    key(canvas, 'keydown', 'KeyA');
-    key(canvas, 'keydown', 'KeyD');
-    expect(draw(100).camera.position.x).toBeCloseTo(still.x, 1);
-    scene.dispose();
-  });
-
   it('stands a player\'s own Spartan in for their figure, feet on the floor', async () => {
     const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
 
@@ -570,6 +527,88 @@ describe('createReplayScene', () => {
     expect(await scene.spartan(0, triangle)).toBeTrue();
     expect(ana.children).toHaveSize(5);
     scene.dispose();
+  });
+
+  describe('with a player who dies', () => {
+    /** Bo, with his own Spartan, is killed by Ana at tick 1200, from the middle of the court, and lives again at 1443. */
+    const dying = async (tick: number, look: 'first' | 'follow' | 'orbit' = 'orbit') => {
+      const file = sampleReplayFile();
+      file.lives[2].t = [1443, 300];
+      const film = readReplay(file);
+      const scene = await createReplayScene(sized(), film, null, colors, none, log(), graphics);
+      expect(await scene.spartan(1, skeletonModel(triangle))).toBeTrue();
+      scene.show(momentsAt(film, 1190), null, 1190);
+      scene.look(look, 1);
+      const show = (at: number) => scene.show(momentsAt(film, at), null, at);
+      show(tick);
+      return { scene, show, bo: named('player-1') };
+    };
+    const head = (of: Object3D) => {
+      of.updateMatrixWorld(true);
+      return of.getObjectByName('b_head')!.matrixWorld.elements[13];
+    };
+
+    it('shows the body where the blow throws it until the tick they live again, without ring or name', async () => {
+      const { scene, show, bo } = await dying(1300);
+
+      expect(bo.visible).toBeTrue();
+      expect(head(bo)).toBeLessThan(0.6);
+      // Thrown away from Ana
+      expect(bo.position.x).toBeGreaterThan(5 * metersPerFoot + 2);
+      const marks = () => bo.children.filter(part => part.visible && (part as Mesh).geometry?.type === 'RingGeometry').length;
+      expect(marks()).toBe(0);
+      show(1442);
+      expect(bo.visible).toBeTrue();
+      show(1443);
+      expect(bo.visible).toBeTrue();
+      expect(marks()).toBe(1);
+      expect(head(bo)).toBeGreaterThan(1.5);
+      expect(bo.position.x).toBeCloseTo(40 * metersPerFoot, 3);
+      scene.dispose();
+    });
+
+    it('shows the same body jumped to or scrubbed back to, and nobody before he was ever hit', async () => {
+      const { scene, show, bo } = await dying(1230);
+      const [height, x] = [head(bo), bo.position.x];
+      show(1400);
+      show(1230);
+      expect([head(bo), bo.position.x]).toEqual([height, x]);
+      show(1100);
+      expect(head(bo)).toBeGreaterThan(1.5);
+      show(1230);
+      expect([head(bo), bo.position.x]).toEqual([height, x]);
+      scene.dispose();
+    });
+
+    it('steps back from the eyes of a player who dies, to watch where they lie, and returns to them as they live again', async () => {
+      const { scene, show, bo } = await dying(1199, 'first');
+      expect(bo.visible).toBeFalse();
+      const eyes = draw().camera.position.clone();
+      show(1201);
+      // Seen now, the camera on its way out of him rather than there at once
+      expect(bo.visible).toBeTrue();
+      expect(draw(16).camera.position.distanceTo(eyes)).toBeLessThan(2);
+      show(1400);
+      for (let i = 0; i < 60; i++) draw(50);
+      const { camera } = draw();
+      const from = Math.hypot(camera.position.x - bo.position.x, camera.position.z - bo.position.z);
+      expect(from).toBeGreaterThan(1.5);
+      expect(from).toBeLessThan(6);
+      scene.look('first', 1);
+      expect(bo.visible).toBeTrue();
+      show(1500);
+      expect(bo.visible).toBeFalse();
+      scene.dispose();
+    });
+
+    it('follows a body from above too', async () => {
+      const { scene, show, bo } = await dying(1201, 'follow');
+      const apart = () => draw().camera.position.clone().sub(bo.position).setY(0).length();
+      const near = apart();
+      show(1350);
+      expect(apart()).toBeCloseTo(near, 1);
+      scene.dispose();
+    });
   });
 
   it('swings a Spartan\'s legs as they go and bows it through a swing, and leaves one without those bones as posed', async () => {
@@ -675,6 +714,25 @@ describe('with the game\'s own clips', () => {
       // A carrier's hands hold no weapon, whichever class's clips move them
       scene.show(momentsAt(replay, 1000), null);
       expect(inHands()).toEqual([]);
+      scene.dispose();
+    });
+
+    it('lets the dead go the game\'s way once the clips every Spartan shares are in, and forgets how they fell before', async () => {
+      const replay = readReplay(sampleReplayFile());
+      const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+      const shared = read(clipsOf('any'));
+      const [idle] = shared.animations;
+      const body = { bone: 'b_pelvis', mass: 30, center: [0, 0, 0], inertia: [1, 1, 1], drag: [0, 0], balls: [[0, 0, 0, 0.2]] };
+      shared.scenes[0].extras = { ragdoll: { bodies: [body], joints: [], hinges: [], pairs: [] } };
+      shared.animations = [{ ...idle, name: 'death:soft:back:gut', extras: { ragdoll: 1, travels: true } }, { ...idle, name: 'lean:any', extras: { layer: 'overlay', aims: [[0, 0]] } }];
+      expect(await scene.animations('hammer', clipsOf('hammer'))).toBeTrue();
+      expect(await scene.spartan(1, skeletonModel(triangle))).toBeTrue();
+      const dead = () => { scene.show(momentsAt(replay, 1210), null, 1210); return part('b_pelvis', 1).getWorldPosition(new (part('b_pelvis', 1).position.constructor as typeof Vector3)()).toArray().map(v => v.toFixed(3)).join(); };
+      const before = dead();
+
+      expect(await scene.animations('shared', address(shared))).toBeTrue();
+      expect(dead()).not.toBe(before);
+      expect(named('player-1').visible).toBeTrue();
       scene.dispose();
     });
 
@@ -1040,6 +1098,27 @@ describe('with the game\'s own clips', () => {
       scene.dispose();
     });
 
+    it('puts the ball on the court\'s stand while it lies there, with the game\'s marks round it', async () => {
+      const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+      const court = read(triangle);
+      court.nodes = [{ name: 'Ball_Stand_1', mesh: 0, translation: [30, replay.floor * metersPerFoot + 0.02, 0] }];
+      expect(named('ball-marks').visible).toBeFalse();
+      expect(await scene.ballModel(ballModel())).toBeTrue();
+      expect(await scene.court('data:model/gltf+json;base64,' + btoa(JSON.stringify(court)))).toBeTrue();
+
+      scene.show(momentsAt(replay, 1500), { x: 30 / metersPerFoot, y: 0 });
+      expect(named('ball-marks').visible).toBeTrue();
+      expect(named('ball-ring').visible).toBeTrue();
+      expect(named('ball').position.y).toBeCloseTo(0.215, 5);
+      // Rolled off it: on the floor
+      scene.show(momentsAt(replay, 1500), { x: 32 / metersPerFoot, y: 0 });
+      expect(named('ball').position.y).toBeCloseTo(0.15, 5);
+      // Picked up
+      scene.show(momentsAt(replay, 1000), null);
+      expect(named('ball-ring').visible).toBeFalse();
+      scene.dispose();
+    });
+
     it('keeps the gold sphere when the file cannot be read or has no ball in it, and says so', async () => {
       const warned = log();
       const scene = await createReplayScene(sized(), replay, null, colors, none, warned, graphics);
@@ -1313,7 +1392,7 @@ describe('with the game\'s own clips', () => {
   /** Whether the graphics can draw a court's surroundings from a place in it (a reflection volume's). */
   let mirrors = true;
   /** The renderer's shadow maps, as the graphics made last have them. */
-  let shadowMaps: { enabled: boolean, type: number, autoUpdate: boolean } | null = null;
+  let shadowMaps: { enabled: boolean, type: number, autoUpdate: boolean, needsUpdate: boolean } | null = null;
   /**
    * Graphics whose renderer can draw into targets, as WebGL's can: the game's sky and display transform are built on it
    * (`fails`: it cannot). What the scene draws stays what the specs look at; the display pass's draws are kept apart.
@@ -1323,7 +1402,7 @@ describe('with the game\'s own clips', () => {
     let current: unknown = null;
     frames = [];
     skyLights = [];
-    const shadowMap = { enabled: false, type: 0, autoUpdate: true };
+    const shadowMap = { enabled: false, type: 0, autoUpdate: true, needsUpdate: false };
     shadowMaps = shadowMap;
     return {
       ...made,
@@ -1453,7 +1532,7 @@ describe('with the game\'s own clips', () => {
     scene.dispose();
   });
 
-  it('holds the court\'s glow to its own color on a phone, which has no game display', async () => {
+  it('holds the court\'s glow to its own color on a phone that cannot carry the game\'s display', async () => {
     spyOnProperty(window, 'innerWidth').and.returnValue(400);
     const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());
 
@@ -1482,6 +1561,87 @@ describe('with the game\'s own clips', () => {
     scene.dispose();
   });
 
+  /** A phone whose graphics can draw the game's light (32-bit float pictures), or as `has` says. */
+  const phoneTargets = (has: readonly string[] = ['EXT_color_buffer_float']): FakeGraphics['graphics'] => async (THREE, canvas) => {
+    const made = await targets()(THREE, canvas);
+    (made.renderer as unknown as { extensions: unknown }).extensions = { has: (name: string) => has.includes(name) };
+    return made;
+  };
+
+  it('lights the court as the game does on a phone too: its display, sky and glow, and the sun\'s shadows in one map drawn once', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(390);
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), phoneTargets());
+
+    expect(await scene.court(glowing(gameSkyEnvironment))).toBeTrue();
+
+    // Not while it was being made, with nothing of the court in the scene yet
+    expect(shadowMaps?.needsUpdate).toBeFalse();
+    draw(0);
+    expect(shadowMaps?.needsUpdate).withContext('drawn with the court\'s first frame').toBeTrue();
+    shadowMaps!.needsUpdate = false;
+    draw(0);
+    expect(shadowMaps?.needsUpdate).withContext('and no other').toBeFalse();
+    expect(gameSkyOf()).toBeDefined();
+    expect(glowOf()).toBe(13);
+    expect(frames.at(-1)?.scene).withContext('the frame is drawn into the display\'s picture').not.toBeNull();
+    const suns: DirectionalLight[] = [];
+    draw(0).scene.traverse(o => { if ((o as { isDirectionalLight?: boolean }).isDirectionalLight && o.visible) suns.push(o as DirectionalLight); });
+    expect(suns.map(l => [l.castShadow, l.shadow.mapSize.x])).toEqual([[true, SHADOW_MAP_SIZE]]);
+    expect([shadowMaps?.enabled, shadowMaps?.autoUpdate]).toEqual([true, false]);
+    const meshes: Mesh[] = [];
+    named('real-court').traverse(o => { if ((o as Mesh).isMesh) meshes.push(o as Mesh); });
+    expect(meshes.every(m => m.castShadow && m.receiveShadow)).toBeTrue();
+    // A Spartan who comes later is lit so too
+    expect(await scene.spartan(0, triangle)).toBeTrue();
+    // (and casts nothing: the map would keep the shadow where they were)
+    named('player-0').traverse(o => expect(o.castShadow).toBeFalse());
+    const worn: string[] = [];
+    named('player-0').traverse(o => { if ((o as Mesh).isMesh && ((o as Mesh).material as { isMeshStandardMaterial?: boolean }).isMeshStandardMaterial) worn.push(((o as Mesh).material as Material).customProgramCacheKey()); });
+    expect(worn.some(key => key.includes('game-diffuse'))).toBeTrue();
+
+    scene.plainCourt();
+    expect(gameSkyOf()).toBeUndefined();
+    expect(shadowMaps?.autoUpdate).toBeTrue();
+    scene.dispose();
+  });
+
+  for (const { why, has, memory } of [{ why: 'whose graphics cannot draw into 32-bit floats', has: ['EXT_color_buffer_half_float'], memory: undefined }, { why: 'with 2 GB of memory', has: ['EXT_color_buffer_float'], memory: 2 }])
+    it(`keeps the court's own light on a phone ${why}`, async () => {
+      spyOnProperty(window, 'innerWidth').and.returnValue(390);
+      const own = Object.getOwnPropertyDescriptor(navigator, 'deviceMemory');
+      Object.defineProperty(navigator, 'deviceMemory', { value: memory, configurable: true });
+      const scene = await createReplayScene(sized(), replay, null, colors, none, log(), phoneTargets(has));
+
+      expect(await scene.court(glowing(gameSkyEnvironment))).toBeTrue();
+
+      expect(gameSkyOf()).toBeUndefined();
+      expect(glowOf()).toBe(1);
+      expect(sunOf()).toBeDefined();
+      scene.dispose();
+      if (own) Object.defineProperty(navigator, 'deviceMemory', own);
+      else delete (navigator as { deviceMemory?: number }).deviceMemory;
+    });
+
+  for (const { screen, width, has, shown } of [
+    { screen: 'a phone in the game\'s light', width: 390, has: ['EXT_color_buffer_float'], shown: 'lightBeam' },
+    { screen: 'a phone in the plain look', width: 390, has: [], shown: undefined },
+    { screen: 'a desktop', width: 1600, has: null, shown: 'lightBeam' },
+  ]) it(`draws the light bridges on ${screen} ${shown ? 'as the game does' : 'in their flat color'}`, async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(width);
+    const gltf = JSON.parse(atob(texturedTriangle(64).split(',')[1]));
+    gltf.scenes[0].extras = { environment: gameSkyEnvironment };
+    gltf.extensionsUsed = ['PLAYGRIFBALL_hard_light'];
+    gltf.materials[0].extensions = { PLAYGRIFBALL_hard_light: { shader: 'lightBeam', texCoord: 0, texCoord1: 0, scaleTexCoord: 0, values: {}, textures: { diffuse1: 0, diffuse2: 0, mask: 0, alpha: 0, uvd: 0 } } };
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), has ? phoneTargets(has) : targets());
+
+    expect(await scene.court('data:model/gltf+json;base64,' + btoa(JSON.stringify(gltf)))).toBeTrue();
+
+    const looks: unknown[] = [];
+    named('real-court').traverse(o => { if ((o as Mesh).isMesh) looks.push(((o as Mesh).material as Material).userData['hardLight']); });
+    expect(looks).toContain(shown);
+    scene.dispose();
+  });
+
   /** The uniforms of the reflection volume, as the court's first standard material's shader takes them. */
   const volumeOf = (court: Object3D) => {
     let found: Record<string, { value: unknown }> | null = null;
@@ -1495,6 +1655,53 @@ describe('with the game\'s own clips', () => {
     return found as Record<string, { value: unknown }> | null;
   };
   const slab = { position: [1, 2, 3], min: [-10, 1, -10], max: [10, 4, 10] };
+
+  it('mirrors the reflection volume\'s cubemap outside its box too on a phone, not the level\'s sky; a desktop keeps that sky there', async () => {
+    const width = spyOnProperty(window, 'innerWidth').and.returnValue(390);
+    mirrors = true;
+    for (const [side, everywhere] of [[390, 1], [1600, 0]]) {
+      width.and.returnValue(side);
+      const scene = await createReplayScene(sized(), replay, null, colors, none, log(), side < 700 ? phoneTargets() : targets());
+      expect(await scene.court(withEnvironment({ ...gameSkyEnvironment, reflectionVolumes: [slab] }))).toBeTrue();
+
+      expect(volumeOf(named('real-court'))?.['gameVolumeAll'].value).toBe(everywhere);
+      scene.dispose();
+    }
+  });
+
+  it('draws the reflection volume\'s cubemap a step a frame, the scene as it was after each, and mirrors it once it is whole', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    mirrors = true;
+    let left = 3;
+    const seen: [string[], boolean | undefined][] = [];
+    const stepping: FakeGraphics['graphics'] = async (THREE, canvas) => {
+      const made = await targets()(THREE, canvas), { environmentOf } = made as unknown as { environmentOf(lit: Object3D, view?: unknown): { texture: Texture, dispose(): void } };
+      return { ...made, environmentOf: (lit: Object3D, view?: unknown) => {
+        const given = environmentOf(lit, view);
+        return view ? { ...given, step: () => {
+          seen.push([lit.children.filter(child => child.visible && !(child as { isLight?: boolean }).isLight).map(child => child.name), shadowMaps?.autoUpdate]);
+          return --left > 0;
+        } } : given;
+      } };
+    };
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), stepping);
+    expect(await scene.court(withEnvironment({ ...gameSkyEnvironment, reflectionVolumes: [slab] }))).toBeTrue();
+    const court = draw(0).scene.getObjectByName('real-court')!, uniforms = volumeOf(court)!, showing = court.parent!.children.map(child => child.visible);
+    const frames: [number, unknown][] = [];
+
+    for (let frame = 0; frame < 8 && left > 0; frame++) {
+      draw();
+      frames.push([left, uniforms['gameVolumeOn'].value]);
+      expect(court.parent!.children.map(child => child.visible)).toEqual(showing);
+      expect(shadowMaps?.autoUpdate).toBeTrue();
+    }
+
+    expect(frames.filter(([more]) => more < 3)).toEqual([[2, 0], [1, 0], [0, 1]]);
+    expect(seen).toEqual(new Array(3).fill([['game-sky', 'real-court'], false]));
+    draw();
+    expect(seen).toHaveSize(3);
+    scene.dispose();
+  });
 
   it('mirrors the map\'s reflection volume where the court lies in its box: its cubemap drawn once from the volume\'s place after the court was drawn, the sky kept for the rest', async () => {
     spyOnProperty(window, 'innerWidth').and.returnValue(1600);
@@ -1957,6 +2164,32 @@ describe('with the game\'s own clips', () => {
     scene.dispose();
   });
 
+  it('makes the ball model\'s shaders before it takes the sphere\'s place, and lets go of one whose scene went meanwhile', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const { said, ahead } = compiling(), model = JSON.parse(atob(triangle.split(',')[1]));
+    model.nodes = [{ name: 'ball', mesh: 0 }];
+    model.scenes[0].nodes = [0];
+    const url = 'data:model/gltf+json;base64,' + btoa(JSON.stringify(model));
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), ahead);
+
+    const coming = scene.ballModel(url);
+    await until(() => said.made.length > 0);
+    expect(said.made.map(({ name }) => name)).toEqual(['ball-pivot']);
+    said.done = true;
+    draw();
+    expect(await coming).toBeTrue();
+    expect(named('ball-sphere').visible).toBeFalse();
+    expect(named('ball-pivot').getObjectByName('ball-model')).toBeDefined();
+
+    said.done = false;
+    said.made.length = 0;
+    const late = scene.ballModel(url);
+    await until(() => said.made.length > 0);
+    scene.dispose();
+    said.done = true;
+    expect(await late).toBeFalse();
+  });
+
   it('lets go of a Spartan whose shaders were being made as the scene went', async () => {
     const { said, ahead } = compiling();
     const scene = await createReplayScene(sized(), replay, null, colors, none, log(), ahead);
@@ -2050,9 +2283,9 @@ describe('with the game\'s own clips', () => {
     scene.dispose();
   });
 
-  it('draws the game\'s sky without shadows on a renderer that has no shadow map', async () => {
-    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
-    const withMap = targets();
+  for (const { screen, width } of [{ screen: 'a desktop', width: 1600 }, { screen: 'a phone', width: 390 }]) it(`draws the game's sky without shadows on ${screen} whose renderer has no shadow map`, async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(width);
+    const withMap = width < 700 ? phoneTargets() : targets();
     const noShadowMap: FakeGraphics['graphics'] = async (THREE, canvas) => {
       const made = await withMap(THREE, canvas);
       const renderer: typeof made.renderer & { shadowMap?: unknown } = { ...made.renderer };
@@ -2369,6 +2602,53 @@ describe('with the game\'s own clips', () => {
     scene.dispose();
   });
 
+  it('draws a court\'s plain pieces as one batch in their place, in the contact shading\'s depth too, a segment of its scoreboard while the score lights it', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const THREE = await import('three');
+    // Corners as the render service keeps them: 16-bit places, turns of 8 bits, both in whole words, and the triangle
+    const bytes = new Uint8Array(44);
+    bytes.set(new Uint8Array(new Int16Array([0, 0, 0, 0, 32767, 0, 0, 0, 0, 32767, 0, 0]).buffer), 0);
+    bytes.set(new Uint8Array(new Int8Array([0, 0, 127, 0, 0, 0, 127, 0, 0, 0, 127, 0]).buffer), 24);
+    bytes.set(new Uint8Array(new Uint16Array([0, 1, 2]).buffer), 36);
+    const scoreboard = { teams: [{ team: 0, segments: [1, 2], scores: { 0: [1], 1: [2] } }] };
+    const gltf = JSON.parse(atob(withEnvironment({ ...wholeLook, scoreboard }).split(',')[1])), names = ['one @1', 'two @2', 'three', 'four'];
+    const [buffer, view, accessor] = [gltf.buffers.length, gltf.bufferViews.length, gltf.accessors.length];
+    gltf.buffers.push({ byteLength: 44, uri: 'data:application/octet-stream;base64,' + btoa(String.fromCharCode(...bytes)) });
+    gltf.bufferViews.push({ buffer, byteOffset: 0, byteLength: 24, byteStride: 8 }, { buffer, byteOffset: 24, byteLength: 12, byteStride: 4 }, { buffer, byteOffset: 36, byteLength: 6 });
+    gltf.accessors.push({ bufferView: view, componentType: 5122, normalized: true, count: 3, type: 'VEC3', min: [0, 0, 0], max: [32767, 32767, 0] },
+      { bufferView: view + 1, componentType: 5120, normalized: true, count: 3, type: 'VEC3' }, { bufferView: view + 2, componentType: 5123, count: 3, type: 'SCALAR' });
+    gltf.extensionsUsed = gltf.extensionsRequired = ['KHR_mesh_quantization'];
+    gltf.materials = names.map((name, n) => ({ name, doubleSided: true, pbrMetallicRoughness: { baseColorFactor: [n / 4, 0, 0, 1] } }));
+    gltf.meshes = names.map((_, material) => ({ primitives: [{ attributes: { POSITION: accessor, NORMAL: accessor + 1 }, indices: accessor + 2, material }] }));
+    gltf.nodes = names.map((name, mesh) => ({ name, mesh, translation: [mesh, replay.floor * metersPerFoot, 0] }));
+    gltf.scenes[0].nodes = [0, 1, 2, 3];
+    const shaded: Object3D[] = [];
+    const watching: FakeGraphics['graphics'] = async (three, canvas) => {
+      const made = await targets()(three, canvas), render = made.renderer.render.bind(made.renderer);
+      return { ...made, renderer: { ...made.renderer, extensions: { has: () => true }, copyTextureToTexture: () => undefined, clear: () => undefined, render: (drawn: Object3D, camera: Camera) => {
+        if ((drawn as Object3D & { overrideMaterial?: { isMeshNormalMaterial?: boolean } | null }).overrideMaterial?.isMeshNormalMaterial) shaded.push(...drawn.children);
+        render(drawn, camera);
+      } } };
+    };
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), watching);
+
+    expect(await scene.court('data:model/gltf+json;base64,' + btoa(JSON.stringify(gltf)))).toBeTrue();
+    shaded.length = 0;
+    draw(0);
+
+    const batches = shaded.filter(part => part instanceof THREE.BatchedMesh);
+    expect(batches.map(({ instanceCount }) => instanceCount)).toEqual([4]);
+    const court = batches[0].parent!;
+    expect(court.name).toBe('real-court');
+    expect(names.filter(name => court.children.some(piece => piece.userData['name'] === name || piece.name === name))).toEqual([]);
+    const drawn = () => [0, 1, 2, 3].filter(piece => batches[0].getVisibleAt(piece));
+    expect(drawn()).toEqual([0, 2, 3]);
+    scene.score([1]);
+    draw();
+    expect(drawn()).toEqual([1, 2, 3]);
+    scene.dispose();
+  });
+
   it('frees light probes that are unpacked only after their court has gone', async () => {
     spyOnProperty(window, 'innerWidth').and.returnValue(1600);
     const THREE = await import('three');
@@ -2402,7 +2682,7 @@ describe('with the game\'s own clips', () => {
     scene.dispose();
   });
 
-  it('shows none of them for a court whose file has only the sky, or on a phone', async () => {
+  it('shows none of them for a court whose file has only the sky, or on a phone that cannot carry the game\'s light', async () => {
     const width = spyOnProperty(window, 'innerWidth').and.returnValue(1600);
     const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());
     const shown = () => ['game-stars', 'game-stream', 'forge-lights'].map(name => draw(0).scene.getObjectByName(name));

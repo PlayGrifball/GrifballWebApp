@@ -185,9 +185,9 @@ function readyAt(replay: Replay, player: number, life: ReplayLife, tick: number,
   return { since: (tick - life.t[0]) / replay.tickRate, initial: true };
 }
 
-/** The ball thrown by a player lately: the seconds since their throw began (the ball left the hand `throwRelease` in). */
-function thrownAt(replay: Replay, player: number, life: ReplayLife, tick: number): number | null {
-  const lead = throwRelease * replay.tickRate;
+/** The ball thrown by a player lately: the seconds since their throw began (the ball left the hand `release` seconds in). */
+export function thrownAt(replay: Replay, player: number, life: ReplayLife, tick: number, release = throwRelease): number | null {
+  const lead = release * replay.tickRate;
   for (const carry of replay.carries) {
     if (carry.player !== player) continue;
     const start = carry.to - lead;

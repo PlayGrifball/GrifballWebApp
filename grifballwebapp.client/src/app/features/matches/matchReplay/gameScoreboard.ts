@@ -30,6 +30,8 @@ export interface ScoreboardView {
   show(scores: readonly number[]): void,
   /** Whether a part of the court is a segment's (the segment itself or a piece of it). */
   has(part: Object3D): boolean,
+  /** The segment a part is of: what is there while the score lights it (its `visible`). */
+  segmentOf(part: Object3D): Object3D | undefined,
 }
 
 const PLACE = / @(\d+)(?:\.\d+)?$/;
@@ -85,12 +87,12 @@ export function gameScoreboard(court: Object3D, environment: unknown): Scoreboar
   if (!board) return null;
   const wanted = new Set(board.teams.flatMap(team => team.segments));
   const segments: { place: number, node: Object3D }[] = [];
-  const parts = new Set<Object3D>();
+  const parts = new Map<Object3D, Object3D>();
   court.traverse(node => {
     const place = placeOf(node);
     if (place === null || !wanted.has(place)) return;
     segments.push({ place, node });
-    node.traverse(part => parts.add(part));
+    node.traverse(part => parts.set(part, node));
   });
   if (segments.length === 0) return null;
   return {
@@ -99,5 +101,6 @@ export function gameScoreboard(court: Object3D, environment: unknown): Scoreboar
       for (const { place, node } of segments) node.visible = lit.has(place);
     },
     has: part => parts.has(part),
+    segmentOf: part => parts.get(part),
   };
 }

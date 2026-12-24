@@ -49,6 +49,7 @@ public sealed class HttpSpartanAnimations(HttpClient http, ILogger<HttpSpartanAn
             "hammer" => "spartan-animations/hammer",
             "sword" => "spartan-animations/sword",
             "ball" => "spartan-animations/ball",
+            SpartanClips.Shared => "spartan-animations/shared",
             "fp-hammer" => "first-person-animations/hammer",
             "fp-sword" => "first-person-animations/sword",
             "fp-ball" => "first-person-animations/ball",

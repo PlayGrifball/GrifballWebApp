@@ -92,19 +92,21 @@ export const VOLUME_CHUNK = 'envmap_physical_pars_fragment';
 export const VOLUME_UNIFORMS = /* glsl */ `
 uniform samplerCube gameVolumeMap;
 uniform vec3 gameVolumeMin, gameVolumeMax, gameVolumeAt;
-uniform float gameVolumeOn, gameVolumeReach;
+uniform float gameVolumeOn, gameVolumeAll, gameVolumeReach;
 `;
 /**
  * Inside the volume's box the reflection is read from the volume's cubemap, fitted to the box: toward the point where
- * the reflected ray leaves the box, from where the cubemap was drawn. Outside it, three.js's own line.
+ * the reflected ray leaves the box, from where the cubemap was drawn. Outside it, three.js's own line; or, with
+ * `gameVolumeAll`, the same cubemap by the ray's way alone (a phone, which has no picture of the map but this one).
  */
 export const VOLUME_GLSL = /* glsl */ `vec4 envMapColor;
 			vec3 gameWorld = cameraPosition + ( vec4( - vViewPosition, 0.0 ) * viewMatrix ).xyz;
-			if ( gameVolumeOn > 0.5 && all( greaterThan( gameWorld, gameVolumeMin ) ) && all( lessThan( gameWorld, gameVolumeMax ) ) ) {
+			bool gameInBox = all( greaterThan( gameWorld, gameVolumeMin ) ) && all( lessThan( gameWorld, gameVolumeMax ) );
+			if ( gameVolumeOn > 0.5 && ( gameInBox || gameVolumeAll > 0.5 ) ) {
 				vec3 gameAway = sign( reflectVec ) * max( abs( reflectVec ), vec3( 0.000001 ) );
 				vec3 gameReach = ( mix( gameVolumeMin, gameVolumeMax, step( 0.0, reflectVec ) ) - gameWorld ) / gameAway;
 				vec3 gameLeaves = gameWorld + reflectVec * min( min( gameReach.x, gameReach.y ), gameReach.z );
-				envMapColor = textureLod( gameVolumeMap, normalize( gameLeaves - gameVolumeAt ), ${CUBE_LEVEL_GLSL} );
+				envMapColor = textureLod( gameVolumeMap, normalize( gameInBox ? gameLeaves - gameVolumeAt : reflectVec ), ${CUBE_LEVEL_GLSL} );
 				// The sky's visibility on this surface, as its ambient light has it near the camera: 0.6 + 0.4 x the normal's rise, x the reach
 				envMapColor.rgb *= gameVolumeReach * ( 0.6 + 0.4 * transformDirectionByInverseViewMatrix( normal, viewMatrix ).y );
 			} else {
@@ -119,6 +121,7 @@ export function gameVolumeUniforms(THREE: Three) {
     gameVolumeMax: { value: new THREE.Vector3() },
     gameVolumeAt: { value: new THREE.Vector3() },
     gameVolumeOn: { value: 0 },
+    gameVolumeAll: { value: 0 },
     gameVolumeReach: { value: GAME_VOLUME_REACH },
   };
 }

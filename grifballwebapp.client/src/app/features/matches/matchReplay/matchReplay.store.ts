@@ -8,6 +8,7 @@ import { resourceView } from '@shared/resourceView';
 import { StoreInput } from '@shared/storeInput';
 import { catchError, firstValueFrom, forkJoin, from, map, of, switchMap } from 'rxjs';
 import { WeaponClass } from './replayAnimation';
+import { ClipsFile } from './replayScene';
 import { readReplay, ReplayFile } from './replayFile';
 import { onPhone } from '../../players';
 
@@ -117,10 +118,10 @@ export class MatchReplayStore {
   readonly spartansLoading = this.models.isLoading;
 
   /**
-   * The game's own clips for a weapon class: the file; or, while the server has none to give yet (a 503), the seconds
+   * The game's own clips for a weapon class, or those every Spartan shares (`shared`): the file; or, while the server has none to give yet (a 503), the seconds
    * to wait before asking again; or null when there are none to be had.
    */
-  clips(weapon: WeaponClass): Promise<ServedFile> {
+  clips(weapon: ClipsFile): Promise<ServedFile> {
     return firstValueFrom(this.animations.getSpartanAnimations({ weaponClass: weapon }).pipe(
       catchError((error: unknown) => of(error instanceof HttpErrorResponse && error.status === 503 ? waitOf(error) : null)),
     ));

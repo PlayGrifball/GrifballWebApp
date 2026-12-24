@@ -107,6 +107,22 @@ public class SpartanAnimationsEndpointUnitTests
     }
 
     [Test]
+    public async Task GetSpartanAnimations_Should_ServeTheClipsEverySpartanShares_AndNotAsFirstPersonOnes()
+    {
+        _clips.VersionAsync("shared", Arg.Any<CancellationToken>()).Returns("s1");
+        _clips.OpenAsync("shared", Arg.Any<CancellationToken>()).Returns(Content(1, 2));
+
+        var served = await Controller().GetSpartanAnimations("shared", CancellationToken.None) as FileStreamResult;
+        var firstPerson = await Controller().GetFirstPersonAnimations("shared", CancellationToken.None) as ObjectResult;
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(served!.EntityTag?.ToString(), Is.EqualTo("\"s1\""));
+            Assert.That(firstPerson!.StatusCode, Is.EqualTo(StatusCodes.Status404NotFound));
+        }
+    }
+
+    [Test]
     public async Task GetFirstPersonAnimations_Should_ServeTheClassesKeptFirstPersonClipsWithTheirVersion()
     {
         _clips.VersionAsync("fp-sword", Arg.Any<CancellationToken>()).Returns("f1");

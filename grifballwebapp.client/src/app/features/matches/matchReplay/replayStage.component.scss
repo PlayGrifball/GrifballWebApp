@@ -1,0 +1,112 @@
+:host { display: block; }
+
+.rp { position: relative; &:focus { outline: none; } }
+// What lies over the canvas is placed by it, on the page and in full screen
+.rp-picture { position: relative; &:focus { outline: none; } }
+
+.rp--full {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  background: #000;
+  color: var(--hud-text);
+
+  .rp-picture { position: absolute; inset: 0; }
+}
+
+.rp--still { cursor: none; }
+
+// What is told over the picture: see-through
+.rp-panel {
+  position: absolute;
+  z-index: 3;
+  padding: 12px 16px;
+  border-left: 3px solid var(--hud-accent);
+  background: rgba(6, 9, 14, 0.62);
+  color: var(--hud-text);
+}
+
+.rp-panel__name {
+  margin: 0 0 8px;
+  color: var(--hud-heading);
+  font-size: var(--hud-text-sm);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.rp-panel--flight { top: 12px; left: 12px; pointer-events: none; }
+.rp--full .rp-panel--flight { top: 50%; left: 32px; transform: translateY(-50%); }
+
+.rp-panel--help {
+  inset: 0;
+  display: flex;
+  flex-wrap: wrap;
+  place-content: center;
+  gap: 24px 48px;
+  overflow: auto;
+  border: 0;
+  background: rgba(6, 9, 14, 0.9);
+}
+
+.rp-panel__close { position: absolute; top: 12px; right: 12px; }
+
+.rp-says {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  z-index: 3;
+  max-width: 90%;
+  margin: 0;
+  padding: 6px 18px;
+  background: rgba(6, 9, 14, 0.72);
+  color: var(--hud-heading);
+  font-size: var(--hud-text-sm);
+  font-weight: 600;
+  text-align: center;
+  transform: translateX(-50%);
+  pointer-events: none;
+
+  &:empty { padding: 0; }
+}
+
+.rp--full .rp-says { top: 84px; }
+
+// The thumb that flies: a ring where it was put down, a dot where it is
+.rp-thumb {
+  position: fixed;
+  z-index: 3;
+  width: 120px;
+  height: 120px;
+  border: 2px solid rgba(255, 255, 255, 0.5);
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.rp-thumb--at { width: 44px; height: 44px; background: rgba(255, 255, 255, 0.35); }
+
+.rp-lift {
+  position: absolute;
+  top: 50%;
+  right: max(12px, env(safe-area-inset-right));
+  z-index: 3;
+  display: grid;
+  gap: 10px;
+  transform: translateY(-50%);
+}
+
+.rp-lift__btn { width: 56px; min-height: 56px; padding: 0; background: rgba(6, 9, 14, 0.62); touch-action: none; }
+
+@media (max-width: 700px), (max-height: 480px) {
+  .rp-panel--help { place-content: start; }
+  .rp--full .rp-panel--flight { left: 12px; }
+}

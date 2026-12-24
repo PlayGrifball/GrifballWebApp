@@ -50,6 +50,12 @@ describe('matchCharts', () => {
     });
   });
 
+  it('draws a game\'s own teams in the game\'s colors, and a series\' sides in the site\'s', () => {
+    const hues = (teams: boolean) => (headToHeadOption([{ label: 'Goals', home: 1, away: 2 }], 'Eagle', 'Cobra', teams)(colors).series as { itemStyle: { color: string } }[]).map(side => side.itemStyle.color);
+    expect(hues(true)).toEqual([colors.blue, colors.red]);
+    expect(hues(false)).toEqual([colors.red, colors.blue]);
+  });
+
   describe('seriesSideStats', () => {
     it('adds up each side\'s goals, kills, deaths and assists', () => {
       const stats = seriesSideStats([participant(), participant({ kills: 4 })], [participant({ bombScores: 3, deaths: 9 })]);

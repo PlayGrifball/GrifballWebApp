@@ -1,0 +1,61 @@
+:host { display: block; min-width: 0; }
+
+.rt {
+  position: relative;
+  height: 56px;
+  cursor: pointer;
+  // A finger along the film moves through it: the page stays
+  touch-action: none;
+  user-select: none;
+
+  &:has(:focus-visible) { outline: 2px solid var(--hud-accent); outline-offset: 2px; }
+}
+
+// The slider behind the drawing, for the keyboard and screen readers
+.mr-seek {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.rt-film { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
+.rt-line { fill: var(--hud-control-outline); }
+.rt-seen { fill: var(--hud-heading); }
+.rt-round { stroke: var(--hud-muted-2); stroke-width: 1; stroke-dasharray: 2 3; }
+.rt-first { fill: var(--team-first); }
+.rt-second { fill: var(--team-second); }
+.rt-stem { stroke-width: 2; }
+.rt-stem.rt-first { stroke: var(--team-first); }
+.rt-stem.rt-second { stroke: var(--team-second); }
+.rt-goal { stroke: var(--hud-heading); stroke-width: 1.5; }
+.rt-pointer { stroke: var(--hud-heading); stroke-opacity: 0.6; }
+.rt-now { fill: var(--hud-accent); }
+
+.rt-label {
+  position: absolute;
+  bottom: 100%;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  box-sizing: border-box;
+  width: 300px;
+  max-width: 100%;
+  padding: 8px 12px;
+  border: 1px solid var(--hud-border);
+  background: rgba(8, 11, 16, 0.9);
+  color: var(--hud-text);
+  font-size: var(--hud-text-xs);
+  line-height: 1.3;
+  text-align: center;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+.rt-label__time { font-family: var(--hud-font-mono); color: var(--hud-heading); }
+.rt-label__line--first { color: var(--team-first-text); }
+.rt-label__line--second { color: var(--team-second-text); }

@@ -88,10 +88,12 @@ const everyPiece = {
   'the sun\'s cascades': 'CSM_cascades', 'the map\'s point light': 'pointLights[0].color', 'the map\'s spot light': 'spotLights[0].color',
 };
 /** The lit pieces, those of them the contact shading leaves out (see-through, cut-out or the water), and what each has of its own. */
-const litPieces: Piece[] = ['plain', 'textured', 'forgeBlock', 'glass', 'rock', 'water', 'emissive', 'cutOut', 'scoreLit', 'farRing', 'farTree', 'bed'];
+const litPieces: Piece[] = ['plain', 'textured', 'forgeBlock', 'glass', 'rock', 'water', 'emissive', 'cutOut', 'scoreLit', 'farRing', 'farTree', 'bed', 'blockPicture', 'blockGlow', 'blockDark', 'blockRed'];
 const unshaded: Piece[] = ['glass', 'cutOut', 'water'];
 const own: Partial<Record<Piece, string[]>> = {
   forgeBlock: ['cForge'], rock: ['rockOwnStrength'], water: ['gameWaterShown', 'gameWaterSeen'], emissive: ['emissive'], farRing: ['farBias'],
+  // Drawn as one, each with its own numbers (gameBatches.ts)
+  blockPicture: ['batchLooks'], blockGlow: ['batchLooks'], blockDark: ['batchLooks'], blockRed: ['batchLooks'],
 };
 /** What is drawn by a shader of its own: uniforms its program reads that are not 0, and none other's does together. */
 const ownShaders: Record<string, string[]> = {
@@ -115,11 +117,17 @@ const ownShaders: Record<string, string[]> = {
   'the tower beam\'s halo': ['redOnly', 'axis'],
 };
 
-/** The desktop's look by a uniform of each part, none of which a phone has room for; and what three.js's own lit shader has. */
-const heavy = ['gameFogB', 'gameSkyReach', 'gameAoLights', 'gameWaterShown', 'CSM_cascades', 'cForge', 'rockOwnStrength', 'Global_Opacity', 'paperWhite'];
+/** What three.js's own lit shader has. */
 const lit = ['roughness', 'directionalLights[0].color'];
+/** The parts of the desktop's look by a uniform of each: those no phone has room for, and the game's light, which one that can carry it has. */
+const heavy = ['batchLooks', 'gameAoLights', 'gameWaterShown', 'CSM_cascades', 'cForge', 'rockOwnStrength'];
+const gameLight = ['gameFogB', 'gameSkyReach', 'paperWhite'];
+/** The light bridge and its beam have shaders of their own in the game's light; in the plain look they are lit as three.js does it, as the rest is. */
+const bridge: Piece[] = ['hardLight', 'lightBeam'];
+/** What a phone draws with a shader of its own, in the game's light. */
+const phoneShaders = ['the sky, through the fog', 'the display transform', 'the light bridge', 'the light bridge\'s beam'];
 /** Every uniform these tests look at. */
-const watched = [...new Set([...Object.values(everyPiece), 'gameAoLights', ...Object.values(own).flat(), ...Object.values(ownShaders).flat(), ...heavy, ...lit])];
+const watched = [...new Set([...Object.values(everyPiece), 'gameAoLights', ...Object.values(own).flat(), ...Object.values(ownShaders).flat(), ...heavy, ...gameLight, ...lit])];
 
 /** What of the look has not been drawn yet, each in words: empty once all of it is on. */
 function missing({ programs }: GlRecord): string[] {
@@ -226,19 +234,40 @@ test('every shader of the replay court builds and draws, with every part of its 
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 800 } });
 
-  test('the court\'s phone copy builds and draws in the plain look', async ({ page }, info) => {
-    test.setTimeout(60_000);
+  // The ring lies past the camera's far plane, which only the desktop's look brings nearer; the board shows one segment
+  const pieces = (Object.keys(PIECES) as Piece[]).filter(piece => piece !== 'farRing' && piece !== 'scoreDark');
+  /** The pieces no program has drawn that has every one of `wanted` (those of `alone`, with shaders of their own: no program at all). */
+  const undrawn = ({ programs }: GlRecord, wanted: string[], alone: readonly Piece[] = []): string[] => pieces
+    .filter(piece => !programs.some(program => draws(program, piece) && (alone.includes(piece) || wanted.every(name => has(program, name)))))
+    .map(piece => `${piece}: not drawn`);
+  const used = ({ programs }: GlRecord, names: string[]): string[] => names.filter(name => programs.some(program => name in program.uniforms));
+
+  test('the court\'s phone copy builds and draws in the game\'s light', async ({ page }, info) => {
+    test.setTimeout(90_000);
     const complaints = complaintsOf(page);
     const asked = await openTheater(page);
 
-    // The ring lies past the camera's far plane, which only the desktop's look brings nearer; the board shows one segment
-    const pieces = (Object.keys(PIECES) as Piece[]).filter(piece => piece !== 'farRing' && piece !== 'scoreDark');
-    const { programs } = await drawnWhole(page, complaints, record => pieces
-      .filter(piece => !record.programs.some(program => draws(program, piece) && lit.every(name => has(program, name))))
-      .map(piece => `${piece}: not drawn`), 45_000);
+    const record = await drawnWhole(page, complaints, now => [
+      ...undrawn(now, [...lit, 'gameFogB', 'gameSkyReach'], bridge),
+      ...phoneShaders.filter(part => !now.programs.some(program => ownShaders[part].every(name => has(program, name)))).map(part => `${part}: not drawn`),
+    ], 70_000);
     expect(asked).toHaveLength(1);
     expect(asked[0]).toContain('phone=true');
-    expect(heavy.filter(name => programs.some(program => name in program.uniforms))).toEqual([]);
+    expect(used(record, heavy)).toEqual([]);
+    await showsTheCourt(page, info);
+    await texturesFit(page, info);
+  });
+
+  test('a phone with little memory draws it in the plain look', async ({ page }, info) => {
+    test.setTimeout(60_000);
+    await page.addInitScript(() => { Object.defineProperty(navigator, 'deviceMemory', { get: () => 2 }); });
+    const complaints = complaintsOf(page);
+    const asked = await openTheater(page);
+
+    const record = await drawnWhole(page, complaints, now => undrawn(now, lit), 45_000);
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toContain('phone=true');
+    expect(used(record, [...heavy, 'gameSkyReach', 'paperWhite', 'Global_Opacity'])).toEqual([]);
     await showsTheCourt(page, info);
     await texturesFit(page, info);
   });
