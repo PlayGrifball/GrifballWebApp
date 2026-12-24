@@ -207,7 +207,7 @@ it('tells how far a player has gone this life, how fast, and how long since they
     const file = sampleReplayFile();
     file.actions.jump = [[1100, 0]];
     file.actions.thrust = [[1150, 0], [1000, 1]];
-    file.weapons = [{ tick: 900, player: 0, weapon: 'Energy Sword' }, { tick: 600, player: 0, weapon: 'Gravity Hammer' }, { tick: 1300, player: 0 }, { tick: 700, player: 1, weapon: 'Generic Ball' }];
+    file.weapons = [{ tick: 900, player: 0, weapon: 'Energy Sword' }, { tick: 600, player: 0, weapon: 'Gravity Hammer' }, { tick: 1300, player: 0 }, { tick: 1500, player: 0, weapon: 'MA40 Assault Rifle' }, { tick: 700, player: 1, weapon: 'Generic Ball' }];
     const acting = readReplay(file);
 
     const [ana] = momentsAt(acting, 1160);
@@ -216,10 +216,21 @@ it('tells how far a player has gone this life, how fast, and how long since they
     expect(ana.weapon).toBe('Energy Sword');
     expect(ana.seconds).toBeCloseTo(1160 / 60, 6);
     expect(momentsAt(acting, 800)[0].weapon).toBe('Gravity Hammer');
-    // Empty hands from tick 1300; before the film says anything, nothing
-    expect(momentsAt(acting, 1400)[0].weapon).toBeNull();
-    expect(momentsAt(replay, 1200)[0].weapon).toBeNull();
+    // Grifball's hands are never empty: where the film says nothing (from tick 1300), a rifle (from 1500) or has not said anything yet, the hammer
+    expect(momentsAt(acting, 1400)[0].weapon).toBe('Gravity Hammer');
+    expect(momentsAt(acting, 1600)[0].weapon).toBe('Gravity Hammer');
+    expect(momentsAt(replay, 1200)[0].weapon).toBe('Gravity Hammer');
     expect(momentsAt(replay, 1200)[0].jump).toBeNull();
+  });
+
+  it('leaves what a player holds as the film says it in a match whose weapons are not Grifball\'s', () => {
+    const slayer = readReplay(sampleReplayFile({
+      weapons: [{ tick: 600, player: 0, weapon: 'BR75' }, { tick: 700, player: 0, weapon: 'Gravity Hammer' }, { tick: 800, player: 0, weapon: 'MA40 Assault Rifle' }, { tick: 900, player: 0 }],
+    }));
+
+    expect([650, 750, 850, 1000].map(tick => momentsAt(slayer, tick)[0].weapon)).toEqual(['BR75', 'Gravity Hammer', 'MA40 Assault Rifle', null]);
+    // Bo, of whom the film says nothing
+    expect(momentsAt(slayer, 650)[1].weapon).toBeNull();
   });
 
   it('shows only who is alive: nobody before their first life, between lives or after their last sample', () => {

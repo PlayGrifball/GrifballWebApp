@@ -7,8 +7,9 @@ import { gameScoreboard, ScoreboardView } from './gameScoreboard';
 import { canBloom } from './gameBloom';
 import { reverseDepth } from './gameDepth';
 import { DisplayRenderer, GAME_EXPOSURE_EV, GameDisplayPass, gameDisplayPass, readGameDisplay } from './gameDisplay';
-import { gameBeams, readGameBeams } from './gameBeams';
+import { gameBeams, hash, readGameBeams } from './gameBeams';
 import { gameEffects, readGameEffects } from './gameEffects';
+import { behindUniforms, lookBehind } from './gameSoftEdges';
 import { gameBanners, readGameBanners } from './gameBanner';
 import { keepFarMeshes } from './gameFar';
 import { partSides, partSkinned } from './gameBothSides';
@@ -119,8 +120,10 @@ const steepestLook = 1.5;
 const wheelStep = 0.02;
 /** How quickly the third-person camera catches up with where it should be: the share of the way left, a second (as a rate). */
 const chaseCatchUp = 10;
-/** How far a Spartan's outline in its team's color stands off its armor, in the model's units (meters). */
+/** How far a Spartan's outline in its team's color stands off its armor and what it holds, in meters. */
 const outlineWidth = 0.022;
+/** How far behind itself (meters) the outline is taken to be where depths are compared: farther than armor plates and a hammer's ribs stand off what is behind them, so it shows round the whole and not over them. CHOSEN by eye between 0.06 and 0.15. */
+const outlineBehind = 0.15;
 /** From this far off (meters) the outline widens a little with the distance, up to so many times: more made a far-off Spartan a blob. */
 const outlineNear = 20;
 const outlineWidest = 2;
@@ -203,6 +206,9 @@ export function toScene(replay: Replay, x: number, y: number, z: number | null, 
   const up = ((z ?? replay.floor) - replay.floor) * metersPerFoot;
   return [x * metersPerFoot, sunk ? up : Math.max(0, up), -y * metersPerFoot];
 }
+
+/** A number of a film's own, the same each time it is watched: another film has other birds. */
+const filmSeed = (replay: Replay): number => Math.trunc(hash(replay.start, replay.end, replay.kills.length, replay.carries.length) * 2 ** 31);
 
 /** The keys that fly the camera: forward, back, left, right, down and up. */
 const flyKeys: Record<string, [number, number, number]> = {
@@ -681,6 +687,7 @@ export const createReplayScene = async (
    * water (gameWater.ts) is drawn in the water's two steps, and its contact shading's depth without the water: the
    * water reads what lies under it there.
    */
+  const behind = behindUniforms(THREE);
   const drawCourt = () => {
     if (temporal) {
       const { x, y } = (renderer as unknown as DisplayRenderer).getDrawingBufferSize(drawingSize);
@@ -690,6 +697,8 @@ export const createReplayScene = async (
     if (water) water.shade();
     else occlusion?.draw(view.scene, camera);
     display?.begin(scene, camera);
+    const { width, height } = display?.target ?? drawingSize;
+    lookBehind(behind, occlusion?.depth ?? null, width, height, camera);
     const lit = () => (water ? water.draw() : renderer.render(view.scene, camera));
     if (first) first.draw(view.scene, camera, lit);
     else lit();
@@ -1050,6 +1059,8 @@ export const createReplayScene = async (
   };
   /** What was last shown, to show again when something that changes it arrives (clips, a model, the court) while the replay is stopped. */
   let shown: [readonly PlayerMoment[], { x: number, y: number } | null] | null = null;
+  /** Where the film is, in seconds: what comes and goes by the film (a flock of birds) does by this. */
+  let shownAt = replay.start / replay.tickRate;
   const showAgain = () => {
     if (shown) api.show(...shown);
   };
@@ -1092,7 +1103,7 @@ export const createReplayScene = async (
       const fog = GAME_FOG_ACTIVE ? readGameFog(environment) : null;
       const fogged = fog ? { uniforms: gameFogUniforms(THREE, (built.mesh.material as InstanceType<Three['ShaderMaterial']>).uniforms, fog, replay.floor * metersPerFoot, 1), ready: new WeakSet<Material>() } : null;
       // After the fog's uniforms: the beacons' fogged systems read them (their own shaders, not the lit materials below)
-      const sights = gameSights(model, environment, fogged?.uniforms ?? null);
+      const sights = gameSights(model, environment, fogged?.uniforms ?? null, made.exposed);
       if (fogged) withGameFog(model, fogged.uniforms, fogged.ready);
       // The stars are behind the fog as the sky is: what of them it lets through
       if (fogged && sights.stars) starsThroughFog(sights.stars, fogged.uniforms);
@@ -1304,7 +1315,7 @@ export const createReplayScene = async (
    * camera's exposure for the whole frame. `fog` is the scene's fog, when it has one: the beacons' fogged systems take
    * it. Gives the stars' material (the fog covers them with the sky) and what takes them all away again.
    */
-  const gameSights = (model: Object3D, environment: unknown, fog: Record<string, { value: unknown }> | null): { stars: InstanceType<Three['ShaderMaterial']> | null, remove: () => void } => {
+  const gameSights = (model: Object3D, environment: unknown, fog: Record<string, { value: unknown }> | null, exposed: { value: number }): { stars: InstanceType<Three['ShaderMaterial']> | null, remove: () => void } => {
     const textures = new THREE.TextureLoader();
     const load = (url: string) => textures.load(url);
     const starSphere = readGameStars(environment);
@@ -1319,10 +1330,10 @@ export const createReplayScene = async (
     const beams = effect ? gameBeams(THREE, effect, load, undefined, 1, fog) : null;
     if (beams) model.add(beams.group);
     const placedEffects = readGameEffects(environment);
-    const effects = placedEffects ? gameEffects(THREE, placedEffects, load, undefined, 1, fog) : null;
+    const effects = placedEffects ? gameEffects(THREE, placedEffects, load, undefined, 1, fog, { seconds: () => shownAt, seed: filmSeed(replay) }, { behind, exposed }) : null;
     if (effects) model.add(effects.group);
     const placedStream = readGameStream(environment);
-    const stream = placedStream ? gameStream(THREE, placedStream, load, undefined, 1, fog) : null;
+    const stream = placedStream ? gameStream(THREE, placedStream, load, undefined, 1, fog, behind) : null;
     if (stream) model.add(stream.group);
     const teamBanners = readGameBanners(environment);
     const banners = teamBanners ? gameBanners(THREE, teamBanners, model, load) : null;
@@ -1544,6 +1555,7 @@ export const createReplayScene = async (
     },
     show(moments, looseBall) {
       shown = [moments, looseBall];
+      shownAt = moments[0]?.seconds ?? shownAt;
       const now = new Map(moments.map(m => [m.player.id, m]));
       let carried = false;
       for (const [id, actor] of actors) {
@@ -1891,7 +1903,7 @@ export interface Glow { show(on: boolean): void }
 
 /**
  * Marks a Spartan as its team's, as the game does: an outline in the team's color around the armor (the armor drawn
- * again from behind, a little larger, in that color alone), which moves with it. One in many pieces is tinted instead.
+ * again from behind, a little larger, in that color alone), as wide on a weapon as on the armor, which moves with it. One in many pieces is tinted instead.
  */
 export function teamGlow(THREE: Three, model: Object3D, color: string): Glow {
   const pieces: Mesh[] = [];
@@ -1920,9 +1932,11 @@ export function teamGlow(THREE: Three, model: Object3D, color: string): Glow {
   // One for what bones move and one for the rest: three.js works a shared one's shader out again at each turn
   const [still, moved] = [0, 1].map(() => new THREE.MeshBasicMaterial({ color, side: THREE.BackSide }));
   still.onBeforeCompile = moved.onBeforeCompile = shader => {
-    shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n  float away = length((modelViewMatrix * vec4(position, 1.0)).xyz);\n  transformed += normalize(normal) * ${outlineWidth.toFixed(4)} * clamp(away / ${outlineNear.toFixed(1)}, 1.0, ${outlineWidest.toFixed(1)});`);
+    shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n  float grown = length((modelMatrix * vec4(normalize(normal), 0.0)).xyz);\n  float away = length((modelViewMatrix * vec4(position, 1.0)).xyz);\n  transformed += normalize(normal) * ${outlineWidth.toFixed(4)} / grown * clamp(away / ${outlineNear.toFixed(1)}, 1.0, ${outlineWidest.toFixed(1)});`)
+      .replace('#include <project_vertex>', `#include <project_vertex>\n  vec4 behind = projectionMatrix * (mvPosition - vec4(0.0, 0.0, ${outlineBehind.toFixed(2)}, 0.0));\n  gl_Position.z = behind.z / behind.w * gl_Position.w;`);
   };
-  for (const piece of pieces) {
+  // What is seen through (an energy sword's blade) has none: its shell, the back of a bare sheet, would show through it as solid color
+  for (const piece of pieces.filter(p => ![p.material].flat().some(material => material.transparent))) {
     const skinned = piece as SkinnedMesh;
     let shell: Mesh;
     if (skinned.isSkinnedMesh) {

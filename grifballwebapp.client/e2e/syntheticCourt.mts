@@ -245,6 +245,28 @@ export function syntheticBall(): Buffer {
   }, buffer);
 }
 
+/** The cells of a made-up Spartan's parts, by the player's number: primes' neighbors far above the court's own, each player's their own. */
+const spartanCells = { body: 1001, hammer: 1101, sword: 1201 } as const;
+/** How many indices a player's Spartan's part is drawn with. */
+export const spartanIndices = (part: keyof typeof spartanCells, player: number): number => 6 * (spartanCells[part] + player);
+
+/** A player's light Spartan, as the render service lays one out: a body, and under the hand a hammer and a sword, each a marked node at no size until it is held. */
+export function syntheticSpartan(player: number): Buffer {
+  const bytes = new Bytes();
+  const parts = Object.keys(spartanCells) as (keyof typeof spartanCells)[];
+  const meshes = parts.map(part => {
+    const made = board(spartanCells[part] + player, part === 'body' ? [0.6, 1.8] : [1, 0.2], false);
+    return { name: part, primitives: [{ attributes: { POSITION: bytes.floats(made.position, 3), NORMAL: bytes.floats(made.normal, 3) }, indices: bytes.indices(made.index) }] };
+  });
+  const held = (weapon: string, mesh: number) => ({ name: `weapon:${weapon}`, extras: { weapon }, scale: [0, 0, 0], mesh });
+  const buffer = bytes.all();
+  return glb({
+    asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0, 1] }], meshes,
+    nodes: [{ name: 'body', mesh: 0, translation: [0, 0.9, 0] }, { name: 'b_r_grip', translation: [0.4, 1, 0], children: [2, 3] }, held('Gravity Hammer', 1), held('Energy Sword', 2)],
+    accessors: bytes.accessors, bufferViews: bytes.bufferViews, buffers: [{ byteLength: buffer.length }],
+  }, buffer);
+}
+
 /** A property of an effect that stays at one value (gameBeams.ts's GameFunction). */
 const still = (value: number): Json => ({ min: value, max: value, of: 'age' });
 /** The camera's fades of an effect: none within the court. */

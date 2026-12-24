@@ -327,6 +327,12 @@ vec3 gameWaterColor(vec3 light, vec3 viewNormal, vec3 viewDirection) {
  */
 export const WATER_SKY_SEEN = 0.55;
 /**
+ * How much of its mirrored surroundings the water shows: all. EXACT (the reflection pass, shbc 673807976): a solid piece's are
+ * dimmed by the sky's visibility (gameBakedMirrors.ts) and the contact shading, and a pixel of the water's material type, 9,
+ * takes neither. The game's pictures of the lake agree.
+ */
+export const WATER_MIRROR_SEEN = 1;
+/**
  * The sky's light on the water, in the shader's own sum: the sky's tint x its colors by the way the water faces x how
  * much of the sky it sees. It is not the solid pieces' (gameAmbient.ts), which a later pass lights: EXACT, the water's
  * shader has no scalar by the distance to the camera, where that pass halves the sky's light within 150 units.
@@ -371,8 +377,8 @@ export function waterFragment(fragment: string, values: WaterValues): string | n
     .replace(WATER_AT.normal, `${WATER_AT.normal}
 	if ( gameWaterShown > 0.5 ) {
 		#ifdef GAME_BAKED_MIRRORS
-			// How much of the sky the lake sees, for what it mirrors: the contact shading's pass, which has it for the solid pieces, leaves the lake out
-			gameProbeLight = vec4( 0.0, 0.0, 0.0, ${WATER_SKY_SEEN} );
+			// How much of what the lake mirrors reaches it: the contact shading's pass, which has it for the solid pieces, leaves the lake out
+			gameProbeLight = vec4( 0.0, 0.0, 0.0, ${WATER_MIRROR_SEEN.toFixed(1)} );
 		#endif
 		gameWaterSurface( - vViewPosition );
 		vec3 gameWaterWave = gameWaterNormal( gameAxes( ( vec4( nonPerturbedNormal, 0.0 ) * viewMatrix ).xyz ) );
