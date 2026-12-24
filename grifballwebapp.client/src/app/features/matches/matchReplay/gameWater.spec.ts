@@ -290,6 +290,8 @@ describe('gameWater', () => {
     const samplers = [...shader.fragmentShader.matchAll(/uniform sampler\w+ ([^;]+);/g)].flatMap(found => found[1].split(', ')).filter(name => name.startsWith('gameWater'));
     expect(samplers).toEqual(['gameWaterScene', 'gameWaterDepth', 'gameWaterWaves', 'gameWaterSpread']);
     expect(water.normalMap).toBeNull();
+    // Its own light covers what is under it; the light the camera's meter reads in the alpha stays that one's
+    expect(water).toEqual(jasmine.objectContaining({ blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }));
   });
 
   it('packs the waves by their red and green, and the noise beside the caustics, each by its own curve', () => {

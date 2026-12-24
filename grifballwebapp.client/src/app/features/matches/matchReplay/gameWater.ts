@@ -555,6 +555,11 @@ export function gameWater(THREE: Three, renderer: WaterRenderer, model: Object3D
         const lit = material as Lit;
         normalPictures.push({ material: lit, picture: lit.normalMap });
         lit.normalMap = null;
+        // The light the camera's meter reads (the picture's alpha, gameMeter.ts) stays that of what lies under the water
+        Object.assign(material, {
+          blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor,
+          blendEquationAlpha: THREE.AddEquation, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+        });
         joinShader(material, `${WATER_PATCH}:${index}`, shader => {
           const lit = shader as unknown as Shader;
           const fragment = waterFragment(lit.fragmentShader, surface.values, THREE.ShaderChunk.lights_fragment_begin);

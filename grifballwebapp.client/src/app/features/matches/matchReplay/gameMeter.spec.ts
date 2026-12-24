@@ -1,7 +1,7 @@
 import type { Material, ShaderMaterial } from 'three';
 import { webgl } from '@shared/testing/spartanModels';
 import { EXPOSURE_RANGE_EV } from './gameDisplay';
-import { easedExposure, GAME_METER, gameMeter, METER_PATCH, METER_REACH, METER_SIZE, METER_TILES, meteredExposure, meteredFragment, meteredSky, MeterRenderer, tileLights } from './gameMeter';
+import { easedExposure, GAME_METER, gameMeter, METER_DIRECT, METER_PATCH, METER_REACH, METER_SIZE, METER_TILES, meteredExposure, meteredFragment, meteredSky, MeterRenderer, tileLights } from './gameMeter';
 
 /** The tiles' light at two of the owner's pictures of Sigma Stadium (8: across the floor at the towers; 15: from a corner), of a model of the game's lighting drawn at -1 stop. */
 const TILES = {
@@ -100,6 +100,18 @@ describe('gameMeter', () => {
       restless.step(0.02, 1);
       expect(Math.abs(restless.value - last)).toBeLessThanOrEqual(0.1);
     });
+  });
+
+  it('counts a light on a surface as the sun\'s pass turns it back: by the surface\'s shine, and less of it seen flatly', () => {
+    // As the game's listing has them: what is mirrored by the light's angle to the half way, not the eye's; the two flat angles; a rough one a third less
+    for (const line of [
+      'float low = min( f0, smooth1 ) + max( f0 - smooth1, 0.0 ) * smooth1, e = mix( low, f0, metal );',
+      'float fresnel = e + ( max( smooth1, e ) - e ) * pow( 1.0 - lh, 5.0 ), d = rough * ( 2.0 * lh * lh + 0.5 ) - 1.0;',
+      'return nl * ( 1.0 - rough / 3.0 ) * ( 1.0 + d * pow( 1.0 - nl, 5.0 ) ) * ( 1.0 + d * pow( 1.0 - nv, 5.0 ) ) * ( 1.0 - fresnel );',
+    ]) expect(METER_DIRECT).toContain(line);
+    const metered = meteredFragment('void main() {\n#include <metalnessmap_fragment>\n#include <lights_fragment_begin>\n#include <opaque_fragment>\n}', 'RE_Direct( directLight, at, material, reflectedLight );')!;
+    expect(metered.indexOf(METER_DIRECT)).toBeLessThan(metered.indexOf('void main() {'));
+    expect(metered).toContain('* gameMeterShare( directLight.direction, geometryNormal, geometryViewDir, diffuseColor.rgb, metalnessFactor, roughnessFactor );');
   });
 
   it('writes the light on a solid piece into its alpha, whatever joined its shader before, and leaves one it does not know', () => {
