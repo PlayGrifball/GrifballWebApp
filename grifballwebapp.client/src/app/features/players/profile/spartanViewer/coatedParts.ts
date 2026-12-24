@@ -211,7 +211,43 @@ function partsMaterial(THREE: Three, like: Standard, uniforms: Uniforms, shared:
   look.customProgramCacheKey = () => `${INFINITE_COATING_EXTENSION}|parts`;
   // Released with the model, as one part's are (releaseModel). Not marked `coated`: that is one part
   (look as unknown as { uniforms: Uniforms }).uniforms = uniforms;
+  if (Object.keys(shared).length > 0) inScene.set(look, shared);
   return look;
+}
+
+/** The scene's arrays a joined material reads. */
+const inScene = new WeakMap<Standard, Uniforms>();
+const known = new WeakMap<object, number>();
+let numbered = 0;
+const numberOf = (thing: object): number => {
+  if (!known.has(thing)) known.set(thing, numbered++);
+  return known.get(thing)!;
+};
+
+/** What joined meshes of several bodies must have in common to be drawn with one material (coatedCrowd); null for one that reads arrays of its own. */
+export function coatedKind(mesh: Mesh): string | null {
+  const look = mesh.material as Standard, shared = Array.isArray(look) ? undefined : inScene.get(look);
+  if (!shared) return null;
+  const { cFrames, cForge, cClip } = uniformsOf(mesh);
+  return [...Object.values(shared).map(numberOf), look.side, look.map!.channel, look.normalMap!.channel, cFrames.value, cForge.value, ...(cClip.value as Vector).toArray()].join();
+}
+
+/** One material for joined meshes of one `coatedKind`, and where each one's parts begin in it: their numbers follow one another. */
+export function coatedCrowd(THREE: Three, meshes: readonly Mesh[]): { material: Standard, from: number[] } {
+  const rows = meshes.map(mesh => picture(mesh, 'cNumbers').image as Picture & { data: Float32Array }), total = rows.reduce((sum, { height }) => sum + height, 0);
+  const all = new Float32Array(ROW * 4 * total), from: number[] = [];
+  let at = 0;
+  for (const { data, height } of rows) {
+    all.set(data, at * ROW * 4);
+    from.push(at);
+    at += height;
+  }
+  const numbers = new THREE.DataTexture(all, ROW, total, THREE.RGBAFormat, THREE.FloatType);
+  numbers.needsUpdate = true;
+  const look = meshes[0].material as Standard;
+  const material = partsMaterial(THREE, look, { ...uniformsOf(meshes[0]), cNumbers: { value: numbers } }, inScene.get(look));
+  material.userData['coatedParts'] = total;
+  return { material, from };
 }
 
 /** The arrays a joined mesh reads, and what each part's pictures and swatches are in them. */
