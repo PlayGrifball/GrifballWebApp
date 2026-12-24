@@ -45,7 +45,7 @@ import { gameAmbientUniforms, readGameAmbient, withGameAmbient } from './gameAmb
 import { gameDiffuseUniforms, withGameDiffuse, withGameDiffuseChunk } from './gameDiffuse';
 import { BAKED_CUBEMAP_HEIGHT, GameBakedUniforms, gameBakedUniforms, withGameBakedMirrors } from './gameBakedMirrors';
 import { GAME_VOLUME_FOG, gameVolumeUniforms, GameReflectionVolume, GameVolumeUniforms, readGameReflectionVolumes, showVolume, VOLUME_AFTER_FRAMES, volumeInScene, withGameReflectionVolume, withTheCourtAlone } from './gameReflectionVolume';
-import { applyEnergySwords, applyHardLights, BladeView, applyInfiniteCoatings, boundsOf, hardLightSort, joinCoatedParts, keepInView, onPhone, releaseDecodedPictures, releaseModel, SceneGraphicsFactory, sharpenTextures, shrinkTextures, textureMegabytes, webglGraphics } from '../../players';
+import { applyEnergySwords, applyHardLights, BladeView, exposeLightBeams, applyInfiniteCoatings, boundsOf, hardLightSort, joinCoatedParts, keepInView, onPhone, releaseDecodedPictures, releaseModel, SceneGraphicsFactory, sharpenTextures, shrinkTextures, textureMegabytes, webglGraphics } from '../../players';
 import { PlayerMoment, Replay, ReplayCourt, ReplayLife } from './replayFile';
 import { teamColor } from './replayCourt';
 import { Gait, gaitAt } from './replayGait';
@@ -1306,6 +1306,8 @@ export const createReplayScene = async (
       // (a phone's frame has the display alone: no bloom, no metering, no temporal smoothing)
       made = onPhone() ? gameDisplayPass(THREE, renderer as DisplayRenderer, shown, GAME_EXPOSURE_EV, null, false)
         : gameDisplayPass(THREE, renderer as DisplayRenderer, shown, GAME_EXPOSURE_EV, undefined, undefined, canBloom(renderer as DisplayRenderer), sunInScene(THREE, settings.sun));
+      // The blue of the walls takes the camera's exposure in its opacity too, as it moves
+      exposeLightBeams(model, made.exposed);
       const built = gameSkyMesh(THREE, renderer as SkyRenderer, settings, replay.floor * metersPerFoot);
       scene.add(built.mesh);
       // The sun's and the lights' diffuse light as the game gives it, and the map's own reflection volume

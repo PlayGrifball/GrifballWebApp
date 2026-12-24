@@ -1,5 +1,5 @@
 import { webgl } from '@shared/testing/spartanModels';
-import { applyHardLights, HARD_LIGHT_EXTENSION, HARD_LIGHT_EXPOSURE, HARD_LIGHT_FIELDS, HARD_LIGHT_SLOTS, HARD_LIGHT_SORT_OFFSET, HardLightExtension, hardLightSort, LIGHT_BEAM_SLOTS, SortedDraw } from './hardLight';
+import { applyHardLights, HARD_LIGHT_EXTENSION, HARD_LIGHT_EXPOSURE, HARD_LIGHT_FIELDS, HARD_LIGHT_SLOTS, HARD_LIGHT_SORT_OFFSET, HardLightExtension, exposeLightBeams, hardLightSort, LIGHT_BEAM_SLOTS, SortedDraw } from './hardLight';
 
 describe('applyHardLights', () => {
   // As the render service writes them: a panel's hard light read through sets 0, 1 and 2, its six pictures 0..5; a beam
@@ -94,6 +94,16 @@ describe('applyHardLights', () => {
     expect(['hlExposure', 'hlCamera'].map((name): number => uniformsOf(meshes[1].material)[name].value)).toEqual([1, 0.25]);
     expect(fragment).toContain('* alpha_multiplier, 0.0, 1.0) * hlCamera);');
     // The hard light's own opacity does not
+    expect('hlCamera' in uniformsOf(meshes[0].material)).toBeFalse();
+  });
+
+  it('has the beams take the camera\'s exposure as it moves, and nothing else', async () => {
+    const THREE = await import('three');
+    const { meshes } = await setup([panel(), beam()], { exposures: [1, 0.5] });
+    const exposed = { value: 0.5 };
+    exposeLightBeams(new THREE.Group().add(...meshes), exposed);
+    exposed.value = 0.75;
+    expect(uniformsOf(meshes[1].material)['hlCamera'] === exposed).toBeTrue();
     expect('hlCamera' in uniformsOf(meshes[0].material)).toBeFalse();
   });
 

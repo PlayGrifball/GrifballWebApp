@@ -33,6 +33,15 @@ describe('applyGamePanes', () => {
     expect([taken, picture.channel]).toEqual([1, 0]);
   });
 
+  it('has a pane mirror nothing: the sun and the lamps are its only light', async () => {
+    const { THREE, material } = await setup({ texCoord: 0, textures: { opacity: 7 } });
+    const shader = { fragmentShader: THREE.ShaderLib.physical.fragmentShader };
+    material.onBeforeCompile(shader as never, null as never);
+
+    expect(shader.fragmentShader).toContain('reflectedLight.indirectDiffuse = reflectedLight.indirectSpecular = vec3( 0.0 );\n\tvec3 totalDiffuse =');
+    expect(material.customProgramCacheKey()).toContain('pane-without-mirrors');
+  });
+
   it('leaves a pane of a file without the picture as it is', async () => {
     for (const extension of [null, {}, { textures: {} }]) {
       const { material, taken, loaded } = await setup(extension);
