@@ -28,7 +28,9 @@
  * 8 x 8 over a disc): the game's stars are two pixels or so wide there for that reason alone. On a smaller canvas
  * they are one pixel. The game's sampler is the material's (a plain Sample); whether its bitmap has smaller copies was
  * not read, and none are used here.
- * The stars neither drift nor twinkle: the material's UV offset map is a single texel of zero.
+ * The stars drift: the material (mat -1094149138) slides both pictures on their tiles by time (STARS_SLIDE). Its UV
+ * offset map adds nothing (a single texel of zero). Not drawn: its fifth time function, a noise 50 times a second on
+ * the emissive intensity (a twinkle; how the game puts it on the constant was not read).
  */
 import { FOG_GLSL, SKY_FOG_METERS } from './gameFog';
 import { GAME_AXES } from './gameSky';
@@ -65,6 +67,17 @@ export interface GameStars {
   /** The star picture (sRGB) and the emissive mask (linear), as URLs. */
   pictures: { color: string, twinkle: string };
 }
+
+/**
+ * How far the star pictures slide on their tiles, in tiles a second along u and v. Exact: the material's time functions,
+ * sawtooths of 0.001 a second from 0 to 1 on the u of both pictures' transforms and from 0 to -1 on their v. MEASURED:
+ * in the game's pictures of Sigma Stadium (one paused moment) 398 of 414 stars lie within 2 texels of the picture slid by
+ * (-0.0962, 0.0962) tiles, 903.8 s of it. INFERRED: the wave is a sawtooth.
+ */
+export const STARS_SLIDE: Pair = [0.001, -0.001];
+
+/** A slide of so much a second at `seconds`, within one turn of the picture. */
+export const slideAt = (perSecond: number, seconds: number): number => (perSecond * seconds) % 1;
 
 /** What the game's native code gives the star shader each view; not in its files. */
 export interface StarsView {
@@ -163,7 +176,7 @@ const FRAGMENT = /* glsl */ `
 varying vec3 vDirection;
 uniform sampler2D color, twinkle;
 uniform vec3 tint, emissiveColor, light;
-uniform vec2 tiling, emissiveTiling, upperCenter, upperU, upperV, lowerCenter, lowerU, lowerV;
+uniform vec2 slide, tiling, emissiveTiling, upperCenter, upperU, upperV, lowerCenter, lowerU, lowerV;
 uniform float colorIntensity, emissiveIntensity, split, exposure;
 void main() {
   vec3 g = normalize(vDirection);
@@ -172,8 +185,8 @@ void main() {
   bool above = d.z >= split;
   vec2 q = d.xy / (above ? 1.0 + d.z : 1.0 - d.z);
   vec2 uv = above ? upperCenter + vec2(dot(upperU, q), dot(upperV, q)) : lowerCenter + vec2(dot(lowerU, q), dot(lowerV, q));
-  vec3 base = colorIntensity * texture2D(color, uv * tiling).rgb * tint;
-  vec3 em = texture2D(twinkle, uv * emissiveTiling).rgb * emissiveColor;
+  vec3 base = colorIntensity * texture2D(color, uv * tiling + slide).rgb * tint;
+  vec3 em = texture2D(twinkle, uv * emissiveTiling + slide).rgb * emissiveColor;
   vec3 rgb = (light * base + (em + base) * emissiveIntensity) * exposure;
   gl_FragColor = vec4(rgb, 1.0);
   #include <tonemapping_fragment>
@@ -184,9 +197,10 @@ void main() {
  * The stars as a mesh drawn over the sky and behind everything else (put it in the scene with the sky's mesh): added to
  * what is there, as the game adds them. `load` gives a picture's texture; `exposure` is the view's (2 to the camera's
  * exposure in stops, as the beams take it); `view` the game's per-view sky tint and sun intensity (starsView). Under
- * the game's fog, starsThroughFog its material. Release with dispose.
+ * the game's fog, starsThroughFog its material. The stars drift by `clock` (seconds). Release with dispose.
  */
-export function gameStarsMesh(THREE: Three, stars: GameStars, load: (url: string) => Texture, exposure = 1, view: StarsView = STARS_VIEW) {
+export function gameStarsMesh(THREE: Three, stars: GameStars, load: (url: string) => Texture, exposure = 1, view: StarsView = STARS_VIEW,
+  clock: () => number = () => performance.now() / 1000) {
   const picture = (url: string, srgb: boolean) => {
     const texture = load(url);
     texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
@@ -208,6 +222,7 @@ export function gameStarsMesh(THREE: Three, stars: GameStars, load: (url: string
       color: { value: textures[0] }, twinkle: { value: textures[1] },
       inverseProjection: { value: new THREE.Matrix4() }, cameraWorld: { value: new THREE.Matrix4() },
       tint: { value: v3(stars.tint) }, colorIntensity: { value: stars.colorIntensity }, tiling: { value: v2(stars.tiling) },
+      slide: { value: new THREE.Vector2() },
       emissiveColor: { value: v3(stars.emissiveColor) }, emissiveIntensity: { value: stars.emissiveIntensity },
       emissiveTiling: { value: v2(stars.emissiveTiling) }, light: { value: v3(starsLight(stars, view)) },
       split: { value: stars.split }, exposure: { value: exposure },
@@ -223,6 +238,8 @@ export function gameStarsMesh(THREE: Three, stars: GameStars, load: (url: string
   mesh.onBeforeRender = (_renderer, _scene, camera) => {
     material.uniforms['inverseProjection'].value.copy(camera.projectionMatrixInverse);
     material.uniforms['cameraWorld'].value.copy(camera.matrixWorld);
+    const seconds = clock();
+    material.uniforms['slide'].value.set(slideAt(STARS_SLIDE[0], seconds), slideAt(STARS_SLIDE[1], seconds));
   };
   return {
     mesh,
