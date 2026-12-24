@@ -164,7 +164,7 @@ describe('joinCoatedParts', () => {
     // Drawn before they are joined, their decoded pictures would be let go of: the pictures are kept for the joining
     root.traverse(part => {
       const { uniforms } = ((part as InstanceType<Three['Mesh']>).material ?? {}) as { uniforms?: Record<string, { value: unknown }> };
-      for (const { value } of Object.values(uniforms ?? {})) if (value instanceof THREE.Texture) value.onUpdate = null as never;
+      for (const { value } of Object.values(uniforms ?? {})) if (value instanceof THREE.Texture && !(value instanceof THREE.DataArrayTexture)) value.onUpdate = null as never;
     });
     const apart = drawn(), draws = renderer.info.render.calls;
 
