@@ -279,6 +279,9 @@ export interface ReplayScene {
   dispose(): void;
 }
 
+/** What makeShaders is to make besides the shaders of what is under a root, and whether the picture stands while the graphics card is at it. */
+interface ToMake { pictures?: Promise<unknown>, passes?: readonly Pass[], jobs?: readonly (() => void)[], hold?: boolean }
+
 /** Makes the scene; `lost` is called if the browser takes the canvas's WebGL away (out of GPU memory, say). */
 export type ReplaySceneFactory = (canvas: HTMLCanvasElement, replay: Replay, court: ReplayCourt | null, colors: HudColors, lost: () => void) => Promise<ReplayScene>;
 
@@ -794,7 +797,7 @@ export const createReplayScene = async (
     }
   };
   /** Has the shaders of what is under `root` (the whole scene without one) made in the background, joined to all they are to be joined to. */
-  const makeShaders = async (root: Object3D = view.scene, pictures?: Promise<unknown>, passes?: readonly Pass[], jobs?: readonly (() => void)[]) => {
+  const makeShaders = async (root: Object3D = view.scene, { pictures, passes, jobs, hold = true }: ToMake = {}) => {
     joinNewcomers(root);
     occlusion?.join(root, water?.waters);
     display?.meter?.join(root);
@@ -804,7 +807,7 @@ export const createReplayScene = async (
       await compileAhead(renderer, root, camera, view.scene, display?.target ?? null, {
         draw: part => view.alone(part, camera, () => { drawUnseen(); }),
         // No frame is asked of the card meanwhile: the page would stand still behind it. The picture stands a moment instead
-        held: on => { heldUp += on ? 1 : -1; },
+        held: on => { if (hold) heldUp += on ? 1 : -1; },
         gone: () => disposed, seen: drawnWith, passes, jobs,
         later: pictures && { come: pictures, waits: material => (material as Material | undefined)?.userData['coated'] === true },
       });
@@ -1238,7 +1241,7 @@ export const createReplayScene = async (
       // (the cubemap is drawn once it has come, which would wait for every shader being made)
       await Promise.all(coming);
       if (disposed || turn !== courtTurn) return;
-      await makeShaders(view.scene, pictures, rehearse(), jobs);
+      await makeShaders(view.scene, { pictures, passes: rehearse(), jobs });
     } finally {
       // (another court's may be being made since)
       if (making === turn) making = null;
@@ -1256,7 +1259,8 @@ export const createReplayScene = async (
     try {
       const made = await makeCrowd(THREE, bodies, () => crowdOutline(THREE), gone);
       if (!made) return;
-      await makeShaders(made.root);
+      // Each is drawn by itself until then, so the picture goes on
+      await makeShaders(made.root, { hold: false });
       if (gone()) {
         made.open();
         return;

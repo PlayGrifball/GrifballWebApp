@@ -2179,6 +2179,32 @@ describe('with the game\'s own clips', () => {
     return { said, ahead };
   };
 
+  it('goes on drawing each Spartan by itself while the shaders of the joined ones are made', async () => {
+    const { said, ahead } = compiling();
+    const copying: FakeGraphics['graphics'] = async (THREE, canvas) => {
+      const made = await ahead(THREE, canvas), renderer = made.renderer as unknown as { getContext(): object };
+      return { ...made, renderer: { ...renderer, copyTextureToTexture: () => undefined, getContext: () => ({ ...renderer.getContext(), getParameter: () => 256 }) } as unknown as typeof made.renderer };
+    };
+    said.done = true;
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), copying);
+    scene.show(momentsAt(replay, 1000), null);
+    expect(await scene.spartan(0, solidTriangle())).toBeTrue();
+    // The card is at the joined ones' for as long as the spec says
+    said.done = false;
+    await until(() => said.made.some(({ name }) => name === 'crowd'));
+    said.drawn.length = 0;
+
+    draw();
+
+    expect(said.drawn).not.toEqual([]);
+    expect(named('player-0').getObjectByName('team-glow')).toBeDefined();
+    expect(stage.scene.getObjectByName('crowd')).toBeUndefined();
+    said.done = true;
+    await until(() => !!draw(0).scene.getObjectByName('crowd'));
+    expect(named('player-0').getObjectByName('team-glow')).toBeUndefined();
+    scene.dispose();
+  });
+
   it('makes the court\'s shaders before it is drawn: the last picture stands meanwhile, and nothing of the rehearsal reaches the canvas', async () => {
     spyOnProperty(window, 'innerWidth').and.returnValue(1600);
     const { said, ahead } = compiling();
