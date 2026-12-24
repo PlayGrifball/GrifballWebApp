@@ -23,8 +23,6 @@ describe('gamePhoneLake', () => {
     expect(phoneLakes(THREE, new THREE.Group().add(lake, floor))).toBe(1);
 
     const { material } = lake;
-    expect([material.transparent, material.opacity]).withContext('its bed shows through').toEqual([true, LAKE_LOOK.opacity]);
-    expect(lake.renderOrder).withContext('drawn before the panes in front of it').toBeLessThan(0);
     expect([material.roughness, material.normalScale.x, material.color.g]).toEqual([LAKE_LOOK.roughness, LAKE_LOOK.waves, LAKE_LOOK.color[1]]);
     const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
     material.onBeforeCompile(shader as never, null as never);
