@@ -124,7 +124,7 @@ describe('gameDisplay', () => {
     const renderer = recording();
     const pass = gameDisplayPass(THREE, renderer, readGameDisplay({ display: testDisplay() })!, -1, null, false, true);
     const smoothed = new THREE.Texture();
-    let graded: unknown = null;
+    let graded: InstanceType<typeof THREE.Texture> | null = null;
 
     pass.begin();
     // What is drawn next reads a copy of the frame so far, and goes on in the frame
@@ -137,7 +137,7 @@ describe('gameDisplay', () => {
     expect(renderer.drawn.map(d => (d.target as { texture?: unknown } | null)?.texture ?? null)).toEqual([copy, graded, null]);
     expect(pass.material.defines).toEqual({ GAME_TEMPORAL: '' });
     expect(pass.composite!.uniforms['resolved'].value).toBe(smoothed);
-    expect(pass.composite!.uniforms['strength'].value).toBe(0.6);
+    expect(pass.composite!.uniforms['strength'].value).toBeCloseTo(0.6, 6);
     // Not smoothed (the court is not lit yet): the graded picture itself
     pass.begin();
     pass.end();

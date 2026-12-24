@@ -16,14 +16,13 @@
  *
  * REDUCED: the game reads a rougher surface from the bitmap's smaller levels, each blurred by its own filter; here the
  * largest level goes through three.js's filter for the surroundings picture (the same as the sky's did).
- * The probe pass keeps the visibility's square root, which this pass squares: it is the sky light's own visibility
- * (gameProbes.ts), in a court whose file carries the map's light probes.
- * INFERRED, in one that does not: the sky visibility is taken as the sky light's own stand-in (gameAmbient.ts: GAME_SKY_REACH x (0.6 + 0.4 x the normal's rise)), squared as the game squares it. Inside
+ * INFERRED: the sky visibility. The map's light probes are not in a file read here; it is taken as the sky light's own
+ * stand-in (gameAmbient.ts: GAME_SKY_REACH x (0.6 + 0.4 x the normal's rise)), squared as the game squares it. Inside
  * the map's Reflection Volume nothing is changed (that cubemap has its own).
  *
  * A court's file without the cubemap keeps the stand-in it had: the level's own sky (gameSky.ts's asLevelSky).
  */
-import { GAME_SKY_REACH, PROBE_LIGHT } from './gameAmbient';
+import { GAME_SKY_REACH } from './gameAmbient';
 import { joinShader } from './shaderPatch';
 
 type Three = typeof import('three');
@@ -180,14 +179,12 @@ export const CUBEMAP_CHUNK = 'lights_fragment_maps';
  * the game). 1 while the cubemap is not shown (gameCubeReach 0) and inside the map's reflection volume.
  */
 export const CUBEMAP_GLSL = /* glsl */ `
-${PROBE_LIGHT}
 uniform float gameCubeReach, gameCubeFactor;
 uniform vec3 gameCubeBoxMin, gameCubeBoxMax;
 float gameCubeVisibility( vec3 viewNormal, vec3 viewPosition ) {
 	if ( gameCubeReach <= 0.0 || gameCubeFactor <= 0.0 ) return 1.0;
 	vec3 gameCubeWorld = cameraPosition + ( vec4( - viewPosition, 0.0 ) * viewMatrix ).xyz;
 	if ( all( greaterThan( gameCubeWorld, gameCubeBoxMin ) ) && all( lessThan( gameCubeWorld, gameCubeBoxMax ) ) ) return 1.0;
-	if ( gameProbeLight.a >= 0.0 ) return gameProbeLight.a * gameCubeFactor;
 	float gameCubeSeen = gameCubeReach * ( 0.6 + 0.4 * ( vec4( viewNormal, 0.0 ) * viewMatrix ).y );
 	return gameCubeSeen * gameCubeSeen * gameCubeFactor;
 }

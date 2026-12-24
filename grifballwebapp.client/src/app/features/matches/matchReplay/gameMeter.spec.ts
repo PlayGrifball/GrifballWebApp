@@ -13,8 +13,8 @@ describe('gameMeter', () => {
   /** Lets the readings that are ready arrive. */
   const arrive = () => new Promise(resolve => setTimeout(resolve));
 
-  it('is off until the court\'s shade is the game\'s', () => {
-    expect(GAME_METER).toBeFalse();
+  it('is on: nearer to the game\'s own exposures than the fixed one', () => {
+    expect(GAME_METER).toBeTrue();
   });
 
   it('asks for the exposure the game\'s own meter does, from its tiles\' light', () => {
