@@ -119,6 +119,8 @@ export interface Replay {
   /** Each jump and each thrust, the same way. */
   jumps: ReplayAction[],
   thrusts: ReplayAction[],
+  /** Whether its weapons are Grifball's (isGrifball): then whoever lives and has not the ball holds the hammer or the sword, always. */
+  grifball: boolean,
   /** The weapon each player has out, from a tick on (null: empty hands), in tick order. */
   weapons: { tick: number, player: number, weapon: string | null }[],
   /** Each team's score where it changes, in tick order. */
@@ -268,6 +270,23 @@ function readLife(life: ReplayFileLife, units: ReplayFile['units'], stood: Map<n
   };
 }
 
+const hammer = 'Gravity Hammer';
+
+/** Whether a name in the film is one of the three things held in Grifball. */
+const isGrifballs = (weapon: string | undefined): boolean => weapon === hammer || weapon === 'Energy Sword' || weapon === 'Generic Ball';
+
+/**
+ * Whether a film is of Grifball, by what its players hold: Grifball's weapons at least as often as all others. There,
+ * whoever lives holds the hammer, the sword or the ball (the game's rule), but the film sometimes names a rifle nobody has
+ * there, or nothing at all. INFERRED: it is the hammer then. In the match looked at, the kills made under the rifle's name
+ * were the hammer's by their own record, or came by the slam's cause ("world"), which no sword's did; and nothing is named
+ * mostly in the first seconds of a life that goes on with the hammer. Any other match keeps what its film says.
+ */
+function isGrifball(file: ReplayFile): boolean {
+  const named = file.weapons.filter(w => w.weapon !== undefined);
+  return named.filter(w => isGrifballs(w.weapon)).length * 2 >= named.length;
+}
+
 /**
  * The replay a file holds, ready to draw. Throws for a file in a format this viewer doesn't read (a newer decoder's:
  * the page is older than the file).
@@ -290,6 +309,7 @@ export function readReplay(file: ReplayFile): Replay {
   for (const player of players.values())
     player.lives.sort((a, b) => a.t[0] - b.t[0]);
 
+  const grifball = isGrifball(file);
   const [minX, minY, lowest, maxX, maxY] = file.bounds;
   // The floor is where the players stand most, not the lowest anyone ever was: one fall off the court is not its floor
   const floor = [...stood].reduce((most, level) => level[1] > most[1] ? level : most, [lowest, 0])[0];
@@ -307,7 +327,8 @@ export function readReplay(file: ReplayFile): Replay {
     swings: actions(file.actions.melee),
     jumps: actions(file.actions.jump),
     thrusts: actions(file.actions.thrust),
-    weapons: file.weapons.map(w => ({ tick: w.tick, player: w.player, weapon: w.weapon ?? null })).sort((a, b) => a.tick - b.tick),
+    grifball,
+    weapons: file.weapons.map(w => ({ tick: w.tick, player: w.player, weapon: grifball && !isGrifballs(w.weapon) ? hammer : w.weapon ?? null })).sort((a, b) => a.tick - b.tick),
     scores: file.score.teams.map(([tick, team, score]) => ({ tick, team, score })).sort((a, b) => a.tick - b.tick),
     rounds: [...file.score.rounds].sort((a, b) => a - b),
     level: file.map.level ?? null,
@@ -441,9 +462,9 @@ export function swingAt(replay: Replay, player: number, tick: number): number | 
   return sinceAction(replay.swings, replay.tickRate, player, tick);
 }
 
-/** The weapon a player has out at a tick: its name, or null for empty hands or when the film doesn't say. */
+/** The weapon a player has out at a tick: its name, or null for empty hands or when the film doesn't say (in Grifball, never: isGrifball). */
 export function weaponAt(replay: Replay, player: number, tick: number): string | null {
-  let weapon: string | null = null;
+  let weapon = replay.grifball ? hammer : null;
   for (const change of replay.weapons) {
     if (change.tick > tick) break;
     if (change.player === player) weapon = change.weapon;
