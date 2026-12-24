@@ -120,6 +120,20 @@ describe('gameEffects', () => {
     effects.dispose();
   });
 
+  it('takes the camera\'s distance where the scene has moved the court to, its floor down to the ground', () => {
+    const effects = gameEffects(THREE, readGameEffects(environment()) as GameEffects, () => new THREE.Texture(), () => 10);
+    const court = new THREE.Group();
+    court.position.y = -152.4;
+    court.add(effects.group);
+    court.updateMatrixWorld(true);
+    const mesh = effects.group.children[0] as THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
+
+    mesh.onBeforeRender(null as never, null as never, camera([10, 20 - 152.4, 40]), null as never, null as never, null as never);
+
+    expect(mesh.geometry.instanceCount).toBe(4);
+    effects.dispose();
+  });
+
   it('drops and fades an effect by the game\'s units, whatever its FX scale', () => {
     const effects = gameEffects(THREE, readGameEffects(environment()) as GameEffects, () => new THREE.Texture(), () => 10);
     const mesh = effects.group.children[0] as THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
