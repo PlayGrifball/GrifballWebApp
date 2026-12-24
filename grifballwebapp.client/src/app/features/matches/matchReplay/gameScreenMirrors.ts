@@ -15,14 +15,19 @@
  *
  * OURS, not the game's: the ray goes in even steps over the screen and is halved to its end, where the game climbs a
  * pyramid of depths; one roughness, the court floor's, stands for every surface's in the blur (the pass sees no
- * materials); the pieces' own normals, without their normal maps; at half the picture's size whatever the quality.
+ * materials); the ray is about the piece's own face, and a pixel's normal map moves where its light is read; at half
+ * the picture's size whatever the quality; and not at all from a camera so high that no floor could show any.
  */
+import { DEPTH_GLSL } from './gameDepth';
+
 type Three = typeof import('three');
 type Material = InstanceType<Three['Material']>;
 type Texture = InstanceType<Three['Texture']>;
 
 /** Exact: the level's settings. Distances in the game's units (3.048 m). */
 export const SCREEN_MIRRORS = { near: 5, far: 15, fadeToCubemap: 0.2, border: 0.1, roughness: 0.5, blurByDistance: 0.6, thickness: 0.08 } as const;
+/** A floor under a camera this high (meters; the floor at 0) shows none: 46 m off it is seen from too far above (N.V over 0.6). */
+export const HIGHEST = SCREEN_MIRRORS.far * 3.048 * 0.6;
 /** Ours: the steps of a ray, and the halvings that find its end. */
 export const RAY_STEPS = 40;
 export const RAY_HALVINGS = 5;
@@ -31,6 +36,9 @@ const FLOOR_ROUGHNESS = 0.23;
 
 const f = (v: number) => (Number.isInteger(v) ? v.toFixed(1) : String(v));
 const VERTEX = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }';
+/** GLSL: how far what is drawn at a place of the picture lies along the view (`range`: the camera's near and far). */
+const AWAY = `${DEPTH_GLSL}
+float awayAt( vec2 uv ) { return 1.0 / mix( 1.0 / range.y, 1.0 / range.x, abs( DEPTH_FAR - textureLod( depthMap, uv, 0.0 ).r ) ); }`;
 const LUMINANCE = 'vec3( 0.3086, 0.6094, 0.082 )';
 
 /** The last frame at half its size, its bright light weighed down: what the blur's levels are made of. */
@@ -60,14 +68,14 @@ uniform mat4 projection, inverseProjection, toLast;
 uniform vec2 range, pixels;
 uniform float turn;
 ${MIRRORED_LEVEL}
-float awayAt( vec2 uv ) { return range.x * range.y / ( range.y - textureLod( depthMap, uv, 0.0 ).r * ( range.y - range.x ) ); }
+${AWAY}
 // How far into its first step a pixel's ray starts, another part each frame
 float turned( vec2 p ) { return 0.5 + fract( 52.9829189 * fract( dot( p + 5.588238 * turn, vec2( 0.06711056, 0.00583715 ) ) ) ); }
 void main() {
 	gl_FragColor = vec4( 0.0 );
 	float depth = textureLod( depthMap, vUv, 0.0 ).r;
-	if ( depth >= 1.0 ) return;
-	vec4 place = inverseProjection * vec4( vec3( vUv, depth ) * 2.0 - 1.0, 1.0 );
+	if ( DEPTH_EMPTY( depth ) ) return;
+	vec4 place = inverseProjection * vec4( vUv * 2.0 - 1.0, DEPTH_IN_CLIP( depth ), 1.0 );
 	vec3 P = place.xyz / place.w, V = normalize( P );
 	float far = 1.0 - smoothstep( ${f(SCREEN_MIRRORS.near)}, ${f(SCREEN_MIRRORS.far)}, length( P ) / 3.048 );
 	if ( far <= 0.0 ) return;
@@ -108,9 +116,9 @@ void main() {
 	}
 	vec2 uv = vUv + way * at;
 	float drawn = textureLod( depthMap, uv, 0.0 ).r, there = awayAt( uv );
-	if ( drawn >= 1.0 || abs( 1.0 / mix( near0, near1, at ) - there ) > there * ${f(SCREEN_MIRRORS.thickness)} ) return;
+	if ( DEPTH_EMPTY( drawn ) || abs( 1.0 / mix( near0, near1, at ) - there ) > there * ${f(SCREEN_MIRRORS.thickness)} ) return;
 	// Where that stood in the last frame's picture
-	vec4 hit = inverseProjection * vec4( vec3( uv, drawn ) * 2.0 - 1.0, 1.0 ), was = toLast * vec4( hit.xyz / hit.w, 1.0 );
+	vec4 hit = inverseProjection * vec4( uv * 2.0 - 1.0, DEPTH_IN_CLIP( drawn ), 1.0 ), was = toLast * vec4( hit.xyz / hit.w, 1.0 );
 	vec2 from = was.xy / was.w * 0.5 + 0.5;
 	vec2 inside = min( from, 1.0 - from ) / ${f(SCREEN_MIRRORS.border)};
 	if ( was.w <= 0.0 || min( inside.x, inside.y ) <= 0.0 ) return;
@@ -127,7 +135,7 @@ varying vec2 vUv;
 uniform highp sampler2D depthMap;
 uniform sampler2D mirrored;
 uniform vec2 half2, range;
-float awayAt( vec2 uv ) { return range.x * range.y / ( range.y - textureLod( depthMap, uv, 0.0 ).r * ( range.y - range.x ) ); }
+${AWAY}
 void main() {
 	vec2 at = vUv * half2 - 0.5, first = floor( at ), share = at - first;
 	float own = awayAt( vUv ), weights = 0.0;
@@ -144,10 +152,16 @@ void main() {
 	gl_FragColor = vec4( sum.rgb / max( sum.a, 1e-5 ), sum.a / weights );
 }`;
 
+/** three.js's line after which `normal` is the piece's own face, without its normal map; GLSL that keeps it. */
+export const FACE_AT = '#include <normal_fragment_begin>';
+export const FACE_GLSL = `${FACE_AT}\n\tgameFace = normal;`;
 /** GLSL, in a material that mirrors a baked map's cubemaps: the last frame's light in their place, where the contact shading's picture has it. */
 export const SCREEN_MIRRORED_GLSL = /* glsl */ `
 				#ifdef GAME_AO
-					vec4 gameScreen = texture( gameAoMap, vec3( gl_FragCoord.xy * gameAoTexel, 2.0 ) );
+					// The pass mirrored about the piece's own face; this pixel's normal, its map in it, mirrors what the face does at another place
+					vec3 gameSeenFrom = reflect( reflect( - viewDir, normal ), gameFace );
+					vec2 gameAt = gl_FragCoord.xy * gameAoTexel, gameThere = gameSeenFrom.xy * gameAoLens.xy / max( - gameSeenFrom.z, 0.01 ) + gameAoLens.zw;
+					vec4 gameScreen = texture( gameAoMap, vec3( gameAt + clamp( gameThere - gameAt, vec2( - 0.1 ), vec2( 0.1 ) ), 2.0 ) );
 					envMapColor.rgb = mix( envMapColor.rgb, gameScreen.rgb, max( gameScreen.a, 0.0 ) * ( 1.0 - smoothstep( ${f(0.8 * SCREEN_MIRRORS.roughness)}, ${f(SCREEN_MIRRORS.roughness)}, roughness - 0.05 ) ) );
 				#endif`;
 
@@ -165,6 +179,8 @@ export interface MirrorPass {
 
 /** The game's reflections on the screen, of the frames drawn into `last` (what the display pass reads: the light, before the exposure). */
 export function gameScreenMirrors(THREE: Three, last: InstanceType<Three['WebGLRenderTarget']>) {
+  /** Whether the layer the materials read has nothing in it, at its size of now. */
+  let empty = '';
   const float16 = { type: THREE.HalfFloatType, depthBuffer: false } as const;
   const halved = new THREE.WebGLRenderTarget(1, 1, { ...float16, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true });
   const small = new THREE.WebGLRenderTarget(1, 1, { ...float16, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
@@ -184,7 +200,9 @@ export function gameScreenMirrors(THREE: Three, last: InstanceType<Three['WebGLR
     draw({ depth, normals, width, height, camera, screen, target, layer }: MirrorPass) {
       const across = Math.max(1, Math.ceil(width / 2)), down = Math.max(1, Math.ceil(height / 2));
       const same = last.width === width && last.height === height;
-      if (was && same && size === `${width} ${height}`) {
+      const now = `${width} ${height}`;
+      if (was && same && size === now && camera.matrixWorld.elements[13] < HIGHEST) {
+        empty = '';
         depthMap.value = depth;
         range.value.set(camera.near, camera.far);
         const to = rays.uniforms;
@@ -200,13 +218,17 @@ export function gameScreenMirrors(THREE: Three, last: InstanceType<Three['WebGLR
         screen(halving, halved);
         screen(rays, small);
         screen(spread, target, layer);
-      } else screen(none, target, layer);
-      size = `${width} ${height}`;
+      } else if (empty !== now) {
+        screen(none, target, layer);
+        empty = now;
+      }
+      size = now;
       was = (was ?? new THREE.Matrix4()).multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     },
     /** A picture that mirrors nothing on the screen (a cubemap's face). */
     leave({ screen, target, layer }: Pick<MirrorPass, 'screen' | 'target' | 'layer'>) {
       screen(none, target, layer);
+      empty = '';
     },
     dispose() {
       for (const thing of [halved, small, halving, rays, spread, none]) thing.dispose();
