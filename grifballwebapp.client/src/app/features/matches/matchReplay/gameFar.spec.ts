@@ -1,5 +1,5 @@
 import { FOG_PATCH, withGameFog } from './gameFog';
-import { FAR_DEPTH, farMeshes, isFarPiece, keepFarMeshes, withFarDepth } from './gameFar';
+import { FAR_DEPTH, farMeshes, isFarPiece, keepFarMeshes, withFarDepth, withoutShadowMaps } from './gameFar';
 
 describe('gameFar', () => {
   /** A court: a small box at the origin and a ring-sized one high above it, sharing a material. */
@@ -83,7 +83,7 @@ describe('gameFar', () => {
     expect(made.customProgramCacheKey()).toBe('court|far-depth');
     expect(material.customProgramCacheKey()).toBe('court');
     // The court's own change runs first, then the far depth
-    const shader = { uniforms: {} as Record<string, { value: unknown }>, vertexShader: 'void main() {\n  gl_Position = vec4(0.0);\n}' };
+    const shader = { uniforms: {} as Record<string, { value: unknown }>, vertexShader: 'void main() {\n  gl_Position = vec4(0.0);\n}', fragmentShader: '#include <shadowmap_pars_fragment>\nvoid main() {}' };
     (made.onBeforeCompile as unknown as (shader: unknown, renderer: unknown) => void)(shader, null);
     expect(seen).toEqual(['court']);
     expect(shader.vertexShader).toContain('vec4(1.0)');
@@ -95,7 +95,21 @@ describe('gameFar', () => {
     expect([isFarPiece(ring), isFarPiece(new THREE.Mesh())]).toEqual([true, false]);
     expect(ring.castShadow).toBeFalse();
     expect(ring.receiveShadow).toBeFalse();
+    expect(shader.fragmentShader).toBe(withoutShadowMaps('#include <shadowmap_pars_fragment>\nvoid main() {}'));
     expect(near.castShadow).toBeTrue();
+  });
+
+  it('has a far piece\'s shader look at no shadow map, by the very call three.js\'s own chunks make', async () => {
+    const { ShaderChunk } = await import('three');
+    const patched = withoutShadowMaps(ShaderChunk.meshphysical_frag), [, names] = /#define getShadow\((.*?)\) 1\.0/.exec(patched)!;
+
+    // After the function itself, which the macro would else rename, and before what calls it
+    expect(patched.indexOf('#define getShadow')).toBeGreaterThan(patched.indexOf('#include <shadowmap_pars_fragment>'));
+    expect(patched.indexOf('#define getShadow')).toBeLessThan(patched.indexOf('#include <lights_fragment_begin>'));
+    // As many as the function takes: a macro called with more or fewer does not compile
+    const [, own] = /float getShadow\((.*?)\)/.exec(ShaderChunk.shadowmap_pars_fragment)!;
+    expect(names.split(',')).toHaveSize(own.split(',').length);
+    expect(withoutShadowMaps('void main() {}')).toBe('void main() {}');
   });
 
   it('is called before the fog: the fog then patches the copy like any other material, once, and keeps the far depth', async () => {
