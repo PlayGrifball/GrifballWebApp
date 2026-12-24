@@ -320,6 +320,18 @@ describe('gameBeams', () => {
     beams.dispose();
   });
 
+  it('puts the pieces written in the court\'s axes in the see-through order by where their beacon stands', async () => {
+    const THREE = await import('three');
+    const read = readGameBeams(environment) as GameBeams;
+    const glow: GameSystem = { ...read.systems[1], name: 'glow', model: undefined, billboard: 'camera', emitters: [{ color: 'override1', count: 1 }], pixel: { base: 'ballBase' } };
+    const beams = gameBeams(THREE, { ...read, systems: [read.systems[0], glow] }, () => new THREE.Texture(), () => 1);
+
+    for (const name of ['game-beam-column', 'game-beam-glow']) {
+      expect(beams.group.getObjectByName(name)?.userData['sortPlace']).toEqual(read.beacons[0].position);
+    }
+    beams.dispose();
+  });
+
   it('dims by the fog the systems the game fogs, when the scene has a fog, and no other', async () => {
     const THREE = await import('three');
     const read = readGameBeams(environment) as GameBeams;

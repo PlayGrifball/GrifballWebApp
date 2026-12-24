@@ -110,7 +110,7 @@ public sealed class MapCourtModelSource(
     /// service that now makes them better: with materials, say), a few a run, each served as it is until its new one
     /// is done.
     /// </summary>
-    public const int ModelVersion = 8;
+    public const int ModelVersion = 7;
 
     private readonly MatchFilmsOptions _options = options.Value;
 

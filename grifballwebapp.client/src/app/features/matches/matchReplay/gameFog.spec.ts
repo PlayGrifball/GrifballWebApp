@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {
-  FOG_COLOR, FOG_FRAGMENT, FOG_GLSL, FOG_PATCH, FOG_THROUGH, FOG_VERTEX, fogHardLight, fogTheSky, GAME_FOG_ACTIVE, gameFogUniforms, LEVEL_FOG, readGameFog, readVolumeFog,
+  FOG_COLOR, FOG_FRAGMENT, FOG_GLSL, FOG_PATCH, FOG_PLACE, FOG_THROUGH, FOG_VERTEX, fogHardLight, fogTheSky, GAME_FOG_ACTIVE, gameFogUniforms, LEVEL_FOG, readGameFog, readVolumeFog,
   SKY_FOG_METERS, VOLUME_FOG, withGameFog,
 } from './gameFog';
 
@@ -117,7 +117,10 @@ describe('gameFog', () => {
     lit.onBeforeCompile(shader, null as never);
     expect(own).toHaveBeenCalledTimes(1);
     expect(shader.vertexShader.startsWith(FOG_VERTEX)).toBeTrue();
-    expect(shader.vertexShader).toContain('vGameFog = gameFog((modelMatrix * vec4(transformed, 1.0)).xyz, cameraPosition, vGameFogThrough);');
+    expect(shader.vertexShader).toContain(`#include <worldpos_vertex>\n${FOG_PLACE}`);
+    // Where the vertex stands in the world, a piece of an instanced set by its own instance's matrix
+    expect(FOG_PLACE.replace(/\s+/g, ' ')).toContain('#ifdef USE_INSTANCING gameFogAt = instanceMatrix * gameFogAt; #endif');
+    expect(FOG_PLACE).toContain('gameFog((modelMatrix * gameFogAt).xyz, cameraPosition, vGameFogThrough);');
     // In the game's axes as a court's file is turned: the game's x is the scene's -z, its y the scene's -x
     expect(FOG_VERTEX).toContain('vec3 gameAxes(vec3 scene) { return vec3(-scene.z, -scene.x, scene.y); }');
     expect(FOG_VERTEX).toContain('vec3 P = gameAxes(worldMeters + vec3(0.0, gameFogFloor, 0.0)) / 3.048;');

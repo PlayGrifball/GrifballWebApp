@@ -1931,7 +1931,7 @@ describe('with the game\'s own clips', () => {
     const shader = { uniforms: {} as Record<string, { value: unknown }>, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
     (pieces[0].material as unknown as { onBeforeCompile(shader: unknown, renderer: unknown): void }).onBeforeCompile(shader, null);
     expect(Object.keys(shader.uniforms)).toEqual(jasmine.arrayContaining(['gameSkyReach', 'gameAoMap', 'CSM_cascades', 'gameFogB']));
-    const sky = shader.fragmentShader.indexOf('irradiance += PI * gameAmbient('), shaded = shader.fragmentShader.indexOf('reflectedLight.indirectDiffuse *= gameAoBoth;');
+    const sky = shader.fragmentShader.indexOf('irradiance += gameKept( material, geometryNormal, geometryViewDir ) * PI * gameAmbient('), shaded = shader.fragmentShader.indexOf('reflectedLight.indirectDiffuse *= gameAoBoth;');
     expect(sky).toBeGreaterThan(0);
     expect(shaded).toBeGreaterThan(sky);
     expect(shader.fragmentShader).toContain('float gameSurfaceRoughness = material.roughness;');
@@ -1945,6 +1945,40 @@ describe('with the game\'s own clips', () => {
     expect(shader.fragmentShader.split('gl_FragColor.rgb * vGameFogThrough')).toHaveSize(2);
     expect(await scene.court(triangle)).toBeTrue();
     expect(['game-stars', 'game-stream', 'forge-lights'].map(name => draw(0).scene.getObjectByName(name))).toEqual([undefined, undefined, undefined]);
+    scene.dispose();
+  });
+
+  it('lights the court by its map\'s light probes when its file carries them, and keeps the sky\'s light without them when they cannot be read', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const deflated = async (length: number) => {
+      const packed = new Uint8Array(await new Response(new Blob([new Uint8Array(length)]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());
+      return btoa(Array.from(packed, b => String.fromCharCode(b)).join(''));
+    };
+    // Eight probes: 36 texels of light and sky, five bytes each, and 196 of distances, two bytes each
+    const whole = 8 * (36 * 5 + 196 * 2);
+    const lightProbes = { min: [-20, -20, 40], max: [20, 20, 80], count: [2, 2, 2], fade: [0.5, 0.5], farthest: 36, widest: 18, data: await deflated(whole) };
+    const said = log(), shadesOf = () => (named('real-court').getObjectByProperty('isMesh', true) as Mesh).material as unknown as { onBeforeCompile(shader: unknown, renderer: unknown): void };
+    const warnings = () => said.warn.calls.allArgs().map(args => String(args[0])).filter(text => text.includes('light probes'));
+    const warned = async (times: number) => { for (let i = 0; i < 200 && warnings().length < times; i++) await new Promise(done => setTimeout(done, 5)); };
+    const scene = await createReplayScene(sized(), replay, null, colors, none, said, targets());
+
+    expect(await scene.court(withEnvironment({ ...wholeLook, lightProbes }))).toBeTrue();
+    draw();
+    const THREE = await import('three');
+    const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
+    shadesOf().onBeforeCompile(shader, null);
+    expect(shader.fragmentShader).toContain('gameProbeLight = texture( gameAoMap, vec3( gl_FragCoord.xy * gameAoTexel, 1.0 ) );');
+    await warned(1);
+    expect(warnings()).toEqual([]);
+    for (let frames = 0; frames < 3; frames++) draw();
+
+    // Shorter than its count says, then no deflated bytes at all: the court is shown either way
+    expect(await scene.court(withEnvironment({ ...wholeLook, lightProbes: { ...lightProbes, data: await deflated(whole - 1) } }))).toBeTrue();
+    await warned(1);
+    expect(warnings()).toEqual(['The map\'s light probes are not as long as their count says: the court keeps the sky\'s light without them']);
+    expect(await scene.court(withEnvironment({ ...wholeLook, lightProbes: { ...lightProbes, data: btoa('nothing deflated') } }))).toBeTrue();
+    await warned(2);
+    expect(warnings()[1]).toBe('The map\'s light probes could not be read: the court keeps the sky\'s light without them');
     scene.dispose();
   });
 
