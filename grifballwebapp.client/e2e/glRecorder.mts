@@ -91,10 +91,12 @@ export async function recordGl(page: Page): Promise<void> {
      */
     const byShader = (): { programs: GlSamplers[], refused: string[] } => {
       const context = new OffscreenCanvas(1, 1).getContext('webgl2')!;
+      // A batch's shaders ask for it by name
+      context.getExtension('WEBGL_multi_draw');
       const refused: string[] = [];
       const programs = [...linked.values()].map(({ material, vertex, fragment }) => {
         const above = readBy(context, vertex, '#version 300 es\nprecision mediump float;\nout vec4 color;\nvoid main() { color = vec4(0.0); }');
-        const below = readBy(context, '#version 300 es\nvoid main() { gl_Position = vec4(0.0); }', fragment.replace(/#define varying in\b/, '#define varying'));
+        const below = readBy(context, '#version 300 es\nvoid main() { gl_Position = vec4(0.0); }', fragment.replace(/#define varying in\b/, '#define varying').replace(/\bflat varying\b/g, 'varying'));
         for (const { refused: words } of [above, below]) if (words) refused.push(`${material}: its samplers could not be told: ${words}`);
         return { material, vertex: above.used, fragment: below.used };
       });
