@@ -1,0 +1,53 @@
+.mr-roster {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 4px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mr-player {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: none;
+  color: var(--hud-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &:hover { border-color: var(--hud-border); }
+  &[aria-pressed='true'] { border-color: var(--hud-accent); background: var(--hud-accent-tint); }
+}
+
+.mr-player__dot {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--hud-muted);
+}
+
+.mr-player--first .mr-player__dot { background: var(--hud-red); }
+.mr-player--second .mr-player__dot { background: var(--hud-blue); }
+
+.mr-player__name {
+  min-width: 0;
+  // A long gamertag wraps: never cut short
+  overflow-wrap: anywhere;
+}
+
+.mr-player--dead .mr-player__name { color: var(--hud-muted); }
+
+.mr-player__state {
+  margin-left: auto;
+  color: var(--hud-muted);
+  font-size: var(--hud-text-xs);
+}
+

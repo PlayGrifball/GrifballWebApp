@@ -1,4 +1,5 @@
 /** What a visitor chose in the theater, kept on their device for the next visit. */
+import type { EventChoice } from './replayEvents';
 
 /** The one place the theater's choices are kept (localStorage), as JSON. */
 export const THEATER_STORAGE_KEY = 'replayTheaterOptions';
@@ -10,9 +11,11 @@ export interface TheaterPreferences {
   map: TheaterMap,
   /** Whether the Spartans have their team's outline. */
   outlines: boolean,
+  /** What the previous and next event buttons stop at. */
+  events: EventChoice,
 }
 
-export const defaultTheaterPreferences: TheaterPreferences = { map: 'real', outlines: true };
+export const defaultTheaterPreferences: TheaterPreferences = { map: 'real', outlines: true, events: 'goals' };
 
 /** The choices kept on this device; what is missing or not usable (stored text is anyone's to edit) is the default. Never on the server: it has no storage. */
 export function readTheaterPreferences(): TheaterPreferences {
@@ -21,6 +24,7 @@ export function readTheaterPreferences(): TheaterPreferences {
     return {
       map: kept?.map === 'plain' ? 'plain' : defaultTheaterPreferences.map,
       outlines: typeof kept?.outlines === 'boolean' ? kept.outlines : defaultTheaterPreferences.outlines,
+      events: kept?.events === 'all' ? 'all' : defaultTheaterPreferences.events,
     };
   } catch {
     // Nothing kept, not JSON, or no storage here (the server, a blocked browser)

@@ -48,7 +48,8 @@ import { applyEnergySwords, applyHardLights, BladeView, applyInfiniteCoatings, b
 import { PlayerMoment, Replay, ReplayCourt, ReplayLife } from './replayFile';
 import { teamColor } from './replayCourt';
 import { Gait, gaitAt } from './replayGait';
-import { chaseShot, eyeFieldOfView, eyeShot, Triple } from './replayCamera';
+import { chaseShot, eyeFieldOfView, eyeHeight, eyeShot, Triple } from './replayCamera';
+import type { ReplayFlight } from './replayFlight';
 import { createFirstPersonArms, FirstPersonPose } from './replayArms';
 import { firstPersonLayers, firstPersonMotion, firstPersonWeapon } from './replayFirstPerson';
 import { animationLayers, ClipFacts, directionOf, HeldClass, heldClassOf, strideCycles, WeaponClass, weaponClassOf } from './replayAnimation';
@@ -117,13 +118,8 @@ const rides = (mode: CameraMode) => mode === 'third' || mode === 'first';
 
 /** How wide the view is, in degrees from top to bottom (through a player's eyes, as wide across as the game has it: eyeFieldOfView). */
 const viewAngle = 45;
-/** How many times faster the keys fly with Shift held. */
-const flyFaster = 3;
-/** How far a dragged pixel turns the free camera, in radians, and how far up or down it may look. */
-const turnPerPixel = 0.005;
-const steepestLook = 1.5;
-/** How far a wheel's step moves the free camera along its view, in meters a pixel scrolled. */
-const wheelStep = 0.02;
+/** How far the free camera is from the eyes it set out from, in meters, before that player is seen again. */
+const CLEAR_OF_HEAD = 1.2;
 /** How quickly the third-person camera catches up with where it should be: the share of the way left, a second (as a rate). */
 const chaseCatchUp = 10;
 /** How far a Spartan's outline in its team's color stands off its armor and what it holds, in meters. */
@@ -181,8 +177,6 @@ const carryAhead = 0.45;
 /** Where the camera is put from whoever it starts to follow, in meters (up, and back toward the viewer): nearer a Spartan, to see its armor. */
 const followFigure = [6, 11] as const;
 const followSpartan = [3.2, 6.5] as const;
-/** How fast the keys fly the camera, in meters a second. */
-const flySpeed = 14;
 /**
  * A Spartan's textures are kept at most this large a side. On a desktop with room, the light model's whole atlas (2048,
  * up to 512 px an armor piece): eight of them take about 680 MB of graphics memory (their decoded copies are let go of
@@ -220,16 +214,6 @@ export function toScene(replay: Replay, x: number, y: number, z: number | null, 
 /** A number of a film's own, the same each time it is watched: another film has other birds. */
 const filmSeed = (replay: Replay): number => Math.trunc(hash(replay.start, replay.end, replay.kills.length, replay.carries.length) * 2 ** 31);
 
-/** The keys that fly the camera: forward, back, left, right, down and up. */
-const flyKeys: Record<string, [number, number, number]> = {
-  KeyW: [0, 0, 1], ArrowUp: [0, 0, 1],
-  KeyS: [0, 0, -1], ArrowDown: [0, 0, -1],
-  KeyA: [-1, 0, 0], ArrowLeft: [-1, 0, 0],
-  KeyD: [1, 0, 0], ArrowRight: [1, 0, 0],
-  KeyQ: [0, -1, 0],
-  KeyE: [0, 1, 0],
-};
-
 /** A match's court in 3D with its players and ball, moved to a moment at a time. */
 export interface ReplayScene {
   /** Puts everyone alive where they are (the others are not shown), and the ball where it lies when nobody has it. */
@@ -238,6 +222,8 @@ export interface ReplayScene {
   score(scores: readonly number[]): void;
   /** Holds the camera this way; `player` is who it stays on when following (null: nobody, so it only turns). */
   look(mode: CameraMode, player: number | null): void;
+  /** Takes the free camera's flight: where it is turned to and goes, asked for with each frame while the camera is the free one. */
+  flight(flight: ReplayFlight): void;
   /** Stands the player's own Spartan model in for their figure. False when it could not be shown. */
   spartan(player: number, url: string): Promise<boolean>;
   /**
@@ -590,15 +576,13 @@ export const createReplayScene = async (
   let alive = new Set<number>();
   /** The riding camera goes straight to its place (not eased there) on its next frame. */
   let snap = true;
-  /** The free camera's turn about the upright and its tilt up, in radians; Shift held; the drag turning it. */
-  let turn = 0;
-  let tilt = 0;
-  let fast = false;
-  let dragged: { id: number, x: number, y: number } | null = null;
+  /** Who flies the free camera. */
+  let flight: ReplayFlight | null = null;
+  /** The player whose eyes the free camera set out from: not seen until it is clear of their head. */
+  let leaving: number | null = null;
   let disposed = false;
   let seen = true;
   let drawn = performance.now();
-  const held = new Set<string>();
 
   const resize = () => {
     const { clientWidth, clientHeight } = canvas;
@@ -612,25 +596,20 @@ export const createReplayScene = async (
     camera.position.add(by);
     controls.target.add(by);
   };
+  /** Whether a player is not to be seen: looked through, or the free camera has only just left their eyes. */
+  const unseen = (player: number) => (mode === 'first' && followed === player) || (mode === 'free' && leaving === player);
+  /** The free camera's frame: turned and moved as its flight says, above the floor. */
   const fly = (seconds: number) => {
-    if (held.size === 0 || rides(mode)) return;
-    const forward = new THREE.Vector3();
-    camera.getWorldDirection(forward);
-    // The free camera flies the way it looks, up and down too; the others keep their height
-    if (mode !== 'free') forward.y = 0;
-    forward.normalize();
-    const side = new THREE.Vector3().crossVectors(forward, camera.up).normalize();
-    const by = new THREE.Vector3();
-    for (const key of held) {
-      const [x, y, z] = flyKeys[key];
-      by.addScaledVector(side, x).addScaledVector(forward, z);
-      by.y += y;
-    }
-    if (by.lengthSq() === 0) return;
-    shift(by.normalize().multiplyScalar(flySpeed * (fast ? flyFaster : 1) * seconds));
-    // Above the floor, whatever was pressed
+    if (!flight) return;
+    const { turn, tilt, by } = flight.step(seconds);
+    camera.rotation.set(tilt, turn, 0, 'YXZ');
+    shift(new THREE.Vector3(...by));
     if (camera.position.y < 0.5) camera.position.y = 0.5;
-    if (controls.target.y < 0) controls.target.y = 0;
+    if (leaving === null) return;
+    const from = actors.get(leaving)?.group;
+    if (from && Math.hypot(from.position.x - camera.position.x, from.position.y + eyeHeight - camera.position.y, from.position.z - camera.position.z) < CLEAR_OF_HEAD) return;
+    if (from) from.visible = alive.has(leaving);
+    leaving = null;
   };
   // The real court's parts that stand above its floor (walls, goals, a roof), each with the box it fills
   let standing: { box: Box3, hidden: boolean, hide: (hidden: boolean) => void }[] = [];
@@ -861,10 +840,9 @@ export const createReplayScene = async (
     const now = performance.now();
     // A stalled frame (a hidden tab) does not fling the camera
     const seconds = Math.min((now - drawn) / 1000, 0.1);
-    fly(seconds);
     drawn = now;
     if (rides(mode)) ride(seconds);
-    else if (mode === 'free') camera.rotation.set(tilt, turn, 0, 'YXZ');
+    else if (mode === 'free') fly(seconds);
     else controls.update();
     clearView();
     view.next();
@@ -902,48 +880,6 @@ export const createReplayScene = async (
   watcher.observe(canvas);
   renderer.setAnimationLoop(frame);
 
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (!(event.code in flyKeys) || event.ctrlKey || event.metaKey || event.altKey) return;
-    held.add(event.code);
-    fast = event.shiftKey;
-    // The arrows fly the camera here, not scroll the page
-    event.preventDefault();
-  };
-  const onKeyUp = (event: KeyboardEvent) => {
-    held.delete(event.code);
-    fast = event.shiftKey;
-  };
-  const onBlur = () => {
-    held.clear();
-    fast = false;
-    dragged = null;
-  };
-  // The free camera is turned by dragging: the other modes' dragging is the orbit controls'
-  const onPointerDown = (event: PointerEvent) => {
-    if (mode === 'free') dragged = { id: event.pointerId, x: event.clientX, y: event.clientY };
-  };
-  const onPointerMove = (event: PointerEvent) => {
-    if (dragged?.id !== event.pointerId || mode !== 'free') return;
-    turn -= (event.clientX - dragged.x) * turnPerPixel;
-    tilt = Math.max(-steepestLook, Math.min(steepestLook, tilt - (event.clientY - dragged.y) * turnPerPixel));
-    dragged = { id: event.pointerId, x: event.clientX, y: event.clientY };
-  };
-  const onPointerUp = () => dragged = null;
-  const onWheel = (event: WheelEvent) => {
-    if (mode !== 'free') return;
-    // The wheel moves the free camera along its view, not the page
-    event.preventDefault();
-    camera.position.addScaledVector(camera.getWorldDirection(aim), -event.deltaY * wheelStep);
-  };
-  canvas.addEventListener('keydown', onKeyDown);
-  canvas.addEventListener('keyup', onKeyUp);
-  canvas.addEventListener('blur', onBlur);
-  canvas.addEventListener('pointerdown', onPointerDown);
-  canvas.addEventListener('pointermove', onPointerMove);
-  canvas.addEventListener('pointerup', onPointerUp);
-  canvas.addEventListener('pointercancel', onPointerUp);
-  canvas.addEventListener('pointerleave', onPointerUp);
-  canvas.addEventListener('wheel', onWheel, { passive: false });
   // The browser can take the context away (a phone out of GPU memory): stop, and say so rather than show an empty box
   const onLost = (event: Event) => {
     event.preventDefault();
@@ -1797,6 +1733,9 @@ export const createReplayScene = async (
   };
 
   const api: ReplayScene = {
+    flight(next) {
+      flight = next;
+    },
     score(now) {
       scores = [...now];
       scoreboard?.show(scores);
@@ -1810,7 +1749,7 @@ export const createReplayScene = async (
         const moment = now.get(id);
         const back = !alive.has(id);
         // Through their own eyes a player is not seen
-        actor.group.visible = moment !== undefined && !(mode === 'first' && followed === id);
+        actor.group.visible = moment !== undefined && !unseen(id);
         if (!moment) continue;
         actor.pitch = moment.pitch;
         const [x, y, z] = toScene(replay, moment.x, moment.y, moment.z, realCourt !== null);
@@ -1838,21 +1777,21 @@ export const createReplayScene = async (
       const changed = next !== mode;
       if (changed || player !== followed) snap = true;
       const direction = camera.getWorldDirection(aim);
+      if (changed) leaving = next === 'free' && mode === 'first' ? followed : null;
       mode = next;
       followed = player;
       controls.enableRotate = next !== 'top';
       // Flown freely or riding with a player, the camera is not the orbit controls' to move
       controls.enabled = next !== 'free' && !rides(next);
-      for (const [id, actor] of actors) actor.group.visible = alive.has(id) && !(next === 'first' && player === id);
+      for (const [id, actor] of actors) actor.group.visible = alive.has(id) && !unseen(id);
       if (!changed) return;
-      camera.fov = next === 'first' ? eyeFieldOfView(camera.aspect) : viewAngle;
-      camera.updateProjectionMatrix();
       if (next === 'free') {
-        // From where the camera is, looking as it looks
-        turn = Math.atan2(-direction.x, -direction.z);
-        tilt = Math.asin(Math.max(-1, Math.min(1, direction.y)));
+        // From where the camera is, looking as it looks and as wide
+        flight?.aim(direction.toArray());
         return;
       }
+      camera.fov = next === 'first' ? eyeFieldOfView(camera.aspect) : viewAngle;
+      camera.updateProjectionMatrix();
       if (rides(next)) return;
       if (next === 'top') {
         // Straight down on the whole court, its length across the view
@@ -2097,15 +2036,6 @@ export const createReplayScene = async (
     dispose() {
       disposed = true;
       canvas.removeEventListener('webglcontextlost', onLost);
-      canvas.removeEventListener('keydown', onKeyDown);
-      canvas.removeEventListener('keyup', onKeyUp);
-      canvas.removeEventListener('blur', onBlur);
-      canvas.removeEventListener('pointerdown', onPointerDown);
-      canvas.removeEventListener('pointermove', onPointerMove);
-      canvas.removeEventListener('pointerup', onPointerUp);
-      canvas.removeEventListener('pointercancel', onPointerUp);
-      canvas.removeEventListener('pointerleave', onPointerUp);
-      canvas.removeEventListener('wheel', onWheel);
       renderer.setAnimationLoop(null);
       resizer.disconnect();
       watcher.disconnect();

@@ -1,0 +1,29 @@
+.rx {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.rx-play { min-width: 7.5em; }
+.rx-btn { padding-inline: 18px; }
+
+// In full screen: bare icons on the glass, the play button alone framed
+.rx--icons {
+  flex-wrap: nowrap;
+  gap: 2px;
+
+  .rx-btn {
+    min-width: 48px;
+    min-height: 48px;
+    padding: 0;
+    border-color: transparent;
+    letter-spacing: 0;
+  }
+
+  .rx-btn--play {
+    width: 60px;
+    border-color: var(--hud-accent);
+    background: var(--hud-accent-tint-strong);
+  }
+}

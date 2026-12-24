@@ -8,7 +8,7 @@
   }
   @default {
     @if (loaded) {
-      <div class="mr">
+      <div #player class="mr">
         <div class="mr-score" aria-live="off">
           @for (side of sides(); track side.team) {
             <span class="mr-score__side" [class.mr-score__side--first]="side.team === 0" [class.mr-score__side--second]="side.team === 1">
@@ -25,101 +25,56 @@
           <button type="button" class="hud-btn mr-speed" [attr.aria-pressed]="view() === 'theater'" (click)="show('theater')">Theater</button>
         </div>
 
-        @if (view() === '2d') {
-          <canvas #court class="mr-court" [attr.aria-label]="description()" [style.aspect-ratio]="aspect()"></canvas>
-        } @else if (sceneLost()) {
-          <p class="hud-empty hud-empty--error" role="alert">The 3D view could not be shown here: the browser has no graphics memory for it. The 2D view still works.</p>
-        } @else {
-          <!-- A canvas of its own for each view: one whose scene was let go of has lost its WebGL for good -->
-          @if (view() === 'theater') {
-            <canvas #theaterStage class="mr-stage" tabindex="0" [attr.aria-label]="'Theater view. ' + description()"></canvas>
-          } @else {
-            <canvas #stage class="mr-stage" tabindex="0" [attr.aria-label]="'3D view. ' + description()"></canvas>
-          }
-          <div class="mr-options">
-            <div class="mr-speeds" role="group" aria-label="Camera">
-              <button type="button" class="hud-btn mr-speed" [attr.aria-pressed]="camera() === 'orbit'" (click)="camera.set('orbit')">Court</button>
-              <button type="button" class="hud-btn mr-speed" [attr.aria-pressed]="camera() === 'top'" (click)="camera.set('top')">Top</button>
-              <button type="button" class="hud-btn mr-speed" [attr.aria-pressed]="camera() === 'free'" (click)="camera.set('free')">Free</button>
-              <button type="button" class="hud-btn mr-speed" [attr.aria-pressed]="camera() === 'follow'" (click)="camera.set('follow')">Follow</button>
-              <button type="button" class="hud-btn mr-speed" [attr.aria-pressed]="camera() === 'third'" (click)="camera.set('third')">Third person</button>
-              <button type="button" class="hud-btn mr-speed" [attr.aria-pressed]="camera() === 'first'" (click)="camera.set('first')">First person</button>
-            </div>
-            @if (view() === 'theater') {
-              <div class="mr-speeds" role="group" aria-label="Court">
-                <button type="button" class="hud-btn mr-speed" [attr.aria-pressed]="map() === 'real'" (click)="chooseMap('real')">Real map</button>
-                <button type="button" class="hud-btn mr-speed" [attr.aria-pressed]="map() === 'plain'" (click)="chooseMap('plain')">Plain court</button>
-              </div>
-              <div class="mr-speeds" role="group" aria-label="Outlines">
-                <button type="button" class="hud-btn mr-speed" [attr.aria-pressed]="outlines()" (click)="chooseOutlines(true)">Outlines on</button>
-                <button type="button" class="hud-btn mr-speed" [attr.aria-pressed]="!outlines()" (click)="chooseOutlines(false)">Outlines off</button>
-              </div>
-              <span class="mr-hint mr-spartans" aria-live="polite">{{spartansLoading() ? 'Loading the players\' Spartans…' : spartansShown() + ' of ' + roster().length + ' players shown as their Spartan'}}</span>
-              @if (courtDropped()) {
-                <span class="mr-hint mr-court-dropped">The map itself needs more graphics memory than this browser has: shown on the plain court.</span>
-              }
-            }
-          </div>
-          <p class="mr-hint">Drag to turn, scroll to zoom, W A S D to fly (click the view first). Free flies the way you look: Q and E go down and up, Shift is faster. Follow, Third person and First person stay with the player picked below.</p>
-        }
-
-        <div class="mr-controls">
-          <button type="button" class="hud-btn hud-btn--primary mr-play" (click)="togglePlay()">{{playing() ? 'Pause' : atEnd() ? 'Play again' : 'Play'}}</button>
-          <button type="button" class="hud-btn" (click)="skip(-1)" aria-label="−10 s: back 10 seconds">−10 s</button>
-          <button type="button" class="hud-btn" (click)="skip(1)" aria-label="+10 s: forward 10 seconds">+10 s</button>
-          <input class="mr-seek" type="range" min="0" [max]="duration()" step="0.1" [value]="seconds()" (input)="onSeek($event)"
-            aria-label="Position in the match" [attr.aria-valuetext]="clock() + ' of ' + length()" />
-        </div>
-
-        <div class="mr-options">
-          <div class="mr-speeds" role="group" aria-label="Playback speed">
-            @for (option of speeds; track option) {
-              <button type="button" class="hud-btn mr-speed" [attr.aria-pressed]="speed() === option" (click)="speed.set(option)">{{option}}×</button>
-            }
-          </div>
+        <app-replay-stage #screen [area]="player">
           @if (view() === '2d') {
-            <div class="mr-speeds" role="group" aria-label="Shown on the court">
-              <button type="button" class="hud-btn mr-speed" [attr.aria-pressed]="names()" (click)="names.set(!names())">Names</button>
-              <button type="button" class="hud-btn mr-speed" [attr.aria-pressed]="trails()" (click)="trails.set(!trails())">Trails</button>
-            </div>
+            <canvas #court class="mr-court" [class.mr-court--full]="screen.full()" [attr.aria-label]="description()" [style.aspect-ratio]="aspect()" [style.--shape]="aspect()"></canvas>
+          } @else if (sceneLost()) {
+            <p class="hud-empty hud-empty--error" role="alert">The 3D view could not be shown here: the browser has no graphics memory for it. The 2D view still works.</p>
+          } @else {
+            <!-- A canvas of its own for each view: one whose scene was let go of has lost its WebGL for good -->
+            @if (view() === 'theater') {
+              <canvas #theaterStage class="mr-stage" [class.mr-stage--full]="screen.full()" tabindex="0" [attr.aria-label]="'Theater view. ' + description()"></canvas>
+            } @else {
+              <canvas #stage class="mr-stage" [class.mr-stage--full]="screen.full()" tabindex="0" [attr.aria-label]="'3D view. ' + description()"></canvas>
+            }
           }
-        </div>
+        </app-replay-stage>
 
-        <div class="mr-below">
-          <ul class="mr-roster" aria-label="Players">
-            @for (entry of roster(); track entry.player.id) {
-              <li>
-                <button type="button" class="mr-player" [class.mr-player--first]="entry.player.team === 0" [class.mr-player--second]="entry.player.team === 1"
-                  [class.mr-player--dead]="!entry.alive" [attr.aria-pressed]="selected() === entry.player.id" (click)="select(entry.player.id)">
-                  <span class="mr-player__dot" aria-hidden="true"></span>
-                  <span class="mr-player__name">{{entry.player.name}}</span>
-                  @if (!entry.alive) {
-                    <span class="mr-player__state">down</span>
-                  }
-                </button>
-              </li>
-            }
-          </ul>
+        <!-- In full screen the overlay has all of this: only what is on the screen is there for the keyboard -->
+        <div class="mr" [attr.inert]="screen.full() ? '' : null">
+          <app-replay-timeline />
+          <div class="mr-options">
+            <app-replay-transport />
+            <button type="button" class="hud-btn mr-full" (click)="screen.toggleFullScreen()"><app-replay-icon name="enter" /> Full screen</button>
+          </div>
 
-          <ol class="mr-feed" aria-label="Recent kills">
-            @for (line of feed(); track line.tick + '-' + line.victim?.id) {
-              <li class="mr-feed__line">
-                @if (line.killer) {
-                  <span [class.mr-first]="line.killer.team === 0" [class.mr-second]="line.killer.team === 1">{{line.killer.name}}</span>
-                  <span class="mr-feed__verb">killed</span>
+          @if (view() !== '2d' && !sceneLost()) {
+            <div class="mr-options">
+              <app-replay-choices of="camera" />
+              @if (view() === 'theater') {
+                <app-replay-choices of="court" />
+                <app-replay-choices of="outlines" />
+                <span class="mr-hint mr-spartans" aria-live="polite">{{spartansTold()}}</span>
+                @if (courtDropped()) {
+                  <span class="mr-hint mr-court-dropped">The map itself needs more graphics memory than this browser has: shown on the plain court.</span>
                 }
-                <span [class.mr-first]="line.victim?.team === 0" [class.mr-second]="line.victim?.team === 1">{{line.victim?.name ?? 'A player'}}</span>
-                @if (!line.killer) {
-                  <span class="mr-feed__verb">died</span>
-                }
-                @if (line.weapon) {
-                  <span class="mr-feed__weapon">· {{line.weapon}}</span>
-                }
-              </li>
-            } @empty {
-              <li class="mr-feed__line mr-feed__line--none">No kills in the last few seconds.</li>
+              }
+            </div>
+            <p class="mr-hint">Drag to turn, scroll to zoom. Free, or W A S D from any camera, flies. H shows every key.</p>
+          }
+
+          <div class="mr-options">
+            <app-replay-choices of="speed" />
+            <app-replay-choices of="events" />
+            @if (view() === '2d') {
+              <app-replay-choices of="shown" />
             }
-          </ol>
+          </div>
+
+          <div class="mr-below">
+            <app-replay-roster />
+            <app-replay-feed />
+          </div>
         </div>
       </div>
     }

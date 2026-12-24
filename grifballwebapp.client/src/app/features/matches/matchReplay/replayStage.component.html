@@ -1,0 +1,39 @@
+<div #box class="rp" [class.rp--full]="full()" [class.rp--still]="full() && !awake()" tabindex="-1">
+  <div #picture class="rp-picture" tabindex="-1"><ng-content /></div>
+
+  @if (full() && !hidden()) {
+    <app-replay-overlay [awake]="awake()" [(menu)]="menu" (command)="run($event)" />
+  }
+
+  @if (flying() && touch()) {
+    @if (thumb(); as t) {
+      <span class="rp-thumb" [style.left.px]="t.startX" [style.top.px]="t.startY" aria-hidden="true"></span>
+      <span class="rp-thumb rp-thumb--at" [style.left.px]="t.x" [style.top.px]="t.y" aria-hidden="true"></span>
+    }
+    <div class="rp-lift">
+      <button type="button" class="hud-btn rp-lift__btn" aria-label="Fly up" (pointerdown)="lift(1)" (pointerup)="lift(0)" (pointercancel)="lift(0)" (pointerleave)="lift(0)"><app-replay-icon name="up" /></button>
+      <button type="button" class="hud-btn rp-lift__btn" aria-label="Fly down" (pointerdown)="lift(-1)" (pointerup)="lift(0)" (pointercancel)="lift(0)" (pointerleave)="lift(0)"><app-replay-icon name="down" /></button>
+    </div>
+  }
+
+  @if (showFlight() && !help() && !hidden()) {
+    <div class="rp-panel rp-panel--flight">
+      <p class="rp-panel__name">Free camera</p>
+      <app-replay-hints [hints]="flightHints()" [stacked]="true" />
+    </div>
+  }
+
+  @if (help()) {
+    <div class="rp-panel rp-panel--help" role="group" aria-label="Keys">
+      @for (group of keyGroups; track group.name) {
+        <div>
+          <p class="rp-panel__name">{{group.name}}</p>
+          <app-replay-hints [hints]="group.hints" [stacked]="true" />
+        </div>
+      }
+      <button type="button" class="hud-btn rp-panel__close" (click)="help.set(false)">Close</button>
+    </div>
+  }
+
+  <p class="rp-says" role="status">{{playback.says()}}</p>
+</div>

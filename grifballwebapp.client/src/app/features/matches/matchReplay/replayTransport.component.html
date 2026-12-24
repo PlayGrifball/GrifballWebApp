@@ -1,0 +1,15 @@
+<div class="rx" [class.rx--icons]="icons()" role="group" aria-label="Playback">
+  @if (icons()) {
+    <button type="button" class="hud-btn rx-btn" (click)="playback.jump(-1)" [attr.aria-label]="'Previous ' + event()"><app-replay-icon name="previousEvent" /></button>
+    <button type="button" class="hud-btn rx-btn" (click)="skip(-1)" aria-label="Back 10 seconds"><app-replay-icon name="back" /></button>
+    <button type="button" class="hud-btn rx-btn rx-btn--play" (click)="playback.togglePlay()" [attr.aria-label]="play().name"><app-replay-icon [name]="play().icon" /></button>
+    <button type="button" class="hud-btn rx-btn" (click)="skip(1)" aria-label="Forward 10 seconds"><app-replay-icon name="forward" /></button>
+    <button type="button" class="hud-btn rx-btn" (click)="playback.jump(1)" [attr.aria-label]="'Next ' + event()"><app-replay-icon name="nextEvent" /></button>
+  } @else {
+    <button type="button" class="hud-btn hud-btn--primary rx-play" (click)="playback.togglePlay()">{{play().name}}</button>
+    <button type="button" class="hud-btn rx-btn" (click)="skip(-1)" aria-label="−10 s: back 10 seconds">−10 s</button>
+    <button type="button" class="hud-btn rx-btn" (click)="skip(1)" aria-label="+10 s: forward 10 seconds">+10 s</button>
+    <button type="button" class="hud-btn rx-btn" (click)="playback.jump(-1)"><app-replay-icon name="previousEvent" /> Previous {{event()}}</button>
+    <button type="button" class="hud-btn rx-btn" (click)="playback.jump(1)">Next {{event()}} <app-replay-icon name="nextEvent" /></button>
+  }
+</div>
