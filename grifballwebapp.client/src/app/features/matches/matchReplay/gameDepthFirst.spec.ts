@@ -81,6 +81,12 @@ describe('gameDepthFirst', () => {
     first.draw(seenOf(glass), camera, () => undefined);
     expect((said[0] as { seen: unknown }).seen).toEqual([]);
     expect(() => first.dispose()).not.toThrow();
+    // What is hidden takes nothing from what is shown beside it
+    const shown = piece();
+    scene.add(shown);
+    said.length = 0;
+    depthFirst(THREE, renderer, scene)!.draw(camera, () => undefined);
+    expect((said[0] as { seen: unknown }).seen).toEqual([shown]);
     // A renderer without shadow maps
     const bare = { autoClear: true, render: jasmine.createSpy('render') };
     depthFirst(THREE, bare, scene)!.draw(scene, camera, () => undefined);

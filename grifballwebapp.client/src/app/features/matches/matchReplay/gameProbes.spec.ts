@@ -118,6 +118,17 @@ describe('gameProbes', () => {
     expect(closeEnough(THREE, new THREE.Mesh(new THREE.BufferGeometry()), 42)).toBeFalse();
   });
 
+  it('joins every lit material of a piece that has more than one', async () => {
+    const uniforms = (await gameProbeUniforms(THREE, await probesOf(), 152.4))!, probes = gameProbes(THREE, uniforms);
+    const materials = [new THREE.MeshStandardMaterial(), new THREE.MeshPhongMaterial(), new THREE.MeshBasicMaterial()];
+    const plain = materials.map(material => material.customProgramCacheKey());
+
+    probes.join(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), materials));
+
+    expect(materials.map(material => material.customProgramCacheKey())).toEqual([`${plain[0]}|${PROBES_PATCH}`, `${plain[1]}|${PROBES_PATCH}`, plain[2]]);
+    probes.dispose();
+  });
+
   it('draws at half the picture\'s size with the contact shading, then over the whole of its second layer; leaves take the light at their vertices', async () => {
     const drawn: { target: unknown, layer: number | undefined, material: THREE.Material | null }[] = [];
     let current: [unknown, number | undefined] = [null, undefined];
@@ -136,7 +147,7 @@ describe('gameProbes', () => {
     // Without probes the layer says so, once
     ao.draw(scene, camera);
     ao.draw(scene, camera);
-    const layers = () => drawn.filter(d => d.target === drawn[2].target).map(d => d.layer);
+    const layers = () => drawn.filter(d => d.target === drawn[6].target).map(d => d.layer);
     expect(layers()).toEqual([0, 1, 0]);
     expect(leaf.customProgramCacheKey()).toBe(plain);
 
@@ -145,8 +156,9 @@ describe('gameProbes', () => {
     ao.draw(scene, camera);
     ao.draw(scene, camera);
 
-    expect(drawn).toHaveSize(10);
-    const [small, whole] = [drawn[3], drawn[4]];
+    // The pieces, the occlusion in six and over the screen, the light at half the size and over the screen
+    expect(drawn).toHaveSize(18);
+    const [small, whole] = [drawn[7], drawn[8]];
     expect([(small.target as THREE.WebGLRenderTarget).width, (small.target as THREE.WebGLRenderTarget).height]).toEqual([401, 225]);
     expect((small.material as THREE.ShaderMaterial).uniforms['gameProbeLit']).toBe(uniforms.gameProbeLit);
     expect([(whole.target as THREE.WebGLRenderTarget).texture, whole.layer]).toEqual([ao.uniforms.gameAoMap.value as THREE.Texture, 1]);

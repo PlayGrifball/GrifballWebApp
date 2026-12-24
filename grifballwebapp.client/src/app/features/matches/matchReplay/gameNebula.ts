@@ -13,9 +13,9 @@
  * and v within 0.001).
  * INFERRED: the band's vertex alpha is 1 (not in the file; the picture goes to black toward the band's edges). Like the
  * stars it is part of the sky the game's fog pass covers (starsThroughFog takes its material too).
- * It does not drift: the material's UV offset map is a single texel of zero.
+ * It drifts round the band: the material slides its picture by time (NEBULA_SLIDE).
  */
-import { GameStars, starsLight, STARS_VIEW, StarsView } from './gameStars';
+import { GameStars, slideAt, starsLight, STARS_VIEW, StarsView } from './gameStars';
 
 type Three = typeof import('three');
 type Texture = InstanceType<Three['Texture']>;
@@ -44,6 +44,12 @@ export interface GameNebula extends Pick<GameStars, 'tint' | 'colorIntensity' | 
 
 /** The steps the ray's meeting with the band is found in (the band's center is off the origin). */
 export const NEBULA_STEPS = 4;
+
+/**
+ * How far the picture slides along u, in pictures a second. Exact: the time function of the material (mat -321442371) on
+ * its transform's u, from 0 to -1 at 0.0001 a second. INFERRED: the wave is a sawtooth, as the stars' (STARS_SLIDE).
+ */
+export const NEBULA_SLIDE = -0.0001;
 
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const triple = (v: unknown): Rgb | null => (Array.isArray(v) && v.length === 3 && v.every(finite) ? [v[0], v[1], v[2]] : null);
@@ -144,7 +150,7 @@ export function nebulaFragment(band: NebulaBand): string {
 varying vec3 vDirection;
 uniform sampler2D picture;
 uniform vec3 strength;
-uniform float exposure;
+uniform float exposure, slide;
 const vec3 CENTER = ${v3(band.center)}, AXIS = ${v3(band.axis)}, ZERO = ${v3(band.zero)}, SIDE = ${v3(band.side)};
 // Where a latitude about the axis (degrees) lies between the rings, and the radius there
 vec2 ring(float latitude) {
@@ -162,7 +168,7 @@ void main() {
     e = normalize((along + sqrt(along * along - dot(CENTER, CENTER) + radius * radius)) * d - CENTER);
   }
   float latitude = degrees(asin(clamp(dot(e, AXIS), -1.0, 1.0)));
-  vec2 uv = vec2(${f(band.uOffset)} + atan(dot(e, SIDE), dot(e, ZERO)) / 6.283185307179586, 1.0 - ring(latitude).x / ${f(last)});
+  vec2 uv = vec2(${f(band.uOffset)} + atan(dot(e, SIDE), dot(e, ZERO)) / 6.283185307179586 + slide, 1.0 - ring(latitude).x / ${f(last)});
   float inside = step(${f(rings[0][0])}, latitude) * step(latitude, ${f(rings[last][0])});
   // The angle jumps once round the band: the picture's own smaller copies are not used, so the jump shows no seam
   vec3 rgb = texture2D(picture, uv).rgb * strength * exposure * inside;
@@ -175,9 +181,11 @@ void main() {
 /**
  * The nebula as a mesh drawn over the sky and the stars and behind everything else: added to what is there, as the
  * game adds it. `load` gives the picture's texture; `exposure` is the view's; `view` the game's per-view sky tint and
- * sun intensity (gameStars.ts's starsView). Under the game's fog, starsThroughFog its material. Release with dispose.
+ * sun intensity (gameStars.ts's starsView). Under the game's fog, starsThroughFog its material. It drifts by `clock` (seconds).
+ * Release with dispose.
  */
-export function gameNebulaMesh(THREE: Three, nebula: GameNebula, load: (url: string) => Texture, exposure = 1, view: StarsView = STARS_VIEW) {
+export function gameNebulaMesh(THREE: Three, nebula: GameNebula, load: (url: string) => Texture, exposure = 1, view: StarsView = STARS_VIEW,
+  clock: () => number = () => performance.now() / 1000) {
   const picture = load(nebula.picture);
   picture.wrapS = THREE.RepeatWrapping;
   picture.wrapT = THREE.ClampToEdgeWrapping;
@@ -192,7 +200,7 @@ export function gameNebulaMesh(THREE: Three, nebula: GameNebula, load: (url: str
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
     uniforms: {
       picture: { value: picture }, inverseProjection: { value: new THREE.Matrix4() }, cameraWorld: { value: new THREE.Matrix4() },
-      strength: { value: new THREE.Vector3(...nebulaStrength(nebula, view)) }, exposure: { value: exposure },
+      strength: { value: new THREE.Vector3(...nebulaStrength(nebula, view)) }, exposure: { value: exposure }, slide: { value: 0 },
     },
   });
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
@@ -203,6 +211,7 @@ export function gameNebulaMesh(THREE: Three, nebula: GameNebula, load: (url: str
   mesh.onBeforeRender = (_renderer, _scene, camera) => {
     material.uniforms['inverseProjection'].value.copy(camera.projectionMatrixInverse);
     material.uniforms['cameraWorld'].value.copy(camera.matrixWorld);
+    material.uniforms['slide'].value = slideAt(NEBULA_SLIDE, clock());
   };
   return {
     mesh,

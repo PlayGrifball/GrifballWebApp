@@ -32,10 +32,12 @@ type Object3D = InstanceType<Three['Object3D']>;
 type Camera = InstanceType<Three['Camera']>;
 
 /**
- * Whether the court's exposure is measured. Off: the fixed -1 stop. The court's shade is still brighter than the game's
- * (its baked light and the towers' own shading are being worked on), so the measured exposure would be too low there.
+ * Whether the court's exposure is measured; off, it is the fixed -1 stop. MEASURED on the game's own pictures (11 views
+ * whose sky tells their exposure): 0.25 stops off (rms), the fixed one 0.37, and nowhere further off than it. The worst
+ * is shot 7: -1.00 for the sky's -0.24, though its floor and walls say about -0.55 and -0.85. In a replay it stays within
+ * 0.02 stops while the camera stands or the clock is dragged.
  */
-export const GAME_METER: boolean = false;
+export const GAME_METER: boolean = true;
 
 /** Exact: the tiles, the histogram's steps and the light they reach to, the percentiles, the tiles' weights (of 255). */
 export const METER_TILES = [11, 7] as const;

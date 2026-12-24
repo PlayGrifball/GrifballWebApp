@@ -1724,6 +1724,45 @@ describe('with the game\'s own clips', () => {
     scene.dispose();
   });
 
+  it('smooths the court\'s frames over time where the renderer can keep them, the names drawn over the finished picture', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const passes: string[] = [];
+    let looked: PerspectiveCamera | null = null;
+    const smooth: FakeGraphics['graphics'] = async (THREE, canvas) => {
+      const made = await targets()(THREE, canvas);
+      return { ...made, renderer: {
+        ...made.renderer, extensions: { has: () => true },
+        render: (drawn: Object3D, camera: Camera) => {
+          passes.push(drawn.name);
+          if (drawn.name === 'name-tag') looked = camera as PerspectiveCamera;
+          if (!['game-bloom', 'game-temporal', 'name-tag'].includes(drawn.name)) made.renderer.render(drawn, camera);
+        },
+      } };
+    };
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), smooth);
+    expect(await scene.court(withEnvironment(gameSkyEnvironment))).toBeTrue();
+    scene.show(momentsAt(replay, 1200), null);
+
+    passes.length = 0;
+    draw(0);
+
+    const shown = passes.filter(name => ['game-display', 'game-temporal', 'name-tag'].includes(name));
+    // Graded, smoothed, shown, then the names of who is alive
+    expect(shown.slice(0, 3)).toEqual(['game-display', 'game-temporal', 'game-display']);
+    expect(shown.slice(3)).toEqual(momentsAt(replay, 1200).map(() => 'name-tag'));
+    // Straight again: only the frame is drawn a part of a pixel aside
+    expect(looked!.projectionMatrix.elements.slice(8, 10)).toEqual([0, 0]);
+    const tag = stage.scene.getObjectByName('name-tag')!;
+    expect(tag.layers.mask).not.toBe(1);
+    // A court without the game's display: the names are the scene's own again
+    expect(await scene.court(triangle)).toBeTrue();
+    passes.length = 0;
+    draw(0);
+    expect(passes).not.toContain('game-temporal');
+    expect(tag.layers.mask).toBe(1);
+    scene.dispose();
+  });
+
   it('draws a court whose file carries its water in the water\'s two steps, its contact shading without the water', async () => {
     spyOnProperty(window, 'innerWidth').and.returnValue(1600);
     const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());
@@ -1974,6 +2013,13 @@ describe('with the game\'s own clips', () => {
     expect(warnings()).toEqual([]);
     for (let frames = 0; frames < 3; frames++) draw();
 
+    // Such a court mirrors its map's own cubemaps: one from its volume's place, one from 100 game units over the map's origin
+    const taken = shader.uniforms as Record<string, { value: unknown }>, places = skyLights.flatMap(light => (light.view ? [light.view as { position: number[] }] : []));
+    expect(places.map(view => Math.round(view.position[1] - named('real-court').position.y - 0.0))).toContain(305);
+    expect(skyLights.map(light => light.texture)).toContain(taken['gameMapMap'].value as never);
+    // Nothing mirrors anything in them, and everything does again after
+    expect(draw(0).scene.environmentIntensity).toBe(1);
+
     // Shorter than its count says, then no deflated bytes at all: the court is shown either way
     expect(await scene.court(withEnvironment({ ...wholeLook, lightProbes: { ...lightProbes, data: await deflated(whole - 1) } }))).toBeTrue();
     await warned(1);
@@ -1981,6 +2027,38 @@ describe('with the game\'s own clips', () => {
     expect(await scene.court(withEnvironment({ ...wholeLook, lightProbes: { ...lightProbes, data: btoa('nothing deflated') } }))).toBeTrue();
     await warned(2);
     expect(warnings()[1]).toBe('The map\'s light probes could not be read: the court keeps the sky\'s light without them');
+    // The first court's cubemaps are freed
+    expect(taken['gameMapMap'].value).toBeNull();
+    scene.dispose();
+  });
+
+  it('frees light probes that are unpacked only after their court has gone', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const THREE = await import('three');
+    const packed = new Uint8Array(await new Response(new Blob([new Uint8Array(8 * (36 * 5 + 196 * 2))]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());
+    const lightProbes = { min: [-20, -20, 40], max: [20, 20, 80], count: [2, 2, 2], fade: [0.5, 0.5], farthest: 36, widest: 18, data: btoa(Array.from(packed, b => String.fromCharCode(b)).join('')) };
+    // Unpacking ends when the spec says so
+    let unpacked = () => undefined as void;
+    const held = new Promise<void>(done => { unpacked = done; });
+    const Real = window.DecompressionStream;
+    const unpacking = spyOn(window, 'DecompressionStream').and.callFake((function(format: CompressionFormat) {
+      const { readable, writable } = new Real(format);
+      return { writable, readable: readable.pipeThrough(new TransformStream({ flush: () => held })) };
+    }) as never);
+    const freed = spyOn(THREE.Data3DTexture.prototype, 'dispose').and.callThrough();
+    // The probes' pictures: two slices deep, and wide enough for two probes (the display's small table is as deep, not as wide)
+    const probesFreed = () => freed.calls.all().map(call => (call.object as InstanceType<typeof THREE.Data3DTexture>).image).filter(({ width, depth }) => depth === 2 && width >= 16).length;
+    const said = log(), scene = await createReplayScene(sized(), replay, null, colors, none, said, targets());
+
+    expect(await scene.court(withEnvironment({ ...wholeLook, lightProbes }))).toBeTrue();
+    expect(unpacking).toHaveBeenCalledTimes(1);
+    expect(await scene.court(triangle)).toBeTrue();
+    expect(probesFreed()).toBe(0);
+    unpacked();
+    for (let i = 0; i < 200 && probesFreed() < 3; i++) await new Promise(done => setTimeout(done, 5));
+
+    expect(probesFreed()).toBe(3);
+    expect(said.warn.calls.allArgs().filter(args => String(args[0]).includes('light probes'))).toEqual([]);
     scene.dispose();
   });
 

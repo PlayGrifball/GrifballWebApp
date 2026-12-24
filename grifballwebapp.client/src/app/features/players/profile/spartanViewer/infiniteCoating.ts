@@ -281,16 +281,19 @@ export const FORGE_SUN_AO = '0.3';
 /** Patches a MeshStandardMaterial's shader to draw the coating: its color, roughness, metalness, normal and glow. */
 export const patchCoatingShader = (fragmentShader: string): string => fragmentShader
   .replace('#include <common>', `#include <common>\n${coatingDeclarations}`)
-  .replace('#include <map_fragment>', 'Coating co;\n  if (cForge > 0.5) co = forge(vNormalMapUv, vMapUv); else co = coating(vNormalMapUv, vMapUv);\n  diffuseColor.rgb = co.color * co.ao;')
+  .replace('#include <map_fragment>', 'Coating co;\n  if (cForge > 0.5) co = forge(vNormalMapUv, vMapUv); else co = coating(vNormalMapUv, vMapUv);\n  diffuseColor.rgb = co.color * co.ao;\n  #ifdef GAME_AO\n    gameAoSeen = min(gameAoSeen, co.light);\n  #endif')
   .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = co.roughness;')
   .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = co.metallic;')
   .replace('#include <normal_fragment_maps>', coatingNormal)
   // Beside the material's own glow (the theater's team tint), never in place of it
   .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += co.glow;')
-  // A Forge block's own occlusion, as the game's lights take it: the sky's light whole, a sun's by 0.3 (pvAoParams)
+  // A Forge block's own occlusion, as the game's lights take it: the sky's light whole, a sun's by 0.3 (pvAoParams). With
+  // the court's contact shading it is in that one's already: the game takes the smaller of the two
   .replace('#include <aomap_fragment>', `#include <aomap_fragment>
+  #ifndef GAME_AO
   reflectedLight.indirectDiffuse *= co.light;
-  reflectedLight.directDiffuse *= 1.0 + ${FORGE_SUN_AO} * ( co.light - 1.0 );`);
+  reflectedLight.directDiffuse *= 1.0 + ${FORGE_SUN_AO} * ( co.light - 1.0 );
+  #endif`);
 
 
 /** Patches the standard vertex shader to hand on the set a scaled Forge block's grime is read through (GRIME_UV names it). */
