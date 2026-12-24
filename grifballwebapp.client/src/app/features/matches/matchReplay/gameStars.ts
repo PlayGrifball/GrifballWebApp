@@ -32,6 +32,7 @@
  * offset map adds nothing (a single texel of zero). Not drawn: its fifth time function, a noise 50 times a second on
  * the emissive intensity (a twinkle; how the game puts it on the constant was not read).
  */
+import { BEHIND, FARTHEST } from './gameDepth';
 import { FOG_GLSL, SKY_FOG_METERS } from './gameFog';
 import { GAME_AXES } from './gameSky';
 
@@ -163,13 +164,12 @@ export function starsLight(stars: GameStars, view: StarsView = STARS_VIEW): Rgb 
     + stars.primarySunColor[i] * view.sunIntensity[i] + stars.staticTint[i] * stars.staticTintIntensity) as Rgb;
 }
 
-const VERTEX = /* glsl */ `
-varying vec3 vDirection;
+const VERTEX = /* glsl */ `${FARTHEST}varying vec3 vDirection;
 uniform mat4 inverseProjection, cameraWorld;
 void main() {
   vec4 v = inverseProjection * vec4(position.xy, 1.0, 1.0);
   vDirection = (cameraWorld * vec4(v.xyz / v.w, 0.0)).xyz;
-  gl_Position = vec4(position.xy, 1.0, 1.0);
+  gl_Position = vec4(position.xy, FARTHEST, 1.0);
 }`;
 
 const FRAGMENT = /* glsl */ `
@@ -215,7 +215,7 @@ export function gameStarsMesh(THREE: Three, stars: GameStars, load: (url: string
   const v2 = (c: readonly number[]) => new THREE.Vector2(c[0], c[1]);
   const v3 = (c: readonly number[]) => new THREE.Vector3(c[0], c[1], c[2]);
   const material = new THREE.ShaderMaterial({
-    vertexShader: VERTEX, fragmentShader: FRAGMENT, depthTest: false, depthWrite: false,
+    vertexShader: VERTEX, fragmentShader: FRAGMENT, depthWrite: false,
     // Not `transparent`: three.js draws those after every solid piece, whatever their order, and the stars would lie over the court
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
     uniforms: {
@@ -233,8 +233,7 @@ export function gameStarsMesh(THREE: Three, stars: GameStars, load: (url: string
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
   mesh.name = 'game-stars';
   mesh.frustumCulled = false;
-  // Right after the sky (-1000), before the court
-  mesh.renderOrder = -999;
+  mesh.renderOrder = BEHIND.stars;
   mesh.onBeforeRender = (_renderer, _scene, camera) => {
     material.uniforms['inverseProjection'].value.copy(camera.projectionMatrixInverse);
     material.uniforms['cameraWorld'].value.copy(camera.matrixWorld);

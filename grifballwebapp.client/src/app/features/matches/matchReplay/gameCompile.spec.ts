@@ -144,7 +144,9 @@ describe('gameCompile', () => {
   it('has a piece of each kind three.js draws its own way, solid and in any view', () => {
     const kinds = standIns(THREE) as (THREE.Mesh & { isInstancedMesh?: boolean, isSkinnedMesh?: boolean })[];
 
-    expect(kinds.map(kind => [!!kind.isInstancedMesh, !!kind.isSkinnedMesh, kind.frustumCulled])).toEqual([[false, false, false], [true, false, false], [false, true, false]]);
+    expect(kinds.map(kind => [!!kind.isInstancedMesh, !!kind.isSkinnedMesh, kind.frustumCulled])).toEqual([[false, false, false], [true, false, false], [false, true, false], [false, false, false], [true, false, false], [false, true, false]]);
+    // The contact shading draws those seen from their front alone with materials of their own
+    expect(kinds.map(kind => (kind.material as THREE.Material).side)).toEqual([...Array(3).fill(THREE.DoubleSide), ...Array(3).fill(THREE.FrontSide)]);
     expect(kinds.every(kind => !(kind.material as THREE.Material).transparent && kind.geometry.index!.count === 3)).toBeTrue();
   });
 

@@ -160,7 +160,7 @@ describe('gameAo', () => {
   it('draws the solid pieces\' normals and depth, then the three pictures of the occlusion and their product, and leaves the scene as it was', () => {
     const { renderer, drawn, watched } = fakeRenderer();
     const scene = new THREE.Scene();
-    const wall = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial());
+    const wall = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ side: THREE.DoubleSide }));
     const glass = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ transparent: true }));
     const sky = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.ShaderMaterial());
     glass.layers.set(3);
@@ -238,7 +238,7 @@ describe('gameAo', () => {
       own(drawing);
     }) as never;
     const scene = new THREE.Scene(), named = <T extends THREE.Object3D>(name: string, part: T): T => Object.assign(part, { name });
-    const material = new THREE.MeshStandardMaterial();
+    const material = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide });
     scene.add(named('rocks', new THREE.InstancedMesh(new THREE.BufferGeometry(), material, 2)), named('wall', new THREE.Mesh(new THREE.BufferGeometry(), material)),
       named('spartan', new THREE.SkinnedMesh(new THREE.BufferGeometry(), material)), named('floor', new THREE.Mesh(new THREE.BufferGeometry(), material)));
     const ao = gameAo(THREE, renderer);
@@ -309,6 +309,35 @@ describe('gameAo', () => {
     scene.add(new THREE.Mesh(new THREE.BufferGeometry(), late));
     ao.draw(scene, camera);
     expect(late.onBeforeCompile).not.toBe(lateOwn);
+    ao.dispose();
+  });
+
+  it('draws a piece seen from its front alone so, and no shell seen from behind: their backs would leave a depth where nothing is seen', () => {
+    const { renderer } = fakeRenderer(), scene = new THREE.Scene(), drawn: [string, unknown][] = [];
+    renderer.render = ((drawing: THREE.Scene) => { if (drawing.name === '') drawn.push([drawing.children.map(part => part.name).join(), drawing.overrideMaterial?.side]); }) as never;
+    for (const [name, side] of [['wall', THREE.DoubleSide], ['ring', THREE.FrontSide], ['outline', THREE.BackSide]] as const)
+      scene.add(Object.assign(new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ side })), { name }));
+    const ao = gameAo(THREE, renderer);
+
+    ao.draw(scene, new THREE.PerspectiveCamera());
+
+    expect(drawn).toEqual([['wall', THREE.DoubleSide], ['ring', THREE.FrontSide]]);
+    ao.dispose();
+  });
+
+  it('hands its depth on once every solid piece is in it but the ones left, which it draws after', () => {
+    const { renderer } = fakeRenderer(), scene = new THREE.Scene(), said: string[] = [];
+    renderer.render = ((drawing: THREE.Scene) => { if (drawing.name === '') said.push(drawing.children.map(part => part.name).join()); }) as never;
+    const [floor, ring] = ['floor', 'ring'].map(name => Object.assign(new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ side: THREE.DoubleSide })), { name }));
+    scene.add(ring, floor);
+    const ao = gameAo(THREE, renderer), camera = new THREE.PerspectiveCamera();
+
+    ao.draw(scene, camera, undefined, { left: new Set([ring]), take: () => said.push('taken') });
+    expect(said).toEqual(['floor', 'taken', 'ring']);
+    // Its own again the next time
+    said.length = 0;
+    ao.draw(scene, camera);
+    expect(said).toEqual(['ring,floor']);
     ao.dispose();
   });
 

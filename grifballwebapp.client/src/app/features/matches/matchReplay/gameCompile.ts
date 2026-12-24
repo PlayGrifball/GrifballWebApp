@@ -161,7 +161,7 @@ export async function compileAhead(renderer: unknown, root: Object3D, camera: Ca
   await cardDone(renderer.getContext(), gone);
 }
 
-/** A piece of each kind three.js draws its own way (alone, one of a set, moved by bones), of one triangle in front of any camera. */
+/** A piece of each kind three.js draws its own way (alone, one of a set, moved by bones; seen from both sides or its front), of one triangle in front of any camera. */
 export function standIns(THREE: Three): InstanceType<Three['Mesh']>[] {
   const shape = () => {
     const made = new THREE.BufferGeometry();
@@ -172,10 +172,11 @@ export function standIns(THREE: Three): InstanceType<Three['Mesh']>[] {
     made.setIndex([0, 1, 2]);
     return made;
   };
-  const look = () => new THREE.MeshStandardMaterial({ side: THREE.DoubleSide });
-  const bone = new THREE.Bone(), skinned = new THREE.SkinnedMesh(shape(), look());
-  skinned.bind(new THREE.Skeleton([bone]));
-  const kinds = [new THREE.Mesh(shape(), look()), new THREE.InstancedMesh(shape(), look(), 1), skinned];
+  const kinds = [THREE.DoubleSide, THREE.FrontSide].flatMap(side => {
+    const look = () => new THREE.MeshStandardMaterial({ side }), skinned = new THREE.SkinnedMesh(shape(), look());
+    skinned.bind(new THREE.Skeleton([new THREE.Bone()]));
+    return [new THREE.Mesh(shape(), look()), new THREE.InstancedMesh(shape(), look(), 1), skinned];
+  });
   for (const kind of kinds) kind.frustumCulled = false;
   return kinds;
 }
