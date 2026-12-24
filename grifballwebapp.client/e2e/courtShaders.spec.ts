@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
-import { forgetGlDraws, readGl, recordGl, type GlProgram, type GlRecord } from './glRecorder.mts';
+import { forgetGlDraws, readGl, recordGl, readTextures, TEXTURE_LIMITS, type GlProgram, type GlRecord, type GlSamplers } from './glRecorder.mts';
 import { mockResponse, typed } from './mockApi.mts';
 import { indicesOf, PIECES, syntheticBall, syntheticCourt, type Piece } from './syntheticCourt.mts';
 import type { MatchDetailsDto } from '../src/generated/api/models';
@@ -22,11 +22,17 @@ test.use({
   },
 });
 
+/**
+ * three.js's word on a program with more textures than one shader may read. It counts both shaders' together, and WebGL
+ * does not: such a program is sound while each shader's own fit, which texturesFit tells.
+ */
+const MANY_UNITS = /WebGLTextures: Trying to use \d+ texture units while this GPU supports only/;
+
 /** What the page complained of: the console's errors and warnings, and errors thrown. */
 function complaintsOf(page: Page): string[] {
   const complaints: string[] = [];
   page.on('console', message => {
-    if (message.type() === 'error' || message.type() === 'warning') complaints.push(`${message.type()}: ${message.text()}`);
+    if (message.type() === 'error' || message.type() === 'warning' && !MANY_UNITS.test(message.text())) complaints.push(`${message.type()}: ${message.text()}`);
   });
   page.on('pageerror', error => complaints.push(`thrown: ${error.message}`));
   return complaints;
@@ -146,15 +152,34 @@ async function colorsOf(page: Page, picture: Buffer): Promise<Record<keyof typeo
   }, [picture.toString('base64'), spots] as const);
 }
 
-/** How many textures a shader may read wherever the site is opened: Windows (Direct3D 11) and Macs allow 16, a runner's software renderer more. */
-const MOST_SAMPLERS = 16;
-/** The programs that read more textures than that, each by its material, with what it reads. */
-const crowded = ({ linked }: GlRecord): string[] => linked.filter(program => program.samplers.length > MOST_SAMPLERS)
-  .map(({ material, samplers }) => `${material}: ${samplers.length} samplers (${samplers.join(', ')})`);
+/**
+ * Fails when a material's shader reads more textures than Windows and Macs let it (TEXTURE_LIMITS, a limit for each
+ * shader and one for both; a texture both read counts twice there). The counts are printed whatever they are, and a
+ * fragment shader with no room left is warned of.
+ */
+async function texturesFit(page: Page, info: TestInfo): Promise<void> {
+  const { programs, faults } = await readTextures(page);
+  const most = new Map<string, GlSamplers>();
+  for (const program of programs) {
+    const known = most.get(program.material);
+    if (!known || program.fragment.length + program.vertex.length > known.fragment.length + known.vertex.length) most.set(program.material, program);
+  }
+  const lines = [...most.values()].sort((a, b) => b.fragment.length - a.fragment.length)
+    .map(({ material, vertex, fragment }) => `${fragment.length} fragment + ${vertex.length} vertex = ${fragment.length + vertex.length}  ${material}`);
+  const table = [`Textures read (at most ${TEXTURE_LIMITS.fragment} fragment, ${TEXTURE_LIMITS.vertex} vertex, ${TEXTURE_LIMITS.both} both), each material's most:`, ...lines].join('\n');
+  console.log(table);
+  await info.attach('textures', { body: table, contentType: 'text/plain' });
+
+  const named = ({ material, vertex, fragment }: GlSamplers) => `${material}: ${fragment.length} in the fragment shader (${fragment.join(', ')}), ${vertex.length} in the vertex shader (${vertex.join(', ')})`;
+  for (const program of most.values()) if (program.fragment.length === TEXTURE_LIMITS.fragment) console.log(`::warning title=No texture left::${named(program)}`);
+  const over = programs.filter(({ vertex, fragment }) => fragment.length > TEXTURE_LIMITS.fragment || vertex.length > TEXTURE_LIMITS.vertex || fragment.length + vertex.length > TEXTURE_LIMITS.both);
+  expect([...new Set(over.map(named))], 'materials that read more textures than a shader may').toEqual([]);
+  expect(faults).toEqual([]);
+}
 
 /** Waits until `left` names nothing more, or something is wrong already; then nothing may be: no shader, no draw, no word from the page. */
 async function drawnWhole(page: Page, complaints: string[], left: (record: GlRecord) => string[], timeout: number): Promise<GlRecord> {
-  let record: GlRecord = { broken: [], errors: [], linked: [], programs: [] };
+  let record: GlRecord = { broken: [], errors: [], programs: [] };
   await expect.poll(async () => {
     record = await readGl(page, watched);
     return record.broken.length + record.errors.length + complaints.length > 0 || left(record).length === 0;
@@ -162,8 +187,6 @@ async function drawnWhole(page: Page, complaints: string[], left: (record: GlRec
   // Together: the console's word on a fault says more than the fault
   expect({ broken: record.broken, errors: record.errors, complaints }).toEqual({ broken: [], errors: [], complaints: [] });
   expect(left(record), 'parts not drawn').toEqual([]);
-  // Once all is drawn: every program of the look has been made
-  expect([...new Set(crowded(record))], `materials that read more than ${MOST_SAMPLERS} textures`).toEqual([]);
   return record;
 }
 
@@ -186,6 +209,7 @@ test('every shader of the replay court builds and draws, with every part of its 
   expect(asked).toHaveLength(1);
   expect(asked[0]).not.toContain('phone');
   await showsTheCourt(page, info);
+  await texturesFit(page, info);
 
   // The map's scoreboard: the first team's 0 at the start, its 1 at the end, the other segment not there
   expect(programs.some(program => draws(program, 'scoreDark'))).toBe(false);
@@ -214,5 +238,6 @@ test.describe('on a phone', () => {
     expect(asked[0]).toContain('phone=true');
     expect(heavy.filter(name => programs.some(program => name in program.uniforms))).toEqual([]);
     await showsTheCourt(page, info);
+    await texturesFit(page, info);
   });
 });
