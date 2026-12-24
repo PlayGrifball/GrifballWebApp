@@ -10,6 +10,7 @@ import { FOG_PATCH } from './gameFog';
 import { DIFFUSE_GLSL, DIFFUSE_CHUNK, DIFFUSE_PATCH } from './gameDiffuse';
 import { GAME_DISTANCE } from './gameLights';
 import { GRAZING_GLSL, GRAZING_PATCH } from './gameReflections';
+import { gameFilteredCube } from './gameCubeFilter';
 import { VOLUME_AFTER_FRAMES, VOLUME_CHUNK } from './gameReflectionVolume';
 import { coatedTriangle, fakeAnisotropy, fakeGpu, fakeGraphics, FakeGraphics, skipHeavyGraphics, triangle, triangleWith, webgl, texturedTriangle } from '@shared/testing/spartanModels';
 import type { Camera, DirectionalLight, Material, Mesh, Object3D, PerspectiveCamera, Scene, Texture, Vector3 } from 'three';
@@ -1431,13 +1432,12 @@ describe('with the game\'s own clips', () => {
     // Then the court and its sky, without what moves, from the volume's place in the scene, as far as the camera sees
     expect(skyLights).toHaveSize(2);
     expect(skyLights[1].lit).toEqual(['game-sky', 'real-court']);
-    expect(skyLights[1].view).toEqual({ position: [1, 2 + court.position.y, 3], near: drawn.camera.near, far: drawn.camera.far });
+    expect(skyLights[1].view).toEqual({ position: [1, 2 + court.position.y, 3], near: drawn.camera.near, far: drawn.camera.far, drawnBy: gameFilteredCube });
     // The sun's shadow maps are not drawn again for it, and are for the frames after
     expect(skyLights[1].shadows).toBeFalse();
     expect(shadowMaps?.autoUpdate).toBeTrue();
-    // Nor is the sun's disc in it, which the sky shows again after
-    expect(skyLights[1].disc).toBe(0);
-    expect(discOf(drawn.scene)).toBe(1.5);
+    // The sky in it has its sun
+    expect(skyLights[1].disc).toBe(1.5);
     // The scene's own surroundings stay the sky: the volume's cubemap is read by the materials, with its box in the scene's axes
     expect(drawn.scene.environment).toBe(skyLights[0].texture);
     expect(uniforms['gameVolumeMap'].value).toBe(skyLights[1].texture);

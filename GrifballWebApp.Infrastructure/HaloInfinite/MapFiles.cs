@@ -45,6 +45,10 @@ public sealed class MapFiles(GrifballContext context, IFilmChunkDownloader downl
         return content;
     }
 
+    /// <summary>The baked light probes of a map's version, from Halo (not kept: only its court model asks for them); null when it has none.</summary>
+    public Task<byte[]?> LightProbesAsync(Guid assetID, Guid versionID, int maxBytes, CancellationToken ct) =>
+        downloader.DownloadLightProbesAsync(assetID, versionID, maxBytes, ct);
+
     /// <summary>Lets go of a map version's kept file: the next <see cref="GetAsync"/> fetches it from Halo again.</summary>
     public Task ForgetAsync(Guid assetID, Guid versionID, CancellationToken ct) =>
         context.MapFiles.Where(f => f.MapAssetID == assetID && f.MapVersionID == versionID).ExecuteDeleteAsync(ct);

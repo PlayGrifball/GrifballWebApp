@@ -46,6 +46,8 @@ public class MatchFilmsOptions
     public TimeSpan UnavailableAfter { get; set; } = TimeSpan.FromDays(2);
     /// <summary>The largest map file read for its court.</summary>
     public int MaxMapBytes { get; set; } = 32 * 1024 * 1024;
+    /// <summary>The largest file of a map's baked light probes sent with it for its court's model: what the render service takes.</summary>
+    public int MaxLightProbesBytes { get; set; } = 32 * 1024 * 1024;
     /// <summary>Whether the courts' 3D models (the theater view's) are asked of the render service.</summary>
     public bool CourtModels { get; set; } = true;
     /// <summary>
@@ -100,6 +102,12 @@ public interface IFilmChunkDownloader
     /// <paramref name="maxBytes"/>; throws <see cref="InvalidOperationException"/> (its message says why) for anything else.
     /// </summary>
     Task<byte[]> DownloadMapAsync(Guid assetID, Guid versionID, int maxBytes, CancellationToken ct);
+
+    /// <summary>
+    /// The baked light probes of a map's version (lightprobes.blob), which Halo keeps beside its file, at most
+    /// <paramref name="maxBytes"/>; null for a map whose author baked none. Throws as <see cref="DownloadMapAsync"/> for anything else.
+    /// </summary>
+    Task<byte[]?> DownloadLightProbesAsync(Guid assetID, Guid versionID, int maxBytes, CancellationToken ct);
 }
 
 public sealed class FilmChunkDownloader(HttpClient http) : IFilmChunkDownloader
@@ -125,6 +133,9 @@ public sealed class FilmChunkDownloader(HttpClient http) : IFilmChunkDownloader
     /// <summary>Where Halo keeps a map version's file: built from its two IDs alone, so no other address is asked.</summary>
     public static Uri MapAddress(Guid assetID, Guid versionID) => new($"https://{Host}/ugcstorage/map/{assetID:D}/{versionID:D}/map.mvar");
 
+    /// <summary>Where Halo keeps a map version's baked light probes, when it has them.</summary>
+    public static Uri LightProbesAddress(Guid assetID, Guid versionID) => new(MapAddress(assetID, versionID), "lightprobes.blob");
+
     /// <summary>
     /// A token that also ends when the whole download has taken the client's timeout: with the headers read first,
     /// HttpClient's own timeout stops at them, and a body that stalls would hold the job for good.
@@ -140,16 +151,26 @@ public sealed class FilmChunkDownloader(HttpClient http) : IFilmChunkDownloader
     public async Task<byte[]> DownloadMapAsync(Guid assetID, Guid versionID, int maxBytes, CancellationToken ct)
     {
         using var limit = Limit(http, ct);
-        return await MapAsync(assetID, versionID, maxBytes, limit.Token);
+        return await MapStorageAsync(MapAddress(assetID, versionID), "map", maxBytes, limit.Token)
+            ?? throw new InvalidOperationException("The map's address answered 404");
     }
 
-    private async Task<byte[]> MapAsync(Guid assetID, Guid versionID, int maxBytes, CancellationToken ct)
+    public async Task<byte[]?> DownloadLightProbesAsync(Guid assetID, Guid versionID, int maxBytes, CancellationToken ct)
     {
-        using var response = await http.GetAsync(MapAddress(assetID, versionID), HttpCompletionOption.ResponseHeadersRead, ct);
+        using var limit = Limit(http, ct);
+        return await MapStorageAsync(LightProbesAddress(assetID, versionID), "light probe", maxBytes, limit.Token);
+    }
+
+    /// <summary>A file of Halo's map storage; null when it has none there.</summary>
+    private async Task<byte[]?> MapStorageAsync(Uri address, string what, int maxBytes, CancellationToken ct)
+    {
+        using var response = await http.GetAsync(address, HttpCompletionOption.ResponseHeadersRead, ct);
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+            return null;
         if (!response.IsSuccessStatusCode)
-            throw new InvalidOperationException($"The map's address answered {(int)response.StatusCode}");
+            throw new InvalidOperationException($"The {what}'s address answered {(int)response.StatusCode}");
         if (response.Content.Headers.ContentLength > maxBytes)
-            throw new InvalidOperationException($"The map file is larger than {maxBytes} bytes");
+            throw new InvalidOperationException($"The {what} file is larger than {maxBytes} bytes");
         await using var stream = await response.Content.ReadAsStreamAsync(ct);
         // The size it says, when it says: a buffer that grows by doubling leaves a copy of the file behind at each step
         using var buffer = new MemoryStream(response.Content.Headers.ContentLength is > 0 and var announced ? (int)announced : 0);
@@ -158,11 +179,11 @@ public sealed class FilmChunkDownloader(HttpClient http) : IFilmChunkDownloader
         while ((read = await stream.ReadAsync(chunk, ct)) > 0)
         {
             if (buffer.Length + read > maxBytes)
-                throw new InvalidOperationException($"The map file is larger than {maxBytes} bytes");
+                throw new InvalidOperationException($"The {what} file is larger than {maxBytes} bytes");
             await buffer.WriteAsync(chunk.AsMemory(0, read), ct);
         }
         if (buffer.Length == 0)
-            throw new InvalidOperationException("The map file is empty");
+            throw new InvalidOperationException($"The {what} file is empty");
         // Exactly as large as announced: the buffer is the file, no second copy
         return buffer.TryGetBuffer(out var whole) && whole.Offset == 0 && whole.Count == whole.Array!.Length ? whole.Array : buffer.ToArray();
     }

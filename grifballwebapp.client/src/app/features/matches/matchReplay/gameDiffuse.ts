@@ -11,10 +11,9 @@
  * r the surface's roughness. three.js's has the N.L and a (1 - F) of its own; it has neither (1 - r / 3) nor the
  * Disney term, which both take light away: a fifth to a quarter of it on a rough rock.
  *
- * INFERRED: F0 for a surface that is part metal. The shader's listing was read for its plain materials, whose F0 is
- * 0.04 at most; a metal's share of the specular color (three.js's blend of 0.04 and the base color by the metalness) is
- * taken here to stand in the same place, so a surface 70% metal loses (1 - 0.57) of its diffuse sun light where
- * three.js's loses (1 - 0.04).
+ * EXACT for a surface that is part metal too (the default material's variant, shbc 1980331037): F0 is the blend of the
+ * plain 0.04 at most and the base color by the metalness, by channel, and the highlight takes the same F, so a surface
+ * 70% metal loses (1 - 0.57) of its diffuse sun light where three.js's loses (1 - 0.04).
  * MEASURED (the game's own pictures of Sigma Stadium's floor, 70% metal, roughness 0.1 to 0.35, against this scene's
  * with each light switched off in turn, linear light): the game's floor takes 0.33 to 0.40 of the sun's diffuse light
  * three.js gives it, and all of the sky's ambient light. These terms come to 0.38 there: (1 - 0.57) x 0.93 x 0.95.
