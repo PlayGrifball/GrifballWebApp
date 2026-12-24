@@ -8,7 +8,9 @@
  *   display): Lum(the sky's and the bounced light x occlusion x (1 - F)), the same light with the surface's color, x
  *   the exposure once more (the sun's pass adds what is already drawn), and Lum(the sun's and the lights' light without
  *   the surface's color, as the sun's pass turns it back (METER_DIRECT) + their highlights); a sky pixel is 4 x Lum(its
- *   color). The fog and see-through pieces are not in it. All x the exposure;
+ *   color). The fog is not in it. All x the exposure;
+ * - a pane lays its own light over that by its opacity, and so does a hard light or a particle (gameMeterPanes.ts);
+ * - a rock's grain (gameAo.ts, gameAoGrain) and the occlusion take from it as from the picture;
  * - the water's shader (shbc -1053425405) writes four pictures, and the measured light is not one of them: the light on
  *   what lies under it stays;
  * - it is measured in 11 x 7 tiles (compute shaders 1048056819, -2052556168): each tile's median light (the mean of its
@@ -26,7 +28,8 @@
  * (never waited for), as the game's own does.
  */
 import { flatCamera } from './gameDepth';
-import { joinShader } from './shaderPatch';
+import { covers, meterPanes } from './gameMeterPanes';
+import { DRAWN_AS, joinShader } from './shaderPatch';
 
 type Three = typeof import('three');
 type Material = InstanceType<Three['Material']>;
@@ -35,10 +38,9 @@ type Object3D = InstanceType<Three['Object3D']>;
 type Camera = InstanceType<Three['Camera']>;
 
 /**
- * Whether the court's exposure is measured; off, it is the fixed -1 stop. MEASURED on the game's own pictures (11 views
- * whose sky tells their exposure): 0.25 stops off (rms), the fixed one 0.37, and nowhere further off than it. The worst
- * is shot 7: -1.00 for the sky's -0.24, though its floor and walls say about -0.55 and -0.85. In a replay it stays within
- * 0.02 stops while the camera stands or the clock is dragged.
+ * Whether the court's exposure is measured; off, it is the fixed -1 stop. MEASURED on 20 of the game's own pictures: their
+ * whole light is met within 5% in 17, and 6 to 17% low in the three that look through the most glass. In a replay it stays
+ * within 0.02 stops while the camera stands or the clock is dragged.
  */
 export const GAME_METER: boolean = true;
 
@@ -176,15 +178,15 @@ float gameMeterDirect = 0.0;
 ${METER_DIRECT}
 `;
 /** After a material's own color: the light on it, before the exposure, in the picture's alpha (nothing reads a solid piece's). */
-const meterEnd = (occluded: boolean) => /* glsl */ `#include <opaque_fragment>
+const meterEnd = (occluded: boolean, kept: boolean) => /* glsl */ `#include <opaque_fragment>
 {
-	float meterOcclusion = ${occluded ? 'gameAoSeen' : '1.0'};
+	float meterOcclusion = ${occluded ? 'min( gameAoSeen, gameAoGrain )' : '1.0'};
 	#ifdef USE_AOMAP
 		meterOcclusion = min( meterOcclusion, ambientOcclusion );
 	#endif
 	float meterF0 = mix( 0.04, dot( diffuseColor.rgb, ${LUMINANCE} ), metalnessFactor );
 	float meterF = meterF0 + ( max( 1.0 - roughnessFactor, meterF0 ) - meterF0 ) * pow( 1.0 - saturate( dot( geometryNormal, geometryViewDir ) ), 5.0 );
-	float meterLight = dot( irradiance, ${LUMINANCE} ) * meterOcclusion * ( 1.0 - meterF ) + gameMeterDirect;
+	float meterLight = dot( irradiance, ${LUMINANCE} )${kept ? ' / max( gameKept( material, geometryNormal, geometryViewDir ), 0.001 )' : ''} * meterOcclusion * ( 1.0 - meterF ) + gameMeterDirect;
 	gl_FragColor.a = meterLight * RECIPROCAL_PI + dot( reflectedLight.indirectDiffuse * gameMeterExposure + reflectedLight.directSpecular, ${LUMINANCE} );
 }`;
 
@@ -195,9 +197,10 @@ const DIRECT_CALL = /RE_Direct\( directLight,[^;]*;/g;
 export function meteredFragment(fragment: string, lights: string): string | null {
   const whole = fragment.replace('#include <lights_fragment_begin>', () => lights);
   if (!['void main() {', '#include <opaque_fragment>', 'metalness'].every(part => whole.includes(part)) || whole.search(DIRECT_CALL) < 0 || whole.includes('gameMeterDirect')) return null;
+  const occluded = whole.includes('gameAoSeen');
   return METER_TOP + whole
-    .replace(DIRECT_CALL, call => `{ gameMeterDirect += dot( directLight.color, ${LUMINANCE} ) * gameMeterShare( directLight.direction, geometryNormal, geometryViewDir, diffuseColor.rgb, metalnessFactor, roughnessFactor ); ${call} }`)
-    .replace('#include <opaque_fragment>', meterEnd(whole.includes('gameAoSeen')));
+    .replace(DIRECT_CALL, call => `{ gameMeterDirect += dot( directLight.color, ${LUMINANCE} ) * gameMeterShare( directLight.direction, geometryNormal, geometryViewDir, diffuseColor.rgb, metalnessFactor, roughnessFactor )${occluded ? ' * gameAoLeft( gameAoLight, geometryNormal, directLight.direction )' : ''}; ${call} }`)
+    .replace('#include <opaque_fragment>', meterEnd(occluded, whole.includes('float gameKept(')));
 }
 
 /** A shader's last brace, before which a sky pixel's light goes into its alpha. */
@@ -255,17 +258,18 @@ export function gameMeter(THREE: Three, renderer: MeterRenderer, frame: Instance
   let frames = 0, view = 0, last = now(), reading = false, broken = false, underway: Promise<void> = Promise.resolve();
 
   const join = (piece: Material, sky: boolean) => {
-    if (ready.has(piece)) return;
+    if (ready.has(piece) || piece.userData[DRAWN_AS]) return;
     ready.add(piece);
     const own = piece as InstanceType<Three['ShaderMaterial']> & { isMeshStandardMaterial?: boolean };
     if (sky) {
       own.fragmentShader = meteredSky(own.fragmentShader);
       own.needsUpdate = true;
     } else if (own.transparent || own.blending === THREE.CustomBlending) {
-      // What lies over the solid pieces leaves the light on them as it is
+      // What lies over the solid pieces by its opacity covers the light on them by as much; what adds its own leaves it as it is
+      const covering = covers(THREE, own);
       if (own.blending === THREE.NormalBlending) Object.assign(own, { blendSrc: own.premultipliedAlpha ? THREE.OneFactor : THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation });
       else if (own.blending !== THREE.CustomBlending) return;
-      Object.assign(own, { blending: THREE.CustomBlending, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, blendEquationAlpha: THREE.AddEquation });
+      Object.assign(own, { blending: THREE.CustomBlending, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: covering ? THREE.OneMinusSrcAlphaFactor : THREE.OneFactor, blendEquationAlpha: THREE.AddEquation });
     } else if (own.isMeshStandardMaterial && !own.alphaToCoverage) {
       joinShader(own, METER_PATCH, shader => {
         const metered = meteredFragment(shader.fragmentShader, THREE.ShaderChunk.lights_fragment_begin);
@@ -276,7 +280,10 @@ export function gameMeter(THREE: Three, renderer: MeterRenderer, frame: Instance
     }
   };
 
+  const panes = meterPanes(THREE, LUMINANCE, fragment => meteredFragment(fragment, THREE.ShaderChunk.lights_fragment_begin), { gameMeterExposure: exposed });
+
   const joinAll = (shown: Object3D) => {
+    panes.join(shown);
     shown.traverse(part => {
       const mesh = part as Mesh;
       if (!mesh.material) return;
@@ -301,6 +308,7 @@ export function gameMeter(THREE: Three, renderer: MeterRenderer, frame: Instance
     look(shown: Object3D, camera: Camera) {
       if (broken) return;
       if (frames++ % 60 === 0) joinAll(shown);
+      panes.follow();
       const at = now();
       camera.getWorldPosition(place);
       camera.getWorldDirection(way);
@@ -341,6 +349,7 @@ export function gameMeter(THREE: Three, renderer: MeterRenderer, frame: Instance
       target.dispose();
       material.dispose();
       quad.geometry.dispose();
+      panes.dispose();
     },
   };
 }

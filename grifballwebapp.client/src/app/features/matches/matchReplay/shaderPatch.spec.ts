@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { joinShader, programKeyOf } from './shaderPatch';
+import { DRAWN_AS, joinShader, programKeyOf } from './shaderPatch';
 
 describe('shaderPatch', () => {
   type Shader = THREE.WebGLProgramParametersWithUniforms;
@@ -25,6 +25,17 @@ describe('shaderPatch', () => {
     expect(shader.vertexShader).toBe('fog;shade;');
     expect(Object.keys(shader.uniforms)).toEqual(['gameFogTransmittance', 'gameAoMap']);
     expect(material.version).toBe(version + 2);
+  });
+
+  it('joins nothing to a material that is drawn as another is: it has what joins that one', () => {
+    const material = new THREE.MeshStandardMaterial(), key = material.customProgramCacheKey(), patch = jasmine.createSpy('patch');
+    material.userData[DRAWN_AS] = true;
+
+    joinShader(material, 'fog', patch);
+    material.onBeforeCompile(null as never, null as never);
+
+    expect(patch).not.toHaveBeenCalled();
+    expect(material.customProgramCacheKey()).toBe(key);
   });
 
   it('names every patch in the program cache key, in order: only materials patched alike share a program', () => {

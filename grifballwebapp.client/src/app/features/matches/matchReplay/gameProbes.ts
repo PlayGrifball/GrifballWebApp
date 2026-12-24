@@ -23,7 +23,7 @@
  *
  * REDUCED: the file's distances have 8 bits (their mean and their spread), the game's 16. The pass reads the pieces' own
  * normals and the rocks' whole relief, not the other normal maps' (gameAo.ts's picture; the game's has them). What that picture leaves out (leaves,
- * glass) takes the probes by vertex, and a sheet of a few corners as wide as the lake does not take them.
+ * glass) takes the probes by vertex, and a sheet of a few corners as wide as the lake does not take them, but a lit pane does, at each pixel.
  */
 import { DEPTH_GLSL } from './gameDepth';
 import { PROBE_LIGHT, SKY_VISIBILITY } from './gameAmbient';
@@ -297,6 +297,9 @@ export const VERTEX_AT = '#include <project_vertex>';
 export const VERTEX_LIGHT = /* glsl */ `
 	vGameProbes = gameProbesAt( cameraPosition + ( vec4( mvPosition.xyz, 0.0 ) * viewMatrix ).xyz, normalize( ( vec4( transformedNormal, 0.0 ) * viewMatrix ).xyz ) );`;
 
+/** GLSL: the probes' light at this pixel, for a lit material of three.js's. */
+export const PIXEL_LIGHT = 'gameProbeLight = gameProbesAt( cameraPosition - ( vec4( vViewPosition, 0.0 ) * viewMatrix ).xyz, normalize( ( vec4( normalize( vNormal ), 0.0 ) * viewMatrix ).xyz ) );';
+
 /**
  * Whether a mesh's vertices stand near enough to each other to carry the probes' light between them: about as near as the
  * probes do (`spacing`, in meters). The lake is one sheet of four corners, hundreds of meters apart.
@@ -335,6 +338,17 @@ export function gameProbes(THREE: Three, uniforms: GameProbeUniforms) {
       shader.fragmentShader = `varying vec4 vGameProbes;\n${PROBE_LIGHT}${shader.fragmentShader.replace(PROBES_SEEN, '').replace('void main() {', 'void main() {\n\tgameProbeLight = vGameProbes;')}`;
     });
   };
+  /** A pane too wide for its corners to carry the light takes it at each pixel: its shader has the room for three pictures more. */
+  const joinPane = (material: Material) => {
+    if (ready.has(material) || !(material as { isMeshStandardMaterial?: boolean }).isMeshStandardMaterial) return;
+    ready.add(material);
+    joinShader(material, `${PROBES_PATCH}-pane`, shader => {
+      if (!shader.fragmentShader.includes('void main() {') || !shader.fragmentShader.includes('vViewPosition')) return;
+      Object.assign(shader.uniforms, uniforms);
+      const lit = shader.fragmentShader.replace('void main() {', `${PROBES_GLSL}void main() {\n\t${PIXEL_LIGHT}`);
+      shader.fragmentShader = `${PROBE_LIGHT}${lit}`;
+    });
+  };
   return {
     draw({ depth, normals, width, height, camera, screen, target, layer }: ProbePass) {
       const across2 = Math.max(1, Math.ceil(width / 2)), down = Math.max(1, Math.ceil(height / 2));
@@ -351,7 +365,9 @@ export function gameProbes(THREE: Three, uniforms: GameProbeUniforms) {
     join(mesh: Mesh) {
       if (looked.has(mesh)) return;
       looked.add(mesh);
-      if (closeEnough(THREE, mesh, spacing)) (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).forEach(joinMaterial);
+      const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      if (closeEnough(THREE, mesh, spacing)) materials.forEach(joinMaterial);
+      else materials.filter(material => material.transparent).forEach(joinPane);
     },
     dispose() {
       small.dispose();

@@ -123,7 +123,12 @@ describe('gameMeter', () => {
     expect(metered.match(/\{ gameMeterDirect \+= [^{}]*RE_Direct\( directLight, at, material, reflectedLight \); \}/g)).toHaveSize(2);
     expect(metered).toContain('gl_FragColor.a =');
     expect(metered).toContain('float meterOcclusion = 1.0;');
-    expect(meteredFragment(`float gameAoSeen = 1.0;\n${own}`, lights)).toContain('float meterOcclusion = gameAoSeen;');
+    // The occlusion and a rock's grain take from it as from the picture, and what is mirrored is taken off once
+    const occluded = meteredFragment(`float gameAoSeen = 1.0;\nfloat gameKept( int a ) { return 1.0; }\n${own}`, lights)!;
+    expect(occluded).toContain('float meterOcclusion = min( gameAoSeen, gameAoGrain );');
+    expect(occluded.match(/roughnessFactor \) \* gameAoLeft\( gameAoLight, geometryNormal, directLight\.direction \);/g)).toHaveSize(2);
+    expect(occluded).toContain('/ max( gameKept( material, geometryNormal, geometryViewDir ), 0.001 ) * meterOcclusion * ( 1.0 - meterF )');
+    expect([metered.includes('gameAoLeft'), metered.includes('gameKept')]).toEqual([false, false]);
     expect(meteredFragment(metered, lights)).toBeNull();
     expect(meteredFragment(own, 'nothing lit')).toBeNull();
     expect(meteredFragment('void main() {}', lights)).toBeNull();
@@ -256,7 +261,7 @@ describe('gameMeter', () => {
     }
   });
 
-  it('has the solid pieces and the sky write their light, and what lies over them leave it', async () => {
+  it('has the solid pieces and the sky write their light, and what lies over them cover it by its opacity', async () => {
     const { THREE, exposed, scene, meter, frame } = await metering(filled({ now: 10 }));
     const add = (material: Material, name = '') => {
       const mesh = new THREE.Mesh(new THREE.BufferGeometry(), material);
@@ -291,7 +296,9 @@ describe('gameMeter', () => {
     expect(built('void main() {}')).toEqual({ uniforms: {}, vertexShader: '', fragmentShader: 'void main() {}' });
     expect(cut.customProgramCacheKey()).not.toContain(METER_PATCH);
     expect(sky.fragmentShader).toContain('gl_FragColor.a = 4.0');
-    for (const over of [glass, smoke, glow]) expect([over.blending, over.blendSrcAlpha, over.blendDstAlpha]).toEqual([THREE.CustomBlending, THREE.ZeroFactor, THREE.OneFactor]);
+    for (const over of [glass, smoke]) expect([over.blending, over.blendSrcAlpha, over.blendDstAlpha]).toEqual([THREE.CustomBlending, THREE.ZeroFactor, THREE.OneMinusSrcAlphaFactor]);
+    // What only adds its own leaves it
+    expect([glow.blending, glow.blendSrcAlpha, glow.blendDstAlpha]).toEqual([THREE.CustomBlending, THREE.ZeroFactor, THREE.OneFactor]);
     expect([glass.blendSrc, glass.blendDst, smoke.blendSrc, glow.blendDst]).toEqual([THREE.SrcAlphaFactor, THREE.OneMinusSrcAlphaFactor, THREE.OneFactor, THREE.OneFactor]);
     expect(tint.blending).toBe(THREE.MultiplyBlending);
     meter.dispose();
