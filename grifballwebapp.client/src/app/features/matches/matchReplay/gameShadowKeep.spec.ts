@@ -49,6 +49,7 @@ describe('gameShadowKeep', () => {
       camera.position.x = x;
       camera.updateMatrixWorld();
       csm.update();
+      scene.updateMatrixWorld();
       said = [];
       kept.draw(movers);
       return said;

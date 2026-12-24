@@ -221,7 +221,7 @@ export function keepShadows(THREE: Three, renderer: ShadowRenderer, csm: CSM, sc
   return {
     /** What casts is not what it was (a court shown, a piece added or taken away): every map is drawn again. */
     changed() { casters = null; },
-    /** The maps for this frame's view. `movers` are roots in the scene, their meshes on MOVER_LAYER. */
+    /** The maps for this frame's view, everything in its place (its world matrices as they are now). `movers` are roots in the scene, their meshes on MOVER_LAYER. */
     draw(movers: readonly Object3D[] = []) {
       camera.updateMatrixWorld();
       const turned = casterTurned();
@@ -233,7 +233,6 @@ export function keepShadows(THREE: Three, renderer: ShadowRenderer, csm: CSM, sc
       });
       const again = mapsToDraw(rooms, EDGE_TEXELS / csm.shadowMapSize, EARLY_SHARE);
       if (again.length > 0) drawStill(again.map(index => cascades[index]));
-      for (const mover of movers) mover.updateWorldMatrix(true, true);
       if (movers.length > 0 || cascades.some(c => c.over)) drawMovers(movers);
       return again;
     },

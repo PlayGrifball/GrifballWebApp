@@ -8,6 +8,7 @@ import { DisplayRenderer, GAME_EXPOSURE_EV, GameDisplayPass, gameDisplayPass, re
 import { gameBeams, readGameBeams } from './gameBeams';
 import { gameEffects, readGameEffects } from './gameEffects';
 import { keepFarMeshes } from './gameFar';
+import { partSides } from './gameBothSides';
 import { DepthFirst, depthFirst } from './gameDepthFirst';
 import { FarCopies, farCopies } from './gameFarCopies';
 import { canKeepShadows, castHidden, castMoving, HIDDEN_LAYER, keepShadows, KeptShadows } from './gameShadowKeep';
@@ -265,6 +266,8 @@ export const createReplayScene = async (
   const { renderer } = drawing;
   const scene = new THREE.Scene();
   scene.environment = drawing.environment;
+  // Everything is put in its place once a frame (frame), not again for each of the frame's drawings
+  scene.matrixWorldAutoUpdate = false;
   const hemisphere = new THREE.HemisphereLight(HEMISPHERE_SKY, HEMISPHERE_GROUND, HEMISPHERE_INTENSITY);
   scene.add(hemisphere);
   /** The sky behind the real court, when its file gives one (freed with the scene, or when another court replaces it). */
@@ -643,9 +646,12 @@ export const createReplayScene = async (
       // The view as it is now: the maps drawn for the last frame's would not reach all of it
       camera.updateMatrixWorld();
       cascades.csm.update();
+      scene.updateMatrixWorld();
       // The sun sees copies the camera does not
       copies?.all();
       cascades.kept?.draw(movers());
+    } else {
+      scene.updateMatrixWorld();
     }
     camera.updateMatrixWorld();
     copies?.seenBy(camera);
@@ -1573,6 +1579,12 @@ export const createReplayScene = async (
         // The model is the map as the film measures it, in meters; the scene's floor is at height 0
         model.name = 'real-court';
         model.position.y = -replay.floor * metersPerFoot;
+        partSides(THREE, model);
+        // The court stands still: its pieces' places are worked out once
+        model.traverse(part => {
+          part.updateMatrix();
+          part.matrixAutoUpdate = false;
+        });
         lightCourt(model);
         model.updateMatrixWorld(true);
         // A whole map is a couple of thousand pieces, most of them the same few rocks and trees placed again and
