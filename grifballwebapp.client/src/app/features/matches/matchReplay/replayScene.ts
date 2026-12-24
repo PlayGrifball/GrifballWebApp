@@ -607,7 +607,7 @@ export const createReplayScene = async (
   const drawCourt = () => {
     if (water) water.shade();
     else occlusion?.draw(scene, camera);
-    display?.begin();
+    display?.begin(scene, camera);
     if (water) water.draw();
     else renderer.render(scene, camera);
   };

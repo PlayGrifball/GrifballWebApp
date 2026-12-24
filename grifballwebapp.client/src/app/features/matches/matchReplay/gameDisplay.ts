@@ -1,4 +1,5 @@
 import { BloomRenderer, canBloom, gameBloom, GameBloomSettings, LEVEL_BLOOM } from './gameBloom';
+import { GAME_METER, gameMeter, MeterRenderer } from './gameMeter';
 
 /**
  * Halo Infinite's own SDR display transform, for the real court when its file carries the game's grade table
@@ -14,7 +15,7 @@ import { BloomRenderer, canBloom, gameBloom, GameBloomSettings, LEVEL_BLOOM } fr
  * The game multiplies its light by the camera's exposure, 2^E (pvExposure), in its shaders: the lit scene, the sky, the
  * fog's light and the effects alike. Here the court is lit in the game's own units (its sun, its sky's light, its fog)
  * and the pass multiplies the whole frame by that one exposure. The game measures E from its lit scene (its
- * auto-exposure, 0x140596ca8): see GAME_EXPOSURE_EV.
+ * auto-exposure, 0x140596ca8: gameMeter.ts, off for now): see GAME_EXPOSURE_EV.
  * The game's bloom is added before the shoulder (gameBloom.ts), where the renderer can draw into its pictures.
  * Not ported: the CAS sharpening of the composite.
  */
@@ -28,10 +29,10 @@ type Three = typeof import('three');
 export const EXPOSURE_RANGE_EV = [-1, 1] as const;
 export const SKY_EXPOSURE_OFFSET_EV = 0;
 /**
- * INFERRED from the game's meter (exact: it drives the median white-albedo lighting to 2^-0.5 = 0.707, within the
- * range): the camera's exposure, in stops. A Forge map's sky light alone is many times that (this canvas's sky colors
- * at a map's Sky Light Intensity: about 5 on a floor at 100, with the sun's 4 more), so the meter rests on the range's
- * minimum. A map lit far dimmer (a sky intensity near 1, in shade) would sit higher: not metered here.
+ * The camera's exposure, in stops, where it is not measured (gameMeter.ts): the range's minimum. MEASURED on the game's
+ * own pictures of Sigma Stadium: within 0.1 stops of it in most views, up to 0.8 above it where the view is mostly
+ * shade (the meter drives the median light on the surfaces to 2^-0.5). A map lit far dimmer (a sky intensity near 1)
+ * would sit higher.
  */
 export const GAME_EXPOSURE_EV = -1;
 /** Exact (ps -1131650826): the grade table is read at (pq - 0.5) * (n - 1) / n + 0.5. */
@@ -117,11 +118,15 @@ void main() {
   c = vec3(shoulder(c.r), shoulder(c.g), shoulder(c.b));
   vec3 g = graded((pq(c * 0.0001 * paperWhite) - 0.5) * lutScale + 0.5);
   vec3 shown = clamp(pqInverse(g) * 10000.0 / paperWhite, 0.0, 1.0);
+  #ifdef GAME_METER
+  // The frame's alpha is the light measured
+  drawn.a = 1.0;
+  #endif
   gl_FragColor = vec4(srgb(shown), drawn.a);
 }`;
 
 /** What the pass asks of the renderer: WebGL's own. */
-export interface DisplayRenderer extends BloomRenderer {
+export interface DisplayRenderer extends BloomRenderer, MeterRenderer {
   getRenderTarget(): unknown;
   getDrawingBufferSize(target: InstanceType<Three['Vector2']>): InstanceType<Three['Vector2']>;
 }
@@ -130,8 +135,9 @@ export interface DisplayRenderer extends BloomRenderer {
  * The game's display transform as a pass: `begin` before drawing the frame (it is drawn into the pass's float target, as
  * big as the canvas), `end` after it (the pass draws it to the screen). `exposure`, in stops, multiplies the whole frame
  * (0: what is drawn is taken as it is; see the top). The game's `bloom` is on it where the renderer can (null: none).
+ * With the `metered` exposure (gameMeter.ts) it is the camera's own, from what it sees, `exposure` where it cannot be.
  */
-export function gameDisplayPass(THREE: Three, renderer: DisplayRenderer, settings: GameDisplaySettings, exposure = 0, bloom: GameBloomSettings | null = LEVEL_BLOOM) {
+export function gameDisplayPass(THREE: Three, renderer: DisplayRenderer, settings: GameDisplaySettings, exposure = 0, bloom: GameBloomSettings | null = LEVEL_BLOOM, metered = GAME_METER) {
   const { size } = settings;
   const rgba = new Float32Array(size ** 3 * 4);
   for (let i = 0; i < size ** 3; i++) {
@@ -147,8 +153,9 @@ export function gameDisplayPass(THREE: Three, renderer: DisplayRenderer, setting
   const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
   const exposed = { value: 2 ** exposure };
   const glow = bloom && canBloom(renderer) ? gameBloom(THREE, renderer, target.texture, exposed, bloom) : null;
+  const meter = metered && renderer.readRenderTargetPixelsAsync ? gameMeter(THREE, renderer, target.texture, exposed, EXPOSURE_RANGE_EV) : null;
   const material = new THREE.ShaderMaterial({
-    defines: glow ? { GAME_BLOOM: '' } : {},
+    defines: { ...(glow && { GAME_BLOOM: '' }), ...(meter && { GAME_METER: '' }) },
     vertexShader: VERTEX, fragmentShader: DISPLAY, depthTest: false, depthWrite: false,
     uniforms: {
       scene: { value: target.texture }, lut: { value: lut }, exposure: exposed, bloom: { value: glow?.texture ?? null },
@@ -167,13 +174,17 @@ export function gameDisplayPass(THREE: Three, renderer: DisplayRenderer, setting
     material,
     target,
     bloom: glow,
-    begin() {
+    meter,
+    /** Before the frame of `shown` from `camera` (what the exposure is measured of). */
+    begin(shown?: InstanceType<Three['Object3D']>, from?: InstanceType<Three['Camera']>) {
+      if (shown && from) meter?.look(shown, from);
       renderer.getDrawingBufferSize(canvasSize);
       if (target.width !== canvasSize.x || target.height !== canvasSize.y) target.setSize(canvasSize.x, canvasSize.y);
       before = renderer.getRenderTarget();
       renderer.setRenderTarget(target);
     },
     end() {
+      meter?.measure();
       glow?.draw(target.width, target.height);
       renderer.setRenderTarget(before);
       renderer.render(screen, camera);
@@ -181,6 +192,7 @@ export function gameDisplayPass(THREE: Three, renderer: DisplayRenderer, setting
     dispose() {
       target.dispose();
       glow?.dispose();
+      meter?.dispose();
       lut.dispose();
       material.dispose();
       quad.geometry.dispose();
