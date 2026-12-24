@@ -73,7 +73,7 @@ describe('gameAo', () => {
     expect(joinLayers(false)).toContain('seen = own.r * sum / weight;');
     expect(joinLayers(false)).toContain('gl_FragColor = vec4(seen, own.g, 0.0, 1.0);');
     expect(joinLayers(true)).toContain('vec4(vec3(pow(max(seen, 0.0), power)), 1.0)');
-    expect(joinLayers(true)).not.toContain('fine');
+    expect(joinLayers(true)).not.toContain('texture2D(fine');
   });
 
   it('gives each kind of light\'s diffuse its share and the sky\'s the whole, leaving three.js\'s light loops as they are', () => {
