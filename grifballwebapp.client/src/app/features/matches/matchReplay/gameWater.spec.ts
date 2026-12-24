@@ -1,8 +1,9 @@
 import * as THREE from 'three';
+import { AMBIENT_FRAGMENT } from './gameAmbient';
 import { FOG_COLOR, FOG_PATCH } from './gameFog';
 import {
-  gameWater, GameWaterSettings, readGameWater, underWater, WATER_AT, WATER_FIELDS, WATER_FOG, WATER_PATCH, WATER_PICTURES, WATER_UNIT, waterColor, waterEdge, waterFragment,
-  waterGlsl, WaterRenderer, WaterValues, waterVista, waveBlend, waveStrength,
+  gameWater, GameWaterSettings, readGameWater, underWater, WATER_AT, WATER_FIELDS, WATER_FOG, WATER_PATCH, WATER_PICTURES, WATER_SKY_SEEN, WATER_UNIT, waterColor, waterEdge, waterFragment,
+  waterGlsl, waterLight, WaterRenderer, WaterValues, waterVista, waveBlend, waveStrength,
 } from './gameWater';
 import { joinShader } from './shaderPatch';
 
@@ -153,6 +154,20 @@ describe('gameWater', () => {
     expect(fragment.indexOf('uniform float gameWaterShown')).toBeLessThan(fragment.indexOf(WATER_AT.main));
     // Its own lines stay where they were, for what joins after
     for (const line of Object.values(WATER_AT)) expect(fragment).toContain(line);
+  });
+
+  it('takes the light as its own shader sums it where the court has the game\'s sky light: the sun\'s wrapped, the sky\'s by what the lake sees of it', () => {
+    const court = `${AMBIENT_FRAGMENT}${standard}`;
+    const made = waterFragment(court, lake)!;
+    expect(made).toContain('gameWaterColor( reflectedLight.directDiffuse * gameWaterWrap( normal ) + gameWaterSky( normal ), normal');
+    expect(made.indexOf('vec3 gameWaterSky(')).toBeLessThan(made.indexOf(WATER_AT.main));
+    // (n.l + 0.25) / 1.25 in place of the solid pieces' n.l (1 - roughness / 3)
+    expect(waterLight(lake)).toContain('(facing + 0.25) / 1.25 / max(facing * 0.986666667, 0.05)');
+    // The probes' share of the sky, without the solid pieces' reach and their scalar by distance
+    expect(waterLight(lake)).toContain(`${WATER_SKY_SEEN} * (s.z`);
+    expect(waterLight(lake)).not.toContain('gameSkyReach');
+    // Without the game's sky light it is this scene's own diffuse light
+    expect(waterFragment(standard, lake)).toContain('gameWaterColor( totalDiffuse, normal');
   });
 
   it('leaves a shader that is not the standard one, or is the water\'s already, as it is', () => {

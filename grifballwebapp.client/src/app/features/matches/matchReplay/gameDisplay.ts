@@ -1,3 +1,5 @@
+import { BloomRenderer, canBloom, gameBloom, GameBloomSettings, LEVEL_BLOOM } from './gameBloom';
+
 /**
  * Halo Infinite's own SDR display transform, for the real court when its file carries the game's grade table
  * (scene.extras.environment.display, baked by the render service from the game's display LUTs). The scene is drawn into
@@ -13,7 +15,8 @@
  * fog's light and the effects alike. Here the court is lit in the game's own units (its sun, its sky's light, its fog)
  * and the pass multiplies the whole frame by that one exposure. The game measures E from its lit scene (its
  * auto-exposure, 0x140596ca8): see GAME_EXPOSURE_EV.
- * Not ported: the bloom added before the shoulder, and the CAS sharpening of the composite.
+ * The game's bloom is added before the shoulder (gameBloom.ts), where the renderer can draw into its pictures.
+ * Not ported: the CAS sharpening of the composite.
  */
 type Three = typeof import('three');
 
@@ -80,6 +83,9 @@ varying vec2 vUv;
 uniform sampler2D scene;
 uniform sampler3D lut;
 uniform float exposure, t0, t1, paperWhite, lutScale;
+#ifdef GAME_BLOOM
+uniform sampler2D bloom;
+#endif
 // ST.2084 (PQ): from a light in units of 10000 nits, and back
 vec3 pq(vec3 l) {
   vec3 p = exp2(log2(max(l, vec3(0.0))) * 0.159301758);
@@ -105,6 +111,9 @@ vec3 srgb(vec3 l) { return mix(l * 12.92, 1.055 * pow(l, vec3(1.0 / 2.4)) - 0.05
 void main() {
   vec4 drawn = texture2D(scene, vUv);
   vec3 c = min(drawn.rgb * exposure, vec3(65504.0));
+  #ifdef GAME_BLOOM
+  c += texture2D(bloom, vUv).rgb;
+  #endif
   c = vec3(shoulder(c.r), shoulder(c.g), shoulder(c.b));
   vec3 g = graded((pq(c * 0.0001 * paperWhite) - 0.5) * lutScale + 0.5);
   vec3 shown = clamp(pqInverse(g) * 10000.0 / paperWhite, 0.0, 1.0);
@@ -112,19 +121,17 @@ void main() {
 }`;
 
 /** What the pass asks of the renderer: WebGL's own. */
-export interface DisplayRenderer {
-  setRenderTarget(target: unknown): void;
+export interface DisplayRenderer extends BloomRenderer {
   getRenderTarget(): unknown;
   getDrawingBufferSize(target: InstanceType<Three['Vector2']>): InstanceType<Three['Vector2']>;
-  render(scene: InstanceType<Three['Object3D']>, camera: InstanceType<Three['Camera']>): void;
 }
 
 /**
  * The game's display transform as a pass: `begin` before drawing the frame (it is drawn into the pass's float target, as
  * big as the canvas), `end` after it (the pass draws it to the screen). `exposure`, in stops, multiplies the whole frame
- * (0: what is drawn is taken as it is; see the top).
+ * (0: what is drawn is taken as it is; see the top). The game's `bloom` is on it where the renderer can (null: none).
  */
-export function gameDisplayPass(THREE: Three, renderer: DisplayRenderer, settings: GameDisplaySettings, exposure = 0) {
+export function gameDisplayPass(THREE: Three, renderer: DisplayRenderer, settings: GameDisplaySettings, exposure = 0, bloom: GameBloomSettings | null = LEVEL_BLOOM) {
   const { size } = settings;
   const rgba = new Float32Array(size ** 3 * 4);
   for (let i = 0; i < size ** 3; i++) {
@@ -138,10 +145,13 @@ export function gameDisplayPass(THREE: Three, renderer: DisplayRenderer, setting
   lut.wrapS = lut.wrapT = lut.wrapR = THREE.ClampToEdgeWrapping;
   lut.needsUpdate = true;
   const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
+  const exposed = { value: 2 ** exposure };
+  const glow = bloom && canBloom(renderer) ? gameBloom(THREE, renderer, target.texture, exposed, bloom) : null;
   const material = new THREE.ShaderMaterial({
+    defines: glow ? { GAME_BLOOM: '' } : {},
     vertexShader: VERTEX, fragmentShader: DISPLAY, depthTest: false, depthWrite: false,
     uniforms: {
-      scene: { value: target.texture }, lut: { value: lut }, exposure: { value: 2 ** exposure },
+      scene: { value: target.texture }, lut: { value: lut }, exposure: exposed, bloom: { value: glow?.texture ?? null },
       t0: { value: settings.shoulder[0] }, t1: { value: settings.shoulder[1] }, paperWhite: { value: settings.paperWhite }, lutScale: { value: lutScale(size) },
     },
   });
@@ -156,6 +166,7 @@ export function gameDisplayPass(THREE: Three, renderer: DisplayRenderer, setting
   return {
     material,
     target,
+    bloom: glow,
     begin() {
       renderer.getDrawingBufferSize(canvasSize);
       if (target.width !== canvasSize.x || target.height !== canvasSize.y) target.setSize(canvasSize.x, canvasSize.y);
@@ -163,11 +174,13 @@ export function gameDisplayPass(THREE: Three, renderer: DisplayRenderer, setting
       renderer.setRenderTarget(target);
     },
     end() {
+      glow?.draw(target.width, target.height);
       renderer.setRenderTarget(before);
       renderer.render(screen, camera);
     },
     dispose() {
       target.dispose();
+      glow?.dispose();
       lut.dispose();
       material.dispose();
       quad.geometry.dispose();
