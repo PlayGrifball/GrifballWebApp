@@ -1423,7 +1423,7 @@ export const createReplayScene = async (
   };
 
   /** Every lit material in the scene, and the watched player's arms, takes the game's sky light (a Spartan may come after the court). */
-  const lightBySky = (lit: NonNullable<typeof skyLit>, root: Object3D = scene) => {
+  const lightBySky = (lit: NonNullable<typeof skyLit>, root: Object3D) => {
     withGameAmbient(THREE, root, lit.uniforms, lit.ready);
     withGameAmbient(THREE, firstPerson.scene, lit.uniforms, lit.ready);
   };

@@ -1752,6 +1752,12 @@ describe('with the game\'s own clips', () => {
     // Graded, smoothed, shown, then the names of who is alive
     expect(shown.slice(0, 3)).toEqual(['game-display', 'game-temporal', 'game-display']);
     expect(shown.slice(3)).toEqual(momentsAt(replay, 1200).map(() => 'name-tag'));
+    // Bo is dead at tick 1300: no name for who is not there
+    scene.show(momentsAt(replay, 1300), null);
+    passes.length = 0;
+    draw(0);
+    expect(passes.filter(name => name === 'name-tag')).toHaveSize(momentsAt(replay, 1300).length);
+    expect(momentsAt(replay, 1300).length).toBeLessThan(replay.players.length);
     // Straight again: only the frame is drawn a part of a pixel aside
     expect(looked!.projectionMatrix.elements.slice(8, 10)).toEqual([0, 0]);
     const tag = stage.scene.getObjectByName('name-tag')!;
@@ -1763,6 +1769,91 @@ describe('with the game\'s own clips', () => {
     expect(passes).not.toContain('game-temporal');
     expect(tag.layers.mask).toBe(1);
     scene.dispose();
+  });
+
+  /** Graphics that can make shaders ahead, whose card is done with them when the spec says so: what was drawn, and asked to be made, for which target. */
+  const compiling = () => {
+    const said = { drawn: [] as { name: string, target: unknown }[], made: [] as { name: string, target: unknown }[], done: false };
+    const ahead: FakeGraphics['graphics'] = async (THREE, canvas) => {
+      const made = await targets()(THREE, canvas), renderer = made.renderer as typeof made.renderer & { getRenderTarget(): unknown };
+      return { ...made, renderer: {
+        ...renderer, extensions: { has: () => true },
+        render: (drawn: Object3D, camera: Camera) => {
+          said.drawn.push({ name: drawn.name, target: renderer.getRenderTarget() });
+          if (!['game-bloom', 'game-temporal', 'name-tag'].includes(drawn.name)) renderer.render(drawn, camera);
+        },
+        compileAsync: (root: Object3D) => { said.made.push({ name: root.name, target: renderer.getRenderTarget() }); return Promise.resolve(root); },
+        compile: () => undefined, initTexture: () => undefined, info: { programs: [] }, properties: { get: () => ({}) },
+        getContext: () => ({
+          SIGNALED: 1, getSupportedExtensions: () => ['KHR_parallel_shader_compile'],
+          fenceSync: () => ({}), flush: () => undefined, deleteSync: () => undefined, getSyncParameter: () => (said.done ? 1 : 0),
+        }),
+      } };
+    };
+    return { said, ahead };
+  };
+
+  it('makes the court\'s shaders before it is drawn: the last picture stands meanwhile, and nothing of the rehearsal reaches the canvas', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const { said, ahead } = compiling();
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), ahead);
+    draw();
+    said.drawn.length = 0;
+
+    const coming = scene.court(withEnvironment(gameSkyEnvironment));
+    await until(() => said.made.length > 0);
+
+    // The passes over the whole picture drawn once, out of sight, and the last one made for the canvas
+    expect(said.drawn.map(({ name }) => name)).toEqual(jasmine.arrayContaining(['game-display', 'game-temporal']));
+    expect(said.drawn.filter(({ target }) => target === null)).toEqual([]);
+    expect(said.made).toEqual([{ name: 'game-display', target: null }]);
+    said.drawn.length = 0;
+    draw();
+    expect(said.drawn).withContext('while they are made').toEqual([]);
+
+    said.done = true;
+    expect(await coming).toBeTrue();
+    // The scene's own for the display pass's target, which they are drawn into
+    expect(said.made).toHaveSize(2);
+    expect(said.made[1].target).toEqual(jasmine.objectContaining({ isWebGLRenderTarget: true, width: 800, height: 450 }));
+    draw();
+    expect(said.drawn[said.drawn.length - 1]).toEqual({ name: 'game-display', target: null });
+    scene.dispose();
+  });
+
+  it('lets go of a Spartan whose shaders were being made as the scene went', async () => {
+    const { said, ahead } = compiling();
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), ahead);
+
+    const coming = scene.spartan(0, triangle);
+    await until(() => said.made.length > 0);
+    expect(said.made).toHaveSize(1);
+    scene.dispose();
+
+    expect(await coming).toBeFalse();
+  });
+
+  it('has the sun\'s cascades reach as far with the depth turned round (far is 0) as without', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const reach = async (reversedDepthBuffer: boolean) => {
+      const turned: FakeGraphics['graphics'] = async (THREE, canvas) => {
+        const made = await targets()(THREE, canvas);
+        return { ...made, renderer: { ...made.renderer, capabilities: { reversedDepthBuffer } } };
+      };
+      const scene = await createReplayScene(sized(), replay, null, colors, none, log(), turned);
+      expect(await scene.court(withEnvironment(gameSkyEnvironment))).toBeTrue();
+      const { scene: drawn, camera } = draw(0);
+      const widths = drawn.children.filter(child => (child as DirectionalLight).isDirectionalLight && child.visible).map(child => ((child as DirectionalLight).shadow.camera as OrthographicCamera).right);
+      const depth = camera.projectionMatrix.elements[10];
+      scene.dispose();
+      return { widths, depth };
+    };
+
+    const [usual, reversed] = [await reach(false), await reach(true)];
+
+    expect(reversed.depth).not.toBeCloseTo(usual.depth, 3);
+    expect(usual.widths).toHaveSize(SHADOW_CASCADES);
+    reversed.widths.forEach((width, i) => expect(width).toBeCloseTo(usual.widths[i], 1));
   });
 
   it('draws a court whose file carries its water in the water\'s two steps, its contact shading without the water', async () => {
