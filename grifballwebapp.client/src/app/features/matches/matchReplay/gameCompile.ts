@@ -95,6 +95,35 @@ export async function compileAhead(renderer: unknown, root: Object3D, camera: Ca
   await cardDone(renderer.getContext(), gone);
 }
 
+/** One thing under `root` for each shader its materials have. */
+export function onePerShader(root: Object3D, programOf: (material: unknown) => unknown): Object3D[] {
+  const seen = new Set<unknown>(), found: Object3D[] = [];
+  root.traverse(part => {
+    const material = (part as InstanceType<Three['Mesh']>).material;
+    if (!material || Array.isArray(material)) return;
+    const program = programOf(material);
+    if (!program || seen.has(program)) return;
+    seen.add(program);
+    found.push(part);
+  });
+  return found;
+}
+
+/**
+ * Draws one thing for each shader under `root` out of sight (`draw`), the next once the card is done with the last: a
+ * graphics card's driver makes a shader's final code only when it is first drawn with, a tenth of a second or more each,
+ * and a first frame that has them all is seconds long. For after compileAhead.
+ */
+export async function drawAhead(renderer: unknown, root: Object3D, draw: (part: Object3D) => void, gone: () => boolean = () => false): Promise<void> {
+  if (!canCompile(renderer)) return;
+  const programOf = (material: unknown) => (renderer.properties.get(material) as { currentProgram?: unknown }).currentProgram;
+  for (const part of onePerShader(root, programOf)) {
+    if (gone()) return;
+    draw(part);
+    await cardDone(renderer.getContext(), gone);
+  }
+}
+
 /** A piece of each kind three.js draws its own way (alone, one of a set, moved by bones), of one triangle in front of any camera. */
 export function standIns(THREE: Three): InstanceType<Three['Mesh']>[] {
   const shape = () => {

@@ -13,7 +13,7 @@ import { behindUniforms, lookBehind } from './gameSoftEdges';
 import { gameBanners, readGameBanners } from './gameBanner';
 import { keepFarMeshes } from './gameFar';
 import { partSides, partSkinned } from './gameBothSides';
-import { canCompile, compileAhead, standIns } from './gameCompile';
+import { canCompile, compileAhead, drawAhead, standIns } from './gameCompile';
 import { DepthFirst, depthFirst } from './gameDepthFirst';
 import { FarCopies, farCopies, mayJoin, oneOf } from './gameFarCopies';
 import { frameView } from './gameFrameView';
@@ -705,6 +705,21 @@ export const createReplayScene = async (
     // The last pass is drawn on the canvas, by a shader for the canvas: made without drawing there
     if (display) await compileAhead(renderer, display.screen, camera, display.screen, null, () => disposed);
   };
+  /** Draws the view's list into a picture nobody sees, of the kind a frame is drawn into. */
+  const drawUnseen = () => {
+    const drawer = drawing.renderer as unknown as DisplayRenderer & { shadowMap?: { autoUpdate: boolean } };
+    const before = drawer.getRenderTarget(), shadows = drawer.shadowMap, updating = shadows?.autoUpdate ?? true;
+    const unseen = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
+    try {
+      if (shadows) shadows.autoUpdate = false;
+      drawer.setRenderTarget(unseen);
+      drawer.render(view.scene, camera);
+    } finally {
+      if (shadows) shadows.autoUpdate = updating;
+      drawer.setRenderTarget(before);
+      unseen.dispose();
+    }
+  };
   /** Has the shaders of what is under `root` (the whole scene without one) made in the background, joined to all they are to be joined to. */
   const makeShaders = async (root: Object3D = view.scene) => {
     if (cascades) joinNewcomers(cascades, root);
@@ -713,6 +728,7 @@ export const createReplayScene = async (
     preparing++;
     try {
       await compileAhead(renderer, root, camera, view.scene, display?.target ?? null, () => disposed);
+      await drawAhead(renderer, root, part => view.alone(part, camera, drawUnseen), () => disposed);
     } finally {
       preparing--;
     }

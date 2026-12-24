@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CARD_MS, compileAhead, CompileRenderer, picturesOf, standIns } from './gameCompile';
+import { CARD_MS, compileAhead, CompileRenderer, drawAhead, onePerShader, picturesOf, standIns } from './gameCompile';
 
 describe('gameCompile', () => {
   /** A renderer that says what it was asked, whose card is done after `polls` looks. */
@@ -95,6 +95,28 @@ describe('gameCompile', () => {
     // After each of the three steps
     expect(turns).toHaveBeenCalledTimes(3);
     expect(CARD_MS).toBeGreaterThan(1000);
+  });
+
+  it('draws one thing for each shader, the next once the card is done with the last, until nobody waits', async () => {
+    const { renderer, said } = stage();
+    const root = new THREE.Group(), [one, two, none] = [0, 1, 2].map(() => new THREE.MeshStandardMaterial());
+    const add = (name: string, material: THREE.Material | THREE.Material[]) => { root.add(Object.assign(new THREE.Mesh(new THREE.BufferGeometry(), material), { name })); };
+    add('first', one);
+    add('again', one);
+    add('other', two);
+    add('unmade', none);
+    add('several', [one, two]);
+    const programs = new Map<unknown, string>([[one, 'a'], [two, 'b']]);
+    renderer.properties.get = (material: unknown) => ({ currentProgram: programs.get(material) }) as never;
+
+    expect(onePerShader(root, material => (renderer.properties.get(material) as { currentProgram?: unknown }).currentProgram).map(part => part.name)).toEqual(['first', 'other']);
+    await drawAhead(renderer, root, part => said.push(part.name));
+    expect(said).toEqual(['first', 'done', 'other', 'done']);
+
+    said.length = 0;
+    await drawAhead(renderer, root, part => said.push(part.name), () => true);
+    await drawAhead(null, root, part => said.push(part.name));
+    expect(said).toEqual([]);
   });
 
   it('has a piece of each kind three.js draws its own way, solid and in any view', () => {
