@@ -112,7 +112,8 @@ const materials: Record<Piece, Json> = {
   glass: { pbrMetallicRoughness: rough({ baseColorFactor: [0.6, 0.8, 1, 0.4] }), alphaMode: 'BLEND' },
   rock: { ...baked, extensions: { PLAYGRIFBALL_rock: rock } },
   water: { pbrMetallicRoughness: rough({ baseColorFactor: [0.1, 0.2, 0.3, 1] }) },
-  emissive: { pbrMetallicRoughness: rough({ baseColorFactor: [0.1, 0.1, 0.1, 1] }), emissiveFactor: [1, 0.5, 0.1], extensions: { KHR_materials_emissive_strength: { emissiveStrength: 6 } } },
+  // With a picture, so that its program is its own: its uniforms are then this piece's
+  emissive: { pbrMetallicRoughness: rough({ baseColorFactor: [0.1, 0.1, 0.1, 1] }), emissiveFactor: [1, 0.5, 0.1], emissiveTexture: map('checks'), extensions: { KHR_materials_emissive_strength: { emissiveStrength: 6 } } },
   cutOut: { pbrMetallicRoughness: rough({ baseColorTexture: map('holes') }), alphaMode: 'MASK', doubleSided: true },
   hardLight: { pbrMetallicRoughness: rough({ baseColorFactor: [0.2, 0.5, 1, 0.5] }), alphaMode: 'BLEND', extensions: { PLAYGRIFBALL_hard_light: hardLight } },
   lightBeam: { pbrMetallicRoughness: rough({ baseColorFactor: [0.2, 0.5, 1, 0.5] }), alphaMode: 'BLEND', extensions: { PLAYGRIFBALL_hard_light: lightBeam } },
