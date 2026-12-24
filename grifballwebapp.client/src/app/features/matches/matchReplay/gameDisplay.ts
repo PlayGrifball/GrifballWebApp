@@ -215,6 +215,7 @@ export function gameDisplayPass(THREE: Three, renderer: DisplayRenderer, setting
   return {
     material,
     target,
+    exposed,
     composite,
     bloom: glow,
     meter,

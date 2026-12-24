@@ -23,6 +23,7 @@ import { gameFilteredCube } from './gameCubeFilter';
 import { gameCubemapUniforms, globalSurroundings, readGameCubemap, showCubemap, Surroundings, withGameCubemap } from './gameCubemap';
 import { gameCloudUniforms, readGameCloudShadows, withGameCloudShadows } from './gameCloudShadows';
 import { gameStream, readGameStream } from './gameStream';
+import { GameEffectMask, gameEffectMask, MaskRenderer } from './gameEffectMask';
 import { GameTemporal, gameTemporal, TemporalRenderer } from './gameTemporal';
 import { AoRenderer, GameAo, gameAo, unshadedLayers } from './gameAo';
 import { gameProbes, gameProbeUniforms, readGameLightProbes } from './gameProbes';
@@ -309,6 +310,8 @@ export const createReplayScene = async (
   let water: { shade: () => void, draw: () => void } | null = null;
   /** The game's temporal antialiasing, with the game's display where the renderer can keep its pictures. Null: four samples a pixel. */
   let temporal: GameTemporal | null = null;
+  /** Where the court's effects lie on the picture, for it. */
+  let effectMask: GameEffectMask | null = null;
 
   const { minX, minY, maxX, maxY } = replay.bounds;
   const [left, , near] = toScene(replay, minX, minY, null);
@@ -638,6 +641,7 @@ export const createReplayScene = async (
     if (temporal) {
       const { x, y } = (renderer as unknown as DisplayRenderer).getDrawingBufferSize(drawingSize);
       temporal.aside(camera, x, y);
+      effectMask?.resize(x, y);
     }
     if (water) water.shade();
     else occlusion?.draw(scene, camera);
@@ -645,6 +649,8 @@ export const createReplayScene = async (
     const lit = () => (water ? water.draw() : renderer.render(scene, camera));
     if (first) first.draw(camera, lit);
     else lit();
+    // Before the arms, which clear the court's depth
+    effectMask?.draw(camera);
   };
   const drawingSize = new THREE.Vector2();
   /** The names over the finished picture: sharp, and never part of what is held over. */
@@ -1272,7 +1278,10 @@ export const createReplayScene = async (
     for (const ready of [...joined, shading?.ready]) for (const material of far.materials) ready?.add(material);
     const shade = gameAo(THREE, renderer);
     occlusion = shade;
-    const smoothing = pass.composite ? gameTemporal(THREE, renderer as unknown as TemporalRenderer, shade.depth, pass.target.depthTexture) : null;
+    const aside = pass.target.depthTexture;
+    const mask = pass.composite && aside ? gameEffectMask(THREE, renderer as unknown as MaskRenderer, model, aside, pass.exposed) : null;
+    effectMask = mask;
+    const smoothing = pass.composite ? gameTemporal(THREE, renderer as unknown as TemporalRenderer, shade.depth, aside, mask?.texture) : null;
     temporal = smoothing;
     if (smoothing) for (const { tag } of actors.values()) tag.layers.set(TAG_LAYER);
     lightByProbes(model.userData['environment'], shade);
@@ -1303,6 +1312,8 @@ export const createReplayScene = async (
       shade.dispose();
       if (smoothing) {
         smoothing.dispose();
+        mask?.dispose();
+        if (effectMask === mask) effectMask = null;
         temporal = null;
         for (const { tag } of actors.values()) tag.layers.set(0);
       }
