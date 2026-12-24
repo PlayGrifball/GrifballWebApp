@@ -70,7 +70,7 @@ interface TimerExtension { readonly TIME_ELAPSED_EXT: number, readonly GPU_DISJO
 
 /** Times the graphics card for a frame now and then, between `begin` and `end`, and tells of it some frames later. Null where the browser does not tell (then nothing is known of the card). */
 export function cardTimer(gl: WebGL2RenderingContext | undefined, tell: (ms: number) => void) {
-  const timer = gl?.getExtension('EXT_disjoint_timer_query_webgl2') as TimerExtension | null | undefined;
+  const timer = gl?.getExtension?.('EXT_disjoint_timer_query_webgl2') as TimerExtension | null | undefined;
   const query = timer && gl?.createQuery();
   if (!gl || !timer || !query) return null;
   let turn = 0, running = false, waiting = false;
