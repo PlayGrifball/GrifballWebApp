@@ -10,10 +10,12 @@ import { gameBeams, readGameBeams } from './gameBeams';
 import { gameEffects, readGameEffects } from './gameEffects';
 import { gameBanners, readGameBanners } from './gameBanner';
 import { keepFarMeshes } from './gameFar';
-import { partSides } from './gameBothSides';
+import { partSides, partSkinned } from './gameBothSides';
+import { canCompile, compileAhead } from './gameCompile';
 import { DepthFirst, depthFirst } from './gameDepthFirst';
 import { FarCopies, farCopies } from './gameFarCopies';
-import { canKeepShadows, castHidden, castMoving, HIDDEN_LAYER, keepShadows, KeptShadows } from './gameShadowKeep';
+import { frameView } from './gameFrameView';
+import { canKeepShadows, castHidden, castMoving, HIDDEN_LAYER, keepShadows, KeptShadows, SHADOW_BIAS_TEXELS, texelOf } from './gameShadowKeep';
 import { joinShader } from './shaderPatch';
 import { applyGameRocks } from './gameRocks';
 import { fogTheSky, GAME_FOG_ACTIVE, gameFogUniforms, readGameFog, withGameFog } from './gameFog';
@@ -277,6 +279,7 @@ export const createReplayScene = async (
   scene.environment = drawing.environment;
   // Everything is put in its place once a frame (frame), not again for each of the frame's drawings
   scene.matrixWorldAutoUpdate = false;
+  const view = frameView(THREE, scene);
   const hemisphere = new THREE.HemisphereLight(HEMISPHERE_SKY, HEMISPHERE_GROUND, HEMISPHERE_INTENSITY);
   scene.add(hemisphere);
   /** The sky behind the real court, when its file gives one (freed with the scene, or when another court replaces it). */
@@ -306,6 +309,12 @@ export const createReplayScene = async (
   let first: DepthFirst | null = null;
   /** The copies of the real court's far pieces, of which only those in the view are drawn (null without a real court). */
   let copies: FarCopies | null = null;
+  /** The real court once it is in its place, where it stays. */
+  let stillCourt: Object3D | null = null;
+  /** What is still coming with a court that its shaders depend on: the map's light probes, the light of the level's cubemap. */
+  let coming: Promise<void>[] = [];
+  /** Whether a court's shaders are being made: the last picture stands meanwhile. */
+  let making = false;
   /** A court with its water as the game's shader draws it (gameWater.ts): its contact shading, then its frame. Null without. */
   let water: { shade: () => void, draw: () => void } | null = null;
   /** The game's temporal antialiasing, with the game's display where the renderer can keep its pictures. Null: four samples a pixel. */
@@ -624,13 +633,37 @@ export const createReplayScene = async (
   /** What moves on the court and casts the sun's shadow now: whoever is seen, and the ball. */
   const movers = (): Object3D[] => [...[...actors.values()].map(actor => actor.group), ball].filter(part => part.visible);
   /** What came into the scene since the court was lit takes what the court's pieces took: the sun's shadows, the fog, the sky's light and the game's reflections. */
-  const joinNewcomers = (shading: Cascades) => {
-    receiveCascades(shading);
-    if (fogging) withGameFog(scene, fogging.uniforms, fogging.ready);
-    if (skyLit) lightBySky(skyLit);
-    if (grazing) withGameGrazing(scene, grazing.uniforms, grazing.ready);
-    if (mirrored) withGameReflectionVolume(THREE, scene, mirrored.uniforms, mirrored.ready);
-    if (diffusing) withGameDiffuse(scene, diffusing.uniforms, diffusing.ready);
+  const joinNewcomers = (shading: Cascades, root: Object3D = scene) => {
+    receiveCascades(shading, root);
+    if (fogging) withGameFog(root, fogging.uniforms, fogging.ready);
+    if (skyLit) lightBySky(skyLit, root);
+    if (grazing) withGameGrazing(root, grazing.uniforms, grazing.ready);
+    if (mirrored) withGameReflectionVolume(THREE, root, mirrored.uniforms, mirrored.ready);
+    if (diffusing) withGameDiffuse(root, diffusing.uniforms, diffusing.ready);
+  };
+  /**
+   * The passes over the whole picture (contact shading, bloom, display) drawn once with nothing in them and out of
+   * sight: their few shaders are made now, and not in a first frame that has the graphics card busy for a second or two.
+   */
+  const rehearse = async () => {
+    if (!canCompile(renderer)) return;
+    const nothing = new THREE.Scene(), unseen = new THREE.WebGLRenderTarget(1, 1), before = renderer.getRenderTarget();
+    renderer.setRenderTarget(unseen);
+    occlusion?.draw(nothing, camera);
+    display?.begin(nothing, camera);
+    const smoothing = temporal;
+    // What it holds over is dropped at the first frame: that one is of another size
+    display?.end(smoothing ? graded => smoothing.resolve(graded, []) : undefined);
+    renderer.setRenderTarget(before);
+    unseen.dispose();
+    // The last pass is drawn on the canvas, by a shader for the canvas: made without drawing there
+    if (display) await compileAhead(renderer, display.screen, camera, display.screen, null, () => disposed);
+  };
+  /** Has the shaders of what is under `root` (the whole scene without one) made in the background, joined to all they are to be joined to. */
+  const makeShaders = async (root: Object3D = view.scene) => {
+    if (cascades) joinNewcomers(cascades, root);
+    occlusion?.join(root);
+    await compileAhead(renderer, root, camera, view.scene, display?.target ?? null, () => disposed);
   };
   /**
    * Draws the scene into the display pass (or the canvas): the contact shading first, then the frame. A court with
@@ -644,13 +677,20 @@ export const createReplayScene = async (
       effectMask?.resize(x, y);
     }
     if (water) water.shade();
-    else occlusion?.draw(scene, camera);
+    else occlusion?.draw(view.scene, camera);
     display?.begin(scene, camera);
-    const lit = () => (water ? water.draw() : renderer.render(scene, camera));
-    if (first) first.draw(camera, lit);
+    const lit = () => (water ? water.draw() : renderer.render(view.scene, camera));
+    if (first) first.draw(view.scene, camera, lit);
     else lit();
     // Before the arms, which clear the court's depth
     effectMask?.draw(camera);
+  };
+  /** Puts everything in its place. The real court stands still, 1,400 pieces of it: only what the look adds to it moves. */
+  const placeAll = () => {
+    for (const part of scene.children) {
+      if (part.id !== stillCourt?.id) part.updateMatrixWorld();
+      else for (const added of part.children) if (added.matrixAutoUpdate) added.updateMatrixWorld();
+    }
   };
   const drawingSize = new THREE.Vector2();
   /** The names over the finished picture: sharp, and never part of what is held over. */
@@ -666,6 +706,7 @@ export const createReplayScene = async (
     renderer.autoClear = clearing;
   };
   const frame = () => {
+    if (making) return;
     const now = performance.now();
     // A stalled frame (a hidden tab) does not fling the camera
     const seconds = Math.min((now - drawn) / 1000, 0.1);
@@ -675,22 +716,23 @@ export const createReplayScene = async (
     else if (mode === 'free') camera.rotation.set(tilt, turn, 0, 'YXZ');
     else controls.update();
     clearView();
+    view.next();
     if (cascades) {
       // A Spartan may have come since: its materials take the shadows too (one look every second or so)
       if (++cascadeFrames % 60 === 0) joinNewcomers(cascades);
       // The view as it is now: the maps drawn for the last frame's would not reach all of it
       camera.updateMatrixWorld();
       cascades.csm.update();
-      scene.updateMatrixWorld();
+      placeAll();
       // The sun sees copies the camera does not
       copies?.all();
       cascades.kept?.draw(movers());
     } else {
-      scene.updateMatrixWorld();
+      placeAll();
     }
     camera.updateMatrixWorld();
     copies?.seenBy(camera);
-    drawCourt();
+    view.see(camera, drawCourt);
     let armed = false;
     if (mode === 'first') {
       lightArms();
@@ -1114,7 +1156,7 @@ export const createReplayScene = async (
     const uniforms = gameCubemapUniforms(THREE), ready = new WeakSet<Material>();
     if (!baked) withGameCubemap(THREE, model, uniforms, ready);
     let gone = false;
-    globalSurroundings(THREE, cubemap, url => new THREE.TextureLoader().loadAsync(url), holding => drawing.environmentOf?.(holding) ?? null).then(surroundings => {
+    const drawnSurroundings = globalSurroundings(THREE, cubemap, url => new THREE.TextureLoader().loadAsync(url), holding => drawing.environmentOf?.(holding) ?? null).then(surroundings => {
       if (!surroundings) return;
       if (gone) {
         surroundings.dispose();
@@ -1125,6 +1167,7 @@ export const createReplayScene = async (
       const volume = readGameReflectionVolumes(environment)[0];
       showCubemap(uniforms, cubemap, volume ? volumeInScene(THREE, model, volume) : null);
     }).catch((error: unknown) => log.warn('The level\'s global cubemap could not be drawn: the court mirrors the level\'s sky', error));
+    coming.push(drawnSurroundings);
     return { ready, off: () => { gone = true; showCubemap(uniforms, null); } };
   };
 
@@ -1290,8 +1333,8 @@ export const createReplayScene = async (
     const lake = settings ? gameWater(THREE, drawing.renderer as unknown as WaterRenderer, model, settings) : null;
     lake?.ready.catch((error: unknown) => log.warn('The water\'s pictures could not be read: it is drawn without its waves', error));
     const wet = lake && {
-      shade: () => lake.without(() => shade.draw(scene, camera)),
-      draw: () => lake.draw(scene, camera, { get color() { return pass.seen(); }, depth: shade.depth, width: pass.target.width, height: pass.target.height }),
+      shade: () => lake.without(() => shade.draw(view.scene, camera)),
+      draw: () => lake.draw(view.scene, camera, { get color() { return pass.seen(); }, depth: shade.depth, width: pass.target.width, height: pass.target.height }),
     };
     water = wet;
     // As the sun's maps have always been drawn: without the water, which lets the light through
@@ -1325,7 +1368,7 @@ export const createReplayScene = async (
   const lightByProbes = (environment: unknown, shade: GameAo) => {
     const probes = readGameLightProbes(environment);
     if (!probes) return;
-    gameProbeUniforms(THREE, probes, replay.floor * metersPerFoot).then(uniforms => {
+    const unpacked = gameProbeUniforms(THREE, probes, replay.floor * metersPerFoot).then(uniforms => {
       if (!uniforms) {
         log.warn('The map\'s light probes are not as long as their count says: the court keeps the sky\'s light without them');
         return;
@@ -1335,11 +1378,12 @@ export const createReplayScene = async (
       if (occlusion === shade) shade.light(lit);
       else lit.dispose();
     }).catch((error: unknown) => log.warn('The map\'s light probes could not be read: the court keeps the sky\'s light without them', error));
+    coming.push(unpacked);
   };
 
   /** Every lit material in the scene, and the watched player's arms, takes the game's sky light (a Spartan may come after the court). */
-  const lightBySky = (lit: NonNullable<typeof skyLit>) => {
-    withGameAmbient(THREE, scene, lit.uniforms, lit.ready);
+  const lightBySky = (lit: NonNullable<typeof skyLit>, root: Object3D = scene) => {
+    withGameAmbient(THREE, root, lit.uniforms, lit.ready);
     withGameAmbient(THREE, firstPerson.scene, lit.uniforms, lit.ready);
   };
 
@@ -1361,12 +1405,13 @@ export const createReplayScene = async (
     const toward = sun.target.getWorldPosition(new THREE.Vector3()).sub(sun.getWorldPosition(new THREE.Vector3())).normalize();
     const csm = new CSM({
       camera, parent: scene, cascades: SHADOW_CASCADES, maxFar: span * SHADOW_FAR_SPANS, mode: 'practical',
-      shadowMapSize: SHADOW_MAP_SIZE, shadowBias: -0.0003, lightDirection: toward, lightIntensity: sun.intensity,
+      shadowMapSize: SHADOW_MAP_SIZE, lightDirection: toward, lightIntensity: sun.intensity,
       lightMargin: span * SHADOW_SUN_SPANS, lightFar: span * SHADOW_SUN_SPANS * 2,
     });
     for (const light of csm.lights) {
       light.color.copy(sun.color);
       light.shadow.normalBias = 0.05;
+      light.shadow.bias = -SHADOW_BIAS_TEXELS * texelOf(light.shadow) / (light.shadow.camera.far - light.shadow.camera.near);
       castHidden(light);
     }
     sun.visible = false;
@@ -1546,12 +1591,19 @@ export const createReplayScene = async (
         // Where its own origin is (under its hips), not at the middle of its box: a hammer held out to one side would
         // push the Spartan off the spot the film has them on
         model.position.set(0, -boundsOf(THREE, model).min.y, 0);
+        partSkinned(model);
+        castMoving(model);
+        const glow = teamGlow(THREE, model, actor.color);
+        await makeShaders(model);
+        if (disposed) {
+          releaseModel(THREE, scene, model);
+          return false;
+        }
         if (actor.model) {
           // An older render of theirs gives way (it hangs on their group, not the scene)
           actor.group.remove(actor.model);
           releaseModel(THREE, scene, actor.model);
         }
-        castMoving(model);
         actor.group.add(model);
         actor.model = model;
         actor.rig = rigOf(model);
@@ -1566,7 +1618,7 @@ export const createReplayScene = async (
         actor.holding = null;
         actor.grip = model.getObjectByName(gripBone) ?? null;
         actor.figure.visible = false;
-        actor.glow = teamGlow(THREE, model, actor.color);
+        actor.glow = glow;
         actor.glow.show(outlinesOn);
         showAgain();
         return true;
@@ -1669,6 +1721,7 @@ export const createReplayScene = async (
           part.updateMatrix();
           part.matrixAutoUpdate = false;
         });
+        coming = [];
         lightCourt(model);
         model.updateMatrixWorld(true);
         // A whole map is a couple of thousand pieces, most of them the same few rocks and trees placed again and
@@ -1720,6 +1773,7 @@ export const createReplayScene = async (
         if (cascades) receiveCascades(cascades);
         cascades?.kept?.changed();
         copies = farCopies(THREE, model);
+        stillCourt = model;
         plain.visible = false;
         // Where the real floor is, a little off the middle (where the ball's stand is): the marks go just over it,
         // and the rings a little over the players' feet, which are on it
@@ -1728,6 +1782,17 @@ export const createReplayScene = async (
         const floorAt = heights.length > 0 ? Math.max(...heights) : 0;
         for (const mark of lying) mark.part.position.y = mark.over + (mark.atFeet ? ringLift : floorAt);
         showAgain();
+        making = true;
+        try {
+          // (the cubemap is drawn once it has come, which would wait for every shader being made)
+          await Promise.all(coming);
+          await rehearse();
+          await makeShaders();
+        } finally {
+          making = false;
+        }
+        // Another came, or this one went, while they were made: it was let go of with its scene
+        if (disposed || turn !== courtTurn) return false;
         if (!courtLogged) log.info('The theater shows the real court', undefined, facts());
         courtLogged = true;
         return true;
@@ -1742,7 +1807,7 @@ export const createReplayScene = async (
       scene.remove(realCourt);
       releaseModel(THREE, scene, realCourt);
       realCourt = null;
-      copies = null;
+      copies = stillCourt = null;
       scoreboard = null;
       standing = [];
       plain.visible = true;
@@ -1814,19 +1879,20 @@ export function teamGlow(THREE: Three, model: Object3D, color: string): Glow {
     return { show: tint };
   }
   const shells: Mesh[] = [];
-  const look = new THREE.MeshBasicMaterial({ color, side: THREE.BackSide });
-  look.onBeforeCompile = shader => {
+  // One for what bones move and one for the rest: three.js works a shared one's shader out again at each turn
+  const [still, moved] = [0, 1].map(() => new THREE.MeshBasicMaterial({ color, side: THREE.BackSide }));
+  still.onBeforeCompile = moved.onBeforeCompile = shader => {
     shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n  float away = length((modelViewMatrix * vec4(position, 1.0)).xyz);\n  transformed += normalize(normal) * ${outlineWidth.toFixed(4)} * clamp(away / ${outlineNear.toFixed(1)}, 1.0, ${outlineWidest.toFixed(1)});`);
   };
   for (const piece of pieces) {
     const skinned = piece as SkinnedMesh;
     let shell: Mesh;
     if (skinned.isSkinnedMesh) {
-      const bound = new THREE.SkinnedMesh(piece.geometry, look);
+      const bound = new THREE.SkinnedMesh(piece.geometry, moved);
       bound.bind(skinned.skeleton, skinned.bindMatrix);
       shell = bound;
     } else {
-      shell = new THREE.Mesh(piece.geometry, look);
+      shell = new THREE.Mesh(piece.geometry, still);
     }
     shell.name = 'team-glow';
     // Its piece's child: it moves, and hides, with it. Drawn wherever the armor may be, as the armor is

@@ -1,9 +1,27 @@
 import * as THREE from 'three';
-import { partSides } from './gameBothSides';
+import { partSides, partSkinned } from './gameBothSides';
 
 describe('gameBothSides', () => {
   const glass = (settings: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ transparent: true, side: THREE.DoubleSide, name: 'glass', ...settings });
   const mesh = (material: THREE.Material | THREE.Material[]) => new THREE.Mesh(new THREE.BoxGeometry(), material);
+
+  it('gives the pieces no bones move a material of their own where they share one with those they do', () => {
+    const root = new THREE.Group(), shared = new THREE.MeshStandardMaterial({ name: 'lite' }), alone = new THREE.MeshStandardMaterial(), joined = new THREE.MeshStandardMaterial();
+    joined.onBeforeCompile = () => undefined;
+    const armor = new THREE.SkinnedMesh(new THREE.BoxGeometry(), shared), cape = new THREE.SkinnedMesh(new THREE.BoxGeometry(), joined);
+    const [hammer, sword, other, held] = [shared, shared, alone, joined].map(material => mesh(material));
+    root.add(armor, cape, hammer, sword, other, held);
+
+    expect(partSkinned(root)).toBe(1);
+
+    expect(armor.material).toBe(shared);
+    expect(hammer.material).not.toBe(shared);
+    expect(sword.material).toBe(hammer.material);
+    expect((hammer.material as THREE.Material).name).toBe('lite');
+    // One worn by neither kind with the other, or with something joined to its shader already, is left
+    expect([other.material, held.material, cape.material]).toEqual([alone, joined, joined]);
+    expect(partSkinned(root)).toBe(0);
+  });
 
   it('parts a see-through piece in its back and then its front, in the same place, each side one material for all pieces', () => {
     const root = new THREE.Group(), whole = glass({ opacity: 0.25 });
