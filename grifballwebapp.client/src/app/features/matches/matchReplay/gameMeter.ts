@@ -120,6 +120,12 @@ export function easedExposure(range: readonly [number, number], start = range[0]
   let targets: { target: number, at: number }[] = [];
   return {
     get value() { return value; },
+    /** As at the start: nothing measured yet. */
+    restart() {
+      value = start;
+      settling = 0;
+      targets = [];
+    },
     /** The next targets are taken at once. */
     jump() {
       settling = 0;
@@ -257,20 +263,31 @@ export function gameMeter(THREE: Three, renderer: MeterRenderer, frame: Instance
     }
   };
 
+  const joinAll = (shown: Object3D) => {
+    shown.traverse(part => {
+      const mesh = part as Mesh;
+      if (!mesh.material) return;
+      for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) join(m, mesh.name === 'game-sky');
+    });
+  };
+
   return {
     target,
     material,
     eased,
+    /** The materials there write the light on them from now on: before their shaders are made, so that they are made once. */
+    join: joinAll,
+    /** What was measured so far was not the picture (a drawing with nothing in it): the exposure starts anew, and a reading still to come does not count. */
+    restart() {
+      view++;
+      frames = 0;
+      eased.restart();
+      exposed.value = 2 ** eased.value;
+    },
     /** Before a frame of `shown` from `camera`: its new materials joined (looked for now and then), a jump seen, the exposure's step. */
     look(shown: Object3D, camera: Camera) {
       if (broken) return;
-      if (frames++ % 60 === 0) {
-        shown.traverse(part => {
-          const mesh = part as Mesh;
-          if (!mesh.material) return;
-          for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) join(m, mesh.name === 'game-sky');
-        });
-      }
+      if (frames++ % 60 === 0) joinAll(shown);
       const at = now();
       camera.getWorldPosition(place);
       camera.getWorldDirection(way);
