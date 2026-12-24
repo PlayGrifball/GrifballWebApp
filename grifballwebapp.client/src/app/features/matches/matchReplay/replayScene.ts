@@ -615,7 +615,7 @@ export const createReplayScene = async (
   const drawCourt = () => {
     if (water) water.shade();
     else occlusion?.draw(scene, camera);
-    display?.begin();
+    display?.begin(scene, camera);
     if (water) water.draw();
     else renderer.render(scene, camera);
   };
@@ -1204,7 +1204,8 @@ export const createReplayScene = async (
     lightByProbes(model, shade);
     // After the fog and every other join: the water's shader takes the material's fog by pixel
     const settings = readGameWater(model.userData['environment']);
-    const lake = settings ? gameWater(THREE, drawing.renderer as unknown as WaterRenderer, model, settings, url => new THREE.TextureLoader().load(url)) : null;
+    const lake = settings ? gameWater(THREE, drawing.renderer as unknown as WaterRenderer, model, settings) : null;
+    lake?.ready.catch((error: unknown) => log.warn('The water\'s pictures could not be read: it is drawn without its waves', error));
     const wet = lake && {
       shade: () => lake.without(() => shade.draw(scene, camera)),
       draw: () => lake.draw(scene, camera, { color: pass.target.texture, depth: shade.depth, width: pass.target.width, height: pass.target.height }),

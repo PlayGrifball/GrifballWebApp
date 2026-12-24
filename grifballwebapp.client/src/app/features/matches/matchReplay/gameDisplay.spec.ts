@@ -96,6 +96,29 @@ describe('gameDisplay', () => {
     }
   });
 
+  it('takes the exposure measured of what the camera sees when it is on and the renderer can read it, and the fixed one otherwise', async () => {
+    const THREE = await import('three');
+    const settings = readGameDisplay({ display: testDisplay() })!;
+    const renderer = { ...recording(), readRenderTargetPixelsAsync: jasmine.createSpy('read').and.returnValue(new Promise(() => undefined)) };
+    const pass = gameDisplayPass(THREE, renderer, settings, -1, null, true);
+    const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
+
+    pass.begin(scene, camera);
+    pass.end();
+
+    // The light's own picture is drawn after the frame, before the frame goes on
+    expect(renderer.drawn.map(d => d.target)).toEqual([pass.meter!.target, null]);
+    expect(pass.material.defines).toEqual({ GAME_METER: '' });
+    expect(pass.material.uniforms['exposure'].value).toBe(0.5);
+    pass.dispose();
+    for (const plain of [gameDisplayPass(THREE, renderer, settings, -1, null, false), gameDisplayPass(THREE, recording(), settings, -1, null, true)]) {
+      expect(plain.meter).toBeNull();
+      plain.begin(scene, camera);
+      expect(plain.material.uniforms['exposure'].value).toBe(0.5);
+      plain.dispose();
+    }
+  });
+
   it('turns the table into floats the pass filters by hand (texel by texel, as the game\'s trilinear sampler), and lets go of all it made', async () => {
     const THREE = await import('three');
     const pass = gameDisplayPass(THREE, recording(), readGameDisplay({ display: testDisplay(2, 65535) })!);
