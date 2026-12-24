@@ -24,6 +24,7 @@ import { sameLooks } from './gameFewerShaders';
 import { isShape, joinShapes, shapeOf } from './gameWhole';
 import { applyGamePanes } from './gamePanes';
 import { applyGameRocks } from './gameRocks';
+import { phoneLakes } from './gamePhoneLake';
 import { withGameNormals } from './gameNormals';
 import { fogTheSky, GAME_FOG_ACTIVE, gameFogUniforms, readGameFog, withGameFog } from './gameFog';
 import { gameStarsMesh, readGameStars, starsThroughFog, starsView } from './gameStars';
@@ -844,6 +845,14 @@ export const createReplayScene = async (
     copies?.all();
     cascades?.kept?.draw(movers());
   };
+  /** Whether a phone's one shadow map (shadeOnce) is still to be drawn: with the first frame of the court, when all of it stands. */
+  let shadowDue = false;
+  /** Has it drawn with this frame, of every piece: those out of the view, and those hidden to clear it. */
+  const drawOnce = () => {
+    shadowDue = false;
+    showStanding();
+    (renderer as unknown as { shadowMap: { needsUpdate: boolean } }).shadowMap.needsUpdate = true;
+  };
   const frame = () => {
     if (making === courtTurn || heldUp > 0) return;
     const now = performance.now();
@@ -860,7 +869,8 @@ export const createReplayScene = async (
     if (display && ++cascadeFrames % 60 === 0) joinNewcomers();
     sunMaps();
     camera.updateMatrixWorld();
-    copies?.seenBy(camera);
+    if (shadowDue) drawOnce();
+    else copies?.seenBy(camera);
     view.see(camera, drawCourt);
     let armed = false;
     if (mode === 'first') {
@@ -1688,9 +1698,10 @@ export const createReplayScene = async (
    * Every frame reads it; none draws it again. Gives what takes it away.
    */
   const shadeOnce = (model: Object3D, sun: InstanceType<Three['DirectionalLight']>, middle: InstanceType<Three['Vector3']>): (() => void) => {
-    const shadows = (drawing.renderer as unknown as { shadowMap?: { enabled: boolean, type: number, autoUpdate: boolean, needsUpdate: boolean } }).shadowMap;
+    const shadows = (drawing.renderer as unknown as { shadowMap?: { enabled: boolean, type: number, autoUpdate: boolean } }).shadowMap;
     if (!shadows) return () => undefined;
-    Object.assign(shadows, { enabled: true, type: THREE.PCFShadowMap, autoUpdate: false, needsUpdate: true });
+    Object.assign(shadows, { enabled: true, type: THREE.PCFShadowMap, autoUpdate: false });
+    shadowDue = true;
     const half = span * PHONE_SHADOW_SPANS, away = span * SHADOW_SUN_SPANS;
     sun.position.sub(middle).setLength(away).add(middle);
     sun.castShadow = true;
@@ -1698,16 +1709,17 @@ export const createReplayScene = async (
     Object.assign(sun.shadow.camera, { left: -half, right: half, top: half, bottom: -half, near: 1, far: away * 2 });
     sun.shadow.camera.updateProjectionMatrix();
     const texel = 2 * half / SHADOW_MAP_SIZE;
+    phoneLakes(THREE, model);
     sun.shadow.normalBias = 0.05;
     sun.shadow.bias = -SHADOW_BIAS_TEXELS * texel / (away * 2);
     model.traverse(part => {
       const mesh = part as Mesh;
       if (!mesh.isMesh) return;
-      const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-      mesh.castShadow = materials.every(m => !m.transparent);
+      mesh.castShadow = [mesh.material].flat().every(m => !m.transparent);
       mesh.receiveShadow = true;
     });
     return () => {
+      shadowDue = false;
       sun.castShadow = false;
       sun.shadow.dispose();
       shadows.autoUpdate = true;

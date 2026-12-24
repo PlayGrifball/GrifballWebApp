@@ -27,6 +27,12 @@ describe('applyGamePanes', () => {
     expect([picture.colorSpace, picture.wrapS, picture.wrapT, picture.anisotropy, picture.channel]).toEqual([THREE.SRGBColorSpace, THREE.RepeatWrapping, THREE.RepeatWrapping, 8, 0]);
   });
 
+  it('reads the picture through the first coordinates when the file does not say which', async () => {
+    const { taken, picture } = await setup({ textures: { opacity: 7 } });
+
+    expect([taken, picture.channel]).toEqual([1, 0]);
+  });
+
   it('leaves a pane of a file without the picture as it is', async () => {
     for (const extension of [null, {}, { textures: {} }]) {
       const { material, taken, loaded } = await setup(extension);
