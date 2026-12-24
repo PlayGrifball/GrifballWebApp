@@ -2243,7 +2243,7 @@ describe('with the game\'s own clips', () => {
     const shader = { uniforms: {} as Record<string, { value: unknown }>, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
     (pieces[0].material as unknown as { onBeforeCompile(shader: unknown, renderer: unknown): void }).onBeforeCompile(shader, null);
     expect(Object.keys(shader.uniforms)).toEqual(jasmine.arrayContaining(['gameSkyReach', 'gameAoMap', 'CSM_cascades', 'gameFogB']));
-    const sky = shader.fragmentShader.indexOf('irradiance += gameKept( material, geometryNormal, geometryViewDir ) * PI * gameAmbient('), shaded = shader.fragmentShader.indexOf('reflectedLight.indirectDiffuse *= gameAoBoth;');
+    const sky = shader.fragmentShader.indexOf('irradiance += gameKept( material, geometryNormal, geometryViewDir ) * PI * gameAmbient('), shaded = shader.fragmentShader.indexOf('reflectedLight.indirectDiffuse *= min( gameAoBoth, gameAoGrain / gameAoOwn );');
     expect(sky).toBeGreaterThan(0);
     expect(shaded).toBeGreaterThan(sky);
     expect(shader.fragmentShader).toContain('float gameSurfaceRoughness = material.roughness;');
