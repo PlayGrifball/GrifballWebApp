@@ -223,6 +223,11 @@ describe('applyInfiniteCoatings', () => {
     expect(patched).toContain('totalEmissiveRadiance += co.glow;');
   });
 
+  it('runs a normal map\'s y the way v runs, as the frame it is turned by: down, in glTF as in the game', () => {
+    expect(coatingDeclarations).toContain('float y = c.g * 2.0 - 1.0;');
+    expect(coatingDeclarations).not.toContain('1.0 - c.g');
+  });
+
   it('reads a part without its own normal map through the coating\'s UV set all the same', async () => {
     const { coated } = await setup(coating({ textures: { asg: 0, mask0: 1 } }));
     const material = coated.material as InstanceType<typeof import('three').MeshStandardMaterial>;
