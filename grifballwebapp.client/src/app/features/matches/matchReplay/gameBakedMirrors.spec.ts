@@ -48,7 +48,8 @@ describe('gameBakedMirrors', () => {
     expect(BAKED_GLSL).toContain('vec3 gameInside = clamp( min( gameWorld - gameVolumeMin, gameVolumeMax - gameWorld ) / 1.524, 0.0, 1.0 );');
     expect(BAKED_GLSL).toContain('float gameShare = gameVolumeOn * smoothstep( 0.0, 1.0, gameInside.x * gameInside.y * gameInside.z );');
     // The probes' visibility without its scalar by distance: 0.5 up to 150 of the game's units, 1 from 1500
-    expect(BAKED_GLSL).toContain('gameProbeLight.a / mix( 0.5, 1.0, clamp( ( length( vViewPosition ) / 3.048 - 150.0 ) / 1350.0, 0.0, 1.0 ) )');
+    expect(BAKED_UNIFORMS).toContain('#define GAME_PROBE_DEPTH mix( 0.5, 1.0, clamp( ( length( vViewPosition ) / 3.048 - 150.0 ) / 1350.0, 0.0, 1.0 ) )\n');
+    expect(BAKED_GLSL).toContain('gameProbeLight.a / GAME_PROBE_DEPTH');
     expect(BAKED_GLSL).toContain('envMapColor.rgb = gameSeen * textureLod( gameMapMap, gameRay, gameLevel ).rgb;');
   });
 

@@ -1147,8 +1147,8 @@ export const createReplayScene = async (
     mirror.drawn = true;
     copies?.all();
     const shade = occlusion?.uniforms.gameAoMap, shaded = shade?.value;
-    // Both fogs: the atmospheric one's strength and the volumetric one's density. The game's own capture has the first
-    const fogs = fogging && !GAME_VOLUME_FOG ? [mirror.baked ? undefined : fogging.uniforms['gameFogB'], fogging.uniforms['gameFogVolume']].flatMap(u => (u ? [u.value as { x: number }] : [])) : [];
+    // Both fogs: the atmospheric one's strength and the volumetric one's density. The game's own capture has them
+    const fogs = fogging && !GAME_VOLUME_FOG && !mirror.baked ? [fogging.uniforms['gameFogB'], fogging.uniforms['gameFogVolume']].flatMap(u => (u ? [u.value as { x: number }] : [])) : [];
     const fogged = fogs.map(fog => fog.x), reflections = scene.environmentIntensity;
     const shadows = (drawing.renderer as unknown as { shadowMap?: { autoUpdate: boolean } }).shadowMap, updating = shadows?.autoUpdate;
     const unshaded = unshadedLayers(THREE);
