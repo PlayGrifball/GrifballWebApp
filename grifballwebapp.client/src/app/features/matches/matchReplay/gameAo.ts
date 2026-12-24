@@ -53,6 +53,7 @@
  */
 import { PROBE_LIGHT } from './gameAmbient';
 import { GameProbes } from './gameProbes';
+import { GameScreenMirrors } from './gameScreenMirrors';
 import { joinShader } from './shaderPatch';
 
 type Three = typeof import('three');
@@ -257,7 +258,7 @@ export const shares = (direct: string): string => /* glsl */ `
  */
 export function occludedFragment(fragment: string): string | null {
   const direct = DIRECT.find(([chunk]) => fragment.includes(chunk))?.[1];
-  if (!direct || !fragment.includes('void main() {') || !fragment.includes('#include <aomap_fragment>') || fragment.includes('gameAoMap')) return null;
+  if (!direct || !fragment.includes('void main() {') || !fragment.includes('#include <aomap_fragment>') || fragment.includes('#define GAME_AO')) return null;
   return AO_FRAGMENT_TOP + fragment
     .replace('void main() {', `${shares(direct)}void main() {\n\tgameAoSeen = texture( gameAoMap, vec3( gl_FragCoord.xy * gameAoTexel, 0.0 ) ).r;\n\tgameAoScreen = gameAoSeen;\n\tgameProbeLight = texture( gameAoMap, vec3( gl_FragCoord.xy * gameAoTexel, 1.0 ) );`)
     .replace('#include <aomap_fragment>', /* glsl */ `vec3 gameAoMirrored = reflectedLight.indirectSpecular;
@@ -290,9 +291,9 @@ export function solidPiece(part: Object3D): boolean {
 /** How three.js draws a piece, each with a shader of its own: 0 alone, 1 many in one go, 2 by bones. */
 const kindOf = (piece: Mesh & { isInstancedMesh?: boolean, isSkinnedMesh?: boolean }): number => (piece.isSkinnedMesh ? 2 : Number(!!piece.isInstancedMesh));
 
-/** What a lit material reads where there is no occlusion and there are no light probes: both layers of one texel. */
+/** What a lit material reads where there is no occlusion and there are no light probes: nor anything mirrored on the screen: the layers of one texel. */
 export function unshadedLayers(THREE: Three) {
-  const layers = new THREE.DataArrayTexture(new Float32Array([1, 1, 1, 1, 0, 0, 0, -1]), 1, 1, 2);
+  const layers = new THREE.DataArrayTexture(new Float32Array([1, 1, 1, 1, 0, 0, 0, -1, 0, 0, 0, 0]), 1, 1, 3);
   layers.type = THREE.FloatType;
   layers.needsUpdate = true;
   return layers;
@@ -307,11 +308,13 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
   const depth = new THREE.DepthTexture(1, 1);
   const pieces = new THREE.WebGLRenderTarget(1, 1, { depthTexture: depth, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
   const picture = () => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false });
-  // Its layers: the occlusion, and the light probes' light
-  const shaded = new THREE.WebGLArrayRenderTarget(1, 1, 2, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false });
+  // Its layers: the occlusion, the light probes' light, and what is mirrored on the screen
+  const shaded = new THREE.WebGLArrayRenderTarget(1, 1, 3, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false });
   const dark = new THREE.ShaderMaterial({ vertexShader: VERTEX, fragmentShader: 'void main() { gl_FragColor = vec4( 0.0, 0.0, 0.0, - 1.0 ); }', depthTest: false, depthWrite: false });
   /** The map's light probes, once they are loaded. */
   let probes: GameProbes | null = null;
+  /** What is mirrored on the screen, where it is looked for. */
+  let mirrors: GameScreenMirrors | null = null;
   /** Whether the layer the materials read says that there are no probes, at its size of now. */
   let blank = false;
   // Pieces drawn alone, many in one go and by bones each have a material: three.js works a shared one's shader out again
@@ -399,7 +402,7 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
   const fit = (width: number, height: number) => {
     if (pieces.width === width && pieces.height === height) return;
     pieces.setSize(width, height);
-    shaded.setSize(width, height, 2);
+    shaded.setSize(width, height, 3);
     for (const [i, layer] of layers.entries()) {
       layer.size.value.set(Math.ceil(width / layerPixels(i)), Math.ceil(height / layerPixels(i)));
       for (const target of new Set([layer.alone, layer.joined])) target.setSize(layer.size.value.x, layer.size.value.y);
@@ -464,7 +467,14 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
       if (probes) probes.draw({ depth, normals: pieces.texture, width, height, camera, screen: over, target: shaded, layer: 1 });
       else if (!blank) over(dark, shaded, 1);
       blank = !probes;
+      const pass = { depth, normals: pieces.texture, width, height, camera, screen: over, target: shaded, layer: 2 };
+      if (side === undefined) mirrors?.draw(pass);
+      else mirrors?.leave(pass);
       renderer.setRenderTarget(before);
+    },
+    /** What is mirrored on the screen is worked out from now on, from the same pictures. */
+    mirror(given: GameScreenMirrors) {
+      mirrors = given;
     },
     /** Whether the map's light probes light the pieces. */
     lit: () => probes !== null,
@@ -479,6 +489,7 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
       depth.dispose();
       for (const material of [...normals, whole, dark, ...layers.map(layer => layer.occlusion), ...joins.map(join => join.material)]) material.dispose();
       probes?.dispose();
+      mirrors?.dispose();
       quad.geometry.dispose();
     },
   };

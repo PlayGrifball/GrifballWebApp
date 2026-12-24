@@ -329,9 +329,9 @@ describe('gameAo', () => {
 
     ao.dispose();
 
-    // No occlusion in the first layer, and in the second that there are no light probes
+    // No occlusion in the first layer, in the second that there are no light probes, in the third nothing mirrored
     const left = ao.uniforms.gameAoMap.value as THREE.DataArrayTexture;
     expect(left as unknown).not.toBe(map);
-    expect(Array.from(left.image.data as unknown as Float32Array)).toEqual([1, 1, 1, 1, 0, 0, 0, -1]);
+    expect(Array.from(left.image.data as unknown as Float32Array)).toEqual([1, 1, 1, 1, 0, 0, 0, -1, 0, 0, 0, 0]);
   });
 });

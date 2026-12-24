@@ -48,7 +48,7 @@ describe('gameBakedMirrors', () => {
     expect(BAKED_GLSL).toContain('float gameShare = gameVolumeOn * smoothstep( 0.0, 1.0, gameInside.x * gameInside.y * gameInside.z );');
     // The probes' visibility as the ambient light has it, the level's scalar by distance in it, and no strength beside it
     expect(BAKED_GLSL).toContain('gameSeen = gameProbeLight.a >= 0.0 ? gameProbeLight.a : gameSeen * gameSeen;');
-    expect(BAKED_GLSL).toContain('normalize( gameLeaves - gameVolumeAt ), gameLevel ).rgb, gameShare );\n\t\t\t\t}\n\t\t\t}');
+    expect(BAKED_GLSL).toContain('normalize( gameLeaves - gameVolumeAt ), gameLevel ).rgb, gameShare );\n\t\t\t\t}\n\t\t\t\t#ifdef GAME_AO');
     expect(BAKED_GLSL).toContain('envMapColor.rgb = gameSeen * textureLod( gameMapMap, gameRay, gameLevel ).rgb;');
   });
 
