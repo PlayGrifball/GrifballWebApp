@@ -327,7 +327,7 @@ export const createReplayScene = async (
   /** The court (its turn) whose shaders are being made: the last picture stands meanwhile. */
   let making: number | null = null;
   /** A court with its water as the game's shader draws it (gameWater.ts): its contact shading, then its frame. Null without. */
-  let water: { waters: ReadonlySet<Object3D>, shade: () => void, draw: () => void } | null = null;
+  let water: { waters: ReadonlySet<Object3D>, shade: () => void, shadeFace: (from: InstanceType<Three['PerspectiveCamera']>, side: number) => void, draw: () => void } | null = null;
   /** The game's temporal antialiasing, with the game's display where the renderer can keep its pictures. Null: four samples a pixel. */
   let temporal: GameTemporal | null = null;
   /** Where the court's effects lie on the picture, for it. */
@@ -1262,7 +1262,11 @@ export const createReplayScene = async (
   const lightCubemaps = (mirror: NonNullable<typeof mirrored>) => {
     const shading = occlusion;
     if (!shading) return { lightFace: {}, giveBack: () => { /* Nothing was taken */ } };
-    if (mirror.baked && shading.lit()) return { lightFace: { beforeFace: (from: InstanceType<Three['PerspectiveCamera']>, side: number) => shading.draw(scene, from, side) }, giveBack: () => { /* The next frame draws its own */ } };
+    if (mirror.baked && shading.lit()) {
+      // Without the lake, as each frame's: what the shading has seen takes it, and the lake would show the shade of its bed in what it mirrors
+      const beforeFace = (from: InstanceType<Three['PerspectiveCamera']>, side: number) => (water ? water.shadeFace(from, side) : shading.draw(scene, from, side));
+      return { lightFace: { beforeFace }, giveBack: () => { /* The next frame draws its own */ } };
+    }
     const picture = shading.uniforms.gameAoMap, shaded = picture.value, unshaded = unshadedLayers(THREE);
     picture.value = unshaded;
     return { lightFace: {}, giveBack: () => {
@@ -1388,6 +1392,7 @@ export const createReplayScene = async (
     const wet = lake && {
       waters: lake.waters,
       shade: () => lake.without(() => shade.draw(view.scene, camera)),
+      shadeFace: (from: InstanceType<Three['PerspectiveCamera']>, side: number) => lake.without(() => shade.draw(scene, from, side)),
       draw: () => lake.draw(view.scene, camera, { get color() { return pass.seen(); }, depth: shade.depth, width: pass.target.width, height: pass.target.height }),
     };
     water = wet;

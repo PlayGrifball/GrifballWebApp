@@ -1865,17 +1865,21 @@ describe('with the game\'s own clips', () => {
     reversed.widths.forEach((width, i) => expect(width).toBeCloseTo(usual.widths[i], 1));
   });
 
-  it('draws a court whose file carries its water in the water\'s two steps, its contact shading without the water', async () => {
-    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
-    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());
-    // The triangle as a lake: its material named as the file's water names it
+  /** The triangle as a lake, its material named as the file's water names it, in a court of this environment. */
+  const lakeWith = (environment: object) => {
     const gltf = JSON.parse(atob(triangle.split(',')[1]));
     gltf.materials = [{ name: 'lake' }];
     gltf.meshes[0].primitives[0].material = 0;
     const values = Object.fromEntries(Object.entries(WATER_FIELDS).map(([field, count]) => [field, new Array(count).fill(0.5)]));
     const water = { unitMeters: 3.048, curves: { noise: 'srgb' }, surfaces: [{ material: 'lake', values, pictures: Object.fromEntries(WATER_PICTURES.map(name => [name, 'data:image/png;base64,iVBORw0KGgo='])) }] };
-    gltf.scenes[0].extras = { environment: { ...gameSkyEnvironment, water } };
-    expect(await scene.court('data:model/gltf+json;base64,' + btoa(JSON.stringify(gltf)))).toBeTrue();
+    gltf.scenes[0].extras = { environment: { ...environment, water } };
+    return 'data:model/gltf+json;base64,' + btoa(JSON.stringify(gltf));
+  };
+
+  it('draws a court whose file carries its water in the water\'s two steps, its contact shading without the water', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());
+    expect(await scene.court(lakeWith(gameSkyEnvironment))).toBeTrue();
     const lake = named('real-court').getObjectByProperty('isMesh', true) as unknown as { layers: { mask: number }, material: { customProgramCacheKey(): string } };
     expect(lake.material.customProgramCacheKey()).toContain(WATER_PATCH);
     // Never joined to the contact shading: its depth is drawn without the water
@@ -1895,6 +1899,27 @@ describe('with the game\'s own clips', () => {
     const after = frames.length;
     draw(0);
     expect(frames.length - after).toBe(1);
+    scene.dispose();
+  });
+
+  it('leaves the lake out of the contact shading its cubemaps\' faces get too: it would show the shade of its bed', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    mirrors = true;
+    const packed = new Uint8Array(await new Response(new Blob([new Uint8Array(8 * (36 * 5 + 196 * 2))]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());
+    const lightProbes = { min: [-20, -20, 40], max: [20, 20, 80], count: [2, 2, 2], fade: [0.5, 0.5], farthest: 36, widest: 18, data: btoa(Array.from(packed, b => String.fromCharCode(b)).join('')) };
+    const THREE = await import('three');
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());
+    expect(await scene.court(lakeWith({ ...wholeLook, lightProbes }))).toBeTrue();
+    for (let frame = 0; frame < VOLUME_AFTER_FRAMES + 1; frame++) draw();
+
+    const faces = skyLights.flatMap(light => (light.view ? [light.view as { beforeFace?: (camera: unknown, side: number) => void }] : []));
+    expect(faces.length).toBeGreaterThan(0);
+    const lake = named('real-court').getObjectByProperty('isMesh', true) as unknown as { visible: boolean, material: { customProgramCacheKey(): string } };
+    for (const { beforeFace } of faces) beforeFace!(new THREE.PerspectiveCamera(-90, 1, 0.2, 500), 128);
+
+    expect(lake.material.customProgramCacheKey()).toContain(WATER_PATCH);
+    expect(lake.material.customProgramCacheKey()).not.toContain(AO_PATCH);
+    expect(lake.visible).toBeTrue();
     scene.dispose();
   });
 
