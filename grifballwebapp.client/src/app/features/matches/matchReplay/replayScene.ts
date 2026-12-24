@@ -41,7 +41,7 @@ import { gameAmbientUniforms, readGameAmbient, withGameAmbient } from './gameAmb
 import { gameDiffuseUniforms, withGameDiffuse, withGameDiffuseChunk } from './gameDiffuse';
 import { BAKED_CUBEMAP_HEIGHT, GameBakedUniforms, gameBakedUniforms, withGameBakedMirrors } from './gameBakedMirrors';
 import { GAME_VOLUME_FOG, gameVolumeUniforms, GameReflectionVolume, GameVolumeUniforms, readGameReflectionVolumes, showVolume, VOLUME_AFTER_FRAMES, volumeInScene, withGameReflectionVolume, withTheCourtAlone } from './gameReflectionVolume';
-import { applyEnergySwords, applyHardLights, BladeView, applyInfiniteCoatings, boundsOf, hardLightSort, keepInView, onPhone, releaseDecodedPictures, releaseModel, SceneGraphicsFactory, sharpenTextures, shrinkTextures, textureMegabytes, webglGraphics } from '../../players';
+import { applyEnergySwords, applyHardLights, BladeView, applyInfiniteCoatings, boundsOf, hardLightSort, joinCoatedParts, keepInView, onPhone, releaseDecodedPictures, releaseModel, SceneGraphicsFactory, sharpenTextures, shrinkTextures, textureMegabytes, webglGraphics } from '../../players';
 import { PlayerMoment, Replay, ReplayCourt, ReplayLife } from './replayFile';
 import { teamColor } from './replayCourt';
 import { Gait, gaitAt } from './replayGait';
@@ -1758,11 +1758,12 @@ export const createReplayScene = async (
         if (!onPhone()) await applyInfiniteCoatings(THREE, gltf.scene, i => gltf.parser.getDependency('texture', i), log, drawing.anisotropy);
         const model = gltf.scene;
         if (!disposed) await shrinkTextures(THREE, model, spartanTextureHere(), log);
+        keepInView(THREE, model);
+        await joinCoatedParts(THREE, model, () => disposed);
         if (disposed) {
           releaseModel(THREE, scene, model);
           return false;
         }
-        keepInView(THREE, model);
         // Standing as posed in its stance (still: a replay moves it about, it does not act yet), feet on the floor
         const mixer = new THREE.AnimationMixer(model);
         let standing: AnimationAction | null = null;

@@ -1,0 +1,186 @@
+import { webgl } from '@shared/testing/spartanModels';
+import { joinCoatedParts, partsFragment, partsVertex, ROW, rowOf } from './coatedParts';
+import { applyInfiniteCoatings, CoatingExtension, CoatingZone, coatingDeclarations, INFINITE_COATING_EXTENSION, patchCoatingShader } from './infiniteCoating';
+
+describe('joinCoatedParts', () => {
+  type Three = typeof import('three');
+  /** A number that looks picked at random, the same one each time. */
+  const some = (seed: number) => { const x = Math.sin(seed * 12.9898) * 43758.5453; return x - Math.floor(x); };
+  const zone = (seed: number, gradient: number, normal: number): CoatingZone => ({
+    on: some(seed) > 0.2, gradient, normal, gradientScale: [1 + some(seed + 1), 2], normalScale: [1, 1 + some(seed + 2)],
+    top: [some(seed + 3), 0.5, 1], mid: [0.2, some(seed + 4), 0.6], bot: [0.1, 0, some(seed + 5)],
+    roughness: 2 + some(seed + 6), roughnessBlack: 0.1, roughnessWhite: some(seed + 7), metallic: some(seed + 8),
+    scratchColor: [some(seed + 9), 0.5, 0.5], scratchMetallic: 1, scratchRoughness: some(seed + 10), emissive: 0.2 * some(seed + 11),
+  });
+  /** Part `at`'s coating: its own pictures (four from 10 x `at` on), the swatches 100..103 all parts share. */
+  const coating = (at: number, changes: Partial<CoatingExtension> = {}): CoatingExtension => ({
+    texCoord: 1, textures: { asg: at * 10, mask0: at * 10 + 1, mask1: at * 10 + 2, normal: at * 10 + 3 },
+    density: [4 + at, 2], offset: [0.25 * at, 0.5], grime: 0.6, scratch: 0.7, ao: 1 + 0.1 * at, detailNormals: at !== 1,
+    zones: Array.from({ length: 8 }, (_, k) => zone(at * 100 + k * 20, 100 + (k % 2), 102 + (k % 2))),
+    ...changes,
+  });
+  const picture = async (index: number, width: number, height: number) => {
+    const data = new Uint8ClampedArray(width * height * 4);
+    for (let i = 0; i < data.length; i++) data[i] = i % 4 === 3 ? 255 : Math.floor(64 + 128 * some(index * 1000 + i));
+    return createImageBitmap(new ImageData(data, width, height));
+  };
+
+  /** Three parts side by side under a weapon's node, each a square of its own, wearing the coatings given. */
+  async function weapon(coatings: CoatingExtension[], { sizes = {}, marked = true }: { sizes?: Record<number, [number, number]>, marked?: boolean } = {}) {
+    const THREE = await import('three');
+    const root = new THREE.Group(), node = new THREE.Group();
+    if (marked) node.userData['weapon'] = 'Gravity Hammer';
+    root.add(node);
+    coatings.forEach((ext, at) => {
+      const square = new THREE.PlaneGeometry(1, 2);
+      square.translate(at - 1, 0, 0);
+      square.setAttribute('uv1', square.getAttribute('uv').clone());
+      const material = new THREE.MeshStandardMaterial({ name: `lite|coating:${at}` });
+      material.userData['gltfExtensions'] = { [INFINITE_COATING_EXTENSION]: ext };
+      node.add(new THREE.Mesh(square, material));
+    });
+    const pictures: InstanceType<Three['Texture']>[] = [];
+    await applyInfiniteCoatings(THREE, root, async index => {
+      const texture = new THREE.Texture(await picture(index, ...(sizes[index] ?? [16, 16])));
+      texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+      texture.needsUpdate = true;
+      pictures.push(texture);
+      return texture;
+    }, { warn: fail }, 1);
+    return { THREE, root, node, pictures };
+  }
+
+  it('makes one mesh of a weapon\'s parts, its corners told apart, and lets go of what only the parts used', async () => {
+    const { THREE, root, node, pictures } = await weapon([coating(0), coating(1), coating(2)]);
+    const freed = pictures.map(texture => { const said = jasmine.createSpy('dispose'); texture.addEventListener('dispose', said); return said; });
+
+    expect(await joinCoatedParts(THREE, root)).toBe(3);
+
+    expect(node.children).toHaveSize(1);
+    const joined = node.children[0] as InstanceType<Three['Mesh']>, look = joined.material as InstanceType<Three['MeshStandardMaterial']>;
+    expect([...(joined.geometry.getAttribute('coatedPart') as InstanceType<Three['BufferAttribute']>).array]).toEqual([0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2]);
+    expect(joined.geometry.index!.count).toBe(18);
+    expect(Math.max(...joined.geometry.index!.array)).toBe(11);
+    expect(look.userData['coatedParts']).toBe(3);
+    const { uniforms } = look as unknown as { uniforms: Record<string, { value: { image: { width: number, height: number, depth: number, data: ArrayLike<number> } } }> };
+    expect([uniforms['cMasks'].value.image.depth, uniforms['cBaseNormals'].value.image.depth]).toEqual([9, 3]);
+    expect([uniforms['cNumbers'].value.image.width, uniforms['cNumbers'].value.image.height]).toEqual([ROW, 3]);
+    // The parts' own twelve pictures are gone (the swatches' went into their arrays before)
+    expect(freed.filter(said => said.calls.count() > 0).length).toBeGreaterThanOrEqual(12);
+    // Nothing is left to join
+    expect(await joinCoatedParts(THREE, root)).toBe(0);
+  });
+
+  it('leaves apart a part of another picture size, an unmarked model\'s weapon, a Forge block and one part alone', async () => {
+    const large = await weapon([coating(0), coating(1), coating(2)], { sizes: { 23: [32, 32] } });
+    expect(await joinCoatedParts(large.THREE, large.root)).toBe(2);
+    expect(large.node.children).toHaveSize(2);
+    const uneven = await weapon([coating(0), coating(1)], { sizes: { 1: [32, 16] } });
+    expect(await joinCoatedParts(uneven.THREE, uneven.root)).toBe(0);
+    const unmarked = await weapon([coating(0), coating(1)], { marked: false });
+    expect(await joinCoatedParts(unmarked.THREE, unmarked.root)).toBe(0);
+    const forge = await weapon([coating(0, { swatchTexCoord: 0 }), coating(1, { swatchTexCoord: 0 })]);
+    expect(await joinCoatedParts(forge.THREE, forge.root)).toBe(0);
+    const stopped = await weapon([coating(0), coating(1)]);
+    expect(await joinCoatedParts(stopped.THREE, stopped.root, () => true)).toBe(0);
+  });
+
+  it('keeps a picture that a part left apart still shows', async () => {
+    const shared = coating(2);
+    const { THREE, root, node } = await weapon([coating(0), coating(1), { ...shared, textures: { ...shared.textures, asg: 0 } }], { sizes: { 23: [32, 32] } });
+    const other = node.children[2] as InstanceType<Three['Mesh']>;
+    const asg = (other.material as unknown as { uniforms: Record<string, { value: InstanceType<Three['Texture']> }> }).uniforms['cAsg'].value;
+
+    expect(await joinCoatedParts(THREE, root)).toBe(2);
+
+    expect((asg.image as ImageBitmap).width).toBe(16);
+    // And two parts that share one have it in one layer
+    const same = coating(1);
+    const pair = await weapon([coating(0), { ...same, textures: { ...same.textures, mask0: 1 } }]);
+    expect(await joinCoatedParts(pair.THREE, pair.root)).toBe(2);
+    const { uniforms } = (pair.node.children[0] as InstanceType<Three['Mesh']>).material as unknown as { uniforms: Record<string, { value: { image: { depth: number } } }> };
+    expect([uniforms['cMasks'].value.image.depth, uniforms['cBaseNormals'].value.image.depth]).toEqual([5, 2]);
+  });
+
+  it('joins a body on its bones', async () => {
+    const { THREE, root, node } = await weapon([coating(0), coating(1)], { marked: false });
+    const bone = new THREE.Bone(), skeleton = new THREE.Skeleton([bone]);
+    root.add(bone);
+    for (const part of [...node.children] as InstanceType<Three['Mesh']>[]) {
+      part.geometry.setAttribute('skinIndex', new THREE.Uint8BufferAttribute(new Uint8Array(16), 4));
+      part.geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(new Float32Array(16), 4));
+      const skinned = new THREE.SkinnedMesh(part.geometry, part.material);
+      skinned.bind(skeleton);
+      part.removeFromParent();
+      node.add(skinned);
+    }
+
+    expect(await joinCoatedParts(THREE, root)).toBe(2);
+
+    const joined = node.children[0] as InstanceType<Three['SkinnedMesh']>;
+    expect([joined.isSkinnedMesh, joined.skeleton, (joined.geometry.getAttribute('skinIndex') as InstanceType<Three['BufferAttribute']>).array.constructor]).toEqual([true, skeleton, Uint8Array]);
+  });
+
+  it('changes the coating\'s shader only where it knows it', () => {
+    const coated = patchCoatingShader('#include <common>\n#include <map_fragment>');
+    const made = partsFragment(coated)!;
+    expect(made).not.toContain('uniform sampler2D cAsg');
+    expect(made).toContain('texture(cMasks, vec3(uv, coatedLayers.z))');
+    expect(made.indexOf('texelFetch(cNumbers')).toBeLessThan(made.indexOf('co = coating('));
+    expect(partsFragment(coated.replace('uniform vec4 cGlobal;', 'uniform vec4 cGlobals;'))).toBeNull();
+    expect(partsFragment(coatingDeclarations)).toBeNull();
+    expect(partsVertex('#include <common>\n#include <uv_vertex>')).toContain('vCoatedPart = coatedPart;');
+  });
+
+  it('writes a part\'s numbers in its row', async () => {
+    const { node } = await weapon([coating(1)]);
+    const row = rowOf(((node.children[0] as InstanceType<Three['Mesh']>).material as unknown as { uniforms: Record<string, { value: unknown }> }).uniforms, [3, 4, 5, 1]);
+
+    expect(row).toHaveSize(ROW * 4);
+    // Its density and offset, its amounts, its layers
+    expect([...row.slice((ROW - 3) * 4)].map(n => Math.round(n * 100) / 100)).toEqual([5, 2, 0.25, 0.5, 0.6, 0.7, 1.1, 0, 3, 4, 5, 1]);
+  });
+
+  it('draws the very picture the parts draw apart, where the browser can draw WebGL', async () => {
+    if (!webgl) { pending('This browser has no WebGL.'); return; }
+    // The last has no second mask: a layer of one color stands for it
+    const bare = coating(2);
+    delete bare.textures.mask1;
+    const { THREE, root } = await weapon([coating(0), coating(1), bare]);
+    const canvas = Object.assign(document.createElement('canvas'), { width: 96, height: 64 });
+    const renderer = new THREE.WebGLRenderer({ canvas, preserveDrawingBuffer: true });
+    let error = '';
+    renderer.debug.onShaderError = (gl, program, vertex, fragment) => { error = `${gl.getShaderInfoLog(vertex)} ${gl.getShaderInfoLog(fragment)}`; };
+    const scene = new THREE.Scene(), camera = new THREE.OrthographicCamera(-1.5, 1.5, 1, -1, 0.1, 10), sun = new THREE.DirectionalLight(0xffffff, 2);
+    camera.position.z = 5;
+    sun.position.set(1, 2, 3);
+    scene.add(root, sun, new THREE.AmbientLight(0xffffff, 0.5));
+    const drawn = () => {
+      renderer.render(scene, camera);
+      const pixels = new Uint8Array(96 * 64 * 4), gl = renderer.getContext();
+      gl.readPixels(0, 0, 96, 64, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      return pixels;
+    };
+    // Drawn before they are joined, their decoded pictures would be let go of: the pictures are kept for the joining
+    root.traverse(part => {
+      const { uniforms } = ((part as InstanceType<Three['Mesh']>).material ?? {}) as { uniforms?: Record<string, { value: unknown }> };
+      for (const { value } of Object.values(uniforms ?? {})) if (value instanceof THREE.Texture && !(value instanceof THREE.DataArrayTexture)) value.onUpdate = null as never;
+    });
+    const apart = drawn(), draws = renderer.info.render.calls;
+
+    expect(await joinCoatedParts(THREE, root)).toBe(3);
+    const joined = drawn();
+
+    expect(error).toBe('');
+    // The arrays' pixels are on the card alone now
+    root.traverse(part => {
+      const { uniforms } = ((part as InstanceType<Three['Mesh']>).material ?? {}) as { uniforms?: Record<string, { value: { image: { data: unknown } } }> };
+      if (uniforms) expect(['cMasks', 'cBaseNormals', 'cGradients', 'cNormals'].map(name => uniforms[name].value.image.data)).toEqual([null, null, null, null]);
+    });
+    expect([draws, renderer.info.render.calls]).toEqual([3, 1]);
+    expect(new Set(apart).size).withContext('a picture with something in it').toBeGreaterThan(20);
+    expect(Math.max(...joined.map((value, i) => Math.abs(value - apart[i])))).toBeLessThanOrEqual(1);
+    renderer.forceContextLoss();
+    renderer.dispose();
+  });
+});
