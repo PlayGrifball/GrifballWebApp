@@ -7,8 +7,11 @@
  * The look is the same. A part's pictures keep their pixels and are read at the same places with the same smaller copies;
  * its numbers are the same 32-bit floats; the shader is the coating's own, given that part's. A picture a part has not got
  * (a mask, mostly: one pixel of one color) is a layer of that color. Pictures of another size make another group.
+ *
+ * Given the scene's pictures (sharedPictures.ts), the layers are the whole scene's, each picture there once whoever wears it.
  */
 import { dropOnUpload, INFINITE_COATING_EXTENSION, patchCoatingShader, patchGrimeVertex, ZONES } from './infiniteCoating';
+import { Placed, SharedPictures } from './sharedPictures';
 
 type Three = typeof import('three');
 type Object3D = InstanceType<Three['Object3D']>;
@@ -150,19 +153,25 @@ export function rowOf(uniforms: Uniforms, layers: readonly number[]): Float32Arr
   return row;
 }
 
-/** Pictures of one size as the layers of an array, their pixels as they are, read as `like` is; one of a single pixel fills its layer. A pause between two, so the page goes on. */
-async function layersOf(THREE: Three, pictures: readonly Texture[], { width, height }: Picture, like: Texture) {
-  const data = new Uint8Array(width * height * 4 * pictures.length), draw = new OffscreenCanvas(width, height).getContext('2d', { willReadFrequently: true })!;
-  for (const [layer, texture] of pictures.entries()) {
-    const at = layer * width * height * 4;
+/** Reads pictures of one size, their pixels as they are; one of a single pixel fills the size with its color. */
+function reader({ width, height }: Picture): (texture: Texture) => Uint8Array | Uint8ClampedArray {
+  const draw = new OffscreenCanvas(width, height).getContext('2d', { willReadFrequently: true })!;
+  return texture => {
     if (single(texture)) {
-      const pixel = onePixel(texture);
-      for (let i = 0; i < width * height; i++) data.set(pixel, at + i * 4);
-    } else {
-      draw.clearRect(0, 0, width, height);
-      draw.drawImage(texture.image as CanvasImageSource, 0, 0);
-      data.set(draw.getImageData(0, 0, width, height).data, at);
+      const [pixel] = new Uint32Array(Uint8Array.from(onePixel(texture)).buffer);
+      return new Uint8Array(new Uint32Array(width * height).fill(pixel).buffer);
     }
+    draw.clearRect(0, 0, width, height);
+    draw.drawImage(texture.image as CanvasImageSource, 0, 0);
+    return draw.getImageData(0, 0, width, height).data;
+  };
+}
+
+/** Pictures of one size as the layers of an array, read as `like` is. A pause between two, so the page goes on. */
+async function layersOf(THREE: Three, pictures: readonly Texture[], { width, height }: Picture, like: Texture) {
+  const data = new Uint8Array(width * height * 4 * pictures.length), pixels = reader({ width, height });
+  for (const [layer, texture] of pictures.entries()) {
+    data.set(pixels(texture), layer * width * height * 4);
     if (layer % 4 === 3) await new Promise<void>(resolve => { setTimeout(resolve); });
   }
   const array = new THREE.DataArrayTexture(data, width, height, pictures.length);
@@ -187,14 +196,15 @@ function onePixel(texture: Texture): Uint8ClampedArray | Uint8Array {
 
 /**
  * The material of parts drawn as one, looking as `like` does. Made apart from the joining: what its shader is changed
- * with would keep all that the joining knew (every part's mesh and pictures) for as long as the material lives.
+ * with would keep all that the joining knew (every part's mesh and pictures) for as long as the material lives. `shared`
+ * are the scene's arrays, which are not the material's to let go of.
  */
-function partsMaterial(THREE: Three, like: Standard, uniforms: Uniforms): Standard {
+function partsMaterial(THREE: Three, like: Standard, uniforms: Uniforms, shared: Uniforms = {}): Standard {
   const look = new THREE.MeshStandardMaterial({ name: like.name, side: like.side, map: like.map, normalMap: like.map!.clone() });
   // It only says which set the parts' own pictures are read through, as theirs did
   look.normalMap!.channel = like.normalMap!.channel;
   look.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, uniforms);
+    Object.assign(shader.uniforms, uniforms, shared);
     shader.vertexShader = partsVertex(patchGrimeVertex(shader.vertexShader));
     shader.fragmentShader = partsFragment(patchCoatingShader(shader.fragmentShader))!;
   };
@@ -204,25 +214,100 @@ function partsMaterial(THREE: Three, like: Standard, uniforms: Uniforms): Standa
   return look;
 }
 
+/** The arrays a joined mesh reads, and what each part's pictures and swatches are in them. */
+interface Arrays {
+  own: Uniforms;
+  /** The scene's (sharedPictures.ts), given back by `release`. */
+  shared?: Uniforms;
+  release?: () => void;
+  mask: (texture: Texture) => number;
+  normal: (texture: Texture) => number;
+  /** A swatch's layer now, by its layer in the model's array. */
+  gradient?: (layer: number) => number;
+  bump?: (layer: number) => number;
+}
+
+/** Each picture once, by what it shows: parts share some, and most have the same empty mask. */
+const picturesOf = (parts: readonly Mesh[], names: readonly string[]): Texture[] =>
+  [...new Map(parts.flatMap(part => names.map(name => picture(part, name))).map(texture => [texture.source, texture])).values()];
+/** Which layer a picture is, given each one's. */
+const layerIn = (pictures: readonly Texture[], layers?: readonly number[]) => {
+  const at = new Map(pictures.map((texture, layer) => [texture.source, layers?.[layer] ?? layer]));
+  return (texture: Texture) => at.get(texture.source)!;
+};
+
+/** The parts' pictures in arrays of the mesh's own; the swatches stay in the model's. */
+async function ownArrays(THREE: Three, parts: readonly Mesh[]): Promise<Arrays> {
+  const masks = picturesOf(parts, MASKS), normals = picturesOf(parts, ['cBaseNormal']), real = masks.find(texture => !single(texture))!, uniforms = uniformsOf(parts[0]);
+  return {
+    own: {
+      cMasks: { value: await layersOf(THREE, masks, sizeOf(real), real) }, cBaseNormals: { value: await layersOf(THREE, normals, sizeOf(normals[0]), normals[0]) },
+      cGradients: uniforms['cGradients'], cNormals: uniforms['cNormals'],
+    },
+    mask: layerIn(masks), normal: layerIn(normals),
+  };
+}
+
+/** Gives places back. Made apart, as the material is: it lives as long, and would keep the parts and their pictures. */
+const releasing = (placed: readonly Placed[]) => () => { for (const one of placed) one.release(); };
+
+/** The parts' pictures and swatches in the scene's arrays; null when one of them has no room, or a swatch's pixels are gone. */
+async function sceneArrays(parts: readonly Mesh[], scene: SharedPictures): Promise<Arrays | null> {
+  const masks = picturesOf(parts, MASKS), normals = picturesOf(parts, ['cBaseNormal']), real = masks.find(texture => !single(texture))!, placed: Placed[] = [];
+  const release = releasing(placed);
+  const place = async (...asked: Parameters<SharedPictures['place']>) => {
+    const got = await scene.place(...asked);
+    if (got) placed.push(got);
+    return got;
+  };
+  const pictures = (kind: string, textures: readonly Texture[], like: Texture) => {
+    const pixels = reader(sizeOf(like));
+    return place(kind, sizeOf(like), like, textures.map(texture => () => pixels(texture)));
+  };
+  /** The swatches these parts' zones ask for, out of the model's array. */
+  const swatches = async (name: 'cGradients' | 'cNormals', axis: 0 | 1) => {
+    const array = picture(parts[0], name), { width, height, data } = array.image as Picture & { data: Uint8Array | null }, bytes = width * height * 4;
+    if (!data) return null;
+    const asked = [...new Set(parts.flatMap(part => (uniformsOf(part)['cLayers'].value as Vector[]).map(vector => vector.toArray()[axis])))];
+    const got = await place(name, { width, height }, array, asked.map(layer => () => data.subarray(layer * bytes, (layer + 1) * bytes)));
+    return got && { uniform: got.uniform, layer: (was: number) => got.layers[asked.indexOf(was)] };
+  };
+  const mask = await pictures('cMasks', masks, real), normal = mask && await pictures('cBaseNormals', normals, normals[0]);
+  const gradients = normal && await swatches('cGradients', 0), bumps = gradients && await swatches('cNormals', 1);
+  if (!bumps) {
+    release();
+    return null;
+  }
+  return {
+    own: {}, shared: { cMasks: mask.uniform, cBaseNormals: normal.uniform, cGradients: gradients.uniform, cNormals: bumps.uniform }, release,
+    mask: layerIn(masks, mask.layers), normal: layerIn(normals, normal.layers), gradient: gradients.layer, bump: bumps.layer,
+  };
+}
+
 /** One mesh in the place of parts of one group. */
-async function together(THREE: Three, parts: readonly Mesh[]): Promise<Mesh> {
+async function together(THREE: Three, parts: readonly Mesh[], scene: SharedPictures | null): Promise<Mesh> {
   const [first] = parts, material = first.material as Standard, own = uniformsOf(first);
-  // Each picture once, by what it shows: parts share some, and most have the same empty mask
-  const masksOf = new Map(parts.flatMap(part => MASKS.map(name => picture(part, name))).map(texture => [texture.source, texture]));
-  const bumpsOf = new Map(parts.map(part => picture(part, 'cBaseNormal')).map(texture => [texture.source, texture]));
-  const layerIn = (pictures: ReadonlyMap<unknown, Texture>, texture: Texture) => [...pictures.keys()].indexOf(texture.source);
-  const real = [...masksOf.values()].find(texture => !single(texture))!, bump = picture(first, 'cBaseNormal');
-  const masks = await layersOf(THREE, [...masksOf.values()], sizeOf(real), real), normals = await layersOf(THREE, [...bumpsOf.values()], sizeOf(bump), bump);
+  const arrays = (scene && await sceneArrays(parts, scene)) ?? await ownArrays(THREE, parts);
   const rows = new Float32Array(ROW * 4 * parts.length);
-  parts.forEach((part, at) => rows.set(rowOf(uniformsOf(part), [...MASKS.map(name => layerIn(masksOf, picture(part, name))), layerIn(bumpsOf, picture(part, 'cBaseNormal'))]), at * ROW * 4));
+  parts.forEach((part, at) => {
+    const row = rowOf(uniformsOf(part), [...MASKS.map(name => arrays.mask(picture(part, name))), arrays.normal(picture(part, 'cBaseNormal'))]);
+    // A zone's first texel says which layers its swatches are
+    for (let to = 0; to < ZONES * PER_ZONE.length * 4; to += PER_ZONE.length * 4) {
+      row[to] = arrays.gradient?.(row[to]) ?? row[to];
+      row[to + 1] = arrays.bump?.(row[to + 1]) ?? row[to + 1];
+    }
+    rows.set(row, at * ROW * 4);
+  });
   const numbers = new THREE.DataTexture(rows, ROW, parts.length, THREE.RGBAFormat, THREE.FloatType);
   numbers.needsUpdate = true;
 
   const uniforms: Uniforms = {
-    cMasks: { value: masks }, cBaseNormals: { value: normals }, cNumbers: { value: numbers }, cGradients: own['cGradients'], cNormals: own['cNormals'],
+    ...arrays.own, cNumbers: { value: numbers },
     cFrames: own['cFrames'], cForge: own['cForge'], cClip: own['cClip'], cForgeSlot: own['cForgeSlot'], cForgeScratch: own['cForgeScratch'],
   };
-  const look = partsMaterial(THREE, material, uniforms);
+  const look = partsMaterial(THREE, material, uniforms, arrays.shared);
+  const { release } = arrays;
+  if (release) look.addEventListener('dispose', release);
   look.userData['coatedParts'] = parts.length;
 
   const geometry = joinedCorners(THREE, parts.map(part => part.geometry));
@@ -246,9 +331,10 @@ async function together(THREE: Three, parts: readonly Mesh[]): Promise<Mesh> {
 /**
  * Joins the coated parts under `root` that can be, in a few meshes in their place. How many parts were joined. To be called
  * once the coatings are on and the pictures at their size, before anything else is joined to the materials' shaders. A
- * weapon's parts are joined by the same rule: they share its node. `gone` stops it between two meshes.
+ * weapon's parts are joined by the same rule: they share its node. `gone` stops it between two meshes. With the `scene`'s
+ * pictures the arrays are the whole scene's, and a part alone of its size goes in them too.
  */
-export async function joinCoatedParts(THREE: Three, root: Object3D, gone: () => boolean = () => false): Promise<number> {
+export async function joinCoatedParts(THREE: Three, root: Object3D, gone: () => boolean = () => false, scene: SharedPictures | null = null): Promise<number> {
   // The shader must be the one this knows, or every part keeps its own
   if (!partsFragment(patchCoatingShader('#include <common>\n#include <map_fragment>'))) return 0;
   const groups = new Map<string, Mesh[]>();
@@ -260,8 +346,8 @@ export async function joinCoatedParts(THREE: Three, root: Object3D, gone: () => 
   const used: Texture[] = [];
   let joined = 0;
   for (const parts of groups.values()) {
-    if (parts.length < 2 || gone()) continue;
-    const mesh = await together(THREE, parts);
+    if (parts.length < (scene ? 1 : 2) || gone()) continue;
+    const mesh = await together(THREE, parts, scene);
     parts[0].parent!.add(mesh);
     for (const part of parts) {
       part.removeFromParent();

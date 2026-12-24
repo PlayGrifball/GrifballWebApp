@@ -46,7 +46,7 @@ import { gameAmbientUniforms, readGameAmbient, withGameAmbient } from './gameAmb
 import { gameDiffuseUniforms, withGameDiffuse, withGameDiffuseChunk } from './gameDiffuse';
 import { BAKED_CUBEMAP_HEIGHT, GameBakedUniforms, gameBakedUniforms, withGameBakedMirrors } from './gameBakedMirrors';
 import { GAME_VOLUME_FOG, gameVolumeUniforms, GameReflectionVolume, GameVolumeUniforms, readGameReflectionVolumes, showVolume, VOLUME_AFTER_FRAMES, volumeInScene, withGameReflectionVolume, withTheCourtAlone } from './gameReflectionVolume';
-import { applyEnergySwords, applyHardLights, BladeView, exposeLightBeams, applyInfiniteCoatings, boundsOf, hardLightSort, joinCoatedParts, keepInView, onPhone, releaseDecodedPictures, releaseModel, SceneGraphicsFactory, sharpenTextures, shrinkTextures, textureMegabytes, webglGraphics } from '../../players';
+import { applyEnergySwords, applyHardLights, BladeView, exposeLightBeams, applyInfiniteCoatings, boundsOf, hardLightSort, joinCoatedParts, keepInView, onPhone, releaseDecodedPictures, releaseModel, SceneGraphicsFactory, sharedPictures, sharpenTextures, shrinkTextures, textureMegabytes, webglGraphics } from '../../players';
 import { PlayerMoment, Replay, ReplayCourt, ReplayPlayer } from './replayFile';
 import { teamColor } from './replayCourt';
 import { Gait, gaitAt } from './replayGait';
@@ -387,6 +387,9 @@ export const createReplayScene = async (
     owned.push(thing);
     return thing;
   };
+  /** The pictures the Spartans' coatings are painted with, each once for all of them. */
+  const coatings = sharedPictures(THREE, drawing.renderer);
+  if (coatings) keep(coatings);
   const flat = (color: string, opacity = 1) => keep(new THREE.MeshStandardMaterial({ color, roughness: 0.9, metalness: 0, transparent: opacity < 1, opacity }));
 
   /** What moves casts the sun's shadow, but on a phone, whose one map is drawn once: the shadow would stay where it was. */
@@ -1134,7 +1137,7 @@ export const createReplayScene = async (
     'theater.spartans': [...actors.values()].filter(actor => actor.model).length,
     'theater.arms': firstPerson.scene.children.filter(child => child.name.startsWith('arms-')).length,
     'theater.real_court': realCourt !== null,
-    'theater.texture_mb': Math.round((textureMegabytes(THREE, scene) + textureMegabytes(THREE, firstPerson.scene)) * 10) / 10,
+    'theater.texture_mb': Math.round((textureMegabytes(THREE, scene) + textureMegabytes(THREE, firstPerson.scene) + (coatings?.megabytes() ?? 0)) * 10) / 10,
   });
   /** Pieces drawn as sets of one. */
   const ones = new WeakSet<Object3D>();
@@ -1920,7 +1923,7 @@ export const createReplayScene = async (
         const model = gltf.scene;
         if (!disposed) await shrinkTextures(THREE, model, spartanTextureHere(), log);
         keepInView(THREE, model);
-        await joinCoatedParts(THREE, model, () => disposed);
+        await joinCoatedParts(THREE, model, () => disposed, coatings);
         if (disposed) {
           releaseModel(THREE, scene, model);
           return false;
