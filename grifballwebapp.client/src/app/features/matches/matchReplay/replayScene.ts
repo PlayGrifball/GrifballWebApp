@@ -2013,11 +2013,17 @@ export const createReplayScene = async (
         pivot.name = 'ball-pivot';
         pivot.scale.setScalar(ballDiameter / biggest);
         pivot.add(model);
+        castsMoving(pivot);
+        // Made before it is seen, as a Spartan's are: one that joins a scene in play has its shaders made as it is drawn, and the page stands still for each
+        await makeShaders(pivot);
+        if (disposed) {
+          releaseModel(THREE, scene, model);
+          return false;
+        }
         if (ballModel) {
           ball.remove(ballModel);
           releaseModel(THREE, scene, ballModel);
         }
-        castsMoving(pivot);
         ball.add(pivot);
         ballModel = pivot;
         firstPerson.ballModel(pivot);

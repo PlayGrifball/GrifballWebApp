@@ -2051,6 +2051,32 @@ describe('with the game\'s own clips', () => {
     scene.dispose();
   });
 
+  it('makes the ball model\'s shaders before it takes the sphere\'s place, and lets go of one whose scene went meanwhile', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const { said, ahead } = compiling(), model = JSON.parse(atob(triangle.split(',')[1]));
+    model.nodes = [{ name: 'ball', mesh: 0 }];
+    model.scenes[0].nodes = [0];
+    const url = 'data:model/gltf+json;base64,' + btoa(JSON.stringify(model));
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), ahead);
+
+    const coming = scene.ballModel(url);
+    await until(() => said.made.length > 0);
+    expect(said.made.map(({ name }) => name)).toEqual(['ball-pivot']);
+    said.done = true;
+    draw();
+    expect(await coming).toBeTrue();
+    expect(named('ball-sphere').visible).toBeFalse();
+    expect(named('ball-pivot').getObjectByName('ball-model')).toBeDefined();
+
+    said.done = false;
+    said.made.length = 0;
+    const late = scene.ballModel(url);
+    await until(() => said.made.length > 0);
+    scene.dispose();
+    said.done = true;
+    expect(await late).toBeFalse();
+  });
+
   it('lets go of a Spartan whose shaders were being made as the scene went', async () => {
     const { said, ahead } = compiling();
     const scene = await createReplayScene(sized(), replay, null, colors, none, log(), ahead);
@@ -2463,7 +2489,7 @@ describe('with the game\'s own clips', () => {
     scene.dispose();
   });
 
-  it('draws a court\'s plain pieces as one batch in their place, in the contact shading\'s depth too', async () => {
+  it('draws a court\'s plain pieces as one batch in their place, in the contact shading\'s depth too, a segment of its scoreboard while the score lights it', async () => {
     spyOnProperty(window, 'innerWidth').and.returnValue(1600);
     const THREE = await import('three');
     // Corners as the render service keeps them: 16-bit places, turns of 8 bits, both in whole words, and the triangle
@@ -2471,7 +2497,8 @@ describe('with the game\'s own clips', () => {
     bytes.set(new Uint8Array(new Int16Array([0, 0, 0, 0, 32767, 0, 0, 0, 0, 32767, 0, 0]).buffer), 0);
     bytes.set(new Uint8Array(new Int8Array([0, 0, 127, 0, 0, 0, 127, 0, 0, 0, 127, 0]).buffer), 24);
     bytes.set(new Uint8Array(new Uint16Array([0, 1, 2]).buffer), 36);
-    const gltf = JSON.parse(atob(withEnvironment(wholeLook).split(',')[1])), names = ['one', 'two', 'three', 'four'];
+    const scoreboard = { teams: [{ team: 0, segments: [1, 2], scores: { 0: [1], 1: [2] } }] };
+    const gltf = JSON.parse(atob(withEnvironment({ ...wholeLook, scoreboard }).split(',')[1])), names = ['one @1', 'two @2', 'three', 'four'];
     const [buffer, view, accessor] = [gltf.buffers.length, gltf.bufferViews.length, gltf.accessors.length];
     gltf.buffers.push({ byteLength: 44, uri: 'data:application/octet-stream;base64,' + btoa(String.fromCharCode(...bytes)) });
     gltf.bufferViews.push({ buffer, byteOffset: 0, byteLength: 24, byteStride: 8 }, { buffer, byteOffset: 24, byteLength: 12, byteStride: 4 }, { buffer, byteOffset: 36, byteLength: 6 });
@@ -2500,7 +2527,12 @@ describe('with the game\'s own clips', () => {
     expect(batches.map(({ instanceCount }) => instanceCount)).toEqual([4]);
     const court = batches[0].parent!;
     expect(court.name).toBe('real-court');
-    expect(names.filter(name => court.getObjectByName(name))).toEqual([]);
+    expect(names.filter(name => court.children.some(piece => piece.userData['name'] === name || piece.name === name))).toEqual([]);
+    const drawn = () => [0, 1, 2, 3].filter(piece => batches[0].getVisibleAt(piece));
+    expect(drawn()).toEqual([0, 2, 3]);
+    scene.score([1]);
+    draw();
+    expect(drawn()).toEqual([1, 2, 3]);
     scene.dispose();
   });
 
