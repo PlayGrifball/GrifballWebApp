@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { AO_AMBIENT, AO_FRAGMENT_TOP, AO_PATCH, AO_INTENSITY, AO_LAYERS, AO_LIGHTS, AO_POWER, AO_TUNABLES, AoRenderer, ARC_COSINE, GAME_UNIT, gameAo, joinLayers, layerPixels, occludedFragment, OCCLUSION, shares, solidPiece, stepOnScreen } from './gameAo';
 import { FOG_PATCH, withGameFog } from './gameFog';
+import { GAME_NORMAL } from './gameNormals';
 import { castMoving } from './gameShadowKeep';
 import { joinShapes, shapeOf } from './gameWhole';
 
@@ -88,22 +89,38 @@ describe('gameAo', () => {
     expect(before).toContain('#define getDirectionalLightInfo( light, lit ) getDirectionalLightInfo( light, lit ); gameAoLight = gameAoLights.x; gameAoHighlight = gameAoLights.x');
     expect(before).toContain('#define getSpotLightInfo( light, at, lit ) getSpotLightInfo( light, at, lit ); gameAoLight = gameAoLights.y; gameAoHighlight = 0.0');
     expect(before).toContain('#define getPointLightInfo( light, at, lit ) getPointLightInfo( light, at, lit ); gameAoLight = gameAoLights.z; gameAoHighlight = 0.0');
-    // Each direct light: its diffuse by 1 + share x (ao - 1), and the sun's highlight by the sun's share (a spot's and a
+    // Each direct light: its diffuse by what is left of it (gameAoLeft), and the sun's highlight by the sun's share (a spot's and a
     // point's highlights stay whole), as one statement (an `if` before it still holds)
     expect(before).toContain('#undef RE_Direct\n#define RE_Direct( lit, at, normal, view, coat, surface, reflected ) { vec3 gameAoBefore = reflected.directDiffuse, gameAoShine = reflected.directSpecular; RE_Direct_Physical( lit, at, normal, view, coat, surface, reflected );');
-    expect(before).toContain('reflected.directDiffuse = gameAoBefore + ( reflected.directDiffuse - gameAoBefore ) * ( 1.0 + gameAoLight * ( gameAoSeen - 1.0 ) );');
-    expect(before).toContain('reflected.directSpecular = gameAoShine + ( reflected.directSpecular - gameAoShine ) * ( 1.0 + gameAoHighlight * ( gameAoSeen - 1.0 ) ); }');
+    expect(before).toContain('reflected.directDiffuse = gameAoBefore + ( reflected.directDiffuse - gameAoBefore ) * gameAoLeft( gameAoLight, normal, lit.direction );');
+    expect(before).toContain('reflected.directSpecular = gameAoShine + ( reflected.directSpecular - gameAoShine ) * gameAoLeft( gameAoHighlight, normal, lit.direction ); }');
     expect(AO_FRAGMENT_TOP).toContain('float gameAoHighlight = 0.0;');
     expect(fragment).toContain('void main() {\n\tgameAoSeen = texture( gameAoMap, vec3( gl_FragCoord.xy * gameAoTexel, 0.0 ) ).r;\n\tgameAoScreen = gameAoSeen;\n\tgameProbeLight = texture( gameAoMap, vec3( gl_FragCoord.xy * gameAoTexel, 1.0 ) );');
     // The loops themselves stay, for the cascades and any other patch to replace
     expect(fragment).toContain('#include <lights_fragment_begin>');
     // The sky's light after three.js's own baked occlusion: min(the material's, the screen's)
     expect(fragment).toContain('float gameAoBoth = min( gameAoSeen, gameAoOwn ) / gameAoOwn;');
-    expect(fragment).toContain('reflectedLight.indirectDiffuse *= gameAoBoth;');
+    expect(fragment).toContain('reflectedLight.indirectDiffuse *= min( gameAoBoth, gameAoGrain / gameAoOwn );');
     // The mirrors take 0.8 of the screen's alone, none of a Forge block's own (which its shader puts in gameAoSeen: the define tells it to)
     expect(fragment).toContain('1.0 + 0.8 * ( gameAoScreen - 1.0 )');
     expect(AO_FRAGMENT_TOP).toContain('#define GAME_AO\n');
     expect(fragment.indexOf('#include <aomap_fragment>')).toBeLessThan(fragment.indexOf('gameAoBoth'));
+  });
+
+  it('takes a rock\'s grain from every light, the more the flatter it comes in, and nothing more from a surface without one', () => {
+    expect(AO_FRAGMENT_TOP).toContain('float gameAoGrain = 1.0;');
+    expect(AO_FRAGMENT_TOP).toContain('float left = gameAoGrain + share * ( min( gameAoSeen, gameAoGrain ) - gameAoGrain );');
+    expect(AO_FRAGMENT_TOP).toContain('return left * clamp( 2.0 * gameAoGrain * gameAoGrain - 1.0 + clamp( dot( normal, toward ), 0.0, 1.0 ), 0.0, 1.0 );');
+    // The shader's own sum
+    const clamp = (value: number) => Math.min(Math.max(value, 0), 1);
+    const left = (grain: number, seen: number, share: number, facing: number) =>
+      (grain + share * (Math.min(seen, grain) - grain)) * clamp(2 * grain * grain - 1 + clamp(facing));
+    // Without a grain it is 1 + share x (ao - 1), at any angle
+    for (const facing of [0, 0.2, 1]) expect(left(1, 0.5, 0.3, facing)).toBeCloseTo(0.85, 9);
+    // In a hollow the light from straight above loses the occlusion, and a flat one is gone
+    expect(left(0.8, 1, 0.3, 1)).toBeCloseTo(0.8, 9);
+    expect(left(0.8, 1, 0.3, 0.3)).toBeCloseTo(0.8 * 0.58, 9);
+    expect(left(0.6, 1, 0.3, 0.2)).toBe(0);
   });
 
   it('names each of three.js\'s lighting models\' own direct light, and joins loops another patch has already written out', () => {
@@ -234,6 +251,33 @@ describe('gameAo', () => {
     expect(renderer.autoClear).toBeTrue();
     expect(scene.children).toHaveSize(4);
     ao.dispose();
+  });
+
+  it('draws rocks with their sculpted normals, all of one picture together, and every other piece with its own as the game turns them', () => {
+    const { renderer, drawn } = fakeRenderer();
+    const shown: string[] = [], own = renderer.render.bind(renderer);
+    renderer.render = ((drawing: THREE.Object3D) => {
+      if (drawing.name === '') shown.push(drawing.children.map(part => part.name).join());
+      own(drawing);
+    }) as never;
+    const scene = new THREE.Scene(), one = new THREE.Texture(), two = new THREE.Texture(), geometry = new THREE.BufferGeometry();
+    const rock = (name: string, normalMap: THREE.Texture) => Object.assign(new THREE.Mesh(geometry, Object.assign(new THREE.MeshStandardMaterial({ normalMap }), { userData: { rockRelief: true } })), { name });
+    scene.add(rock('cliff', one), Object.assign(new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ normalMap: two })), { name: 'wall' }), rock('stone', two), rock('cliff 2', one));
+    const ao = gameAo(THREE, renderer);
+
+    ao.draw(scene, new THREE.PerspectiveCamera());
+    ao.draw(scene, new THREE.PerspectiveCamera());
+
+    expect(shown).toEqual(['wall', 'cliff,cliff 2', 'stone', 'wall', 'cliff,cliff 2', 'stone']);
+    const materials = drawn.filter(d => d.name === '').map(d => d.override as THREE.MeshNormalMaterial);
+    expect(materials.slice(0, 3).map(material => material.normalMap)).toEqual([null, one, two]);
+    expect(materials.slice(3)).withContext('made once').toEqual(materials.slice(0, 3));
+    const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.normal.vertexShader, fragmentShader: THREE.ShaderLib.normal.fragmentShader };
+    materials[0].onBeforeCompile(shader as never, null as never);
+    expect(shader.vertexShader).toContain(GAME_NORMAL);
+    const gone = materials.slice(0, 3).map(material => spyOn(material, 'dispose'));
+    ao.dispose();
+    for (const dispose of gone) expect(dispose).toHaveBeenCalledTimes(1);
   });
 
   it('joins each lit solid material once, after its own shader, and not the see-through ones', () => {

@@ -7,8 +7,10 @@
  * - what is measured is not the picture but the light on it (g_LightingOnlyTexture; Lum the Rec.709 weights of a 2.2
  *   display): Lum(the sky's and the bounced light x occlusion x (1 - F)), the same light with the surface's color, x
  *   the exposure once more (the sun's pass adds what is already drawn), and Lum(the sun's and the lights' light without
- *   the surface's color + their highlights); a sky pixel is 4 x Lum(its color). The fog and see-through pieces are not
- *   in it. All x the exposure;
+ *   the surface's color, as the sun's pass turns it back (METER_DIRECT) + their highlights); a sky pixel is 4 x Lum(its
+ *   color). The fog and see-through pieces are not in it. All x the exposure;
+ * - the water's shader (shbc -1053425405) writes four pictures, and the measured light is not one of them: the light on
+ *   what lies under it stays;
  * - it is measured in 11 x 7 tiles (compute shaders 1048056819, -2052556168): each tile's median light (the mean of its
  *   40th, 50th and 60th percentiles, in 64 steps of 0 to 4), then half the logarithm of the tiles' mean and half the
  *   mean of their logarithms, the picture's edges counting less (bitmap 2046369); the exposure wanted is what brings
@@ -17,7 +19,7 @@
  *   most 0.1 stops a frame, and only while every target of the last 0.1 s lies on one side of it; a frame that is told
  *   to adapt at once goes nine tenths of the way.
  *
- * INFERRED: the water is not in it (drawn after the lighting, as the glass is). A light's highlight is three.js's here.
+ * INFERRED: that no later pass adds to it where the water is. A light's highlight is three.js's here.
  * Not known, so not in it: whether a glowing surface adds its glow.
  * Ours: 256 pixels a tile stand for the game's every second pixel; what counts as a jump of the camera (JUMP_METERS,
  * JUMP_DEGREES), after which the exposure is told to adapt at once; the measured light comes back a frame or more later
@@ -159,9 +161,19 @@ export function easedExposure(range: readonly [number, number], start = range[0]
 export const METER_PATCH = 'game-meter';
 const LUMINANCE = `vec3(${METER_LUMINANCE.join(', ')})`;
 
+/** Exact (the sun's pass, shbc 1980331037): the share of a light's light a surface turns back as if it were white. */
+export const METER_DIRECT = /* glsl */ `
+float gameMeterShare( vec3 l, vec3 n, vec3 v, vec3 color, float metal, float rough ) {
+	float nl = clamp( dot( n, l ), 0.0, 1.0 ), nv = clamp( dot( n, v ), 0.0, 1.0 ), lh = clamp( dot( l, normalize( l + v ) ), 0.0, 1.0 );
+	float f0 = mix( 0.04, dot( color, ${LUMINANCE} ), metal ), smooth1 = 1.0 - rough;
+	float low = min( f0, smooth1 ) + max( f0 - smooth1, 0.0 ) * smooth1, e = mix( low, f0, metal );
+	float fresnel = e + ( max( smooth1, e ) - e ) * pow( 1.0 - lh, 5.0 ), d = rough * ( 2.0 * lh * lh + 0.5 ) - 1.0;
+	return nl * ( 1.0 - rough / 3.0 ) * ( 1.0 + d * pow( 1.0 - nl, 5.0 ) ) * ( 1.0 + d * pow( 1.0 - nv, 5.0 ) ) * ( 1.0 - fresnel );
+}`;
 const METER_TOP = /* glsl */ `
 uniform float gameMeterExposure;
 float gameMeterDirect = 0.0;
+${METER_DIRECT}
 `;
 /** After a material's own color: the light on it, before the exposure, in the picture's alpha (nothing reads a solid piece's). */
 const meterEnd = (occluded: boolean) => /* glsl */ `#include <opaque_fragment>
@@ -172,8 +184,8 @@ const meterEnd = (occluded: boolean) => /* glsl */ `#include <opaque_fragment>
 	#endif
 	float meterF0 = mix( 0.04, dot( diffuseColor.rgb, ${LUMINANCE} ), metalnessFactor );
 	float meterF = meterF0 + ( max( 1.0 - roughnessFactor, meterF0 ) - meterF0 ) * pow( 1.0 - saturate( dot( geometryNormal, geometryViewDir ) ), 5.0 );
-	float meterLight = dot( irradiance, ${LUMINANCE} ) * meterOcclusion + gameMeterDirect * ( 1.0 - roughnessFactor / 3.0 );
-	gl_FragColor.a = meterLight * ( 1.0 - meterF ) * RECIPROCAL_PI + dot( reflectedLight.indirectDiffuse * gameMeterExposure + reflectedLight.directSpecular, ${LUMINANCE} );
+	float meterLight = dot( irradiance, ${LUMINANCE} ) * meterOcclusion * ( 1.0 - meterF ) + gameMeterDirect;
+	gl_FragColor.a = meterLight * RECIPROCAL_PI + dot( reflectedLight.indirectDiffuse * gameMeterExposure + reflectedLight.directSpecular, ${LUMINANCE} );
 }`;
 
 /** Each light's call of the shader's direct light (alone behind an if in the cascades'). */
@@ -184,7 +196,7 @@ export function meteredFragment(fragment: string, lights: string): string | null
   const whole = fragment.replace('#include <lights_fragment_begin>', () => lights);
   if (!['void main() {', '#include <opaque_fragment>', 'metalness'].every(part => whole.includes(part)) || whole.search(DIRECT_CALL) < 0 || whole.includes('gameMeterDirect')) return null;
   return METER_TOP + whole
-    .replace(DIRECT_CALL, call => `{ gameMeterDirect += dot( directLight.color, ${LUMINANCE} ) * saturate( dot( geometryNormal, directLight.direction ) ); ${call} }`)
+    .replace(DIRECT_CALL, call => `{ gameMeterDirect += dot( directLight.color, ${LUMINANCE} ) * gameMeterShare( directLight.direction, geometryNormal, geometryViewDir, diffuseColor.rgb, metalnessFactor, roughnessFactor ); ${call} }`)
     .replace('#include <opaque_fragment>', meterEnd(whole.includes('gameAoSeen')));
 }
 

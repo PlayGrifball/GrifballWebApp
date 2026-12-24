@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { farCopies, inSets, mayBeCopy, mayJoin, oneOf } from './gameFarCopies';
+import { farCopies, mayBeSet, mayJoin, oneOf, setOfOne } from './gameFarCopies';
 
 describe('gameFarCopies', () => {
   /** A court at a height, with copies of a finely cut ball in a row along x, and a camera at the middle looking along +x. */
@@ -60,15 +60,6 @@ describe('gameFarCopies', () => {
     for (const change of not) expect(mayJoin(piece(change))).withContext(change.toString()).toBeFalse();
     expect(mayJoin(new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial(), 2))).toBeFalse();
     expect(mayJoin(new THREE.Group())).toBeFalse();
-    // What is seen through may be a copy, and is not drawn with others
-    expect(mayBeCopy(piece(not[0]))).toBeTrue();
-    expect(mayBeCopy(piece(not[1]))).toBeFalse();
-  });
-
-  it('tells the materials that sets wear', () => {
-    const root = new THREE.Group(), [worn, other] = [new THREE.MeshStandardMaterial(), new THREE.MeshStandardMaterial()];
-    root.add(new THREE.InstancedMesh(new THREE.BoxGeometry(), worn, 2), new THREE.Mesh(new THREE.BoxGeometry(), worn), new THREE.Mesh(new THREE.BoxGeometry(), other));
-    expect([...inSets(root)]).toEqual([worn]);
   });
 
   it('hides a copy of a near set from the camera alone, however few triangles the set has', () => {
@@ -144,5 +135,42 @@ describe('gameFarCopies', () => {
     kind(copies.geometry, 3).setColorAt(0, new THREE.Color());
 
     expect(farCopies(THREE, root).kinds.map(k => k.mesh)).toEqual([copies]);
+  });
+
+  it('has a piece stand as a set of one in its very place, with all that was said of it', () => {
+    const holder = new THREE.Group(), before = new THREE.Group(), after = new THREE.Group(), piece = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+    holder.add(before, piece, after);
+    holder.position.set(5, 0, 0);
+    // Mirrored: which way its triangles face is still told by its own place
+    piece.position.set(1, 2, 3);
+    piece.scale.set(-2, 1, 1);
+    piece.updateMatrix();
+    Object.assign(piece, { name: 'wall @7', matrixAutoUpdate: false, castShadow: true, renderOrder: 4, userData: { shadowMesh: true } });
+    piece.layers.set(3);
+    holder.updateMatrixWorld(true);
+
+    expect(mayBeSet(piece)).toBeTrue();
+    const set = setOfOne(THREE, piece);
+
+    expect(holder.children).toEqual([before, set, after]);
+    expect([set.parent, piece.parent]).toEqual([holder, null]);
+    expect([set.name, set.castShadow, set.renderOrder, set.userData, set.layers.mask, set.count]).toEqual(['wall @7', true, 4, { shadowMesh: true }, 1 << 3, 1]);
+    expect([set.geometry, set.material]).toEqual([piece.geometry, piece.material]);
+    expect(set.matrixWorld.equals(piece.matrixWorld)).toBeTrue();
+    const copy = new THREE.Matrix4();
+    set.getMatrixAt(0, copy);
+    expect(copy.equals(new THREE.Matrix4())).toBeTrue();
+    expect(set.boundingSphere).not.toBeNull();
+    // One that nobody holds is still made
+    expect(setOfOne(THREE, piece).parent).toBeNull();
+  });
+
+  it('leaves alone what cannot be a set: what moves, what is one already, what has more materials or a shader of its own', () => {
+    const still = (material: THREE.Material | THREE.Material[]) => Object.assign(new THREE.Mesh(new THREE.BoxGeometry(), material), { matrixAutoUpdate: false });
+    const lit = new THREE.MeshStandardMaterial(), holding = still(lit), far = still(lit);
+    holding.add(new THREE.Group());
+    far.frustumCulled = false;
+    for (const part of [new THREE.Mesh(new THREE.BoxGeometry(), lit), Object.assign(new THREE.InstancedMesh(new THREE.BoxGeometry(), lit, 1), { matrixAutoUpdate: false }), still([lit, lit]), still(new THREE.ShaderMaterial()), holding, far, new THREE.Group()])
+      expect(mayBeSet(part)).toBeFalse();
   });
 });

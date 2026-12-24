@@ -48,12 +48,14 @@
  * OURS, not the game's: the noise is a 4 x 4 ordered pattern, not the game's blue-noise picture; a depth-aware average
  * over 4 x 4 pixels stands for the game's blur, its spreading and its filter over time; the coarse pictures read the
  * depths of the screen's own pixels, not averages of them; the
- * normals are the pieces' own (no normal maps); see-through and cut-out pieces neither shade nor are shaded (the
+ * normals are the pieces' own and the rocks' sculpted ones (no other normal maps, the game's have them); see-through and cut-out pieces neither shade nor are shaded (the
  * game's are drawn after its lighting too).
  */
 import { DEPTH_GLSL, flatCamera } from './gameDepth';
 import { PROBE_LIGHT } from './gameAmbient';
 import { GameProbes } from './gameProbes';
+import { GAME_NORMAL, NORMALS_PATCH, OWN_NORMAL } from './gameNormals';
+import { reliefNormals, reliefOf } from './gameRocks';
 import { GameScreenMirrors } from './gameScreenMirrors';
 import { joinShader } from './shaderPatch';
 import { shapeOf } from './gameWhole';
@@ -231,8 +233,16 @@ uniform vec3 gameAoLights;
 // What the lights take (a Forge block's shader puts its own baked occlusion in: the smaller of the two), and the screen's alone
 float gameAoSeen = 1.0;
 float gameAoScreen = 1.0;
+// The occlusion in a surface's own grain (a rock's layers, gameRocks.ts)
+float gameAoGrain = 1.0;
 float gameAoLight = 0.0;
 float gameAoHighlight = 0.0;
+// What is left of a light that falls on the surface at this angle (EXACT, rock shader shbc 948808172 and the sun's 1980331037):
+// the grain's occlusion, from it to the screen's by the light's share, and a shadow in the grain's hollows where the light comes in flat
+float gameAoLeft( float share, vec3 normal, vec3 toward ) {
+	float left = gameAoGrain + share * ( min( gameAoSeen, gameAoGrain ) - gameAoGrain );
+	return left * clamp( 2.0 * gameAoGrain * gameAoGrain - 1.0 + clamp( dot( normal, toward ), 0.0, 1.0 ), 0.0, 1.0 );
+}
 `;
 
 /** three.js's name for each lighting model's direct light, by the chunk that defines it. */
@@ -245,7 +255,8 @@ const DIRECT: [string, string][] = [
  * What stands before a lit material's main(): three.js's light loops are left as they are (the stock ones, the
  * cascades', another patch's), and what they call is renamed. Each loop reads its light (getXLightInfo), which now also
  * sets that kind's share; each direct light (RE_Direct) is `direct`, with its diffuse taken by 1 + share x (ao - 1),
- * and the sun's highlight by the same (the other kinds' highlights are left as they are).
+ * and the sun's highlight by the same (the other kinds' highlights are left as they are). A rock's grain takes from every
+ * light besides (gameAoLeft; 1 everywhere else, which leaves the sum above).
  * A macro that names itself is not expanded again, so the first three still call three.js's functions.
  */
 export const shares = (direct: string): string => /* glsl */ `
@@ -253,7 +264,7 @@ export const shares = (direct: string): string => /* glsl */ `
 #define getSpotLightInfo( light, at, lit ) getSpotLightInfo( light, at, lit ); gameAoLight = gameAoLights.y; gameAoHighlight = 0.0
 #define getPointLightInfo( light, at, lit ) getPointLightInfo( light, at, lit ); gameAoLight = gameAoLights.z; gameAoHighlight = 0.0
 #undef RE_Direct
-#define RE_Direct( lit, at, normal, view, coat, surface, reflected ) { vec3 gameAoBefore = reflected.directDiffuse, gameAoShine = reflected.directSpecular; ${direct}( lit, at, normal, view, coat, surface, reflected ); reflected.directDiffuse = gameAoBefore + ( reflected.directDiffuse - gameAoBefore ) * ( 1.0 + gameAoLight * ( gameAoSeen - 1.0 ) ); reflected.directSpecular = gameAoShine + ( reflected.directSpecular - gameAoShine ) * ( 1.0 + gameAoHighlight * ( gameAoSeen - 1.0 ) ); }
+#define RE_Direct( lit, at, normal, view, coat, surface, reflected ) { vec3 gameAoBefore = reflected.directDiffuse, gameAoShine = reflected.directSpecular; ${direct}( lit, at, normal, view, coat, surface, reflected ); reflected.directDiffuse = gameAoBefore + ( reflected.directDiffuse - gameAoBefore ) * gameAoLeft( gameAoLight, normal, lit.direction ); reflected.directSpecular = gameAoShine + ( reflected.directSpecular - gameAoShine ) * gameAoLeft( gameAoHighlight, normal, lit.direction ); }
 `;
 
 /**
@@ -268,13 +279,13 @@ export function occludedFragment(fragment: string): string | null {
     .replace('#include <aomap_fragment>', /* glsl */ `vec3 gameAoMirrored = reflectedLight.indirectSpecular;
 #include <aomap_fragment>
 	{
-		// The game: ao = min(the material's own, the screen's), on the sky's diffuse light whole
+		// The game: ao = min(the material's own, the screen's, the grain's: shbc 975957751), on the sky's diffuse light whole
 		float gameAoOwn = 1.0;
 		#ifdef USE_AOMAP
 			gameAoOwn = max( ambientOcclusion, 1e-4 );
 		#endif
 		float gameAoBoth = min( gameAoSeen, gameAoOwn ) / gameAoOwn;
-		reflectedLight.indirectDiffuse *= gameAoBoth;
+		reflectedLight.indirectDiffuse *= min( gameAoBoth, gameAoGrain / gameAoOwn );
 		#if defined( USE_ENVMAP ) && defined( STANDARD )
 			float gameAoFacing = saturate( dot( geometryNormal, geometryViewDir ) );
 			reflectedLight.indirectSpecular *= computeSpecularOcclusion( gameAoFacing, gameAoBoth, material.roughness );
@@ -327,7 +338,19 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
   // whenever a piece of another kind follows (some 40 times a frame, a fifth of this pass). So have those seen from their
   // front alone: their backs leave no depth
   const normals = Array.from({ length: 6 }, (_, kind) => new THREE.MeshNormalMaterial({ side: kind < 3 ? THREE.DoubleSide : THREE.FrontSide }));
-  const kinds: Mesh[][] = normals.map(() => []), late: Mesh[][] = normals.map(() => []);
+  // Turned as the game turns them, like the lit materials' (gameNormals.ts)
+  for (const material of normals) joinShader(material, NORMALS_PATCH, shader => { shader.vertexShader = shader.vertexShader.replace(OWN_NORMAL, GAME_NORMAL); });
+  const kinds: Mesh[][] = normals.map(() => []);
+  /** What `share` leaves out, drawn after the rest. */
+  const late: Mesh[][] = normals.map(() => []);
+  let left: ReadonlySet<Object3D> | null = null;
+  /** The rocks, by the picture of their own normals: each such picture has a material that draws it. */
+  const reliefs = new Map<object, { material: Material, rocks: Mesh[] }>();
+  const rocksOf = (own: NonNullable<ReturnType<typeof reliefOf>>): Mesh[] => {
+    const found = reliefs.get(own) ?? { material: reliefNormals(THREE, own), rocks: [] };
+    reliefs.set(own, found);
+    return found.rocks;
+  };
   /** The shapes drawn in their parts' place (gameWhole.ts), and the layers they are on: no camera sees them otherwise. */
   const inPlace = new Map<Mesh, number>();
   const list = new THREE.Scene();
@@ -420,6 +443,51 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
     uniforms.gameAoTexel.value.set(1 / width, 1 / height);
   };
 
+  /** Draws the listed pieces, each kind with its material and each picture's rocks with theirs. */
+  const drawPieces = (camera: Camera, share?: SharedAoDepth) => {
+    const drawAll = (all: Mesh[], material: Material) => {
+      // Their own places in the scene are left as they are: only listed here
+      list.children = all;
+      list.overrideMaterial = material;
+      renderer.render(list, camera);
+    };
+    kinds.forEach((kind, index) => {
+      if (index === 0 || kind.length > 0) drawAll(kind, normals[index]);
+    });
+    for (const { material, rocks } of reliefs.values()) if (rocks.length > 0) drawAll(rocks, material);
+    if (!share) return;
+    share.take();
+    renderer.setRenderTarget(pieces);
+    late.forEach((kind, index) => { if (kind.length > 0) drawAll(kind, normals[index]); });
+  };
+
+  /** Lists a solid piece with the others of its kind, or a rock with those of its picture, to be drawn for the pass; the rest it hides from the pass's camera. */
+  const listPiece = (part: Object3D) => {
+    const drawn = part as Mesh & { isLine?: boolean, isPoints?: boolean, isSprite?: boolean };
+    if (!drawn.isMesh && !drawn.isLine && !drawn.isPoints && !drawn.isSprite) return;
+    if (!joinPart(drawn)) {
+      unseen.push({ part, mask: part.layers.mask });
+      part.layers.mask = 0;
+      return;
+    }
+    const { side } = [drawn.material].flat()[0], kind = kindOf(drawn) + (side === THREE.FrontSide ? 3 : 0);
+    // A shell seen from behind (the team's outline) stands round its piece: the piece is what is drawn here
+    if (side === THREE.BackSide) return;
+    if (left?.has(drawn)) {
+      late[kind].push(drawn);
+      return;
+    }
+    const own = reliefOf(drawn.material);
+    if (own) {
+      rocksOf(own).push(drawn);
+      return;
+    }
+    const shape = shapeOf(drawn);
+    if (shape && inPlace.has(shape)) return;
+    if (shape) inPlace.set(shape, shape.layers.mask);
+    kinds[kind].push(shape ?? drawn);
+  };
+
   return {
     uniforms,
     /** Joins all there is under `root` now, seen or not, but `left` (the waters, never drawn for this): its shaders can then be made before it is drawn. */
@@ -438,22 +506,9 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
       // and each lit solid material is joined
       unseen.length = 0;
       for (const kind of [...kinds, ...late]) kind.length = 0;
-      scene.traverseVisible(part => {
-        const drawn = part as Mesh & { isLine?: boolean, isPoints?: boolean, isSprite?: boolean };
-        if (!drawn.isMesh && !drawn.isLine && !drawn.isPoints && !drawn.isSprite) return;
-        if (!joinPart(drawn)) {
-          unseen.push({ part, mask: part.layers.mask });
-          part.layers.mask = 0;
-          return;
-        }
-        const { side } = [drawn.material].flat()[0];
-        // A shell seen from behind (the team's outline) stands round its piece: the piece is what is drawn here
-        if (side === THREE.BackSide) return;
-        const shape = shapeOf(drawn);
-        if (shape && inPlace.has(shape)) return;
-        if (shape) inPlace.set(shape, shape.layers.mask);
-        (share?.left.has(drawn) ? late : kinds)[kindOf(drawn) + (side === THREE.FrontSide ? 3 : 0)].push(shape ?? drawn);
-      });
+      left = share?.left ?? null;
+      for (const { rocks } of reliefs.values()) rocks.length = 0;
+      scene.traverseVisible(listPiece);
       const before = renderer.getRenderTarget(), clearing = renderer.autoClear, shadows = renderer.shadowMap?.autoUpdate;
       try {
         // The sun's shadow maps are drawn with the scene itself, once
@@ -462,18 +517,7 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
         renderer.clear?.();
         renderer.autoClear = false;
         for (const shape of inPlace.keys()) shape.layers.mask |= camera.layers.mask;
-        const drawKind = (kind: Mesh[], index: number) => {
-          // Their own places in the scene are left as they are: only listed here
-          list.children = kind;
-          list.overrideMaterial = normals[index];
-          renderer.render(list, camera);
-        };
-        kinds.forEach((kind, index) => { if (index === 0 || kind.length > 0) drawKind(kind, index); });
-        if (share) {
-          share.take();
-          renderer.setRenderTarget(pieces);
-          late.forEach((kind, index) => { if (kind.length > 0) drawKind(kind, index); });
-        }
+        drawPieces(camera, share);
       } finally {
         list.children = [];
         for (const [shape, mask] of inPlace) shape.layers.mask = mask;
@@ -510,7 +554,7 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
       uniforms.gameAoMap.value = unshadedLayers(THREE);
       for (const target of [pieces, shaded, ...layers.flatMap(({ alone, joined }) => [alone, joined])]) target.dispose();
       depth.dispose();
-      for (const material of [...normals, whole, dark, ...layers.map(layer => layer.occlusion), ...joins.map(join => join.material)]) material.dispose();
+      for (const material of [...normals, ...[...reliefs.values()].map(relief => relief.material), whole, dark, ...layers.map(layer => layer.occlusion), ...joins.map(join => join.material)]) material.dispose();
       probes?.dispose();
       mirrors?.dispose();
       quad.geometry.dispose();

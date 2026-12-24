@@ -14,7 +14,6 @@ type Object3D = InstanceType<Three['Object3D']>;
 type InstancedMesh = InstanceType<Three['InstancedMesh']>;
 type Camera = InstanceType<Three['Camera']>;
 type Mesh = InstanceType<Three['Mesh']>;
-type Material = InstanceType<Three['Material']>;
 type Matrix4 = InstanceType<Three['Matrix4']>;
 type Attribute = InstanceType<Three['InstancedBufferAttribute']>;
 
@@ -32,23 +31,13 @@ interface Copies {
 export const WORTH_TRIANGLES = 2000;
 
 /**
- * Whether a piece may be a copy of a set: a mesh by itself, and not a mirrored one (which way its triangles face is told
- * for a whole set), nor one the look added to the court, which may move.
+ * Whether a piece may be drawn with others of its shape and material: a solid mesh by itself, and not a mirrored one
+ * (which way its triangles face is told for a whole set), nor one the look added to the court, which may move.
  */
-export function mayBeCopy(part: Object3D): boolean {
+export function mayJoin(part: Object3D): boolean {
   const mesh = part as Mesh & { isInstancedMesh?: boolean, isSkinnedMesh?: boolean };
   return !!mesh.isMesh && !mesh.isInstancedMesh && !mesh.isSkinnedMesh && mesh.children.length === 0 && mesh.visible && mesh.frustumCulled && !mesh.matrixAutoUpdate
-    && !Array.isArray(mesh.material) && mesh.matrixWorld.determinant() > 0;
-}
-
-/** Whether a piece may be drawn with others of its shape and material: a solid one that may be a copy (what is seen through is drawn by how far off each is). */
-export const mayJoin = (part: Object3D): boolean => mayBeCopy(part) && !((part as Mesh).material as Material).transparent;
-
-/** The materials that sets under `root` wear. */
-export function inSets(root: Object3D): Set<Material> {
-  const worn = new Set<Material>();
-  root.traverse(part => { if ((part as InstancedMesh).isInstancedMesh) for (const material of [(part as InstancedMesh).material].flat()) worn.add(material); });
-  return worn;
+    && !Array.isArray(mesh.material) && !mesh.material.transparent && mesh.matrixWorld.determinant() > 0;
 }
 
 /** Pieces of one shape and one material as one set, in the place of `from` (the world as its holder has it), each copy where its piece was; the pieces leave their holders. */
@@ -64,6 +53,30 @@ export function oneOf(THREE: Three, pieces: readonly Mesh[], from: Matrix4): Ins
   together.matrixAutoUpdate = false;
   together.computeBoundingSphere();
   return together;
+}
+
+/** Whether a piece may stand as a set of one (setOfOne): a lit mesh by itself, still, of one material. */
+export function mayBeSet(part: Object3D): part is Mesh {
+  const mesh = part as Mesh & { isInstancedMesh?: boolean, isSkinnedMesh?: boolean };
+  return !!mesh.isMesh && !mesh.isInstancedMesh && !mesh.isSkinnedMesh && mesh.children.length === 0 && mesh.frustumCulled && !mesh.matrixAutoUpdate
+    && !!(mesh.material as { isMeshStandardMaterial?: boolean }).isMeshStandardMaterial;
+}
+
+/**
+ * A piece as a set of one copy, in its very place in the scene and with all that was said of it. three.js has another shader
+ * for sets: with every piece a set there is one, and each of the game's takes about a second to make.
+ */
+export function setOfOne(THREE: Three, piece: Mesh): InstancedMesh {
+  const set = new THREE.InstancedMesh(piece.geometry, piece.material, 1), holder = piece.parent;
+  set.setMatrixAt(0, new THREE.Matrix4());
+  THREE.Object3D.prototype.copy.call(set, piece, false);
+  set.computeBoundingSphere();
+  if (holder) {
+    holder.children[holder.children.indexOf(piece)] = set;
+    set.parent = holder;
+    piece.parent = null;
+  }
+  return set;
 }
 
 /**
