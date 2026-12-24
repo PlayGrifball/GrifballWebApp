@@ -106,6 +106,12 @@ const ownShaders: Record<string, string[]> = {
   'the tower beam\'s halo': ['redOnly', 'axis'],
 };
 
+/** The desktop's look by a uniform of each part, none of which a phone has room for; and what three.js's own lit shader has. */
+const heavy = ['gameFogB', 'gameSkyReach', 'gameAoLights', 'gameWaterShown', 'CSM_cascades', 'cForge', 'rockOwnStrength', 'Global_Opacity', 'paperWhite'];
+const lit = ['roughness', 'directionalLights[0].color'];
+/** Every uniform these tests look at. */
+const watched = [...new Set([...Object.values(everyPiece), 'gameAoLights', ...Object.values(own).flat(), ...Object.values(ownShaders).flat(), ...heavy, ...lit])];
+
 /** What of the look has not been drawn yet, each in words: empty once all of it is on. */
 function missing({ programs }: GlRecord): string[] {
   const left: string[] = [];
@@ -150,7 +156,7 @@ const crowded = ({ linked }: GlRecord): string[] => linked.filter(program => pro
 async function drawnWhole(page: Page, complaints: string[], left: (record: GlRecord) => string[], timeout: number): Promise<GlRecord> {
   let record: GlRecord = { broken: [], errors: [], linked: [], programs: [] };
   await expect.poll(async () => {
-    record = await readGl(page);
+    record = await readGl(page, watched);
     return record.broken.length + record.errors.length + complaints.length > 0 || left(record).length === 0;
   }, { timeout, intervals: [500] }).toBe(true).catch(() => { /* What is missing is named below */ });
   // Together: the console's word on a fault says more than the fault
@@ -202,12 +208,10 @@ test.describe('on a phone', () => {
     // The ring lies past the camera's far plane, which only the desktop's look brings nearer; the board shows one segment
     const pieces = (Object.keys(PIECES) as Piece[]).filter(piece => piece !== 'farRing' && piece !== 'scoreDark');
     const { programs } = await drawnWhole(page, complaints, record => pieces
-      .filter(piece => !record.programs.some(program => draws(program, piece) && has(program, 'roughness') && has(program, 'directionalLights[0].color')))
+      .filter(piece => !record.programs.some(program => draws(program, piece) && lit.every(name => has(program, name))))
       .map(piece => `${piece}: not drawn`), 45_000);
     expect(asked).toHaveLength(1);
     expect(asked[0]).toContain('phone=true');
-    // None of the desktop's look, which a phone has no room for
-    const heavy = ['gameFogB', 'gameSkyReach', 'gameAoLights', 'gameWaterShown', 'CSM_cascades', 'cForge', 'rockOwnStrength', 'Global_Opacity', 'paperWhite'];
     expect(heavy.filter(name => programs.some(program => name in program.uniforms))).toEqual([]);
     await showsTheCourt(page, info);
   });

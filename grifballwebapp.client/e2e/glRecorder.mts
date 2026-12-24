@@ -4,7 +4,7 @@ import type { Page } from '@playwright/test';
 
 /** A program the page has drawn with. */
 export interface GlProgram {
-  /** Its uniforms by name (an array's by its first entry, `lights[0]` as `lights`): each one's value, numbers alone. */
+  /** Those of the uniforms asked for that it has, by name (an array by its first entry, `lights[0]` as `lights`): each one's value, numbers alone. */
   uniforms: Record<string, number[]>;
   /** How many indices (or vertices) its draws had, each number once. */
   counts: number[];
@@ -24,7 +24,7 @@ export interface GlRecord {
   programs: GlProgram[];
 }
 
-interface Recorder { read(): GlRecord, forgetDraws(): void }
+interface Recorder { read(names: readonly string[]): GlRecord, forgetDraws(): void }
 type Recorded = typeof globalThis & { glRecorder: Recorder };
 
 /** Starts the watch: before the page is opened. */
@@ -108,26 +108,36 @@ export async function recordGl(page: Page): Promise<void> {
       after(this, count);
     };
 
-    const uniformsOf = (context: WebGL2RenderingContext, program: WebGLProgram): Record<string, number[]> => {
-      const uniforms: Record<string, number[]> = {};
+    // Looked up once a program: asked anew at every reading, a slow runner did little else
+    const places = new WeakMap<WebGLProgram, Map<string, WebGLUniformLocation>>();
+    const placesOf = (context: WebGL2RenderingContext, program: WebGLProgram): Map<string, WebGLUniformLocation> => {
+      const known = places.get(program);
+      if (known) return known;
+      const found = new Map<string, WebGLUniformLocation>();
       const count = Number(context.getProgramParameter(program, context.ACTIVE_UNIFORMS));
       for (let i = 0; i < count; i++) {
         const { name } = context.getActiveUniform(program, i)!;
         const place = context.getUniformLocation(program, name);
         // One of a uniform block has no place of its own
-        if (!place) continue;
-        const value = context.getUniform(program, place) as number | boolean | ArrayLike<number>;
-        uniforms[name.replace(/\[0\]$/, '')] = typeof value === 'object' ? Array.from(value, Number) : [Number(value)];
+        if (place) found.set(name.replace(/\[0\]$/, ''), place);
       }
-      return uniforms;
+      places.set(program, found);
+      return found;
+    };
+    const uniformsOf = (context: WebGL2RenderingContext, program: WebGLProgram, names: readonly string[]): Record<string, number[]> => {
+      const found = placesOf(context, program);
+      return Object.fromEntries(names.filter(name => found.has(name)).map(name => {
+        const value = context.getUniform(program, found.get(name)!) as number | boolean | ArrayLike<number>;
+        return [name, typeof value === 'object' ? Array.from(value, Number) : [Number(value)]];
+      }));
     };
     (globalThis as Recorded).glRecorder = {
-      read: () => ({
+      read: names => ({
         broken, errors: [...errors], linked,
         // One the app let go of (a shader patched since) is no program anymore
         programs: [...drawn].flatMap(([program, counts]) => {
           const context = contexts.get(program)!;
-          return counts.size > 0 && context.isProgram(program) ? [{ uniforms: uniformsOf(context, program), counts: [...counts] }] : [];
+          return counts.size > 0 && context.isProgram(program) ? [{ uniforms: uniformsOf(context, program, names), counts: [...counts] }] : [];
         }),
       }),
       forgetDraws: () => { for (const counts of drawn.values()) counts.clear(); },
@@ -135,7 +145,7 @@ export async function recordGl(page: Page): Promise<void> {
   });
 }
 
-/** What the page's WebGL has done so far (since forgetGlDraws, of the draws). */
-export const readGl = (page: Page): Promise<GlRecord> => page.evaluate(() => (globalThis as Recorded).glRecorder.read());
+/** What the page's WebGL has done so far (since forgetGlDraws, of the draws), with the programs' uniforms of these names. */
+export const readGl = (page: Page, names: readonly string[]): Promise<GlRecord> => page.evaluate(asked => (globalThis as Recorded).glRecorder.read(asked), names);
 /** Forgets which draws were made, to tell what is drawn from now on. */
 export const forgetGlDraws = (page: Page): Promise<void> => page.evaluate(() => (globalThis as Recorded).glRecorder.forgetDraws());
