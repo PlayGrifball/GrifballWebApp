@@ -18,6 +18,10 @@ const skipSeconds = 10;
 /** How long a kill stays in the feed, in seconds, and how many lines the feed has. */
 const feedSeconds = 8;
 const feedLines = 5;
+/** A Spartan's file still to be loaded: a player's small copy, or (the `last`) their model. */
+interface WaitingModel { player: number, url: string, last: boolean }
+/** How many Spartans' files are asked for at a time: the next is on its way while one is made ready. */
+const spartansAtOnce = 2;
 /** How many times a weapon class's clips are asked for while the server says they are not ready, before the theater does without. */
 const maxClipTries = 10;
 
@@ -105,8 +109,8 @@ export class MatchReplayComponent {
   readonly outlines = signal(this.chosen.outlines);
   /** How many Spartans' models are on their way into the theater view (large files: each takes a while). */
   private readonly spartansArriving = signal(0);
-  /** Whether the Spartans are still being looked for, or their models loaded. */
-  readonly spartansLoading = computed(() => this.store.spartansLoading() || this.spartansArriving() > 0);
+  /** Whether the Spartans are still being looked for, waiting for the court's file, or their models loaded. */
+  readonly spartansLoading = computed(() => this.store.spartansLoading() || this.spartansArriving() > 0 || (this.store.spartans().length > 0 && this.courtCame() !== this.scene()));
   /** How many Spartans stand in the theater view. */
   readonly spartansShown = signal(0);
 
@@ -116,6 +120,8 @@ export class MatchReplayComponent {
   private readonly theaterStage = viewChild<ElementRef<HTMLCanvasElement>>('theaterStage');
   /** The 3D view's scene, once it is made. */
   private readonly scene = signal<ReplayScene | null>(null);
+  /** The scene that has its court's file, or needs none: the line is free for the Spartans' files, which are several times as large. */
+  private readonly courtCame = signal<ReplayScene | null>(null);
   /** The scenes already asked to take the first-person clips. */
   private readonly firstPersonAsked = new WeakSet<ReplayScene>();
   /** The canvas's size on the page, in CSS pixels. */
@@ -229,23 +235,25 @@ export class MatchReplayComponent {
       scene.score([0, 1].map(team => boardScoreAt(replay, team, this.tick())));
     });
 
-    // In the theater, the players' own Spartans, each standing in for its figure as it loads
+    // In the theater, the players' own Spartans, each standing in for its figure as it loads: once the court's file is
+    // here, a few at a time. All asked for at once, they and the court would share the line and all be there last.
+    // Everyone's small copy comes before anyone's model
     effect(() => {
       const replay = this.replay();
       const scene = this.scene();
       const spartans = this.store.spartans();
-      if (!replay || !scene || this.view() !== 'theater') return;
-      for (const spartan of spartans) {
+      if (!replay || !scene || this.view() !== 'theater' || this.courtCame() !== scene) return;
+      const known = spartans.flatMap(spartan => {
         const player = replay.players.find(p => p.xuid === spartan.xuid);
-        if (!player) continue;
-        untracked(() => this.spartansArriving.update(n => n + 1));
-        void scene.spartan(player.id, spartan.url).then(shown => {
-          // A scene since let go of has had its counts cleared
-          if (untracked(this.scene) !== scene) return;
-          this.spartansArriving.update(n => n - 1);
-          if (shown) this.spartansShown.update(n => n + 1);
-        });
-      }
+        return player ? [{ player: player.id, spartan }] : [];
+      });
+      const waiting = [
+        ...known.flatMap(({ player, spartan }) => (spartan.first ? [{ player, url: spartan.first, last: false }] : [])),
+        ...known.map(({ player, spartan }) => ({ player, url: spartan.url, last: true })),
+      ];
+      untracked(() => this.spartansArriving.update(n => n + known.length));
+      const small = new Map<number, Promise<boolean>>();
+      for (let line = 0; line < spartansAtOnce; line++) void this.loadSpartans(scene, waiting, small);
     });
 
     // In the theater, the game's own clips for the Spartans: the hammer's first (everyone starts with one), then the others
@@ -286,9 +294,14 @@ export class MatchReplayComponent {
       const scene = this.scene();
       const url = this.courtModel();
       if (!scene || this.view() !== 'theater') return;
-      if (!url || this.courtDropped() || this.map() === 'plain') scene.plainCourt();
-      // A phone gets the court's phone copy: its pictures already as small as a phone keeps them
-      else void scene.court(onPhone() ? phoneCopy(url) : url);
+      const came = () => this.courtCame.set(scene);
+      if (!url || this.courtDropped() || this.map() === 'plain') {
+        scene.plainCourt();
+        came();
+      } else {
+        // A phone gets the court's phone copy: its pictures already as small as a phone keeps them. One that did not come waits for nothing either
+        void scene.court(onPhone() ? phoneCopy(url) : url, came).then(came);
+      }
     });
 
     // The outlines, on every Spartan (those still to come too: the scene keeps the choice)
@@ -395,6 +408,27 @@ export class MatchReplayComponent {
         return;
       }
       if (tries < maxClipTries) await new Promise(resolve => setTimeout(resolve, answer * 1000));
+    }
+  }
+
+  /**
+   * Loads the next of the `waiting` models into a scene until none is left, or the scene has gone: the small copies, then the
+   * models, the picked player's before the others' of their kind. A player's model waits for their small copy, which would
+   * else take its place.
+   */
+  private async loadSpartans(scene: ReplayScene, waiting: WaitingModel[], small: Map<number, Promise<boolean>>): Promise<void> {
+    while (waiting.length > 0) {
+      const picked = waiting.findIndex(model => model.player === untracked(this.selected) && model.last === waiting[0].last);
+      const [{ player, url, last }] = waiting.splice(Math.max(picked, 0), 1);
+      const before = await small.get(player) ?? false;
+      if (untracked(this.scene) !== scene) return;
+      const coming = scene.spartan(player, url);
+      if (!last) small.set(player, coming);
+      const shown = await coming;
+      // A scene since let go of has had its counts cleared
+      if (untracked(this.scene) !== scene) return;
+      if (last) this.spartansArriving.update(n => n - 1);
+      if (shown && !before) this.spartansShown.update(n => n + 1);
     }
   }
 
