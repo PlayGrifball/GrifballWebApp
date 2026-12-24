@@ -60,7 +60,7 @@ async function openTheater(page: Page): Promise<string[]> {
   // Few pixels: what is tested is that they are drawn, not how they look. And no Flipyap over them
   await page.addInitScript(() => {
     const small = new CSSStyleSheet();
-    small.replaceSync('.mr-stage { width: 256px !important; min-height: 0 !important; aspect-ratio: 16 / 9 !important; } app-flipyap { display: none; }');
+    small.replaceSync('.mr-stage { width: 256px !important; min-height: 0 !important; aspect-ratio: 16 / 9 !important; } app-flipyap { display: none !important; }');
     document.adoptedStyleSheets = [...document.adoptedStyleSheets, small];
   });
   await page.goto(`/match/${matchID}`);
