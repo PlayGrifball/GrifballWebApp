@@ -37,9 +37,9 @@ export function withSamePositions(THREE: Three): boolean {
 }
 
 /** Whether a piece's depth may be drawn first (see the top): every solid piece of a court is seen from both sides, and so is its depth. */
-export function firstInDepth(part: Object3D, left: ReadonlySet<Object3D>, THREE: Pick<Three, 'DoubleSide'>): boolean {
+export function firstInDepth(part: Object3D, left: ReadonlySet<Object3D>, THREE: Pick<Three, 'DoubleSide'>, sets = false): boolean {
   const mesh = part as Mesh & { isInstancedMesh?: boolean, isSkinnedMesh?: boolean };
-  if (!mesh.isMesh || mesh.isInstancedMesh || mesh.isSkinnedMesh || left.has(mesh) || Array.isArray(mesh.material) || Object.keys(mesh.geometry.morphAttributes).length > 0) return false;
+  if (!mesh.isMesh || (mesh.isInstancedMesh && !sets) || mesh.isSkinnedMesh || left.has(mesh) || Array.isArray(mesh.material) || Object.keys(mesh.geometry.morphAttributes).length > 0) return false;
   const material = mesh.material as Material & { isMeshStandardMaterial?: boolean, displacementMap?: unknown };
   return !!material.isMeshStandardMaterial && !material.transparent && material.alphaTest === 0 && !material.alphaHash && !material.alphaToCoverage
     && material.depthWrite && material.depthTest && !material.displacementMap && !material.polygonOffset && material.side === THREE.DoubleSide;
@@ -55,25 +55,32 @@ export function firstInDepth(part: Object3D, left: ReadonlySet<Object3D>, THREE:
  */
 export function depthFirst(THREE: Three, renderer: DepthRenderer, court: Object3D, left: ReadonlySet<Object3D> = new Set()) {
   if (!withSamePositions(THREE)) return null;
-  const both = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
-  both.colorWrite = false;
+  // One for pieces drawn alone and one for sets: three.js works a shared one's shader out again at each turn
+  const looks = [0, 1].map(() => Object.assign(new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), { colorWrite: false }));
   const pieces = new Set<Object3D>();
   court.traverse(part => { if (firstInDepth(part, left, THREE)) pieces.add(part); });
   const list = new THREE.Scene();
   list.name = 'depth-first';
-  list.overrideMaterial = both;
   list.matrixWorldAutoUpdate = false;
   return {
     pieces: pieces as ReadonlySet<Object3D>,
+    /** Takes a set of the court's near pieces too (they hide much for their triangles, as they did one by one). */
+    add(set: Object3D) { if (firstInDepth(set, left, THREE, true)) pieces.add(set); },
     draw(scene: Object3D, camera: Camera, drawing: () => void) {
       const clearing = renderer.autoClear, shadows = renderer.shadowMap?.autoUpdate;
       // Their own places in the scene are left as they are: only listed here
-      list.children = scene.children.filter(part => pieces.has(part));
       try {
         if (renderer.shadowMap) renderer.shadowMap.autoUpdate = false;
-        renderer.render(list, camera);
+        looks.forEach((look, sets) => {
+          list.children = scene.children.filter(part => pieces.has(part) && Number(!!(part as { isInstancedMesh?: boolean }).isInstancedMesh) === sets);
+          if (sets && list.children.length === 0) return;
+          list.overrideMaterial = look;
+          renderer.render(list, camera);
+          renderer.autoClear = false;
+        });
       } finally {
         list.children = [];
+        renderer.autoClear = clearing;
         if (renderer.shadowMap) renderer.shadowMap.autoUpdate = shadows;
       }
       try {
@@ -84,7 +91,7 @@ export function depthFirst(THREE: Three, renderer: DepthRenderer, court: Object3
       }
     },
     dispose() {
-      both.dispose();
+      for (const look of looks) look.dispose();
     },
   };
 }

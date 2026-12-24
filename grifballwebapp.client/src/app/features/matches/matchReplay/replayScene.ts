@@ -13,7 +13,7 @@ import { keepFarMeshes } from './gameFar';
 import { partSides, partSkinned } from './gameBothSides';
 import { canCompile, compileAhead } from './gameCompile';
 import { DepthFirst, depthFirst } from './gameDepthFirst';
-import { FarCopies, farCopies } from './gameFarCopies';
+import { FarCopies, farCopies, mayJoin, oneOf } from './gameFarCopies';
 import { frameView } from './gameFrameView';
 import { canKeepShadows, castHidden, castMoving, HIDDEN_LAYER, keepShadows, KeptShadows, SHADOW_BIAS_TEXELS, texelOf } from './gameShadowKeep';
 import { joinShader } from './shaderPatch';
@@ -574,7 +574,7 @@ export const createReplayScene = async (
     if (controls.target.y < 0) controls.target.y = 0;
   };
   // The real court's parts that stand above its floor (walls, goals, a roof), each with the box it fills
-  let standing: { part: Object3D, box: Box3, layers: number }[] = [];
+  let standing: { box: Box3, hidden: boolean, hide: (hidden: boolean) => void }[] = [];
   const hiddenMask = 1 << HIDDEN_LAYER;
   const sight = new THREE.Ray();
   const met = new THREE.Vector3();
@@ -585,7 +585,7 @@ export const createReplayScene = async (
    */
   const clearView = () => {
     if (standing.length === 0) return;
-    for (const { part, layers } of standing) part.layers.mask = layers;
+    for (const piece of standing) if (piece.hidden) piece.hide(piece.hidden = false);
     // Flown freely or through a player's eyes the camera is in the map: its walls are part of the view
     if (mode === 'free' || mode === 'first') return;
     const looked = [controls.target, ...[...actors.values()].filter(a => a.group.visible).map(a => a.group.position)];
@@ -594,8 +594,8 @@ export const createReplayScene = async (
       // A camera on the very spot it looks at sees nothing in the way
       const distance = Math.max(toward.length(), 1e-6);
       sight.set(camera.position, toward.divideScalar(distance));
-      for (const { part, box } of standing)
-        if (part.layers.mask !== hiddenMask && sight.intersectBox(box, met) && met.distanceTo(camera.position) < distance) part.layers.mask = hiddenMask;
+      for (const piece of standing)
+        if (!piece.hidden && sight.intersectBox(piece.box, met) && met.distanceTo(camera.position) < distance) piece.hide(piece.hidden = true);
     }
   };
   const aim = new THREE.Vector3();
@@ -1714,10 +1714,15 @@ export const createReplayScene = async (
         lightCourt(model);
         model.updateMatrixWorld(true);
         // A whole map is a couple of thousand pieces, most of them the same few rocks and trees placed again and
-        // again far from the court: each such set is drawn in one go. What is near the court stays piece by piece,
-        // since a piece of it may have to get out of the way of the view
+        // again far from the court: each such set is drawn in one go. So are the same few near it, where a copy that
+        // stands in the way of the view is hidden by itself
         const parts: typeof standing = [];
-        const far = new Map<string, Mesh[]>();
+        const far = new Map<string, Mesh[]>(), near = new Map<string, { mesh: Mesh, box: Box3 }[]>();
+        const sameAs = ({ geometry, material }: Mesh) => `${geometry.uuid} ${(material as Material).uuid}`;
+        const alone = ({ mesh, box }: { mesh: Mesh, box: Box3 }) => {
+          const layers = mesh.layers.mask;
+          if (box.max.y > standsFrom) parts.push({ box, hidden: false, hide: hidden => { mesh.layers.mask = hidden ? hiddenMask : layers; } });
+        };
         const board = gameScoreboard(model, model.userData['environment']);
         model.traverse(part => {
           const mesh = part as Mesh;
@@ -1731,23 +1736,29 @@ export const createReplayScene = async (
           const box = new THREE.Box3().setFromObject(mesh);
           const reach = Math.hypot(box.clampPoint(center, met).x - center.x, met.z - center.z);
           if (reach > farFrom && !Array.isArray(mesh.material)) {
-            const same = `${mesh.geometry.uuid} ${mesh.material.uuid}`;
-            far.set(same, [...(far.get(same) ?? []), mesh]);
-          } else if (box.max.y > standsFrom) {
-            parts.push({ part: mesh, box, layers: mesh.layers.mask });
-          }
+            far.set(sameAs(mesh), [...(far.get(sameAs(mesh)) ?? []), mesh]);
+          } else if (mayJoin(mesh)) near.set(sameAs(mesh), [...(near.get(sameAs(mesh)) ?? []), { mesh, box }]);
+          else alone({ mesh, box });
         });
         const fromModel = new THREE.Matrix4().copy(model.matrixWorld).invert();
         for (const placed of far.values()) {
           if (placed.length < 2) continue;
-          const together = new THREE.InstancedMesh(placed[0].geometry, placed[0].material, placed.length);
+          const together = oneOf(THREE, placed, fromModel);
           together.name = `far-${placed[0].name}`;
-          placed.forEach((mesh, index) => {
-            together.setMatrixAt(index, new THREE.Matrix4().multiplyMatrices(fromModel, mesh.matrixWorld));
-            mesh.removeFromParent();
-          });
-          together.computeBoundingSphere();
           model.add(together);
+        }
+        const sets = new Set<Object3D>();
+        for (const pieces of near.values()) {
+          if (pieces.length < 2) {
+            pieces.forEach(alone);
+            continue;
+          }
+          const together = oneOf(THREE, pieces.map(({ mesh }) => mesh), fromModel);
+          together.name = `near-${pieces[0].mesh.name}`;
+          model.add(together);
+          sets.add(together);
+          first?.add(together);
+          pieces.forEach(({ box }, copy) => { if (box.max.y > standsFrom) parts.push({ box, hidden: false, hide: hidden => { copies?.hide(together, copy, hidden); } }); });
         }
         standing = parts;
         if (realCourt) {
@@ -1761,7 +1772,7 @@ export const createReplayScene = async (
         // What the court made of its pieces since it was lit (a far set drawn in one go) takes the shadows too
         if (cascades) receiveCascades(cascades);
         cascades?.kept?.changed();
-        copies = farCopies(THREE, model);
+        copies = farCopies(THREE, model, sets);
         stillCourt = model;
         plain.visible = false;
         // Where the real floor is, a little off the middle (where the ball's stand is): the marks go just over it,
