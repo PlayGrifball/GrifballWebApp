@@ -20,6 +20,10 @@ type Material = InstanceType<Three['Material']>;
 
 interface Shader { uniforms: Record<string, { value: unknown }>, vertexShader: string, fragmentShader: string }
 
+const kept = new WeakSet<Object3D>();
+/** Whether a mesh is kept in the picture past the far plane: a pass that draws it with another material (gameAo.ts) has it cut off there. */
+export const isFarPiece = (part: Object3D): boolean => kept.has(part);
+
 /** The line that sets the depth, put last in the vertex shader's main. */
 export const FAR_DEPTH = `
 #ifdef USE_REVERSED_DEPTH_BUFFER
@@ -101,6 +105,7 @@ export function keepFarMeshes(THREE: Three, root: Object3D, beyond: number, bias
   for (const mesh of meshes) {
     mesh.material = Array.isArray(mesh.material) ? mesh.material.map(copy) : copy(mesh.material);
     mesh.frustumCulled = false;
+    kept.add(mesh);
     mesh.castShadow = mesh.receiveShadow = false;
   }
   return { meshes, materials: [...copies.values()], uniforms, dispose: () => { for (const made of copies.values()) made.dispose(); } };

@@ -26,12 +26,17 @@
  * many reads: a rock layer's two pictures repeat alike (every one's in Sigma Stadium). One whose do not reads its x once more. A browser on Windows or a Mac gives a fragment shader 16 textures (MAX_TEXTURE_IMAGE_UNITS),
  * of which the sun's shadow maps, the clouds, the occlusion and the reflections take nine and the rock's own normal one.
  *
+ * The layers' occlusion is every light's (EXACT, shbc 948808172, 1980331037 and 975957751): the sun and the lamps lose it, and
+ * the flatter a light comes in the more of the grain lies in its own shadow (gameAo.ts, gameAoLeft); the sky's light takes the
+ * smaller of it and the screen's.
+ *
  * A layer's bumps lie in the frame the game's shaders make (EXACT): the way u runs over the surface, straightened against
  * the normal and one long, and at a right angle to both; so a rock drawn out along one axis keeps the strength of its
  * bumps both ways. INFERRED: that way is worked out here from the screen-space change of the coordinates; the game
  * stores it for the first set, and an angle to turn it by for the second. Left out, as the service leaves it out: the blend with the level's terrain.
  */
 import { AppLog } from '@core/telemetry/appLog';
+import { GAME_NORMAL, OWN_NORMAL } from './gameNormals';
 import { joinShader } from './shaderPatch';
 
 type Three = typeof import('three');
@@ -91,6 +96,10 @@ export const ROCK_OWN_PLACE = /* glsl */ `
 	#ifdef USE_INSTANCING
 		vRockTurn = vRockTurn * mat3( instanceMatrix );
 	#endif`;
+/** The rock's own normal, sculpted: the picture's axes are the game's, z up: the file's x, z and -y. */
+const ROCK_OWN_NORMAL = /* glsl */ `
+			vec3 rockModel = texture2D( normalMap, vNormalMapUv ).xzy * 2.0 - 1.0;
+			normal = normalize( vRockTurn * vec3( rockModel.xy, - rockModel.z ) );`;
 /** What the fragment shader declares: the rock's pictures and its layers' numbers, and the game's turn of one normal onto another. */
 export const ROCK_FRAGMENT = /* glsl */ `varying vec2 vRockUv;
 uniform sampler2D rockWeights;
@@ -104,7 +113,6 @@ uniform vec3 rockColors[ 9 ];
 // each layer's roughness for black, roughness for white, normal strength, and 1 when it is read through the rock's own coordinates
 uniform vec4 rockLayer[ 3 ];
 uniform float rockOwnStrength;
-float rockShade = 1.0;
 // v turned the way a turns onto b (the game's quaternion between two normals)
 vec3 rockTurn( vec3 a, vec3 b, vec3 v ) {
 	float along = 1.0 + dot( a, b );
@@ -166,26 +174,39 @@ export const ROCK_SURFACE = /* glsl */ `
 		vec3 rockLaid = mix( 1.0 - 2.0 * ( 1.0 - rockTop ) * ( 1.0 - rockUnder ), 2.0 * rockTop * rockUnder, step( rockTop, vec3( 0.5 ) ) );
 		diffuseColor.rgb = mix( rockUnder, rockLaid, rockOver.g );
 		roughnessFactor = clamp( mix( mix( ROCK_ROUGH( 0, rockC0 ), ROCK_ROUGH( 1, rockC1 ), rockOver.r ), ROCK_ROUGH( 2, rockC2 ), rockOver.g ), 0.0, 1.0 );
-		rockShade = mix( mix( ROCK_SHADE( 0, rockC0 ), ROCK_SHADE( 1, rockC1 ), rockOver.r ), ROCK_SHADE( 2, rockC2 ), rockOver.g );
+		float rockShade = mix( mix( ROCK_SHADE( 0, rockC0 ), ROCK_SHADE( 1, rockC1 ), rockOver.r ), ROCK_SHADE( 2, rockC2 ), rockOver.g );
 		vec3 rockLayers = mix( rockN0, rockN1, rockOver.r );
 		rockLayers = mix( rockLayers, rockTurn( rockFlat, rockN2, rockLayers ), rockOver.g );
-		#ifdef ROCK_OWN
-			// the picture's axes are the game's, z up: the file's x, z and -y
-			vec3 rockModel = texture2D( normalMap, vNormalMapUv ).xzy * 2.0 - 1.0;
-			normal = normalize( vRockTurn * vec3( rockModel.xy, - rockModel.z ) );
+		#ifdef ROCK_OWN${ROCK_OWN_NORMAL}
 		#endif
 		normal = normalize( rockTurn( rockFlat, normal * rockOwnStrength, rockLayers ) );
+		#ifdef GAME_AO
+			gameAoGrain = rockShade;
+		#endif
 	}
-`;
-/** After the material's occlusion: the layers' occlusion on the light that comes from all round. */
-export const ROCK_OCCLUSION = /* glsl */ `
-	reflectedLight.indirectDiffuse *= rockShade;
 `;
 
 /** A rock's pictures as its shader reads them: its weights, the six that repeat over it as one array texture, and its own normals in the model's axes when the file has them. */
 export interface RockPictures { weights: Texture, stack: Texture, own?: Texture }
 
-const NORMALS = '#include <normal_fragment_maps>', OCCLUSION = '#include <aomap_fragment>', PLACED = '#include <uv_vertex>';
+const NORMALS = '#include <normal_fragment_maps>', PLACED = '#include <uv_vertex>';
+
+/** The picture of a rock's own normals, when its material draws them. */
+export const reliefOf = (material: Material | Material[]): Texture | null =>
+  (!Array.isArray(material) && material.userData['rockRelief'] ? (material as Standard).normalMap : null);
+
+/**
+ * What draws a rock's normals for the occlusion and the light probes (gameAo.ts), its sculpted relief in them. EXACT: the
+ * game's passes read the normals its rock shader wrote. The layers' own bumps, much finer than these passes, are left out.
+ */
+export function reliefNormals(THREE: Three, own: Texture): InstanceType<Three['MeshNormalMaterial']> {
+  const material = new THREE.MeshNormalMaterial({ side: THREE.DoubleSide, normalMap: own, normalMapType: THREE.ObjectSpaceNormalMap });
+  joinShader(material, 'rock-relief', shader => {
+    shader.vertexShader = ROCK_OWN_VERTEX + shader.vertexShader.replace(OWN_NORMAL, GAME_NORMAL).replace(PLACED, PLACED + ROCK_OWN_PLACE);
+    shader.fragmentShader = ROCK_OWN_VERTEX + shader.fragmentShader.replace(NORMALS, NORMALS + ROCK_OWN_NORMAL);
+  });
+  return material;
+}
 
 /** The uniforms of one rock's layers: its weights picture, its stacked pictures and its layers' numbers. */
 export function rockUniforms(THREE: Three, rock: RockExtension, pictures: RockPictures): Record<string, { value: unknown }> {
@@ -213,15 +234,17 @@ function layRock(THREE: Three, material: Standard, rock: RockExtension, pictures
     // In the place of the baked one: the fragment shader has no room for another picture
     material.normalMap?.dispose();
     material.normalMap = pictures.own;
+    // Said on the material: a far piece's copy of it (gameFar.ts) takes this and the picture with it
+    material.userData['rockRelief'] = true;
   }
   material.color.setRGB(1, 1, 1);
   const apart = rock.layers.some(l => `${l.scale}|${l.offset}` !== `${l.bumpsScale}|${l.bumpsOffset}`);
   joinShader(material, `${ROCK_PATCH}${pictures.own ? ':own' : ''}${apart ? ':apart' : ''}`, shader => {
-    if (!shader.fragmentShader.includes(NORMALS) || !shader.fragmentShader.includes(OCCLUSION) || !shader.vertexShader.includes(PLACED)) return;
+    if (!shader.fragmentShader.includes(NORMALS) || !shader.vertexShader.includes(PLACED)) return;
     Object.assign(shader.uniforms, uniforms);
     const [vertex, place, own] = pictures.own ? [ROCK_OWN_VERTEX, ROCK_OWN_PLACE, `#define ROCK_OWN\n${ROCK_OWN_VERTEX}`] : ['', '', ''];
     shader.vertexShader = ROCK_VERTEX + vertex + shader.vertexShader.replace(PLACED, `${PLACED}\n\tvRockUv = uv;${place}`);
-    shader.fragmentShader = (apart ? '#define ROCK_BUMPS_APART\n' : '') + own + ROCK_FRAGMENT + shader.fragmentShader.replace(NORMALS, NORMALS + ROCK_SURFACE).replace(OCCLUSION, OCCLUSION + ROCK_OCCLUSION);
+    shader.fragmentShader = (apart ? '#define ROCK_BUMPS_APART\n' : '') + own + ROCK_FRAGMENT + shader.fragmentShader.replace(NORMALS, NORMALS + ROCK_SURFACE);
   });
 }
 

@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { CUBE_FILTER_FRAGMENT, CUBE_LEVEL_GLSL, CUBE_LEVELS, CUBE_SAMPLES, CUBE_SIZE, CUBE_SOLID_ANGLE, gameFilteredCube, levelRoughness } from './gameCubeFilter';
+import { CUBE_FILTER_FRAGMENT, CUBE_LEVEL_GLSL, CUBE_LEVELS, CUBE_SAMPLES, CUBE_SIZE, CUBE_SOLID_ANGLE, cubeFilter, gameFilteredCube, levelRoughness } from './gameCubeFilter';
 
 /** A renderer that draws nothing and tells what it was asked to: the target, face, level, viewport and, for the filter, the roughness. */
 function recorder(fails = false) {
-  const draws: { target: THREE.WebGLCubeRenderTarget, face: number, level: number, width: number, roughness: number | null, scene: THREE.Object3D, cleared: boolean }[] = [];
+  const draws: { target: THREE.WebGLCubeRenderTarget, face: number, level: number, width: number, roughness: number | null, source: THREE.Texture | null, scene: THREE.Object3D, cleared: boolean }[] = [];
   let target: THREE.WebGLCubeRenderTarget | null = null, face = 0, level = 0;
   const renderer = {
     isWebGLRenderer: true, coordinateSystem: THREE.WebGLCoordinateSystem, autoClear: false, xr: { enabled: false },
@@ -14,7 +14,7 @@ function recorder(fails = false) {
       const material = (scene as THREE.Mesh).material as THREE.ShaderMaterial | undefined;
       const roughness = material?.uniforms?.['roughness']?.value as number | undefined;
       if (fails && roughness !== undefined) throw new Error('no cube targets');
-      draws.push({ target: target!, face, level, width: target!.viewport.z, roughness: roughness ?? null, scene, cleared: renderer.autoClear });
+      draws.push({ target: target!, face, level, width: target!.viewport.z, roughness: roughness ?? null, source: (material?.uniforms?.['source']?.value as THREE.Texture | undefined) ?? null, scene, cleared: renderer.autoClear });
     },
   };
   return { renderer, draws, use: renderer as unknown as THREE.WebGLRenderer };
@@ -48,8 +48,7 @@ describe('the game\'s cubemap filter', () => {
     expect(filtered.filter(draw => draw.face === 0).map(draw => [draw.level, draw.width, draw.roughness])).toEqual([
       [0, 128, 0], [1, 64, 0.2], [2, 32, 0.4], [3, 16, 0.6], [4, 8, 0.8], [5, 4, 1],
     ]);
-    const box = filtered[0].scene as THREE.Mesh<THREE.BoxGeometry, THREE.ShaderMaterial>;
-    expect(box.material.uniforms['source'].value).toBe(court[0].target.texture);
+    expect(filtered.every(draw => draw.source === court[0].target.texture)).toBeTrue();
     expect(filtered[0].target.texture as THREE.Texture).toBe(made.texture);
     expect(made.texture.mipmaps).toHaveSize(CUBE_LEVELS);
     // The renderer is left as it was
@@ -84,6 +83,23 @@ describe('the game\'s cubemap filter', () => {
     // The levels are made once, from all six
     expect(automatic).toEqual([false, false, false, false, false, true]);
     expect(renderer.getRenderTarget()).toBeNull();
+  });
+
+  it('blurs any number of cubemaps with one filter, which is let go of apart', () => {
+    const { draws, use } = recorder(), filter = cubeFilter(THREE), view = { position: [0, 0, 0], near: 0.1, far: 10 } as const, freed = [spyOn(filter.box.geometry, 'dispose'), spyOn(filter.box.material as THREE.Material, 'dispose')];
+
+    const made = [1, 2].map(() => gameFilteredCube(THREE, use, new THREE.Scene(), view, filter));
+
+    const filtered = draws.filter(draw => draw.roughness !== null);
+    expect(filtered).toHaveSize(2 * 6 * CUBE_LEVELS);
+    expect(filtered.every(draw => draw.scene === filter.box)).toBeTrue();
+    expect(new Set(filtered.map(draw => draw.source)).size).toBe(2);
+    // It holds on to neither
+    expect(filter.uniforms['source'].value).toBeNull();
+    expect(freed.map(free => free.calls.count())).toEqual([0, 0]);
+    filter.dispose();
+    expect(freed.map(free => free.calls.count())).toEqual([1, 1]);
+    made.forEach(one => one.dispose());
   });
 
   it('gives back what it took when the cubemap cannot be drawn', () => {

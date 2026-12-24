@@ -1,5 +1,6 @@
 import { flatCamera } from './gameDepth';
-import { BloomRenderer, canBloom, gameBloom, GameBloomSettings, LEVEL_BLOOM } from './gameBloom';
+import { BloomRenderer, canBloom, GameBloom, gameBloom, GameBloomSettings, LEVEL_BLOOM } from './gameBloom';
+import { gameRays } from './gameRays';
 import { GAME_METER, gameMeter, MeterRenderer } from './gameMeter';
 
 /**
@@ -163,17 +164,23 @@ void main() {
 
 /** What the pass asks of the renderer: WebGL's own. */
 export interface DisplayRenderer extends BloomRenderer, MeterRenderer {
+  capabilities?: { reversedDepthBuffer?: boolean };
   getRenderTarget(): unknown;
   getDrawingBufferSize(target: InstanceType<Three['Vector2']>): InstanceType<Three['Vector2']>;
 }
+
+/** The rays of the sun `toward` it, null without one, a bloom (`glow`) to be in or a depth to read. */
+const raysOf = (THREE: Three, renderer: DisplayRenderer, { texture, depthTexture }: { texture: InstanceType<Three['Texture']>, depthTexture: InstanceType<Three['Texture']> | null }, exposed: { value: number }, glow: GameBloom | null, toward: InstanceType<Three['Vector3']> | null) =>
+  (glow && toward && depthTexture ? gameRays(THREE, renderer, texture, depthTexture, exposed, toward, renderer.capabilities?.reversedDepthBuffer) : null);
 
 /**
  * The game's display transform as a pass: `begin` before drawing the frame (it is drawn into the pass's float target, as
  * big as the canvas), `end` after it (the pass draws it to the screen). `exposure`, in stops, multiplies the whole frame
  * (0: what is drawn is taken as it is; see the top). The game's `bloom` is on it where the renderer can (null: none).
+ * The rays of the sun `toward` it (gameRays.ts) are in the bloom where the frame's depth can be read (`temporal`).
  * With the `metered` exposure (gameMeter.ts) it is the camera's own, from what it sees, `exposure` where it cannot be.
  */
-export function gameDisplayPass(THREE: Three, renderer: DisplayRenderer, settings: GameDisplaySettings, exposure = 0, bloom: GameBloomSettings | null = LEVEL_BLOOM, metered = GAME_METER, temporal = false) {
+export function gameDisplayPass(THREE: Three, renderer: DisplayRenderer, settings: GameDisplaySettings, exposure = 0, bloom: GameBloomSettings | null = LEVEL_BLOOM, metered = GAME_METER, temporal = false, toward: InstanceType<Three['Vector3']> | null = null) {
   const { size } = settings;
   const rgba = new Float32Array(size ** 3 * 4);
   for (let i = 0; i < size ** 3; i++) {
@@ -191,6 +198,7 @@ export function gameDisplayPass(THREE: Three, renderer: DisplayRenderer, setting
   const graded = temporal ? new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }) : null;
   const exposed = { value: 2 ** exposure };
   const glow = bloom && canBloom(renderer) ? gameBloom(THREE, renderer, target.texture, exposed, bloom) : null;
+  const rays = raysOf(THREE, renderer, target, exposed, glow, toward);
   const meter = metered && renderer.readRenderTargetPixelsAsync ? gameMeter(THREE, renderer, target.texture, exposed, EXPOSURE_RANGE_EV) : null;
   const material = new THREE.ShaderMaterial({
     defines: { ...(temporal && { GAME_TEMPORAL: '' }), ...(glow && { GAME_BLOOM: '' }), ...(meter && { GAME_METER: '' }) },
@@ -212,19 +220,21 @@ export function gameDisplayPass(THREE: Three, renderer: DisplayRenderer, setting
   screen.add(quad);
   const camera = flatCamera(THREE);
   const canvasSize = new THREE.Vector2();
-  let before: unknown = null;
+  let before: unknown = null, seenFrom: InstanceType<Three['Camera']> | null = null;
   return {
     material,
     target,
     exposed,
     composite,
     bloom: glow,
+    rays,
     meter,
     /** What `end` draws on the canvas (its shader can be made before the first frame). */
     screen,
     /** Before the frame of `shown` from `camera` (what the exposure is measured of). */
     begin(shown?: InstanceType<Three['Object3D']>, from?: InstanceType<Three['Camera']>) {
       if (shown && from) meter?.look(shown, from);
+      seenFrom = from ?? null;
       renderer.getDrawingBufferSize(canvasSize);
       if (target.width !== canvasSize.x || target.height !== canvasSize.y) {
         target.setSize(canvasSize.x, canvasSize.y);
@@ -251,7 +261,7 @@ export function gameDisplayPass(THREE: Three, renderer: DisplayRenderer, setting
      */
     end(resolve?: (graded: InstanceType<Three['Texture']>) => InstanceType<Three['Texture']>, measured = true) {
       if (measured) meter?.measure();
-      glow?.draw(target.width, target.height);
+      glow?.draw(target.width, target.height, rays?.draw(seenFrom, target.width / Math.max(target.height, 1)));
       quad.material = material;
       if (graded && composite) {
         renderer.setRenderTarget(graded);
@@ -269,6 +279,7 @@ export function gameDisplayPass(THREE: Three, renderer: DisplayRenderer, setting
       composite?.dispose();
       copied?.dispose();
       glow?.dispose();
+      rays?.dispose();
       meter?.dispose();
       lut.dispose();
       material.dispose();

@@ -103,22 +103,30 @@ function drawFaces(renderer: WebGLRenderer, court: InstanceType<Three['CubeCamer
   }
 }
 
+/** What a cubemap's levels are blurred with: a box round the camera, in the filter's shader. One serves any number of cubemaps, and may have its shader made before the first. */
+export function cubeFilter(THREE: Three) {
+  const material = new THREE.ShaderMaterial({
+    name: 'game-cube-filter', side: THREE.BackSide, blending: THREE.NoBlending, depthTest: false, depthWrite: false,
+    uniforms: { source: { value: null as Texture | null }, roughness: { value: 0 } },
+    vertexShader: THREE.ShaderChunk.cube_vert, fragmentShader: CUBE_FILTER_FRAGMENT,
+  });
+  const box = new THREE.Mesh(new THREE.BoxGeometry(5, 5, 5), material);
+  return { box, uniforms: material.uniforms, dispose: () => { box.geometry.dispose(); material.dispose(); } };
+}
+
 /**
- * `scene` drawn from the view's place into a cubemap whose levels are the game's. Release with dispose.
+ * `scene` drawn from the view's place into a cubemap whose levels are the game's, by `filter` (one of its own without).
+ * Release with dispose.
  */
-export function gameFilteredCube(THREE: Three, renderer: WebGLRenderer, scene: Object3D, view: CubeView): { texture: Texture, dispose(): void } {
+export function gameFilteredCube(THREE: Three, renderer: WebGLRenderer, scene: Object3D, view: CubeView, filter?: ReturnType<typeof cubeFilter>): { texture: Texture, dispose(): void } {
   const target = (levels: boolean) => new THREE.WebGLCubeRenderTarget(CUBE_SIZE, {
     minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, type: THREE.HalfFloatType, colorSpace: THREE.LinearSRGBColorSpace,
     generateMipmaps: levels, depthBuffer: levels,
   });
   const drawn = target(true), made = target(false);
   for (let level = 0; level < CUBE_LEVELS; level++) made.texture.mipmaps.push({ width: CUBE_SIZE >> level, height: CUBE_SIZE >> level } as never);
-  const material = new THREE.ShaderMaterial({
-    name: 'game-cube-filter', side: THREE.BackSide, blending: THREE.NoBlending, depthTest: false, depthWrite: false,
-    uniforms: { source: { value: drawn.texture }, roughness: { value: 0 } },
-    vertexShader: THREE.ShaderChunk.cube_vert, fragmentShader: CUBE_FILTER_FRAGMENT,
-  });
-  const box = new THREE.Mesh(new THREE.BoxGeometry(5, 5, 5), material);
+  const own = filter ? null : cubeFilter(THREE), { box, uniforms } = (filter ?? own)!;
+  uniforms['source'].value = drawn.texture;
   const cleared = renderer.autoClear;
   try {
     renderer.autoClear = true;
@@ -126,13 +134,13 @@ export function gameFilteredCube(THREE: Three, renderer: WebGLRenderer, scene: O
     court.position.set(...view.position);
     if (view.beforeFace) drawFaces(renderer, court, scene, view.beforeFace);
     else court.update(renderer, scene as InstanceType<Three['Scene']>);
-    const filter = new THREE.CubeCamera(1, 10, made);
+    const levels = new THREE.CubeCamera(1, 10, made);
     for (let level = 0; level < CUBE_LEVELS; level++) {
-      material.uniforms['roughness'].value = levelRoughness(level);
-      filter.activeMipmapLevel = level;
+      uniforms['roughness'].value = levelRoughness(level);
+      levels.activeMipmapLevel = level;
       // The renderer takes the target's viewport as it is, whatever the level
       made.viewport.set(0, 0, CUBE_SIZE >> level, CUBE_SIZE >> level);
-      filter.update(renderer, box as never);
+      levels.update(renderer, box as never);
     }
     made.viewport.set(0, 0, CUBE_SIZE, CUBE_SIZE);
   } catch (error) {
@@ -140,9 +148,9 @@ export function gameFilteredCube(THREE: Three, renderer: WebGLRenderer, scene: O
     throw error;
   } finally {
     renderer.autoClear = cleared;
+    uniforms['source'].value = null;
     drawn.dispose();
-    material.dispose();
-    box.geometry.dispose();
+    own?.dispose();
   }
   return { texture: made.texture, dispose: () => made.dispose() };
 }

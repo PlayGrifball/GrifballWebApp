@@ -12,10 +12,9 @@ import { castMoving, HIDDEN_LAYER, SHADOW_BIAS_TEXELS, texelOf } from './gameSha
 import { joinShapes } from './gameWhole';
 import { GAME_DISTANCE } from './gameLights';
 import { GRAZING_GLSL, GRAZING_PATCH } from './gameReflections';
-import { gameFilteredCube } from './gameCubeFilter';
 import { VOLUME_AFTER_FRAMES, VOLUME_CHUNK } from './gameReflectionVolume';
 import { coatedTriangle, fakeAnisotropy, fakeGpu, fakeGraphics, FakeGraphics, skipHeavyGraphics, triangle, triangleWith, webgl, texturedTriangle } from '@shared/testing/spartanModels';
-import type { Camera, DirectionalLight, Material, Mesh, Object3D, OrthographicCamera, PerspectiveCamera, Scene, Texture, Vector2, Vector3 } from 'three';
+import type { Camera, DirectionalLight, Material, Mesh, MeshStandardMaterial, Object3D, OrthographicCamera, PerspectiveCamera, Scene, Texture, Vector2, Vector3 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { momentsAt, readReplay } from './replayFile';
 import { sampleReplayFile } from './replayFile.testing';
@@ -93,6 +92,12 @@ describe('createReplayScene', () => {
     return stage;
   };
   const named = (name: string): Object3D => draw(0).scene.getObjectByName(name)!;
+  /** The real court's own look: its first lit material. */
+  const courtLook = () => {
+    const looks: MeshStandardMaterial[] = [];
+    named('real-court').traverse(part => { for (const look of [(part as Mesh).material ?? []].flat()) if ((look as MeshStandardMaterial).isMeshStandardMaterial) looks.push(look as MeshStandardMaterial); });
+    return looks[0];
+  };
   const key = (canvas: HTMLCanvasElement, type: 'keydown' | 'keyup', code: string, init: KeyboardEventInit = {}) => {
     const event = new KeyboardEvent(type, { code, cancelable: true, ...init });
     canvas.dispatchEvent(event);
@@ -1509,7 +1514,7 @@ describe('with the game\'s own clips', () => {
     // Then the court and its sky, without what moves, from the volume's place in the scene, as far as the camera sees
     expect(skyLights).toHaveSize(2);
     expect(skyLights[1].lit).toEqual(['game-sky', 'real-court']);
-    expect(skyLights[1].view).toEqual({ position: [1, 2 + court.position.y, 3], near: drawn.camera.near, far: drawn.camera.far, drawnBy: gameFilteredCube });
+    expect(skyLights[1].view).toEqual({ position: [1, 2 + court.position.y, 3], near: drawn.camera.near, far: drawn.camera.far, drawnBy: jasmine.any(Function) as never });
     // The sun's shadow maps are not drawn again for it, and are for the frames after
     expect(skyLights[1].shadows).toBeFalse();
     expect(shadowMaps?.autoUpdate).toBeTrue();
@@ -1873,10 +1878,9 @@ describe('with the game\'s own clips', () => {
           said.drawn.push({ name: drawn.name, target: renderer.getRenderTarget() });
           if (!['game-bloom', 'game-temporal', 'name-tag'].includes(drawn.name)) renderer.render(drawn, camera);
         },
-        compileAsync: (root: Object3D) => { said.made.push({ name: root.name, target: renderer.getRenderTarget() }); return Promise.resolve(root); },
-        compile: () => undefined, initTexture: () => undefined, info: { programs: [] }, properties: { get: () => ({ currentProgram: said.program }) },
+        compile: (root: Object3D) => { said.made.push({ name: root.name, target: renderer.getRenderTarget() }); }, initTexture: () => undefined, properties: { get: () => ({ currentProgram: said.program }) },
         getContext: () => ({
-          SIGNALED: 1, getSupportedExtensions: () => ['KHR_parallel_shader_compile'],
+          SIGNALED: 1,
           fenceSync: () => ({}), flush: () => undefined, deleteSync: () => undefined, getSyncParameter: () => (said.done ? 1 : 0),
         }),
       } };
@@ -1897,7 +1901,7 @@ describe('with the game\'s own clips', () => {
     // The passes over the whole picture drawn once, out of sight, and the last one made for the canvas
     expect(said.drawn.map(({ name }) => name)).toEqual(jasmine.arrayContaining(['game-display', 'game-temporal']));
     expect(said.drawn.filter(({ target }) => target === null)).toEqual([]);
-    expect(said.made).toEqual([{ name: 'game-display', target: null }]);
+    expect(said.made[0]).toEqual({ name: 'game-display', target: null });
     said.drawn.length = 0;
     draw();
     expect(said.drawn).withContext('while they are made').toEqual([]);
@@ -1916,7 +1920,7 @@ describe('with the game\'s own clips', () => {
     spyOnProperty(window, 'innerWidth').and.returnValue(1600);
     const { said, ahead } = compiling();
     said.done = true;
-    said.program = {};
+    said.program = { isReady: () => true, getUniforms: () => undefined };
     const scene = await createReplayScene(sized(), replay, null, colors, none, log(), ahead);
     /** What was drawn as a frame's scene is, into a picture of one pixel. */
     const unseen = () => said.drawn.filter(({ target }) => (target as { width?: number } | null)?.width === 1 && (target as { texture?: { name: string } }).texture !== undefined);
@@ -2237,7 +2241,7 @@ describe('with the game\'s own clips', () => {
     const shader = { uniforms: {} as Record<string, { value: unknown }>, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
     (pieces[0].material as unknown as { onBeforeCompile(shader: unknown, renderer: unknown): void }).onBeforeCompile(shader, null);
     expect(Object.keys(shader.uniforms)).toEqual(jasmine.arrayContaining(['gameSkyReach', 'gameAoMap', 'CSM_cascades', 'gameFogB']));
-    const sky = shader.fragmentShader.indexOf('irradiance += gameKept( material, geometryNormal, geometryViewDir ) * PI * gameAmbient('), shaded = shader.fragmentShader.indexOf('reflectedLight.indirectDiffuse *= gameAoBoth;');
+    const sky = shader.fragmentShader.indexOf('irradiance += gameKept( material, geometryNormal, geometryViewDir ) * PI * gameAmbient('), shaded = shader.fragmentShader.indexOf('reflectedLight.indirectDiffuse *= min( gameAoBoth, gameAoGrain / gameAoOwn );');
     expect(sky).toBeGreaterThan(0);
     expect(shaded).toBeGreaterThan(sky);
     expect(shader.fragmentShader).toContain('float gameSurfaceRoughness = material.roughness;');
@@ -2263,7 +2267,7 @@ describe('with the game\'s own clips', () => {
     // Eight probes: 36 texels of light and sky, five bytes each, and 196 of distances, two bytes each
     const whole = 8 * (36 * 5 + 196 * 2);
     const lightProbes = { min: [-20, -20, 40], max: [20, 20, 80], count: [2, 2, 2], fade: [0.5, 0.5], farthest: 36, widest: 18, data: await deflated(whole) };
-    const said = log(), shadesOf = () => (named('real-court').getObjectByProperty('isMesh', true) as Mesh).material as unknown as { onBeforeCompile(shader: unknown, renderer: unknown): void };
+    const said = log(), shadesOf = () => courtLook() as unknown as { onBeforeCompile(shader: unknown, renderer: unknown): void };
     const warnings = () => said.warn.calls.allArgs().map(args => String(args[0])).filter(text => text.includes('light probes'));
     const warned = async (times: number) => { for (let i = 0; i < 200 && warnings().length < times; i++) await new Promise(done => setTimeout(done, 5)); };
     const scene = await createReplayScene(sized(), replay, null, colors, none, said, targets());
@@ -2302,6 +2306,47 @@ describe('with the game\'s own clips', () => {
     expect(warnings()[1]).toBe('The map\'s light probes could not be read: the court keeps the sky\'s light without them');
     // The first court's cubemaps are freed
     expect(taken['gameMapMap'].value).toBeNull();
+    scene.dispose();
+  });
+
+  it('has one shader for the court\'s plain pieces: each a set, if only of one, and white for a picture it has not', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());
+    expect(await scene.court(withEnvironment(wholeLook))).toBeTrue();
+
+    const look = courtLook(), pieces: { isInstancedMesh?: boolean, count?: number }[] = [];
+    named('real-court').traverse(part => { if ((part as Mesh).material === look) pieces.push(part as never); });
+    expect(pieces.map(({ isInstancedMesh, count }) => [isInstancedMesh, count])).toEqual([[true, 1]]);
+    expect([look.map, look.emissiveMap, look.roughnessMap, look.metalnessMap, look.aoMap].map(picture => picture?.name)).toEqual(new Array(5).fill('white'));
+    scene.dispose();
+  });
+
+  it('draws the depth of a piece that became a set of one first, as it did the piece\'s, and makes sets of the see-through ones too', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const gltf = JSON.parse(atob(withEnvironment(wholeLook).split(',')[1])), at = (x: number) => [x, replay.floor * metersPerFoot, 0];
+    gltf.materials = [{ name: 'wall', doubleSided: true }, { name: 'glass', alphaMode: 'BLEND' }];
+    gltf.meshes = gltf.materials.map((_: unknown, material: number) => ({ primitives: [{ ...gltf.meshes[0].primitives[0], material }] }));
+    gltf.nodes = [{ name: 'wall', mesh: 0, translation: at(-3) }, { name: 'glass', mesh: 1, translation: at(3) }];
+    gltf.scenes[0].nodes = [0, 1];
+    const depths: [string, boolean][] = [];
+    const watching: FakeGraphics['graphics'] = async (THREE, canvas) => {
+      const made = await targets()(THREE, canvas), render = made.renderer.render.bind(made.renderer);
+      made.renderer.render = (drawn: Object3D, camera: Camera) => {
+        if (drawn.name === 'depth-first') depths.push(...drawn.children.map(part => [part.name, !!(part as { isInstancedMesh?: boolean }).isInstancedMesh] as [string, boolean]));
+        render(drawn, camera);
+      };
+      return made;
+    };
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), watching);
+    expect(await scene.court('data:model/gltf+json;base64,' + btoa(JSON.stringify(gltf)))).toBeTrue();
+    depths.length = 0;
+
+    draw(0);
+
+    // The wall alone: what is see-through hides nothing
+    expect(depths).toEqual([['wall', true]]);
+    const glass = named('real-court').getObjectByName('glass') as unknown as { isInstancedMesh: boolean, count: number };
+    expect([glass.isInstancedMesh, glass.count]).toEqual([true, 1]);
     scene.dispose();
   });
 

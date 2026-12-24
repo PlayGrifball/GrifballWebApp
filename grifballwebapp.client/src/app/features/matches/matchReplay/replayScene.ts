@@ -13,20 +13,21 @@ import { behindUniforms, lookBehind } from './gameSoftEdges';
 import { gameBanners, readGameBanners } from './gameBanner';
 import { keepFarMeshes } from './gameFar';
 import { partSides, partSkinned } from './gameBothSides';
-import { canCompile, compileAhead, drawAhead, standIns } from './gameCompile';
+import { canCompile, compileAhead, Pass, standIns } from './gameCompile';
 import { DepthFirst, depthFirst } from './gameDepthFirst';
-import { FarCopies, farCopies, mayJoin, oneOf } from './gameFarCopies';
+import { FarCopies, farCopies, mayBeSet, mayJoin, oneOf, setOfOne } from './gameFarCopies';
 import { frameView } from './gameFrameView';
 import { canKeepShadows, castHidden, castMoving, HIDDEN_LAYER, keepShadows, KeptShadows, SHADOW_BIAS_TEXELS, texelOf } from './gameShadowKeep';
 import { castShadowMeshes } from './gameShadowMeshes';
 import { joinShader } from './shaderPatch';
+import { sameLooks } from './gameFewerShaders';
 import { isShape, joinShapes, shapeOf } from './gameWhole';
 import { applyGameRocks } from './gameRocks';
 import { withGameNormals } from './gameNormals';
 import { fogTheSky, GAME_FOG_ACTIVE, gameFogUniforms, readGameFog, withGameFog } from './gameFog';
 import { gameStarsMesh, readGameStars, starsThroughFog, starsView } from './gameStars';
 import { gameNebulaMesh, readGameNebula } from './gameNebula';
-import { gameFilteredCube } from './gameCubeFilter';
+import { cubeFilter, gameFilteredCube } from './gameCubeFilter';
 import { gameCubemapUniforms, globalSurroundings, readGameCubemap, showCubemap, Surroundings, withGameCubemap } from './gameCubemap';
 import { gameCloudUniforms, readGameCloudShadows, withGameCloudShadows } from './gameCloudShadows';
 import { gameStream, readGameStream } from './gameStream';
@@ -318,6 +319,8 @@ export const createReplayScene = async (
   let occlusion: GameAo | null = null;
   /** Whether a court's light probes are still being unpacked: what its cubemaps are lit by. */
   let unpacking = false;
+  /** What the court's own cubemaps are blurred with, whose shader is made with the court's. */
+  const filter = cubeFilter(THREE);
   /** The court's depth, drawn before the court is lit, with the game's sky (null without it). */
   let first: DepthFirst | null = null;
   /** The copies of the real court's far pieces, of which only those in the view are drawn (null without a real court). */
@@ -371,7 +374,7 @@ export const createReplayScene = async (
   const flat = (color: string, opacity = 1) => keep(new THREE.MeshStandardMaterial({ color, roughness: 0.9, metalness: 0, transparent: opacity < 1, opacity }));
 
   /** The real court's pictures as this device draws them. */
-  const courtPictures = async (gltf: GLTF) => {
+  const courtPictures = async (gltf: GLTF, later: (pictures: Promise<void>) => void) => {
     // A whole map has a couple of hundred pictures: at the size they come in they are hundreds of megabytes of
     // graphics memory, more than a phone has
     await shrinkTextures(THREE, gltf.scene, onPhone() ? courtTextureOnPhone : courtTexture, log);
@@ -385,7 +388,7 @@ export const createReplayScene = async (
     // tiles, which its baked picture is far too small to hold. A phone's copy has no coatings
     if (onPhone()) return;
     const texture = (i: number) => gltf.parser.getDependency('texture', i);
-    await applyInfiniteCoatings(THREE, gltf.scene, texture, log, drawing.anisotropy);
+    await applyInfiniteCoatings(THREE, gltf.scene, texture, log, drawing.anisotropy, later);
     // The light bridges' panels as the game draws them: their frame, glyphs, circuits and moving energy. Through the
     // game's display transform they take the game's camera exposure, as the game's shader does
     await applyHardLights(THREE, gltf.scene, texture, log, undefined, throughGame ? GAME_HARD_LIGHT : undefined, throughGame ? 2 ** GAME_EXPOSURE_EV : undefined);
@@ -681,9 +684,10 @@ export const createReplayScene = async (
   /**
    * The passes over the whole picture (contact shading, bloom, display) drawn once with nothing in them and out of
    * sight: their few shaders are made now, and not in a first frame that has the graphics card busy for a second or two.
+   * Gives those that cannot be drawn with yet, for their shaders to be made with the court's.
    */
-  const rehearse = async () => {
-    if (!canCompile(renderer)) return;
+  const rehearse = (): Pass[] => {
+    if (!canCompile(renderer)) return [];
     // A piece of each kind (alone, one of a set, moved by bones), as small as can be: each has shaders of its own for its depth
     const kinds = standIns(THREE), nothing = new THREE.Scene().add(...kinds), unseen = new THREE.WebGLRenderTarget(1, 1), before = renderer.getRenderTarget();
     renderer.setRenderTarget(unseen);
@@ -706,9 +710,14 @@ export const createReplayScene = async (
     }
     // The sun's maps, for good: the first frame has none left to draw
     sunMaps();
-    if (effectMask) await compileAhead(renderer, effectMask.scene, camera, effectMask.scene, display?.target ?? null, () => disposed);
-    // The last pass is drawn on the canvas, by a shader for the canvas: made without drawing there
-    if (display) await compileAhead(renderer, display.screen, camera, display.screen, null, () => disposed);
+    const target = display?.target ?? null;
+    return [
+      ...(effectMask ? [{ root: effectMask.scene, target }] : []),
+      // The last pass is drawn on the canvas, by a shader for the canvas: made without drawing there
+      ...(display ? [{ root: display.screen, target: null }] : []),
+      // The court's own cubemaps are drawn once it shows (drawVolume)
+      ...(mirrored ? [{ root: filter.box, target }] : []),
+    ];
   };
   /** Draws the view's list into a picture nobody sees, of the kind a frame is drawn into. */
   const drawUnseen = () => {
@@ -726,20 +735,20 @@ export const createReplayScene = async (
     }
   };
   /** Has the shaders of what is under `root` (the whole scene without one) made in the background, joined to all they are to be joined to. */
-  const makeShaders = async (root: Object3D = view.scene) => {
+  const makeShaders = async (root: Object3D = view.scene, pictures?: Promise<unknown>, passes?: readonly Pass[]) => {
     if (cascades) joinNewcomers(cascades, root);
     occlusion?.join(root, water?.waters);
     display?.meter?.join(root);
     preparing++;
     try {
-      await compileAhead(renderer, root, camera, view.scene, display?.target ?? null, () => disposed);
-      // No frame is asked of the card meanwhile: the page would stand still behind it. The picture stands a moment instead
-      heldUp++;
-      try {
-        await drawAhead(renderer, root, part => view.alone(part, camera, drawUnseen), () => disposed, drawnWith);
-      } finally {
-        heldUp--;
-      }
+      await display?.meter?.settled();
+      await compileAhead(renderer, root, camera, view.scene, display?.target ?? null, {
+        draw: part => view.alone(part, camera, drawUnseen),
+        // No frame is asked of the card meanwhile: the page would stand still behind it. The picture stands a moment instead
+        held: on => { heldUp += on ? 1 : -1; },
+        gone: () => disposed, seen: drawnWith, passes,
+        later: pictures && { come: pictures, waits: material => (material as Material | undefined)?.userData['coated'] === true },
+      });
     } finally {
       preparing--;
     }
@@ -1093,6 +1102,19 @@ export const createReplayScene = async (
     'theater.real_court': realCourt !== null,
     'theater.texture_mb': Math.round((textureMegabytes(THREE, scene) + textureMegabytes(THREE, firstPerson.scene)) * 10) / 10,
   });
+  /** Pieces drawn as sets of one. */
+  const ones = new WeakSet<Object3D>();
+  /** A piece as a set of one (setOfOne) with the game's look, whose shaders are long to make; the lake's water stays what it is. */
+  const inSets = (mesh: Mesh): Mesh => {
+    if (!occlusion || ones.has(mesh) || !mayBeSet(mesh) || water?.waters.has(mesh)) return mesh;
+    const set = setOfOne(THREE, mesh);
+    ones.add(set);
+    if (first?.pieces.has(mesh)) {
+      first.remove(mesh);
+      first.add(set);
+    }
+    return set;
+  };
   /**
    * A whole map is a couple of thousand pieces, most of them the same few rocks and trees placed again and again far from
    * the court: each such set is drawn in one go. So are the same few near it (`sets`), where a copy that stands in the way
@@ -1100,7 +1122,7 @@ export const createReplayScene = async (
    */
   const gatherPieces = (model: Object3D, board: ScoreboardView | null) => {
     const parts: typeof standing = [];
-    const far = new Map<string, Mesh[]>(), near = new Map<string, { mesh: Mesh, box: Box3 }[]>();
+    const far = new Map<string, Mesh[]>(), near = new Map<string, { mesh: Mesh, box: Box3 }[]>(), lone: { mesh: Mesh, box: Box3 }[] = [];
     const sameAs = ({ geometry, material }: Mesh) => `${geometry.uuid} ${(material as Material).uuid}`;
     const alone = ({ mesh, box }: { mesh: Mesh, box: Box3 }) => {
       const layers = mesh.layers.mask;
@@ -1111,20 +1133,25 @@ export const createReplayScene = async (
       // A segment of the scoreboard is shown by the score alone: it is never drawn with others in one go, nor shown again for being out of the view's way
       if (!mesh.isMesh || board?.has(mesh)) return;
       // A court that comes with its far objects already instanced (EXT_mesh_gpu_instancing) keeps them as they are
-      if ((mesh as InstancedMesh).isInstancedMesh) {
+      if ((mesh as InstancedMesh).isInstancedMesh && !ones.has(mesh)) {
         (mesh as InstancedMesh).computeBoundingSphere();
         return;
       }
       const box = new THREE.Box3().setFromObject(mesh);
       const reach = Math.hypot(box.clampPoint(center, met).x - center.x, met.z - center.z);
-      if (reach > farFrom && !Array.isArray(mesh.material)) {
+      if (ones.has(mesh)) lone.push({ mesh, box });
+      else if (reach > farFrom && !Array.isArray(mesh.material)) {
         far.set(sameAs(mesh), [...(far.get(sameAs(mesh)) ?? []), mesh]);
       } else if (mayJoin(mesh)) near.set(sameAs(mesh), [...(near.get(sameAs(mesh)) ?? []), { mesh, box }]);
-      else alone({ mesh, box });
+      else lone.push({ mesh, box });
     });
+    for (const { mesh, box } of lone) alone({ mesh: inSets(mesh), box });
     const fromModel = new THREE.Matrix4().copy(model.matrixWorld).invert();
     for (const placed of far.values()) {
-      if (placed.length < 2) continue;
+      if (placed.length < 2) {
+        inSets(placed[0]);
+        continue;
+      }
       const together = oneOf(THREE, placed, fromModel);
       together.name = `far-${placed[0].name}`;
       model.add(together);
@@ -1132,7 +1159,7 @@ export const createReplayScene = async (
     const sets = new Set<Object3D>();
     for (const pieces of near.values()) {
       if (pieces.length < 2) {
-        pieces.forEach(alone);
+        pieces.forEach(({ mesh, box }) => alone({ mesh: inSets(mesh), box }));
         continue;
       }
       const together = oneOf(THREE, pieces.map(({ mesh }) => mesh), fromModel);
@@ -1147,14 +1174,13 @@ export const createReplayScene = async (
   /** Bumped when the real court is no longer wanted, so one still being loaded is let go of when it arrives. */
   let courtTurn = 0;
   /** Makes the court's shaders and passes ready before it is drawn, once what they depend on has come: for one that went meanwhile, nothing. */
-  const makeReady = async (turn: number) => {
+  const makeReady = async (turn: number, pictures: Promise<unknown>) => {
     making = turn;
     try {
       // (the cubemap is drawn once it has come, which would wait for every shader being made)
       await Promise.all(coming);
       if (disposed || turn !== courtTurn) return;
-      await rehearse();
-      await makeShaders();
+      await makeShaders(view.scene, pictures, rehearse());
     } finally {
       // (another court's may be being made since)
       if (making === turn) making = null;
@@ -1202,7 +1228,7 @@ export const createReplayScene = async (
     let made: GameDisplayPass | null = null;
     try {
       // The frame takes the camera's exposure whole, in the pass: the sky, the effects and the fog are in the game's units
-      made = gameDisplayPass(THREE, renderer as DisplayRenderer, shown, GAME_EXPOSURE_EV, undefined, undefined, canBloom(renderer as DisplayRenderer));
+      made = gameDisplayPass(THREE, renderer as DisplayRenderer, shown, GAME_EXPOSURE_EV, undefined, undefined, canBloom(renderer as DisplayRenderer), sunInScene(THREE, settings.sun));
       const built = gameSkyMesh(THREE, renderer as SkyRenderer, settings, replay.floor * metersPerFoot);
       scene.add(built.mesh);
       // The sun's and the lights' diffuse light as the game gives it, and the map's own reflection volume
@@ -1403,7 +1429,7 @@ export const createReplayScene = async (
     const shadows = (drawing.renderer as unknown as { shadowMap?: { autoUpdate: boolean } }).shadowMap, updating = shadows?.autoUpdate;
     const { lightFace, giveBack } = lightCubemaps(mirror);
     const drawnFrom = (position: [number, number, number]) => {
-      const cubemap = withTheCourtAlone(scene, new Set([mirror.court, mirror.sky]), () => drawing.environmentOf!(scene, { position, near: camera.near, far: camera.far, drawnBy: gameFilteredCube, ...lightFace }));
+      const cubemap = withTheCourtAlone(scene, new Set([mirror.court, mirror.sky]), () => drawing.environmentOf!(scene, { position, near: camera.near, far: camera.far, drawnBy: (three, drawer, court, from) => gameFilteredCube(three, drawer, court, from, filter), ...lightFace }));
       mirror.made.push(cubemap);
       return cubemap.texture;
     };
@@ -1892,7 +1918,9 @@ export const createReplayScene = async (
       try {
         const gltf = await loadModel(url);
         const model = gltf.scene;
-        if (!disposed && turn === courtTurn) await courtPictures(gltf);
+        // Its coatings' pictures: the shaders are made while they are read
+        const pictures: Promise<void>[] = [];
+        if (!disposed && turn === courtTurn) await courtPictures(gltf, more => pictures.push(more));
         // The scene gone, or the plain court asked for while this one came
         if (disposed || turn !== courtTurn) {
           releaseModel(THREE, scene, model);
@@ -1910,9 +1938,16 @@ export const createReplayScene = async (
         coming = [];
         lightCourt(model);
         model.updateMatrixWorld(true);
+        // What is see-through is never one of a set near the court; before the scoreboard looks for its segments among it
+        const clear: Mesh[] = [];
+        model.traverse(part => { if (mayBeSet(part) && (part.material as Material).transparent) clear.push(part); });
+        clear.forEach(inSets);
         const board = gameScoreboard(model, model.userData['environment']);
         const { parts, sets } = gatherPieces(model, board);
         standing = parts;
+        // (the others' are small, and soon made)
+        const lakes = new Set([...(water?.waters ?? [])].flatMap(lake => (lake as Mesh).material));
+        if (occlusion) sameLooks(THREE, model, material => lakes.has(material));
         if (realCourt) {
           scene.remove(realCourt);
           releaseModel(THREE, scene, realCourt);
@@ -1934,7 +1969,7 @@ export const createReplayScene = async (
         const floorAt = heights.length > 0 ? Math.max(...heights) : 0;
         for (const mark of lying) mark.part.position.y = mark.over + (mark.atFeet ? ringLift : floorAt);
         showAgain();
-        await makeReady(turn);
+        await makeReady(turn, Promise.all(pictures));
         // Another came, or this one went, while they were made: it was let go of with its scene
         if (disposed || turn !== courtTurn) return false;
         if (!courtLogged) log.info('The theater shows the real court', undefined, facts());
@@ -1984,6 +2019,7 @@ export const createReplayScene = async (
       if (ballModel) releaseModel(THREE, scene, ballModel);
       sky?.dispose();
       firstPerson.dispose();
+      filter.dispose();
       for (const thing of owned) thing.dispose();
       // The WebGL context goes back now (its loss no longer listened for, so not reported)
       drawing.dispose();

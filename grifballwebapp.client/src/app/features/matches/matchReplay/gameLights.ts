@@ -171,7 +171,7 @@ const SPOT_CALL = 'float spotAttenuation = getSpotAttenuation( spotLight.coneCos
 export const GAME_SPOT = `float spotAttenuation = spotLight.${GAME_MARK}
 		? pow2( saturate( ( angleCos - spotLight.coneCos ) / max( spotLight.penumbraCos - spotLight.coneCos, 0.00001 ) ) )
 		: getSpotAttenuation( spotLight.coneCos, spotLight.penumbraCos, angleCos );`;
-/** The surface's own roughness, kept before the lights' loops (the loops are unrolled: nothing may be declared in them). */
+/** The surface's own roughness, kept before the lights' loops. */
 export const GAME_ROUGHNESS_KEPT = '#ifdef STANDARD\n\tfloat gameSurfaceRoughness = material.roughness;\n#endif\n';
 const INFO_CALLS = ['getPointLightInfo( pointLight, geometryPosition, directLight );', 'getSpotLightInfo( spotLight, geometryPosition, directLight );'];
 const SHADE_CALL = 'RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );';
@@ -198,7 +198,20 @@ function withMinimumRoughness(chunk: string): string | null {
     patched = patched.slice(0, at + call.length) + gameRoughness(index === 0 ? 'pointLight' : 'spotLight') + patched.slice(at + call.length, shade) + GAME_REACHED
       + GAME_ROUGHNESS_BACK + patched.slice(shade + SHADE_CALL.length);
   }
-  return GAME_ROUGHNESS_KEPT + patched;
+  return GAME_ROUGHNESS_KEPT + INFO_CALLS.reduce((loops, call) => rolled(loops, call), patched);
+}
+
+/**
+ * The loop round `call` left as a loop. three.js writes every light's shading out one after the other, which only a
+ * shadow map or a light's picture needs (a sampler cannot be picked by a loop's number), and no point or spot light here has
+ * either: with a map's 23 lights that is most of each lit shader, and most of the time the browser takes to make it.
+ */
+function rolled(chunk: string, call: string): string {
+  const START = '#pragma unroll_loop_start', END = '#pragma unroll_loop_end';
+  const at = chunk.indexOf(call), from = chunk.lastIndexOf(START, at), to = chunk.indexOf(END, at);
+  if (from < 0 || to < 0 || chunk.slice(from, at).includes(END)) return chunk;
+  // What asks for a light's number while the shader is made asks whether it has a shadow or a picture: none has
+  return chunk.slice(0, from) + chunk.slice(from + START.length, to).replaceAll('UNROLLED_LOOP_INDEX', '0') + chunk.slice(to + END.length);
 }
 
 export function withGameAttenuation(THREE: Three): boolean {
