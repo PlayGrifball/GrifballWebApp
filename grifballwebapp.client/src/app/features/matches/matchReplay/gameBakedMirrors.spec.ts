@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BAKED_CUBEMAP_HEIGHT, BAKED_GLSL, BAKED_PATCH, BAKED_REACH, BAKED_UNIFORMS, DIFFUSE_LINE, gameBakedUniforms, MIRRORED_AT, MIRRORED_GLSL, withGameBakedMirrors } from './gameBakedMirrors';
+import { BAKED_CUBEMAP_HEIGHT, BAKED_GLSL, BAKED_PATCH, BAKED_UNIFORMS, DIFFUSE_LINE, gameBakedUniforms, MIRRORED_AT, MIRRORED_GLSL, withGameBakedMirrors } from './gameBakedMirrors';
 import { gameVolumeUniforms, VOLUME_CHUNK, VOLUME_LINE } from './gameReflectionVolume';
 
 describe('gameBakedMirrors', () => {
@@ -25,7 +25,6 @@ describe('gameBakedMirrors', () => {
     for (const name of ['gameVolumeMap', 'gameVolumeMin', 'gameVolumeMax', 'gameVolumeAt', 'gameVolumeOn'] as const) expect(shader.uniforms[name]).toBe(volume[name]);
     expect(shader.uniforms['gameMapMap']).toBe(uniforms.gameMapMap);
     expect(uniforms.gameMapMap.value).toBeNull();
-    expect(uniforms.gameBakedReach.value).toBe(BAKED_REACH);
     expect(BAKED_CUBEMAP_HEIGHT).toBeCloseTo(304.8, 9);
     // three.js's two lines that read the surroundings for what a court's material takes are gone: it reads no picture more
     const chunk = THREE.ShaderChunk[VOLUME_CHUNK];
@@ -47,9 +46,9 @@ describe('gameBakedMirrors', () => {
   it('fades the volume out at its box\'s faces, and takes the map\'s cubemap by the sky\'s visibility for the rest', () => {
     expect(BAKED_GLSL).toContain('vec3 gameInside = clamp( min( gameWorld - gameVolumeMin, gameVolumeMax - gameWorld ) / 1.524, 0.0, 1.0 );');
     expect(BAKED_GLSL).toContain('float gameShare = gameVolumeOn * smoothstep( 0.0, 1.0, gameInside.x * gameInside.y * gameInside.z );');
-    // The probes' visibility without its scalar by distance: 0.5 up to 150 of the game's units, 1 from 1500
-    expect(BAKED_UNIFORMS).toContain('#define GAME_PROBE_DEPTH mix( 0.5, 1.0, clamp( ( length( vViewPosition ) / 3.048 - 150.0 ) / 1350.0, 0.0, 1.0 ) )\n');
-    expect(BAKED_GLSL).toContain('gameProbeLight.a / GAME_PROBE_DEPTH');
+    // The probes' visibility as the ambient light has it, the level's scalar by distance in it, and no strength beside it; the volume's is measured
+    expect(BAKED_GLSL).toContain('gameSeen = gameProbeLight.a >= 0.0 ? gameProbeLight.a : gameSeen * gameSeen;');
+    expect(BAKED_GLSL).toContain('normalize( gameLeaves - gameVolumeAt ), gameLevel ).rgb * 0.5, gameShare );\n\t\t\t\t}\n\t\t\t}');
     expect(BAKED_GLSL).toContain('envMapColor.rgb = gameSeen * textureLod( gameMapMap, gameRay, gameLevel ).rgb;');
   });
 

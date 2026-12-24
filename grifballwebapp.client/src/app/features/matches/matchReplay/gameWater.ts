@@ -370,7 +370,7 @@ export function waterFragment(fragment: string, values: WaterValues): string | n
 	if ( gameWaterShown > 0.5 ) {
 		#ifdef GAME_BAKED_MIRRORS
 			// How much of the sky the lake sees, for what it mirrors: the contact shading's pass, which has it for the solid pieces, leaves the lake out
-			gameProbeLight = vec4( 0.0, 0.0, 0.0, ${WATER_SKY_SEEN} * GAME_PROBE_DEPTH );
+			gameProbeLight = vec4( 0.0, 0.0, 0.0, ${WATER_SKY_SEEN} );
 		#endif
 		gameWaterSurface( - vViewPosition );
 		vec3 gameWaterWave = gameWaterNormal( gameAxes( ( vec4( nonPerturbedNormal, 0.0 ) * viewMatrix ).xyz ) );
