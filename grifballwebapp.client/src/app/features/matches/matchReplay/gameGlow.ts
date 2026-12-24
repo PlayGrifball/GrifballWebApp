@@ -15,7 +15,7 @@ import { INFINITE_COATING_EXTENSION } from '../../players';
  * layer of color c shows c x amount beside it: three.js's emissive radiance is that sum's second term as it is, with
  * no scale of its own. The frame's one exposure (gameDisplay.ts's GAME_EXPOSURE_EV) then takes both alike.
  *
- * So through the game's display the amounts are drawn as the file has them. Without it (a phone, a court file with no
+ * So through the game's display the amounts are drawn as the file has them. Without it (a phone that cannot, a court file with no
  * grade table) the court is lit by this viewer's own lights, about one in value, where a glow of 13 or 51 times its
  * color would be a white blot: there the glow is held to its color, as courts were drawn before the file had the
  * amounts.
