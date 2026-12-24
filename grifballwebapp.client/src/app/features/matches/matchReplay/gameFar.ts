@@ -6,9 +6,11 @@
  *
  * Their meshes are drawn with their depth set just inside the far plane instead: z = w - bias in clip space, which is
  * 1 - bias / w after the divide. That keeps them in the right order among themselves (farther is deeper), behind
- * everything nearer than the far plane but its last stretch, and never clipped by it. The rest of their material is
- * untouched, so they are lit and fogged like the court.
+ * everything nearer than the far plane but its last stretch, and never clipped by it. Their fog is worked out by pixel
+ * where they already have it (fogByPixel): the ring's faces are too long for the corners' fog. The rest of their material is
+ * untouched, so they are lit like the court.
  */
+import { fogByPixel } from './gameFog';
 import { programKeyOf } from './shaderPatch';
 
 type Three = typeof import('three');
@@ -16,7 +18,7 @@ type Object3D = InstanceType<Three['Object3D']>;
 type Mesh = InstanceType<Three['Mesh']>;
 type Material = InstanceType<Three['Material']>;
 
-interface Shader { uniforms: Record<string, { value: unknown }>, vertexShader: string }
+interface Shader { uniforms: Record<string, { value: unknown }>, vertexShader: string, fragmentShader: string }
 
 /** The line that sets the depth, put last in the vertex shader's main. */
 export const FAR_DEPTH = `
@@ -75,6 +77,9 @@ export function keepFarMeshes(THREE: Three, root: Object3D, beyond: number, bias
   const copy = (material: Material) => {
     const known = copies.get(material);
     if (known) return known;
+    // A coated piece (the mountains) keeps the fog by its corners, some ten meters apart: its shader has no room for the
+    // fog's two tables among the 16 pictures Windows and Macs allow
+    const coated = material.name.includes('|coating:');
     const made = material.clone();
     // clone() starts from the material type's own defines: what was put on this one since (USE_CSM) would be lost
     const defines = (material as { defines?: Record<string, unknown> }).defines;
@@ -84,6 +89,7 @@ export function keepFarMeshes(THREE: Three, root: Object3D, beyond: number, bias
     made.onBeforeCompile = (shader, renderer) => {
       compile.call(made, shader, renderer);
       const patched = shader as unknown as Shader;
+      if (!coated) fogByPixel(patched);
       patched.uniforms['farBias'] = uniforms.farBias;
       patched.vertexShader = withFarDepth(patched.vertexShader);
     };

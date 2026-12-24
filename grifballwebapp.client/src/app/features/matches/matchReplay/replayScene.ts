@@ -18,6 +18,7 @@ import { DepthFirst, depthFirst } from './gameDepthFirst';
 import { FarCopies, farCopies } from './gameFarCopies';
 import { frameView } from './gameFrameView';
 import { canKeepShadows, castHidden, castMoving, HIDDEN_LAYER, keepShadows, KeptShadows, SHADOW_BIAS_TEXELS, texelOf } from './gameShadowKeep';
+import { castShadowMeshes } from './gameShadowMeshes';
 import { joinShader } from './shaderPatch';
 import { applyGameRocks } from './gameRocks';
 import { withGameNormals } from './gameNormals';
@@ -29,6 +30,7 @@ import { gameCubemapUniforms, globalSurroundings, readGameCubemap, showCubemap, 
 import { gameCloudUniforms, readGameCloudShadows, withGameCloudShadows } from './gameCloudShadows';
 import { gameStream, readGameStream } from './gameStream';
 import { GameEffectMask, gameEffectMask, MaskRenderer } from './gameEffectMask';
+import { gameScreenMirrors } from './gameScreenMirrors';
 import { GameTemporal, gameTemporal, TemporalRenderer } from './gameTemporal';
 import { AoRenderer, GameAo, gameAo, unshadedLayers } from './gameAo';
 import { gameProbes, gameProbeUniforms, readGameLightProbes } from './gameProbes';
@@ -1378,6 +1380,8 @@ export const createReplayScene = async (
     for (const ready of [...joined, shading?.ready]) for (const material of far.materials) ready?.add(material);
     const shade = gameAo(THREE, renderer);
     occlusion = shade;
+    // What a baked map mirrors is looked for in the last frame first
+    if (mirrored?.baked) shade.mirror(gameScreenMirrors(THREE, pass.target));
     const aside = pass.target.depthTexture;
     const mask = pass.composite && aside ? gameEffectMask(THREE, renderer as unknown as MaskRenderer, model, aside, pass.exposed) : null;
     effectMask = mask;
@@ -1487,6 +1491,11 @@ export const createReplayScene = async (
       mesh.castShadow = materials.every(m => !m.transparent);
       mesh.receiveShadow = true;
     });
+    try {
+      castShadowMeshes(THREE, model);
+    } catch (error) {
+      log.warn('The court\'s shadow meshes could not be read: its pieces cast their own shadows', error);
+    }
     const kept = canKeepShadows(drawing.renderer) ? keepShadows(THREE, drawing.renderer, csm, scene, camera) : null;
     const made: Cascades = { csm, kept, ready: new WeakSet(), sun };
     receiveCascades(made, model);

@@ -128,6 +128,22 @@ describe('gameFar', () => {
     expect(material.customProgramCacheKey()).toBe(`${plain}|${FOG_PATCH}`);
   });
 
+  it('works the fog a far piece already has out by pixel, but a coated one\'s, whose shader has no room for its tables', async () => {
+    for (const [name, byPixel] of [['court-ffffff-r34-m100-p5', true], ['court-ffffff-r73-m00-t6|coating:4', false]] as const) {
+      const { THREE, root, near, ring, material } = await court();
+      material.name = name;
+      withGameFog(root, { gameFogExposure: { value: 1 } }, new WeakSet<InstanceType<typeof THREE.Material>>());
+      keepFarMeshes(THREE, root, 3000);
+      const shaderOf = (mesh: typeof ring) => {
+        const shader = { uniforms: {}, vertexShader: 'void main() {\n  #include <worldpos_vertex>\n}', fragmentShader: 'void main() {\n  #include <opaque_fragment>\n}' };
+        ((mesh.material as InstanceType<typeof THREE.Material>).onBeforeCompile as unknown as (shader: unknown, renderer: unknown) => void)(shader, null);
+        return shader;
+      };
+      expect(shaderOf(ring).fragmentShader.includes('gameFog(vGameFogAt')).withContext(name).toBe(byPixel);
+      expect(shaderOf(near).fragmentShader).withContext(name).not.toContain('gameFog(vGameFogAt');
+    }
+  });
+
   it('copies a shared material once, each of a mesh\'s several materials, and releases the copies', async () => {
     const { THREE, root, ring, material } = await court();
     const other = new THREE.MeshBasicMaterial();
