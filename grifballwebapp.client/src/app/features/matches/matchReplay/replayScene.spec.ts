@@ -1972,6 +1972,13 @@ describe('with the game\'s own clips', () => {
     expect(warnings()).toEqual([]);
     for (let frames = 0; frames < 3; frames++) draw();
 
+    // Such a court mirrors its map's own cubemaps: one from its volume's place, one from 100 game units over the map's origin
+    const taken = shader.uniforms as Record<string, { value: unknown }>, places = skyLights.flatMap(light => (light.view ? [light.view as { position: number[] }] : []));
+    expect(places.map(view => Math.round(view.position[1] - named('real-court').position.y - 0.0))).toContain(305);
+    expect(skyLights.map(light => light.texture)).toContain(taken['gameMapMap'].value as never);
+    // Nothing mirrors anything in them, and everything does again after
+    expect(draw(0).scene.environmentIntensity).toBe(1);
+
     // Shorter than its count says, then no deflated bytes at all: the court is shown either way
     expect(await scene.court(withEnvironment({ ...wholeLook, lightProbes: { ...lightProbes, data: await deflated(whole - 1) } }))).toBeTrue();
     await warned(1);
@@ -1979,6 +1986,8 @@ describe('with the game\'s own clips', () => {
     expect(await scene.court(withEnvironment({ ...wholeLook, lightProbes: { ...lightProbes, data: btoa('nothing deflated') } }))).toBeTrue();
     await warned(2);
     expect(warnings()[1]).toBe('The map\'s light probes could not be read: the court keeps the sky\'s light without them');
+    // The first court's cubemaps are freed
+    expect(taken['gameMapMap'].value).toBeNull();
     scene.dispose();
   });
 

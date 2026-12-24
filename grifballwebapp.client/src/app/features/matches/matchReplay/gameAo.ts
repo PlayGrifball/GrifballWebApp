@@ -227,7 +227,8 @@ export function occludedFragment(fragment: string): string | null {
   if (!direct || !fragment.includes('void main() {') || !fragment.includes('#include <aomap_fragment>') || fragment.includes('gameAoMap')) return null;
   return AO_FRAGMENT_TOP + fragment
     .replace('void main() {', `${shares(direct)}void main() {\n\tgameAoSeen = texture( gameAoMap, vec3( gl_FragCoord.xy * gameAoTexel, 0.0 ) ).r;\n\tgameProbeLight = texture( gameAoMap, vec3( gl_FragCoord.xy * gameAoTexel, 1.0 ) );`)
-    .replace('#include <aomap_fragment>', /* glsl */ `#include <aomap_fragment>
+    .replace('#include <aomap_fragment>', /* glsl */ `vec3 gameAoMirrored = reflectedLight.indirectSpecular;
+#include <aomap_fragment>
 	{
 		// The game: ao = min(the material's own, the screen's), on the sky's diffuse light whole
 		float gameAoOwn = 1.0;
@@ -237,7 +238,10 @@ export function occludedFragment(fragment: string): string | null {
 		float gameAoBoth = min( gameAoSeen, gameAoOwn ) / gameAoOwn;
 		reflectedLight.indirectDiffuse *= gameAoBoth;
 		#if defined( USE_ENVMAP ) && defined( STANDARD )
-			reflectedLight.indirectSpecular *= computeSpecularOcclusion( saturate( dot( geometryNormal, geometryViewDir ) ), gameAoBoth, material.roughness );
+			float gameAoFacing = saturate( dot( geometryNormal, geometryViewDir ) );
+			reflectedLight.indirectSpecular *= computeSpecularOcclusion( gameAoFacing, gameAoBoth, material.roughness );
+			// With the map's light probes as the game's reflection pass has it (shbc 673807976): 0.8 of the screen's occlusion, none of the material's own
+			if ( gameProbeLight.a >= 0.0 ) reflectedLight.indirectSpecular = gameAoMirrored * computeSpecularOcclusion( gameAoFacing, 1.0 + 0.8 * ( gameAoSeen - 1.0 ), min( material.roughness, 0.99 ) );
 		#endif
 	}`);
 }

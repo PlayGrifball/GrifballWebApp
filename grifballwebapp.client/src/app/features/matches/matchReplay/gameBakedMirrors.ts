@@ -23,7 +23,7 @@
  *
  * Not here: the game's screen-space reflections, which replace the cubemaps where a ray meets something on the screen.
  */
-import { GAME_SKY_REACH, PROBE_LIGHT } from './gameAmbient';
+import { GAME_SKY_REACH, PROBE_LIGHT, SKY_VISIBILITY } from './gameAmbient';
 import { CUBE_LEVEL_GLSL } from './gameCubeFilter';
 import { GameVolumeUniforms, VOLUME_CHUNK, VOLUME_LINE } from './gameReflectionVolume';
 import { joinShader } from './shaderPatch';
@@ -34,6 +34,13 @@ type Material = InstanceType<Three['Material']>;
 type Mesh = InstanceType<Three['Mesh']>;
 type Texture = InstanceType<Three['Texture']>;
 
+/**
+ * MEASURED, its cause not known: how much of its cubemaps a surface mirrors, the volume's and the map's alike. By the code
+ * read so far it is 1: a capture is drawn at an exposure of 1, the level's reflection intensity and cubemap tint are 1. In
+ * the game's own pictures (20 cameras, their exposure divided out) three kinds of surface ask for the same half: the
+ * court's floor for 0.41, its towers for 0.43 in the shade and 0.45 in the sun; its base walls, by themselves, for 0.5.
+ */
+export const BAKED_REACH = 0.5;
 /** Exact: how high over the map's origin the cubemap of the whole map is drawn, in meters. */
 export const BAKED_CUBEMAP_HEIGHT = 100 * 3.048;
 /** Exact: a volume's blend distance, in meters. */
@@ -44,8 +51,11 @@ export const BAKED_PATCH = 'game-baked-mirrors';
 export const BAKED_UNIFORMS = /* glsl */ `
 ${PROBE_LIGHT}uniform samplerCube gameVolumeMap, gameMapMap;
 uniform vec3 gameVolumeMin, gameVolumeMax, gameVolumeAt;
-uniform float gameVolumeOn;
+uniform float gameVolumeOn, gameBakedReach;
 `;
+const { depthNear, depthFar, depthNearAt, depthFarAt } = SKY_VISIBILITY;
+/** GLSL: the sky's visibility scalar by the distance to the camera, as gameProbes.ts has multiplied it in. */
+const DEPTH_SCALAR = `mix( ${depthNear.toFixed(1)}, ${depthFar.toFixed(1)}, clamp( ( length( vViewPosition ) / 3.048 - ${depthNearAt.toFixed(1)} ) / ${(depthFarAt - depthNearAt).toFixed(1)}, 0.0, 1.0 ) )`;
 /**
  * In place of three.js's one line that reads the scene's surroundings, which these materials then read nowhere: they
  * take no more textures than before. Until the light probes are unpacked the sky's visibility is its fitted stand-in.
@@ -56,7 +66,8 @@ export const BAKED_GLSL = /* glsl */ `vec4 envMapColor = vec4( 1.0 );
 				vec3 gameRay = transformDirectionByInverseViewMatrix( reflect( - viewDir, normal ), viewMatrix );
 				float gameLevel = ${CUBE_LEVEL_GLSL};
 				float gameSeen = ${GAME_SKY_REACH.toFixed(2)} * ( 0.6 + 0.4 * transformDirectionByInverseViewMatrix( normal, viewMatrix ).y );
-				gameSeen = gameProbeLight.a >= 0.0 ? gameProbeLight.a : gameSeen * gameSeen;
+				// The probes' visibility without the scalar by distance, which is the ambient light's alone
+				gameSeen = gameProbeLight.a >= 0.0 ? gameProbeLight.a / ${DEPTH_SCALAR} : gameSeen * gameSeen;
 				envMapColor.rgb = gameSeen * textureLod( gameMapMap, gameRay, gameLevel ).rgb;
 				vec3 gameInside = clamp( min( gameWorld - gameVolumeMin, gameVolumeMax - gameWorld ) / ${VOLUME_BLEND.toFixed(3)}, 0.0, 1.0 );
 				float gameShare = gameVolumeOn * smoothstep( 0.0, 1.0, gameInside.x * gameInside.y * gameInside.z );
@@ -66,6 +77,7 @@ export const BAKED_GLSL = /* glsl */ `vec4 envMapColor = vec4( 1.0 );
 					vec3 gameLeaves = gameWorld + gameRay * min( min( gameReach.x, gameReach.y ), gameReach.z );
 					envMapColor.rgb = mix( envMapColor.rgb, textureLod( gameVolumeMap, normalize( gameLeaves - gameVolumeAt ), gameLevel ).rgb, gameShare );
 				}
+				envMapColor.rgb *= gameBakedReach;
 			}`;
 /** three.js's line of the same chunk that reads the surroundings' diffuse light, which the game's sky light replaces (gameAmbient.ts). */
 export const DIFFUSE_LINE = 'vec4 envMapColor = textureLod( envMap, envMapRotation * worldNormal, ENVMAP_MAX_LOD );';
@@ -85,7 +97,7 @@ export const MIRRORED_GLSL = /* glsl */ `${MIRRORED_AT}
 
 /** The uniforms the baked mirrors read: the volume's own, and the cubemap of the whole map (none until it is drawn: black). */
 export function gameBakedUniforms(volume: GameVolumeUniforms) {
-  return { ...volume, gameMapMap: { value: null as Texture | null } };
+  return { ...volume, gameMapMap: { value: null as Texture | null }, gameBakedReach: { value: BAKED_REACH } };
 }
 export type GameBakedUniforms = ReturnType<typeof gameBakedUniforms>;
 
