@@ -44,6 +44,12 @@ const aloftFrom = 0.12;
 
 /** What a Spartan wears that comes off as they die, by its node's name: the armor ability. */
 const comesOff = ['thruster'];
+/**
+ * Seconds after a death from which on it is gone. MEASURED on the film of a match: where it comes off, it is there 0.9 s after
+ * the death (the median) and gone a few frames later, so none lies on the floor. INFERRED: so at every death, though the film
+ * has it at under half of them; the replay does not say which.
+ */
+const goneAfter = 0.9;
 /** The most falls kept: a round's worth of deaths. */
 const keptMost = 32;
 /** The ticks between the two poses a dying player's speed is read from: the film's own. */
@@ -60,13 +66,14 @@ const pitFrom = 1;
 export function fallenBodies(THREE: Three, replay: Replay, metersPerFoot: number, pose: (id: number, moment: PlayerMoment) => void, calm: boolean, library: () => DeathLibrary | null = () => null) {
   const falls = new Map<string, Laid | null>();
   /** Who lies now, by which fall, and how their clips held the model before it. */
-  const lying = new Map<number, { laid: Laid, before: HeldPose[] }>();
+  const lying = new Map<number, { laid: Laid, before: HeldPose[], loose: Object3D[] }>();
   const { minX, minY, maxX, maxY } = replay.bounds;
   const walls = [minX * metersPerFoot - wallsBeyond, -maxY * metersPerFoot - wallsBeyond, maxX * metersPerFoot + wallsBeyond, -minY * metersPerFoot + wallsBeyond] as const;
 
   const rise = (id: number) => {
     const was = lying.get(id);
     if (!was) return;
+    for (const thing of was.loose) thing.visible = true;
     holdPose(was.before);
     lying.delete(id);
   };
@@ -125,7 +132,7 @@ export function fallenBodies(THREE: Three, replay: Replay, metersPerFoot: number
         // The clips' own pose is put back when they live again, for the mixer writes only what its clips change
         asPosed(who.body);
         const before = heldPose(who.model, who.weapons);
-        lying.set(id, { laid, before });
+        lying.set(id, { laid, before, loose: comesOff.flatMap(name => who.model!.getObjectByName(name) ?? []) });
         holdPose(laid.held);
       }
       const seconds = (tick - death.tick) / replay.tickRate;
@@ -135,6 +142,7 @@ export function fallenBodies(THREE: Three, replay: Replay, metersPerFoot: number
         who.group.position.set(x, 0, z);
         laid.body.pose(seconds);
       } else laid.dying!.pose(seconds, who.group.position);
+      for (const thing of lying.get(id)!.loose) thing.visible = seconds < goneAfter;
       return true;
     },
     /** Gives a player's model back to its clips. */
