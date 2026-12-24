@@ -1991,7 +1991,7 @@ describe('with the game\'s own clips', () => {
     let unpacked = () => undefined as void;
     const held = new Promise<void>(done => { unpacked = done; });
     const Real = window.DecompressionStream;
-    const unpacking = spyOn(window, 'DecompressionStream').and.callFake(((format: CompressionFormat) => {
+    const unpacking = spyOn(window, 'DecompressionStream').and.callFake((function(format: CompressionFormat) {
       const { readable, writable } = new Real(format);
       return { writable, readable: readable.pipeThrough(new TransformStream({ flush: () => held })) };
     }) as never);
