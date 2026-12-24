@@ -15,6 +15,7 @@
  * stars it is part of the sky the game's fog pass covers (starsThroughFog takes its material too).
  * It drifts round the band: the material slides its picture by time (NEBULA_SLIDE).
  */
+import { BEHIND, FARTHEST } from './gameDepth';
 import { GameStars, slideAt, starsLight, STARS_VIEW, StarsView } from './gameStars';
 
 type Three = typeof import('three');
@@ -127,13 +128,12 @@ export function nebulaStrength(nebula: GameNebula, view: StarsView = STARS_VIEW)
   }) as Rgb;
 }
 
-const VERTEX = /* glsl */ `
-varying vec3 vDirection;
+const VERTEX = /* glsl */ `${FARTHEST}varying vec3 vDirection;
 uniform mat4 inverseProjection, cameraWorld;
 void main() {
   vec4 v = inverseProjection * vec4(position.xy, 1.0, 1.0);
   vDirection = (cameraWorld * vec4(v.xyz / v.w, 0.0)).xyz;
-  gl_Position = vec4(position.xy, 1.0, 1.0);
+  gl_Position = vec4(position.xy, FARTHEST, 1.0);
 }`;
 
 const f = (v: number) => (Number.isInteger(v) ? v.toFixed(1) : String(v));
@@ -195,7 +195,7 @@ export function gameNebulaMesh(THREE: Three, nebula: GameNebula, load: (url: str
   picture.minFilter = picture.magFilter = THREE.LinearFilter;
   picture.colorSpace = THREE.SRGBColorSpace;
   const material = new THREE.ShaderMaterial({
-    vertexShader: VERTEX, fragmentShader: nebulaFragment(nebula.band), depthTest: false, depthWrite: false,
+    vertexShader: VERTEX, fragmentShader: nebulaFragment(nebula.band), depthWrite: false,
     // Not \`transparent\`: three.js draws those after every solid piece, and the band would lie over the court
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
     uniforms: {
@@ -206,8 +206,7 @@ export function gameNebulaMesh(THREE: Three, nebula: GameNebula, load: (url: str
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
   mesh.name = 'game-nebula';
   mesh.frustumCulled = false;
-  // After the sky (-1000) and the stars (-999), before the court
-  mesh.renderOrder = -998;
+  mesh.renderOrder = BEHIND.band;
   mesh.onBeforeRender = (_renderer, _scene, camera) => {
     material.uniforms['inverseProjection'].value.copy(camera.projectionMatrixInverse);
     material.uniforms['cameraWorld'].value.copy(camera.matrixWorld);

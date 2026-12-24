@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { canShareDepth, depthFirst, firstInDepth, overDepth, SharedDepthRenderer, withSamePositions } from './gameDepthFirst';
+import { canShareDepth, depthFirst, firstInDepth, overDepth, SharedDepthRenderer, startWithDepth, withSamePositions } from './gameDepthFirst';
 
 describe('gameDepthFirst', () => {
   const VERTEX_TOP = 'clipping_planes_pars_vertex';
@@ -103,20 +103,20 @@ describe('gameDepthFirst', () => {
     expect(bare.render).toHaveBeenCalledTimes(1);
   });
 
-  it('draws over a depth drawn before: what is behind all else first, then the copy, then the frame, nothing cleared in between', () => {
+  it('starts a target with a depth drawn before, its old picture still there, and draws over that depth alone', () => {
     const said: string[] = [], target = { depthTexture: 'its depth' };
-    const renderer: SharedDepthRenderer = {
-      autoClear: true, clear: () => said.push('clear'),
+    const renderer: SharedDepthRenderer & { autoClear: boolean } = {
+      autoClear: true, clear: (...what) => said.push(`clear ${what.join()}`),
       copyTextureToTexture: (from, to) => said.push(`${String(from)} to ${String(to)}`),
-      setRenderTarget: next => said.push(next === target ? 'back to it' : 'elsewhere'),
+      setRenderTarget: next => said.push(next === target ? 'into it' : 'elsewhere'),
     };
-    const draw = (what: string) => () => { said.push(`${what}, ${renderer.autoClear ? 'cleared' : 'kept'}`); };
 
-    overDepth(renderer, 'the depth', target, draw('frame'), draw('sky'));
-    expect(said).toEqual(['clear', 'sky, kept', 'the depth to its depth', 'back to it', 'frame, kept']);
+    startWithDepth(renderer, 'the depth', target);
+    expect(said).toEqual(['into it', 'the depth to its depth', 'into it']);
     said.length = 0;
-    expect(() => overDepth(renderer, 'the depth', target, () => { throw new Error('lost'); })).toThrowError('lost');
-    expect(said).toEqual(['clear', 'the depth to its depth', 'back to it']);
+    overDepth(renderer, () => { said.push(`frame, ${renderer.autoClear ? 'cleared' : 'kept'}`); });
+    expect(said).toEqual(['clear true,false,false', 'frame, kept']);
+    expect(() => overDepth(renderer, () => { throw new Error('lost'); })).toThrowError('lost');
     expect(renderer.autoClear).toBeTrue();
     expect([canShareDepth(renderer), canShareDepth({ ...renderer, clear: undefined }), canShareDepth(null)]).toEqual([true, false, false]);
   });

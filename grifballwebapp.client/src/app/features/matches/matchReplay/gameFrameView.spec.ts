@@ -76,19 +76,6 @@ describe('gameFrameView', () => {
     expect(looked).toBe(2);
   });
 
-  it('draws some of the list alone, with the lights, and all of it after', () => {
-    const { scene, camera, view } = stage(), names = () => view.scene.children.map(part => part.name || part.type);
-    scene.add(new THREE.PointLight(), box('near', 0, -5), box('far', 1, -9));
-    scene.updateMatrixWorld();
-
-    view.see(camera, () => {
-      view.only(part => part.name === 'far', () => expect(names()).toEqual(['PointLight', 'far']));
-      expect(names()).toEqual(['PointLight', 'near', 'far']);
-      expect(() => view.only(() => true, () => { throw new Error('lost'); })).toThrowError('lost');
-      expect(names()).toHaveSize(3);
-    });
-  });
-
   it('lists one thing alone with the lights, hidden or behind the camera as it may be, and leaves it as it was', () => {
     const { scene, camera, view } = stage();
     const armor = box('armor', 0, 50), glow = box('glow', 0, 0), dark = new THREE.PointLight();

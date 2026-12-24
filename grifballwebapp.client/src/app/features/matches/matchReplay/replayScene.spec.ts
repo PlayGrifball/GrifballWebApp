@@ -2392,7 +2392,7 @@ describe('with the game\'s own clips', () => {
     scene.dispose();
   });
 
-  it('lights the frame over the contact shading\'s depth where the renderer can copy it, what is beyond the far plane before that', async () => {
+  it('lights the frame over the contact shading\'s depth where the renderer can copy it, what is beyond the far plane left out of it', async () => {
     spyOnProperty(window, 'innerWidth').and.returnValue(1600);
     const gltf = JSON.parse(atob(triangle.split(',')[1])), height = replay.floor * metersPerFoot;
     gltf.nodes = [{ mesh: 0, name: 'near', translation: [3, height, 3] }, { mesh: 0, name: 'ring', translation: [0, height + 100000, 0] }];
@@ -2416,8 +2416,8 @@ describe('with the game\'s own clips', () => {
     steps = [];
     draw();
 
-    // The contact shading's own drawing first; the sky's place in the list is before the court's
-    expect(steps.slice(steps.indexOf('game-sky,ring'))).toEqual(['game-sky,ring', 'copy', 'near']);
+    // The contact shading's near piece, its depth taken, its far piece; then the frame
+    expect(steps).toEqual(['near', 'copy', 'ring', 'game-sky,near,ring']);
     scene.dispose();
   });
 

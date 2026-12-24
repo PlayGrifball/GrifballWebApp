@@ -292,6 +292,8 @@ export function solidPiece(part: Object3D): boolean {
   return materials.length > 0 && materials.every(m => !m.transparent && !(m as { isShaderMaterial?: boolean }).isShaderMaterial && m.alphaTest === 0 && m.depthWrite && m.visible);
 }
 
+/** Who else goes on from the depth drawn here: `take` is called once it has every solid piece but the ones `left`, which are drawn after. */
+export interface SharedAoDepth { left: ReadonlySet<Object3D>, take(): void }
 /** How three.js draws a piece, each with a shader of its own: 0 alone, 1 many in one go, 2 by bones. */
 const kindOf = (piece: Mesh & { isInstancedMesh?: boolean, isSkinnedMesh?: boolean }): number => (piece.isSkinnedMesh ? 2 : Number(!!piece.isInstancedMesh));
 
@@ -325,7 +327,7 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
   // whenever a piece of another kind follows (some 40 times a frame, a fifth of this pass). So have those seen from their
   // front alone: their backs leave no depth
   const normals = Array.from({ length: 6 }, (_, kind) => new THREE.MeshNormalMaterial({ side: kind < 3 ? THREE.DoubleSide : THREE.FrontSide }));
-  const kinds: Mesh[][] = normals.map(() => []);
+  const kinds: Mesh[][] = normals.map(() => []), late: Mesh[][] = normals.map(() => []);
   /** The shapes drawn in their parts' place (gameWhole.ts), and the layers they are on: no camera sees them otherwise. */
   const inPlace = new Map<Mesh, number>();
   const list = new THREE.Scene();
@@ -427,7 +429,7 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
     /** The solid pieces' depth as last drawn, as big as the canvas (the water reads what lies under it there: gameWater.ts). */
     depth,
     /** The occlusion of what `camera` sees of `scene`, ready for the scene's own drawing: over the canvas, or a picture of `side` pixels a side. */
-    draw(scene: Object3D, camera: Camera, side?: number) {
+    draw(scene: Object3D, camera: Camera, side?: number, share?: SharedAoDepth) {
       if (side === undefined) renderer.getDrawingBufferSize(canvasSize);
       else canvasSize.set(side, side);
       const width = Math.max(1, canvasSize.x), height = Math.max(1, canvasSize.y);
@@ -435,7 +437,7 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
       // Only the solid pieces are drawn for it (the rest keep their place in the scene, unseen by this camera's pass),
       // and each lit solid material is joined
       unseen.length = 0;
-      for (const kind of kinds) kind.length = 0;
+      for (const kind of [...kinds, ...late]) kind.length = 0;
       scene.traverseVisible(part => {
         const drawn = part as Mesh & { isLine?: boolean, isPoints?: boolean, isSprite?: boolean };
         if (!drawn.isMesh && !drawn.isLine && !drawn.isPoints && !drawn.isSprite) return;
@@ -450,7 +452,7 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
         const shape = shapeOf(drawn);
         if (shape && inPlace.has(shape)) return;
         if (shape) inPlace.set(shape, shape.layers.mask);
-        kinds[kindOf(drawn) + (side === THREE.FrontSide ? 3 : 0)].push(shape ?? drawn);
+        (share?.left.has(drawn) ? late : kinds)[kindOf(drawn) + (side === THREE.FrontSide ? 3 : 0)].push(shape ?? drawn);
       });
       const before = renderer.getRenderTarget(), clearing = renderer.autoClear, shadows = renderer.shadowMap?.autoUpdate;
       try {
@@ -460,13 +462,18 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
         renderer.clear?.();
         renderer.autoClear = false;
         for (const shape of inPlace.keys()) shape.layers.mask |= camera.layers.mask;
-        kinds.forEach((kind, index) => {
-          if (index > 0 && kind.length === 0) return;
+        const drawKind = (kind: Mesh[], index: number) => {
           // Their own places in the scene are left as they are: only listed here
           list.children = kind;
           list.overrideMaterial = normals[index];
           renderer.render(list, camera);
-        });
+        };
+        kinds.forEach((kind, index) => { if (index === 0 || kind.length > 0) drawKind(kind, index); });
+        if (share) {
+          share.take();
+          renderer.setRenderTarget(pieces);
+          late.forEach((kind, index) => { if (kind.length > 0) drawKind(kind, index); });
+        }
       } finally {
         list.children = [];
         for (const [shape, mask] of inPlace) shape.layers.mask = mask;

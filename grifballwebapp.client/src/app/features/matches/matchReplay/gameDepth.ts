@@ -28,3 +28,17 @@ export function reverseDepth(camera: { updateProjectionMatrix(): void }, reverse
 export function flatCamera(THREE: Pick<typeof import('three'), 'Camera'>): InstanceType<(typeof import('three'))['Camera']> {
   return Object.assign(new THREE.Camera(), { updateProjectionMatrix: () => undefined });
 }
+
+/** GLSL: a corner's depth in clip space as far off as there is, for a picture behind all else. */
+export const FARTHEST = /* glsl */ `
+#ifdef USE_REVERSED_DEPTH_BUFFER
+#define FARTHEST 0.0
+#else
+#define FARTHEST 1.0
+#endif
+`;
+/**
+ * What is behind all else over the whole view (the sky, its stars, its band) is drawn after the solid pieces, in this
+ * order, where nothing stands before it: its shader is a long one, and most of a view of the court is not sky.
+ */
+export const BEHIND = { sky: 1000, stars: 1001, band: 1002 } as const;

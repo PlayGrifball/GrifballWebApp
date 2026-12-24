@@ -14,7 +14,7 @@ import { gameBanners, readGameBanners } from './gameBanner';
 import { keepFarMeshes } from './gameFar';
 import { partSides, partSkinned } from './gameBothSides';
 import { canCompile, compileAhead, drawAhead, standIns } from './gameCompile';
-import { canShareDepth, DepthFirst, depthFirst, overDepth, SharedDepthRenderer } from './gameDepthFirst';
+import { canShareDepth, DepthFirst, depthFirst, overDepth, startWithDepth } from './gameDepthFirst';
 import { FarCopies, farCopies, inSets, mayBeCopy, mayJoin, oneOf } from './gameFarCopies';
 import { frameView } from './gameFrameView';
 import { canKeepShadows, castHidden, castMoving, HIDDEN_LAYER, keepShadows, KeptShadows, SHADOW_BIAS_TEXELS, texelOf } from './gameShadowKeep';
@@ -33,7 +33,7 @@ import { gameStream, readGameStream } from './gameStream';
 import { GameEffectMask, gameEffectMask, MaskRenderer } from './gameEffectMask';
 import { gameScreenMirrors } from './gameScreenMirrors';
 import { GameTemporal, gameTemporal, TemporalRenderer } from './gameTemporal';
-import { AoRenderer, GameAo, gameAo, unshadedLayers } from './gameAo';
+import { AoRenderer, GameAo, gameAo, unshadedLayers, SharedAoDepth } from './gameAo';
 import { gameProbes, gameProbeUniforms, readGameLightProbes } from './gameProbes';
 import { gameWater, readGameWater, WaterRenderer } from './gameWater';
 import { gameLights } from './gameLights';
@@ -109,8 +109,6 @@ const chestHeight = 1.2;
 export type CameraMode = 'orbit' | 'top' | 'free' | 'follow' | 'third' | 'first';
 /** Where the names are kept, drawn over the antialiased picture by themselves: no camera looks at this layer. */
 const TAG_LAYER = 31;
-/** The sky, its stars and its band are drawn before all else, in an order under this. */
-const BEHIND_ALL = -900;
 /** The modes that put the camera where a player is, turned as they aim: the visitor does not move it. */
 const rides = (mode: CameraMode) => mode === 'third' || mode === 'first';
 
@@ -339,7 +337,7 @@ export const createReplayScene = async (
   /** The shaders whose final code is made. */
   const drawnWith = new WeakSet<object>();
   /** A court with its water as the game's shader draws it (gameWater.ts): its contact shading, then its frame. Null without. */
-  let water: { waters: ReadonlySet<Object3D>, shade: () => void, shadeFace: (from: InstanceType<Three['PerspectiveCamera']>, side: number) => void, draw: () => void } | null = null;
+  let water: { waters: ReadonlySet<Object3D>, shade: (share?: SharedAoDepth) => void, shadeFace: (from: InstanceType<Three['PerspectiveCamera']>, side: number) => void, draw: () => void } | null = null;
   /** The game's temporal antialiasing, with the game's display where the renderer can keep its pictures. Null: four samples a pixel. */
   let temporal: GameTemporal | null = null;
   /** Where the court's effects lie on the picture, for it. */
@@ -756,16 +754,14 @@ export const createReplayScene = async (
    */
   const behind = behindUniforms(THREE);
   /**
-   * Lights the frame over the contact shading's depth. The pieces beyond the camera's far plane are kept in the picture at
-   * a depth of their own (gameFar.ts), behind all else: where one is seen, they and the sky go first, without that depth.
+   * The contact shading's depth as the frame's own, where the frame has one sample a pixel as that has (the antialiasing's):
+   * no pixel hidden behind another is lit, and no piece's depth is drawn twice. The pieces beyond the camera's far plane
+   * are kept in the picture at a depth of their own, behind all else (gameFar.ts): it is taken before they are in it.
    */
-  const litOver = (drawer: SharedDepthRenderer, depth: unknown, target: { depthTexture: unknown }, lit: () => void) => {
-    const back = (part: Object3D) => beyond.has(part) || part.renderOrder < BEHIND_ALL;
-    if (!view.scene.children.some(part => beyond.has(part))) {
-      overDepth(drawer, depth, target, lit);
-      return;
-    }
-    overDepth(drawer, depth, target, () => view.only(part => !back(part), lit), () => view.only(back, () => renderer.render(view.scene, camera)));
+  const sharedDepth = (): SharedAoDepth | undefined => {
+    const shade = occlusion, target = display?.target;
+    if (!temporal || !shade || !target?.depthTexture || !canShareDepth(renderer)) return undefined;
+    return { left: beyond, take: () => startWithDepth(renderer, shade.depth, target) };
   };
   const drawCourt = () => {
     if (temporal) {
@@ -773,14 +769,16 @@ export const createReplayScene = async (
       temporal.aside(camera, x, y);
       effectMask?.resize(x, y);
     }
-    if (water) water.shade();
-    else occlusion?.draw(view.scene, camera);
-    display?.begin(scene, camera);
+    const sharing = sharedDepth();
+    // The frame's own picture must be there to take the depth
+    if (sharing) display?.begin(scene, camera);
+    if (water) water.shade(sharing);
+    else occlusion?.draw(view.scene, camera, undefined, sharing);
+    if (!sharing) display?.begin(scene, camera);
     const { width, height } = display?.target ?? drawingSize;
     lookBehind(behind, occlusion?.depth ?? null, width, height, camera);
     const lit = () => (water ? water.draw() : renderer.render(view.scene, camera));
-    // With the antialiasing the frame has one sample a pixel, as the contact shading's depth has
-    if (temporal && occlusion && display?.target.depthTexture && canShareDepth(renderer)) litOver(renderer, occlusion.depth, display.target, lit);
+    if (sharing && canShareDepth(renderer)) overDepth(renderer, lit);
     else if (first) first.draw(view.scene, camera, lit);
     else lit();
     // Before the arms, which clear the court's depth
@@ -1540,7 +1538,7 @@ export const createReplayScene = async (
     lake?.ready.catch((error: unknown) => log.warn('The water\'s pictures could not be read: it is drawn without its waves', error));
     const wet = lake && {
       waters: lake.waters,
-      shade: () => lake.without(() => shade.draw(view.scene, camera)),
+      shade: (share?: SharedAoDepth) => lake.without(() => shade.draw(view.scene, camera, undefined, share)),
       shadeFace: (from: InstanceType<Three['PerspectiveCamera']>, side: number) => lake.without(() => shade.draw(scene, from, side)),
       draw: () => lake.draw(view.scene, camera, { get color() { return pass.seen(); }, depth: shade.depth, width: pass.target.width, height: pass.target.height }),
     };

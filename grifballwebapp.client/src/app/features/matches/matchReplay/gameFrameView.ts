@@ -31,10 +31,9 @@ export function inView(part: Part, layers: Object3D['layers'], frustum: Frustum)
 /** A scene's view (see the top): `see(camera, draw)` once a frame, with everything in its place. */
 export function frameView(THREE: Three, scene: Scene) {
   const listed: Object3D[] = [];
-  let shown = listed;
   // Its lights, background, environment and the rest are read from the scene itself, as they are when they are asked for
   let drawing = false;
-  const seen = Object.create(scene, { children: { get: () => (drawing ? shown : scene.children) } }) as Scene;
+  const seen = Object.create(scene, { children: { get: () => (drawing ? listed : scene.children) } }) as Scene;
   const matrix = new THREE.Matrix4(), frustum = new THREE.Frustum();
   const none: Object3D[] = [];
   const holders: { part: Object3D, children: Object3D[] }[] = [];
@@ -100,16 +99,6 @@ export function frameView(THREE: Three, scene: Scene) {
     see<T>(camera: Camera, draw: () => T): T {
       frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
       return listing(() => walk(scene, camera.layers), draw);
-    },
-    /** Within `see`: runs `draw` with only those of the list that `keep` takes, and the lights. */
-    only(keep: (part: Object3D) => boolean, draw: () => void) {
-      const all = shown;
-      shown = all.filter(part => (part as unknown as Part).isLight || keep(part));
-      try {
-        draw();
-      } finally {
-        shown = all;
-      }
     },
     /** Runs `draw` with `scene` (this one's) as its lights and one thing, wherever that is and whether it shows or not. */
     alone<T>(part: Object3D, camera: Camera, draw: () => T): T {

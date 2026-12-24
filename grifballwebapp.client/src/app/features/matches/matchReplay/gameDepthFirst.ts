@@ -102,10 +102,9 @@ export type DepthFirst = NonNullable<ReturnType<typeof depthFirst>>;
 
 /** What going on from a drawn depth asks of the renderer: WebGL's own. */
 export interface SharedDepthRenderer {
-  clear(): void;
+  clear(color?: boolean, depth?: boolean, stencil?: boolean): void;
   copyTextureToTexture(from: unknown, to: unknown): void;
   setRenderTarget(target: unknown): void;
-  autoClear: boolean;
 }
 
 /** Whether a renderer can (a test's stand-in cannot). */
@@ -115,20 +114,25 @@ export const canShareDepth = (renderer: unknown): renderer is SharedDepthRendere
 };
 
 /**
- * Draws into `target` (the renderer's now) over a depth of the same view drawn before, `from`, instead of drawing the
- * court's again: the contact shading's, which has every solid piece at the very positions they are lit at (`invariant`).
- * Both must be of one size and one sample a pixel. `behind` draws what has another depth there and stands behind all else
- * (the sky, the pieces beyond the camera's far plane), before that depth is there.
+ * Gives `target` a depth of the same view drawn elsewhere, `from`, instead of the court's own drawn first:
+ * the contact shading's, which has the solid pieces at the very positions they are lit at (`invariant`). Both must be of
+ * one size and one sample a pixel. Its picture stays: the floor's reflections are still to be taken from the last frame's.
+ * The target is the renderer's after.
  */
-export function overDepth(renderer: SharedDepthRenderer, from: unknown, target: { depthTexture: unknown }, drawing: () => void, behind?: () => void): void {
+export function startWithDepth(renderer: SharedDepthRenderer, from: unknown, target: { depthTexture: unknown }): void {
+  // (three.js makes a target's depth when it is first drawn into)
+  renderer.setRenderTarget(target);
+  renderer.copyTextureToTexture(from, target.depthTexture);
+  // The copy leaves the canvas bound
+  renderer.setRenderTarget(target);
+}
+
+/** Runs `drawing` into the renderer's target over the depth it was given, its old picture cleared. */
+export function overDepth(renderer: SharedDepthRenderer & { autoClear: boolean }, drawing: () => void): void {
   const clearing = renderer.autoClear;
-  renderer.clear();
+  renderer.clear(true, false, false);
+  renderer.autoClear = false;
   try {
-    renderer.autoClear = false;
-    behind?.();
-    renderer.copyTextureToTexture(from, target.depthTexture);
-    // The copy leaves the canvas bound
-    renderer.setRenderTarget(target);
     drawing();
   } finally {
     renderer.autoClear = clearing;

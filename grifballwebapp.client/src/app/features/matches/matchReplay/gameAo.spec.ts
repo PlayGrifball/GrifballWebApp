@@ -281,6 +281,22 @@ describe('gameAo', () => {
     ao.dispose();
   });
 
+  it('hands its depth on once every solid piece is in it but the ones left, which it draws after', () => {
+    const { renderer } = fakeRenderer(), scene = new THREE.Scene(), said: string[] = [];
+    renderer.render = ((drawing: THREE.Scene) => { if (drawing.name === '') said.push(drawing.children.map(part => part.name).join()); }) as never;
+    const [floor, ring] = ['floor', 'ring'].map(name => Object.assign(new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ side: THREE.DoubleSide })), { name }));
+    scene.add(ring, floor);
+    const ao = gameAo(THREE, renderer), camera = new THREE.PerspectiveCamera();
+
+    ao.draw(scene, camera, undefined, { left: new Set([ring]), take: () => said.push('taken') });
+    expect(said).toEqual(['floor', 'taken', 'ring']);
+    // Its own again the next time
+    said.length = 0;
+    ao.draw(scene, camera);
+    expect(said).toEqual(['ring,floor']);
+    ao.dispose();
+  });
+
   it('draws a Spartan\'s shape once in place of its parts, seen for that alone', () => {
     const { renderer } = fakeRenderer();
     const root = new THREE.Group(), bone = new THREE.Bone(), skeleton = new THREE.Skeleton([bone]);
