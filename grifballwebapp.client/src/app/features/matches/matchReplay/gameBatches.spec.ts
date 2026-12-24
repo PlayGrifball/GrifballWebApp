@@ -131,6 +131,29 @@ describe('gameBatches', () => {
     expect(told).not.toHaveBeenCalled();
   });
 
+  it('has pieces of one coated material that come and go as a batch of that material, drawn after the plain ones, and leaves a piece whose twin stays apart', () => {
+    const housing = look(), apart = look(), both = shape();
+    housing.userData['coated'] = apart.userData['coated'] = true;
+    const { court, sets } = courtOf([
+      ...[1, 2, 3, 4].map(x => ({ material: housing, geometry: both, x })), ...[1, 2, 3, 4, 5].map(x => ({ material: look(), geometry: both, x })), { material: apart, geometry: both, x: 5 },
+    ]);
+    const segment = new THREE.Group();
+
+    const { batches, materials } = batchPieces(THREE, court, undefined, part => (sets.indexOf(part as THREE.InstancedMesh) < 4 ? segment : undefined))!;
+
+    const [plain, coated] = [0, 1].map(kind => batches.find(({ mesh }) => Number(mesh.material === housing) === kind)!);
+    expect([...coated.from.keys()]).toEqual(sets.slice(0, 4));
+    expect([...plain.from.keys()]).toEqual(sets.slice(4, 8));
+    expect(materials).toEqual([plain.mesh.material as THREE.Material]);
+    expect(plain.mesh.renderOrder).toBeLessThan(coated.mesh.renderOrder);
+    // The one at the place of the coated piece that is in no batch, and that piece
+    expect(court.children).toContain(sets[8]);
+    expect(court.children).toContain(sets[9]);
+    // Both are placed by the same numbers
+    const at = (batch: typeof plain) => batch.mesh.getMatrixAt(2, new THREE.Matrix4()).elements;
+    expect(at(plain)).toEqual(at(coated));
+  });
+
   it('shows a part of what comes and goes while that is there, to the camera and to the sun', () => {
     const { court, sets } = courtOf([1, 2, 3, 4].map(x => ({ material: look(), x }))), segment = new THREE.Group();
     segment.visible = false;

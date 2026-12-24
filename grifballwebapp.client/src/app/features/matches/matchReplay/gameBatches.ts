@@ -7,13 +7,13 @@
  *
  * The look is the same. A picture keeps its pixels and its smaller copies are made of them as before; the numbers are the
  * same 32-bit floats; the shader is the pieces' own with whatever has joined it, given those. The pieces are drawn in the
- * order three.js drew their kinds in, so where two lie in one plane the same one is seen. Only what the camera may see is
- * drawn (`only`), copy by copy, as gameFarCopies.ts does with sets. A piece may be part of something that comes and goes
- * (a segment of the scoreboard: a third of what was still drawn one by one): it is there while that is `visible`.
+ * order three.js drew their kinds in, before the coated ones, so where two lie in one plane the same one is seen. Only
+ * what the camera may see is drawn (`only`), copy by copy, as gameFarCopies.ts does with sets. A piece may be part of
+ * something that comes and goes (a segment of the scoreboard): it is there while that is `visible`.
  *
- * Pieces of one material that come and go are a batch of their own with that material, whatever its shader: a lamp's
- * glowing tube and its coated housing are the very same shape in the same place, and the tube is seen only while both are
- * placed by the same steps, to the last bit (`twins`).
+ * Such pieces of one material that is not a plain one are a batch of their own with that material. A lamp's tube and its
+ * coated housing are the very same shape in the same place, and the housing, which glows and is drawn last, hides the
+ * tube only while both are placed by the same steps, to the last bit. So a piece whose twin is in no batch stays out too.
  *
  * A piece that is not like the rest (mirrored, coated, of other pictures or corners) is left as it is.
  */
@@ -299,6 +299,8 @@ function batchOf(THREE: Three, court: Object3D, { sets, own }: Group, partOf: Pa
   mesh.perObjectFrustumCulled = mesh.sortObjects = mesh.frustumCulled = false;
   mesh.castShadow = order[0].castShadow;
   mesh.receiveShadow = order[0].receiveShadow;
+  // three.js draws what is solid by its material's number, and those with a coating or a rock's layers were made last
+  if (!own) mesh.renderOrder = -1;
   mesh.matrixAutoUpdate = false;
   mesh.name = `batch-${order.length}`;
   for (const set of order) set.removeFromParent();
@@ -323,9 +325,10 @@ function sourcesUnder(court: Object3D, but: ReadonlySet<Object3D>): Set<unknown>
 }
 
 /**
- * Batches the plain pieces and sets under a court that has been put in its place, `left` ones aside; `partOf` says which are part of something that comes and goes. To be called when the looks have
- * their white pictures (sameLooks) and before any is drawn. Gives what `farCopies` is to look after, the materials made,
- * and the `jobs` that fill their pictures, to be done before the court shows; null when nothing was batched.
+ * Batches the plain pieces and sets under a court that has been put in its place, `left` ones aside; `partOf` says which
+ * are part of something that comes and goes. To be called when the looks have their white pictures (sameLooks) and before
+ * any is drawn. Gives what `farCopies` is to look after, the materials made, and the `jobs` that fill their pictures, to
+ * be done before the court shows; null when nothing was batched.
  */
 export function batchPieces(THREE: Three, court: Object3D, left: (part: Object3D) => boolean = () => false, partOf: PartOf = () => undefined) {
   // The shader must be the one this knows
