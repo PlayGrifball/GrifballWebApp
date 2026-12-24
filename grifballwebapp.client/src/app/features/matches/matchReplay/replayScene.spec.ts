@@ -858,6 +858,27 @@ describe('with the game\'s own clips', () => {
       scene.dispose();
     });
 
+    it('draws a sword\'s blade as strong as the game does in the court\'s own light, held down in any other, and flowing', async () => {
+      spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+      const scene = await createReplayScene(sized(), readReplay(realMoments()), null, colors, none, log(), targets());
+      const model = read(texturedTriangle(4));
+      model.nodes[0].name = 'triangle';
+      const textures = Object.fromEntries(['AlphaMap', 'EnergyLayer1', 'EnergyLayer2', 'Flowmap', 'FlowmapOffset', 'Palette', 'RevealGradient', 'UvDistort'].map(slot => [slot, 0]));
+      model.materials = [{ alphaMode: 'BLEND', extensions: { PLAYGRIFBALL_energy_sword: { textures, values: { emissive_strength: 30, noon_exposure: -1.25, midnight_exposure: 1, noon_exposure_mult: 1, midnight_exposure_mult: 0.4 } } } }];
+      expect(await scene.spartan(1, address(model))).toBeTrue();
+      const blade = part('triangle', 1) as Mesh, { uniforms } = blade.material as unknown as { uniforms: Record<string, { value: number }> };
+      const seen = () => { blade.onBeforeRender(null as never, null as never, null as never, null as never, null as never, null as never); return uniforms['emissive'].value; };
+
+      expect(seen()).toBeCloseTo(3, 10);
+      expect(await scene.court(withEnvironment(gameSkyEnvironment))).toBeTrue();
+      now += 2000;
+      expect(seen()).toBeCloseTo(30 * (1 - 0.6 / 9), 10);
+      expect(uniforms['time'].value).toBeCloseTo(now / 1000, 10);
+      expect(await scene.court(triangle)).toBeTrue();
+      expect(seen()).toBeCloseTo(3, 10);
+      scene.dispose();
+    });
+
     it('puts the ball in the hand of a carrier the clips pose, and ahead of one whose model has no such bone', async () => {
       const THREE = await import('three');
       const replay = readReplay(acting());
