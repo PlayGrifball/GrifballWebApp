@@ -65,6 +65,35 @@ describe('webglGraphics', () => {
   });
 });
 
+describe('webglGraphics without a graphics card', () => {
+  it('asks for a depth that is turned round only when told to', async () => {
+    const real = await import('three');
+    const asked: unknown[] = [];
+    const environment = { texture: new real.Texture(), dispose: jasmine.createSpy('environment') };
+    const THREE = {
+      ...real,
+      WebGLRenderer: class {
+        readonly capabilities = { getMaxAnisotropy: () => 4, maxTextureSize: 2048 };
+        constructor(options: { reversedDepthBuffer: boolean }) { asked.push(options.reversedDepthBuffer); }
+        setPixelRatio(): void { /* not looked at here */ }
+        getContext() { return { RENDERER: 1, getExtension: () => null, getParameter: () => 'a card' }; }
+        forceContextLoss(): void { asked.push('lost'); }
+        dispose(): void { asked.push('disposed'); }
+      },
+      PMREMGenerator: class { fromScene() { return environment; } dispose(): void { /* nothing held */ } },
+    } as unknown as typeof real;
+
+    const plain = await webglGraphics(THREE, document.createElement('canvas'));
+    const turned = await webglGraphics(THREE, document.createElement('canvas'), true);
+
+    expect(asked).toEqual([false, true]);
+    expect([plain.anisotropy, plain.gpu, plain.environment]).toEqual([4, { name: 'a card', maxTextureSize: 2048 }, environment.texture]);
+    turned.dispose();
+    expect(asked.slice(2)).toEqual(['lost', 'disposed']);
+    expect(environment.dispose).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('gpuName', () => {
   const RENDERER = 0x1f01;
   const UNMASKED = 0x9246;

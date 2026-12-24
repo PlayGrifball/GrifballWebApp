@@ -48,6 +48,25 @@ describe('gameCompile', () => {
     expect(said).toEqual(['hand over court', 'ask', 'send own', 'send joined', 'done']);
   });
 
+  it('asks no shader when the renderer lists none', async () => {
+    const { renderer, said, root } = stage();
+    renderer.info = {} as never;
+
+    await compileAhead(renderer, root, camera, root, null);
+
+    expect(said).toEqual(['compile court for null', 'send own', 'send joined', 'done']);
+  });
+
+  it('waits for no card that cannot say when it is done', async () => {
+    const { renderer, said, root } = stage(1);
+    const context = renderer.getContext();
+    renderer.getContext = (() => ({ ...context, fenceSync: () => null })) as never;
+
+    await compileAhead(renderer, root, camera, root, null);
+
+    expect(said).toEqual(['compile court for null', 'ask', 'send own', 'send joined']);
+  });
+
   it('puts the target back when the shaders cannot be asked for', async () => {
     const { renderer, root, target } = stage();
     renderer.compileAsync = () => { throw new Error('lost'); };

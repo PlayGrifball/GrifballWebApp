@@ -52,6 +52,16 @@ describe('gameBakedMirrors', () => {
     expect(BAKED_GLSL).toContain('envMapColor.rgb = gameSeen * textureLod( gameMapMap, gameRay, gameLevel ).rgb;');
   });
 
+  it('joins nothing when three.js no longer has the lines it replaces', () => {
+    const other = { ...THREE, ShaderChunk: { ...THREE.ShaderChunk, [VOLUME_CHUNK]: 'a newer version' } } as typeof THREE;
+    const wall = new THREE.MeshStandardMaterial(), own = wall.onBeforeCompile, ready = new WeakSet<THREE.Material>();
+
+    withGameBakedMirrors(other, new THREE.Mesh(undefined, wall), gameBakedUniforms(gameVolumeUniforms(THREE)), ready);
+
+    expect(wall.onBeforeCompile).toBe(own);
+    expect(ready.has(wall)).toBeFalse();
+  });
+
   it('leaves a shader without three.js\'s reflections as it is', () => {
     const wall = new THREE.MeshStandardMaterial();
     joined(wall);

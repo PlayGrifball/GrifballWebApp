@@ -360,7 +360,8 @@ describe('createReplayScene', () => {
 
   it('looks through the eyes of a player whose arms have not come, or whose hands are empty, as before', async () => {
     const file = sampleReplayFile();
-    file.weapons = [{ tick: 600, player: 0, weapon: 'Gravity Hammer' }, { tick: 1150, player: 0 }];
+    // A match of other weapons than Grifball's: there, what the film calls empty hands are
+    file.weapons = [{ tick: 600, player: 0, weapon: 'Gravity Hammer' }, { tick: 1150, player: 0 }, ...[600, 700].map(tick => ({ tick, player: 1, weapon: 'BR75' }))];
     const empty = readReplay(file);
     const scene = await createReplayScene(sized(), empty, null, colors, none, log(), graphics);
     scene.look('first', 1);
@@ -455,9 +456,12 @@ describe('createReplayScene', () => {
     expect(look.side).toBe(THREE.BackSide);
     expect(look.color.getHexString()).toBe(new THREE.Color(colors.red).getHexString());
     expect((glow.parent as InstanceType<typeof THREE.Mesh>).geometry).toBe(glow.geometry);
-    const shader = { vertexShader: 'void main() {\n#include <begin_vertex>\n}' };
+    const shader = { vertexShader: 'void main() {\n#include <begin_vertex>\n#include <project_vertex>\n}' };
     look.onBeforeCompile(shader as never, null as never);
-    expect(shader.vertexShader).toContain('transformed += normalize(normal) * 0.0220 * clamp(away / 20.0, 1.0, 2.0);');
+    // As wide on a weapon, whose model is a third the size and stands scaled up under its hand
+    expect(shader.vertexShader).toContain('transformed += normalize(normal) * 0.0220 / grown * clamp(away / 20.0, 1.0, 2.0);');
+    // Round its edge alone: the shell is as deep as if it stood a little behind, where the armor in front of it covers it
+    expect(shader.vertexShader).toContain('#include <project_vertex>\n  vec4 behind = projectionMatrix * (mvPosition - vec4(0.0, 0.0, 0.15, 0.0));\n  gl_Position.z = behind.z / behind.w * gl_Position.w;');
     scene.dispose();
 
     // A skinned piece's outline is on the same bones
@@ -470,6 +474,11 @@ describe('createReplayScene', () => {
     const shell = skinned.getObjectByName('team-glow') as InstanceType<typeof THREE.SkinnedMesh>;
     expect(shell.isSkinnedMesh).toBeTrue();
     expect(shell.skeleton).toBe(skinned.skeleton);
+
+    // What is seen through (the sword's blade) has none: from behind, it would show through as a solid sheet of the team's color
+    const armed = new THREE.Group().add(new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial()), new THREE.Mesh(new THREE.BufferGeometry(), new THREE.ShaderMaterial({ transparent: true })));
+    teamGlow(THREE, armed, '#0000ff');
+    expect(armed.children.map(piece => piece.children.length)).toEqual([1, 0]);
 
     // Many pieces: no outlines, a tint, but not over what glows by its own picture or cannot glow
     const many = new THREE.Group();
@@ -800,7 +809,7 @@ describe('with the game\'s own clips', () => {
       scene.dispose();
     });
 
-    it('holds nothing but the ball while carrying it, and nothing in empty hands, even where the model shows a sword at rest', async () => {
+    it('holds nothing but the ball while carrying it, and never a sword the film does not name, even where the model shows a sword at rest', async () => {
       const replay = readReplay(realMoments());
       const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
       expect(await scene.animations('hammer', clipsOf('hammer'))).toBeTrue();
@@ -830,7 +839,7 @@ describe('with the game\'s own clips', () => {
       scene.show(momentsAt(replay, 7700), null);
       expect(part('hammer', 1).scale.x).toBeGreaterThan(0);
       scene.show(momentsAt(replay, 7930), null);
-      expect(part('hammer', 1).scale.x).withContext('empty hands, then a rifle').toBeCloseTo(0, 6);
+      expect(part('hammer', 1).scale.x).withContext('where the film says empty hands, then a rifle').toBeGreaterThan(0);
       scene.dispose();
     });
 
@@ -904,14 +913,14 @@ describe('with the game\'s own clips', () => {
 
       // Before any moment is shown: nothing, not even the stance's weapon
       expect(shownWeapons(1)).toEqual([]);
-      // Bo: the sword 7388 to 7427, the hammer 7606 to 7911, empty hands (7930), a rifle (8000); Ana carries the ball from 7256
+      // Bo: the sword 7388 to 7427, the hammer 7606 to 7911, then what the film calls empty hands (7930) and a rifle (8000): the hammer still. Ana carries the ball from 7256
       const seen = new Map<number, string[]>();
       for (const tick of [7400, 7700, 7930, 8000, 8300, 8600]) {
         scene.show(momentsAt(replay, tick), null);
         seen.set(tick, shownWeapons(1));
         expect(shownWeapons(0)).withContext(`Ana, tick ${tick}`).toEqual([]);
       }
-      expect([...seen]).toEqual([[7400, ['Energy Sword']], [7700, ['Gravity Hammer']], [7930, []], [8000, []], [8300, ['Gravity Hammer']], [8600, []]]);
+      expect([...seen]).toEqual([[7400, ['Energy Sword']], [7700, ['Gravity Hammer']], [7930, ['Gravity Hammer']], [8000, ['Gravity Hammer']], [8300, ['Gravity Hammer']], [8600, ['Gravity Hammer']]]);
       scene.dispose();
     });
 
@@ -1752,6 +1761,12 @@ describe('with the game\'s own clips', () => {
     // Graded, smoothed, shown, then the names of who is alive
     expect(shown.slice(0, 3)).toEqual(['game-display', 'game-temporal', 'game-display']);
     expect(shown.slice(3)).toEqual(momentsAt(replay, 1200).map(() => 'name-tag'));
+    // Bo is dead at tick 1300: no name for who is not there
+    scene.show(momentsAt(replay, 1300), null);
+    passes.length = 0;
+    draw(0);
+    expect(passes.filter(name => name === 'name-tag')).toHaveSize(momentsAt(replay, 1300).length);
+    expect(momentsAt(replay, 1300).length).toBeLessThan(replay.players.length);
     // Straight again: only the frame is drawn a part of a pixel aside
     expect(looked!.projectionMatrix.elements.slice(8, 10)).toEqual([0, 0]);
     const tag = stage.scene.getObjectByName('name-tag')!;
@@ -1763,6 +1778,91 @@ describe('with the game\'s own clips', () => {
     expect(passes).not.toContain('game-temporal');
     expect(tag.layers.mask).toBe(1);
     scene.dispose();
+  });
+
+  /** Graphics that can make shaders ahead, whose card is done with them when the spec says so: what was drawn, and asked to be made, for which target. */
+  const compiling = () => {
+    const said = { drawn: [] as { name: string, target: unknown }[], made: [] as { name: string, target: unknown }[], done: false };
+    const ahead: FakeGraphics['graphics'] = async (THREE, canvas) => {
+      const made = await targets()(THREE, canvas), renderer = made.renderer as typeof made.renderer & { getRenderTarget(): unknown };
+      return { ...made, renderer: {
+        ...renderer, extensions: { has: () => true },
+        render: (drawn: Object3D, camera: Camera) => {
+          said.drawn.push({ name: drawn.name, target: renderer.getRenderTarget() });
+          if (!['game-bloom', 'game-temporal', 'name-tag'].includes(drawn.name)) renderer.render(drawn, camera);
+        },
+        compileAsync: (root: Object3D) => { said.made.push({ name: root.name, target: renderer.getRenderTarget() }); return Promise.resolve(root); },
+        compile: () => undefined, initTexture: () => undefined, info: { programs: [] }, properties: { get: () => ({}) },
+        getContext: () => ({
+          SIGNALED: 1, getSupportedExtensions: () => ['KHR_parallel_shader_compile'],
+          fenceSync: () => ({}), flush: () => undefined, deleteSync: () => undefined, getSyncParameter: () => (said.done ? 1 : 0),
+        }),
+      } };
+    };
+    return { said, ahead };
+  };
+
+  it('makes the court\'s shaders before it is drawn: the last picture stands meanwhile, and nothing of the rehearsal reaches the canvas', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const { said, ahead } = compiling();
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), ahead);
+    draw();
+    said.drawn.length = 0;
+
+    const coming = scene.court(withEnvironment(gameSkyEnvironment));
+    await until(() => said.made.length > 0);
+
+    // The passes over the whole picture drawn once, out of sight, and the last one made for the canvas
+    expect(said.drawn.map(({ name }) => name)).toEqual(jasmine.arrayContaining(['game-display', 'game-temporal']));
+    expect(said.drawn.filter(({ target }) => target === null)).toEqual([]);
+    expect(said.made).toEqual([{ name: 'game-display', target: null }]);
+    said.drawn.length = 0;
+    draw();
+    expect(said.drawn).withContext('while they are made').toEqual([]);
+
+    said.done = true;
+    expect(await coming).toBeTrue();
+    // The scene's own for the display pass's target, which they are drawn into
+    expect(said.made).toHaveSize(2);
+    expect(said.made[1].target).toEqual(jasmine.objectContaining({ isWebGLRenderTarget: true, width: 800, height: 450 }));
+    draw();
+    expect(said.drawn[said.drawn.length - 1]).toEqual({ name: 'game-display', target: null });
+    scene.dispose();
+  });
+
+  it('lets go of a Spartan whose shaders were being made as the scene went', async () => {
+    const { said, ahead } = compiling();
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), ahead);
+
+    const coming = scene.spartan(0, triangle);
+    await until(() => said.made.length > 0);
+    expect(said.made).toHaveSize(1);
+    scene.dispose();
+
+    expect(await coming).toBeFalse();
+  });
+
+  it('has the sun\'s cascades reach as far with the depth turned round (far is 0) as without', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const reach = async (reversedDepthBuffer: boolean) => {
+      const turned: FakeGraphics['graphics'] = async (THREE, canvas) => {
+        const made = await targets()(THREE, canvas);
+        return { ...made, renderer: { ...made.renderer, capabilities: { reversedDepthBuffer } } };
+      };
+      const scene = await createReplayScene(sized(), replay, null, colors, none, log(), turned);
+      expect(await scene.court(withEnvironment(gameSkyEnvironment))).toBeTrue();
+      const { scene: drawn, camera } = draw(0);
+      const widths = drawn.children.filter(child => (child as DirectionalLight).isDirectionalLight && child.visible).map(child => ((child as DirectionalLight).shadow.camera as OrthographicCamera).right);
+      const depth = camera.projectionMatrix.elements[10];
+      scene.dispose();
+      return { widths, depth };
+    };
+
+    const [usual, reversed] = [await reach(false), await reach(true)];
+
+    expect(reversed.depth).not.toBeCloseTo(usual.depth, 3);
+    expect(usual.widths).toHaveSize(SHADOW_CASCADES);
+    reversed.widths.forEach((width, i) => expect(width).toBeCloseTo(usual.widths[i], 1));
   });
 
   it('draws a court whose file carries its water in the water\'s two steps, its contact shading without the water', async () => {
@@ -1920,6 +2020,37 @@ describe('with the game\'s own clips', () => {
       { effect: 'steamFalling', position: [1, 2, 3], up: [0, 1, 0], forward: [1, 0, 0], fxScale: 2, primary: [1, 1, 1], secondary: [0.4, 0.7, 0.8] },
     ],
   };
+
+  it('plays a map\'s birds by the film: gone back to a moment, the same birds are where they were', async () => {
+    const flat = (value: number) => ({ min: value, max: value, of: 'random', segments: [[1, 0, 0, 0, 0]] });
+    const birds = {
+      color: 'primary', bursts: { wait: [0, 2.5], emit: [1, 2], rest: { skip: 0.25, wait: [3, 8], last: [7.5, 15] } },
+      emitters: [{ shape: 'cube', radius: flat(2), angle: 0, rate: 6.5, leastRate: 3 }],
+      lifespan: flat(30), speed: flat(3), gravity: 0, drag: flat(0), size: flat(1), billboard: 'velocity', intensity: 1, alpha: flat(1),
+      fades: { nearCutoff: 0, nearRange: 0, farRange: 1e6, farCutoff: 1e6 }, lodDropDistance: 1e6, picture: 'birds', frames: 16, frameIndex: 0, animationRate: 1, blend: 'alpha',
+    };
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());
+    await scene.court(withEnvironment({
+      ...wholeLook,
+      effects: { unitMeters: 3.048, systems: { birds }, pictures: { birds: { uri: picture, columns: 4, rows: 4 } } },
+      placedEffects: [{ effect: 'birds', position: [0, 0, 0], up: [0, 1, 0], forward: [1, 0, 0], fxScale: 1, primary: [1, 1, 1], secondary: [1, 1, 1] }],
+    }));
+    const flock = named('real-court').getObjectByName('game-effects')!.children[0] as Mesh;
+    const at = (tick: number) => {
+      scene.show(momentsAt(replay, tick), null);
+      const camera = draw(0).camera;
+      flock.onBeforeRender(null as never, null as never, camera as never, null as never, null as never, null as never);
+      const centers = flock.geometry.getAttribute('center').array as Float32Array;
+      return [...centers.slice(0, (flock.geometry as unknown as { instanceCount: number }).instanceCount * 3)];
+    };
+
+    const first = at(replay.start), later = at(replay.start + 2 * replay.tickRate);
+
+    expect(first.length).withContext('birds in the air when the film begins').toBeGreaterThan(0);
+    expect(later).not.toEqual(first);
+    expect(at(replay.start)).toEqual(first);
+  });
 
   it('shows the sky dome\'s stars, the map\'s lights and its energy stream when the court\'s file has them, and takes them away with the court', async () => {
     spyOnProperty(window, 'innerWidth').and.returnValue(1600);

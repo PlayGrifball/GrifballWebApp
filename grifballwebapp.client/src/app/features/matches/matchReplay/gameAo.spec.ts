@@ -262,6 +262,11 @@ describe('gameAo', () => {
     expect(solid.onBeforeCompile).not.toBe(own);
     expect(glass.onBeforeCompile).toBe(untouched);
     expect(drawn).toEqual([]);
+    // A piece that comes later with a material joined already: once is enough
+    const once = solid.onBeforeCompile;
+    root.add(new THREE.Mesh(new THREE.BufferGeometry(), solid));
+    ao.join(root);
+    expect(solid.onBeforeCompile).toBe(once);
     ao.dispose();
   });
 
