@@ -166,6 +166,11 @@ describe('gameWater', () => {
     // The probes' share of the sky, without the solid pieces' reach and their scalar by distance
     expect(waterLight(lake)).toContain(`${WATER_SKY_SEEN} * (s.z`);
     expect(waterLight(lake)).not.toContain('gameSkyReach');
+    // What the lake mirrors of a map's own cubemap takes the same share, set before the lights: no pass has it for the lake
+    const seen = `gameProbeLight = vec4( 0.0, 0.0, 0.0, ${WATER_SKY_SEEN} );`;
+    expect(made.indexOf('#ifdef GAME_BAKED_MIRRORS')).toBeGreaterThan(made.indexOf(WATER_AT.normal));
+    expect(made).toContain(seen);
+    expect(made.indexOf(seen)).toBeLessThan(made.indexOf(WATER_AT.diffuse));
     // Without the game's sky light it is this scene's own diffuse light
     expect(waterFragment(standard, lake)).toContain('gameWaterColor( totalDiffuse, normal');
   });

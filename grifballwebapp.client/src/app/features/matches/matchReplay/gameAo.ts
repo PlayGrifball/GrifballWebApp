@@ -26,21 +26,28 @@
  *   kept between MinRadiusWorldDistance 4 and MaxRadiusWorldDistance 1000; the step on screen is 2 x clamp(1 / |P|,
  *   1 / 800, 1 / 400) x the row's step, |P| the pixel's distance from the camera: one size on screen for all that is
  *   nearer than 400 of the game's units (3.048 m each), which the whole court is; the noise moves the steps by
- *   1 + (noise - 0.5) x the row's noise strength.
+ *   1 + (noise - 0.5) x the row's noise strength, StrideNoiseIntensity 1;
+ * - the row's steps (0x1405dbb54, `AO_STEP_ON_SCREEN`): FirstStep 50 and SecondStep 100 x StrideMultiplier 0.03 x the
+ *   screen's size / the size of the picture the occlusion is worked out in, half the screen's (the shader gathers 2 x 2
+ *   depths for each of its pixels): 3 and 6, shares of the picture's width across and of its height up.
+ *   The game has 2 slices of 2 steps at low and medium quality (these), 3 of 3 at high and 4 of 4 at ultra (ThirdStep
+ *   200, FourthStep 400). On the floor by the court's walls the three differ by about 0.02;
+ * - it is worked out three times (`AO_LAYERS`, the qualities' hierarchyDepth 3, none skipped; 0x1408d8ab8), into pictures
+ *   of a half, a quarter and an eighth of the screen, each one's steps reaching twice as far as the last's, and the three
+ *   are MULTIPLIED: each is smoothed, spread over the next finer one by depth, and multiplied by it (compute shader shbc
+ *   -1648353776);
+ * - the product is raised to a power (compute shader shbc 140991082, finalIntensity): 3 / layers x the level's intensity
+ *   0.75 x the quality's own multiplier, 1.35 at low and medium, 1 at high, 0.9 at ultra. With the medium steps drawn
+ *   here it is 1.0125 (`AO_POWER`).
  *
  * INFERRED:
- * - the two steps of the row (`AO_INFERRED`): how FirstStep 50, SecondStep 100 and StrideMultiplier 0.03 make them was
- *   not followed in the CPU's code: taken as step x multiplier, in the picture's heights, the same length across as
- *   up; and the row's noise strength as StrideNoiseIntensity 1. Whether a quality setting replaces the defaults per
- *   view was not followed either;
- * - the intensity makes the screen's ao 1 + 0.75 (v - 1): the pass that applies it is not among the shaders read, and
- *   the three other numbers of the same tag block are used that way;
  * - the spot and point lights' share on their specular light, and the "specular occlusion" of the reflections: not
  *   followed in the game's shaders. Here those lights' specular is left alone and the reflections take three.js's own
  *   specular occlusion.
  *
- * OURS, not the game's: the noise is a 4 x 4 ordered pattern, not the game's blue-noise picture; one 4 x 4 depth-aware
- * blur stands for the game's blur and its filter over time; the game's hierarchy of resolutions is one resolution; the
+ * OURS, not the game's: the noise is a 4 x 4 ordered pattern, not the game's blue-noise picture; a depth-aware average
+ * over 4 x 4 pixels stands for the game's blur, its spreading and its filter over time; the coarse pictures read the
+ * depths of the screen's own pixels, not averages of them; the
  * normals are the pieces' own (no normal maps); see-through and cut-out pieces neither shade nor are shaded (the
  * game's are drawn after its lighting too).
  */
@@ -55,8 +62,13 @@ type Mesh = InstanceType<Three['Mesh']>;
 type Camera = InstanceType<Three['PerspectiveCamera']>;
 type Shader = { uniforms: Record<string, { value: unknown }>, vertexShader: string, fragmentShader: string };
 
-/** Exact: the level's GTAO intensity (see the top for how it is applied). */
+/** Exact: the level's GTAO intensity, and the multiplier of it that goes with 2 slices of 2 steps (the game's medium quality). */
 export const AO_INTENSITY = 0.75;
+export const AO_QUALITY_MULTIPLIER = 1.35;
+/** Exact: how many pictures of the occlusion are multiplied, each half as big as the last, the first half the screen's. */
+export const AO_LAYERS = 3;
+/** Exact: the power their product is raised to. */
+export const AO_POWER = 3 / AO_LAYERS * AO_INTENSITY * AO_QUALITY_MULTIPLIER;
 /** The contact shading's name in a lit material's program cache key. */
 export const AO_PATCH = 'game-ao';
 /** Exact: how much of the occlusion each kind of light's diffuse takes: 1 + share x (ao - 1). */
@@ -75,8 +87,13 @@ export const AO_TUNABLES = {
   maxStepWorldDistance: 400, minStepWorldDistance: 800, minRadiusWorldDistance: 4, maxRadiusWorldDistance: 1000,
 };
 export type AoTunables = typeof AO_TUNABLES;
-/** INFERRED (see the top): a step on screen is 2 x clamp(1 / |P|, ..) x step x multiplier of the picture's height. */
-export const AO_INFERRED = { stepOnScreen: (step: number, tunables: AoTunables = AO_TUNABLES): number => step * tunables.strideMultiplier };
+/** Exact: how many of the screen's pixels one of a layer's pictures has across, and up. */
+export const layerPixels = (layer: number): number => 2 ** (layer + 1);
+/** Exact (see the top): a step on screen is 2 x clamp(1 / |P|, ..) x this, of the picture's width across and its height up. */
+export const stepOnScreen = (step: number, layer = 0, tunables: AoTunables = AO_TUNABLES): number => step * tunables.strideMultiplier * layerPixels(layer);
+
+/** OURS: how far apart two depths of one surface may lie for one to stand for the other, of the depth, for each pixel of the screen between them. */
+export const AO_APART = 0.01;
 
 /** What the passes ask of the renderer: WebGL's own. */
 export interface AoRenderer {
@@ -92,14 +109,13 @@ const VERTEX = /* glsl */ `
 varying vec2 vUv;
 void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 
-/** The game's occlusion of a pixel (see the top): r the visibility, g the depth (for the blur). */
+/** The game's occlusion of a pixel (see the top): r the visibility, g the depth (for the averages). */
 export const OCCLUSION = /* glsl */ `
 precision highp float;
 varying vec2 vUv;
 uniform sampler2D depthMap, normalMap;
 uniform mat4 inverseProjection;
 uniform vec2 size;      // of the picture, in pixels
-uniform vec2 stride;    // one step of the row, in the picture's widths and heights
 uniform vec2 steps, falloff, limits, depths;
 uniform float jitter, unit;
 const float HALF_PI = 1.57079637, PI = 3.14159274;
@@ -157,32 +173,45 @@ void main() {
   float turn = ordered(pixel), along = ordered(pixel.yx + vec2(1.0, 2.0));
   // The pixel's distance in the game's units
   float near = clamp(unit * inversesqrt(dot(P, P)), limits.x, limits.y);
-  vec2 scale = stride * 2.0 * near * ((along - 0.5) * jitter + 1.0);
+  vec2 scale = vec2(2.0 * near * ((along - 0.5) * jitter + 1.0));
   float angle = turn * HALF_PI;
   float seen = (slice(P, n, vUv, angle, scale) + slice(P, n, vUv, angle + HALF_PI, scale)) * 0.25;
   gl_FragColor = vec4(clamp(seen, 0.0, 1.0), -P.z, 0.0, 1.0);
 }`;
 
-/** OURS: the 4 x 4 blur that keeps to its own depth, then the game's intensity (see the top). */
-export const BLUR = /* glsl */ `
+/**
+ * A coarser picture of the occlusion over a finer one (Exact: multiplied; OURS: the average, over 4 x 4 of its pixels that
+ * lie at about the same depth, which takes the noise's pattern out). `finest`: over the screen, the product to its power.
+ */
+export const joinLayers = (finest: boolean): string => /* glsl */ `
 precision highp float;
 varying vec2 vUv;
-uniform sampler2D occlusion;
-uniform vec2 texel;
-uniform float intensity;
+uniform sampler2D coarse, ${finest ? 'depthMap' : 'fine'};
+uniform vec2 coarseSize;
+uniform float apart;   // how far apart two depths of one surface may lie, of the depth
+${finest ? 'uniform mat4 inverseProjection;\nuniform float power;' : ''}
 void main() {
-  vec2 mid = texture2D(occlusion, vUv).rg;
-  float sum = 0.0, weight = 0.0;
-  for (int y = -2; y < 2; y++) {
-    for (int x = -2; x < 2; x++) {
-      vec2 tap = texture2D(occlusion, vUv + vec2(float(x), float(y)) * texel).rg;
-      float w = mid.g <= 0.0 ? 1.0 : clamp(1.0 - abs(tap.g - mid.g) / (0.02 * mid.g), 0.0, 1.0) + 1e-4;
-      sum += tap.r * w;
-      weight += w;
+  ${finest ? `float at = texture2D(depthMap, vUv).r;
+  vec4 view = inverseProjection * vec4(vUv * 2.0 - 1.0, at * 2.0 - 1.0, 1.0);
+  vec2 own = vec2(1.0, at >= 1.0 ? 0.0 : - view.z / view.w);` : 'vec2 own = texture2D(fine, vUv).rg;'}
+  float seen = 1.0;
+  if (own.g > 0.0) {
+    vec2 place = vUv * coarseSize - 0.5, mid = floor(place + 0.5);
+    float sum = 0.0, weight = 0.0;
+    for (int y = -2; y <= 2; y++) {
+      for (int x = -2; x <= 2; x++) {
+        vec2 there = mid + vec2(float(x), float(y));
+        // How much of the pixel lies within the 4 x 4 round this place
+        vec2 share = clamp(2.5 - abs(there - place), 0.0, 1.0);
+        vec2 tap = texture2D(coarse, (there + 0.5) / coarseSize).rg;
+        float w = share.x * share.y * (clamp(1.0 - abs(tap.g - own.g) / (apart * own.g), 0.0, 1.0) + 1e-4);
+        sum += tap.r * w;
+        weight += w;
+      }
     }
+    seen = own.r * sum / weight;
   }
-  float seen = mid.g <= 0.0 ? 1.0 : sum / weight;
-  gl_FragColor = vec4(vec3(1.0 + intensity * (seen - 1.0)), 1.0);
+  gl_FragColor = ${finest ? 'vec4(vec3(pow(max(seen, 0.0), power)), 1.0)' : 'vec4(seen, own.g, 0.0, 1.0)'};
 }`;
 
 /** What a lit material's fragment shader gains at its top. */
@@ -192,7 +221,10 @@ ${PROBE_LIGHT}
 uniform highp sampler2DArray gameAoMap;
 uniform vec2 gameAoTexel;
 uniform vec3 gameAoLights;
+#define GAME_AO
+// What the lights take (a Forge block's shader puts its own baked occlusion in: the smaller of the two), and the screen's alone
 float gameAoSeen = 1.0;
+float gameAoScreen = 1.0;
 float gameAoLight = 0.0;
 float gameAoHighlight = 0.0;
 `;
@@ -226,8 +258,9 @@ export function occludedFragment(fragment: string): string | null {
   const direct = DIRECT.find(([chunk]) => fragment.includes(chunk))?.[1];
   if (!direct || !fragment.includes('void main() {') || !fragment.includes('#include <aomap_fragment>') || fragment.includes('gameAoMap')) return null;
   return AO_FRAGMENT_TOP + fragment
-    .replace('void main() {', `${shares(direct)}void main() {\n\tgameAoSeen = texture( gameAoMap, vec3( gl_FragCoord.xy * gameAoTexel, 0.0 ) ).r;\n\tgameProbeLight = texture( gameAoMap, vec3( gl_FragCoord.xy * gameAoTexel, 1.0 ) );`)
-    .replace('#include <aomap_fragment>', /* glsl */ `#include <aomap_fragment>
+    .replace('void main() {', `${shares(direct)}void main() {\n\tgameAoSeen = texture( gameAoMap, vec3( gl_FragCoord.xy * gameAoTexel, 0.0 ) ).r;\n\tgameAoScreen = gameAoSeen;\n\tgameProbeLight = texture( gameAoMap, vec3( gl_FragCoord.xy * gameAoTexel, 1.0 ) );`)
+    .replace('#include <aomap_fragment>', /* glsl */ `vec3 gameAoMirrored = reflectedLight.indirectSpecular;
+#include <aomap_fragment>
 	{
 		// The game: ao = min(the material's own, the screen's), on the sky's diffuse light whole
 		float gameAoOwn = 1.0;
@@ -237,7 +270,10 @@ export function occludedFragment(fragment: string): string | null {
 		float gameAoBoth = min( gameAoSeen, gameAoOwn ) / gameAoOwn;
 		reflectedLight.indirectDiffuse *= gameAoBoth;
 		#if defined( USE_ENVMAP ) && defined( STANDARD )
-			reflectedLight.indirectSpecular *= computeSpecularOcclusion( saturate( dot( geometryNormal, geometryViewDir ) ), gameAoBoth, material.roughness );
+			float gameAoFacing = saturate( dot( geometryNormal, geometryViewDir ) );
+			reflectedLight.indirectSpecular *= computeSpecularOcclusion( gameAoFacing, gameAoBoth, material.roughness );
+			// With the map's light probes as the game's reflection pass has it (shbc 673807976): 0.8 of the screen's occlusion, none of the material's own
+			if ( gameProbeLight.a >= 0.0 ) reflectedLight.indirectSpecular = gameAoMirrored * computeSpecularOcclusion( gameAoFacing, 1.0 + 0.8 * ( gameAoScreen - 1.0 ), min( material.roughness, 0.99 ) );
 		#endif
 	}`);
 }
@@ -266,7 +302,7 @@ export function unshadedLayers(THREE: Three) {
 export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables = AO_TUNABLES) {
   const depth = new THREE.DepthTexture(1, 1);
   const pieces = new THREE.WebGLRenderTarget(1, 1, { depthTexture: depth, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
-  const raw = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false });
+  const picture = () => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false });
   // Its layers: the occlusion, and the light probes' light
   const shaded = new THREE.WebGLArrayRenderTarget(1, 1, 2, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false });
   const dark = new THREE.ShaderMaterial({ vertexShader: VERTEX, fragmentShader: 'void main() { gl_FragColor = vec4( 0.0, 0.0, 0.0, - 1.0 ); }', depthTest: false, depthWrite: false });
@@ -275,23 +311,32 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
   /** Whether the layer the materials read says that there are no probes, at its size of now. */
   let blank = false;
   const normals = new THREE.MeshNormalMaterial({ side: THREE.DoubleSide });
-  const occlusion = new THREE.ShaderMaterial({
-    vertexShader: VERTEX, fragmentShader: OCCLUSION, depthTest: false, depthWrite: false,
-    uniforms: {
-      depthMap: { value: depth }, normalMap: { value: pieces.texture }, inverseProjection: { value: new THREE.Matrix4() },
-      size: { value: new THREE.Vector2(1, 1) }, stride: { value: new THREE.Vector2(1, 1) },
-      steps: { value: new THREE.Vector2(AO_INFERRED.stepOnScreen(tunables.steps[0], tunables), AO_INFERRED.stepOnScreen(tunables.steps[1], tunables)) },
-      falloff: { value: new THREE.Vector2(tunables.outerWorldRadius, 1 / (tunables.outerWorldRadius - tunables.innerWorldRadius)) },
-      limits: { value: new THREE.Vector2(1 / tunables.minStepWorldDistance, 1 / tunables.maxStepWorldDistance) },
-      depths: { value: new THREE.Vector2(tunables.minRadiusWorldDistance * GAME_UNIT, tunables.maxRadiusWorldDistance * GAME_UNIT) },
-      jitter: { value: tunables.strideNoiseIntensity }, unit: { value: GAME_UNIT },
-    },
+  const inverseProjection = { value: new THREE.Matrix4() };
+  const pass = (fragmentShader: string, given: Record<string, { value: unknown }>) => new THREE.ShaderMaterial({ vertexShader: VERTEX, fragmentShader, depthTest: false, depthWrite: false, uniforms: given });
+  /** Finest first: a layer's occlusion alone, and with the coarser ones multiplied in (the coarsest has none). */
+  const layers = Array.from({ length: AO_LAYERS }, (_, layer) => {
+    const alone = picture(), size = { value: new THREE.Vector2(1, 1) };
+    return {
+      alone, joined: layer < AO_LAYERS - 1 ? picture() : alone, size,
+      occlusion: pass(OCCLUSION, {
+        depthMap: { value: depth }, normalMap: { value: pieces.texture }, inverseProjection, size,
+        steps: { value: new THREE.Vector2(stepOnScreen(tunables.steps[0], layer, tunables), stepOnScreen(tunables.steps[1], layer, tunables)) },
+        falloff: { value: new THREE.Vector2(tunables.outerWorldRadius, 1 / (tunables.outerWorldRadius - tunables.innerWorldRadius)) },
+        limits: { value: new THREE.Vector2(1 / tunables.minStepWorldDistance, 1 / tunables.maxStepWorldDistance) },
+        depths: { value: new THREE.Vector2(tunables.minRadiusWorldDistance * GAME_UNIT, tunables.maxRadiusWorldDistance * GAME_UNIT) },
+        jitter: { value: tunables.strideNoiseIntensity }, unit: { value: GAME_UNIT },
+      }),
+    };
   });
-  const blur = new THREE.ShaderMaterial({
-    vertexShader: VERTEX, fragmentShader: BLUR, depthTest: false, depthWrite: false,
-    uniforms: { occlusion: { value: raw.texture }, texel: { value: new THREE.Vector2(1, 1) }, intensity: { value: AO_INTENSITY } },
+  /** Each layer but the coarsest with the next coarser one over it, coarsest first; then the finest over the screen. */
+  const joins = layers.slice(0, -1).map((fine, i) => ({
+    target: fine.joined,
+    material: pass(joinLayers(false), { coarse: { value: layers[i + 1].joined.texture }, fine: { value: fine.alone.texture }, coarseSize: layers[i + 1].size, apart: { value: AO_APART * layerPixels(i + 1) } }),
+  })).reverse();
+  const whole = pass(joinLayers(true), {
+    coarse: { value: layers[0].joined.texture }, depthMap: { value: depth }, inverseProjection, coarseSize: layers[0].size, apart: { value: AO_APART * layerPixels(0) }, power: { value: AO_POWER },
   });
-  const quad = new THREE.Mesh<InstanceType<Three['PlaneGeometry']>, Material>(new THREE.PlaneGeometry(2, 2), occlusion);
+  const quad = new THREE.Mesh<InstanceType<Three['PlaneGeometry']>, Material>(new THREE.PlaneGeometry(2, 2), whole);
   quad.frustumCulled = false;
   const screen = new THREE.Scene();
   screen.name = 'game-ao';
@@ -340,14 +385,14 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
       renderer.getDrawingBufferSize(canvasSize);
       const width = Math.max(1, canvasSize.x), height = Math.max(1, canvasSize.y);
       if (pieces.width !== width || pieces.height !== height) {
-        for (const target of [pieces, raw]) target.setSize(width, height);
+        pieces.setSize(width, height);
         shaded.setSize(width, height, 2);
+        for (const [i, layer] of layers.entries()) {
+          layer.size.value.set(Math.ceil(width / layerPixels(i)), Math.ceil(height / layerPixels(i)));
+          for (const target of new Set([layer.alone, layer.joined])) target.setSize(layer.size.value.x, layer.size.value.y);
+        }
         blank = false;
         uniforms.gameAoTexel.value.set(1 / width, 1 / height);
-        blur.uniforms['texel'].value.set(1 / width, 1 / height);
-        occlusion.uniforms['size'].value.set(width, height);
-        // The same length across as up
-        occlusion.uniforms['stride'].value.set(height / width, 1);
       }
       // Only the solid pieces are drawn for it (the rest keep their place in the scene, unseen by this camera's pass),
       // and each lit solid material is joined
@@ -378,9 +423,10 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
         for (const { part, mask } of unseen) part.layers.mask = mask;
         unseen.length = 0;
       }
-      occlusion.uniforms['inverseProjection'].value.copy(camera.projectionMatrixInverse);
-      over(occlusion, raw);
-      over(blur, shaded, 0);
+      inverseProjection.value.copy(camera.projectionMatrixInverse);
+      for (const layer of layers) over(layer.occlusion, layer.alone);
+      for (const { material, target } of joins) over(material, target);
+      over(whole, shaded, 0);
       if (probes) probes.draw({ depth, normals: pieces.texture, width, height, camera, screen: over, target: shaded, layer: 1 });
       else if (!blank) over(dark, shaded, 1);
       blank = !probes;
@@ -393,9 +439,9 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
     /** Frees the passes; the materials joined to them are lit whole again. */
     dispose() {
       uniforms.gameAoMap.value = unshadedLayers(THREE);
-      for (const target of [pieces, raw, shaded]) target.dispose();
+      for (const target of [pieces, shaded, ...layers.flatMap(({ alone, joined }) => [alone, joined])]) target.dispose();
       depth.dispose();
-      for (const material of [normals, occlusion, blur, dark]) material.dispose();
+      for (const material of [normals, whole, dark, ...layers.map(layer => layer.occlusion), ...joins.map(join => join.material)]) material.dispose();
       probes?.dispose();
       quad.geometry.dispose();
     },
