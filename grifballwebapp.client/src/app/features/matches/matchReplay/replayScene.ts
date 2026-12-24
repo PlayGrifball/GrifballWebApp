@@ -252,8 +252,8 @@ export interface ReplayScene {
    * False when it could not be shown (the sphere stays).
    */
   ballModel(url: string): Promise<boolean>;
-  /** Stands the map's real court (its 3D model) in for the plain floor. False when it could not be shown. */
-  court(url: string): Promise<boolean>;
+  /** Stands the map's real court (its 3D model) in for the plain floor. False when it could not be shown. `arrived` is called once its file is here, which leaves the line to others. */
+  court(url: string, arrived?: () => void): Promise<boolean>;
   /** Puts the plain court back, letting go of the real one (and of one still on its way): what the visitor chose, not a fallback. */
   plainCourt(): void;
   /** Shows or hides the outlines (tints) in the teams' colors on every Spartan, those that come later too. */
@@ -1065,8 +1065,13 @@ export const createReplayScene = async (
   // The lighter courts have their geometry compressed (EXT_meshopt_compression)
   loader.setMeshoptDecoder(MeshoptDecoder);
   /** A model's file, its pictures drawn as sharp at a slant as the GPU allows. */
-  const loadModel = async (url: string): Promise<GLTF> => {
-    const gltf = await loader.loadAsync(url);
+  const loadModel = async (url: string, arrived?: () => void): Promise<GLTF> => {
+    // The court goes before whatever else the page asks for (`arrived` is only the court's)
+    const answer = await fetch(url, arrived ? { priority: 'high' } : undefined);
+    if (!answer.ok) throw new Error(`${answer.status} for ${url}`);
+    const file = await answer.arrayBuffer();
+    arrived?.();
+    const gltf = await loader.parseAsync(file, THREE.LoaderUtils.extractUrlBase(url));
     sharpenTextures(THREE, gltf.scene, drawing.anisotropy);
     releaseDecodedPictures(THREE, gltf.scene);
     return gltf;
@@ -1913,10 +1918,10 @@ export const createReplayScene = async (
         return false;
       }
     },
-    async court(url) {
+    async court(url, arrived) {
       const turn = ++courtTurn;
       try {
-        const gltf = await loadModel(url);
+        const gltf = await loadModel(url, arrived);
         const model = gltf.scene;
         // Its coatings' pictures: the shaders are made while they are read
         const pictures: Promise<void>[] = [];

@@ -1916,6 +1916,24 @@ describe('with the game\'s own clips', () => {
     scene.dispose();
   });
 
+  it('asks for the court\'s file before the page\'s other files, and says when it is here: before the court shows', async () => {
+    const asked = spyOn(window, 'fetch').and.callThrough(), said: string[] = [];
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+
+    const showing = scene.court(triangle, () => said.push('here')).then(shown => said.push(`shown ${shown}`));
+    await showing;
+    expect(said).toEqual(['here', 'shown true']);
+    await scene.spartan(0, triangle);
+    expect(asked.calls.allArgs().filter(([url]) => url === triangle).map(([, how]) => how)).toEqual([{ priority: 'high' }, undefined]);
+
+    // One the server has not is never here
+    said.length = 0;
+    asked.and.resolveTo(new Response('Not Found', { status: 404 }));
+    expect(await scene.court('/api/maps/a/b/court-model', () => said.push('here'))).toBeFalse();
+    expect(said).toEqual([]);
+    scene.dispose();
+  });
+
   it('draws each new shader once out of sight before the court is shown, the sun\'s maps left alone, and never again', async () => {
     spyOnProperty(window, 'innerWidth').and.returnValue(1600);
     const { said, ahead } = compiling();

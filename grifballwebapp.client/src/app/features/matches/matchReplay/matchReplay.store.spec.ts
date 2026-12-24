@@ -73,7 +73,7 @@ describe('MatchReplayStore', () => {
     http.expectOne('/api/users/8/spartan').flush({ files: ['stance-body'], renderedAt: '2026-11-30T10:00:00Z' });
     // One that cannot be read leaves only that player out
     http.expectOne('/api/users/9/spartan').flush(null, { status: 500, statusText: 'Server Error' });
-    http.expectOne('/api/users/10/spartan').flush({ files: ['glb', 'glb-lite', 'fp-arms'], renderedAt: null });
+    http.expectOne('/api/users/10/spartan').flush({ files: ['glb', 'glb-lite', 'glb-phone', 'fp-arms'], renderedAt: null });
     // A render made before the first-person arms were
     http.expectOne('/api/users/11/spartan').flush({ files: ['glb'], renderedAt: null });
     await settle();
@@ -81,10 +81,10 @@ describe('MatchReplayStore', () => {
     expect(store.spartansLoading()).toBeFalse();
     expect(store.spartans()).toEqual([
       // The first-person arms, versioned by the render's time as the model is
-      { xuid: '1', url: '/api/users/7/spartan/glb?v=2026-11-30T10%3A00%3A00Z', arms: '/api/users/7/spartan/fp-arms?v=2026-11-30T10%3A00%3A00Z' },
-      // The light model when the render has one, and the first-person arms
-      { xuid: '4', url: '/api/users/10/spartan/glb-lite', arms: '/api/users/10/spartan/fp-arms' },
-      { xuid: '5', url: '/api/users/11/spartan/glb', arms: null },
+      { xuid: '1', url: '/api/users/7/spartan/glb?v=2026-11-30T10%3A00%3A00Z', first: null, arms: '/api/users/7/spartan/fp-arms?v=2026-11-30T10%3A00%3A00Z' },
+      // The light model when the render has one, its phone copy to show first, and the first-person arms
+      { xuid: '4', url: '/api/users/10/spartan/glb-lite', first: '/api/users/10/spartan/glb-phone', arms: '/api/users/10/spartan/fp-arms' },
+      { xuid: '5', url: '/api/users/11/spartan/glb', first: null, arms: null },
     ]);
   });
 
@@ -98,6 +98,8 @@ describe('MatchReplayStore', () => {
     await settle();
 
     expect(store.spartans().map(spartan => spartan.url)).toEqual(['/api/users/7/spartan/glb-phone', '/api/users/8/spartan/glb-lite']);
+    // The phone copy is all a phone gets: nothing comes before it
+    expect(store.spartans().map(spartan => spartan.first)).toEqual([null, null]);
   });
 
   it('asks for nothing when no player has an account', async () => {
