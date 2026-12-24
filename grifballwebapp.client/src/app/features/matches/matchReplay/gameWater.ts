@@ -61,6 +61,7 @@
  * that. Then the water and the see-through pieces over it, without clearing: the water reads the first step's picture
  * and the contact shading's depth (gameAo.ts, drawn without the water). No piece is drawn twice.
  */
+import { DEPTH_GLSL } from './gameDepth';
 import { AMBIENT_FRAGMENT } from './gameAmbient';
 import { FOG_COLOR, FOG_GLSL } from './gameFog';
 import { GAME_AXES } from './gameSky';
@@ -210,6 +211,7 @@ export function waterGlsl(values: WaterValues, fogged: boolean): string {
   const v = (field: WaterField, count: number = WATER_FIELDS[field]) => vec(values[field], count);
   const one = (field: WaterField, i: number) => glsl(values[field][i]);
   return /* glsl */ `
+${DEPTH_GLSL}
 uniform sampler2D gameWaterScene, gameWaterDepth, gameWaterWaves, gameWaterSpread;
 uniform mat4 gameWaterInverseProjection, gameWaterCameraWorld;
 uniform vec2 gameWaterTexel;
@@ -223,7 +225,7 @@ vec3 gameWaterAt, gameWaterPlace;
 vec4 gameWaterNoiseAt;
 float gameWaterFar, gameWaterFirst, gameWaterVista, gameWaterEdge;
 vec3 gameWaterView(vec2 uv, float depth) {
-	vec4 v = gameWaterInverseProjection * vec4(uv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
+	vec4 v = gameWaterInverseProjection * vec4(uv * 2.0 - 1.0, DEPTH_IN_CLIP(depth), 1.0);
 	return v.xyz / v.w;
 }
 // The pixel on the water: its place (the scene's meters, the game's axes and units), its distance, its first depth
@@ -276,7 +278,7 @@ vec3 gameWaterColor(vec3 light, vec3 viewNormal, vec3 viewDirection) {
 		shift.y = -shift.y;
 		vec2 moved = uv + shift;
 		float depth = texture2D(gameWaterDepth, moved).r;
-		if (gameWaterFar < ${v('refraction_disocclude_distance')} && depth < gl_FragCoord.z) {
+		if (gameWaterFar < ${v('refraction_disocclude_distance')} && DEPTH_NEARER(depth, gl_FragCoord.z)) {
 			moved -= (${v('offscreen_refraction_correction_scale')} + 1.0) * shift;
 			depth = texture2D(gameWaterDepth, moved).r;
 		}

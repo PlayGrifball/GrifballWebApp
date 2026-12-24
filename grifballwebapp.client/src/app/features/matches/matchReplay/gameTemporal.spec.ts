@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { webgl } from '@shared/testing/spartanModels';
+import { reverseDepth } from './gameDepth';
 import { gameTemporal, JITTER, Mover, MOVERS, TEMPORAL } from './gameTemporal';
 
 /** A renderer that keeps where it draws. */
@@ -88,8 +89,8 @@ describe('gameTemporal', () => {
   });
 
   /** What is shown of frames of one level each, and how much each counted; `mask`: how much of the picture effects cover. */
-  const drawn = (levels: readonly number[], mask: number | null = null) => {
-    const renderer = new THREE.WebGLRenderer({ canvas: document.createElement('canvas') });
+  const drawn = (levels: readonly number[], mask: number | null = null, reversedDepthBuffer = false) => {
+    const renderer = new THREE.WebGLRenderer({ canvas: document.createElement('canvas'), reversedDepthBuffer });
     let error = '';
     renderer.debug.onShaderError = (gl, program, vertex, fragment) => { error += `${gl.getShaderInfoLog(vertex)} ${gl.getShaderInfoLog(fragment)}`; };
     const pieces = new THREE.WebGLRenderTarget(8, 8, { depthTexture: new THREE.DepthTexture(8, 8) });
@@ -98,6 +99,7 @@ describe('gameTemporal', () => {
     const cover = mask === null ? null : new THREE.DataTexture(new Float32Array(8 * 8 * 4).fill(mask), 8, 8, THREE.RGBAFormat, THREE.FloatType);
     if (cover) cover.needsUpdate = true;
     const smoothing = gameTemporal(THREE, renderer, pieces.depthTexture!, null, cover), eye = camera();
+    reverseDepth(eye, renderer.capabilities.reversedDepthBuffer);
     const read = new THREE.WebGLRenderTarget(8, 8, { depthBuffer: false });
     const look = new THREE.ShaderMaterial({ fragmentShader: 'uniform sampler2D map; void main() { gl_FragColor = texelFetch(map, ivec2(gl_FragCoord.xy), 0); }', vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }', uniforms: { map: { value: null } }, blending: THREE.NoBlending });
     const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), look);
@@ -133,6 +135,11 @@ describe('gameTemporal', () => {
     expect(Math.abs(still[11][3] - 25.5)).toBeLessThan(2);
     expect(Math.abs(changed[0] - 25.5)).toBeLessThan(2);
     expect(changed[3]).toBe(255);
+  });
+
+  it('settles the same with the depth reversed, where the browser can draw WebGL', () => {
+    if (!webgl) { pending('This browser has no WebGL.'); return; }
+    [255, 128, 85].forEach((counted, i) => expect(Math.abs(drawn([0.5, 0.5, 0.5], null, true)[i][3] - counted)).toBeLessThan(3));
   });
 
   it('counts the new frame for more where effects cover the picture, where the browser can draw WebGL', () => {

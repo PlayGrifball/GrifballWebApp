@@ -5,6 +5,7 @@ import { asLevelSky, gameSkyMesh, readGameSky, SkyRenderer, sunInScene } from '.
 import { holdCourtGlow } from './gameGlow';
 import { gameScoreboard, ScoreboardView } from './gameScoreboard';
 import { canBloom } from './gameBloom';
+import { reverseDepth } from './gameDepth';
 import { DisplayRenderer, GAME_EXPOSURE_EV, GameDisplayPass, gameDisplayPass, readGameDisplay } from './gameDisplay';
 import { gameBeams, readGameBeams } from './gameBeams';
 import { gameEffects, readGameEffects } from './gameEffects';
@@ -264,7 +265,7 @@ export const createReplayScene = async (
   colors: HudColors,
   lost: () => void,
   log: Pick<AppLog, 'warn' | 'info'>,
-  graphics: SceneGraphicsFactory = webglGraphics,
+  graphics: SceneGraphicsFactory = (three, canvas) => webglGraphics(three, canvas, !onPhone()),
 ): Promise<ReplayScene> => {
   const [THREE, { GLTFLoader }, { OrbitControls }, { MeshoptDecoder }, { CSM }] = await Promise.all([
     import('three'),
@@ -334,6 +335,8 @@ export const createReplayScene = async (
   const span = Math.max(length, depth);
 
   const camera = new THREE.PerspectiveCamera(45, 1, 0.2, span * 8);
+  const reversed = (renderer as { capabilities?: { reversedDepthBuffer?: boolean } }).capabilities?.reversedDepthBuffer === true;
+  reverseDepth(camera, reversed);
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
   controls.target.copy(center);
@@ -740,7 +743,6 @@ export const createReplayScene = async (
     }
     camera.updateMatrixWorld();
     copies?.seenBy(camera);
-    scoreboard?.seenFrom(camera.position);
     view.see(camera, drawCourt);
     let armed = false;
     if (mode === 'first') {
@@ -1028,7 +1030,7 @@ export const createReplayScene = async (
     making = turn;
     try {
       // (the cubemap is drawn once it has come, which would wait for every shader being made)
-      if (canCompile(renderer)) await Promise.all(coming);
+      await Promise.all(coming);
       if (disposed || turn !== courtTurn) return;
       await rehearse();
       await makeShaders();
@@ -1317,10 +1319,10 @@ export const createReplayScene = async (
     const beams = effect ? gameBeams(THREE, effect, load, undefined, 1, fog) : null;
     if (beams) model.add(beams.group);
     const placedEffects = readGameEffects(environment);
-    const effects = placedEffects ? gameEffects(THREE, placedEffects, load, undefined, 1) : null;
+    const effects = placedEffects ? gameEffects(THREE, placedEffects, load, undefined, 1, fog) : null;
     if (effects) model.add(effects.group);
     const placedStream = readGameStream(environment);
-    const stream = placedStream ? gameStream(THREE, placedStream, load, undefined, 1) : null;
+    const stream = placedStream ? gameStream(THREE, placedStream, load, undefined, 1, fog) : null;
     if (stream) model.add(stream.group);
     const teamBanners = readGameBanners(environment);
     const banners = teamBanners ? gameBanners(THREE, teamBanners, model, load) : null;
@@ -1447,6 +1449,11 @@ export const createReplayScene = async (
       shadowMapSize: SHADOW_MAP_SIZE, lightDirection: toward, lightIntensity: sun.intensity,
       lightMargin: span * SHADOW_SUN_SPANS, lightFar: span * SHADOW_SUN_SPANS * 2,
     });
+    if (reversed) {
+      // Its corners of the view are where the depth is 1 and 0, not -1 and 1: three.js's cascades are not told
+      Object.assign(csm.mainFrustum, { zNear: 1, zFar: 0 });
+      csm.updateFrustums();
+    }
     for (const light of csm.lights) {
       light.color.copy(sun.color);
       light.shadow.normalBias = 0.05;

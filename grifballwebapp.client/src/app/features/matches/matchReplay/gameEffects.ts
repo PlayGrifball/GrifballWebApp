@@ -1,4 +1,5 @@
 import { GameFunction, gameFunction, hash, SORT_PLACE } from './gameBeams';
+import { FOG_VERTEX } from './gameFog';
 
 type Three = typeof import('three');
 type Texture = InstanceType<Three['Texture']>;
@@ -147,7 +148,15 @@ export function fadeAt(fades: EffectSystem['fades'], distance: number): number {
   return Math.min(1, Math.max(0, near)) * Math.min(1, Math.max(0, far));
 }
 
-const VERTEX = /* glsl */ `
+/** The fog over a sprite: what it lets through at the sprite's middle, and its own light there; or none. */
+const SPRITE_FOG = /* glsl */ `${FOG_VERTEX}
+void spriteFog(vec3 center) { vGameFog = gameFog(center, cameraPosition, vGameFogThrough); }`;
+const NO_SPRITE_FOG = /* glsl */ `varying vec3 vGameFog, vGameFogThrough;
+void spriteFog(vec3 center) { vGameFog = vec3(0.0); vGameFogThrough = vec3(1.0); }`;
+
+/** A sprite's vertex shader, fogged or not. */
+export const effectVertex = (fogged: boolean) => /* glsl */ `
+${fogged ? SPRITE_FOG : NO_SPRITE_FOG}
 attribute vec3 center;
 attribute vec4 shape;    // half width, half height, rotation (turns), flipbook phase 0..1
 attribute vec4 tint;     // rgb (color x intensity x exposure), alpha
@@ -164,12 +173,14 @@ void main() {
   vUv = uv;
   vTint = tint;
   vPhase = shape.w;
+  spriteFog((modelMatrix * vec4(center, 1.0)).xyz);
 }`;
 
 /** A flipbook frame (its grid of `columns` x `rows`) and the next, crossfaded by the phase (the particle shader's flipbook). */
 export const EFFECT_FRAGMENT = /* glsl */ `
 uniform sampler2D atlas;
-uniform float frames, columns, rows;
+uniform float frames, columns, rows, hazed;
+varying vec3 vGameFog, vGameFogThrough;
 varying vec2 vUv;
 varying vec4 vTint;
 varying float vPhase;
@@ -182,14 +193,18 @@ void main() {
   float p = fract(vPhase) * frames;
   float f = floor(p);
   vec4 c = mix(frameAt(f, vUv), frameAt(f + 1.0, vUv), p - f);
-  gl_FragColor = vec4(c.rgb * vTint.rgb, c.a * vTint.a);
+  // Light added to the scene is only dimmed by the fog; what covers the scene takes the fog's own light too
+  gl_FragColor = vec4(c.rgb * vTint.rgb * vGameFogThrough + vGameFog * hazed, c.a * vTint.a);
 }`;
 
 /**
  * The map's effects (its waterfall) as the game plays them: each placed object's particles as instances of one quad,
- * facing the camera, through its flipbook. `exposure` multiplies their light as the game's camera exposure does.
+ * facing the camera, through its flipbook. `exposure` multiplies their light as the game's camera exposure does. `fog` is
+ * the scene's fog (gameFogUniforms), when it has one: none of these particles' tags say "no atmosphere fog". INFERRED: the
+ * ones drawn over the scene take the fog's own light beside its dimming, as the scene behind them does.
  */
-export function gameEffects(THREE: Three, effects: GameEffects, load: (url: string) => Texture, clock: () => number = () => performance.now() / 1000, exposure = 1) {
+export function gameEffects(THREE: Three, effects: GameEffects, load: (url: string) => Texture, clock: () => number = () => performance.now() / 1000, exposure = 1,
+  fog: Record<string, { value: unknown }> | null = null) {
   const group = new THREE.Group();
   group.name = 'game-effects';
   const disposables: { dispose(): void }[] = [];
@@ -240,8 +255,8 @@ export function gameEffects(THREE: Three, effects: GameEffects, load: (url: stri
       ? { blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneFactor }
       : { blending: THREE.NormalBlending };
     const material = new THREE.ShaderMaterial({
-      vertexShader: VERTEX, fragmentShader: EFFECT_FRAGMENT, transparent: true, depthWrite: false, ...blending,
-      uniforms: { atlas: { value: atlas }, frames: { value: system.frames }, columns: { value: picture.columns }, rows: { value: picture.rows } },
+      vertexShader: effectVertex(fog !== null), fragmentShader: EFFECT_FRAGMENT, transparent: true, depthWrite: false, ...blending,
+      uniforms: { ...fog, hazed: { value: system.blend === 'alpha' ? exposure : 0 }, atlas: { value: atlas }, frames: { value: system.frames }, columns: { value: picture.columns }, rows: { value: picture.rows } },
     });
     const mesh = new THREE.Mesh(geometry, material);
     mesh.name = `game-effect-${placed.effect}-${p}`;
