@@ -2119,10 +2119,10 @@ describe('with the game\'s own clips', () => {
     for (let frames = 0; frames < 60; frames++) draw();
     made.onBeforeCompile(fogged, null);
     expect(fogged.vertexShader.split('vGameFog = gameFog(')).toHaveSize(2);
-    // Without the game's sky (a court with none) the far piece is as it came
+    // Without the game's sky (a court with none) the far piece is a piece like the near one: they are drawn as one set
     expect(await scene.court(far(undefined))).toBeTrue();
-    const plain = named('real-court').getObjectByName('ring') as Mesh;
-    expect([plain.frustumCulled, plain.material === (named('real-court').getObjectByName('near') as Mesh).material]).toEqual([true, true]);
+    const plain = named('real-court').getObjectByName('near-near') as Mesh & { instanceMatrix: { count: number } };
+    expect([plain.frustumCulled, plain.instanceMatrix.count, named('real-court').getObjectByName('ring')]).toEqual([true, 2, undefined]);
     scene.dispose();
   });
 
@@ -2490,6 +2490,24 @@ describe('with the game\'s own clips', () => {
     expect(drawn.calls.allArgs().filter(([, options]) => (options as { resizeWidth?: number } | undefined)?.resizeWidth !== undefined)).toEqual([]);
     const mesh = named('real-court').children[0] as unknown as { material: { map: { image: { width: number } } } };
     expect(mesh.material.map.image.width).toBe(128);
+    scene.dispose();
+  });
+
+  it('draws near pieces of one shape and material as one set, and hides the one of them that stands in the way', async () => {
+    const gltf = JSON.parse(atob(triangle.split(',')[1]));
+    const wall = (x: number, z: number) => ({ ...gltf.nodes[0], name: 'wall', translation: [x, replay.floor * metersPerFoot, z], scale: [1, 3, 1] });
+    // One on the near side of the middle, the other far aside of the view's way
+    gltf.nodes = [wall(-0.5, 2), wall(-14, -2)];
+    gltf.scenes[0].nodes = [0, 1];
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+    expect(await scene.court('data:model/gltf+json;base64,' + btoa(JSON.stringify(gltf)))).toBeTrue();
+
+    const set = () => (draw().scene.getObjectByName('near-wall') as unknown as { count: number }).count;
+    scene.look('top', null);
+    const above = set();
+    scene.look('orbit', null);
+    const aside = set();
+    expect([above, aside]).toEqual([2, 1]);
     scene.dispose();
   });
 

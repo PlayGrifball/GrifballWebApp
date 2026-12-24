@@ -18,6 +18,7 @@ import { FarCopies, farCopies, mayJoin, oneOf } from './gameFarCopies';
 import { frameView } from './gameFrameView';
 import { canKeepShadows, castHidden, castMoving, HIDDEN_LAYER, keepShadows, KeptShadows, SHADOW_BIAS_TEXELS, texelOf } from './gameShadowKeep';
 import { joinShader } from './shaderPatch';
+import { joinShapes } from './gameWhole';
 import { applyGameRocks } from './gameRocks';
 import { withGameNormals } from './gameNormals';
 import { fogTheSky, GAME_FOG_ACTIVE, gameFogUniforms, readGameFog, withGameFog } from './gameFog';
@@ -596,7 +597,11 @@ export const createReplayScene = async (
    */
   const clearView = () => {
     if (standing.length === 0) return;
-    for (const piece of standing) if (piece.hidden) piece.hide(piece.hidden = false);
+    for (const piece of standing) {
+      if (!piece.hidden) continue;
+      piece.hidden = false;
+      piece.hide(false);
+    }
     // Flown freely or through a player's eyes the camera is in the map: its walls are part of the view
     if (mode === 'free' || mode === 'first') return;
     const looked = [controls.target, ...[...actors.values()].filter(a => a.group.visible).map(a => a.group.position)];
@@ -605,8 +610,11 @@ export const createReplayScene = async (
       // A camera on the very spot it looks at sees nothing in the way
       const distance = Math.max(toward.length(), 1e-6);
       sight.set(camera.position, toward.divideScalar(distance));
-      for (const piece of standing)
-        if (!piece.hidden && sight.intersectBox(piece.box, met) && met.distanceTo(camera.position) < distance) piece.hide(piece.hidden = true);
+      for (const piece of standing) {
+        if (piece.hidden || !sight.intersectBox(piece.box, met) || met.distanceTo(camera.position) >= distance) continue;
+        piece.hidden = true;
+        piece.hide(true);
+      }
     }
   };
   const aim = new THREE.Vector3();
@@ -1023,6 +1031,57 @@ export const createReplayScene = async (
     'theater.real_court': realCourt !== null,
     'theater.texture_mb': Math.round((textureMegabytes(THREE, scene) + textureMegabytes(THREE, firstPerson.scene)) * 10) / 10,
   });
+  /**
+   * A whole map is a couple of thousand pieces, most of them the same few rocks and trees placed again and again far from
+   * the court: each such set is drawn in one go. So are the same few near it (`sets`), where a copy that stands in the way
+   * of the view is hidden by itself. `parts` is all that may have to get out of the way.
+   */
+  const gatherPieces = (model: Object3D, board: ScoreboardView | null) => {
+    const parts: typeof standing = [];
+    const far = new Map<string, Mesh[]>(), near = new Map<string, { mesh: Mesh, box: Box3 }[]>();
+    const sameAs = ({ geometry, material }: Mesh) => `${geometry.uuid} ${(material as Material).uuid}`;
+    const alone = ({ mesh, box }: { mesh: Mesh, box: Box3 }) => {
+      const layers = mesh.layers.mask;
+      if (box.max.y > standsFrom) parts.push({ box, hidden: false, hide: hidden => { mesh.layers.mask = hidden ? hiddenMask : layers; } });
+    };
+    model.traverse(part => {
+      const mesh = part as Mesh;
+      // A segment of the scoreboard is shown by the score alone: it is never drawn with others in one go, nor shown again for being out of the view's way
+      if (!mesh.isMesh || board?.has(mesh)) return;
+      // A court that comes with its far objects already instanced (EXT_mesh_gpu_instancing) keeps them as they are
+      if ((mesh as InstancedMesh).isInstancedMesh) {
+        (mesh as InstancedMesh).computeBoundingSphere();
+        return;
+      }
+      const box = new THREE.Box3().setFromObject(mesh);
+      const reach = Math.hypot(box.clampPoint(center, met).x - center.x, met.z - center.z);
+      if (reach > farFrom && !Array.isArray(mesh.material)) {
+        far.set(sameAs(mesh), [...(far.get(sameAs(mesh)) ?? []), mesh]);
+      } else if (mayJoin(mesh)) near.set(sameAs(mesh), [...(near.get(sameAs(mesh)) ?? []), { mesh, box }]);
+      else alone({ mesh, box });
+    });
+    const fromModel = new THREE.Matrix4().copy(model.matrixWorld).invert();
+    for (const placed of far.values()) {
+      if (placed.length < 2) continue;
+      const together = oneOf(THREE, placed, fromModel);
+      together.name = `far-${placed[0].name}`;
+      model.add(together);
+    }
+    const sets = new Set<Object3D>();
+    for (const pieces of near.values()) {
+      if (pieces.length < 2) {
+        pieces.forEach(alone);
+        continue;
+      }
+      const together = oneOf(THREE, pieces.map(({ mesh }) => mesh), fromModel);
+      together.name = `near-${pieces[0].mesh.name}`;
+      model.add(together);
+      sets.add(together);
+      first?.add(together);
+      pieces.forEach(({ box }, copy) => { if (box.max.y > standsFrom) parts.push({ box, hidden: false, hide: hidden => { copies?.hide(together, copy, hidden); } }); });
+    }
+    return { parts, sets };
+  };
   /** Bumped when the real court is no longer wanted, so one still being loaded is let go of when it arrives. */
   let courtTurn = 0;
   /** Makes the court's shaders and passes ready before it is drawn, once what they depend on has come: for one that went meanwhile, nothing. */
@@ -1640,6 +1699,7 @@ export const createReplayScene = async (
         partSkinned(model);
         castMoving(model);
         const glow = teamGlow(THREE, model, actor.color);
+        joinShapes(THREE, model);
         await makeShaders(model);
         if (disposed) {
           releaseModel(THREE, scene, model);
@@ -1770,53 +1830,8 @@ export const createReplayScene = async (
         coming = [];
         lightCourt(model);
         model.updateMatrixWorld(true);
-        // A whole map is a couple of thousand pieces, most of them the same few rocks and trees placed again and
-        // again far from the court: each such set is drawn in one go. So are the same few near it, where a copy that
-        // stands in the way of the view is hidden by itself
-        const parts: typeof standing = [];
-        const far = new Map<string, Mesh[]>(), near = new Map<string, { mesh: Mesh, box: Box3 }[]>();
-        const sameAs = ({ geometry, material }: Mesh) => `${geometry.uuid} ${(material as Material).uuid}`;
-        const alone = ({ mesh, box }: { mesh: Mesh, box: Box3 }) => {
-          const layers = mesh.layers.mask;
-          if (box.max.y > standsFrom) parts.push({ box, hidden: false, hide: hidden => { mesh.layers.mask = hidden ? hiddenMask : layers; } });
-        };
         const board = gameScoreboard(model, model.userData['environment']);
-        model.traverse(part => {
-          const mesh = part as Mesh;
-          // A segment of the scoreboard is shown by the score alone: it is never drawn with others in one go, nor shown again for being out of the view's way
-          if (!mesh.isMesh || board?.has(mesh)) return;
-          // A court that comes with its far objects already instanced (EXT_mesh_gpu_instancing) keeps them as they are
-          if ((mesh as InstancedMesh).isInstancedMesh) {
-            (mesh as InstancedMesh).computeBoundingSphere();
-            return;
-          }
-          const box = new THREE.Box3().setFromObject(mesh);
-          const reach = Math.hypot(box.clampPoint(center, met).x - center.x, met.z - center.z);
-          if (reach > farFrom && !Array.isArray(mesh.material)) {
-            far.set(sameAs(mesh), [...(far.get(sameAs(mesh)) ?? []), mesh]);
-          } else if (mayJoin(mesh)) near.set(sameAs(mesh), [...(near.get(sameAs(mesh)) ?? []), { mesh, box }]);
-          else alone({ mesh, box });
-        });
-        const fromModel = new THREE.Matrix4().copy(model.matrixWorld).invert();
-        for (const placed of far.values()) {
-          if (placed.length < 2) continue;
-          const together = oneOf(THREE, placed, fromModel);
-          together.name = `far-${placed[0].name}`;
-          model.add(together);
-        }
-        const sets = new Set<Object3D>();
-        for (const pieces of near.values()) {
-          if (pieces.length < 2) {
-            pieces.forEach(alone);
-            continue;
-          }
-          const together = oneOf(THREE, pieces.map(({ mesh }) => mesh), fromModel);
-          together.name = `near-${pieces[0].mesh.name}`;
-          model.add(together);
-          sets.add(together);
-          first?.add(together);
-          pieces.forEach(({ box }, copy) => { if (box.max.y > standsFrom) parts.push({ box, hidden: false, hide: hidden => { copies?.hide(together, copy, hidden); } }); });
-        }
+        const { parts, sets } = gatherPieces(model, board);
         standing = parts;
         if (realCourt) {
           scene.remove(realCourt);
