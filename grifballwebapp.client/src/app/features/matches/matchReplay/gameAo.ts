@@ -307,7 +307,11 @@ export function solidPiece(part: Object3D): boolean {
 }
 
 /** How three.js draws a piece, each with a shader of its own: 0 alone, 1 many in one go, 2 by bones. */
-const kindOf = (piece: Mesh & { isInstancedMesh?: boolean, isSkinnedMesh?: boolean }): number => (piece.isSkinnedMesh ? 2 : Number(!!piece.isInstancedMesh));
+const kindOf = (piece: Mesh & { isInstancedMesh?: boolean, isSkinnedMesh?: boolean, isBatchedMesh?: boolean }): number => {
+  if (piece.isBatchedMesh) return 3;
+  return piece.isSkinnedMesh ? 2 : Number(!!piece.isInstancedMesh);
+};
+const KINDS = 4;
 
 /** What a lit material reads where there is no occlusion, there are no light probes and nothing is mirrored on the screen: the layers of one texel. */
 export function unshadedLayers(THREE: Three) {
@@ -335,10 +339,10 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
   let mirrors: GameScreenMirrors | null = null;
   /** Whether the layer the materials read says that there are no probes, at its size of now. */
   let blank = false;
-  // Pieces drawn alone, many in one go and by bones each have a material: three.js works a shared one's shader out again
+  // Pieces drawn alone, many in one go, by bones and in batches each have a material: three.js works a shared one's shader out again
   // whenever a piece of another kind follows (some 40 times a frame, a fifth of this pass). So have those seen from their
   // front alone: their backs leave no depth
-  const normals = Array.from({ length: 6 }, (_, kind) => new THREE.MeshNormalMaterial({ side: kind < 3 ? THREE.DoubleSide : THREE.FrontSide }));
+  const normals = Array.from({ length: KINDS * 2 }, (_, kind) => new THREE.MeshNormalMaterial({ side: kind < KINDS ? THREE.DoubleSide : THREE.FrontSide }));
   // Square to the surface, as three.js turns them. MEASURED: not as the lit materials turn theirs (gameNormals.ts), which
   // lean on a stretched piece. The court's cyan lines are drawn out 35 times and more, and each of their ribs lay in a dark
   // of its own; 20 of the game's pictures are met better so (a mean error of 3.05 of 255, 3.16 with the others)
@@ -469,7 +473,7 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
       part.layers.mask = 0;
       return;
     }
-    const { side } = [drawn.material].flat()[0], kind = kindOf(drawn) + (side === THREE.FrontSide ? 3 : 0);
+    const { side } = [drawn.material].flat()[0], kind = kindOf(drawn) + (side === THREE.FrontSide ? KINDS : 0);
     // A shell seen from behind (the team's outline) stands round its piece: the piece is what is drawn here
     if (side === THREE.BackSide) return;
     // OURS: a mountain that reaches past the far plane has no occlusion, or its nearer slope would lie darker, up to an edge

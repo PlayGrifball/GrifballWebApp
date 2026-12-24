@@ -78,6 +78,8 @@ export interface Ahead {
   later?: { come: Promise<unknown>, waits(material: unknown): boolean };
   /** Passes whose shaders are made too, never drawn here. Handed over apart, the first asked for would wait for all the others: the card takes them in one after the other. */
   passes?: readonly Pass[];
+  /** What else is to be done before anything is drawn, once the pictures are sent: one at a time, the page going on between. */
+  jobs?: readonly (() => void)[];
 }
 
 /** One thing under `root` for each shader its materials have that is not among the `seen`. */
@@ -99,7 +101,7 @@ export function onePerShader(root: Object3D, programOf: (material: unknown) => o
  * another one for the canvas); at once with a renderer that cannot. A `root` that is the scene itself must be the same
  * object, or its lights are counted twice. Everything must be joined to the materials' shaders by now.
  */
-export async function compileAhead(renderer: unknown, root: Object3D, camera: Camera, scene: Object3D, target: unknown, { draw, held, gone = () => false, seen, later, passes = [] }: Ahead = {}): Promise<void> {
+export async function compileAhead(renderer: unknown, root: Object3D, camera: Camera, scene: Object3D, target: unknown, { draw, held, gone = () => false, seen, later, passes = [], jobs = [] }: Ahead = {}): Promise<void> {
   if (!canCompile(renderer)) return;
   const before = renderer.getRenderTarget();
   try {
@@ -128,19 +130,21 @@ export async function compileAhead(renderer: unknown, root: Object3D, camera: Ca
   await alone(() => undefined);
   const waits = (material: unknown) => !!later && later.waits(material), uniformsOf = (material: unknown) => kept(material).uniforms;
   const screens = new Set(passes.flatMap(pass => onePerShader(pass.root, material => kept(material).currentProgram, seen)));
-  const waiting = [...screens, ...onePerShader(root, material => kept(material).currentProgram, seen)], pictures = [...picturesOf(root, uniformsOf, material => !waits(material))];
+  const waiting = [...screens, ...onePerShader(root, material => kept(material).currentProgram, seen)], pictures = [...picturesOf(root, uniformsOf, material => !waits(material))], left = [...jobs];
   let come = !later;
   const coming = later?.come.then(() => {
     come = true;
     pictures.push(...picturesOf(root, uniformsOf, waits));
   });
-  /** Whether there was something to do: a shader that is done, else a picture. */
+  /** Whether there was something to do: a shader that is done, else a picture, else a job. */
   const step = async (): Promise<boolean> => {
     const done = waiting.findIndex(part => (come || !waits(materialOf(part))) && programOf(part).isReady());
     if (done < 0) {
       const picture = pictures.shift();
       if (picture) renderer.initTexture(picture);
-      return !!picture;
+      const job = picture ? undefined : left.shift();
+      job?.();
+      return !!(picture ?? job);
     }
     const [part] = waiting.splice(done, 1);
     // three.js asks a shader for its faults and its inputs when it is first used
@@ -150,7 +154,7 @@ export async function compileAhead(renderer: unknown, root: Object3D, camera: Ca
     return true;
   };
   let from = performance.now();
-  while (waiting.length + pictures.length > 0 || !come) {
+  while (waiting.length + pictures.length + left.length > 0 || !come) {
     if (gone()) return;
     const busy = await step();
     if (busy && performance.now() - from < SLICE_MS) continue;
@@ -161,7 +165,7 @@ export async function compileAhead(renderer: unknown, root: Object3D, camera: Ca
   await cardDone(renderer.getContext(), gone);
 }
 
-/** A piece of each kind three.js draws its own way (alone, one of a set, moved by bones; seen from both sides or its front), of one triangle in front of any camera. */
+/** A piece of each kind three.js draws its own way (alone, one of a set, moved by bones, in a batch; seen from both sides or its front), of one triangle in front of any camera. */
 export function standIns(THREE: Three): InstanceType<Three['Mesh']>[] {
   const shape = () => {
     const made = new THREE.BufferGeometry();
@@ -175,7 +179,9 @@ export function standIns(THREE: Three): InstanceType<Three['Mesh']>[] {
   const kinds = [THREE.DoubleSide, THREE.FrontSide].flatMap(side => {
     const look = () => new THREE.MeshStandardMaterial({ side }), skinned = new THREE.SkinnedMesh(shape(), look());
     skinned.bind(new THREE.Skeleton([new THREE.Bone()]));
-    return [new THREE.Mesh(shape(), look()), new THREE.InstancedMesh(shape(), look(), 1), skinned];
+    const batch = new THREE.BatchedMesh(1, 3, 3, look()), one = shape();
+    batch.addInstance(batch.addGeometry(one.deleteAttribute('skinIndex').deleteAttribute('skinWeight')));
+    return [new THREE.Mesh(shape(), look()), new THREE.InstancedMesh(shape(), look(), 1), skinned, batch];
   });
   for (const kind of kinds) kind.frustumCulled = false;
   return kinds;

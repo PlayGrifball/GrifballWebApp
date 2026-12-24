@@ -10,8 +10,9 @@ import { DisplayRenderer, GAME_EXPOSURE_EV, GameDisplayPass, gameDisplayPass, re
 import { gameBeams, hash, readGameBeams } from './gameBeams';
 import { gameEffects, readGameEffects } from './gameEffects';
 import { behindUniforms, lookBehind } from './gameSoftEdges';
+import { Batches, batchPieces, canBatch } from './gameBatches';
 import { gameBanners, readGameBanners } from './gameBanner';
-import { keepFarMeshes } from './gameFar';
+import { isFarPiece, keepFarMeshes } from './gameFar';
 import { partSides, partSkinned } from './gameBothSides';
 import { canCompile, compileAhead, Pass, standIns } from './gameCompile';
 import { canShareDepth, DepthFirst, depthFirst, overDepth, startWithDepth } from './gameDepthFirst';
@@ -338,6 +339,8 @@ export const createReplayScene = async (
   /** The shaders whose final code is made. */
   const drawnWith = new WeakSet<object>();
   /** A court with its water as the game's shader draws it (gameWater.ts): its contact shading, then its frame. Null without. */
+  /** What joined the court's materials as it was lit is told that a copy of one has it already. Null without the game's look. */
+  let asJoined: ((copy: Material) => void) | null = null;
   let water: { waters: ReadonlySet<Object3D>, shade: (take?: () => void) => void, shadeFace: (from: InstanceType<Three['PerspectiveCamera']>, side: number) => void, draw: () => void } | null = null;
   /** The game's temporal antialiasing, with the game's display where the renderer can keep its pictures. Null: four samples a pixel. */
   let temporal: GameTemporal | null = null;
@@ -737,7 +740,7 @@ export const createReplayScene = async (
     }
   };
   /** Has the shaders of what is under `root` (the whole scene without one) made in the background, joined to all they are to be joined to. */
-  const makeShaders = async (root: Object3D = view.scene, pictures?: Promise<unknown>, passes?: readonly Pass[]) => {
+  const makeShaders = async (root: Object3D = view.scene, pictures?: Promise<unknown>, passes?: readonly Pass[], jobs?: readonly (() => void)[]) => {
     if (cascades) joinNewcomers(cascades, root);
     occlusion?.join(root, water?.waters);
     display?.meter?.join(root);
@@ -748,7 +751,7 @@ export const createReplayScene = async (
         draw: part => view.alone(part, camera, drawUnseen),
         // No frame is asked of the card meanwhile: the page would stand still behind it. The picture stands a moment instead
         held: on => { heldUp += on ? 1 : -1; },
-        gone: () => disposed, seen: drawnWith, passes,
+        gone: () => disposed, seen: drawnWith, passes, jobs,
         later: pictures && { come: pictures, waits: material => (material as Material | undefined)?.userData['coated'] === true },
       });
     } finally {
@@ -1147,7 +1150,7 @@ export const createReplayScene = async (
     const sameAs = ({ geometry, material }: Mesh) => `${geometry.uuid} ${(material as Material).uuid}`;
     const alone = ({ mesh, box }: { mesh: Mesh, box: Box3 }) => {
       const layers = mesh.layers.mask;
-      if (box.max.y > standsFrom) parts.push({ box, hidden: false, hide: hidden => { mesh.layers.mask = hidden ? hiddenMask : layers; } });
+      if (box.max.y > standsFrom) parts.push({ box, hidden: false, hide: hidden => { if (!copies?.hide(mesh, 0, hidden)) mesh.layers.mask = hidden ? hiddenMask : layers; } });
     };
     model.traverse(part => {
       const mesh = part as Mesh;
@@ -1192,16 +1195,28 @@ export const createReplayScene = async (
     }
     return { parts, sets };
   };
+  /** The plain pieces of a court with the game's look in a few drawings (gameBatches.ts), once it is lit and gathered; null when they stay as they are. */
+  const inBatches = (model: Object3D, board: ScoreboardView | null): Batches | null => {
+    const joined = asJoined;
+    if (!occlusion || !joined || !canBatch(renderer)) return null;
+    const made = batchPieces(THREE, model, part => !!board?.has(part as Mesh) || isFarPiece(part) || !!water?.waters.has(part));
+    for (const { mesh, from } of made?.batches ?? []) {
+      for (const set of from.keys()) first?.remove(set);
+      first?.add(mesh);
+    }
+    made?.materials.forEach(joined);
+    return made;
+  };
   /** Bumped when the real court is no longer wanted, so one still being loaded is let go of when it arrives. */
   let courtTurn = 0;
   /** Makes the court's shaders and passes ready before it is drawn, once what they depend on has come: for one that went meanwhile, nothing. */
-  const makeReady = async (turn: number, pictures: Promise<unknown>) => {
+  const makeReady = async (turn: number, pictures: Promise<unknown>, jobs?: readonly (() => void)[]) => {
     making = turn;
     try {
       // (the cubemap is drawn once it has come, which would wait for every shader being made)
       await Promise.all(coming);
       if (disposed || turn !== courtTurn) return;
-      await makeShaders(view.scene, pictures, rehearse());
+      await makeShaders(view.scene, pictures, rehearse(), jobs);
     } finally {
       // (another court's may be being made since)
       if (making === turn) making = null;
@@ -1533,7 +1548,9 @@ export const createReplayScene = async (
     const mapLights = gameLights(THREE, model.userData['environment'], GAME_LIGHT_SCALE, model);
     if (mapLights) model.add(mapLights);
     const far = keepFarMeshes(THREE, model, camera.far, camera.near);
-    for (const ready of [...joined, shading?.ready]) for (const material of far.materials) ready?.add(material);
+    const known = (copy: Material) => { for (const ready of [...joined, shading?.ready]) ready?.add(copy); };
+    far.materials.forEach(known);
+    asJoined = known;
     const shade = gameAo(THREE, renderer);
     occlusion = shade;
     // What a baked map mirrors is looked for in the last frame first
@@ -1561,6 +1578,7 @@ export const createReplayScene = async (
     const ahead = depthFirst(THREE, drawing.renderer, model, new Set([...far.meshes, ...(lake?.waters ?? [])]));
     first = ahead;
     return () => {
+      if (asJoined === known) asJoined = null;
       ahead?.dispose();
       if (first === ahead) first = null;
       lake?.dispose();
@@ -1969,6 +1987,7 @@ export const createReplayScene = async (
         // (the others' are small, and soon made)
         const lakes = new Set([...(water?.waters ?? [])].flatMap(lake => (lake as Mesh).material));
         if (occlusion) sameLooks(THREE, model, material => lakes.has(material));
+        const batched = inBatches(model, board);
         if (realCourt) {
           scene.remove(realCourt);
           releaseModel(THREE, scene, realCourt);
@@ -1980,7 +1999,7 @@ export const createReplayScene = async (
         // What the court made of its pieces since it was lit (a far set drawn in one go) takes the shadows too
         if (cascades) receiveCascades(cascades);
         cascades?.kept?.changed();
-        copies = farCopies(THREE, model, sets);
+        copies = farCopies(THREE, model, sets, batched?.batches);
         stillCourt = model;
         plain.visible = false;
         // Where the real floor is, a little off the middle (where the ball's stand is): the marks go just over it,
@@ -1990,7 +2009,7 @@ export const createReplayScene = async (
         const floorAt = heights.length > 0 ? Math.max(...heights) : 0;
         for (const mark of lying) mark.part.position.y = mark.over + (mark.atFeet ? ringLift : floorAt);
         showAgain();
-        await makeReady(turn, Promise.all(pictures));
+        await makeReady(turn, Promise.all(pictures), canBatch(renderer) ? batched?.jobs(renderer) : undefined);
         // Another came, or this one went, while they were made: it was let go of with its scene
         if (disposed || turn !== courtTurn) return false;
         if (!courtLogged) log.info('The theater shows the real court', undefined, facts());

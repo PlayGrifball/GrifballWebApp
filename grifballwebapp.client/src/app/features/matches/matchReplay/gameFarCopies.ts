@@ -9,6 +9,8 @@
  * The pieces near the court of one shape and one material (a few hundred of Sigma Stadium's thousand) are drawn so too
  * (`oneOf`), and there a copy may be hidden to clear the view: from the camera alone, its shadow stays.
  */
+import { Batches, only as onlyOf } from './gameBatches';
+
 type Three = typeof import('three');
 type Object3D = InstanceType<Three['Object3D']>;
 type InstancedMesh = InstanceType<Three['InstancedMesh']>;
@@ -81,9 +83,9 @@ export function setOfOne(THREE: Three, piece: Mesh): InstancedMesh {
 
 /**
  * The copies under a court that has been put in its place (its matrices are read once: a court stands still). `near` are
- * sets to look at however few triangles they have: their copies may be hidden.
+ * sets to look at however few triangles they have: their copies may be hidden. The pieces of `batches` are looked at too.
  */
-export function farCopies(THREE: Three, court: Object3D, near: ReadonlySet<Object3D> = new Set()) {
+export function farCopies(THREE: Three, court: Object3D, near: ReadonlySet<Object3D> = new Set(), batches: Batches['batches'] = []) {
   court.updateMatrixWorld(true);
   const kinds: Copies[] = [];
   const at = new THREE.Matrix4(), sphere = new THREE.Sphere();
@@ -145,20 +147,24 @@ export function farCopies(THREE: Three, court: Object3D, near: ReadonlySet<Objec
       mesh.instanceMatrix = whole;
       mesh.count = count;
     }
+    for (const batch of batches) onlyOf(batch, () => 1);
   };
   const kindOf = new Map<Object3D, Copies>(kinds.map(kind => [kind.mesh, kind]));
   return {
     kinds: kinds as readonly Copies[],
-    /** Hides a copy of a set from the camera, or shows it again. */
-    hide(set: Object3D, copy: number, hidden: boolean) {
-      const kind = kindOf.get(set);
+    /** Hides a copy of a set from the camera, or shows it again. False for a set that is not looked at here. */
+    hide(set: Object3D, copy: number, hidden: boolean): boolean {
+      const kind = kindOf.get(set), batch = batches.find(({ from }) => from.has(set));
       if (kind) kind.hidden[copy] = Number(hidden);
+      if (batch) batch.hidden[batch.from.get(set)! + copy] = Number(hidden);
+      return !!(kind ?? batch);
     },
     /** Only the copies `camera` may see are drawn from now on. */
     seenBy(camera: Camera) {
       view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
       frustum.setFromProjectionMatrix(view, camera.coordinateSystem, camera.reversedDepth);
       for (const kind of kinds) only(kind);
+      for (const batch of batches) onlyOf(batch, piece => (batch.hidden[piece] ? 0 : touches(batch.spheres, piece * 4)));
     },
     /** Every copy is drawn again. */
     all,
