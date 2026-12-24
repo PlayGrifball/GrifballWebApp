@@ -20,6 +20,9 @@ type Numbers = Float32Array | Int8Array | Int16Array | Uint8Array | Uint16Array;
 const shapes = new WeakMap<Object3D, Mesh>();
 /** The shape a part is drawn in, when it is in one. */
 export const shapeOf = (part: Object3D): Mesh | undefined => shapes.get(part);
+/** Whether a mesh is such a shape. */
+export const isShape = (part: Object3D): boolean => part.name === SHAPE;
+const SHAPE = 'whole-shape';
 
 /** What a shape has of its parts' corners. */
 const KEPT = ['position', 'normal', 'skinIndex', 'skinWeight'];
@@ -96,7 +99,7 @@ export function joinShapes(THREE: Three, root: Object3D): number {
     } else {
       shape = new THREE.Mesh(geometry, look);
     }
-    shape.name = 'whole-shape';
+    shape.name = SHAPE;
     first.matrix.decompose(shape.position, shape.quaternion, shape.scale);
     // Drawn wherever its parts may be: they are told so too
     shape.frustumCulled = false;

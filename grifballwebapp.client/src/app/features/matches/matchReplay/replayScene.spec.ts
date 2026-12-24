@@ -8,7 +8,8 @@ import { WATER_FIELDS, WATER_PATCH, WATER_PICTURES } from './gameWater';
 import { FAR_DEPTH } from './gameFar';
 import { FOG_PATCH } from './gameFog';
 import { DIFFUSE_GLSL, DIFFUSE_CHUNK, DIFFUSE_PATCH } from './gameDiffuse';
-import { HIDDEN_LAYER, SHADOW_BIAS_TEXELS, texelOf } from './gameShadowKeep';
+import { castMoving, HIDDEN_LAYER, SHADOW_BIAS_TEXELS, texelOf } from './gameShadowKeep';
+import { joinShapes } from './gameWhole';
 import { GAME_DISTANCE } from './gameLights';
 import { GRAZING_GLSL, GRAZING_PATCH } from './gameReflections';
 import { gameFilteredCube } from './gameCubeFilter';
@@ -479,6 +480,18 @@ describe('createReplayScene', () => {
     const armed = new THREE.Group().add(new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial()), new THREE.Mesh(new THREE.BufferGeometry(), new THREE.ShaderMaterial({ transparent: true })));
     teamGlow(THREE, armed, '#0000ff');
     expect(armed.children.map(piece => piece.children.length)).toEqual([1, 0]);
+
+    // Parts drawn as one shape (gameWhole.ts) have one outline, of the shape
+    const flat = new THREE.PlaneGeometry(), parts = [0, 1].map(() => new THREE.SkinnedMesh(flat.clone(), new THREE.MeshStandardMaterial()));
+    for (const part of parts) {
+      part.geometry.setAttribute('skinIndex', new THREE.Uint8BufferAttribute(new Uint8Array(16), 4)).setAttribute('skinWeight', new THREE.Float32BufferAttribute(new Float32Array(16), 4));
+      part.bind(skinned.skeleton, new THREE.Matrix4());
+    }
+    const coated = new THREE.Group().add(...parts);
+    castMoving(coated);
+    expect(joinShapes(THREE, coated)).toBe(1);
+    teamGlow(THREE, coated, '#0000ff');
+    expect(coated.children.map(part => part.children.map(child => child.name))).toEqual([[], [], ['team-glow']]);
 
     // Many pieces: no outlines, a tint, but not over what glows by its own picture or cannot glow
     const many = new THREE.Group();

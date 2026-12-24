@@ -18,7 +18,7 @@ import { FarCopies, farCopies, mayJoin, oneOf } from './gameFarCopies';
 import { frameView } from './gameFrameView';
 import { canKeepShadows, castHidden, castMoving, HIDDEN_LAYER, keepShadows, KeptShadows, SHADOW_BIAS_TEXELS, texelOf } from './gameShadowKeep';
 import { joinShader } from './shaderPatch';
-import { joinShapes } from './gameWhole';
+import { isShape, joinShapes, shapeOf } from './gameWhole';
 import { applyGameRocks } from './gameRocks';
 import { withGameNormals } from './gameNormals';
 import { fogTheSky, GAME_FOG_ACTIVE, gameFogUniforms, readGameFog, withGameFog } from './gameFog';
@@ -1700,8 +1700,8 @@ export const createReplayScene = async (
         model.position.set(0, -boundsOf(THREE, model).min.y, 0);
         partSkinned(model);
         castMoving(model);
-        const glow = teamGlow(THREE, model, actor.color);
         joinShapes(THREE, model);
+        const glow = teamGlow(THREE, model, actor.color);
         await makeShaders(model);
         if (disposed) {
           releaseModel(THREE, scene, model);
@@ -1924,7 +1924,7 @@ export interface Glow { show(on: boolean): void }
 export function teamGlow(THREE: Three, model: Object3D, color: string): Glow {
   const pieces: Mesh[] = [];
   model.traverse(part => {
-    if ((part as Mesh).isMesh) pieces.push(part as Mesh);
+    if ((part as Mesh).isMesh && !isShape(part)) pieces.push(part as Mesh);
   });
   if (pieces.length > outlinePieces) {
     // What each material had, to give back when the outline is turned off
@@ -1952,7 +1952,9 @@ export function teamGlow(THREE: Three, model: Object3D, color: string): Glow {
       .replace('#include <project_vertex>', `#include <project_vertex>\n  vec4 behind = projectionMatrix * (mvPosition - vec4(0.0, 0.0, ${outlineBehind.toFixed(2)}, 0.0));\n  gl_Position.z = behind.z / behind.w * gl_Position.w;`);
   };
   // What is seen through (an energy sword's blade) has none: its shell, the back of a bare sheet, would show through it as solid color
-  for (const piece of pieces.filter(p => ![p.material].flat().some(material => material.transparent))) {
+  // Parts of one shape have one, of the shape
+  const outlined = new Set(pieces.filter(p => ![p.material].flat().some(material => material.transparent)).map(p => shapeOf(p) ?? p));
+  for (const piece of outlined) {
     const skinned = piece as SkinnedMesh;
     let shell: Mesh;
     if (skinned.isSkinnedMesh) {
