@@ -218,6 +218,22 @@ describe('gameAo', () => {
     ao.dispose();
   });
 
+  it('joins all there is when asked, seen or not, so that its shaders can be made before it is drawn', () => {
+    const { renderer, drawn } = fakeRenderer();
+    const root = new THREE.Group(), solid = new THREE.MeshStandardMaterial(), glass = new THREE.MeshStandardMaterial({ transparent: true });
+    const [own, untouched] = [solid.onBeforeCompile, glass.onBeforeCompile];
+    root.visible = false;
+    root.add(new THREE.Mesh(new THREE.BufferGeometry(), solid), new THREE.Mesh(new THREE.BufferGeometry(), glass));
+    const ao = gameAo(THREE, renderer);
+
+    ao.join(root);
+
+    expect(solid.onBeforeCompile).not.toBe(own);
+    expect(glass.onBeforeCompile).toBe(untouched);
+    expect(drawn).toEqual([]);
+    ao.dispose();
+  });
+
   it('names itself in a joined material\'s program cache key: a piece joined before it has the fog keeps a program of its own', () => {
     // As in the scene: the court's pieces have the fog when they are first drawn; a Spartan that was there before the
     // court has not, until the scene's next look for new materials. Both are joined here when first seen, last of all

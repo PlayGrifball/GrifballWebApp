@@ -340,8 +340,22 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
     if (probes && part.isMesh) probes.join(part);
   };
 
+  /** Joins what is drawn under `root`: a solid piece's materials here, the rest to the probes. Whether it is a solid piece. */
+  const joinPart = (part: Mesh): boolean => {
+    if (!solidPiece(part)) {
+      joinUnseen(part);
+      return false;
+    }
+    for (const material of Array.isArray(part.material) ? part.material : [part.material]) if (!ready.has(material)) join(material);
+    return true;
+  };
+
   return {
     uniforms,
+    /** Joins all there is under `root` now, seen or not: its shaders can then be made before it is drawn. */
+    join(root: Object3D) {
+      root.traverse(part => { joinPart(part as Mesh); });
+    },
     /** The solid pieces' depth as last drawn, as big as the canvas (the water reads what lies under it there: gameWater.ts). */
     depth,
     /** The occlusion of what `camera` sees of `scene`, ready for the scene's own drawing. */
@@ -365,14 +379,12 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
       scene.traverseVisible(part => {
         const drawn = part as Mesh & { isLine?: boolean, isPoints?: boolean, isSprite?: boolean };
         if (!drawn.isMesh && !drawn.isLine && !drawn.isPoints && !drawn.isSprite) return;
-        if (!solidPiece(part)) {
-          joinUnseen(drawn);
+        if (!joinPart(drawn)) {
           unseen.push({ part, mask: part.layers.mask });
           part.layers.mask = 0;
           return;
         }
         kinds[kindOf(drawn)].push(drawn);
-        for (const material of Array.isArray(drawn.material) ? drawn.material : [drawn.material]) if (!ready.has(material)) join(material);
       });
       const before = renderer.getRenderTarget(), clearing = renderer.autoClear, shadows = renderer.shadowMap?.autoUpdate;
       try {
