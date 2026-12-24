@@ -8,7 +8,7 @@ import { WATER_FIELDS, WATER_PATCH, WATER_PICTURES } from './gameWater';
 import { FAR_DEPTH } from './gameFar';
 import { FOG_PATCH } from './gameFog';
 import { DIFFUSE_GLSL, DIFFUSE_CHUNK, DIFFUSE_PATCH } from './gameDiffuse';
-import { HIDDEN_LAYER } from './gameShadowKeep';
+import { HIDDEN_LAYER, SHADOW_BIAS_TEXELS, texelOf } from './gameShadowKeep';
 import { GAME_DISTANCE } from './gameLights';
 import { GRAZING_GLSL, GRAZING_PATCH } from './gameReflections';
 import { gameFilteredCube } from './gameCubeFilter';
@@ -1325,11 +1325,13 @@ describe('with the game\'s own clips', () => {
     // It casts the game's shadows in cascades over the view: so many shadowed lights the sun's way, in its color and
     // strength, the sun itself standing in for them; from the court's solid pieces onto all of them
     const drawn = draw(0).scene;
-    const cascades: { castShadow: boolean, intensity: number, color: { r: number }, shadow: { mapSize: { x: number }, camera: Camera } }[] = [];
-    drawn.traverse(o => { if ((o as { isDirectionalLight?: boolean }).isDirectionalLight && o.parent === drawn) cascades.push(o as never); });
+    const cascades: { castShadow: boolean, intensity: number, color: { r: number }, shadow: { bias: number, mapSize: { x: number }, camera: InstanceType<typeof THREE.OrthographicCamera> } }[] = [];
+    drawn.traverse(o => { if ((o as { isDirectionalLight?: boolean }).isDirectionalLight && o.parent?.type === 'Scene') cascades.push(o as never); });
     expect(cascades).toHaveSize(SHADOW_CASCADES);
     expect(cascades.every(l => l.shadow.camera.layers.isEnabled(HIDDEN_LAYER))).withContext('a piece hidden from the camera keeps its shadow').toBeTrue();
     expect(cascades.every(l => l.castShadow && l.shadow.mapSize.x === SHADOW_MAP_SIZE && l.intensity === sun.intensity && l.color.r === sun.color.r)).toBeTrue();
+    // A caster shades from as many of its map's texels away in each, not from one length that only the farthest needs
+    for (const { shadow } of cascades) expect(-shadow.bias * (shadow.camera.far - shadow.camera.near) / texelOf(shadow)).toBeCloseTo(SHADOW_BIAS_TEXELS, 9);
     expect((sun as unknown as { visible: boolean }).visible).toBeFalse();
     const meshes: Mesh[] = [];
     named('real-court').traverse(o => { if ((o as Mesh).isMesh) meshes.push(o as Mesh); });
@@ -1340,7 +1342,7 @@ describe('with the game\'s own clips', () => {
     // Gone with the game's sky
     expect(await scene.court(triangle)).toBeTrue();
     const after: unknown[] = [];
-    draw(0).scene.traverse(o => { if ((o as { isDirectionalLight?: boolean }).isDirectionalLight && o.parent === draw(0).scene) after.push(o); });
+    draw(0).scene.traverse(o => { if ((o as { isDirectionalLight?: boolean }).isDirectionalLight && o.parent?.type === 'Scene') after.push(o); });
     expect(after).toEqual([]);
     scene.dispose();
   });

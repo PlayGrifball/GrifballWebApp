@@ -37,6 +37,15 @@ export const HIDDEN_LAYER = 27;
 /** How far (meters) a mover's shadow may fall from it: which cascades it is drawn in. */
 export const MOVER_REACH = 6;
 
+/**
+ * How much nearer the sun than a surface a caster must be to shade it, in the map's own texels: what keeps a surface from
+ * shading itself is in proportion to them. One length for every cascade (1.2 m, which the farthest needs) had the near
+ * ones lose the shadow of all that is within it: a Spartan's legs cast none. This is that length in the farthest's texels.
+ */
+export const SHADOW_BIAS_TEXELS = 1.36;
+/** A map's texel on the court, in meters. */
+export const texelOf = ({ camera, mapSize }: { camera: { left: number, right: number }, mapSize: { x: number } }): number => (camera.right - camera.left) / mapSize.x;
+
 /** What this asks of the renderer: WebGL's own. */
 export interface ShadowRenderer {
   render(scene: Object3D, camera: InstanceType<Three['Camera']>): void;

@@ -1,0 +1,83 @@
+import * as THREE from 'three';
+import { frameView } from './gameFrameView';
+
+describe('gameFrameView', () => {
+  const box = (name: string, x: number, z: number) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+    mesh.name = name;
+    mesh.position.set(x, 0, z);
+    return mesh;
+  };
+  const stage = () => {
+    const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, 1, 0.1, 100), view = frameView(THREE, scene);
+    const names = () => view.see(camera, () => view.scene.children.map(part => part.name || part.type));
+    return { scene, camera, view, names };
+  };
+
+  it('lists the lights and what the camera sees, in the scene\'s order, and nothing hidden, behind or on another layer', () => {
+    const { scene, names } = stage();
+    const group = new THREE.Group(), hidden = new THREE.Group(), other = box('other layer', 0, -5), always = box('always', 0, 50);
+    other.layers.set(3);
+    always.frustumCulled = false;
+    const none = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial(), 1);
+    none.count = 0;
+    group.add(box('first', 0, -5), box('behind', 0, 50), new THREE.Sprite(), new THREE.Line(new THREE.BoxGeometry(), new THREE.LineBasicMaterial()));
+    group.children[2].position.z = group.children[3].position.z = -5;
+    hidden.visible = false;
+    hidden.add(box('hidden', 0, -5));
+    scene.add(new THREE.PointLight(), group, hidden, other, none, always, box('last', 1, -5));
+    scene.updateMatrixWorld();
+
+    expect(names()).toEqual(['PointLight', 'first', 'Sprite', 'Line', 'always', 'last']);
+  });
+
+  it('is the scene itself in all but that, and has all of its children outside a frame', () => {
+    const { scene, view, camera } = stage();
+    scene.background = new THREE.Color(0x123456);
+    scene.add(box('behind', 0, 50));
+    scene.updateMatrixWorld();
+
+    expect((view.scene as THREE.Scene).isScene).toBeTrue();
+    expect(view.scene).not.toBe(scene);
+    expect(view.scene.background).toBe(scene.background);
+    expect(view.scene.children).toBe(scene.children);
+    expect(view.see(camera, () => view.scene.children.length)).toBe(0);
+    expect(scene.children).toHaveSize(1);
+  });
+
+  it('lists what a piece holds by itself, not twice, and gives it back, a failed drawing too', () => {
+    const { scene, camera, view } = stage();
+    const armor = box('armor', 0, -5), glow = box('glow', 0, 0);
+    armor.add(glow);
+    scene.add(armor);
+    scene.updateMatrixWorld();
+
+    expect(() => view.see(camera, () => {
+      expect(view.scene.children.map(part => part.name)).toEqual(['armor', 'glow']);
+      expect(armor.children).toEqual([]);
+      throw new Error('lost');
+    })).toThrowError('lost');
+    expect(armor.children).toEqual([glow]);
+    expect(view.scene.children).toBe(scene.children);
+  });
+
+  it('reads a skeleton\'s bones once a frame', () => {
+    const { scene, camera, view } = stage();
+    const bone = new THREE.Bone(), skeleton = new THREE.Skeleton([bone]);
+    const spartan = new THREE.SkinnedMesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+    spartan.frustumCulled = false;
+    spartan.add(bone);
+    spartan.bind(skeleton);
+    const read = spyOn(skeleton, 'update').and.callThrough();
+    scene.add(spartan);
+    const drawTwice = () => view.see(camera, () => { for (let k = 0; k < 2; k++) skeleton.update(); });
+
+    drawTwice();
+    expect(read).toHaveBeenCalledTimes(1);
+    drawTwice();
+    expect(read).toHaveBeenCalledTimes(1);
+    view.next();
+    drawTwice();
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+});
