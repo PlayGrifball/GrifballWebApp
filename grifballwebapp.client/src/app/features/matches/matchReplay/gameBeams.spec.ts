@@ -1,4 +1,4 @@
-import { BEAM_FOG, CAMERA_FADE, cameraFade, columnStreaks, effectTime, emitterUp, GameBeams, gameBeams, gameFunction, GameFunction, GameSystem, hash, NO_FADES, NO_BEAM_FOG, quadVertex, readGameBeams, spritesAlive, spriteVertex } from './gameBeams';
+import { BEAM_FOG, CAMERA_FADE, cameraFade, columnStreaks, effectTime, emitterUp, GameBeams, gameBeams, gameFunction, GameFunction, GameSystem, hash, mostOf, NO_FADES, NO_BEAM_FOG, quadVertex, readGameBeams, spritesAlive, spriteVertex } from './gameBeams';
 
 describe('gameBeams', () => {
   const loop = { main: 4, delay: 4 };
@@ -183,6 +183,72 @@ describe('gameBeams', () => {
     // None from an emitter with neither a count nor a rate per unit, nor from a path of no length
     expect(spritesAlive({ ...sparks, emitters: [{ color: 'override2' }] }, 1, loop)).toEqual([]);
     expect(spritesAlive({ ...sparks, path: [5, 5] }, 1, loop)).toEqual([]);
+  });
+
+  it('has every spark that lives and no other, though it looks at the young ones alone', () => {
+    const { perUnit } = sparks.emitters[0], total = Math.floor(Math.abs(sparks.path[1] - sparks.path[0]) * perUnit!), counts = [0.4, 1, 3.9, 4.6, 5.4, 9].map(seconds => {
+      const now = effectTime(seconds, loop), living: number[] = [];
+      for (const cycle of [now.cycle - 1, now.cycle]) for (let n = 0; n < total; n++) {
+        const alive = seconds - (cycle * 8 + (n / total) * loop.main);
+        if (alive >= 0 && alive < gameFunction(sparks.lifespan, { age: 0, system: 0, random: hash(cycle, 0, n, 1) })) living.push(hash(cycle, 0, n));
+      }
+      expect(spritesAlive(sparks, seconds, loop).map(({ random }) => random)).withContext(String(seconds)).toEqual(living);
+      return living.length;
+    });
+    expect(Math.max(...counts)).toBeGreaterThan(0);
+  });
+
+  it('knows the most a property comes to, either way', () => {
+    expect(mostOf(ranged(-4, -2), 1)).toBe(4);
+    expect(mostOf(constant(3), 1)).toBe(3);
+    expect(mostOf(undefined, 7)).toBe(7);
+    // A ranged one at both ends of its range
+    expect(mostOf({ min: 0, max: 1, of: 'age', ranged: true, fA: [[1, 0, 0, 0, 5]], fB: [[1, 0, 0, 0, 1]] }, 1)).toBe(5);
+  });
+
+  it('draws a beacon and works it out only while the ball round all it shows is in the view, each by itself', async () => {
+    const THREE = await import('three');
+    const settings = { ...readGameBeams(environment) as GameBeams, beacons: [{ position: [0, 0, 0], up: [0, 1, 0] }, { position: [5000, 0, 0], up: [0, 1, 0] }], systems: [column, glow, sparks] } as GameBeams;
+    let now = 1;
+    const { group, dispose } = gameBeams(THREE, settings, () => new THREE.Texture(), () => now);
+    group.position.y = -10;
+    group.updateMatrixWorld(true);
+    const frustumOf = (x: number, towards: number) => {
+      const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 2000);
+      camera.position.set(x, 0, 600);
+      camera.lookAt(x, 0, towards);
+      camera.updateMatrixWorld();
+      return new THREE.Frustum().setFromProjectionMatrix(camera.projectionMatrix.clone().multiply(camera.matrixWorldInverse));
+    };
+    const seen = (frustum: InstanceType<typeof THREE.Frustum>) => group.children.map(piece => piece.frustumCulled && piece.intersectsFrustum(frustum));
+
+    expect(seen(frustumOf(0, 0))).toEqual([true, true, true, false, false, false]);
+    expect(seen(frustumOf(5000, 0))).toEqual([false, false, false, true, true, true]);
+    expect(seen(frustumOf(0, 1200)).some(Boolean)).toBeFalse();
+    // Drawing the first beacon leaves the other as it was
+    const centers = group.children.map(piece => ((piece as InstanceType<typeof THREE.Mesh>).geometry.getAttribute('center') as InstanceType<typeof THREE.BufferAttribute>)), before = centers.map(({ version }) => version);
+    now = 1.5;
+    group.children[0].onBeforeRender(null as never, null as never, null as never, null as never, null as never, null as never);
+    expect(centers.map(({ version }, i) => version - before[i])).toEqual([1, 1, 1, 0, 0, 0]);
+    dispose();
+  });
+
+  it('keeps every particle inside that ball, all through the effect', async () => {
+    const THREE = await import('three');
+    let now = 0;
+    const { group, dispose } = gameBeams(THREE, { ...readGameBeams(environment) as GameBeams, systems: [column, glow, sparks] }, () => new THREE.Texture(), () => now), round: InstanceType<typeof THREE.Sphere>[] = [];
+    group.updateMatrixWorld(true);
+    group.children[0].intersectsFrustum({ intersectsSphere: (sphere: InstanceType<typeof THREE.Sphere>) => { round.push(sphere.clone()); return true; } } as never);
+    const at = new THREE.Vector3(), ball = round[0];
+    for (now = 0; now < 8; now += 0.25) {
+      group.children[0].onBeforeRender(null as never, null as never, null as never, null as never, null as never, null as never);
+      for (const piece of group.children) {
+        const { geometry } = piece as InstanceType<typeof THREE.Mesh>, center = geometry.getAttribute('center'), size = geometry.getAttribute('shape');
+        for (let i = 0; i < (geometry as InstanceType<typeof THREE.InstancedBufferGeometry>).instanceCount; i++)
+          expect(at.set(center.getX(i), center.getY(i), center.getZ(i)).distanceTo(ball.center) + Math.hypot(size.getX(i), size.getY(i))).toBeLessThanOrEqual(ball.radius);
+      }
+    }
+    dispose();
   });
 
   it('draws the sprite systems facing the camera, or across the up for the marker\'s, through their pictures', async () => {
