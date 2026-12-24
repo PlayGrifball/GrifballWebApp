@@ -61,7 +61,7 @@ describe('gameReflectionVolume', () => {
     // In the box: toward where the reflected ray leaves the box, from where the cubemap was drawn; out of it, three.js's own line
     expect(VOLUME_GLSL).toContain('all( greaterThan( gameWorld, gameVolumeMin ) ) && all( lessThan( gameWorld, gameVolumeMax ) )');
     expect(VOLUME_GLSL).toContain('vec3 gameReach = ( mix( gameVolumeMin, gameVolumeMax, step( 0.0, reflectVec ) ) - gameWorld ) / gameAway;');
-    expect(VOLUME_GLSL).toContain('envMapColor = textureLod( gameVolumeMap, normalize( gameLeaves - gameVolumeAt ), max( 10.0 * min( roughness, 0.99 ), 0.05 ) );');
+    expect(VOLUME_GLSL).toContain('envMapColor = textureLod( gameVolumeMap, normalize( gameInBox ? gameLeaves - gameVolumeAt : reflectVec ), max( 10.0 * min( roughness, 0.99 ), 0.05 ) );');
     expect(VOLUME_GLSL).toContain(`envMapColor = ${VOLUME_LINE.replace('vec4 envMapColor = ', '')}`);
     // Dimmed by the sky's visibility on the surface, as its ambient light is: the reach, and less for a facing that is not up
     expect(VOLUME_GLSL).toContain('envMapColor.rgb *= gameVolumeReach * ( 0.6 + 0.4 * transformDirectionByInverseViewMatrix( normal, viewMatrix ).y );');

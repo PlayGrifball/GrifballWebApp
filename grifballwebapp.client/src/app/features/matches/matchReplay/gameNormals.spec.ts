@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GAME_NORMAL, NORMALS_PATCH, withGameNormals } from './gameNormals';
+import { coatedMaterials, GAME_NORMAL, NORMALS_PATCH, withGameNormals } from './gameNormals';
 
 describe('gameNormals', () => {
   const compiled = (material: THREE.Material) => {
@@ -23,6 +23,16 @@ describe('gameNormals', () => {
       expect(material.customProgramCacheKey().split(NORMALS_PATCH)).withContext('patched once').toHaveSize(2);
     }
     expect(glass.onBeforeCompile).withContext('a material with a shader of its own').toBe(left);
+  });
+
+  it('leaves a phone\'s baked copy of a coated piece three.js\'s normals, as the coating has on a desktop', () => {
+    const post = new THREE.MeshStandardMaterial({ name: 'court-ffffff-r34-m100-t111|coating:12' }), rock = new THREE.MeshStandardMaterial({ name: 'court-2a2a2a-r66-m00-tr3' });
+    const root = new THREE.Group().add(new THREE.Mesh(new THREE.BufferGeometry(), [post, rock]), new THREE.Object3D());
+
+    withGameNormals(root, coatedMaterials(root));
+
+    expect(compiled(rock).vertexShader).toContain(GAME_NORMAL);
+    expect(compiled(post).vertexShader).not.toContain(GAME_NORMAL);
   });
 
   it('names what three.js\'s own chunk hands on', () => {

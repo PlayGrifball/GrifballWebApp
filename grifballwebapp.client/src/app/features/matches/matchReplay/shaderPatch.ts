@@ -2,6 +2,9 @@ type Three = typeof import('three');
 type Material = InstanceType<Three['Material']>;
 type Compile = Material['onBeforeCompile'];
 
+/** Marks a material (its userData) whose shader is another's with a change of its own: nothing is joined to it. */
+export const DRAWN_AS = 'drawnAs';
+
 /**
  * A material's program cache key as it is now, kept for after its onBeforeCompile is replaced. three.js's default key
  * is the text of the material's onBeforeCompile at the time it is asked: a material that has no key of its own is
@@ -26,6 +29,8 @@ export function programKeyOf(material: Material): () => string {
  * patch's name in the key, a program is shared only by materials patched the same way in the same order.
  */
 export function joinShader(material: Material, name: string, patch: Compile): void {
+  // One that is drawn as another is takes what joins that one
+  if (material.userData[DRAWN_AS]) return;
   const own = material.onBeforeCompile, key = programKeyOf(material);
   material.onBeforeCompile = (shader, renderer) => {
     own.call(material, shader, renderer);
