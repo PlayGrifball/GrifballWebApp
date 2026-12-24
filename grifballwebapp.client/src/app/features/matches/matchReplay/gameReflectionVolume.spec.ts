@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { GAME_EXPOSURE_EV } from './gameDisplay';
 import {
   GAME_VOLUME_REACH, gameVolumeUniforms, readGameReflectionVolumes, showVolume, VOLUME_CHUNK, VOLUME_GLSL, VOLUME_LINE, VOLUME_PATCH, VOLUME_UNIFORMS, volumeInScene,
   withGameReflectionVolume, withTheCourtAlone,
@@ -66,7 +65,7 @@ describe('gameReflectionVolume', () => {
     // The same whichever way a surface faces: the sky's visibility dims the level's global cubemap alone
     expect(VOLUME_GLSL).toContain('envMapColor.rgb *= gameVolumeReach;');
     expect(uniforms.gameVolumeReach.value).toBe(GAME_VOLUME_REACH);
-    expect(GAME_VOLUME_REACH).toBe(2 ** GAME_EXPOSURE_EV);
+    expect(GAME_VOLUME_REACH).toBe(0.5);
     expect(floor.customProgramCacheKey()).toContain(VOLUME_PATCH);
     // What is not a standard material is left as it was
     expect([glow.customProgramCacheKey(), drawn.customProgramCacheKey()]).toEqual(before);

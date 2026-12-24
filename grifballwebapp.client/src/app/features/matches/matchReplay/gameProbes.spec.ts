@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { gameAo } from './gameAo';
-import { borderOf, DEPTH_SIDE, gameProbes, gameProbeUniforms, GameLightProbes, LIGHT_SIDE, PASS_FRAGMENT, PROBES_GLSL, PROBES_PATCH, readGameLightProbes, SPREAD_FRAGMENT, unpackProbes, VERTEX_AT, VERTEX_LIGHT } from './gameProbes';
+import { borderOf, closeEnough, DEPTH_SIDE, gameProbes, gameProbeUniforms, GameLightProbes, LIGHT_SIDE, PASS_FRAGMENT, PROBES_GLSL, PROBES_PATCH, readGameLightProbes, SPREAD_FRAGMENT, unpackProbes, VERTEX_AT, VERTEX_LIGHT } from './gameProbes';
 
 describe('gameProbes', () => {
   const count: [number, number, number] = [2, 3, 2], probes = 12;
@@ -106,6 +106,18 @@ describe('gameProbes', () => {
     expect(SPREAD_FRAGMENT).toContain('clamp( 1.0 - 10000.0 * other * other, 0.0, 1.0 ) * clamp( 1.0 - 2.0 * dot( turned, turned ), 0.0, 1.0 )');
   });
 
+  it('carries the light between vertices no farther apart than the probes', () => {
+    const sheet = new THREE.Mesh(new THREE.PlaneGeometry(600, 600));
+    expect(closeEnough(THREE, sheet, 42)).toBeFalse();
+    expect(closeEnough(THREE, new THREE.Mesh(new THREE.PlaneGeometry(600, 600, 40, 40)), 42)).toBeTrue();
+    const small = new THREE.Mesh(new THREE.PlaneGeometry(1, 1));
+    expect(closeEnough(THREE, small, 42)).toBeTrue();
+    small.scale.setScalar(600);
+    small.updateMatrixWorld();
+    expect(closeEnough(THREE, small, 42)).toBeFalse();
+    expect(closeEnough(THREE, new THREE.Mesh(new THREE.BufferGeometry()), 42)).toBeFalse();
+  });
+
   it('draws at half the picture\'s size with the contact shading, then over the whole of its second layer; leaves take the light at their vertices', async () => {
     const drawn: { target: unknown, layer: number | undefined, material: THREE.Material | null }[] = [];
     let current: [unknown, number | undefined] = [null, undefined];
@@ -116,7 +128,8 @@ describe('gameProbes', () => {
       render: (scene: THREE.Object3D) => drawn.push({ target: current[0], layer: current[1], material: scene.name === 'game-ao' ? (scene.children[0] as THREE.Mesh).material as THREE.Material : null }),
     };
     const scene = new THREE.Scene(), leaf = new THREE.MeshStandardMaterial({ alphaTest: 0.5 }), line = new THREE.LineBasicMaterial(), sign = new THREE.MeshBasicMaterial({ transparent: true });
-    scene.add(new THREE.Mesh(new THREE.BufferGeometry(), leaf), new THREE.Mesh(new THREE.BufferGeometry(), sign), new THREE.Line(new THREE.BufferGeometry(), line));
+    const lake = new THREE.MeshStandardMaterial({ transparent: true }), lakeKey = lake.customProgramCacheKey();
+    scene.add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), leaf), new THREE.Mesh(new THREE.PlaneGeometry(1, 1), sign), new THREE.Mesh(new THREE.PlaneGeometry(2000, 2000), lake), new THREE.Line(new THREE.BufferGeometry(), line));
     const uniforms = (await gameProbeUniforms(THREE, await probesOf(), 152.4))!, ao = gameAo(THREE, renderer), camera = new THREE.PerspectiveCamera();
     const plain = leaf.customProgramCacheKey(), signKey = sign.customProgramCacheKey();
 
@@ -138,7 +151,7 @@ describe('gameProbes', () => {
     expect((small.material as THREE.ShaderMaterial).uniforms['gameProbeLit']).toBe(uniforms.gameProbeLit);
     expect([(whole.target as THREE.WebGLRenderTarget).texture, whole.layer]).toEqual([ao.uniforms.gameAoMap.value as THREE.Texture, 1]);
     expect(leaf.customProgramCacheKey()).toBe(`${plain}|${PROBES_PATCH}`);
-    expect(sign.customProgramCacheKey()).toBe(signKey);
+    expect([sign.customProgramCacheKey(), lake.customProgramCacheKey()]).toEqual([signKey, lakeKey]);
     const built = (vertexShader: string, fragmentShader: string) => {
       const shader = { uniforms: {} as Record<string, unknown>, vertexShader, fragmentShader };
       leaf.onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, null as never);

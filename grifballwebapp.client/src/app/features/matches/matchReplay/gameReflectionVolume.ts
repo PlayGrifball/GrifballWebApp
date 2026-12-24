@@ -32,7 +32,6 @@
  * OURS, not the game's: a surface is in the volume or out of it, with no blend at the box's faces (the court's floor
  * and base walls lie well inside); outside it the sky alone is mirrored, as before.
  */
-import { GAME_EXPOSURE_EV } from './gameDisplay';
 import { joinShader } from './shaderPatch';
 
 type Three = typeof import('three');
@@ -47,12 +46,11 @@ export interface GameReflectionVolume { readonly position: Triple, readonly min:
 /**
  * How much of the volume's cubemap a surface mirrors, whichever way it faces. EXACT (the reflection pass, compute shader
  * shbc -1074107663): a cubemap the map places is taken without the sky's visibility, which dims the level's global one
- * alone. INFERRED: the camera's exposure a second time (2^-1). Every pass of the game multiplies what it draws by the
- * exposure, so what is drawn into the cubemap has it already, and the pass that mirrors it multiplies again; the code
- * that fills the cubemap was not read. MEASURED: at this the court's base walls, all metal, come to 1.05 to 1.16 of
- * the game's in two of its pictures, on red, green and blue alike; at 1 they are about twice too bright.
+ * alone. MEASURED, its cause not known: a half. At it the court's base walls, all metal, come to 1.05 to 1.16 of the
+ * game's in two of its pictures, on red, green and blue alike; at 1 they are about twice too bright. It is not the
+ * camera's exposure: the game captures a cubemap at an exposure of 1 (0x1406576b8, 0x1422e50a9).
  */
-export const GAME_VOLUME_REACH = 2 ** GAME_EXPOSURE_EV;
+export const GAME_VOLUME_REACH = 0.5;
 /** Inferred: whether the volume's cubemap is drawn through the atmospheric fog (see the top). */
 export const GAME_VOLUME_FOG = false;
 /** The scene is drawn this many times with the court in it before the cubemap is: its pictures and shaders are the GPU's by then. */

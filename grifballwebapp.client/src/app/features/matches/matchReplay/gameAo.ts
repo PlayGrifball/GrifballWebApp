@@ -328,8 +328,7 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
 
   /** What the pass does not see takes the light probes' light by itself. */
   const joinUnseen = (part: Mesh) => {
-    if (!probes || !part.isMesh) return;
-    for (const material of Array.isArray(part.material) ? part.material : [part.material]) probes.join(material);
+    if (probes && part.isMesh) probes.join(part);
   };
 
   return {

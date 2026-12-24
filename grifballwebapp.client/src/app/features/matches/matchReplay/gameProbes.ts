@@ -23,7 +23,7 @@
  *
  * REDUCED: the file's distances have 8 bits (their mean and their spread), the game's 16. The pass reads the pieces' own
  * normals, not their normal maps' (gameAo.ts's picture; the game's has them). What that picture leaves out (leaves,
- * glass) takes the probes by vertex.
+ * glass) takes the probes by vertex, and a sheet of a few corners as wide as the lake does not take them.
  */
 import { PROBE_LIGHT, SKY_VISIBILITY } from './gameAmbient';
 import { GAME_AXES, mapOverrides } from './gameSky';
@@ -31,6 +31,7 @@ import { joinShader } from './shaderPatch';
 
 type Three = typeof import('three');
 type Material = InstanceType<Three['Material']>;
+type Mesh = InstanceType<Three['Mesh']>;
 type Texture = InstanceType<Three['Texture']>;
 type Triple = [number, number, number];
 
@@ -291,6 +292,18 @@ export const VERTEX_AT = '#include <project_vertex>';
 export const VERTEX_LIGHT = /* glsl */ `
 	vGameProbes = gameProbesAt( cameraPosition + ( vec4( mvPosition.xyz, 0.0 ) * viewMatrix ).xyz, normalize( ( vec4( transformedNormal, 0.0 ) * viewMatrix ).xyz ) );`;
 
+/**
+ * Whether a mesh's vertices stand near enough to each other to carry the probes' light between them: about as near as the
+ * probes do (`spacing`, in meters). The lake is one sheet of four corners, hundreds of meters apart.
+ */
+export function closeEnough(THREE: Three, mesh: Mesh, spacing: number): boolean {
+  const { geometry } = mesh, count = geometry.getAttribute('position')?.count ?? 0;
+  if (count === 0) return false;
+  if (!geometry.boundingSphere) geometry.computeBoundingSphere();
+  const scale = mesh.getWorldScale(new THREE.Vector3());
+  return (geometry.boundingSphere?.radius ?? 0) * Math.max(scale.x, scale.y, scale.z) / Math.sqrt(count) < spacing;
+}
+
 /** The probes at work: the pass over the solid pieces, and the join of the others' materials. */
 export function gameProbes(THREE: Three, uniforms: GameProbeUniforms) {
   const passUniforms = {
@@ -304,7 +317,19 @@ export function gameProbes(THREE: Three, uniforms: GameProbeUniforms) {
   };
   const pass = new THREE.ShaderMaterial({ vertexShader: VERTEX, fragmentShader: PASS_FRAGMENT, uniforms: passUniforms, depthTest: false, depthWrite: false });
   const spread = new THREE.ShaderMaterial({ vertexShader: VERTEX, fragmentShader: SPREAD_FRAGMENT, uniforms: spreadUniforms, depthTest: false, depthWrite: false });
-  const ready = new WeakSet<Material>();
+  const ready = new WeakSet<Material>(), looked = new WeakSet<Mesh>();
+  const spacing = 3.048 * (uniforms.gameProbeMax.value.x - uniforms.gameProbeMin.value.x) / uniforms.gameProbeCount.value.x;
+  const joinMaterial = (material: Material) => {
+    const kind = material as { isMeshStandardMaterial?: boolean, isMeshPhongMaterial?: boolean, isMeshLambertMaterial?: boolean };
+    if (ready.has(material) || !(kind.isMeshStandardMaterial || kind.isMeshPhongMaterial || kind.isMeshLambertMaterial)) return;
+    ready.add(material);
+    joinShader(material, PROBES_PATCH, shader => {
+      if (!shader.vertexShader.includes(VERTEX_AT) || !shader.fragmentShader.includes('void main() {')) return;
+      Object.assign(shader.uniforms, uniforms);
+      shader.vertexShader = `varying vec4 vGameProbes;\n${PROBES_GLSL}${shader.vertexShader.replace(VERTEX_AT, VERTEX_AT + VERTEX_LIGHT)}`;
+      shader.fragmentShader = `varying vec4 vGameProbes;\n${PROBE_LIGHT}${shader.fragmentShader.replace('void main() {', 'void main() {\n\tgameProbeLight = vGameProbes;')}`;
+    });
+  };
   return {
     draw({ depth, normals, width, height, camera, screen, target, layer }: ProbePass) {
       const across2 = Math.max(1, Math.ceil(width / 2)), down = Math.max(1, Math.ceil(height / 2));
@@ -317,17 +342,11 @@ export function gameProbes(THREE: Three, uniforms: GameProbeUniforms) {
       screen(pass, small);
       screen(spread, target, layer);
     },
-    /** A lit material the pass does not see (leaves, glass) takes the probes' light at its vertices. */
-    join(material: Material) {
-      const kind = material as { isMeshStandardMaterial?: boolean, isMeshPhongMaterial?: boolean, isMeshLambertMaterial?: boolean };
-      if (ready.has(material) || !(kind.isMeshStandardMaterial || kind.isMeshPhongMaterial || kind.isMeshLambertMaterial)) return;
-      ready.add(material);
-      joinShader(material, PROBES_PATCH, shader => {
-        if (!shader.vertexShader.includes(VERTEX_AT) || !shader.fragmentShader.includes('void main() {')) return;
-        Object.assign(shader.uniforms, uniforms);
-        shader.vertexShader = `varying vec4 vGameProbes;\n${PROBES_GLSL}${shader.vertexShader.replace(VERTEX_AT, VERTEX_AT + VERTEX_LIGHT)}`;
-        shader.fragmentShader = `varying vec4 vGameProbes;\n${PROBE_LIGHT}${shader.fragmentShader.replace('void main() {', 'void main() {\n\tgameProbeLight = vGameProbes;')}`;
-      });
+    /** The lit materials of a mesh the pass does not see (leaves, glass) take the probes' light at its vertices. */
+    join(mesh: Mesh) {
+      if (looked.has(mesh)) return;
+      looked.add(mesh);
+      if (closeEnough(THREE, mesh, spacing)) (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).forEach(joinMaterial);
     },
     dispose() {
       small.dispose();
