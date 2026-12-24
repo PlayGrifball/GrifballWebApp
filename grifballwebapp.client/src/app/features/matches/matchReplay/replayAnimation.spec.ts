@@ -1,4 +1,4 @@
-import { animationLayers, ClipFacts, ClipLayer, directionOf, Motion, nearestDirections, strideCycles, strideLength, swingShown, thrustSeconds, heldClassOf, weaponClassOf } from './replayAnimation';
+import { animationLayers, ClipFacts, ClipLayer, directionOf, Motion, nearestDirections, swingShown, thrustSeconds, heldClassOf, weaponClassOf } from './replayAnimation';
 
 const whole = (duration: number, speed = 0): ClipFacts => ({ duration, speed, replacement: false });
 const over = (duration: number): ClipFacts => ({ duration, speed: 0, replacement: true });
@@ -113,9 +113,9 @@ describe('animationLayers', () => {
   });
 
   it('eases a sprint in as the way they go comes round to ahead', () => {
-    expect(weights(layers({ speed: 9, direction: 30 }))).toEqual({ move_front_fast: 1 });
-    expect(weights(layers({ speed: 9, direction: -35 }))['move_front_fast']).toBeCloseTo(0.5, 6);
-    expect(weights(layers({ speed: 9, direction: 40 }))['move_front_fast']).toBeUndefined();
+    expect(weights(layers({ speed: 9, direction: 45 }))).toEqual({ move_front_fast: 1 });
+    expect(weights(layers({ speed: 9, direction: -55 }))['move_front_fast']).toBeCloseTo(0.5, 6);
+    expect(weights(layers({ speed: 9, direction: 65 }))['move_front_fast']).toBeUndefined();
   });
 
   it('has another clip stand in for one the file lacks, so the pose is always whole', () => {
@@ -140,6 +140,38 @@ describe('animationLayers', () => {
     expect(layers({ speed: 6 }, new Map([['combat:hammer:melee_lunge', over(3.9)]]))).toEqual([]);
   });
 
+  it('takes the flight told from both its ends over the height, and goes through the airborne clip by it', () => {
+    const [half] = layers({ height: 0, jump: 0.1, air: { weight: 1, through: 0.5 } });
+    expect(half.clip).toBe('combat:hammer:airborne_arc');
+    expect(half.time).toBeCloseTo(1.37, 2);
+    expect(weights(layers({ air: { weight: 0.25, through: 0 } }))).toEqual({ airborne_arc: 0.25, idle: 0.75 });
+    // Told that they are on the floor, they are, however high the film's sample is
+    expect(weights(layers({ height: 2, air: null }))).toEqual({ idle: 1 });
+  });
+
+  it('sets each moving clip by its own footfall, so that a sprint and a run step together', () => {
+    const uneven = new Map([...facts].map(([name, fact]) => [name, { ...fact, middle: name.includes('sprint') ? 0.95 : 0.1 }]));
+    const found = layers({ speed: 7.6, cycles: 4 }, uneven);
+
+    expect(found.map(l => [l.clip.split(':')[2], Math.round((l.time / uneven.get(l.clip)!.duration) * 100) / 100])).toEqual([['move_front_fast', 0.95], ['locomote_run_front', 0.1]]);
+  });
+
+  it('keeps a thrust the way it began, whichever way they go since', () => {
+    expect(weights(layers({ thrust: 0.3, thrustDirection: 90, direction: -90 }))).toEqual({ dodge_left: 1 });
+  });
+
+  it('carries whoever goes over the floor faster than legs do as through the air', () => {
+    expect(weights(layers({ speed: 15 }))).toEqual({ airborne_arc: 1 });
+    expect(weights(layers({ speed: 9, thrown: 0.5, sprint: 1 }))).toEqual({ move_front_fast: 0.5, airborne_arc: 0.5 });
+  });
+
+  it('draws what the hands have just taken, unless they swing it already', () => {
+    const drawn = new Map([...facts, ['combat:hammer:ready', over(0.77)]] as [string, ClipFacts][]);
+    expect(layers({ ready: 0.3 }, drawn).at(-1)).toEqual({ clip: 'combat:hammer:ready', weight: 1, time: 0.3, replacement: true });
+    expect(layers({ ready: 0.3, swing: swung(0.2) }, drawn).at(-1)!.clip).toBe('combat:hammer:melee_lunge');
+    for (const ready of [null, -0.1, 0, 0.7]) expect(weights(layers({ ready }, drawn))).withContext(`${ready}`).toEqual({ idle: 1 });
+  });
+
   it('holds a clip of a single pose at its start', () => {
     expect(layers({}, new Map([['combat:hammer:idle', whole(0)]]))).toEqual([{ clip: 'combat:hammer:idle', weight: 1, time: 0, replacement: false }]);
   });
@@ -151,57 +183,6 @@ describe('animationLayers', () => {
     expect(animationLayers('ball', ball, { ...still, swing: swung(0.2) }).map(l => l.clip)).toEqual(['combat:ball:idle', 'combat:ball:melee_strike_1']);
     expect(animationLayers('ball', ball, { ...still, speed: 6 })).toEqual([{ clip: 'combat:ball:idle', weight: 1, time: 0, replacement: false }]);
     expect(layers({ swing: swung(0.2) }, new Map([['combat:hammer:idle', whole(4)]])).map(l => l.clip)).toEqual(['combat:hammer:idle']);
-  });
-});
-
-describe('strideCycles', () => {
-  const facts = new Map<string, ClipFacts>([
-    ['combat:hammer:locomote_walk_front', whole(1, 3)],
-    ['combat:hammer:locomote_run_front', whole(0.8, 6)],
-    ['combat:hammer:locomote_run_left', whole(0.8, 5)],
-  ]);
-
-  it('counts the strides the clips playing take over each stretch of a life', () => {
-    // A second standing, a second at the walk's 3 m/s, two at the run's 6 m/s, then one to the left at its run's 5 m/s
-    const path = { t: [0, 60, 120, 240, 300], x: [0, 0, 3, 15, 15], y: [0, 0, 0, 0, 5], yaw: [0, 0, 0, 0, 0] };
-
-    const cycles = strideCycles(path, 60, 1, 'hammer', facts);
-
-    // The walk's stride is 3 m and the run's 4.8 m: one stride, then 12 m of run; the run to the left strides 4 m
-    expect([...cycles].map(c => Math.round(c * 1000) / 1000)).toEqual([0, 0, 1, 3.5, 4.75]);
-  });
-
-  it('never runs backward, and goes on smoothly as a walk becomes a run', () => {
-    // Faster and faster along +x, a sample every tenth of a second
-    const t = Array.from({ length: 20 }, (_, i) => i * 6);
-    const x = t.map((_, i) => 0.02 * i * i);
-    const cycles = strideCycles({ t, x, y: t.map(() => 0), yaw: null }, 60, 1, 'hammer', facts);
-
-    for (let i = 1; i < cycles.length; i++) {
-      const stride = cycles[i] - cycles[i - 1];
-      // Between the run's cadence and the walk's at most: never the leap a stride worked out from all the ground covered makes
-      expect(stride).withContext(`sample ${i}`).toBeGreaterThan(0);
-      expect(stride).withContext(`sample ${i}`).toBeLessThan(0.2);
-    }
-  });
-
-  it('reads a path in the film\'s units, and one with no aim as going ahead', () => {
-    // 6 m a second, in feet, to the film's +y: with no aim, taken as ahead
-    const path = { t: [0, 60], x: [0, 0], y: [0, 6 / 0.3048], yaw: null };
-
-    expect(strideCycles(path, 60, 1 / 0.3048, 'hammer', facts)[1]).toBeCloseTo(6 / 4.8, 6);
-  });
-
-  it('takes a clip the file gives no speed as made for the speed it is played at, and counts none without a clip', () => {
-    const unsped = new Map([['combat:hammer:locomote_run_front', whole(0.8)]]);
-    const path = { t: [0, 120], x: [0, 14], y: [0, 0], yaw: null };
-
-    // Two seconds of a clip 0.8 s long
-    expect(strideCycles(path, 60, 1, 'hammer', unsped)[1]).toBeCloseTo(2.5, 6);
-    expect(strideLength('hammer', unsped, 7, 0)).toBeCloseTo(5.6, 6);
-    expect(strideCycles(path, 60, 1, 'hammer', new Map())[1]).toBe(0);
-    // Two samples on one tick are no time to stride in
-    expect(strideCycles({ ...path, t: [0, 0] }, 60, 1, 'hammer', facts)[1]).toBe(0);
   });
 });
 

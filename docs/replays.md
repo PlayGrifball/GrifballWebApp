@@ -194,17 +194,28 @@ A match with a replay has a Replay section (`features/matches/matchReplay`) with
 ### How the Spartans move
 
 `replayAnimation.ts` picks the clips for each player at each moment from the film alone (nothing keeps time of its
-own, so a replay can be scrubbed and played backward), and `replayScene.ts` plays them on the models:
+own, so a replay can be scrubbed and played backward), and `replayScene.ts` plays them on the models. `replayMover.ts`
+puts the parts below together:
+
+- **Smooth**: the film has 20 places a second in steps of 4 cm. `replayMotion.ts` smooths each life once, looking as far
+  ahead as back, so nothing lags; a player is never moved more than 5 cm from where the film has them.
 
 - **Standing, walking, running, sprinting**: by speed and by the way they go against the way they face (a walk and a
-  run each of eight directions, blended between the nearest two; a sprint only ahead). Every moving clip is played at
-  one stride phase, counted over the life from the clips' own stride lengths (`strideCycles`), so blended clips step
-  with the same foot.
+  run each of eight directions, blended between the nearest two; a sprint only ahead, up to 45 degrees off with the hips
+  turned that way). Every moving clip is played at one stride phase, counted over the life from the clips' own stride
+  lengths and set by when each clip's left foot stands (`replayStride.ts` reads it from the file: a sprint's comes down a
+  seventh of a stride before a run's), so blended clips step with the same foot.
+- **Feet stay where they come down**: the spot under a foot in the middle of its stand is worked out from the film, and
+  the leg is bent to keep it there (`replayBody.ts`, a two-bone reach); feet are kept out of the floor. The same file
+  turns the hips against the chest, follows the aim up and down (most with the head, by the shares of the game's own
+  aiming poses), and has the knees give on landing.
 - **In the air**: told per player, from the height they last stood at or stand at next (`ReplayLife.above`): on a
   raised part or in a pit they stand, and one player's fall off the court does not put the others in the air. The
-  court's floor is the height the players stand at most.
+  court's floor is the height the players stand at most. The airborne clip runs from the feet leaving the floor to their
+  landing, however long that is. Faster over the floor than anyone runs (a thrust, a blow), they are posed as in the air.
 - **A swing** plays over the body's clips, chosen by what the player was doing as they swung, and is gone by its
-  clip's own end.
+  clip's own end, or when something else is taken into the hands (`ready` then draws that). A throw of the ball plays
+  its own clip.
 - **A clip a file lacks** has another stand in (a run for a sprint, the walk that way for a run, the idle at the
   last), and the whole-body weights always add to 1: three.js gives any share left over to the model's rest pose.
 - **Whose clips**: a weapon class whose own file has not come is posed with another's. What is in the hands is found
@@ -216,6 +227,24 @@ own, so a replay can be scrubbed and played backward), and `replayScene.ts` play
   (`visible` and a scale of 1), nothing else (not the stance's weapon either), and none for the ball's carrier or empty
   hands. A model rendered before the mark existed has no such nodes, and keeps the older way above (clips and what they
   show) until it is rendered again.
+
+### How they die
+
+The film keeps a dead player's body until the very tick they live again (4 seconds later) but sends nothing of where it
+is: the game lets it fall by itself, and so does the theater. `replayDeath.ts` tells who lies dead and how the blow threw
+them, `replayRagdoll.ts` lets a body of 17 points fall from the pose and speed they died with, `replayFall.ts` turns the
+model's bones to follow it (the weapon falls on its own), and `replayFallen.ts` keeps each fall.
+
+- **The blow**: a hammer's blast is measured from a film, whose players' speed on their last tick has it: 14.6 m/s from
+  3.5 m, 11.4 from 8.5 m, straight away from the hammer. What a direct hit of the hammer, a sword or the ball gives, and
+  how far a body rises and turns over, the film does not tell: those are set by eye.
+- **The same every time**: fixed steps (120 a second) from the tick of the death, each kept, no chance in them. Playing,
+  jumping into the middle of a fall and scrubbing backward show the same body.
+- **Its cost**: nothing while nobody lies dead or once a body lies still; two steps a frame and body while it falls.
+- **The court** is a floor and four walls, just outside where the players ever were: a body does not know the goals or
+  what else stands there.
+- **Through the eyes of a player who dies**, the camera steps back out of them and watches the body until they live again.
+- **Reduced motion**: nobody is thrown; they sink down where they died.
 
 ### First person
 
