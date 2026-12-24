@@ -30,6 +30,14 @@
  */
 import { FOG_VERTEX } from './gameFog';
 
+/**
+ * Where an effect's piece keeps its place (a point in its own axes) for the order see-through things are drawn in
+ * (hardLightSort). The pieces are written in the court file's axes on a mesh at the file's origin, the court's middle:
+ * without it a waterfall far behind a wall's glass is taken to be as near as the court's middle and drawn over the
+ * glass, undimmed. INFERRED: that the game orders an effect by the place of the object that plays it.
+ */
+export const SORT_PLACE = 'sortPlace';
+
 type Three = typeof import('three');
 type Texture = InstanceType<Three['Texture']>;
 type Vector3 = InstanceType<Three['Vector3']>;
@@ -438,6 +446,7 @@ function columnOf(THREE: Three, column: GameSystem, up: Vector3, along: Along, p
   });
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = 'game-beam-column';
+  mesh.userData[SORT_PLACE] = along(0, new THREE.Vector3()).toArray();
   mesh.frustumCulled = false;
   group.add(mesh);
   disposables.push(quad, geometry, material);
@@ -637,6 +646,7 @@ function spritesOf(THREE: Three, system: GameSystem, up: Vector3, along: Along, 
   });
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = `game-beam-${system.name}`;
+  mesh.userData[SORT_PLACE] = along(0, new THREE.Vector3()).toArray();
   mesh.frustumCulled = false;
   group.add(mesh);
   disposables.push(quad, geometry, material);

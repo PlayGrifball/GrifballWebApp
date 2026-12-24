@@ -1,4 +1,4 @@
-import { GameFunction, gameFunction, hash } from './gameBeams';
+import { GameFunction, gameFunction, hash, SORT_PLACE } from './gameBeams';
 
 type Three = typeof import('three');
 type Texture = InstanceType<Three['Texture']>;
@@ -246,6 +246,7 @@ export function gameEffects(THREE: Three, effects: GameEffects, load: (url: stri
     const mesh = new THREE.Mesh(geometry, material);
     mesh.name = `game-effect-${placed.effect}-${p}`;
     mesh.frustumCulled = false;
+    mesh.userData[SORT_PLACE] = placed.position;
     group.add(mesh);
     disposables.push(geometry, material);
 

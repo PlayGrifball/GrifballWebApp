@@ -127,6 +127,13 @@ describe('applyHardLights', () => {
       expect(depths([draw(-20), draw(-60)])).toEqual([60, 20]);
     });
 
+    it('takes an effect where it says it stands, not where its mesh does', () => {
+      // Written in the court's axes on a mesh at the court's middle, 20 away; the effect is behind the pane at 45, or before it
+      const effect = (place: number[]): SortedDraw => ({ ...draw(-20, {}, { id: 2 }), object: { ...at(0, 0, -20), userData: { sortPlace: place } } });
+      expect([draw(-45), effect([0, 3, -100])].sort(sort).map(d => d.id)).toEqual([2, 1]);
+      expect([effect([0, 3, -10]), draw(-45)].sort(sort).map(d => d.id)).toEqual([1, 2]);
+    });
+
     it('takes a beam\'s middle where its whole bridge\'s is, along its length', async () => {
       const { meshes } = await setup([beam()]);
       expect(meshes[0].userData['sortMiddle']).toBeCloseTo(LIGHT_BEAM_MIDDLE, 12);

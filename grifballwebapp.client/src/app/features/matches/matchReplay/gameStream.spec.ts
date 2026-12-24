@@ -238,6 +238,15 @@ describe('gameStream', () => {
     drawn.dispose();
   });
 
+  it('is put in the see-through order by where its object stands, not by its mesh at the court\'s middle', () => {
+    const drawn = gameStream(THREE, readGameStream(environment()) as GameStream, () => new THREE.Texture());
+
+    const made = drawn.group.children[0];
+    expect(made.position.toArray()).toEqual([0, 0, 0]);
+    expect(made.userData['sortPlace']).toEqual([10, 20, 30]);
+    drawn.dispose();
+  });
+
   it('stands a stream whose object is upright by its forward, and one with neither along the file\'s x', () => {
     const raw = environment();
     raw.placedEffects[1] = { ...raw.placedEffects[1], up: [0, 1, 0], forward: [0, 0, 1] };

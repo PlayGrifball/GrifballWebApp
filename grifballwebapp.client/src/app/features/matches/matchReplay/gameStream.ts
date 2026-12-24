@@ -1,4 +1,4 @@
-import { GameFunction, gameFunction } from './gameBeams';
+import { GameFunction, gameFunction, SORT_PLACE } from './gameBeams';
 import { fadeAt, PlacedEffect } from './gameEffects';
 
 type Three = typeof import('three');
@@ -335,6 +335,7 @@ export function gameStream(THREE: Three, stream: GameStream, load: (url: string)
       const mesh = new THREE.Mesh(geometry, material);
       mesh.name = `game-stream-${p}-${l}`;
       mesh.frustumCulled = false;
+      mesh.userData[SORT_PLACE] = placed.position;
       group.add(mesh);
       disposables.push(geometry, material);
 
