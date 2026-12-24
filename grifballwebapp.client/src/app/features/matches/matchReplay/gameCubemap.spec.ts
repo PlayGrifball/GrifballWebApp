@@ -106,6 +106,8 @@ describe('gameCubemap', () => {
     expect(CUBEMAP_TAKEN).toBe('vec3 iblRadiance = getIBLRadiance( geometryViewDir, geometryNormal, material.roughness ) * gameCubeVisibility( geometryNormal, vViewPosition );');
     expect(CUBEMAP_GLSL).toContain('float gameCubeSeen = gameCubeReach * ( 0.6 + 0.4 * ( vec4( viewNormal, 0.0 ) * viewMatrix ).y );');
     expect(CUBEMAP_GLSL).toContain('return gameCubeSeen * gameCubeSeen * gameCubeFactor;');
+    // The light probes' own visibility in a court that has them, as the sky's light takes it
+    expect(CUBEMAP_GLSL).toContain('if ( gameProbeLight.a >= 0.0 ) return gameProbeLight.a * gameCubeFactor;');
     expect(CUBEMAP_GLSL).toContain('if ( all( greaterThan( gameCubeWorld, gameCubeBoxMin ) ) && all( lessThan( gameCubeWorld, gameCubeBoxMax ) ) ) return 1.0;');
     // A shader without the line is left as it is
     const other = { uniforms: {}, fragmentShader: 'void main() {}', vertexShader: '' };

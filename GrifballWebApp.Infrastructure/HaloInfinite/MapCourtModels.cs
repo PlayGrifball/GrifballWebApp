@@ -30,11 +30,12 @@ public sealed record CourtRenderStatus(CourtRenderState State, int Placed = 0, i
 public interface ICourtRenderer
 {
     /// <summary>
-    /// Asks for the model of the court <paramref name="mapFile"/> (a map.mvar) is, and gives the job's ID; null when
+    /// Asks for the model of the court <paramref name="mapFile"/> (a map.mvar) is, lit by the map's baked
+    /// <paramref name="lightProbes"/> when it has them, and gives the job's ID; null when
     /// the render service has no court export (an older one), is busy or cannot be reached.
     /// </summary>
     /// <exception cref="InvalidOperationException">The render service refused this map file.</exception>
-    Task<string?> SubmitAsync(byte[] mapFile, CancellationToken ct);
+    Task<string?> SubmitAsync(byte[] mapFile, byte[]? lightProbes, CancellationToken ct);
 
     /// <summary>Where the job stands.</summary>
     Task<CourtRenderStatus> GetAsync(string renderID, CancellationToken ct);
@@ -109,7 +110,7 @@ public sealed class MapCourtModelSource(
     /// service that now makes them better: with materials, say), a few a run, each served as it is until its new one
     /// is done.
     /// </summary>
-    public const int ModelVersion = 7;
+    public const int ModelVersion = 8;
 
     private readonly MatchFilmsOptions _options = options.Value;
 
@@ -261,7 +262,7 @@ public sealed class MapCourtModelSource(
             string? renderID;
             try
             {
-                renderID = await renderer.SubmitAsync(file, ct);
+                renderID = await renderer.SubmitAsync(file, await FetchLightProbesAsync(map.AssetID, map.VersionID, ct), ct);
             }
             catch (InvalidOperationException e)
             {
@@ -295,6 +296,21 @@ public sealed class MapCourtModelSource(
         catch (Exception e) when (e is InvalidOperationException or HttpRequestException or IOException || (e is OperationCanceledException && !ct.IsCancellationRequested))
         {
             logger.LogWarning("Could not fetch map {AssetID} version {VersionID} for its court model: {Error}", assetID, versionID,
+                e is InvalidOperationException ? e.Message : e.GetType().Name);
+            return null;
+        }
+    }
+
+    /// <summary>A map's baked light probes, from Halo's map storage; null when it has none, or (logged) they can't be had: its court is made without them.</summary>
+    private async Task<byte[]?> FetchLightProbesAsync(Guid assetID, Guid versionID, CancellationToken ct)
+    {
+        try
+        {
+            return await mapFiles.LightProbesAsync(assetID, versionID, _options.MaxLightProbesBytes, ct);
+        }
+        catch (Exception e) when (e is InvalidOperationException or HttpRequestException or IOException || (e is OperationCanceledException && !ct.IsCancellationRequested))
+        {
+            logger.LogWarning("Could not fetch the light probes of map {AssetID} version {VersionID}: its court model is made without them: {Error}", assetID, versionID,
                 e is InvalidOperationException ? e.Message : e.GetType().Name);
             return null;
         }
@@ -383,7 +399,8 @@ public sealed class SpartanFiles(GrifballContext context) : Application.Spartan.
 }
 
 /// <summary>
-/// The court job's JSON body, <c>{"map":"&lt;base64&gt;","radius":n}</c>, written in slices as it is sent: a map file of tens
+/// The court job's JSON body, <c>{"map":"&lt;base64&gt;","lightProbes":"&lt;base64&gt;","radius":n}</c> (the light probes when the
+/// map has them), written in slices as it is sent: a map file of tens
 /// of megabytes as a base64 string and as UTF-8 JSON on top is three copies of it (a string holds two bytes a character).
 /// </summary>
 internal sealed class CourtJobContent : HttpContent
@@ -392,32 +409,48 @@ internal sealed class CourtJobContent : HttpContent
     // Whole groups of three bytes, so that only the last slice has padding
     private const int SliceBytes = 3 * 16 * 1024;
 
+    private static readonly byte[] Between = "\",\"lightProbes\":\""u8.ToArray();
+
     private readonly byte[] _map;
+    private readonly byte[]? _lightProbes;
     private readonly byte[] _end;
 
-    public CourtJobContent(byte[] map, double radius)
+    public CourtJobContent(byte[] map, byte[]? lightProbes, double radius)
     {
         _map = map;
+        _lightProbes = lightProbes;
         _end = System.Text.Encoding.UTF8.GetBytes(string.Create(CultureInfo.InvariantCulture, $"\",\"radius\":{radius:R}}}"));
         Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json") { CharSet = "utf-8" };
     }
 
     protected override bool TryComputeLength(out long length)
     {
-        length = Start.Length + System.Buffers.Text.Base64.GetMaxEncodedToUtf8Length(_map.Length) + _end.Length;
+        length = Start.Length + System.Buffers.Text.Base64.GetMaxEncodedToUtf8Length(_map.Length) + _end.Length
+            + (_lightProbes is null ? 0 : Between.Length + System.Buffers.Text.Base64.GetMaxEncodedToUtf8Length(_lightProbes.Length));
         return true;
     }
 
     protected override async Task SerializeToStreamAsync(Stream stream, System.Net.TransportContext? context)
     {
         await stream.WriteAsync(Start);
+        await WriteBase64Async(stream, _map);
+        if (_lightProbes is not null)
+        {
+            await stream.WriteAsync(Between);
+            await WriteBase64Async(stream, _lightProbes);
+        }
+        await stream.WriteAsync(_end);
+    }
+
+    private static async Task WriteBase64Async(Stream stream, byte[] bytes)
+    {
         var slice = System.Buffers.ArrayPool<byte>.Shared.Rent(System.Buffers.Text.Base64.GetMaxEncodedToUtf8Length(SliceBytes));
         try
         {
-            for (var offset = 0; offset < _map.Length; offset += SliceBytes)
+            for (var offset = 0; offset < bytes.Length; offset += SliceBytes)
             {
-                var count = Math.Min(SliceBytes, _map.Length - offset);
-                System.Buffers.Text.Base64.EncodeToUtf8(_map.AsSpan(offset, count), slice, out _, out var written);
+                var count = Math.Min(SliceBytes, bytes.Length - offset);
+                System.Buffers.Text.Base64.EncodeToUtf8(bytes.AsSpan(offset, count), slice, out _, out var written);
                 await stream.WriteAsync(slice.AsMemory(0, written));
             }
         }
@@ -425,7 +458,6 @@ internal sealed class CourtJobContent : HttpContent
         {
             System.Buffers.ArrayPool<byte>.Shared.Return(slice);
         }
-        await stream.WriteAsync(_end);
     }
 }
 
@@ -451,11 +483,11 @@ public sealed class HttpCourtRenderer(HttpClient http, IOptions<MatchFilmsOption
 
     private sealed record CourtAnswer(string? Id, string? State, string? Error, int? Placed, int? Skipped);
 
-    public async Task<string?> SubmitAsync(byte[] mapFile, CancellationToken ct)
+    public async Task<string?> SubmitAsync(byte[] mapFile, byte[]? lightProbes, CancellationToken ct)
     {
         try
         {
-            using var response = await http.PostAsync("courts", new CourtJobContent(mapFile, options.Value.CourtModelRadius), ct);
+            using var response = await http.PostAsync("courts", new CourtJobContent(mapFile, lightProbes, options.Value.CourtModelRadius), ct);
             if (response.StatusCode is System.Net.HttpStatusCode.BadRequest or System.Net.HttpStatusCode.RequestEntityTooLarge or System.Net.HttpStatusCode.UnprocessableEntity)
                 throw new InvalidOperationException($"the render service refused the map file ({(int)response.StatusCode})");
             if (!response.IsSuccessStatusCode)
