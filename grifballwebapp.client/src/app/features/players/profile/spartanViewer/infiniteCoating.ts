@@ -406,6 +406,9 @@ export const dropOnUpload = (array: InstanceType<Three['DataArrayTexture']>): vo
  * name and sides; its meshes lose their tangents, which the bake unwrap's normal map was exported with, so the shader's
  * normals are turned by the coating's own UVs. A model whose coating pictures fail to load keeps its baked look.
  * Returns how many materials it coated.
+ *
+ * With `later` the materials are there at once, their pictures still to come: `later` is given the promise of them. Their
+ * shaders can be made meanwhile (they do not depend on what is in a picture), but nothing is to be drawn before it settles.
  */
 export const applyInfiniteCoatings = async (
   THREE: Three,
@@ -413,6 +416,7 @@ export const applyInfiniteCoatings = async (
   loadTexture: (index: number) => Promise<Texture>,
   log: Pick<AppLog, 'warn'>,
   anisotropy = 1,
+  later?: (pictures: Promise<void>) => void,
 ): Promise<number> => {
   const meshes: Mesh[] = [];
   root.traverse(o => { if (o instanceof THREE.Mesh) meshes.push(o); });
@@ -420,19 +424,51 @@ export const applyInfiniteCoatings = async (
   const coated = new Set(meshes.flatMap(materialsOf).filter(m => extOf(m) && !m.transparent && m.alphaTest <= 0));
   if (coated.size === 0) return 0;
   const textures = new Map<number, Texture>();
+  const fallbacks = { none: single(THREE, [0, 0, 0, 255]), lit: single(THREE, [255, 0, 0, 255]), flat: single(THREE, [128, 128, 255, 255]) };
+  const load = () => loadPictures(THREE, coated, textures, loadTexture);
+  if (later) {
+    later(coatedLater(THREE, root, { coated, textures, load, fallbacks, anisotropy }, log));
+    return coated.size;
+  }
   let arrays: Map<Material, Arrays>;
   try {
-    arrays = await loadPictures(THREE, coated, textures, loadTexture);
+    arrays = await load();
   } catch (error) {
     log.warn('The armor coating\'s pictures did not load: the baked look stays', error);
     return 0;
   }
   for (const { gradients, normals } of arrays.values()) gradients.anisotropy = normals.anisotropy = anisotropy;
-  const fallbacks = { none: single(THREE, [0, 0, 0, 255]), lit: single(THREE, [255, 0, 0, 255]), flat: single(THREE, [128, 128, 255, 255]) };
-  const made = new Map([...coated].map(old => [old, coatedMaterial(THREE, old, { textures, arrays: arrays.get(old)!, fallbacks, anisotropy })] as const));
+  const made = new Map([...coated].map(old => [old, coatedMaterial(THREE, old, { textures, arrays: arrays.get(old)!, fallbacks, anisotropy }).material] as const));
   for (const mesh of meshes) replaceIn(mesh, made);
   releaseBaked(THREE, meshes, made, textures);
   return made.size;
+};
+
+/** What the coatings of a model are made from. */
+interface Coated { coated: Set<Material>, textures: Map<number, Texture>, load: () => Promise<Map<Material, Arrays>>, fallbacks: Record<'none' | 'lit' | 'flat', Texture>, anisotropy: number }
+
+/** The model under `root` in its coatings at once, the promise of their pictures. One whose pictures do not come gets its baked look back. */
+const coatedLater = async (THREE: Three, root: InstanceType<Three['Object3D']>, { coated, textures, load, fallbacks, anisotropy }: Coated, log: Pick<AppLog, 'warn'>): Promise<void> => {
+  const meshes = () => {
+    const found: Mesh[] = [];
+    root.traverse(o => { if (o instanceof THREE.Mesh) found.push(o); });
+    return found;
+  };
+  const nothing = pictureArray(THREE, [], 1), none = { gradients: nothing, normals: nothing, layers: { gradients: new Map(), normals: new Map() } };
+  const looks = new Map([...coated].map(old => [old, coatedMaterial(THREE, old, { textures, arrays: none, fallbacks, anisotropy, toCome: true })] as const));
+  const made = new Map([...looks].map(([old, { material }]) => [old, material] as const));
+  for (const mesh of meshes()) replaceIn(mesh, made);
+  try {
+    const arrays = await load();
+    for (const [old, { fill }] of looks) fill(arrays.get(old)!);
+    releaseBaked(THREE, meshes(), made, textures);
+  } catch (error) {
+    log.warn('The armor coating\'s pictures did not load: the baked look stays', error);
+    // By name: a far piece wears a copy of its material (the matchReplay's gameFar.ts)
+    const baked = new Map([...coated].map(old => [old.name, old]));
+    const back = (m: Material) => (m.userData['coated'] === true ? baked.get(m.name) ?? m : m);
+    for (const mesh of meshes()) mesh.material = Array.isArray(mesh.material) ? mesh.material.map(back) : back(mesh.material);
+  }
 };
 
 type Mesh = InstanceType<Three['Mesh']>;
@@ -491,17 +527,20 @@ const loadPictures = async (THREE: Three, coated: Set<Material>, textures: Map<n
   return arrays;
 };
 
-/** The coated MeshStandardMaterial in place of `old`: its name and sides, its part's pictures read through the coating's UV set. */
+/**
+ * The coated MeshStandardMaterial in place of `old`: its name and sides, its part's pictures read through the coating's UV
+ * set. With `toCome` the pictures are not there yet: `fill` puts them in once they are, given the swatches' arrays.
+ */
 const coatedMaterial = (
   THREE: Three,
   old: Material,
-  { textures, arrays, fallbacks, anisotropy }: { textures: Map<number, Texture>, arrays: Arrays, fallbacks: Record<'none' | 'lit' | 'flat', Texture>, anisotropy: number },
+  { textures, arrays, fallbacks, anisotropy, toCome = false }: { textures: Map<number, Texture>, arrays: Arrays, fallbacks: Record<'none' | 'lit' | 'flat', Texture>, anisotropy: number, toCome?: boolean },
 ) => {
   const ext = extOf(old)!;
   const part = (key: keyof CoatingExtension['textures'], fallback: Texture) => {
     const index = ext.textures[key];
-    if (index === undefined) return fallback;
-    const t = textures.get(index)!;
+    const t = index === undefined ? undefined : textures.get(index);
+    if (!t) return fallback;
     t.colorSpace = THREE.NoColorSpace;
     t.channel = ext.texCoord;
     t.anisotropy = anisotropy;
@@ -509,9 +548,11 @@ const coatedMaterial = (
     return t;
   };
   // The flat normal's own copy, read through the coating's UV set: the shader reads every picture through the normal map's
-  const flat = fallbacks.flat.clone();
+  const flat = fallbacks.flat.clone(), own = toCome && ext.textures.normal !== undefined ? new THREE.Texture() : null;
   flat.channel = ext.texCoord;
-  const pictures = { asg: part('asg', fallbacks.lit), mask0: part('mask0', fallbacks.none), mask1: part('mask1', fallbacks.none), normal: part('normal', flat) };
+  if (own) own.channel = ext.texCoord;
+  const picturesOf = () => ({ asg: part('asg', fallbacks.lit), mask0: part('mask0', fallbacks.none), mask1: part('mask1', fallbacks.none), normal: part('normal', own ?? flat) });
+  const pictures = picturesOf();
   // The map is never drawn (the coating's color stands in its place): it gives the shader the swatches' UV set
   const tiles = fallbacks.none.clone();
   tiles.channel = ext.swatchTexCoord ?? ext.texCoord;
@@ -529,7 +570,20 @@ const coatedMaterial = (
   // Released with the model (releaseModel): the textures here are the material's, as a shader material's are
   (material as unknown as { uniforms: typeof uniforms }).uniforms = uniforms;
   material.userData['coated'] = true;
-  return material;
+  /** Into the very uniforms the shader has, a copy of the material's too, and the very normal map. */
+  const fill = (come: Arrays) => {
+    come.gradients.anisotropy = come.normals.anisotropy = anisotropy;
+    const now = picturesOf();
+    if (own) {
+      own.copy(now.normal);
+      closeOnUpload(own);
+      own.needsUpdate = true;
+    }
+    const made = coatingUniforms(THREE, ext, own ? { ...now, normal: own } : now, come, come.layers) as Record<string, { value: unknown }>;
+    for (const [name, { value }] of Object.entries(made)) (uniforms as Record<string, { value: unknown }>)[name].value = value;
+    for (const [name, { value }] of Object.entries(inRows(made))) rows[name].value = value;
+  };
+  return { material, fill };
 };
 
 /** What three.js names the attribute of a TEXCOORD set. */

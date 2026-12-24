@@ -19,7 +19,7 @@ describe('applyInfiniteCoatings', () => {
     ...changes,
   });
 
-  async function setup(ext: CoatingExtension | null, { failing = false, side = 8 } = {}) {
+  async function setup(ext: CoatingExtension | null, { failing = false, side = 8, later }: { failing?: boolean, side?: number, later?: (pictures: Promise<void>) => void } = {}) {
     const warned: unknown[] = [];
     const THREE = await import('three');
     const root = new THREE.Group();
@@ -42,7 +42,7 @@ describe('applyInfiniteCoatings', () => {
       loaded.push(index);
       if (failing) throw new Error('The picture would not decode');
       return new THREE.Texture(await createImageBitmap(new ImageData(side, side)));
-    }, { warn: (_message, cause) => warned.push(cause) }, 4);
+    }, { warn: (_message, cause) => warned.push(cause) }, 4, later);
     return { THREE, root, coated, mixed, plain, coatedMaterial, plainMaterial, baked, shared, count, loaded, warned };
   }
 
@@ -151,6 +151,54 @@ describe('applyInfiniteCoatings', () => {
     expect(count).toBe(0);
     expect(coated.material as unknown).toBe(coatedMaterial);
     expect(coated.geometry.getAttribute('tangent')).toBeDefined();
+    expect(warned).toHaveSize(1);
+  });
+
+  it('coats a model at once when asked, its pictures still to come, and puts them in the shader it was given meanwhile', async () => {
+    const coming: Promise<void>[] = [];
+    const { THREE, coated, mixed, count, warned } = await setup(coating({ grimeTexCoord: 2 }), { later: pictures => coming.push(pictures) });
+
+    // There already, its shader the very one it will have: the same pictures' places, read through the same sets
+    expect([count, coming.length]).toEqual([1, 1]);
+    const material = coated.material as InstanceType<typeof THREE.MeshStandardMaterial>, normal = material.normalMap!;
+    expect((mixed.material as unknown[])[1]).toBe(material);
+    expect([material.userData['coated'], normal.channel, normal.image as unknown]).toEqual([true, 1, null]);
+    const shader = { uniforms: {} as Record<string, { value: unknown }>, vertexShader: '', fragmentShader: '' }, copy = { ...shader, uniforms: {} as typeof shader.uniforms };
+    material.onBeforeCompile(shader as never, null as never);
+    // A copy of the material made meanwhile (a far piece's) reads them too
+    const own = material.onBeforeCompile;
+    own.call(material.clone(), copy as never, null as never);
+
+    await coming[0];
+
+    const whole = await setup(coating({ grimeTexCoord: 2 })), there = { uniforms: {} as Record<string, { value: unknown }>, vertexShader: '', fragmentShader: '' };
+    (whole.coated.material as InstanceType<typeof THREE.MeshStandardMaterial>).onBeforeCompile(there as never, null as never);
+    const size = (value: unknown) => { const { image, channel } = value as InstanceType<typeof THREE.Texture>; const { width, height, depth } = image as { width: number, height: number, depth?: number }; return [width, height, depth, channel]; };
+    expect(Object.keys(shader.uniforms)).toEqual(Object.keys(there.uniforms));
+    for (const [name, { value }] of Object.entries(there.uniforms)) {
+      const now = shader.uniforms[name].value;
+      if ((value as { isTexture?: boolean } | null)?.isTexture) expect(size(now)).withContext(name).toEqual(size(value));
+      else expect(now).withContext(name).toEqual(value);
+      expect(copy.uniforms[name].value).withContext(name).toBe(now);
+      expect(uniformsOf(material)[name].value).withContext(name).toEqual(name.startsWith('c') && !(now instanceof Float32Array) ? now as never : uniformsOf(whole.coated.material)[name].value);
+    }
+    // The very normal map it had, its picture now in it
+    expect(material.normalMap).toBe(normal);
+    expect([(normal.image as ImageBitmap).width, normal.version > 0, normal.anisotropy, warned]).toEqual([8, true, 4, []]);
+  });
+
+  it('gives a model coated at once its baked look back when the pictures do not come', async () => {
+    const coming: Promise<void>[] = [];
+    const { THREE, root, coated, mixed, coatedMaterial, plainMaterial, warned } = await setup(coating(), { failing: true, later: pictures => coming.push(pictures) });
+    // A far piece wears a copy of its look by then
+    const far = new THREE.Mesh(new THREE.BufferGeometry(), (coated.material as InstanceType<typeof THREE.MeshStandardMaterial>).clone());
+    root.add(far);
+    expect(coated.material as unknown).not.toBe(coatedMaterial);
+
+    await coming[0];
+
+    expect([coated.material, (mixed.material as unknown[])[1], far.material] as unknown[]).toEqual([coatedMaterial, coatedMaterial, coatedMaterial]);
+    expect((mixed.material as unknown[])[0]).toBe(plainMaterial);
     expect(warned).toHaveSize(1);
   });
 

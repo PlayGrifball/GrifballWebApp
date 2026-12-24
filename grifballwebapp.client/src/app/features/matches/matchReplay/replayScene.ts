@@ -372,7 +372,7 @@ export const createReplayScene = async (
   const flat = (color: string, opacity = 1) => keep(new THREE.MeshStandardMaterial({ color, roughness: 0.9, metalness: 0, transparent: opacity < 1, opacity }));
 
   /** The real court's pictures as this device draws them. */
-  const courtPictures = async (gltf: GLTF) => {
+  const courtPictures = async (gltf: GLTF, later: (pictures: Promise<void>) => void) => {
     // A whole map has a couple of hundred pictures: at the size they come in they are hundreds of megabytes of
     // graphics memory, more than a phone has
     await shrinkTextures(THREE, gltf.scene, onPhone() ? courtTextureOnPhone : courtTexture, log);
@@ -386,7 +386,7 @@ export const createReplayScene = async (
     // tiles, which its baked picture is far too small to hold. A phone's copy has no coatings
     if (onPhone()) return;
     const texture = (i: number) => gltf.parser.getDependency('texture', i);
-    await applyInfiniteCoatings(THREE, gltf.scene, texture, log, drawing.anisotropy);
+    await applyInfiniteCoatings(THREE, gltf.scene, texture, log, drawing.anisotropy, later);
     // The light bridges' panels as the game draws them: their frame, glyphs, circuits and moving energy. Through the
     // game's display transform they take the game's camera exposure, as the game's shader does
     await applyHardLights(THREE, gltf.scene, texture, log, undefined, throughGame ? GAME_HARD_LIGHT : undefined, throughGame ? 2 ** GAME_EXPOSURE_EV : undefined);
@@ -727,14 +727,14 @@ export const createReplayScene = async (
     }
   };
   /** Has the shaders of what is under `root` (the whole scene without one) made in the background, joined to all they are to be joined to. */
-  const makeShaders = async (root: Object3D = view.scene) => {
+  const makeShaders = async (root: Object3D = view.scene, pictures?: Promise<unknown>) => {
     if (cascades) joinNewcomers(cascades, root);
     occlusion?.join(root, water?.waters);
     display?.meter?.join(root);
     preparing++;
     try {
       await display?.meter?.settled();
-      await compileAhead(renderer, root, camera, view.scene, display?.target ?? null, () => disposed, on => { heldUp += on ? 1 : -1; });
+      await compileAhead(renderer, root, camera, view.scene, display?.target ?? null, () => disposed, on => { heldUp += on ? 1 : -1; }, pictures);
       // No frame is asked of the card meanwhile: the page would stand still behind it. The picture stands a moment instead
       heldUp++;
       try {
@@ -1167,14 +1167,14 @@ export const createReplayScene = async (
   /** Bumped when the real court is no longer wanted, so one still being loaded is let go of when it arrives. */
   let courtTurn = 0;
   /** Makes the court's shaders and passes ready before it is drawn, once what they depend on has come: for one that went meanwhile, nothing. */
-  const makeReady = async (turn: number) => {
+  const makeReady = async (turn: number, pictures: Promise<unknown>) => {
     making = turn;
     try {
       // (the cubemap is drawn once it has come, which would wait for every shader being made)
       await Promise.all(coming);
       if (disposed || turn !== courtTurn) return;
       await rehearse();
-      await makeShaders();
+      await makeShaders(view.scene, pictures);
     } finally {
       // (another court's may be being made since)
       if (making === turn) making = null;
@@ -1912,7 +1912,9 @@ export const createReplayScene = async (
       try {
         const gltf = await loadModel(url);
         const model = gltf.scene;
-        if (!disposed && turn === courtTurn) await courtPictures(gltf);
+        // Its coatings' pictures: the shaders are made while they are read
+        const pictures: Promise<void>[] = [];
+        if (!disposed && turn === courtTurn) await courtPictures(gltf, more => pictures.push(more));
         // The scene gone, or the plain court asked for while this one came
         if (disposed || turn !== courtTurn) {
           releaseModel(THREE, scene, model);
@@ -1961,7 +1963,7 @@ export const createReplayScene = async (
         const floorAt = heights.length > 0 ? Math.max(...heights) : 0;
         for (const mark of lying) mark.part.position.y = mark.over + (mark.atFeet ? ringLift : floorAt);
         showAgain();
-        await makeReady(turn);
+        await makeReady(turn, Promise.all(pictures));
         // Another came, or this one went, while they were made: it was let go of with its scene
         if (disposed || turn !== courtTurn) return false;
         if (!courtLogged) log.info('The theater shows the real court', undefined, facts());
