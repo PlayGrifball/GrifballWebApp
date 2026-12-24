@@ -66,9 +66,10 @@ async function cardDone(gl: Fences, gone: () => boolean): Promise<void> {
  * Settles once all that is under `root` can be drawn without a wait, for `scene`'s lights and into `target` (a shader is
  * another one for the canvas); at once with a renderer that cannot. A `root` that is the scene itself must be the same
  * object, or its lights are counted twice. Everything must be joined to the materials' shaders by now. `gone` says that
- * nobody waits for it any more.
+ * nobody waits for it any more. `held` is told true while the card only takes the shaders in, and false after: a frame
+ * asked for in between would wait for that.
  */
-export async function compileAhead(renderer: unknown, root: Object3D, camera: Camera, scene: Object3D, target: unknown, gone: () => boolean = () => false): Promise<void> {
+export async function compileAhead(renderer: unknown, root: Object3D, camera: Camera, scene: Object3D, target: unknown, gone: () => boolean = () => false, held?: (on: boolean) => void): Promise<void> {
   if (!canCompile(renderer)) return;
   const before = renderer.getRenderTarget();
   let made: Promise<unknown>;
@@ -79,6 +80,12 @@ export async function compileAhead(renderer: unknown, root: Object3D, camera: Ca
     made = Promise.resolve(background ? renderer.compileAsync(root, camera, scene) : renderer.compile(root, camera, scene));
   } finally {
     renderer.setRenderTarget(before);
+  }
+  held?.(true);
+  try {
+    await cardDone(renderer.getContext(), gone);
+  } finally {
+    held?.(false);
   }
   await made;
   // three.js asks each shader for its faults and its inputs when it is first used, and sends each picture when it is first seen
