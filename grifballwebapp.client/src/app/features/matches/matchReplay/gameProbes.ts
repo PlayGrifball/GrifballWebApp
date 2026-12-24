@@ -1,8 +1,8 @@
 /**
  * Halo Infinite's baked light probes on the real court: how much of the sky each place sees, and the sun's light that
  * its surroundings bounce onto it. A Forge map's author bakes them; Halo keeps them beside the map's own file
- * (`lightprobes.blob`), and the court's file carries them as its `PLAYGRIFBALL_light_probes` extension (none in a
- * phone's copy).
+ * (`lightprobes.blob`), and the court's file carries them as `environment.lightProbes` (none in a phone's
+ * copy).
  *
  * EXACT (the probe pass, compute shader shbc -712368761; the constants of its regions, 0x140afe45c; the pass that
  * applies it, pixel shader shbc 975957751; the map's file):
@@ -45,8 +45,8 @@ export interface GameLightProbes {
   /** What a distance's byte of 255 stands for, and a spread's. */
   farthest: number;
   widest: number;
-  /** The probes' pictures (unpackProbes), deflated. */
-  data: ArrayBuffer;
+  /** The probes' pictures (unpackProbes), deflated, in base64. */
+  data: string;
   /** What the bounced light is multiplied by: the level's static tint times the map's bounce intensity. */
   tint: Triple;
 }
@@ -65,36 +65,25 @@ const record = (v: unknown): Record<string, unknown> => (v !== null && typeof v 
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const triple = (v: unknown): Triple | null => (Array.isArray(v) && v.length === 3 && v.every(finite) ? [v[0], v[1], v[2]] as Triple : null);
 
-/** The extension of a court's file that carries its light probes: their numbers, and the buffer view of their pictures. */
-export const PROBES_EXTENSION = 'PLAYGRIFBALL_light_probes';
-
-/** The part of three.js's parser of a glTF file this asks. */
-export interface ProbesParser {
-  json: { extensions?: Record<string, unknown> };
-  getDependency(type: string, index: number): Promise<unknown>;
-}
-
-/**
- * The light probes of a court's file, with what its `environment` says of the bounced light; null when the file has
- * none, or not as this reads them.
- */
-export async function readGameLightProbes(parser: ProbesParser, environment: unknown): Promise<GameLightProbes | null> {
-  const raw = record(parser.json.extensions?.[PROBES_EXTENSION]);
+/** The light probes in a court's environment; null when its file has none (a phone's copy), or not as this reads them. */
+export function readGameLightProbes(environment: unknown): GameLightProbes | null {
+  const raw = record(record(environment)['lightProbes']);
   const min = triple(raw['min']), max = triple(raw['max']), count = triple(raw['count']);
-  const { fade, farthest, widest, bufferView } = raw;
+  const { fade, farthest, widest, data } = raw;
   if (!min || !max || !count || !count.every(n => Number.isInteger(n) && n >= 2 && n <= MOST) || !min.every((v, axis) => v < max[axis])) return null;
-  if (!Array.isArray(fade) || fade.length !== 2 || !fade.every(v => finite(v) && v > 0) || !finite(farthest) || !finite(widest) || !Number.isInteger(bufferView)) return null;
+  if (!Array.isArray(fade) || fade.length !== 2 || !fade.every(v => finite(v) && v > 0) || !finite(farthest) || !finite(widest) || typeof data !== 'string') return null;
   const sky = record(record(record(environment)['dws'])['sky']), lighting = record(environment)['mapLighting'];
   const bounce = record(lighting)['lightBounceIntensity'], level = sky['staticTintIntensity'];
   const own = finite(bounce) && mapOverrides(lighting, 11, BOUNCE_FLAG);
   const given = finite(level) ? level : 1, strength = Math.max(0, own ? bounce : given);
   const tint = triple(sky['staticTint']) ?? [1, 1, 1];
-  const data = await parser.getDependency('bufferView', bufferView as number) as ArrayBuffer;
   return { min, max, count, fade: [fade[0], fade[1]], farthest, widest, data, tint: [tint[0] * strength, tint[1] * strength, tint[2] * strength] };
 }
 
-async function inflated(data: ArrayBuffer): Promise<Uint8Array> {
-  return new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
+/** The bytes that are deflated in `data`, a base64 text. */
+async function inflated(data: string): Promise<Uint8Array> {
+  const bytes = Uint8Array.from(atob(data), c => c.charCodeAt(0));
+  return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
 }
 
 /** Which inner texel a border texel of an octahedral picture repeats: across the edge it lies on, mirrored about the edge's middle. */

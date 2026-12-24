@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { gameAo } from './gameAo';
-import { borderOf, DEPTH_SIDE, gameProbes, gameProbeUniforms, GameLightProbes, LIGHT_SIDE, PASS_FRAGMENT, PROBES_EXTENSION, PROBES_GLSL, PROBES_PATCH, ProbesParser, readGameLightProbes, SPREAD_FRAGMENT, unpackProbes, VERTEX_AT, VERTEX_LIGHT } from './gameProbes';
+import { borderOf, DEPTH_SIDE, gameProbes, gameProbeUniforms, GameLightProbes, LIGHT_SIDE, PASS_FRAGMENT, PROBES_GLSL, PROBES_PATCH, readGameLightProbes, SPREAD_FRAGMENT, unpackProbes, VERTEX_AT, VERTEX_LIGHT } from './gameProbes';
 
 describe('gameProbes', () => {
   const count: [number, number, number] = [2, 3, 2], probes = 12;
@@ -20,34 +20,33 @@ describe('gameProbes', () => {
     }
     return bytes;
   };
-  const deflated = async (bytes: Uint8Array<ArrayBuffer>) => new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer();
-  const numbers = () => ({ min: [-200, -200, 0], max: [200, 200, 200], count: [...count], fade: [0.5, 0.5], farthest: 36.25, widest: 18, bufferView: 7 });
-  const parserOf = (extension: unknown, data = new ArrayBuffer(4)) => ({
-    json: { extensions: { [PROBES_EXTENSION]: extension } }, getDependency: jasmine.createSpy('getDependency').and.resolveTo(data),
-  } satisfies ProbesParser);
+  const deflated = async (bytes: Uint8Array<ArrayBuffer>) => {
+    const packed = new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());
+    return btoa(Array.from(packed, b => String.fromCharCode(b)).join(''));
+  };
+  const numbers = () => ({ min: [-200, -200, 0], max: [200, 200, 200], count: [...count], fade: [0.5, 0.5], farthest: 36.25, widest: 18, data: 'eA==' });
   const environment = { dws: { sky: { staticTint: [1, 0.947307, 0.806952], staticTintIntensity: 1 } }, mapLighting: { lightBounceIntensity: 0.5, fields: { 11: [3] } } };
-  const probesOf = async (): Promise<GameLightProbes> => (await readGameLightProbes(parserOf(numbers(), await deflated(packed())), environment))!;
+  const probesOf = async (): Promise<GameLightProbes> => readGameLightProbes({ ...environment, lightProbes: { ...numbers(), data: await deflated(packed()) } })!;
 
-  it('reads the probes of a court\'s file, its bounced light tinted as the level says and as strong as the map does', async () => {
-    const data = new ArrayBuffer(4), parser = parserOf(numbers(), data);
+  it('reads the probes of a court\'s file, its bounced light tinted as the level says and as strong as the map does', () => {
+    const lightProbes = numbers();
 
-    const read = (await readGameLightProbes(parser, environment))!;
+    const read = readGameLightProbes({ ...environment, lightProbes })!;
 
-    expect(parser.getDependency).toHaveBeenCalledOnceWith('bufferView', 7);
     expect([read.min, read.max, read.count, read.fade]).toEqual([[-200, -200, 0], [200, 200, 200], [2, 3, 2], [0.5, 0.5]]);
-    expect(read.data).toBe(data);
+    expect(read.data).toBe('eA==');
     read.tint.forEach((v, i) => expect(v).toBeCloseTo([0.5, 0.473654, 0.403476][i], 5));
     // The level's own strength where the map does not override it (bit 3); 1, and no tint, where nothing says
-    expect((await readGameLightProbes(parser, { ...environment, mapLighting: { lightBounceIntensity: 0.5, fields: { 11: [0] } } }))!.tint[0]).toBe(1);
-    expect((await readGameLightProbes(parser, null))!.tint).toEqual([1, 1, 1]);
+    expect(readGameLightProbes({ ...environment, lightProbes, mapLighting: { lightBounceIntensity: 0.5, fields: { 11: [0] } } })!.tint[0]).toBe(1);
+    expect(readGameLightProbes({ lightProbes })!.tint).toEqual([1, 1, 1]);
   });
 
-  it('reads none where the file has none, or not as they should be', async () => {
+  it('reads none where the file has none, or not as they should be', () => {
     const bad = [undefined, { ...numbers(), min: [0, 0] }, { ...numbers(), max: [-300, 200, 200] }, { ...numbers(), count: [1, 3, 2] }, { ...numbers(), count: [2.5, 3, 2] },
-      { ...numbers(), count: [2, 3, 4000] }, { ...numbers(), fade: [0.5] }, { ...numbers(), fade: [0, 0.5] }, { ...numbers(), farthest: '36' }, { ...numbers(), widest: Number.NaN }, { ...numbers(), bufferView: undefined }];
+      { ...numbers(), count: [2, 3, 4000] }, { ...numbers(), fade: [0.5] }, { ...numbers(), fade: [0, 0.5] }, { ...numbers(), farthest: '36' }, { ...numbers(), widest: Number.NaN }, { ...numbers(), data: undefined }];
 
-    for (const extension of bad) expect(await readGameLightProbes(parserOf(extension), environment)).toBeNull();
-    expect(await readGameLightProbes({ json: {}, getDependency: () => Promise.reject(new Error('none')) }, environment)).toBeNull();
+    for (const lightProbes of bad) expect(readGameLightProbes({ ...environment, lightProbes })).toBeNull();
+    expect(readGameLightProbes(null)).toBeNull();
   });
 
   it('repeats an octahedral picture\'s texels round its border: across an edge mirrored about its middle, a corner the far one', () => {

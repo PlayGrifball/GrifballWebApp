@@ -17,7 +17,7 @@ import { gameCubemapUniforms, globalSurroundings, readGameCubemap, showCubemap, 
 import { gameCloudUniforms, readGameCloudShadows, withGameCloudShadows } from './gameCloudShadows';
 import { gameStream, readGameStream } from './gameStream';
 import { AoRenderer, GameAo, gameAo, unshadedLayers } from './gameAo';
-import { GameLightProbes, gameProbes, gameProbeUniforms, readGameLightProbes } from './gameProbes';
+import { gameProbes, gameProbeUniforms, readGameLightProbes } from './gameProbes';
 import { gameWater, readGameWater, WaterRenderer } from './gameWater';
 import { gameLights } from './gameLights';
 import { gameAmbientUniforms, readGameAmbient, withGameAmbient } from './gameAmbient';
@@ -317,8 +317,6 @@ export const createReplayScene = async (
   };
   const flat = (color: string, opacity = 1) => keep(new THREE.MeshStandardMaterial({ color, roughness: 0.9, metalness: 0, transparent: opacity < 1, opacity }));
 
-  /** The light probes each court's file carries. */
-  const courtProbes = new WeakMap<Object3D, GameLightProbes>();
   /** The real court's pictures as this device draws them. */
   const courtPictures = async (gltf: GLTF) => {
     // A whole map has a couple of hundred pictures: at the size they come in they are hundreds of megabytes of
@@ -331,11 +329,6 @@ export const createReplayScene = async (
     // A desktop draws the floor and walls near the court as the game does (their Forge blocks' coatings): the floor's
     // tiles, which its baked picture is far too small to hold. A phone's copy has no coatings
     if (onPhone()) return;
-    const probes = await readGameLightProbes(gltf.parser, gltf.scene.userData['environment']).catch((error: unknown) => {
-      log.warn('The map\'s light probes did not load: the court keeps the sky\'s light without them', error);
-      return null;
-    });
-    if (probes) courtProbes.set(gltf.scene, probes);
     const texture = (i: number) => gltf.parser.getDependency('texture', i);
     await applyInfiniteCoatings(THREE, gltf.scene, texture, log, drawing.anisotropy);
     // The light bridges' panels as the game draws them: their frame, glyphs, circuits and moving energy. Through the
@@ -1201,7 +1194,7 @@ export const createReplayScene = async (
     for (const ready of [...joined, shading?.ready]) for (const material of far.materials) ready?.add(material);
     const shade = gameAo(THREE, renderer);
     occlusion = shade;
-    lightByProbes(model, shade);
+    lightByProbes(model.userData['environment'], shade);
     // After the fog and every other join: the water's shader takes the material's fog by pixel
     const settings = readGameWater(model.userData['environment']);
     const lake = settings ? gameWater(THREE, drawing.renderer as unknown as WaterRenderer, model, settings) : null;
@@ -1224,9 +1217,9 @@ export const createReplayScene = async (
     };
   };
 
-  /** The map's baked light probes, when the court's file carries them (courtPictures): their light joins the contact shading's pass once they are unpacked. */
-  const lightByProbes = (model: Object3D, shade: GameAo) => {
-    const probes = courtProbes.get(model);
+  /** The map's baked light probes, when the court's file carries them: their light joins the contact shading's pass once they are unpacked. */
+  const lightByProbes = (environment: unknown, shade: GameAo) => {
+    const probes = readGameLightProbes(environment);
     if (!probes) return;
     gameProbeUniforms(THREE, probes, replay.floor * metersPerFoot).then(uniforms => {
       if (!uniforms) {
