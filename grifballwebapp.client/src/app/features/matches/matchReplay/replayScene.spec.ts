@@ -2479,8 +2479,8 @@ describe('with the game\'s own clips', () => {
     steps = [];
     draw();
 
-    // The contact shading's near piece, its depth taken, its far piece; then the frame
-    expect(steps).toEqual(['near', 'copy', 'ring', 'game-sky,near,ring']);
+    // The contact shading's near piece alone (what is far has none), its depth taken; then the frame, all of it
+    expect(steps).toEqual(['near', 'copy', 'game-sky,near,ring']);
     scene.dispose();
   });
 
