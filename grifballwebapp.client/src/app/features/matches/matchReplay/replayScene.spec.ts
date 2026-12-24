@@ -2323,6 +2323,35 @@ describe('with the game\'s own clips', () => {
     scene.dispose();
   });
 
+  it('draws the depth of a piece that became a set of one first, as it did the piece\'s, and makes sets of the see-through ones too', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const gltf = JSON.parse(atob(withEnvironment(wholeLook).split(',')[1])), at = (x: number) => [x, replay.floor * metersPerFoot, 0];
+    gltf.materials = [{ name: 'wall', doubleSided: true }, { name: 'glass', alphaMode: 'BLEND' }];
+    gltf.meshes = gltf.materials.map((_: unknown, material: number) => ({ primitives: [{ ...gltf.meshes[0].primitives[0], material }] }));
+    gltf.nodes = [{ name: 'wall', mesh: 0, translation: at(-3) }, { name: 'glass', mesh: 1, translation: at(3) }];
+    gltf.scenes[0].nodes = [0, 1];
+    const depths: [string, boolean][] = [];
+    const watching: FakeGraphics['graphics'] = async (THREE, canvas) => {
+      const made = await targets()(THREE, canvas), render = made.renderer.render.bind(made.renderer);
+      made.renderer.render = (drawn: Object3D, camera: Camera) => {
+        if (drawn.name === 'depth-first') depths.push(...drawn.children.map(part => [part.name, !!(part as { isInstancedMesh?: boolean }).isInstancedMesh] as [string, boolean]));
+        render(drawn, camera);
+      };
+      return made;
+    };
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), watching);
+    expect(await scene.court('data:model/gltf+json;base64,' + btoa(JSON.stringify(gltf)))).toBeTrue();
+    depths.length = 0;
+
+    draw(0);
+
+    // The wall alone: what is see-through hides nothing
+    expect(depths).toEqual([['wall', true]]);
+    const glass = named('real-court').getObjectByName('glass') as unknown as { isInstancedMesh: boolean, count: number };
+    expect([glass.isInstancedMesh, glass.count]).toEqual([true, 1]);
+    scene.dispose();
+  });
+
   it('frees light probes that are unpacked only after their court has gone', async () => {
     spyOnProperty(window, 'innerWidth').and.returnValue(1600);
     const THREE = await import('three');

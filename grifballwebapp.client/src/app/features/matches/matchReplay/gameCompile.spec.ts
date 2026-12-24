@@ -40,6 +40,19 @@ describe('gameCompile', () => {
     expect(target()).toBe('canvas');
   });
 
+  it('makes the shaders while the pictures still come, and sends those once they are there', async () => {
+    const { renderer, said, root } = stage();
+    let come = () => undefined as void;
+
+    const ahead = compileAhead(renderer, root, camera, new THREE.Scene(), 'float target', undefined, undefined, new Promise<void>(done => { come = done; }));
+    await new Promise(done => setTimeout(done, 30));
+    expect(said).toEqual(['compile court for float target', 'done']);
+    come();
+    await ahead;
+
+    expect(said).toEqual(['compile court for float target', 'done', 'ask', 'send own', 'send joined', 'done']);
+  });
+
   it('hands the shaders over without asking for what the browser has not got', async () => {
     const { renderer, said, root } = stage(0, []);
 
