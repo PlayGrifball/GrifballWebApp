@@ -199,19 +199,6 @@ describe('gameAo', () => {
     expect(mirrors.dispose).toHaveBeenCalledTimes(1);
   });
 
-  it('says where a way in the camera\'s view lies on the picture, for a lens moved within its pixel too', () => {
-    const { renderer } = fakeRenderer();
-    const ao = gameAo(THREE, renderer), camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.2, 500), way = new THREE.Vector3(0.4, -0.3, -2);
-    camera.setViewOffset(800, 450, 30, -20, 800, 450);
-
-    ao.draw(new THREE.Scene(), camera);
-
-    const [x, y, right, up] = ao.uniforms.gameAoLens.value.toArray(), there = way.clone().applyMatrix4(camera.projectionMatrix);
-    expect(way.x * x / -way.z + right).toBeCloseTo(there.x / 2 + 0.5, 9);
-    expect(way.y * y / -way.z + up).toBeCloseTo(there.y / 2 + 0.5, 9);
-    ao.dispose();
-  });
-
   it('works a picture of its own size out for another drawing than the canvas\'s, and the canvas\'s again after it', () => {
     const { renderer, drawn } = fakeRenderer();
     const scene = new THREE.Scene(), ao = gameAo(THREE, renderer), camera = new THREE.PerspectiveCamera(-90, 1, 0.2, 500);

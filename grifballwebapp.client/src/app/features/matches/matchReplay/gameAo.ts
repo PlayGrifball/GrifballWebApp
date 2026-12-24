@@ -227,7 +227,6 @@ ${PROBE_LIGHT}
 uniform highp sampler2DArray gameAoMap;
 uniform vec2 gameAoTexel;
 uniform vec3 gameAoLights;
-uniform vec4 gameAoLens;   // a way in the view (x, y over -z) as a place in the picture: x scale + offset
 #define GAME_AO
 // What the lights take (a Forge block's shader puts its own baked occlusion in: the smaller of the two), and the screen's alone
 float gameAoSeen = 1.0;
@@ -366,7 +365,6 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
     gameAoMap: { value: shaded.texture as unknown },
     gameAoTexel: { value: new THREE.Vector2(1, 1) },
     gameAoLights: { value: new THREE.Vector3(AO_LIGHTS.sun, AO_LIGHTS.spot, AO_LIGHTS.omni) },
-    gameAoLens: { value: new THREE.Vector4(1, 1, 0.5, 0.5) },
   };
   const ready = new WeakSet<Material>();
   /** Draws a material over the whole of a target, or of one of its layers. */
@@ -475,8 +473,6 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
         unseen.length = 0;
       }
       inverseProjection.value.copy(camera.projectionMatrixInverse);
-      const lens = camera.projectionMatrix.elements;
-      uniforms.gameAoLens.value.set(lens[0] / 2, lens[5] / 2, 0.5 - lens[8] / 2, 0.5 - lens[9] / 2);
       for (const layer of layers) over(layer.occlusion, layer.alone);
       for (const { material, target } of joins) over(material, target);
       over(whole, shaded, 0);
