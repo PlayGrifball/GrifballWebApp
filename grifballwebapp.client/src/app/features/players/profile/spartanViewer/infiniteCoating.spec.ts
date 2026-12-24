@@ -328,6 +328,18 @@ describe('applyInfiniteCoatings', () => {
     expect(bitmap.width).toBe(4);
   });
 
+  it('gives the page its turn while it stacks the swatches, and before what comes next', async () => {
+    const THREE = await import('three'), material = new THREE.MeshStandardMaterial();
+    material.userData['gltfExtensions'] = { [INFINITE_COATING_EXTENSION]: coating() };
+    const root = new THREE.Group().add(new THREE.Mesh(new THREE.BufferGeometry(), material)), pictures = await Promise.all(Array.from({ length: 10 }, () => createImageBitmap(new ImageData(4, 4))));
+    // Every look at the clock finds that long gone by: a turn after each of the six swatches, and one at the end
+    let now = 0;
+    spyOn(performance, 'now').and.callFake(() => now += 100);
+    const turns = spyOn(window, 'setTimeout').and.callThrough();
+    expect(await applyInfiniteCoatings(THREE, root, async index => new THREE.Texture(pictures[index]), { warn: () => undefined })).toBe(1);
+    expect(turns).toHaveBeenCalledTimes(7);
+  });
+
   it('asks for all its pictures at once, each once, not one after another', async () => {
     const THREE = await import('three'), asked: number[] = [];
     let come = () => undefined as void;
