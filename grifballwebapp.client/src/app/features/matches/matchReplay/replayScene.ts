@@ -361,6 +361,8 @@ export const createReplayScene = async (
   let preparing = 0;
   /** How many of them have the card making shaders' final code: the last picture stands. */
   let heldUp = 0;
+  /** How many files of it are coming, their parts being built. */
+  let loading = 0;
   /** The shaders whose final code is made. */
   const drawnWith = new WeakSet<object>();
   /** A court with its water as the game's shader draws it (gameWater.ts): its contact shading, then its frame. Null without. */
@@ -962,7 +964,7 @@ export const createReplayScene = async (
     } else display?.end(undefined, preparing === 0);
     if (mirrored && !mirrored.drawn && ++mirrored.frames > VOLUME_AFTER_FRAMES && !unpacking) drawVolume(mirrored);
     card?.end();
-    if (preparing > 0) drawingScale.pause();
+    if (preparing > 0 || loading > 0) drawingScale.pause();
     drawingScale.frame(now, performance.now() - now);
   };
   const resizer = new ResizeObserver(resize);
@@ -2275,7 +2277,25 @@ export const createReplayScene = async (
       drawing.dispose();
     },
   };
-  return api;
+  /** The frames say nothing of the graphics card meanwhile. */
+  const whileLoading = async (load: () => Promise<boolean>) => {
+    loading++;
+    try {
+      return await load();
+    } finally {
+      loading--;
+    }
+  };
+  return {
+    ...api,
+    spartan: (player, url) => whileLoading(() => api.spartan(player, url)),
+    animations: (weapon, url) => whileLoading(() => api.animations(weapon, url)),
+    arms: (player, url) => whileLoading(() => api.arms(player, url)),
+    firstPersonAnimations: (weapon, url) => whileLoading(() => api.firstPersonAnimations(weapon, url)),
+    ballModel: url => whileLoading(() => api.ballModel(url)),
+    thruster: url => whileLoading(() => api.thruster(url)),
+    court: (url, arrived) => whileLoading(() => api.court(url, arrived)),
+  };
 };
 
 /** A Spartan's team marking, which can be shown or hidden (the outline shells' visibility, or the tint put on and given back). */
