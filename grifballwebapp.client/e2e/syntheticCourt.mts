@@ -51,6 +51,8 @@ const pictures = {
   noise: png(8, smooth),
   // A coating's own: it lets go of them once they are in its arrays, so nothing else may show them
   swatch: png(8, smooth), swatchBumps: png(8, bump),
+  // A batch's own: they are copied into its arrays, which one the graphics card has already is not
+  block: png(8, (x, y) => ((x + y) % 2 ? [200, 200, 220, 255] : [60, 90, 120, 255])), blockLight: png(8, smooth),
   // A cut-out's holes
   holes: png(8, (x, y) => [80, 160, 80, (x >> 1) % 2 === (y >> 1) % 2 ? 255 : 0]),
 };
@@ -124,8 +126,8 @@ const materials: Record<Piece, Json> = {
   farTree: { pbrMetallicRoughness: rough({ baseColorFactor: [0.2, 0.4, 0.2, 1] }) },
   bed: { pbrMetallicRoughness: rough({ baseColorFactor: [0.7, 0.6, 0.4, 1] }) },
   // Four that differ in their numbers and pictures alone: a batch (gameBatches.ts)
-  blockPicture: { pbrMetallicRoughness: rough({ baseColorTexture: map('checks') }) },
-  blockGlow: { pbrMetallicRoughness: rough({ baseColorTexture: map('noise') }), emissiveFactor: [0.2, 0.2, 0.2], emissiveTexture: map('checks') },
+  blockPicture: { pbrMetallicRoughness: rough({ baseColorTexture: map('block') }) },
+  blockGlow: { pbrMetallicRoughness: rough({ baseColorTexture: map('block') }), emissiveFactor: [0.2, 0.2, 0.2], emissiveTexture: map('blockLight') },
   blockDark: { pbrMetallicRoughness: rough({ baseColorFactor: [0.1, 0.1, 0.1, 1] }) },
   blockRed: { pbrMetallicRoughness: rough({ baseColorFactor: [0.6, 0.1, 0.1, 1] }) },
 };
