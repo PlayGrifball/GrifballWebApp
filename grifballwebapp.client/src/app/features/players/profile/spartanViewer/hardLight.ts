@@ -308,6 +308,17 @@ export const hardLightMaterial = (THREE: Three, old: Material, ext: HardLightExt
 };
 
 /**
+ * Has every light beam under `root` take the camera's exposure from `exposed` (2 to its stops) as it is, frame by frame.
+ * Exact: the game's one exposure, which its meter moves, is in the beam's opacity as in its color. Held at the lowest,
+ * a court's blue walls stood too dark wherever the camera had opened (Sigma Stadium's shots 6 and 7, half a stop up).
+ */
+export const exposeLightBeams = (root: InstanceType<Three['Object3D']>, exposed: { value: number }): void => root.traverse(o => {
+  for (const m of (o as Mesh).isMesh ? materialsOf(o as Mesh) : []) {
+    if (m.userData['hardLight'] === 'lightBeam') (m as InstanceType<Three['ShaderMaterial']>).uniforms['hlCamera'] = exposed;
+  }
+});
+
+/**
  * Draws every light bridge panel of a model that carries the extension with its hard light, on a device with room for it
  * (the caller decides: a phone keeps the flat look). Its pictures are the file's; `time` is the shader's clock in seconds,
  * moved on as each panel is drawn. A model whose pictures fail to load keeps its flat panels. Returns how many materials

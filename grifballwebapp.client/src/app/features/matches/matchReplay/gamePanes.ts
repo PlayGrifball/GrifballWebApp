@@ -9,6 +9,7 @@
  * color, 0.6% with neither (the light's own), and 4.9% in the game.
  */
 import type { AppLog } from '@core/telemetry/appLog';
+import { joinShader } from './shaderPatch';
 
 type Three = typeof import('three');
 type Object3D = InstanceType<Three['Object3D']>;
@@ -25,6 +26,15 @@ const pictureOf = (material: Glass) => (material.userData['gltfExtensions'] as R
 const ATTRIBUTE = ['uv', 'uv1', 'uv2', 'uv3'];
 
 /**
+ * A pane mirrors nothing and has no light from all round: the sun and the lamps are its only light. Exact: the glass
+ * shader reads one cubemap for that, its material's own (bitmap -1148422233), which is one black texel. With the
+ * court's mirrors in them the panes' lower edges stood pale where the game's are a dark teal.
+ */
+const mirrorsNothing = (material: Glass): void => joinShader(material, 'pane-without-mirrors', shader => {
+  shader.fragmentShader = shader.fragmentShader.replace('vec3 totalDiffuse =', 'reflectedLight.indirectDiffuse = reflectedLight.indirectSpecular = vec3( 0.0 );\n\tvec3 totalDiffuse =');
+});
+
+/**
  * Gives every pane under `root` whose material carries its opacity picture that picture, in place of its one opacity.
  * A material worn by a mesh without the coordinates the picture is read through, or whose picture does not load, stays
  * as it is. Returns how many materials took theirs.
@@ -36,6 +46,7 @@ export async function applyGamePanes(THREE: Three, root: Object3D, loadTexture: 
     if (!mesh.isMesh) return;
     for (const material of [mesh.material].flat() as Glass[]) if (pictureOf(material)?.textures?.opacity !== undefined) panes.set(material, [...(panes.get(material) ?? []), mesh]);
   });
+  for (const material of panes.keys()) mirrorsNothing(material);
   let taken = 0;
   for (const [material, meshes] of panes) {
     const { texCoord = 0, textures } = pictureOf(material)!;
