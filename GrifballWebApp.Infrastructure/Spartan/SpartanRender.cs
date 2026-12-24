@@ -25,6 +25,11 @@ public class SpartanRenderOptions
     public TimeSpan RetryAfter { get; set; } = TimeSpan.FromMinutes(10);
     /// <summary>A render that failed for taking too long is asked for again this long after it did: each try holds the job up to <see cref="Timeout"/>.</summary>
     public TimeSpan TimedOutRetryAfter { get; set; } = TimeSpan.FromHours(1);
+    /// <summary>
+    /// Models kept before they shared their pictures that one run (every two minutes) takes the pictures out of: tens of
+    /// megabytes each, read and written whole. 0 stops it; it goes on where it was once this is more again.
+    /// </summary>
+    public int OldModelsPerRun { get; set; } = 3;
 }
 
 public sealed class SpartanRenderReport
@@ -33,6 +38,10 @@ public sealed class SpartanRenderReport
     public int Failed { get; set; }
     public int Retrying { get; set; }
     public int Marked { get; set; }
+    /// <summary>Files kept before models shared their pictures, whose pictures this run took out.</summary>
+    public int Split { get; set; }
+    /// <summary>Shared pictures no file has shown for long, deleted.</summary>
+    public int PicturesLetGo { get; set; }
     public bool Disabled { get; set; }
     public bool CatalogUnavailable { get; set; }
     public int Waiting { get; set; }
@@ -54,7 +63,8 @@ public sealed class SpartanRenderSource(
     TimeProvider time,
     XboxArmorThrottle throttle,
     ILogger<SpartanRenderSource> logger,
-    Application.Spartan.SpartanRenderProgress progress)
+    Application.Spartan.SpartanRenderProgress progress,
+    SpartanPictureStore pictures)
 {
     /// <summary>Users who show their equipped set and have no render row yet are queued this many at a time.</summary>
     private const int NewRendersPerRun = 100;
@@ -70,6 +80,7 @@ public sealed class SpartanRenderSource(
             return report;
         }
         var now = time.GetUtcNow().UtcDateTime;
+        await TidyPicturesAsync(report, ct);
         report.Marked = await AskAgainForChangedSetsAsync(ct);
 
         // Each with its user's display name for the report, in the same query
@@ -112,6 +123,21 @@ public sealed class SpartanRenderSource(
             });
         }
         return report;
+    }
+
+    /// <summary>The upkeep of the models' shared pictures. The renders people wait for are made whether or not it works.</summary>
+    private async Task TidyPicturesAsync(SpartanRenderReport report, CancellationToken ct)
+    {
+        try
+        {
+            report.Split = await pictures.SplitOldFilesAsync(_options.OldModelsPerRun, ct);
+            report.PicturesLetGo = await pictures.LetGoOfUnusedAsync(ct);
+        }
+        catch (Exception e) when (!ct.IsCancellationRequested)
+        {
+            logger.LogWarning(e, "The Spartans' shared pictures were not tidied up; the next run tries again");
+            context.ChangeTracker.Clear();
+        }
     }
 
     private const int LineErrorLength = 120;
@@ -258,7 +284,7 @@ public sealed class SpartanRenderSource(
         await using var transaction = await context.Database.BeginTransactionAsync(ct);
         await DeleteFilesAsync(render.UserId, ct);
         foreach (var (name, file) in files)
-            context.UserSpartanFiles.Add(new UserSpartanFile { UserId = render.UserId, Name = name, ContentType = file.ContentType, Content = file.Content });
+            await pictures.KeepAsync(new UserSpartanFile { UserId = render.UserId, Name = name, ContentType = file.ContentType, Content = file.Content }, ct);
         await context.SaveChangesAsync(ct);
         // The files are a model and pictures, megabytes: not held for the rest of the run
         DetachFiles(render.UserId);
@@ -303,6 +329,8 @@ public sealed class SpartanRenderSource(
     private void DetachFiles(int userId)
     {
         foreach (var tracked in context.ChangeTracker.Entries<UserSpartanFile>().Where(e => e.Entity.UserId == userId).ToList())
+            tracked.State = EntityState.Detached;
+        foreach (var tracked in context.ChangeTracker.Entries<UserSpartanFilePicture>().Where(e => e.Entity.UserId == userId).ToList())
             tracked.State = EntityState.Detached;
     }
 
@@ -589,6 +617,7 @@ public sealed class SpartanRenderJob(SpartanRenderSource renders, ILogger<Sparta
         var result = report.Disabled || report.Waiting == 0 ? JobRunReport.Skipped(summary)
             : report.CatalogUnavailable || (report.Failed + report.Retrying > 0 && report.Done == 0) ? JobRunReport.Failed(summary)
             : JobRunReport.Succeeded(summary);
-        return result.With("waiting", report.Waiting).With("done", report.Done).With("failed", report.Failed).With("retrying", report.Retrying).With("marked", report.Marked);
+        return result.With("waiting", report.Waiting).With("done", report.Done).With("failed", report.Failed).With("retrying", report.Retrying).With("marked", report.Marked)
+            .With("split", report.Split).With("picturesLetGo", report.PicturesLetGo);
     }
 }

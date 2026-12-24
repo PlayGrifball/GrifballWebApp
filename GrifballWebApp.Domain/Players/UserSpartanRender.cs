@@ -49,6 +49,13 @@ public class UserSpartanFile
     public string Name { get; set; } = "";
     public string ContentType { get; set; } = "";
     public byte[] Content { get; set; } = [];
+    /// <summary>
+    /// Whether the pictures it shares with other Spartans' models were taken out of it (<see cref="Pictures"/>), if it has any.
+    /// False for a file kept before they were: it holds them itself until the render job splits it.
+    /// </summary>
+    public bool PicturesShared { get; set; }
 
     public virtual UserSpartanRender Render { get; set; } = null!;
+    /// <summary>The pictures it shows and does not hold (<see cref="SpartanPicture"/>).</summary>
+    public virtual ICollection<UserSpartanFilePicture> Pictures { get; set; } = new List<UserSpartanFilePicture>();
 }

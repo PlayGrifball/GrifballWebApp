@@ -157,6 +157,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddOptions<SpartanRenderOptions>().Bind(configuration.GetSection("SpartanRender"));
         services.AddTransient<SpartanArmorMapper>();
         services.AddTransient<SpartanRenderSource>();
+        services.AddTransient<SpartanPictureStore>();
         // League matches' theater films from Halo, kept and decoded into replays (MatchFilmSource, run by the job below): the
         // chunks come from Halo's film storage, and the decoder is a file in the image (film-replay)
         services.AddOptions<MatchFilmsOptions>().Bind(configuration.GetSection("MatchFilms"));
@@ -174,6 +175,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddTransient<ModeInfoSource>();
         services.AddScoped<Application.MatchDetails.ICourtModelFiles, CourtModelFiles>();
         services.AddScoped<Application.Spartan.ISpartanFiles, SpartanFiles>();
+        services.AddScoped<Application.Spartan.ISpartanPictures, SpartanPictureStore>();
         // The game's own Spartan clips for the theater view, from the same render service
         // (kept in the database by SpartanClipsSource, run by the job below, and served from there)
         services.AddOptions<SpartanClipsOptions>().Bind(configuration.GetSection("SpartanClips"));

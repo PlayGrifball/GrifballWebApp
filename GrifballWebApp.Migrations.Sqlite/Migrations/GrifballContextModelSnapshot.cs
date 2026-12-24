@@ -15,7 +15,7 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261223100643_CourtModelPriorities";
+    public override string LastMigrationId => "20261224074127_SpartanPictures";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -8141,6 +8141,33 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                 b.HasAnnotation("Grif:HistoryOf", "Roles");
             });
 
+        modelBuilder.Entity("GrifballWebApp.Domain.Players.SpartanPicture", b =>
+            {
+                b.Property<string>("Id")
+                    .HasMaxLength(32)
+                    .HasColumnType("TEXT")
+                    .UseCollation("NOCASE");
+
+                b.Property<byte[]>("Content")
+                    .IsRequired()
+                    .HasColumnType("BLOB");
+
+                b.Property<string>("ContentType")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("TEXT")
+                    .UseCollation("NOCASE");
+
+                b.Property<DateTime>("NamedAt")
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.HasIndex("NamedAt");
+
+                b.ToTable("SpartanPictures", "Xbox");
+            });
+
         modelBuilder.Entity("GrifballWebApp.Domain.Players.StaffAction", b =>
             {
                 b.Property<int>("StaffActionID")
@@ -9237,9 +9264,34 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                     .HasColumnType("TEXT")
                     .UseCollation("NOCASE");
 
+                b.Property<bool>("PicturesShared")
+                    .HasColumnType("INTEGER");
+
                 b.HasKey("UserId", "Name");
 
                 b.ToTable("UserSpartanFiles", "Xbox");
+            });
+
+        modelBuilder.Entity("GrifballWebApp.Domain.Players.UserSpartanFilePicture", b =>
+            {
+                b.Property<int>("UserId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("Name")
+                    .HasMaxLength(40)
+                    .HasColumnType("TEXT")
+                    .UseCollation("NOCASE");
+
+                b.Property<string>("PictureId")
+                    .HasMaxLength(32)
+                    .HasColumnType("TEXT")
+                    .UseCollation("NOCASE");
+
+                b.HasKey("UserId", "Name", "PictureId");
+
+                b.HasIndex("PictureId");
+
+                b.ToTable("UserSpartanFilePictures", "Xbox");
             });
 
         modelBuilder.Entity("GrifballWebApp.Domain.Players.UserSpartanRender", b =>
@@ -11837,6 +11889,21 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                 b.Navigation("Render");
             });
 
+        modelBuilder.Entity("GrifballWebApp.Domain.Players.UserSpartanFilePicture", b =>
+            {
+                b.HasOne("GrifballWebApp.Domain.Players.SpartanPicture", null)
+                    .WithMany()
+                    .HasForeignKey("PictureId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("GrifballWebApp.Domain.Players.UserSpartanFile", null)
+                    .WithMany("Pictures")
+                    .HasForeignKey("UserId", "Name")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
         modelBuilder.Entity("GrifballWebApp.Domain.Players.UserSpartanRender", b =>
             {
                 b.HasOne("GrifballWebApp.Domain.Players.User", "User")
@@ -12137,6 +12204,11 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                 b.Navigation("UserLogins");
 
                 b.Navigation("UserRoles");
+            });
+
+        modelBuilder.Entity("GrifballWebApp.Domain.Players.UserSpartanFile", b =>
+            {
+                b.Navigation("Pictures");
             });
 
         modelBuilder.Entity("GrifballWebApp.Domain.Players.UserSpartanRender", b =>

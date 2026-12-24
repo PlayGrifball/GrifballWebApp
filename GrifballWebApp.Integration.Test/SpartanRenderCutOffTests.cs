@@ -47,7 +47,7 @@ public class SpartanRenderCutOffTests
         catalogs.Get(Arg.Any<CancellationToken>()).Returns((SpartanCatalog?)null);
         using var http = new HttpClient();
         var source = new SpartanRenderSource(_context, null!, catalogs, new InfiniteSpartanRenderClient(http), Options.Create(new SpartanRenderOptions()),
-            TimeProvider.System, new XboxArmorThrottle(), NullLogger<SpartanRenderSource>.Instance, new SpartanRenderProgress());
+            TimeProvider.System, new XboxArmorThrottle(), NullLogger<SpartanRenderSource>.Instance, new SpartanRenderProgress(), new SpartanPictureStore(_context, TimeProvider.System));
 
         var report = await source.RunAsync();
 

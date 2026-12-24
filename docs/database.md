@@ -627,7 +627,7 @@ erDiagram
 
 ### Xbox
 
-Xbox users, past gamertags, XUID lookups, images and equipped armor (10 tables).
+Xbox users, past gamertags, XUID lookups, images and equipped armor (12 tables).
 
 ```mermaid
 erDiagram
@@ -637,6 +637,14 @@ erDiagram
     PastGamertags {
         int XboxGamertagHistoryID PK
         long XboxUserID FK
+    }
+    SpartanPictures {
+        string Id PK
+    }
+    UserSpartanFilePictures {
+        int UserId PK, FK
+        string Name PK, FK
+        string PictureId PK, FK
     }
     UserSpartanFiles {
         int UserId PK, FK
@@ -667,6 +675,8 @@ erDiagram
     Users {
         external Auth
     }
+    SpartanPictures ||--o{ UserSpartanFilePictures : "PictureId"
+    UserSpartanFiles ||--o{ UserSpartanFilePictures : "UserId, Name"
     UserSpartanRenders ||--o{ UserSpartanFiles : "UserId"
     Users ||--o{ UserSpartanRenders : "UserId"
     Users ||--o{ UserSpartans : "UserId"
@@ -758,6 +768,8 @@ would only grow:
 | `Xbox.XboxUserGamertagChecks` | When the gamertag refresh last got an answer from Halo for each account, and whether Halo still resolves it (`NoLongerResolves`); `HaloErrors` (with `HaloErrorsSince`) marks an account Halo returns a server error for when asked alone, which is also unresolved, left out of the regular batches and asked again about once a month; rewritten on every check |
 | `Xbox.UserSpartanRenders` | Whether a user's Spartan render is asked for, running, done or failed, and whether a person asked for it (`Asked`: made before the ones the job asks for on its own); bookkeeping the render job rewrites |
 | `Xbox.UserSpartanFiles` | The six rendered files (models and pictures) of a user's Spartan, replaced whole by each render |
+| `Xbox.SpartanPictures` | The armor coatings' pictures the rendered models share, each kept once and let go of 30 days after a file last named it: whole files that never change |
+| `Xbox.UserSpartanFilePictures` | Which of them each rendered file shows, replaced with the file |
 | `Xbox.HaloItems` | Halo Infinite's armor and coatings as the item job read them: Halo's data, whole pictures |
 | `Infinite.MatchFilms` | Where each match's theater film stands (saved, not at Halo, or a fetch to try again) and whether it is decoded; bookkeeping the film job rewrites |
 | `Infinite.MatchFilmChunks` | The film itself as downloaded from Halo: whole files that never change |

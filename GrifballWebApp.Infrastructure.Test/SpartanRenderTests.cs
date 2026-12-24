@@ -137,7 +137,7 @@ public class SpartanRenderTests : SqliteContextFixture
     {
         var mapper = new SpartanArmorMapper(_halo, HybridCaches.InMemory()) { Delay = (_, _) => Task.CompletedTask };
         var client = new InfiniteSpartanRenderClient(new HttpClient(_service) { BaseAddress = new Uri("http://render.test/") });
-        return new SpartanRenderSource(Context, mapper, _catalogs, client, Options.Create(_options), _time, _throttle, NullLogger<SpartanRenderSource>.Instance, _progress)
+        return new SpartanRenderSource(Context, mapper, _catalogs, client, Options.Create(_options), _time, _throttle, NullLogger<SpartanRenderSource>.Instance, _progress, new SpartanPictureStore(Context, _time))
         {
             Delay = (_, _) =>
             {
@@ -608,6 +608,19 @@ public class SpartanRenderTests : SqliteContextFixture
             Assert.That((await RenderOf(userId)).State, Is.EqualTo(UserSpartanRenderState.Done));
             Assert.That(await FileNamesOf(userId), Has.Count.EqualTo(8), "with the phone copy");
         }
+    }
+
+    [Test]
+    public async Task ARender_IsMade_WhenTheSharedPicturesCannotBeTidiedUp()
+    {
+        await UserAsync(Choice);
+        Context.SpartanPictures.Add(SpartanPicture.Of([1], "image/webp", Start.UtcDateTime.AddYears(-1)));
+        await Context.SaveChangesAsync();
+        await Context.Database.ExecuteSqlAsync($"CREATE TRIGGER Stuck BEFORE DELETE ON SpartanPictures BEGIN SELECT RAISE(ABORT, 'stuck'); END");
+
+        var report = await Source().RunAsync();
+
+        Assert.That((report.Done, report.Split, report.PicturesLetGo), Is.EqualTo((1, 0, 0)));
     }
 
     [Test]
