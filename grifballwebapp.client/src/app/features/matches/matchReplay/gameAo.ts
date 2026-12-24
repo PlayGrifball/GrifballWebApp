@@ -540,6 +540,8 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
       else mirrors?.leave(pass);
       renderer.setRenderTarget(before);
     },
+    /** What the mirrors' passes are drawn with (null without them): their shaders are to be made ahead. */
+    get mirrored() { return mirrors?.looks ?? null; },
     /** What is mirrored on the screen is worked out from now on, from the same pictures. */
     mirror(given: GameScreenMirrors) {
       mirrors = given;
