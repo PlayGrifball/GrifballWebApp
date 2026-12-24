@@ -50,7 +50,7 @@ describe('the game\'s cubemap filter', () => {
     ]);
     const box = filtered[0].scene as THREE.Mesh<THREE.BoxGeometry, THREE.ShaderMaterial>;
     expect(box.material.uniforms['source'].value).toBe(court[0].target.texture);
-    expect(filtered[0].target.texture).toBe(made.texture);
+    expect<THREE.Texture>(filtered[0].target.texture).toBe(made.texture);
     expect(made.texture.mipmaps).toHaveSize(CUBE_LEVELS);
     // The renderer is left as it was
     expect(renderer.autoClear).toBeFalse();
