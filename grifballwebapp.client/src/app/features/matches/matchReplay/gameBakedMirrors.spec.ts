@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { BAKED_CUBEMAP_HEIGHT, BAKED_GLSL, BAKED_PATCH, BAKED_UNIFORMS, DIFFUSE_LINE, gameBakedUniforms, MIRRORED_AT, MIRRORED_GLSL, withGameBakedMirrors } from './gameBakedMirrors';
-import { FACE_AT, FACE_GLSL } from './gameScreenMirrors';
 import { gameVolumeUniforms, VOLUME_CHUNK, VOLUME_LINE } from './gameReflectionVolume';
 
 describe('gameBakedMirrors', () => {
@@ -37,9 +36,6 @@ describe('gameBakedMirrors', () => {
     expect(wall.customProgramCacheKey()).toContain(BAKED_PATCH);
     expect(glow.customProgramCacheKey()).toBe(before);
     expect([ready.has(wall), ready.has(glow)]).toEqual([true, false]);
-
-    // The piece's own face, kept before its normal map is read
-    expect(compiled(wall, `void main() {}\n${FACE_AT}\n#include <${VOLUME_CHUNK}>`).fragmentShader).toContain(FACE_GLSL);
 
     // Once
     const patched = wall.onBeforeCompile;

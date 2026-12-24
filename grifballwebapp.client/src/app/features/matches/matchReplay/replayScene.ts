@@ -18,6 +18,7 @@ import { DepthFirst, depthFirst } from './gameDepthFirst';
 import { FarCopies, farCopies, mayJoin, oneOf } from './gameFarCopies';
 import { frameView } from './gameFrameView';
 import { canKeepShadows, castHidden, castMoving, HIDDEN_LAYER, keepShadows, KeptShadows, SHADOW_BIAS_TEXELS, texelOf } from './gameShadowKeep';
+import { castShadowMeshes } from './gameShadowMeshes';
 import { joinShader } from './shaderPatch';
 import { isShape, joinShapes, shapeOf } from './gameWhole';
 import { applyGameRocks } from './gameRocks';
@@ -1599,6 +1600,11 @@ export const createReplayScene = async (
       mesh.castShadow = materials.every(m => !m.transparent);
       mesh.receiveShadow = true;
     });
+    try {
+      castShadowMeshes(THREE, model);
+    } catch (error) {
+      log.warn('The court\'s shadow meshes could not be read: its pieces cast their own shadows', error);
+    }
     const kept = canKeepShadows(drawing.renderer) ? keepShadows(THREE, drawing.renderer, csm, scene, camera) : null;
     const made: Cascades = { csm, kept, ready: new WeakSet(), sun };
     receiveCascades(made, model);

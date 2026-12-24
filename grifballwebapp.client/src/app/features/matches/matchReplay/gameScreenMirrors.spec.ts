@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { BAKED_GLSL } from './gameBakedMirrors';
-import { FACE_AT, FACE_GLSL, gameScreenMirrors, HALVED_FRAGMENT, HIGHEST, MIRRORED_LEVEL, RAY_FRAGMENT, SCREEN_MIRRORED_GLSL, SCREEN_MIRRORS, SPREAD_FRAGMENT } from './gameScreenMirrors';
+import { gameScreenMirrors, HALVED_FRAGMENT, HIGHEST, MIRRORED_LEVEL, RAY_FRAGMENT, SCATTER, SCREEN_MIRRORED_GLSL, SCREEN_MIRRORS, SMEARED_FRAGMENT, SPREAD_FRAGMENT } from './gameScreenMirrors';
 
 describe('gameScreenMirrors', () => {
   /** The passes a frame draws, by name, with where they are drawn to. */
@@ -45,9 +45,15 @@ describe('gameScreenMirrors', () => {
     expect(drawn[0]).toEqual({ name: 'game-mirrors-none', target, layer: 2 });
     const was = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     camera.position.set(3, 2, 1);
-    expect(frame()).toEqual(['game-mirrors-halved', 'game-mirrors', 'game-mirrors-spread']);
+    expect(frame()).toEqual(['game-mirrors-halved', 'game-mirrors', 'game-mirrors-smeared', 'game-mirrors-spread']);
     expect([(drawn[1].target as THREE.WebGLRenderTarget).width, (drawn[1].target as THREE.WebGLRenderTarget).height]).toEqual([401, 225]);
-    expect(drawn[2]).toEqual({ name: 'game-mirrors-spread', target, layer: 2 });
+    // The smear reads the rays' picture, and the whole picture the smear
+    const reads = (name: string) => materials.get(name)!.uniforms['mirrored'].value;
+    expect(reads('game-mirrors-smeared')).toBe((drawn[1].target as THREE.WebGLRenderTarget).texture);
+    expect(reads('game-mirrors-spread')).toBe((drawn[2].target as THREE.WebGLRenderTarget).texture);
+    expect(reads('game-mirrors-spread')).not.toBe(reads('game-mirrors-smeared'));
+    expect((drawn[2].target as THREE.WebGLRenderTarget).width).toBe(401);
+    expect(drawn[3]).toEqual({ name: 'game-mirrors-spread', target, layer: 2 });
     const uniforms = materials.get('game-mirrors')!.uniforms;
     expect(uniforms['toLast'].value.toArray()).toEqual(was.multiply(camera.matrixWorld).toArray());
     expect(uniforms['range'].value.toArray()).toEqual([0.2, 500]);
@@ -56,7 +62,7 @@ describe('gameScreenMirrors', () => {
     // The canvas has another size now: the last frame has not yet
     expect(frame({ width: 640, height: 360 })).toEqual(['game-mirrors-none']);
     last.setSize(640, 360);
-    expect(frame({ width: 640, height: 360 })).toEqual(['game-mirrors-halved', 'game-mirrors', 'game-mirrors-spread']);
+    expect(frame({ width: 640, height: 360 })).toEqual(['game-mirrors-halved', 'game-mirrors', 'game-mirrors-smeared', 'game-mirrors-spread']);
     mirrors.dispose();
   });
 
@@ -65,7 +71,7 @@ describe('gameScreenMirrors', () => {
     expect(HIGHEST).toBeCloseTo(27.4, 1);
     frame();
     camera.position.y = HIGHEST - 0.1;
-    expect(frame()).toHaveSize(3);
+    expect(frame()).toHaveSize(4);
     camera.position.y = HIGHEST + 0.1;
     expect(frame()).toEqual(['game-mirrors-none']);
     expect(frame()).toEqual([]);
@@ -73,13 +79,21 @@ describe('gameScreenMirrors', () => {
     expect(frame({ width: 640, height: 360 })).toEqual(['game-mirrors-none']);
     frame();
     camera.position.y = 2;
-    expect(frame()).toHaveSize(3);
+    expect(frame()).toHaveSize(4);
   });
 
-  it('is looked up where the pixel\'s own normal sends the light: the piece\'s face kept before its normal map', () => {
-    expect(THREE.ShaderLib.standard.fragmentShader).toContain(FACE_AT);
-    expect(FACE_GLSL).toBe(FACE_AT + '\n\tgameFace = normal;');
-    expect(SCREEN_MIRRORED_GLSL).toContain('reflect( reflect( - viewDir, normal ), gameFace )');
+  it('smears what it found as the floor\'s normals throw it, the wider the farther the ray went, and only over the same face', () => {
+    expect(SCATTER).toBeCloseTo(0.02, 9);
+    // The ray's share of the way comes with its confidence, in one number
+    expect(RAY_FRAGMENT).toContain('packed( min( sure, min( inside.x, inside.y ) ), share )');
+    expect(SMEARED_FRAGMENT).toContain('vec2 deviation = 0.04 * share');
+    expect(SMEARED_FRAGMENT).toContain('< 0.9 ) continue;');
+    const packed = (sure: number, share: number) => Math.floor(sure * 64 + 0.5) + Math.min(share, 0.95);
+    expect(RAY_FRAGMENT).toContain('return floor( sure * 64.0 + 0.5 ) + min( share, 0.95 );');
+    // As a half float keeps it, at the most confidence there is: neither takes from the other
+    const kept = THREE.DataUtils.fromHalfFloat(THREE.DataUtils.toHalfFloat(packed(0.8, 1))), whole = Math.floor(kept);
+    expect(whole / 64).toBeCloseTo(0.8, 2);
+    expect(kept - whole).toBeCloseTo(0.95, 1);
   });
 
   it('leaves a cubemap\'s face without', () => {

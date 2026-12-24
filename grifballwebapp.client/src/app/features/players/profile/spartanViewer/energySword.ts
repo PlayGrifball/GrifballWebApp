@@ -167,6 +167,20 @@ export const bladeMaterial = (THREE: Three, ext: EnergySwordExtension, maps: Rec
   });
 
 /**
+ * What lights each blade of a mesh by `view`, each time it is drawn. Out here, not where the blades are made: a function
+ * made there keeps all that was at hand there for as long as the mesh lives, the model's whole file with it.
+ */
+const lightEach = (blades: { uniforms: Record<string, { value: unknown }>, values: Record<string, unknown> }[], view: () => BladeView) => () => {
+  const { seconds, exposure } = view();
+  for (const { uniforms, values } of blades) {
+    const kept = exposure === null ? BLADE_DAY_NIGHT : bladeDayNight(values, exposure);
+    uniforms['time'].value = seconds;
+    uniforms['emissive'].value = num(values, 'emissive_strength') * (exposure === null ? BLADE_EXPOSURE : kept);
+    uniforms['alphaMultiplier'].value = num(values, 'alpha_multiplier', 1) * kept;
+  }
+};
+
+/**
  * Draws every blade in the model with its shader: each material carrying the extension (and all its textures) is
  * replaced. Returns the blade materials, whose time the caller advances each frame, unless it gives a `view`: asked each
  * time a blade is drawn, it tells what into. In a frame of the game's own light the blade is as strong as its material
@@ -193,19 +207,9 @@ export const applyEnergySwords = async (
     }));
     mesh.material = Array.isArray(mesh.material) ? replaced : replaced[0];
     const drawn = replaced.flatMap((m, i) => (m === materials[i] ? [] : [{ uniforms: (m as InstanceType<Three['ShaderMaterial']>).uniforms, values: valuesOf(materials[i]) }]));
-    if (view && drawn.length > 0) mesh.onBeforeRender = () => {
-      const { seconds, exposure } = view();
-      for (const { uniforms, values } of drawn) light(uniforms, values, seconds, exposure);
-    };
+    if (view && drawn.length > 0) mesh.onBeforeRender = lightEach(drawn, view);
   }
   return [...made.values()].filter((m): m is InstanceType<Three['ShaderMaterial']> => m !== null);
-
-  function light(uniforms: Record<string, { value: unknown }>, values: Record<string, unknown>, seconds: number, exposure: number | null) {
-    const kept = exposure === null ? BLADE_DAY_NIGHT : bladeDayNight(values, exposure);
-    uniforms['time'].value = seconds;
-    uniforms['emissive'].value = num(values, 'emissive_strength') * (exposure === null ? BLADE_EXPOSURE : kept);
-    uniforms['alphaMultiplier'].value = num(values, 'alpha_multiplier', 1) * kept;
-  }
 
   async function build(ext: EnergySwordExtension) {
     if (SLOTS.some(slot => ext.textures[slot] === undefined)) return null;
