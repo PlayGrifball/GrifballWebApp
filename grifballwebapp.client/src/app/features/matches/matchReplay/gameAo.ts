@@ -41,6 +41,9 @@
  *   here it is 1.0125 (`AO_POWER`).
  *
  * INFERRED:
+ * - that it takes the drawn normals: the game can also work them out from the depths (compute shader shbc 1359953799, by a
+ *   switch at 0x1408d94c7 whose value was not found). MEASURED: with the drawn ones 20 of the game's pictures are met
+ *   better (a mean error of 3.33 of 255, 3.53 with the others);
  * - the spot and point lights' share on their specular light, and the "specular occlusion" of the reflections: not
  *   followed in the game's shaders. Here those lights' specular is left alone and the reflections take three.js's own
  *   specular occlusion.
@@ -48,7 +51,7 @@
  * OURS, not the game's: the noise is a 4 x 4 ordered pattern, not the game's blue-noise picture; a depth-aware average
  * over 4 x 4 pixels stands for the game's blur, its spreading and its filter over time; the coarse pictures read the
  * depths of the screen's own pixels, not averages of them; the
- * normals are the pieces' own and the rocks' sculpted ones (no other normal maps, the game's have them); see-through and cut-out pieces neither shade nor are shaded (the
+ * normals are the pieces' own and the rocks' whole relief (no other normal maps, the game's have them); see-through and cut-out pieces neither shade nor are shaded (the
  * game's are drawn after its lighting too).
  */
 import { DEPTH_GLSL, flatCamera } from './gameDepth';
@@ -56,7 +59,7 @@ import { PROBE_LIGHT } from './gameAmbient';
 import { isFarPiece } from './gameFar';
 import { GameProbes, PROBES_SEEN } from './gameProbes';
 import { GAME_NORMAL, NORMALS_PATCH, OWN_NORMAL } from './gameNormals';
-import { reliefNormals, reliefOf } from './gameRocks';
+import { reliefNormals, reliefOf, RockRelief } from './gameRocks';
 import { GameScreenMirrors } from './gameScreenMirrors';
 import { joinShader } from './shaderPatch';
 import { shapeOf } from './gameWhole';
@@ -339,11 +342,11 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
   // Turned as the game turns them, like the lit materials' (gameNormals.ts)
   for (const material of normals) joinShader(material, NORMALS_PATCH, shader => { shader.vertexShader = shader.vertexShader.replace(OWN_NORMAL, GAME_NORMAL); });
   const kinds: Mesh[][] = normals.map(() => []);
-  /** The rocks, by the picture of their own normals: each such picture has a material that draws it. */
-  const reliefs = new Map<object, { material: Material, rocks: Mesh[] }>();
-  const rocksOf = (own: NonNullable<ReturnType<typeof reliefOf>>): Mesh[] => {
-    const found = reliefs.get(own) ?? { material: reliefNormals(THREE, own), rocks: [] };
-    reliefs.set(own, found);
+  /** The rocks, by their relief: each has a material that draws it. */
+  const reliefs = new Map<RockRelief, { material: Material, rocks: Mesh[] }>();
+  const rocksOf = (relief: RockRelief): Mesh[] => {
+    const found = reliefs.get(relief) ?? { material: reliefNormals(THREE, relief), rocks: [] };
+    reliefs.set(relief, found);
     return found.rocks;
   };
   /** The shapes drawn in their parts' place (gameWhole.ts), and the layers they are on: no camera sees them otherwise. */
@@ -422,7 +425,7 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
       return false;
     }
     for (const material of Array.isArray(part.material) ? part.material : [part.material]) if (!ready.has(material)) join(material);
-    // A mountain past the far plane is cut off in this pass: it had the whole sky's light, as if nothing stood there
+    // A mountain past the far plane would be cut off in this pass: it had the whole sky's light, as if nothing stood there
     if (isFarPiece(part)) joinUnseen(part);
     return true;
   };
@@ -463,9 +466,11 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
       part.layers.mask = 0;
       return;
     }
-    const own = reliefOf(drawn.material);
-    if (own) {
-      rocksOf(own).push(drawn);
+    // OURS: a mountain that reaches past the far plane has no occlusion, or its nearer slope would lie darker, up to an edge
+    if (isFarPiece(part)) return;
+    const relief = reliefOf(drawn.material);
+    if (relief) {
+      rocksOf(relief).push(drawn);
       return;
     }
     const shape = shapeOf(drawn);

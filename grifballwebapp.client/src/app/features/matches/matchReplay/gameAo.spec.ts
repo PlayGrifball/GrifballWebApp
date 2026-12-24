@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { AO_AMBIENT, AO_FRAGMENT_TOP, AO_PATCH, AO_INTENSITY, AO_LAYERS, AO_LIGHTS, AO_POWER, AO_TUNABLES, AoRenderer, ARC_COSINE, GAME_UNIT, gameAo, joinLayers, layerPixels, occludedFragment, OCCLUSION, shares, solidPiece, stepOnScreen } from './gameAo';
 import { FOG_PATCH, withGameFog } from './gameFog';
 import { GAME_NORMAL } from './gameNormals';
+import { applyGameRocks, ROCK_EXTENSION } from './gameRocks';
 import { castMoving } from './gameShadowKeep';
 import { joinShapes, shapeOf } from './gameWhole';
 
@@ -253,16 +254,20 @@ describe('gameAo', () => {
     ao.dispose();
   });
 
-  it('draws rocks with their sculpted normals, all of one picture together, and every other piece with its own as the game turns them', () => {
+  it('draws rocks with their relief, all of one kind together, and every other piece with its own normals as the game turns them', async () => {
     const { renderer, drawn } = fakeRenderer();
     const shown: string[] = [], own = renderer.render.bind(renderer);
     renderer.render = ((drawing: THREE.Object3D) => {
       if (drawing.name === '') shown.push(drawing.children.map(part => part.name).join());
       own(drawing);
     }) as never;
-    const scene = new THREE.Scene(), one = new THREE.Texture(), two = new THREE.Texture(), geometry = new THREE.BufferGeometry();
-    const rock = (name: string, normalMap: THREE.Texture) => Object.assign(new THREE.Mesh(geometry, Object.assign(new THREE.MeshStandardMaterial({ normalMap }), { userData: { rockRelief: true } })), { name });
-    scene.add(rock('cliff', one), Object.assign(new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ normalMap: two })), { name: 'wall' }), rock('stone', two), rock('cliff 2', one));
+    const layer = { colors: [[0, 0, 0], [0, 0, 0], [0, 0, 0]], rough: [0, 1], strength: 1, second: false, scale: [1, 1], offset: [0, 0], bumpsScale: [1, 1], bumpsOffset: [0, 0] };
+    const textures = { weights: 0, control0: 1, bumps0: 2, control1: 3, bumps1: 4, control2: 5, bumps2: 6 };
+    const scene = new THREE.Scene(), geometry = new THREE.BufferGeometry(), standard = () => new THREE.MeshStandardMaterial({ normalMap: new THREE.Texture() });
+    const kind = (picture: number) => Object.assign(standard(), { userData: { gltfExtensions: { [ROCK_EXTENSION]: { strength: 1, layers: [layer, layer, layer], textures: { ...textures, own: picture } } } } });
+    const cliff = kind(7), stone = kind(8), piece = (name: string, material: THREE.Material) => Object.assign(new THREE.Mesh(geometry, material), { name });
+    scene.add(piece('cliff', cliff), piece('wall', standard()), piece('stone', stone), piece('cliff 2', cliff));
+    expect(await applyGameRocks(THREE, scene, () => Promise.resolve(new THREE.Texture()), { warn: () => undefined } as never)).toBe(2);
     const ao = gameAo(THREE, renderer);
 
     ao.draw(scene, new THREE.PerspectiveCamera());
@@ -270,8 +275,8 @@ describe('gameAo', () => {
 
     expect(shown).toEqual(['wall', 'cliff,cliff 2', 'stone', 'wall', 'cliff,cliff 2', 'stone']);
     const materials = drawn.filter(d => d.name === '').map(d => d.override as THREE.MeshNormalMaterial);
-    expect(materials.slice(0, 3).map(material => material.normalMap)).toEqual([null, one, two]);
-    expect(materials.slice(3)).withContext('made once').toEqual(materials.slice(0, 3));
+    expect(materials.slice(0, 3).map(material => material.normalMap)).toEqual([null, cliff.normalMap, stone.normalMap]);
+    expect(materials.slice(3).every((material, i) => material === materials[i])).withContext('made once').toBeTrue();
     const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.normal.vertexShader, fragmentShader: THREE.ShaderLib.normal.fragmentShader };
     materials[0].onBeforeCompile(shader as never, null as never);
     expect(shader.vertexShader).toContain(GAME_NORMAL);
