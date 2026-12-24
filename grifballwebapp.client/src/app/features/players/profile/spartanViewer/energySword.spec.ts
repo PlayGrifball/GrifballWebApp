@@ -80,6 +80,35 @@ describe('applyEnergySwords', () => {
     expect(now()[0]).withContext('armor is no blade').toBe(4);
   });
 
+  it('lets go of the file its textures came from: eight Spartans\' files are hundreds of megabytes', async () => {
+    const THREE = await import('three');
+    const root = new THREE.Group();
+    const view = (): BladeView => ({ seconds: 0, exposure: null });
+    // What is loaded, and something nobody holds: once the browser has cleared that away, it had its chance at the file too
+    const load = async () => {
+      const material = new THREE.MeshStandardMaterial();
+      material.userData['gltfExtensions'] = { [ENERGY_SWORD_EXTENSION]: blade() };
+      root.add(new THREE.Mesh(new THREE.BufferGeometry(), material));
+      const file = { bytes: new ArrayBuffer(1024) }, nobodys = { bytes: new ArrayBuffer(1024) };
+      await applyEnergySwords(THREE, root, async () => (file.bytes.byteLength > 0 ? new THREE.Texture() : Promise.reject(new Error('empty'))), { warn: () => undefined }, view);
+      return [new WeakRef(file), new WeakRef(nobodys)];
+    };
+    const [file, nobodys] = await load();
+
+    // The browser clears away when much was asked for: in a turn of its own, as what was looked at is kept to the turn's end
+    const turn = () => new Promise(resolve => setTimeout(resolve));
+    const asked: number[][] = [];
+    for (let i = 0; i < 100 && nobodys.deref(); i++) {
+      await turn();
+      asked[i % 8] = new Array<number>(4e6).fill(i);
+      await turn();
+    }
+
+    if (nobodys.deref()) { pending('This browser cleared nothing away.'); return; }
+    expect(file.deref()).toBeUndefined();
+    expect((root.children[0] as InstanceType<typeof THREE.Mesh>).material).toBeInstanceOf(THREE.ShaderMaterial);
+  });
+
   it('dims a blade from its noon strength to its midnight one as the camera\'s exposure rises, and one without the two not at all', () => {
     const values = { noon_exposure: -1.25, midnight_exposure: 1, noon_exposure_mult: 1, midnight_exposure_mult: 0.4 };
 
