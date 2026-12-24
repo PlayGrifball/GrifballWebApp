@@ -7,7 +7,7 @@
  */
 import { reverseDepth } from './gameDepth';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { applyEnergySwords, releaseModel, SceneRenderer } from '../../players';
+import { applyEnergySwords, BladeView, releaseModel, SceneRenderer } from '../../players';
 import { FirstPersonClipFacts, FirstPersonLayer } from './replayFirstPerson';
 import { showWeapon, weaponNodes } from './replayHeld';
 import { HeldClass, WeaponClass } from './replayAnimation';
@@ -115,6 +115,7 @@ export function createFirstPersonArms(
   THREE: Three,
   load: (url: string) => Promise<GLTF>,
   log: { warn(message: string, data?: Record<string, unknown>): void },
+  blades?: () => BladeView,
 ): FirstPersonArms {
   const scene = new THREE.Scene();
   scene.name = 'first-person';
@@ -212,7 +213,7 @@ export function createFirstPersonArms(
         }
         // Read before the blades are given their shader: a weapon is known by its mark
         const weapons = weaponNodes(model);
-        await applyEnergySwords(THREE, model, i => gltf.parser.getDependency('texture', i), log);
+        await applyEnergySwords(THREE, model, i => gltf.parser.getDependency('texture', i), log, blades);
         if (disposed) {
           releaseModel(THREE, scene, model);
           return false;
