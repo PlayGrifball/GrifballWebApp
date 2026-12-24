@@ -8,15 +8,18 @@ type Water = InstanceType<Three['MeshStandardMaterial']>;
 /**
  * A lake on a phone, which draws no water (gameWater.ts's shader reads what lies under it, a second pass over the
  * court): its sheet as the court's file has it, a dark smooth surface that mirrors the sky, told to look as the game's
- * lake does from afar. It costs a phone nothing a frame.
+ * lake does from afar. Its bed is seen through it, blended in the frame's one pass: as much of it wherever it lies, where
+ * the game's fades with the water's depth.
  * FITTED to the game's own pictures of Sigma Stadium's lake (shots 5 and 20): its green, and the one glint of the sun
  * where the sheet's own waves, too fine for a pixel, scattered white dots over a third of it.
  */
 export const LAKE_LOOK = {
-  roughness: 0.1,
+  /** How much of it hides its bed: from 0.4 to 1 the nearest to the game's in shots 3, 5, 20 and 22, with the colors below. */
+  opacity: 0.65,
+  roughness: 0.07,
   waves: 0.22,
   mirrored: 0.25,
-  color: [0.062, 0.062, 0],
+  color: [0.03, 0.045, 0.01],
 } as const;
 
 /** No wider than this it is a pane or a floor's plate, in meters. */
@@ -44,6 +47,10 @@ export function phoneLakes(THREE: Three, root: Object3D): number {
     joinShader(material, 'phone-lake', shader => {
       shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n\treflectedLight.indirectSpecular *= ${LAKE_LOOK.mirrored.toFixed(2)};`);
     });
+    material.transparent = true;
+    material.opacity = LAKE_LOOK.opacity;
+    // Before the court's panes: its middle may be nearer than theirs, and it would cover them
+    part.renderOrder = -1;
     lakes++;
   });
   return lakes;

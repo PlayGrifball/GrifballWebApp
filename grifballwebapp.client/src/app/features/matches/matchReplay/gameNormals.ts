@@ -34,6 +34,23 @@ export const GAME_NORMAL = /* glsl */ `mat3 gameTurn = mat3( modelViewMatrix );
 /** three.js's own, which GAME_NORMAL stands for. */
 export const OWN_NORMAL = '#include <defaultnormal_vertex>';
 
+/** What the render service names a material that wears a coating by: a phone's copy has the name still, and the baked picture alone. */
+const COATED = '|coating:';
+
+/**
+ * The materials under `root` that wear a coating on a desktop, where they are made anew and turn their normals as
+ * three.js does: a phone's baked ones are lit alike. MEASURED: the corner posts' tops in Sigma Stadium's shot 7, pieces
+ * drawn out along the walls, are dark in the game and so; by the matrix with its scale they faced the sun.
+ */
+export function coatedMaterials(root: Object3D): WeakSet<Material> {
+  const found = new WeakSet<Material>();
+  root.traverse(part => {
+    const mesh = part as Mesh;
+    if (mesh.isMesh) for (const material of [mesh.material].flat()) if (material.name.includes(COATED)) found.add(material);
+  });
+  return found;
+}
+
 /** Every lit material under `root` turns its normals as the game does. `ready`: those that already do. */
 export function withGameNormals(root: Object3D, ready = new WeakSet<Material>()): void {
   root.traverse(part => {

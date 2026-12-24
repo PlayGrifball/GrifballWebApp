@@ -1577,6 +1577,19 @@ describe('with the game\'s own clips', () => {
   };
   const slab = { position: [1, 2, 3], min: [-10, 1, -10], max: [10, 4, 10] };
 
+  it('mirrors the reflection volume\'s cubemap outside its box too on a phone, not the level\'s sky; a desktop keeps that sky there', async () => {
+    const width = spyOnProperty(window, 'innerWidth').and.returnValue(390);
+    mirrors = true;
+    for (const [side, everywhere] of [[390, 1], [1600, 0]]) {
+      width.and.returnValue(side);
+      const scene = await createReplayScene(sized(), replay, null, colors, none, log(), side < 700 ? phoneTargets() : targets());
+      expect(await scene.court(withEnvironment({ ...gameSkyEnvironment, reflectionVolumes: [slab] }))).toBeTrue();
+
+      expect(volumeOf(named('real-court'))?.['gameVolumeAll'].value).toBe(everywhere);
+      scene.dispose();
+    }
+  });
+
   it('mirrors the map\'s reflection volume where the court lies in its box: its cubemap drawn once from the volume\'s place after the court was drawn, the sky kept for the rest', async () => {
     spyOnProperty(window, 'innerWidth').and.returnValue(1600);
     mirrors = true;

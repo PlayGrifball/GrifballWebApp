@@ -26,7 +26,7 @@ import { isShape, joinShapes, shapeOf } from './gameWhole';
 import { applyGamePanes } from './gamePanes';
 import { applyGameRocks } from './gameRocks';
 import { phoneLakes } from './gamePhoneLake';
-import { withGameNormals } from './gameNormals';
+import { coatedMaterials, withGameNormals } from './gameNormals';
 import { fogTheSky, GAME_FOG_ACTIVE, gameFogUniforms, readGameFog, withGameFog } from './gameFog';
 import { gameStarsMesh, readGameStars, starsThroughFog, starsView } from './gameStars';
 import { gameNebulaMesh, readGameNebula } from './gameNebula';
@@ -407,7 +407,7 @@ export const createReplayScene = async (
     // graphics memory, more than a phone has
     await shrinkTextures(THREE, gltf.scene, onPhone() ? courtTextureOnPhone : courtTexture, log);
     // A piece scaled more along one axis than another is lit as the game lights it
-    withGameNormals(gltf.scene);
+    withGameNormals(gltf.scene, onPhone() ? coatedMaterials(gltf.scene) : undefined);
     // The file's glow is in the game's units (gameGlow.ts): drawn so through the game's display alone, else held to
     // its own colors, before the coatings read their zones
     const throughGame = gameLit(gltf.scene.userData['environment']);
@@ -1449,6 +1449,8 @@ export const createReplayScene = async (
     diffusing = diffused;
     const volume = drawing.environmentOf ? readGameReflectionVolumes(environment)[0] : undefined;
     const uniforms = gameVolumeUniforms(THREE), baked = drawing.environmentOf && readGameLightProbes(environment) ? gameBakedUniforms(uniforms) : null;
+    // The level's sky, a dusk its map has not, is left for what lies outside the volume where there is nothing better
+    uniforms.gameVolumeAll.value = onPhone() ? 1 : 0;
     const mirror: typeof mirrored = volume || baked
       ? { volume: volume ?? null, court: model, sky: skyMesh, frames: 0, drawn: false, made: [], uniforms, baked, ready: new WeakSet<Material>() } : null;
     if (mirror?.baked) withGameBakedMirrors(THREE, model, mirror.baked, mirror.ready);
