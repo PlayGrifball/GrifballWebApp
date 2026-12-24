@@ -132,6 +132,28 @@ describe('joinCoatedParts', () => {
     expect(partsVertex('#include <common>\n#include <uv_vertex>')).toContain('vCoatedPart = coatedPart;');
   });
 
+  it('fills the layer of a picture a part has not with its one color, and gives the joined parts their shader', async () => {
+    const bare = coating(1);
+    delete bare.textures.mask1;
+    const { THREE, root, node } = await weapon([coating(0), bare]);
+    expect(await joinCoatedParts(THREE, root)).toBe(2);
+    const look = (node.children[0] as InstanceType<Three['Mesh']>).material as InstanceType<Three['MeshStandardMaterial']>;
+    const { uniforms } = look as unknown as { uniforms: Record<string, { value: { image: { width: number, height: number, depth: number, data: Uint8Array } } }> };
+
+    const { width, height, depth, data } = uniforms['cMasks'].value.image;
+    const colors = Array.from({ length: depth }, (_, layer) => {
+      const pixels = new Uint32Array(data.slice(layer * width * height * 4, (layer + 1) * width * height * 4).buffer);
+      return new Set(pixels).size;
+    });
+    expect(colors.filter(count => count === 1)).withContext('layers of one color').toHaveSize(1);
+    const shader = { uniforms: {} as Record<string, unknown>, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
+    look.onBeforeCompile(shader as never, null as never);
+    expect(shader.uniforms['cNumbers']).toBe(uniforms['cNumbers']);
+    expect(shader.vertexShader).toContain('vCoatedPart = coatedPart;');
+    expect(shader.fragmentShader).toContain('texelFetch(cNumbers');
+    expect(look.customProgramCacheKey()).toContain('|parts');
+  });
+
   it('writes a part\'s numbers in its row', async () => {
     const { node } = await weapon([coating(1)]);
     const row = rowOf(((node.children[0] as InstanceType<Three['Mesh']>).material as unknown as { uniforms: Record<string, { value: unknown }> }).uniforms, [3, 4, 5, 1]);
