@@ -1065,6 +1065,8 @@ describe('with the game\'s own clips', () => {
     scene.score([1, 0]);
     const gltf = JSON.parse(atob(withEnvironment({ scoreboard: { teams: [{ team: 0, segments: [5], scores: { 1: [5] } }] } }).split(',')[1]));
     gltf.nodes[0].name = 'Lamp @5';
+    // Beside the camera: the board's segments are not drawn far from it (gameScoreboard.ts)
+    gltf.nodes[0].translation = draw(0).camera.position.toArray();
     expect(await scene.court('data:model/gltf+json;base64,' + btoa(JSON.stringify(gltf)))).toBeTrue();
     const lamp = (): Object3D => {
       const found: Object3D[] = [];
