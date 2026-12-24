@@ -198,6 +198,9 @@ describe('applyInfiniteCoatings', () => {
     material.onBeforeCompile(shader as never, undefined as never);
 
     expect(shader.uniforms['cGradients']).toBe(uniformsOf(material)['cGradients']);
+    // Its zones' numbers in one row, which three.js sends as they are
+    const tops = (shader.uniforms['cTop'] as { value: Float32Array }).value;
+    expect([tops.constructor, tops.length, [...tops.slice(0, 6)]]).toEqual([Float32Array, ZONES * 3, [1, 1, 1, 1, 1, 1]]);
     expect(shader.fragmentShader).toContain('co = coating(vNormalMapUv, vMapUv);');
     expect(material.customProgramCacheKey()).toBe(INFINITE_COATING_EXTENSION);
     // Without its swatches' normal maps: the part's own alone

@@ -342,6 +342,16 @@ export const coatingUniforms = (
   };
 };
 
+/**
+ * The uniforms as three.js sends them soonest: a list of vectors as its numbers in one row. It would put them in a row
+ * itself each time a part's material is drawn, a dozen lists for each of a Spartan's 30 or so parts, every frame.
+ */
+export const inRows = (uniforms: Record<string, { value: unknown }>): Record<string, { value: unknown }> =>
+  Object.fromEntries(Object.entries(uniforms).map(([name, uniform]) => {
+    const list = uniform.value as { toArray(): number[] }[];
+    return [name, Array.isArray(list) && typeof list[0]?.toArray === 'function' ? { value: new Float32Array(list.flatMap(vector => vector.toArray())) } : uniform];
+  }));
+
 /** One picture of each color, for a part missing one: no mask, no grime or scratches and full light, a flat normal. */
 const single = (THREE: Three, rgba: [number, number, number, number]) => {
   const t = new THREE.DataTexture(new Uint8Array(rgba), 1, 1);
@@ -492,8 +502,9 @@ const coatedMaterial = (
   const material = new THREE.MeshStandardMaterial({ name: old.name, side: old.side, normalMap: pictures.normal, map: tiles });
   const uniforms = coatingUniforms(THREE, ext, pictures, arrays, arrays.layers);
   if (ext.grimeTexCoord !== undefined) material.defines = { ...material.defines, GRIME_UV: attributeOf(ext.grimeTexCoord) };
+  const rows = inRows(uniforms);
   material.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, uniforms);
+    Object.assign(shader.uniforms, rows);
     shader.vertexShader = patchGrimeVertex(shader.vertexShader);
     shader.fragmentShader = patchCoatingShader(shader.fragmentShader);
   };
