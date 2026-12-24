@@ -1,7 +1,7 @@
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { MatchReplayComponent } from './matchReplay.component';
+import { MatchReplayComponent, seatsMs } from './matchReplay.component';
 import { REPLAY_SCENE, ReplayScene } from './replayScene';
 import { readReplay } from './replayFile';
 import { sampleReplayFile } from './replayFile.testing';
@@ -902,12 +902,12 @@ describe('MatchReplayComponent', () => {
       }
     };
     /** Turns to the theater with two players' Spartans found and the court asked for, its file still to come. */
-    const theater = async (files: string[][], court = new Promise<boolean>(() => undefined)) => {
+    const theater = async (files: string[][], court = new Promise<boolean>(() => undefined), file = sampleReplayFile()) => {
       asked = [];
       whenCourt = court;
-      fixture.componentRef.setInput('users', [{ xuid: '1', userID: 7 }, { xuid: '2', userID: 8 }]);
+      fixture.componentRef.setInput('users', files.map((_, i) => ({ xuid: `${i + 1}`, userID: 7 + i })));
       fixture.componentRef.setInput('courtModel', '/api/maps/a/b/court-model');
-      await load();
+      await load(file);
       button('Theater').click();
       await go();
       scenes[0].spartan.and.callFake((_player, url) => new Promise(shown => asked.push({ url, shown })));
@@ -941,11 +941,10 @@ describe('MatchReplayComponent', () => {
       expect(urls()).toEqual(['7/spartan/glb-lite']);
     });
 
-    it('shows everyone\'s small copy first, then the models, two at a time and the picked player\'s before the others\'', async () => {
+    it('shows everyone\'s small copy first, on the plain court, then asks for the court, then for the models, two at a time and the picked player\'s before the others\'', async () => {
       await theater([['glb-lite', 'glb-phone'], ['glb-lite', 'glb-phone']]);
-      scenes[0].court.calls.mostRecent().args[1]!();
-      await go();
       expect(urls()).toEqual(['7/spartan/glb-phone', '8/spartan/glb-phone']);
+      expect(scenes[0].court).not.toHaveBeenCalled();
 
       // Bo is picked; his model waits for his small copy, which would take its place
       playback.select(1);
@@ -955,6 +954,10 @@ describe('MatchReplayComponent', () => {
       expect(text('.mr-spartans')).withContext('the models are still to come').toBe('Loading the players\' Spartans…');
       expect(component.spartansShown()).toBe(1);
       asked[1].shown(true);
+      await go();
+      expect(urls()).toHaveSize(2);
+      expect(scenes[0].court).toHaveBeenCalledTimes(1);
+      scenes[0].court.calls.mostRecent().args[1]!();
       await go();
       expect(urls().slice(2)).toEqual(['8/spartan/glb-lite', '7/spartan/glb-lite']);
       expect(component.spartansShown()).toBe(2);
@@ -966,10 +969,28 @@ describe('MatchReplayComponent', () => {
       expect(text('.mr-spartans')).toBe('2 of 2 players shown as their Spartan');
     });
 
-    it('asks for no more of them for a theater turned from', async () => {
-      await theater([['glb-lite', 'glb-phone'], ['glb-lite', 'glb-phone']]);
+    it('asks for the court after some seconds whoever is still to come: a small copy not begun by then comes after the court\'s file', async () => {
+      const file = sampleReplayFile(), later = window.setTimeout.bind(window), waits: (() => void)[] = [];
+      spyOn(window, 'setTimeout').and.callFake(((todo: () => void, ms?: number) => (ms === seatsMs ? waits.push(todo) : later(todo, ms))) as never);
+      await theater([['glb-lite', 'glb-phone'], ['glb-lite', 'glb-phone'], ['glb-lite', 'glb-phone']], undefined, { ...file, players: file.players.map(player => ({ team: 1, ...player })) });
+      expect(scenes[0].court).not.toHaveBeenCalled();
+
+      waits.at(-1)!();
+      await go();
+      expect(scenes[0].court).toHaveBeenCalledTimes(1);
+      expect(urls()).toEqual(['7/spartan/glb-phone', '8/spartan/glb-phone']);
+      // A model still waits for its player's small copy
       scenes[0].court.calls.mostRecent().args[1]!();
       await go();
+      expect(urls().slice(2)).toEqual(['9/spartan/glb-phone']);
+      asked[0].shown(true);
+      asked[1].shown(true);
+      await go();
+      expect(urls().slice(3)).toEqual([jasmine.stringMatching(/^[78]\/spartan\/glb-lite$/)]);
+    });
+
+    it('asks for no more of them for a theater turned from', async () => {
+      await theater([['glb-lite', 'glb-phone'], ['glb-lite', 'glb-phone']]);
       button('2D').click();
       await go();
       asked[0].shown(true);
