@@ -140,9 +140,15 @@ async function colorsOf(page: Page, picture: Buffer): Promise<Record<keyof typeo
   }, [picture.toString('base64'), spots] as const);
 }
 
+/** How many textures a shader may read wherever the site is opened: Windows (Direct3D 11) and Macs allow 16, a runner's software renderer more. */
+const MOST_SAMPLERS = 16;
+/** The programs that read more textures than that, each by its material, with what it reads. */
+const crowded = ({ linked }: GlRecord): string[] => linked.filter(program => program.samplers.length > MOST_SAMPLERS)
+  .map(({ material, samplers }) => `${material}: ${samplers.length} samplers (${samplers.join(', ')})`);
+
 /** Waits until `left` names nothing more, or something is wrong already; then nothing may be: no shader, no draw, no word from the page. */
 async function drawnWhole(page: Page, complaints: string[], left: (record: GlRecord) => string[], timeout: number): Promise<GlRecord> {
-  let record: GlRecord = { broken: [], errors: [], programs: [] };
+  let record: GlRecord = { broken: [], errors: [], linked: [], programs: [] };
   await expect.poll(async () => {
     record = await readGl(page);
     return record.broken.length + record.errors.length + complaints.length > 0 || left(record).length === 0;
@@ -150,6 +156,8 @@ async function drawnWhole(page: Page, complaints: string[], left: (record: GlRec
   // Together: the console's word on a fault says more than the fault
   expect({ broken: record.broken, errors: record.errors, complaints }).toEqual({ broken: [], errors: [], complaints: [] });
   expect(left(record), 'parts not drawn').toEqual([]);
+  // Once all is drawn: every program of the look has been made
+  expect([...new Set(crowded(record))], `materials that read more than ${MOST_SAMPLERS} textures`).toEqual([]);
   return record;
 }
 

@@ -10,12 +10,17 @@ export interface GlProgram {
   counts: number[];
 }
 
+/** A program as it was linked: the material it was made for, and its texture samplers by name, each as often as it takes a texture unit (an array: its length). */
+export interface GlLinked { material: string, samplers: string[] }
+
 /** What the page's WebGL has done so far. */
 export interface GlRecord {
   /** Every shader that did not compile and every program that did not link, with the driver's own words. */
   broken: string[];
   /** Every error WebGL reported, with the draw it was found at. */
   errors: string[];
+  /** Every program that linked, those the app let go of since too. */
+  linked: GlLinked[];
   programs: GlProgram[];
 }
 
@@ -25,6 +30,7 @@ type Recorded = typeof globalThis & { glRecorder: Recorder };
 /** Starts the watch: before the page is opened. */
 export async function recordGl(page: Page): Promise<void> {
   await page.addInitScript(() => {
+    const linked: GlLinked[] = [];
     const broken: string[] = [], errors = new Set<string>();
     const drawn = new Map<WebGLProgram, Set<number>>();
     const contexts = new Map<WebGLProgram, WebGL2RenderingContext>();
@@ -32,9 +38,25 @@ export async function recordGl(page: Page): Promise<void> {
     const gl = WebGL2RenderingContext.prototype;
     const { linkProgram, useProgram, drawElements, drawArrays, drawElementsInstanced, drawArraysInstanced } = gl;
 
+    const samplersOf = (context: WebGL2RenderingContext, program: WebGLProgram): string[] => {
+      const kinds: number[] = [context.SAMPLER_2D, context.SAMPLER_3D, context.SAMPLER_CUBE, context.SAMPLER_2D_ARRAY, context.SAMPLER_2D_SHADOW, context.SAMPLER_CUBE_SHADOW, context.SAMPLER_2D_ARRAY_SHADOW,
+        context.INT_SAMPLER_2D, context.INT_SAMPLER_3D, context.INT_SAMPLER_CUBE, context.INT_SAMPLER_2D_ARRAY,
+        context.UNSIGNED_INT_SAMPLER_2D, context.UNSIGNED_INT_SAMPLER_3D, context.UNSIGNED_INT_SAMPLER_CUBE, context.UNSIGNED_INT_SAMPLER_2D_ARRAY];
+      return Array.from({ length: Number(context.getProgramParameter(program, context.ACTIVE_UNIFORMS)) }, (_, i) => context.getActiveUniform(program, i)!)
+        .filter(uniform => kinds.includes(uniform.type)).flatMap(({ name, size }) => size === 1 ? [name] : Array.from({ length: size }, (_, i) => name.replace(/\[0\]$/, `[${i}]`)));
+    };
+    /** The material three.js made a program for, by the lines it writes at the top of its shaders. */
+    const materialOf = (context: WebGL2RenderingContext, program: WebGLProgram): string => {
+      const source = (context.getAttachedShaders(program) ?? []).map(shader => context.getShaderSource(shader)).join('\n');
+      return ['SHADER_NAME', 'SHADER_TYPE'].map(line => new RegExp(`#define ${line} (\\S.*)`).exec(source)?.[1]).filter(Boolean).join(', a ') || 'an unnamed material';
+    };
+
     gl.linkProgram = function (program) {
       linkProgram.call(this, program);
-      if (this.getProgramParameter(program, this.LINK_STATUS)) return;
+      if (this.getProgramParameter(program, this.LINK_STATUS)) {
+        linked.push({ material: materialOf(this, program), samplers: samplersOf(this, program) });
+        return;
+      }
       const shaders = (this.getAttachedShaders(program) ?? []).filter(shader => !this.getShaderParameter(shader, this.COMPILE_STATUS));
       broken.push([this.getProgramInfoLog(program), ...shaders.map(shader => this.getShaderInfoLog(shader))].filter(Boolean).join('\n') || 'a program did not link, with no word why');
     };
@@ -101,7 +123,7 @@ export async function recordGl(page: Page): Promise<void> {
     };
     (globalThis as Recorded).glRecorder = {
       read: () => ({
-        broken, errors: [...errors],
+        broken, errors: [...errors], linked,
         // One the app let go of (a shader patched since) is no program anymore
         programs: [...drawn].flatMap(([program, counts]) => {
           const context = contexts.get(program)!;
