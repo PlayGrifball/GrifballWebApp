@@ -92,6 +92,12 @@ function boxOf(THREE: Three, node: Object3D): Box3 | null {
   return box.isEmpty() ? null : box;
 }
 
+/** How big a weapon is and where its middle is, in its node's own axes; null for a node with nothing drawn. */
+export function boxOfWeapon(THREE: Three, node: Object3D): { size: Vector3, middle: Vector3 } | null {
+  const box = (node.userData['falls'] ?? boxOf(THREE, node)) as Box3 | null;
+  return box && { size: box.getSize(new THREE.Vector3()), middle: box.getCenter(new THREE.Vector3()) };
+}
+
 /** Measures a weapon for its fall. As its model comes: its meshes may be drawn from elsewhere later. */
 export function measureWeapon(THREE: Three, node: Object3D): void {
   node.userData['falls'] = boxOf(THREE, node);

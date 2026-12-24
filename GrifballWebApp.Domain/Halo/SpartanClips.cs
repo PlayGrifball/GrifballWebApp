@@ -26,6 +26,11 @@ public class SpartanClips
     /// <summary>The weapon classes the render service has clips for.</summary>
     public static readonly IReadOnlyList<string> WeaponClasses = ["hammer", "sword", "ball"];
 
+    /// <summary>The key of the clips every Spartan shares whatever they hold (their recorded deaths, their lean, and what
+    /// their ragdoll is made of), kept and served as a weapon class's are (the render service's <c>GET /spartan-animations/shared</c>).
+    /// An older render service has none: the theater then lets the dead fall its own way.</summary>
+    public const string Shared = "shared";
+
     /// <summary>The key of the game's ball model (a GLB, the render service's <c>GET /objects/ball</c>), kept in the same
     /// rows as the clips: a file the render service makes for the theater view, kept so the site serves it when the render
     /// service is down. It is no weapon class, and a class's clips are not it.</summary>
@@ -37,8 +42,8 @@ public class SpartanClips
     /// so a class's two files are kept apart.</summary>
     public static string FirstPersonKey(string weaponClass) => $"fp-{weaponClass}";
 
-    /// <summary>Every file kept here: the weapon classes' clips, their first-person clips and the ball model.</summary>
-    public static readonly IReadOnlyList<string> Keys = [.. WeaponClasses, .. WeaponClasses.Select(FirstPersonKey), BallModel];
+    /// <summary>Every file kept here: the weapon classes' clips, their first-person clips, the ball model and the clips they share.</summary>
+    public static readonly IReadOnlyList<string> Keys = [.. WeaponClasses, .. WeaponClasses.Select(FirstPersonKey), BallModel, Shared];
 
     /// <summary>For EF. Clips begin through <see cref="Ask"/>.</summary>
     private SpartanClips() { }

@@ -57,7 +57,11 @@ import { asPosed, BodyBones, bodyBones, bodyMover } from './replayBody';
 import { deathAt } from './replayDeath';
 import { measureWeapon } from './replayFall';
 import { fallenBodies } from './replayFallen';
-import { playerMover } from './replayMover';
+import { playerMover, SetOf } from './replayMover';
+import { Ragdoll } from './replayBodies';
+import { DeathLibrary, RecordedDeath } from './replayDying';
+import { modelBones, Pose, poseOf, putPose } from './replayPoses';
+import { PoseFacts, poseLibrary, readPoses, spartanPoser } from './replayPoser';
 import { Footfall, footfallsOf } from './replayStride';
 import { bodyOnly, heldClips, showWeapon, weaponNodes } from './replayHeld';
 import { StowedWeapons, stowWeapons } from './replayStowed';
@@ -80,14 +84,16 @@ type AnimationClip = InstanceType<Three['AnimationClip']>;
 type AnimationMixer = InstanceType<Three['AnimationMixer']>;
 type AnimationAction = NonNullable<ReturnType<AnimationMixer['clipAction']>>;
 
-/** A weapon class's clips, by name, with what the file says of each. */
-interface ClipSet { clips: Map<string, AnimationClip>, facts: Map<string, ClipFacts>, falls: Map<string, Footfall> }
+/** What a weapon class's file says of each of its clips, by name, and where the feet come down in it. */
+interface ClipSet { facts: Map<string, ClipFacts>, falls: Map<string, Footfall> }
+/** A file of the game's clips: a weapon class's, or what every Spartan does whatever they hold (their deaths, their lean, their ragdoll). */
+export type ClipsFile = WeaponClass | 'shared';
+/** What a clips file says of one clip, where it does. */
+interface ClipExtras { layer?: string, speed?: number, aims?: [number, number][], ragdoll?: number, drops?: number }
 /** The weapon classes, in the order their clips stand in for a class whose own have not come: the hammer's first. */
 const weaponClasses: readonly WeaponClass[] = ['hammer', 'sword', 'ball'];
 /** The game's name for the bone a Spartan holds things by (its right palm). */
 const gripBone = 'b_r_grip';
-/** How much more than the whole-body clips a replacement at full strength weighs: its bones are then all but its own. */
-const replacementOver = 200;
 
 /** A bone the scene moves, with how the model's stance holds it. */
 interface Joint { bone: Object3D, parent: Object3D, rest: Quaternion }
@@ -254,7 +260,7 @@ export interface ReplayScene {
    * Takes the game's own clips for a weapon class (one file for every Spartan): from then on the Spartans stand, run,
    * jump, thrust and swing as the game has them, in place of the swung legs. False when the file could not be read.
    */
-  animations(weapon: WeaponClass, url: string): Promise<boolean>;
+  animations(weapon: ClipsFile, url: string): Promise<boolean>;
   /**
    * Takes a player's own first-person arms (their render's `fp-arms`): from then on, looked through with the first-person
    * camera, they are drawn holding what the film says, posed by the game's first-person clips. Kept for when the camera
@@ -541,8 +547,8 @@ export const createReplayScene = async (
     player: ReplayPlayer, group: Group, figure: Object3D, ring: Object3D, carrier: Object3D, tag: Object3D, model: Group | null, rig: Rig | null,
     /** The bones that are moved after the clips have posed them; null for a model without them. */
     body: BodyBones | null,
-    /** The model's mixer, the clips it has been given an action for, and those playing now. */
-    mixer: AnimationMixer | null, actions: Map<AnimationClip, AnimationAction>, playing: Set<AnimationAction>,
+    /** The model's mixer: its own stance's and what it holds'. The game's clips pose it without (replayPoser.ts), its bones in their order and the pose they were given last. */
+    mixer: AnimationMixer | null, bones: (Object3D | null)[] | null, pose: Pose | null,
     /** The model's own stance, held until the game's clips take the body over. */
     stance: AnimationAction | null,
     /** The clip that shows each weapon (or none) in its hands, and the one now playing (with what it is for). */
@@ -583,7 +589,7 @@ export const createReplayScene = async (
     group.add(figure, ring, carrier, tag);
     group.visible = false;
     scene.add(group);
-    actors.set(player.id, { player, group, figure, ring, carrier, tag, model: null, rig: null, body: null, mixer: null, actions: new Map(), playing: new Set(), stance: null, holds: { hammer: null, sword: null, none: null }, held: null, holding: null, stowed: null, weapons: [], glow: null, grip: null, pitch: null, color });
+    actors.set(player.id, { player, group, figure, ring, carrier, tag, model: null, rig: null, body: null, mixer: null, bones: null, pose: null, stance: null, holds: { hammer: null, sword: null, none: null }, held: null, holding: null, stowed: null, weapons: [], glow: null, grip: null, pitch: null, color });
   }
   // The ball: a gold sphere until the game's own model comes (or when it cannot), which takes its place in the same group
   const ball = new THREE.Group();
@@ -1053,7 +1059,12 @@ export const createReplayScene = async (
     }
     return null;
   };
+  const setOf: SetOf = weapon => clipsFor(weapon)!;
   const mover = playerMover(replay, metersPerFoot);
+  /** Every file's clips as poses, and what every Spartan's death is made of once its file has come. */
+  const library = poseLibrary();
+  let deaths: DeathLibrary | null = null;
+  let poser = spartanPoser(library);
   const move = bodyMover(THREE);
   /**
    * Poses a Spartan with the game's clips for what the film says they are doing. False when there are none to pose
@@ -1064,36 +1075,27 @@ export const createReplayScene = async (
     const found = clipsFor(weapon);
     if (!actor.mixer || !actor.model || !found) return false;
     const [used, set] = found;
-    const { x, y, layers, throwing, change } = mover.pose(moment, actor.group.rotation.y, used, set, sets.get('ball')?.facts.get('combat:ball:throw_ball'));
+    const posing = mover.pose(moment, actor.group.rotation.y, used, set, sets.get('ball')?.facts.get('combat:ball:throw_ball'), setOf);
+    const { x, y, throwing, change } = posing;
+    actor.bones ??= modelBones(library.bones!, actor.model);
+    actor.pose ??= poseOf(actor.bones.length);
+    if (!poser.pose(posing, used, moment.seconds * replay.tickRate, replay.tickRate, actor.pose)) return false;
     // The film's places are steps of 4 cm: smoothed, a runner glides and one who stands is still
     actor.group.position.x = x * metersPerFoot;
     actor.group.position.z = -y * metersPerFoot;
     if (actor.body) asPosed(actor.body);
-    actor.stance?.stop();
-    actor.stance = null;
-    // What is in their hands is what the film says, whichever class's clips move them
-    hold(actor, actor.mixer, throwing ? 'none' : heldClassOf(moment.weapon, moment.hasBall));
-    const now = new Set<AnimationAction>();
-    for (const layer of layers) {
-      // Every clip there are facts for is in its set (this one, or the ball's for a throw): they were read together
-      const clip = (set.clips.get(layer.clip) ?? sets.get('ball')?.clips.get(layer.clip)) as AnimationClip;
-      let action = actor.actions.get(clip);
-      if (!action) {
-        action = actor.mixer.clipAction(clip);
-        actor.actions.set(clip, action);
-      }
-      action.play();
-      action.time = layer.time;
-      // A replacement takes its bones over from the whole-body clips: the mixer shares a bone out by weight
-      action.setEffectiveWeight(layer.replacement ? (layer.weight * replacementOver) / (1 + (1 - layer.weight) * replacementOver) : layer.weight);
-      now.add(action);
+    if (actor.stance) {
+      actor.stance.stop();
+      actor.stance = null;
+      actor.mixer.update(0);
     }
-    for (const action of actor.playing) if (!now.has(action)) action.stop();
-    actor.playing = now;
+    // What is in their hands is what the film says, whichever class's clips move them
+    if (hold(actor, actor.mixer, throwing ? 'none' : heldClassOf(moment.weapon, moment.hasBall))) actor.mixer.update(0);
+    putPose(actor.pose, actor.bones);
     // The clips keep a Spartan over its own origin with its feet on the floor
     actor.model.position.y = 0;
-    actor.mixer.update(0);
-    if (actor.body) move(actor.body, change);
+    // With the game's own poses for an aim the chest and the hips are turned already
+    if (actor.body) move(actor.body, poser.aims(used) ? { ...change, turn: 0, pitch: 0 } : change);
     return true;
   };
 
@@ -1815,7 +1817,7 @@ export const createReplayScene = async (
     if (!posed) swing(actor, moment);
     return posed;
   };
-  const fallen = fallenBodies(THREE, replay, metersPerFoot, (id, moment) => { stand(actors.get(id)!, moment, true); }, calm);
+  const fallen = fallenBodies(THREE, replay, metersPerFoot, (id, moment) => { stand(actors.get(id)!, moment, true); }, calm, () => (sets.size > 0 ? deaths : null));
 
   /** Poses a Spartan the game's clips could not: its legs swung as it goes, the hands holding what the film says (the stance would show what the model's owner picked). */
   const swing = (actor: Actor, moment: PlayerMoment) => {
@@ -1969,8 +1971,7 @@ export const createReplayScene = async (
         actor.rig = rigOf(model);
         actor.body = bodyBones(model);
         actor.mixer = mixer;
-        actor.actions = new Map();
-        actor.playing = new Set();
+        actor.bones = actor.pose = null;
         actor.stance = standing;
         actor.holds = holds;
         actor.weapons = weapons;
@@ -2005,21 +2006,29 @@ export const createReplayScene = async (
         if (disposed) return false;
         const clips = new Map<string, AnimationClip>();
         const facts = new Map<string, ClipFacts>();
+        const poses = new Map<string, PoseFacts>();
         // What the file says of each clip is beside it in the file (its "extras"), in the clips' own order
-        const described = (gltf.parser.json as { animations: { extras?: Record<string, unknown> }[] }).animations;
+        const { animations: described, scenes } = gltf.parser.json as { animations: { extras?: ClipExtras }[], scenes: { extras?: { ragdoll?: Ragdoll } }[] };
+        const recorded = new Map<string, Omit<RecordedDeath, 'clip'>>();
         gltf.animations.forEach((clip, index) => {
-          const extras = described[index].extras ?? {};
+          const { layer, speed, aims, ragdoll, drops } = described[index].extras ?? {};
           clips.set(clip.name, clip);
-          facts.set(clip.name, {
-            duration: clip.duration,
-            speed: typeof extras['speed'] === 'number' ? extras['speed'] : 0,
-            replacement: extras['layer'] === 'replacement',
-          });
+          poses.set(clip.name, { adds: layer === 'overlay', aims: aims ?? null });
+          if (ragdoll !== undefined) recorded.set(clip.name, { ragdoll, drops: drops ?? ragdoll });
+          else if (layer !== 'overlay') facts.set(clip.name, { duration: clip.duration, speed: typeof speed === 'number' ? speed : 0, replacement: layer === 'replacement' });
         });
         if (clips.size === 0) return false;
-        const falls = footfallsOf(THREE, gltf.scene, clips, facts);
-        for (const [name, fall] of falls) facts.get(name)!.middle = fall.middle;
-        sets.set(weapon, { clips, facts, falls });
+        readPoses(library, gltf.scene, clips, poses);
+        // What was worked out without these is worked out again
+        poser = spartanPoser(library);
+        if (weapon === 'shared') {
+          const ragdoll = scenes[0]?.extras?.ragdoll;
+          if (ragdoll) deaths = { bones: library.bones!, ragdoll, recorded: new Map([...recorded].map(([name, told]) => [name, { ...told, clip: library.clips.get(name)! }])) };
+        } else {
+          const falls = footfallsOf(THREE, gltf.scene, clips, facts);
+          for (const [name, fall] of falls) facts.get(name)!.middle = fall.middle;
+          sets.set(weapon, { facts, falls });
+        }
         // Whoever fell before these came fell from another pose
         fallen.forget();
         showAgain();

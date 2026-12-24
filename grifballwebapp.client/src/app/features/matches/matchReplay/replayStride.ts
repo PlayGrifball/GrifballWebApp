@@ -89,7 +89,9 @@ function cadence(weapon: WeaponClass, facts: ReadonlyMap<string, ClipFacts>, spe
     length += share * (fact.speed > 0 ? fact.speed : speed) * fact.duration;
     shares += share;
   }
-  return shares > 0 && length > 0 ? Math.min(fastestStrides, (speed * shares) / (length * Math.max(moving, 0.1))) : 0;
+  // Without the slow paces' clips a slow step is a walk's with standing mixed into it, and so shorter
+  const whole = facts.has(`combat:${weapon}:locomote_walkslow_front`) ? 1 : Math.max(moving, 0.1);
+  return shares > 0 && length > 0 ? Math.min(fastestStrides, (speed * shares) / (length * whole)) : 0;
 }
 
 /** The strides taken by each point of a track: each clip playing covers its own ground, and all of them step together. A left foot is down at each whole one. */

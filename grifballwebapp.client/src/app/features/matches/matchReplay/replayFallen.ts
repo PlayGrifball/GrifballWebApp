@@ -4,9 +4,10 @@
  * any moment of it is shown at once whichever way the replay gets there.
  */
 import { asPosed, BodyBones } from './replayBody';
-import { Blow, blowOf, Death } from './replayDeath';
+import { Blow, blowOf, Death, struckFrom } from './replayDeath';
+import { DeathLibrary, DyingBody, dyingBody } from './replayDying';
 import { FallingBody, fallingBody, goingBy, HeldPose, heldPose, holdPose, jointsOf } from './replayFall';
-import { momentsAt, PlayerMoment, Replay } from './replayFile';
+import { momentsAt, PlayerMoment, Replay, ReplayLife } from './replayFile';
 
 type Three = typeof import('three');
 type Object3D = InstanceType<Three['Object3D']>;
@@ -20,7 +21,26 @@ export interface Faller {
 }
 
 /** A fall worked out: the body, how the model was held and faced as it began. */
-interface Laid { body: FallingBody, held: HeldPose[], yaw: number, moment: PlayerMoment }
+interface Laid { body: FallingBody | null, dying: DyingBody | null, held: HeldPose[], yaw: number, moment: PlayerMoment }
+
+/** How fast a life ended, in meters a second along the scene's axes, by its last two places: a blow that threw them is in it already, and the smoothed motion would have lost it. */
+export function lastSpeed(life: ReplayLife, tickRate: number, metersPerFoot: number): [number, number, number] {
+  const last = life.t.length - 1;
+  const seconds = last > 0 ? (life.t[last] - life.t[last - 1]) / tickRate : 0;
+  if (seconds <= 0 || seconds > 0.25) return [0, 0, 0];
+  const over = (column: ArrayLike<number>) => ((column[last] - column[last - 1]) * metersPerFoot) / seconds;
+  return [over(life.x), over(life.above), -over(life.y)];
+}
+
+/** How long a life had been off the floor as it ended, in seconds. */
+export function lastAloft(life: ReplayLife, tickRate: number, metersPerFoot: number): number {
+  let i = life.t.length - 1;
+  const end = life.t[i];
+  while (i >= 0 && life.above[i] * metersPerFoot > aloftFrom) i--;
+  return (end - life.t[Math.min(i + 1, life.t.length - 1)]) / tickRate;
+}
+/** Higher than this over the floor (meters), a player is in the air. */
+const aloftFrom = 0.12;
 
 /** The most falls kept: a round's worth of deaths. */
 const keptMost = 32;
@@ -35,7 +55,7 @@ const pitFrom = 1;
  * The bodies of a replay's dead. `pose` puts a Spartan as it was at a moment of its life (place, facing, clips, what it
  * holds). With `calm` (who asked for reduced motion), nobody is thrown: they sink down where they died.
  */
-export function fallenBodies(THREE: Three, replay: Replay, metersPerFoot: number, pose: (id: number, moment: PlayerMoment) => void, calm: boolean) {
+export function fallenBodies(THREE: Three, replay: Replay, metersPerFoot: number, pose: (id: number, moment: PlayerMoment) => void, calm: boolean, library: () => DeathLibrary | null = () => null) {
   const falls = new Map<string, Laid | null>();
   /** Who lies now, by which fall, and how their clips held the model before it. */
   const lying = new Map<number, { laid: Laid, before: HeldPose[] }>();
@@ -57,6 +77,18 @@ export function fallenBodies(THREE: Three, replay: Replay, metersPerFoot: number
     const momentOf = (tick: number) => momentsAt(replay, tick).find(moment => moment.player === player);
     const [earlier, moment] = [momentOf(Math.max(life.t[0], last - between)), momentOf(last)];
     if (!model || !earlier || !moment) return null;
+    const game = library();
+    if (game) {
+      const died = () => pose(id, moment);
+      died();
+      const [feet, yaw] = [group.position.y - moment.height * metersPerFoot, group.rotation.y];
+      const dying = dyingBody(THREE, game, model, group, {
+        blow: struckFrom(replay, death, metersPerFoot), between: (last - earlier.seconds * replay.tickRate) / replay.tickRate || 1, before: () => pose(id, earlier), died,
+        speed: lastSpeed(life, replay.tickRate, metersPerFoot), aloft: lastAloft(life, replay.tickRate, metersPerFoot),
+        floor: feet < -pitFrom ? feet : Math.min(feet, 0), walls, weapon: who.weapons.find(weapon => weapon.visible) ?? null, calm,
+      });
+      if (dying) return { body: null, dying, held: heldPose(model, who.weapons), yaw, moment };
+    }
     pose(id, earlier);
     const before = jointsOf(THREE, model);
     pose(id, moment);
@@ -68,7 +100,7 @@ export function fallenBodies(THREE: Three, replay: Replay, metersPerFoot: number
     if (calm) going.fill(0);
     const feet = group.position.y - moment.height * metersPerFoot;
     return {
-      body: fallingBody(THREE, model, { at, going, floor: feet < -pitFrom ? feet : Math.max(0, Math.min(feet, 0)), walls }, who.weapons.find(weapon => weapon.visible) ?? null),
+      dying: null, body: fallingBody(THREE, model, { at, going, floor: feet < -pitFrom ? feet : Math.max(0, Math.min(feet, 0)), walls }, who.weapons.find(weapon => weapon.visible) ?? null),
       held: heldPose(model, who.weapons), yaw: group.rotation.y, moment,
     };
   };
@@ -95,10 +127,12 @@ export function fallenBodies(THREE: Three, replay: Replay, metersPerFoot: number
         holdPose(laid.held);
       }
       const seconds = (tick - death.tick) / replay.tickRate;
-      const [x, , z] = laid.body.fall.at(seconds);
-      who.group.position.set(x, 0, z);
       who.group.rotation.y = laid.yaw;
-      laid.body.pose(seconds);
+      if (laid.body) {
+        const [x, , z] = laid.body.fall.at(seconds);
+        who.group.position.set(x, 0, z);
+        laid.body.pose(seconds);
+      } else laid.dying!.pose(seconds, who.group.position);
       return true;
     },
     /** Gives a player's model back to its clips. */
