@@ -173,8 +173,7 @@ async function texturesFit(page: Page, info: TestInfo): Promise<void> {
   const named = ({ material, vertex, fragment }: GlSamplers) => `${material}: ${fragment.length} in the fragment shader (${fragment.join(', ')}), ${vertex.length} in the vertex shader (${vertex.join(', ')})`;
   for (const program of most.values()) if (program.fragment.length === TEXTURE_LIMITS.fragment) console.log(`::warning title=No texture left::${named(program)}`);
   const over = programs.filter(({ vertex, fragment }) => fragment.length > TEXTURE_LIMITS.fragment || vertex.length > TEXTURE_LIMITS.vertex || fragment.length + vertex.length > TEXTURE_LIMITS.both);
-  expect([...new Set(over.map(named))], 'materials that read more textures than a shader may').toEqual([]);
-  expect(faults).toEqual([]);
+  expect({ 'read more textures than a shader may': [...new Set(over.map(named))], faults }).toEqual({ 'read more textures than a shader may': [], faults: [] });
 }
 
 /** Waits until `left` names nothing more, or something is wrong already; then nothing may be: no shader, no draw, no word from the page. */
