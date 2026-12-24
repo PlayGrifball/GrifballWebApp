@@ -1259,8 +1259,10 @@ export const createReplayScene = async (
     try {
       const made = await makeCrowd(THREE, bodies, () => crowdOutline(THREE), gone);
       if (!made) return;
-      // Each is drawn by itself until then, so the picture goes on
-      await makeShaders(made.root, { hold: false });
+      // Each is drawn by itself until then, so the picture goes on. Every mesh is drawn out of sight once: its corners are sent
+      // one mesh after another, and not all in the frame that first shows them (the shape's are the outline's)
+      const jobs = !canCompile(renderer) ? [] : made.root.children.filter(part => !isShape(part)).map(part => () => { view.alone(part, camera, () => { drawUnseen(); }); });
+      await makeShaders(made.root, { jobs, hold: false });
       if (gone()) {
         made.open();
         return;
