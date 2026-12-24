@@ -366,8 +366,8 @@ export function gameProbes(THREE: Three, uniforms: GameProbeUniforms) {
       if (looked.has(mesh)) return;
       looked.add(mesh);
       const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-      if (closeEnough(THREE, mesh, spacing)) materials.forEach(joinMaterial);
-      else materials.filter(material => material.transparent).forEach(joinPane);
+      if (closeEnough(THREE, mesh, spacing)) materials.forEach(material => joinMaterial(material));
+      else materials.filter(material => material.transparent).forEach(pane => joinPane(pane));
     },
     dispose() {
       small.dispose();
