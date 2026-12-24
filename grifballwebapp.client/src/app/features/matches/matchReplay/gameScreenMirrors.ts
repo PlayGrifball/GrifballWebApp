@@ -14,9 +14,11 @@
  *   weighed down where it is bright (tonemap strength 1, clamp 50; INFERRED: light / (1 + luminance), and back).
  *
  * OURS, not the game's: the ray goes in even steps over the screen and is halved to its end, where the game climbs a
- * pyramid of depths; one roughness, the court floor's, stands for every surface's in the blur (the pass sees no
- * materials); the ray is about the piece's own face, and a pixel's normal map moves where its light is read; at half
- * the picture's size whatever the quality; and not at all from a camera so high that no floor could show any.
+ * pyramid of depths; one roughness, the court floor's, stands for every surface's in the blur, and the ray is about the
+ * piece's own face (the pass sees no materials); at half the picture's size whatever the quality; and not at all from a
+ * camera so high that no floor could show any. The floor's normal map throws each pixel's ray another way, which the
+ * game's frames blend into a smear (each half of the last's, m_reprojectionFactor): here the mean of it is taken at once,
+ * as wide as the floor's normals stray (`SCATTER`) and the wider the farther the ray went.
  */
 import { DEPTH_GLSL } from './gameDepth';
 
@@ -31,6 +33,10 @@ export const HIGHEST = SCREEN_MIRRORS.far * 3.048 * 0.6;
 /** Ours: the steps of a ray, and the halvings that find its end. */
 export const RAY_STEPS = 40;
 export const RAY_HALVINGS = 5;
+/** Measured on the court's floor in shots 9, 11 and 12: how far a pixel's normal strays from the piece's face, a standard deviation. */
+export const SCATTER = 0.02;
+/** Ours: how many places of the smear are read to each side of its middle, out to this many deviations. */
+const SMEAR = { taps: 4, reach: 2.2 } as const;
 /** Ours: the roughness the blur is worked out for: the court's floor. */
 const FLOOR_ROUGHNESS = 0.23;
 
@@ -50,16 +56,21 @@ void main() {
 	gl_FragColor = vec4( light / ( 1.0 + dot( light, ${LUMINANCE} ) ), 1.0 );
 }`;
 
-/** GLSL: the level (of the whole picture's pixels) the light is read at: a cone's width at the end of a ray \`along\` long, of the picture. */
+/** GLSL: a ray's confidence and the ray's share of the whole way from the camera, in one number, and each of them back. */
+const PACKED = `
+float packed( float sure, float share ) { return floor( sure * 64.0 + 0.5 ) + min( share, 0.95 ); }
+float sureOf( float both ) { return floor( both ) / 64.0; }`;
+
+/** GLSL: the level (of the whole picture's pixels) the light is read at: a cone's width at the end of a ray \`along\` long, of the picture, and what the normal map strays sideways (\`strayed\`, pixels). */
 export const MIRRORED_LEVEL = /* glsl */ `
-float mirroredLevel( float along, float nv, float pixels ) {
+float mirroredLevel( float along, float nv, float pixels, float strayed ) {
 	float r = ${f(FLOOR_ROUGHNESS)} - 0.05, r4 = max( r * r * r * r, 0.001 );
 	float open = tan( acos( exp2( - 2.0350 / ( 2.0 / r4 - 1.0 ) ) ) );
 	float d = ${f(SCREEN_MIRRORS.blurByDistance)} * along, wide = max( 2.0 * d * open * mix( sqrt( r ), 1.0, clamp( 2.0 * nv, 0.0, 1.0 ) ), 1e-5 );
-	return log2( max( pixels * d * ( sqrt( 4.0 * wide * wide + d * d ) - d ) / ( 4.0 * wide ), 1e-4 ) );
+	return log2( max( length( vec2( pixels * d * ( sqrt( 4.0 * wide * wide + d * d ) - d ) / ( 4.0 * wide ), strayed ) ), 1e-4 ) );
 }`;
 
-/** The pass: the light a pixel's ray ends at (rgb) and the confidence in it (a), without the roughness's part. */
+/** The pass: the light a pixel's ray ends at (rgb), and the confidence in it, without the roughness's part, with the ray's share of the way (a). */
 export const RAY_FRAGMENT = /* glsl */ `
 varying vec2 vUv;
 uniform highp sampler2D depthMap;
@@ -68,6 +79,7 @@ uniform mat4 projection, inverseProjection, toLast;
 uniform vec2 range, pixels;
 uniform float turn;
 ${MIRRORED_LEVEL}
+${PACKED}
 ${AWAY}
 // How far into its first step a pixel's ray starts, another part each frame
 float turned( vec2 p ) { return 0.5 + fract( 52.9829189 * fract( dot( p + 5.588238 * turn, vec2( 0.06711056, 0.00583715 ) ) ) ); }
@@ -125,8 +137,35 @@ void main() {
 	inside = clamp( inside, 0.0, 1.0 );
 	inside = inside * inside * ( 3.0 - 2.0 * inside );
 	float most = max( pixels.x, pixels.y );
-	vec3 light = textureLod( halved, from, max( mirroredLevel( length( way * at * pixels ) / most, nv, most ) - 1.0, 0.0 ) ).rgb;
-	gl_FragColor = vec4( light / max( 1.0 - dot( light, ${LUMINANCE} ), 0.02 ), min( sure, min( inside.x, inside.y ) ) );
+	float ray = length( hit.xyz / hit.w - P ), share = ray / ( ray + length( P ) );
+	float strayed = ${f(2.0 * SCATTER)} * nv * share * 0.5 * projection[ 1 ][ 1 ] * pixels.y;
+	vec3 light = textureLod( halved, from, max( mirroredLevel( length( way * at * pixels ) / most, nv, most, strayed ) - 1.0, 0.0 ) ).rgb;
+	gl_FragColor = vec4( light / max( 1.0 - dot( light, ${LUMINANCE} ), 0.02 ), packed( min( sure, min( inside.x, inside.y ) ), share ) );
+}`;
+
+/** The pass's picture smeared the way the floor's normals throw it: toward and away from the camera, which on the picture is along the face's normal. */
+export const SMEARED_FRAGMENT = /* glsl */ `
+varying vec2 vUv;
+uniform sampler2D normalMap, mirrored;
+uniform mat4 projection;
+${PACKED}
+void main() {
+	vec4 own = textureLod( mirrored, vUv, 0.0 );
+	vec3 n = textureLod( normalMap, vUv, 0.0 ).xyz * 2.0 - 1.0;
+	// Where the pixel's own ray found nothing, a ray half the way long stands for it
+	float share = own.a > 0.0 ? fract( own.a ) : 0.5, weights = 0.0;
+	vec2 deviation = ${f(2 * SCATTER)} * share * 0.5 * vec2( projection[ 0 ][ 0 ], projection[ 1 ][ 1 ] ) * n.xy / max( length( n.xy ), 0.01 );
+	vec4 sum = vec4( 0.0 );
+	for ( int i = - ${SMEAR.taps}; i <= ${SMEAR.taps}; i ++ ) {
+		float out2 = float( i ) * ${f(SMEAR.reach / SMEAR.taps)};
+		vec2 uv = vUv + out2 * deviation;
+		if ( min( uv.x, uv.y ) < 0.0 || max( uv.x, uv.y ) > 1.0 || dot( textureLod( normalMap, uv, 0.0 ).xyz * 2.0 - 1.0, n ) < 0.9 ) continue;
+		vec4 light = textureLod( mirrored, uv, 0.0 );
+		float weight = exp( - 0.5 * out2 * out2 ), sure = sureOf( light.a );
+		sum += weight * vec4( light.rgb * sure, sure );
+		weights += weight;
+	}
+	gl_FragColor = vec4( sum.rgb / max( sum.a, 1e-5 ), sum.a / max( weights, 1e-5 ) );
 }`;
 
 /** The pass's picture over the whole one: of the four round a pixel, by share, those at its depth. */
@@ -152,16 +191,10 @@ void main() {
 	gl_FragColor = vec4( sum.rgb / max( sum.a, 1e-5 ), sum.a / weights );
 }`;
 
-/** three.js's line after which `normal` is the piece's own face, without its normal map; GLSL that keeps it. */
-export const FACE_AT = '#include <normal_fragment_begin>';
-export const FACE_GLSL = `${FACE_AT}\n\tgameFace = normal;`;
 /** GLSL, in a material that mirrors a baked map's cubemaps: the last frame's light in their place, where the contact shading's picture has it. */
 export const SCREEN_MIRRORED_GLSL = /* glsl */ `
 				#ifdef GAME_AO
-					// The pass mirrored about the piece's own face; this pixel's normal, its map in it, mirrors what the face does at another place
-					vec3 gameSeenFrom = reflect( reflect( - viewDir, normal ), gameFace );
-					vec2 gameAt = gl_FragCoord.xy * gameAoTexel, gameThere = gameSeenFrom.xy * gameAoLens.xy / max( - gameSeenFrom.z, 0.01 ) + gameAoLens.zw;
-					vec4 gameScreen = texture( gameAoMap, vec3( gameAt + clamp( gameThere - gameAt, vec2( - 0.1 ), vec2( 0.1 ) ), 2.0 ) );
+					vec4 gameScreen = texture( gameAoMap, vec3( gl_FragCoord.xy * gameAoTexel, 2.0 ) );
 					envMapColor.rgb = mix( envMapColor.rgb, gameScreen.rgb, max( gameScreen.a, 0.0 ) * ( 1.0 - smoothstep( ${f(0.8 * SCREEN_MIRRORS.roughness)}, ${f(SCREEN_MIRRORS.roughness)}, roughness - 0.05 ) ) );
 				#endif`;
 
@@ -184,14 +217,16 @@ export function gameScreenMirrors(THREE: Three, last: InstanceType<Three['WebGLR
   const float16 = { type: THREE.HalfFloatType, depthBuffer: false } as const;
   const halved = new THREE.WebGLRenderTarget(1, 1, { ...float16, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true });
   const small = new THREE.WebGLRenderTarget(1, 1, { ...float16, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
-  const range = { value: new THREE.Vector2() }, depthMap = { value: null as Texture | null };
+  const smeared = small.clone();
+  const range = { value: new THREE.Vector2() }, projection = { value: new THREE.Matrix4() }, normalMap = { value: null as Texture | null }, depthMap = { value: null as Texture | null };
   const pass = (name: string, fragmentShader: string, uniforms: Record<string, { value: unknown }>) => new THREE.ShaderMaterial({ name, vertexShader: VERTEX, fragmentShader, uniforms, depthTest: false, depthWrite: false });
   const halving = pass('game-mirrors-halved', HALVED_FRAGMENT, { frame: { value: last.texture } });
   const rays = pass('game-mirrors', RAY_FRAGMENT, {
-    depthMap, normalMap: { value: null }, halved: { value: halved.texture }, projection: { value: new THREE.Matrix4() }, inverseProjection: { value: new THREE.Matrix4() },
+    depthMap, normalMap, halved: { value: halved.texture }, projection, inverseProjection: { value: new THREE.Matrix4() },
     toLast: { value: new THREE.Matrix4() }, range, pixels: { value: new THREE.Vector2() }, turn: { value: 0 },
   });
-  const spread = pass('game-mirrors-spread', SPREAD_FRAGMENT, { depthMap, mirrored: { value: small.texture }, half2: { value: new THREE.Vector2() }, range });
+  const smearing = pass('game-mirrors-smeared', SMEARED_FRAGMENT, { normalMap, mirrored: { value: small.texture }, projection });
+  const spread = pass('game-mirrors-spread', SPREAD_FRAGMENT, { depthMap, mirrored: { value: smeared.texture }, half2: { value: new THREE.Vector2() }, range });
   const none = pass('game-mirrors-none', 'void main() { gl_FragColor = vec4( 0.0 ); }', {});
   /** The last frame's way from the world to its picture; null before there is one. */
   let was: InstanceType<Three['Matrix4']> | null = null, size = '', frames = 0;
@@ -206,8 +241,8 @@ export function gameScreenMirrors(THREE: Three, last: InstanceType<Three['WebGLR
         depthMap.value = depth;
         range.value.set(camera.near, camera.far);
         const to = rays.uniforms;
-        to['normalMap'].value = normals;
-        (to['projection'].value as InstanceType<Three['Matrix4']>).copy(camera.projectionMatrix);
+        normalMap.value = normals;
+        projection.value.copy(camera.projectionMatrix);
         (to['inverseProjection'].value as InstanceType<Three['Matrix4']>).copy(camera.projectionMatrixInverse);
         (to['toLast'].value as InstanceType<Three['Matrix4']>).multiplyMatrices(was, camera.matrixWorld);
         (to['pixels'].value as InstanceType<Three['Vector2']>).set(width, height);
@@ -215,8 +250,10 @@ export function gameScreenMirrors(THREE: Three, last: InstanceType<Three['WebGLR
         (spread.uniforms['half2'].value as InstanceType<Three['Vector2']>).set(across, down);
         halved.setSize(across, down);
         small.setSize(across, down);
+        smeared.setSize(across, down);
         screen(halving, halved);
         screen(rays, small);
+        screen(smearing, smeared);
         screen(spread, target, layer);
       } else if (empty !== now) {
         screen(none, target, layer);
@@ -231,7 +268,7 @@ export function gameScreenMirrors(THREE: Three, last: InstanceType<Three['WebGLR
       empty = '';
     },
     dispose() {
-      for (const thing of [halved, small, halving, rays, spread, none]) thing.dispose();
+      for (const thing of [halved, small, smeared, halving, rays, smearing, spread, none]) thing.dispose();
     },
   };
 }

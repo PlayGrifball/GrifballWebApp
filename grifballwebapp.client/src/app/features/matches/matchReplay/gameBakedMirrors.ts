@@ -30,7 +30,7 @@
 import { GAME_SKY_REACH, PROBE_LIGHT } from './gameAmbient';
 import { CUBE_LEVEL_GLSL } from './gameCubeFilter';
 import { GameVolumeUniforms, VOLUME_CHUNK, VOLUME_LINE } from './gameReflectionVolume';
-import { FACE_AT, FACE_GLSL, SCREEN_MIRRORED_GLSL } from './gameScreenMirrors';
+import { SCREEN_MIRRORED_GLSL } from './gameScreenMirrors';
 import { joinShader } from './shaderPatch';
 
 type Three = typeof import('three');
@@ -52,7 +52,6 @@ ${PROBE_LIGHT}#define GAME_BAKED_MIRRORS
 uniform samplerCube gameVolumeMap, gameMapMap;
 uniform vec3 gameVolumeMin, gameVolumeMax, gameVolumeAt;
 uniform float gameVolumeOn;
-vec3 gameFace = vec3( 0.0, 0.0, 1.0 );
 `;
 /**
  * In place of three.js's one line that reads the scene's surroundings, which these materials then read nowhere: they
@@ -116,7 +115,7 @@ export function withGameBakedMirrors(THREE: Three, root: Object3D, uniforms: Gam
         Object.assign(shader.uniforms, uniforms);
         shader.fragmentShader = BAKED_UNIFORMS + shader.fragmentShader
           .replace(include, chunk.replace(VOLUME_LINE, BAKED_GLSL).replace(DIFFUSE_LINE, 'vec4 envMapColor = vec4( 0.0 );'))
-          .replace(MIRRORED_AT, MIRRORED_GLSL).replace(FACE_AT, FACE_GLSL);
+          .replace(MIRRORED_AT, MIRRORED_GLSL);
       });
     }
   });
