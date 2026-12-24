@@ -294,6 +294,8 @@ export function fogTheSky(sky: { fragmentShader: string, uniforms: Record<string
 /** A fogged material's fragment shader's: what it declares, and its color through the fog (after its own light, before the display). */
 export const FOG_FRAGMENT = 'varying vec3 vGameFog, vGameFogThrough;\nuniform float gameFogExposure;';
 export const FOG_COLOR = 'gl_FragColor.rgb = gl_FragColor.rgb * vGameFogThrough + vGameFog * gameFogExposure;';
+/** The same for light added to what is behind it: what the fog lets through of it. */
+export const FOG_THROUGH = 'gl_FragColor.rgb *= vGameFogThrough;';
 
 /** The fog's name in a lit material's program cache key. */
 export const FOG_PATCH = 'game-fog';
@@ -326,12 +328,16 @@ export function withGameFog(root: Object3D, uniforms: Record<string, { value: un
 }
 
 /** A material drawn by its own shaders (a light bridge's hard light). */
-interface Drawn { vertexShader: string, fragmentShader: string, uniforms: Record<string, { value: unknown }>, needsUpdate: boolean }
+interface Drawn { userData?: Record<string, unknown>, vertexShader: string, fragmentShader: string, uniforms: Record<string, { value: unknown }>, needsUpdate: boolean }
 
 /**
  * A light bridge's hard light through the fog, as the game's forward shaders take it (per vertex, color x
  * transmittance + inscatter before the blend). INFERRED: the forward pass's switch (ecUseAtmosphericFog) is filled at
  * run time and was not read; the game's pictures show the bridges as hazed as the walls beside them.
+ * The light beam is added to what is behind it, which has the fog's light already: it takes the transmittance alone.
+ * Exact: its vertex shader multiplies the fog's light by ecInscatterScale. INFERRED: that scale is 0 for an additive
+ * material (its fill was not read; the beam's pixel shader adds the fog's light after the exposure, where the hard
+ * light's adds it before, which only agree when there is none).
  */
 export function fogHardLight(material: Drawn, uniforms: Record<string, { value: unknown }>): boolean {
   const placed = 'vec4 mv = modelViewMatrix * local;', colored = '#include <tonemapping_fragment>';
@@ -342,7 +348,7 @@ export function fogHardLight(material: Drawn, uniforms: Record<string, { value: 
     .replace(placed, `vGameFog = gameFog((modelMatrix * local).xyz, cameraPosition, vGameFogThrough);\n  ${placed}`);
   material.fragmentShader = material.fragmentShader
     .replace('void main() {', `${FOG_FRAGMENT}\nvoid main() {`)
-    .replace(colored, `${FOG_COLOR}\n  ${colored}`);
+    .replace(colored, `${material.userData?.['hardLight'] === 'lightBeam' ? FOG_THROUGH : FOG_COLOR}\n  ${colored}`);
   material.needsUpdate = true;
   return true;
 }
