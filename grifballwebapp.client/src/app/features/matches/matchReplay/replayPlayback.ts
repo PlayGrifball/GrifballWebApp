@@ -184,8 +184,12 @@ export class ReplayPlayback {
     const replay = this.replay();
     if (!replay) return;
     const event = stopFrom(replay, this.stops(), this.tick(), direction);
-    if (event) this.jumpTo(event);
-    else this.say(`No ${direction > 0 ? 'more' : 'earlier'} ${this.eventChoice() === 'goals' ? 'goals' : 'events'}`);
+    if (event) {
+      this.jumpTo(event);
+      return;
+    }
+    const kind = this.eventChoice() === 'goals' ? 'goals' : 'events';
+    this.say(`No ${direction > 0 ? 'more' : 'earlier'} ${kind}`);
   }
 
   chooseEvents(events: 'goals' | 'all'): void {
@@ -218,10 +222,12 @@ export class ReplayPlayback {
     const players = this.roster().map(entry => entry.player);
     if (players.length === 0) return;
     const at = players.findIndex(player => player.id === this.selected());
-    const next = at < 0 ? players.at(direction > 0 ? 0 : -1) : players.at((at + direction) % players.length);
-    this.selected.set(next!.id);
+    // From nobody: the first, or the last
+    const from = at < 0 && direction < 0 ? 0 : at;
+    const next = players.at((from + direction) % players.length)!;
+    this.selected.set(next.id);
     if (this.view() !== '2d' && ['orbit', 'top', 'free'].includes(this.camera())) this.camera.set('third');
-    this.say(next!.name);
+    this.say(next.name);
   }
 
   chooseMap(map: TheaterMap): void {

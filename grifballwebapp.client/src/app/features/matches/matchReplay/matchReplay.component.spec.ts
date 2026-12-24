@@ -1,10 +1,12 @@
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { feedLine, MatchReplayComponent } from './matchReplay.component';
+import { MatchReplayComponent } from './matchReplay.component';
 import { REPLAY_SCENE, ReplayScene } from './replayScene';
 import { readReplay } from './replayFile';
 import { sampleReplayFile } from './replayFile.testing';
+import { feedLine } from './replayEvents';
+import { ReplayPlayback } from './replayPlayback';
 import { THEATER_STORAGE_KEY } from './replayPreferences';
 
 const URL = '/api/matches/m-1/replay?v=2026-10-30T23:40:00Z';
@@ -12,6 +14,7 @@ const URL = '/api/matches/m-1/replay?v=2026-10-30T23:40:00Z';
 describe('MatchReplayComponent', () => {
   let fixture: ComponentFixture<MatchReplayComponent>;
   let component: MatchReplayComponent;
+  let playback: ReplayPlayback;
   let http: HttpTestingController;
 
   /** The court each 3D scene was made with. */
@@ -49,7 +52,7 @@ describe('MatchReplayComponent', () => {
             await whenMade;
             if (noScene) throw new Error('no WebGL');
             sceneCourts.push(court);
-            const scene = jasmine.createSpyObj<ReplayScene>('ReplayScene', ['show', 'score', 'look', 'spartan', 'court', 'plainCourt', 'outlines', 'animations', 'ballModel', 'arms', 'firstPersonAnimations', 'dispose']);
+            const scene = jasmine.createSpyObj<ReplayScene>('ReplayScene', ['show', 'score', 'look', 'flight', 'spartan', 'court', 'plainCourt', 'outlines', 'animations', 'ballModel', 'arms', 'firstPersonAnimations', 'dispose']);
             scene.arms.and.resolveTo(true);
             scene.firstPersonAnimations.and.resolveTo(true);
             scene.animations.and.callFake(() => whenClips ?? Promise.resolve(true));
@@ -65,6 +68,7 @@ describe('MatchReplayComponent', () => {
     });
     fixture = TestBed.createComponent(MatchReplayComponent);
     component = fixture.componentInstance;
+    playback = fixture.debugElement.injector.get(ReplayPlayback);
     fixture.componentRef.setInput('matchID', 'm-1');
     fixture.componentRef.setInput('version', '2026-10-30T23:40:00Z');
     fixture.componentRef.setInput('teamNames', ['Red Rampage', 'Blue Bombers']);
@@ -190,17 +194,17 @@ describe('MatchReplayComponent', () => {
     await load();
 
     button('+10 s').click();
-    expect(component.seconds()).toBe(10);
+    expect(playback.seconds()).toBe(10);
     button('+10 s').click();
     button('+10 s').click();
-    expect(component.seconds()).toBe(20);
-    expect(component.atEnd()).toBeTrue();
+    expect(playback.seconds()).toBe(20);
+    expect(playback.atEnd()).toBeTrue();
     button('−10 s').click();
     button('−10 s').click();
     button('−10 s').click();
-    expect(component.seconds()).toBe(0);
-    component.seek(Number.NaN);
-    expect(component.seconds()).toBe(0);
+    expect(playback.seconds()).toBe(0);
+    playback.seek(Number.NaN);
+    expect(playback.seconds()).toBe(0);
   });
 
   it('plays from where it is, at the speed picked, and stops at the end; then plays again from the start', async () => {
@@ -218,14 +222,14 @@ describe('MatchReplayComponent', () => {
     await fixture.whenStable();
     fixture.detectChanges();
 
-    expect(component.atEnd()).toBeTrue();
-    expect(component.playing()).toBeFalse();
+    expect(playback.atEnd()).toBeTrue();
+    expect(playback.playing()).toBeFalse();
     button('Play again').click();
     expect(component.tick()).toBe(600);
-    expect(component.playing()).toBeTrue();
+    expect(playback.playing()).toBeTrue();
     button('Play again');
-    component.togglePlay();
-    expect(component.playing()).toBeFalse();
+    playback.togglePlay();
+    expect(playback.playing()).toBeFalse();
   });
 
   it('picks a player from the list, and lets go of them again', async () => {
@@ -255,9 +259,9 @@ describe('MatchReplayComponent', () => {
     fixture.componentRef.setInput('teamNames', []);
     fixture.detectChanges();
     expect(component.sides().map(s => s.name)).toEqual(['Team 1', 'Team 2']);
-    component.togglePlay();
-    component.seek(5);
-    expect([component.playing(), component.tick(), component.duration(), component.clock(), component.length(), component.aspect()]).toEqual([false, 0, 0, '0:00', '0:00', 4 / 3]);
+    playback.togglePlay();
+    playback.seek(5);
+    expect([playback.playing(), component.tick(), playback.duration(), component.clock(), component.length(), component.aspect()]).toEqual([false, 0, 0, '0:00', '0:00', 4 / 3]);
     http.expectOne(r => decodeURIComponent(r.urlWithParams) === URL).flush(new Blob(), { status: 404, statusText: 'Not Found' });
   });
 
@@ -362,7 +366,7 @@ describe('MatchReplayComponent', () => {
     fixture.detectChanges();
     http.expectNone(isFirstPersonClips);
 
-    component.select(0);
+    playback.select(0);
     button('First person').click();
     await fixture.whenStable();
     fixture.detectChanges();
@@ -382,7 +386,7 @@ describe('MatchReplayComponent', () => {
     expect(scenes[0].firstPersonAnimations.calls.allArgs().map(([weapon, url]) => [weapon, url.split(':')[0]])).toEqual([['hammer', 'blob'], ['ball', 'blob']]);
 
     // Through Bo's eyes: no arms to take (he is seen through as before), and the clips are not asked for again
-    component.select(1);
+    playback.select(1);
     fixture.detectChanges();
     await fixture.whenStable();
     await settle();
@@ -395,7 +399,7 @@ describe('MatchReplayComponent', () => {
     button('Theater').click();
     fixture.detectChanges();
     await settle();
-    component.select(0);
+    playback.select(0);
     button('First person').click();
     await fixture.whenStable();
     fixture.detectChanges();
@@ -681,20 +685,21 @@ describe('MatchReplayComponent', () => {
     fixture.detectChanges();
     expect(scenes[0].plainCourt).toHaveBeenCalled();
     expect([pressed('Real map'), pressed('Plain court')]).toEqual(['false', 'true']);
-    expect(JSON.parse(localStorage.getItem(THEATER_STORAGE_KEY)!)).toEqual({ map: 'plain', outlines: true });
+    expect(JSON.parse(localStorage.getItem(THEATER_STORAGE_KEY)!)).toEqual({ map: 'plain', outlines: true, events: 'goals' });
 
     button('Real map').click();
     fixture.detectChanges();
     expect(scenes[0].court).toHaveBeenCalledTimes(2);
-    expect(JSON.parse(localStorage.getItem(THEATER_STORAGE_KEY)!)).toEqual({ map: 'real', outlines: true });
+    expect(JSON.parse(localStorage.getItem(THEATER_STORAGE_KEY)!)).toEqual({ map: 'real', outlines: true, events: 'goals' });
   });
 
   it('starts on the plain court, never asking for the real one, when the visitor chose it last time', async () => {
-    localStorage.setItem(THEATER_STORAGE_KEY, JSON.stringify({ map: 'plain', outlines: false }));
+    localStorage.setItem(THEATER_STORAGE_KEY, JSON.stringify({ map: 'plain', outlines: false, events: 'goals' }));
     // The one made before the choice was kept would ask for the replay too
     fixture.destroy();
     fixture = TestBed.createComponent(MatchReplayComponent);
     component = fixture.componentInstance;
+    playback = fixture.debugElement.injector.get(ReplayPlayback);
     fixture.componentRef.setInput('matchID', 'm-1');
     fixture.componentRef.setInput('version', '2026-10-30T23:40:00Z');
     fixture.componentRef.setInput('courtModel', '/api/maps/a/b/court-model');
@@ -718,7 +723,7 @@ describe('MatchReplayComponent', () => {
     button('Outlines off').click();
     fixture.detectChanges();
     expect(scenes[0].outlines).toHaveBeenCalledWith(false);
-    expect(JSON.parse(localStorage.getItem(THEATER_STORAGE_KEY)!)).toEqual({ map: 'real', outlines: false });
+    expect(JSON.parse(localStorage.getItem(THEATER_STORAGE_KEY)!)).toEqual({ map: 'real', outlines: false, events: 'goals' });
     button('Outlines on').click();
     fixture.detectChanges();
     expect(scenes[0].outlines.calls.mostRecent().args).toEqual([true]);
@@ -737,7 +742,7 @@ describe('MatchReplayComponent', () => {
     expect([fresh().map(), fresh().outlines()]).toEqual(['real', true]);
     spyOn(Storage.prototype, 'setItem').and.throwError('blocked');
     const blocked = fresh();
-    blocked.chooseMap('plain');
+    fixture.debugElement.injector.get(ReplayPlayback).chooseMap('plain');
     expect(blocked.map()).toBe('plain');
   });
 
@@ -873,7 +878,7 @@ describe('MatchReplayComponent', () => {
     it('waits for nothing once the plain court is chosen', async () => {
       await theater([['glb-lite'], []]);
       expect(asked).toEqual([]);
-      component.chooseMap('plain');
+      playback.chooseMap('plain');
       await go();
       expect(urls()).toEqual(['7/spartan/glb-lite']);
     });
@@ -885,7 +890,7 @@ describe('MatchReplayComponent', () => {
       expect(urls()).toEqual(['7/spartan/glb-phone', '8/spartan/glb-phone']);
 
       // Bo is picked; his model waits for his small copy, which would take its place
-      component.select(1);
+      playback.select(1);
       asked[0].shown(true);
       await go();
       expect(urls()).toHaveSize(2);

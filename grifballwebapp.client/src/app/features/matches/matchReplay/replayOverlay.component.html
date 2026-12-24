@@ -8,12 +8,12 @@
   <div class="ro-watch">
     <span class="ro-watch__camera">{{cameraName()}}@if (free()) { · {{pace()}} m/s}</span>
     <span class="ro-watch__who">
-      <button type="button" class="hud-btn ro-btn" aria-label="Previous player" (click)="command.emit('previousPlayer')"><app-replay-icon name="previous" /></button>
-      <span class="ro-watch__name" [class.ro-watch__name--first]="playback.watched()?.player?.team === 0" [class.ro-watch__name--second]="playback.watched()?.player?.team === 1">{{playback.watched()?.player?.name ?? 'Nobody picked'}}</span>
+      <button type="button" class="hud-btn ro-btn" aria-label="Previous player" (click)="asked.emit('previousPlayer')"><app-replay-icon name="previous" /></button>
+      <span class="ro-watch__name" [class.ro-watch__name--first]="playback.watched()?.player?.team === 0" [class.ro-watch__name--second]="playback.watched()?.player?.team === 1">{{playback.watched()?.player?.name ?? 'All players'}}</span>
       @if (playback.watched()?.alive === false) {
         <span class="ro-watch__down">down</span>
       }
-      <button type="button" class="hud-btn ro-btn" aria-label="Next player" (click)="command.emit('nextPlayer')"><app-replay-icon name="next" /></button>
+      <button type="button" class="hud-btn ro-btn" aria-label="Next player" (click)="asked.emit('nextPlayer')"><app-replay-icon name="next" /></button>
     </span>
   </div>
 
@@ -23,38 +23,40 @@
     <app-replay-timeline class="ro-line" />
   </div>
 
-  <div class="ro-row">
-    <app-replay-transport [icons]="true" />
-    <button type="button" class="hud-btn ro-btn ro-btn--word" [attr.aria-expanded]="menu() === 'speed'" (click)="toggle('speed')">Speed {{playback.speed()}}×</button>
-    <button type="button" class="hud-btn ro-btn ro-btn--word" [attr.aria-expanded]="menu() === 'camera'" [disabled]="flat()" (click)="toggle('camera')"><app-replay-icon name="camera" /> Camera</button>
-    <button type="button" class="hud-btn ro-btn ro-btn--word" [attr.aria-expanded]="menu() === 'player'" (click)="toggle('player')">Players</button>
-    <span class="ro-gap"></span>
-    <button type="button" class="hud-btn ro-btn" [attr.aria-expanded]="menu() === 'settings'" aria-label="Settings" (click)="toggle('settings')"><app-replay-icon name="settings" /></button>
-    <button type="button" class="hud-btn ro-btn" aria-label="Keys and help" (click)="command.emit('help')"><app-replay-icon name="help" /></button>
-    <button type="button" class="hud-btn ro-btn" aria-label="Hide everything" (click)="command.emit('interface')"><app-replay-icon name="hide" /></button>
-    <button type="button" class="hud-btn ro-btn" aria-label="Leave full screen" (click)="command.emit('fullScreen')"><app-replay-icon name="leave" /></button>
+  <div class="ro-foot">
+    <div class="ro-row">
+      <app-replay-transport [icons]="true" />
+      <button type="button" class="hud-btn ro-btn ro-btn--word" [attr.aria-expanded]="menu() === 'speed'" (click)="toggle('speed')">Speed {{playback.speed()}}×</button>
+      <button type="button" class="hud-btn ro-btn ro-btn--word" [attr.aria-expanded]="menu() === 'camera'" [disabled]="flat()" (click)="toggle('camera')"><app-replay-icon name="camera" /> Camera</button>
+      <button type="button" class="hud-btn ro-btn ro-btn--word" [attr.aria-expanded]="menu() === 'player'" (click)="toggle('player')">Players</button>
+      <span class="ro-gap"></span>
+      <button type="button" class="hud-btn ro-btn" [attr.aria-expanded]="menu() === 'settings'" aria-label="Settings" (click)="toggle('settings')"><app-replay-icon name="settings" /></button>
+      <button type="button" class="hud-btn ro-btn" aria-label="Keys and help" (click)="asked.emit('help')"><app-replay-icon name="help" /></button>
+      <button type="button" class="hud-btn ro-btn" aria-label="Hide everything" (click)="asked.emit('interface')"><app-replay-icon name="hide" /></button>
+      <button type="button" class="hud-btn ro-btn" aria-label="Leave full screen" (click)="asked.emit('fullScreen')"><app-replay-icon name="leave" /></button>
+    </div>
+
+    @if (menu(); as open) {
+      <div class="ro-menu" [class.ro-menu--right]="open === 'settings'">
+        @switch (open) {
+          @case ('speed') { <app-replay-choices of="speed" /> }
+          @case ('camera') { <app-replay-choices of="camera" /> }
+          @case ('player') { <app-replay-roster /> }
+          @case ('settings') {
+            <app-replay-choices of="view" />
+            @if (playback.view() === 'theater') {
+              <app-replay-choices of="court" />
+              <app-replay-choices of="outlines" />
+            }
+            @if (flat()) {
+              <app-replay-choices of="shown" />
+            }
+            <app-replay-choices of="events" [titled]="true" />
+          }
+        }
+      </div>
+    }
   </div>
 
   <app-replay-hints class="ro-hints" [hints]="hints()" />
-
-  @if (menu(); as open) {
-    <div class="ro-menu" [class.ro-menu--right]="open === 'settings'">
-      @switch (open) {
-        @case ('speed') { <app-replay-choices of="speed" /> }
-        @case ('camera') { <app-replay-choices of="camera" /> }
-        @case ('player') { <app-replay-roster /> }
-        @case ('settings') {
-          <app-replay-choices of="view" />
-          @if (playback.view() === 'theater') {
-            <app-replay-choices of="court" />
-            <app-replay-choices of="outlines" />
-          }
-          @if (flat()) {
-            <app-replay-choices of="shown" />
-          }
-          <app-replay-choices of="events" />
-        }
-      }
-    </div>
-  }
 </div>

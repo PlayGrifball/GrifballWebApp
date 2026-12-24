@@ -5,21 +5,21 @@ describe('theater preferences', () => {
   afterEach(() => localStorage.removeItem(THEATER_STORAGE_KEY));
 
   it('are the real map with outlines when nothing was kept', () => {
-    expect(readTheaterPreferences()).toEqual({ map: 'real', outlines: true });
-    expect(defaultTheaterPreferences).toEqual({ map: 'real', outlines: true });
+    expect(readTheaterPreferences()).toEqual({ map: 'real', outlines: true, events: 'goals' });
+    expect(defaultTheaterPreferences).toEqual({ map: 'real', outlines: true, events: 'goals' });
   });
 
   it('read back what was kept', () => {
-    saveTheaterPreferences({ map: 'plain', outlines: false });
-    expect(localStorage.getItem(THEATER_STORAGE_KEY)).toBe('{"map":"plain","outlines":false}');
-    expect(readTheaterPreferences()).toEqual({ map: 'plain', outlines: false });
+    saveTheaterPreferences({ map: 'plain', outlines: false, events: 'all' });
+    expect(localStorage.getItem(THEATER_STORAGE_KEY)).toBe('{"map":"plain","outlines":false,"events":"all"}');
+    expect(readTheaterPreferences()).toEqual({ map: 'plain', outlines: false, events: 'all' });
   });
 
   it('take what is usable of what was kept, and the default for the rest', () => {
     localStorage.setItem(THEATER_STORAGE_KEY, '{"map":"plain","outlines":3}');
-    expect(readTheaterPreferences()).toEqual({ map: 'plain', outlines: true });
+    expect(readTheaterPreferences()).toEqual({ map: 'plain', outlines: true, events: 'goals' });
     localStorage.setItem(THEATER_STORAGE_KEY, '{"map":"elsewhere","outlines":false}');
-    expect(readTheaterPreferences()).toEqual({ map: 'real', outlines: false });
+    expect(readTheaterPreferences()).toEqual({ map: 'real', outlines: false, events: 'goals' });
     localStorage.setItem(THEATER_STORAGE_KEY, 'null');
     expect(readTheaterPreferences()).toEqual(defaultTheaterPreferences);
     localStorage.setItem(THEATER_STORAGE_KEY, '{broken');
@@ -30,6 +30,6 @@ describe('theater preferences', () => {
     spyOn(Storage.prototype, 'getItem').and.throwError('blocked');
     spyOn(Storage.prototype, 'setItem').and.throwError('blocked');
     expect(readTheaterPreferences()).toEqual(defaultTheaterPreferences);
-    expect(() => saveTheaterPreferences({ map: 'plain', outlines: true })).not.toThrow();
+    expect(() => saveTheaterPreferences({ map: 'plain', outlines: true, events: 'goals' })).not.toThrow();
   });
 });

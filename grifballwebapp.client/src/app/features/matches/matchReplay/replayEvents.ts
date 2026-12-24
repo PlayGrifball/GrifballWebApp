@@ -1,7 +1,7 @@
 /**
  * What happened in a replay and when, for its timeline: who died, who scored, and where to jump to see it.
  */
-import { Replay, ReplayKill, ReplayPlayer } from './replayFile';
+import { hammer, isGrifballs, Replay, ReplayKill, ReplayPlayer } from './replayFile';
 
 /** A line of the kill feed: who killed whom, and with what. */
 export interface FeedLine {
@@ -11,11 +11,24 @@ export interface FeedLine {
   weapon: string | null,
 }
 
+/** The film's own names for what a viewer calls something else. */
+const called: Partial<Record<string, string>> = { 'Generic Ball': 'Ball' };
+
+/**
+ * What a kill was made with, as a viewer calls it. In Grifball only its own weapons are there: a rifle's name is the hammer's
+ * (replayFile.ts, isGrifball).
+ */
+function weaponOf(replay: Replay, kill: ReplayKill): string | null {
+  if (!kill.weapon) return null;
+  const named = replay.grifball && !isGrifballs(kill.weapon) ? hammer : kill.weapon;
+  return called[named] ?? named;
+}
+
 /** A kill as the feed words it. */
 export function feedLine(replay: Replay, kill: ReplayKill): FeedLine {
   const player = (id: number | undefined) => replay.players.find(p => p.id === id) ?? null;
   const own = kill.suicide === true || kill.killer === undefined || kill.killer === kill.victim;
-  return { tick: kill.tick, killer: own ? null : player(kill.killer), victim: player(kill.victim), weapon: kill.weapon ?? null };
+  return { tick: kill.tick, killer: own ? null : player(kill.killer), victim: player(kill.victim), weapon: weaponOf(replay, kill) };
 }
 
 /** Someone died: `team` is theirs, not their killer's. */
@@ -25,7 +38,7 @@ export interface DeathEvent extends FeedLine {
   betrayal: boolean,
 }
 
-/** A team scored. */
+/** A team scored. `tick` is when the ball was brought in: the film's score follows it. */
 export interface GoalEvent {
   kind: 'goal',
   tick: number,
@@ -41,8 +54,11 @@ export type ReplayEvent = DeathEvent | GoalEvent;
 /** Which events the previous and next buttons stop at. */
 export type EventChoice = 'goals' | 'all';
 
-/** A goal is counted this soon, at most, after its scorer let go of the ball (in seconds): 18 ticks in every goal looked at. */
-const carriedWithin = 1;
+/**
+ * A goal is counted this soon, at most, after its scorer had the ball last, in seconds. MEASURED in 29 matches: 18 ticks
+ * in some and 126 in the others, and the scorers so found are the match's own but for one of 186.
+ */
+const carriedWithin = 2.5;
 /** An event is jumped to this long before it happens, in seconds, to see it come. */
 export const leadSeconds = 2;
 /** Deaths this close to each other, in seconds, are one fight: one stop for the previous and next buttons. */
@@ -51,11 +67,10 @@ const fightSeconds = 2;
 const onwardSeconds = 0.25;
 const backSeconds = 1.5;
 
-/** Who had the ball last, of the team, just before it scored. */
-function scorerOf(replay: Replay, team: number, tick: number): ReplayPlayer | null {
+/** Who had the ball last, of the team, just before it scored, and until when; undefined when the film doesn't tell. */
+function broughtIn(replay: Replay, team: number, tick: number) {
   const from = tick - carriedWithin * replay.tickRate;
-  const carry = replay.carries.filter(c => c.from <= tick && c.to >= from && replay.players.find(p => p.id === c.player)?.team === team).at(-1);
-  return replay.players.find(p => p.id === carry?.player) ?? null;
+  return replay.carries.filter(c => c.from <= tick && c.to >= from && replay.players.find(p => p.id === c.player)?.team === team).at(-1);
 }
 
 /** Everything the timeline marks, in order: each death of a player on a team, and each time a team's score went up. */
@@ -70,15 +85,20 @@ export function eventsOf(replay: Replay): ReplayEvent[] {
     if (team !== 0 && team !== 1) continue;
     const before = score[team];
     score[team] = now;
-    if (now > before) events.push({ kind: 'goal', tick, team, scorer: scorerOf(replay, team, tick), score: [...score] });
+    if (now <= before) continue;
+    const carry = broughtIn(replay, team, tick);
+    events.push({ kind: 'goal', tick: Math.min(tick, carry?.to ?? tick), team, scorer: replay.players.find(p => p.id === carry?.player) ?? null, score: [...score] });
   }
   return events.sort((a, b) => a.tick - b.tick);
 }
 
 /** An event in words. */
 export function eventText(event: ReplayEvent, teamNames: readonly string[]): string {
-  if (event.kind === 'goal')
-    return `${event.scorer ? `${event.scorer.name} scored for ${teamNames[event.team]}` : `${teamNames[event.team]} scored`}: ${event.score[0]}–${event.score[1]}`;
+  if (event.kind === 'goal') {
+    const team = teamNames[event.team];
+    const scored = event.scorer ? `${event.scorer.name} scored for ${team}` : `${team} scored`;
+    return `${scored}: ${event.score[0]}–${event.score[1]}`;
+  }
   const victim = event.victim?.name ?? 'A player';
   const weapon = event.weapon ? ` · ${event.weapon}` : '';
   if (!event.killer) return `${victim} died${weapon}`;
@@ -115,8 +135,8 @@ export interface EventMark {
   events: ReplayEvent[],
 }
 
-/** Deaths' marks with less than this many pixels between them are one mark. */
-const apart = 3;
+/** Deaths this many pixels from a mark's first are in the mark: where there are more than fit, the marks' heights tell how many. */
+const together = 5;
 /** How near the pointer must be to a mark to mean it, in pixels. */
 const reachOf = (mark: EventMark) => (mark.kind === 'goal' ? 10 : 4);
 
@@ -129,7 +149,7 @@ export function marksOf(replay: Replay, events: readonly ReplayEvent[], width: n
   for (const event of events) {
     const x = Math.min(1, Math.max(0, (event.tick - replay.start) / length)) * width;
     const near = event.kind === 'death' ? last.get(event.team) : undefined;
-    if (near && x - near.to < apart) {
+    if (near && x - near.from < together) {
       near.to = x;
       near.events.push(event);
       continue;

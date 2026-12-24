@@ -1,4 +1,4 @@
-import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, signal, viewChild } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { EventMark, eventText, markAt, marksOf } from './replayEvents';
 import { clock } from './replayFile';
 import { ReplayPlayback } from './replayPlayback';
@@ -46,7 +46,8 @@ export class ReplayTimelineComponent {
     .map(({ from, to, events }) => {
       const tall = deathHeight + deathMore * (Math.min(deathsShown, events.length) - 1);
       const top = team === 0 ? line - 4 - tall : line + 4;
-      return `M${from - 1} ${top}h${to - from + 2}v${tall}h${from - to - 2}z`;
+      const wide = Math.min(4, to - from + 2);
+      return `M${from - 1} ${top}h${wide}v${tall}h${-wide}z`;
     }).join('')));
   protected readonly goals = computed(() => this.marks().filter(mark => mark.kind === 'goal').map(({ from, team }) => {
     const middle = team === 0 ? goalSize + 1 : height - goalSize - 1;
@@ -77,11 +78,18 @@ export class ReplayTimelineComponent {
       lines,
       more: events.length - lines.length,
       // Over the pointer, but never over the strip's ends
-      left: `clamp(0px, ${pointed.x}px - 150px, 100% - 300px)`,
+      left: `clamp(var(--tip-from, 0px), ${pointed.x}px - 150px, 100% - 300px - var(--tip-to, 0px))`,
     };
   });
 
   constructor() {
+    // Another camera or player takes the visitor's eye off the film, and may take the mouse without its leaving
+    effect(() => {
+      this.playback.camera();
+      this.playback.selected();
+      this.pointed.set(null);
+    });
+
     const destroyRef = inject(DestroyRef);
     afterNextRender(() => {
       const strip = this.strip().nativeElement;

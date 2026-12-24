@@ -27,3 +27,19 @@
     background: var(--hud-accent-tint-strong);
   }
 }
+
+// All of them in two rows on a phone: the arrows alone, their words kept for a screen reader
+@media (max-width: 600px) {
+  :host, .rx { display: contents; }
+  .rx-play { min-width: 0; }
+  .rx-btn { padding-inline: 12px; letter-spacing: 0.06em; }
+
+  .rx-word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

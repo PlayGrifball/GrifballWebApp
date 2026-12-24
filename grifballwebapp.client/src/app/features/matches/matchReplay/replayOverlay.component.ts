@@ -32,7 +32,7 @@ export class ReplayOverlayComponent {
   readonly awake = input.required<boolean>();
   /** The menu that is open. */
   readonly menu = model<OverlayMenu | null>(null);
-  readonly command = output<PlayerCommand>();
+  readonly asked = output<PlayerCommand>();
 
   protected readonly flat = computed(() => this.playback.view() === '2d');
   protected readonly free = computed(() => !this.flat() && this.playback.camera() === 'free');

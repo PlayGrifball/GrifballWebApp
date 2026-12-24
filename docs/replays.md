@@ -108,10 +108,27 @@ A match with a replay has a Replay section (`features/matches/matchReplay`) with
 
 - **2D**: the court flat from above, on a canvas.
 - **3D**: the court in 3D (three.js, loaded when it is turned to) with a figure in the team's color for each player, so
-  jumps and launches show; the camera turns about the court, stays on a picked player, or looks straight down, and the
-  keys fly it.
+  jumps and launches show; the camera turns about the court, stays on a picked player, or looks straight down, or is
+  flown freely.
 - **Theater**: the same scene with each player's own rendered Spartan in place of their figure (their profile's model,
   with its textures made small), looked for when the view is turned to. A player without one keeps a figure.
+
+### The player
+
+- **The timeline** (`replayTimeline`, `replayEvents.ts`) marks what happened: the first team's marks above the line and the
+  second's below. A diamond is a goal, in the color of the team that scored; a stroke is a death, in the color of the team
+  of whoever died, longer for several at once; a dotted line is a round's start. A click on a mark, and the previous and
+  next buttons, go to two seconds before it. A goal is put where the ball was brought in: the film counts it 18 ticks after
+  that in some matches and 126 in others. Its scorer is whoever of the team had the ball last; a film that doesn't tell
+  names only the team.
+- **Full screen** (`replayStage`, `replayOverlay`): the picture on the whole screen with everything over it, as in a game's
+  theater. The bar goes after three seconds without a move while the film plays; the score and the kills stay; one key
+  hides it all. A browser without full screen for elements (an iPhone's) gets the window filled instead.
+- **The free camera** (`replayFlight.ts`) catches the mouse; W A S D fly where it looks. From any other camera those keys set
+  out from its very view. By touch the left thumb flies and the right one looks; a gamepad works too.
+- **The keys** are in `replayKeys.ts`, and H lists them. They are the player's while the focus is in it, or in full screen.
+- What is shared between the page and full screen (the moment, the speed, the camera, the player picked) is in
+  `replayPlayback.ts`; both show the same parts, laid out twice.
 
 ### The theater's files
 

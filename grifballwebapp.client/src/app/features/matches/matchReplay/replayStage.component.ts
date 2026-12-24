@@ -73,7 +73,8 @@ export class ReplayStageComponent {
   protected readonly awake = computed(() => {
     if (this.hidden()) return false;
     if (this.idle.awake() || this.menu() !== null || this.help() || this.focused()) return true;
-    return !this.playback.playing() && this.playback.scanning() === 0 && !this.caught();
+    // Flown by hand or thumb the picture is what counts, though the film stands
+    return !this.playback.playing() && this.playback.scanning() === 0 && !this.caught() && !(this.flying() && this.touch());
   });
 
   private readonly held = new Map<number, Held>();
@@ -264,9 +265,9 @@ export class ReplayStageComponent {
 
   /** Catches the mouse, where there is one and the browser lets it: refused (no click just before, say), a drag looks around as well. */
   private catchMouse(): void {
-    if (this.touch()) return;
-    // The menu it was picked in would lie there with no mouse to close it
+    // The menu it was picked in would lie there with no mouse to close it, and over the thumbs
     this.menu.set(null);
+    if (this.touch()) return;
     this.picture().nativeElement.focus({ preventScroll: true });
     try {
       // Older browsers answer with nothing, not a promise
@@ -309,6 +310,8 @@ export class ReplayStageComponent {
     this.held.set(event.pointerId, now);
     if (!this.flying() || !now.moved) return;
     this.flown();
+    // The bar would lie under the thumbs
+    if (event.pointerType === 'touch') this.idle.rest();
     if (!now.flies) {
       this.flight.look(right, down, turnDragged);
       return;

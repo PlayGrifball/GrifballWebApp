@@ -71,7 +71,9 @@
 }
 
 .ro-time { font-family: var(--hud-font-mono); font-size: var(--hud-text-sm); }
-.ro-line { grid-column: 1 / -1; }
+// A tip over the film leaves whom the camera is with, and the time, in sight
+.ro-line { --tip-from: 400px; --tip-to: 190px; grid-column: 1 / -1; }
+.ro-foot { position: relative; }
 .ro-row { display: flex; align-items: center; gap: 4px; }
 .ro-gap { flex: 1; }
 
@@ -92,29 +94,43 @@
 
 .ro-menu {
   position: absolute;
-  bottom: 118px;
-  left: 32px;
+  // Above the film, which stays in sight
+  bottom: calc(100% + 92px);
+  --hud-btn-height: 48px;
+  --hud-btn-text: var(--hud-text-sm);
+  left: 0;
   display: flex;
   flex-direction: column;
   gap: 10px;
   box-sizing: border-box;
-  max-width: min(720px, calc(100% - 64px));
-  max-height: 60vh;
+  max-width: min(720px, 100%);
+  max-height: calc(100dvh - 290px);
   padding: 14px;
   overflow: auto;
   border: 1px solid var(--hud-border);
   background: rgba(8, 11, 16, 0.92);
 }
 
-.ro-menu--right { right: 32px; left: auto; }
+.ro-menu--right { right: 0; left: auto; }
 
 // A phone on its side: no keyboard, little height
 @media (max-width: 700px), (max-height: 480px) {
   .ro-deck { padding: 24px max(12px, env(safe-area-inset-right)) 4px max(12px, env(safe-area-inset-left)); }
+  .ro-feed { top: 6px; right: max(6px, env(safe-area-inset-right)); max-width: 30%; }
+  .ro-watch { flex-direction: row; align-items: center; gap: 14px; }
   .ro-watch__name { font-size: 20px; }
+  .ro-state { display: none; }
+  .ro-time { position: absolute; right: 16px; transform: translateY(-34px); }
   .ro-hints { display: none; }
-  .ro-menu { bottom: 56px; max-height: 70vh; }
-  .ro-row { overflow-x: auto; }
+  .ro-menu { bottom: calc(100% + 4px); max-height: calc(100dvh - 70px); }
+}
+
+// Held upright, the buttons take two rows
+@media (max-width: 700px) {
+  .ro-row { flex-wrap: wrap; justify-content: center; }
+  .ro-gap { display: none; }
+  .ro-feed { display: none; }
+  .ro-line { --tip-from: 0px; --tip-to: 0px; }
 }
 
 @media (pointer: coarse) { .ro-hints { display: none; } }

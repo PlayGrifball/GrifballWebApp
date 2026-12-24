@@ -53,14 +53,14 @@
   gap: 24px 48px;
   overflow: auto;
   border: 0;
-  background: rgba(6, 9, 14, 0.84);
+  background: rgba(6, 9, 14, 0.9);
 }
 
 .rp-panel__close { position: absolute; top: 12px; right: 12px; }
 
 .rp-says {
   position: absolute;
-  top: 22%;
+  top: 12px;
   left: 50%;
   z-index: 3;
   max-width: 90%;
@@ -76,6 +76,8 @@
 
   &:empty { padding: 0; }
 }
+
+.rp--full .rp-says { top: 84px; }
 
 // The thumb that flies: a ring where it was put down, a dot where it is
 .rp-thumb {
@@ -105,4 +107,5 @@
 
 @media (max-width: 700px), (max-height: 480px) {
   .rp-panel--help { place-content: start; }
+  .rp--full .rp-panel--flight { left: 12px; }
 }

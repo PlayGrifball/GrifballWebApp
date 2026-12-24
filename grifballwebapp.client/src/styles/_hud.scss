@@ -1112,6 +1112,9 @@ main > :not(router-outlet):not(:has(> .hud-page)) {
   }
 }
 
+// A replay on the whole screen (matchReplay/replayStage) has nothing of the page over it, the pet neither
+body:has(.rp--full) app-flipyap { display: none; }
+
 .visually-hidden {
   position: absolute;
   width: 1px;

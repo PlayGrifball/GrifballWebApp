@@ -63,6 +63,26 @@ export async function open(page: Page, path: string): Promise<void> {
   await settled(page);
 }
 
+/** Opens the match page's replay on the whole screen, at the only goal of its film, and gives what fills it. */
+async function openReplay(page: Page): Promise<Locator> {
+  await page.getByRole('heading', { name: 'Replay', exact: true }).scrollIntoViewIfNeeded();
+  await page.getByRole('button', { name: 'Next goal' }).click();
+  await page.getByRole('button', { name: 'Full screen', exact: true }).click();
+  const player = page.locator('.rp--full');
+  await expect(player.getByRole('button', { name: 'Leave full screen' })).toBeVisible();
+  // What the last button said has gone again
+  await expect(player.getByRole('status')).toBeEmpty();
+  return player;
+}
+
+/** Back to the page, its player's buttons there again. */
+async function leaveReplay(page: Page): Promise<void> {
+  const [leave, close] = ['Leave full screen', 'Close'].map(name => page.locator('.rp--full').getByRole('button', { name, exact: true }));
+  if (await close.isVisible()) await close.click();
+  await leave.click();
+  await expect(page.locator('.rp--full')).toHaveCount(0);
+}
+
 /**
  * A state of a page that a click (or typing) reaches without a new route: a dialog, menu or picker open, or in the page
  * itself a tab, a filter, a panel, an empty or error state. Each is checked by axe (a11y.spec.ts) and the design rules
@@ -587,6 +607,32 @@ export const OVERLAYS: Overlay[] = [
   // The match page's commissioner tools (#267), on a series with a Waypoint game and one entered by hand: entering a
   // game by hand (and its "This game is" list), editing one, unreporting one, and reporting a Waypoint game to it; and
   // a forfeit asked for, waiting for its Confirm
+  {
+    // The replay's player: from above, since a runner has no graphics card for the others
+    name: 'replay in full screen', role: 'player', path: '/match/0f8fad5b-d9cb-469f-a165-70867728950e', sheet: 'match-details',
+    setup: openReplay,
+    close: leaveReplay,
+  },
+  {
+    name: 'replay in full screen, settings', role: 'player', path: '/match/0f8fad5b-d9cb-469f-a165-70867728950e', sheet: 'match-details',
+    setup: async page => {
+      const player = await openReplay(page);
+      await player.getByRole('button', { name: 'Settings' }).click();
+      await expect(player.getByRole('group', { name: 'View' })).toBeVisible();
+      return player;
+    },
+    close: leaveReplay,
+  },
+  {
+    name: 'replay in full screen, its keys', role: 'player', path: '/match/0f8fad5b-d9cb-469f-a165-70867728950e', sheet: 'match-details',
+    setup: async page => {
+      const player = await openReplay(page);
+      await page.keyboard.press('h');
+      await expect(player.getByRole('group', { name: 'Keys' })).toBeVisible();
+      return player;
+    },
+    close: leaveReplay,
+  },
   {
     name: 'match, enter a game by hand', role: 'admin', path: '/seasonmatch/31', sheet: 'match-commissioner',
     setup: openManualGameForm,

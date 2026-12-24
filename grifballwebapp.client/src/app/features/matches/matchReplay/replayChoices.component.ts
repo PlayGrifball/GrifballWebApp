@@ -11,7 +11,10 @@ interface ChoiceOption { name: string, on: boolean, choose: () => void }
 @Component({
   selector: 'app-replay-choices',
   template: `
-    <div class="rc" role="group" [attr.aria-label]="label()">
+    <div class="rc" [class.rc--titled]="titled()" role="group" [attr.aria-label]="label()">
+      @if (titled()) {
+        <span class="rc-title" aria-hidden="true">{{label()}}</span>
+      }
       @for (option of options(); track option.name) {
         <button type="button" class="hud-btn rc-btn" [attr.aria-pressed]="option.on" (click)="option.choose()">{{option.name}}</button>
       }
@@ -22,13 +25,15 @@ interface ChoiceOption { name: string, on: boolean, choose: () => void }
 export class ReplayChoicesComponent {
   private readonly playback = inject(ReplayPlayback);
   readonly of = input.required<ReplayChoice>();
+  /** Whether its name stands before it: for one whose buttons alone do not say what they choose. */
+  readonly titled = input(false);
 
   protected readonly label = computed(() => labels[this.of()]);
   protected readonly options = computed(() => choices[this.of()](this.playback));
 }
 
 const labels: Record<ReplayChoice, string> = {
-  view: 'View', camera: 'Camera', speed: 'Playback speed', court: 'Court', outlines: 'Outlines', shown: 'Shown on the court', events: 'Events to stop at',
+  view: 'View', camera: 'Camera', speed: 'Playback speed', court: 'Court', outlines: 'Outlines', shown: 'Shown on the court', events: 'Jump to',
 };
 
 const choices: Record<ReplayChoice, (playback: ReplayPlayback) => ChoiceOption[]> = {

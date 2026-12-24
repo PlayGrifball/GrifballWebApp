@@ -2,7 +2,7 @@
   <div #picture class="rp-picture" tabindex="-1"><ng-content /></div>
 
   @if (full() && !hidden()) {
-    <app-replay-overlay [awake]="awake()" [(menu)]="menu" (command)="run($event)" />
+    <app-replay-overlay [awake]="awake()" [(menu)]="menu" (asked)="run($event)" />
   }
 
   @if (flying() && touch()) {

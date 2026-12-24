@@ -4,6 +4,9 @@
   gap: 6px;
 }
 
+.rc--titled { align-items: center; }
+.rc-title { color: var(--hud-muted); font-size: var(--hud-text-sm); }
+
 // Four across on a phone
 .rc-btn { min-width: 0; padding-inline: 12px; }
 

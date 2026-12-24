@@ -9,7 +9,7 @@
     <button type="button" class="hud-btn hud-btn--primary rx-play" (click)="playback.togglePlay()">{{play().name}}</button>
     <button type="button" class="hud-btn rx-btn" (click)="skip(-1)" aria-label="−10 s: back 10 seconds">−10 s</button>
     <button type="button" class="hud-btn rx-btn" (click)="skip(1)" aria-label="+10 s: forward 10 seconds">+10 s</button>
-    <button type="button" class="hud-btn rx-btn" (click)="playback.jump(-1)"><app-replay-icon name="previousEvent" /> Previous {{event()}}</button>
-    <button type="button" class="hud-btn rx-btn" (click)="playback.jump(1)">Next {{event()}} <app-replay-icon name="nextEvent" /></button>
+    <button type="button" class="hud-btn rx-btn" (click)="playback.jump(-1)"><app-replay-icon name="previousEvent" /><span class="rx-word">Previous {{event()}}</span></button>
+    <button type="button" class="hud-btn rx-btn" (click)="playback.jump(1)"><span class="rx-word">Next {{event()}}</span><app-replay-icon name="nextEvent" /></button>
   }
 </div>

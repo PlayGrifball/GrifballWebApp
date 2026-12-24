@@ -82,7 +82,7 @@ export const keyGroups: readonly { name: string, hints: readonly KeyHint[] }[] =
     { keys: ['F'], does: 'Full screen' },
     { keys: ['U'], does: 'Hide everything, and bring it back' },
     { keys: ['H'], does: 'This help' },
-    { keys: ['Esc'], does: 'Leave full screen (frees the mouse first where the browser allows it)' },
+    { keys: ['Esc'], does: 'Free the mouse, or leave full screen' },
   ] },
 ];
 

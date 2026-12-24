@@ -16,6 +16,7 @@ import { VOLUME_AFTER_FRAMES, VOLUME_CHUNK } from './gameReflectionVolume';
 import { coatedTriangle, fakeAnisotropy, fakeGpu, fakeGraphics, FakeGraphics, skipHeavyGraphics, triangle, triangleWith, webgl, texturedTriangle } from '@shared/testing/spartanModels';
 import type { Camera, DirectionalLight, Material, Mesh, MeshStandardMaterial, Object3D, OrthographicCamera, PerspectiveCamera, Scene, Texture, Vector2, Vector3 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { ReplayFlight } from './replayFlight';
 import { momentsAt, readReplay } from './replayFile';
 import { sampleReplayFile } from './replayFile.testing';
 import { aimOf, chaseShot, eyeFieldOfView, eyeHeight, eyeShot } from './replayCamera';
@@ -98,12 +99,6 @@ describe('createReplayScene', () => {
     named('real-court').traverse(part => { for (const look of [(part as Mesh).material ?? []].flat()) if ((look as MeshStandardMaterial).isMeshStandardMaterial) looks.push(look as MeshStandardMaterial); });
     return looks[0];
   };
-  const key = (canvas: HTMLCanvasElement, type: 'keydown' | 'keyup', code: string, init: KeyboardEventInit = {}) => {
-    const event = new KeyboardEvent(type, { code, cancelable: true, ...init });
-    canvas.dispatchEvent(event);
-    return event;
-  };
-
   it('draws at the canvas\'s size, with the whole court in view from the side', async () => {
     const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
 
@@ -275,7 +270,9 @@ describe('createReplayScene', () => {
 
     // The camera is hers, not the keys' or the wheel's
     canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: -500 }));
-    key(canvas, 'keydown', 'KeyW');
+    const flight = new ReplayFlight();
+    scene.flight(flight);
+    flight.press('KeyW', false);
     expect(Math.hypot(x - draw(100).camera.position.x, z - draw(100).camera.position.z)).toBeLessThan(0.01);
 
     // Bo is down at tick 1300: the camera asked onto him stays where it was
@@ -388,66 +385,59 @@ describe('createReplayScene', () => {
     scene.dispose();
   });
 
-  it('flies freely the way it looks: dragged to turn, faster with Shift, the wheel along the view', async () => {
-    const canvas = sized();
-    const scene = await createReplayScene(canvas, replay, null, colors, none, log(), graphics);
-    const start = draw().camera;
-    const from = start.position.clone();
+  it('flies freely as its flight says, from where the camera was and looking as it looked', async () => {
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+    const flight = new ReplayFlight(false);
+    const from = draw().camera.position.clone();
     const looking = () => draw(0).camera.getWorldDirection(from.clone());
     const before = looking();
-    const point = (type: string, x: number, y: number, id = 1) => canvas.dispatchEvent(new PointerEvent(type, { pointerId: id, clientX: x, clientY: y }));
 
-    // A move with nothing pressed, in another mode, is not the free camera's
-    point('pointermove', 300, 0);
+    // Free with nobody to fly it: it stands
     scene.look('free', null);
-    // Where it was, looking as it looked
+    expect(draw(100).camera.position.distanceTo(from)).toBeLessThan(0.001);
+    scene.look('orbit', null);
+    scene.flight(flight);
+    scene.look('free', null);
     expect(draw(0).camera.position.distanceTo(from)).toBeLessThan(0.001);
     expect(looking().distanceTo(before)).toBeLessThan(0.001);
 
-    // Dragged up the screen it looks up; another finger, or no button down, turns nothing
-    point('pointerdown', 100, 400);
-    point('pointermove', 100, 100);
-    point('pointermove', 500, 500, 2);
-    const up = looking();
-    expect(up.y).toBeGreaterThan(before.y + 0.5);
-    point('pointermove', 200, 100);
+    flight.look(100, -200, 0.005);
     const turned = looking();
-    expect(turned.y).toBeCloseTo(up.y, 5);
-    expect(turned.distanceTo(up)).toBeGreaterThan(0.1);
-    point('pointerup', 200, 100);
-    point('pointermove', 900, 900);
-    expect(looking().distanceTo(turned)).toBeLessThan(0.001);
-    // Never over the top
-    point('pointerdown', 0, 5000);
-    point('pointermove', 0, 0);
-    point('pointercancel', 0, 0);
-    expect(looking().y).toBeLessThan(1);
-    const steep = looking();
-
-    // Forward is the way it looks: up, here
-    key(canvas, 'keydown', 'KeyW');
+    expect(turned.y).toBeGreaterThan(before.y + 0.5);
+    flight.press('KeyW', false);
     const flown = draw(100).camera.position.clone();
-    expect(flown.y).toBeGreaterThan(from.y + 1);
-    expect(flown.clone().sub(from).normalize().distanceTo(steep)).toBeLessThan(0.01);
-    key(canvas, 'keyup', 'KeyW');
-    // Three times as far with Shift
-    key(canvas, 'keydown', 'KeyW', { shiftKey: true });
-    const faster = draw(100).camera.position.clone();
-    expect(faster.distanceTo(flown)).toBeCloseTo(flown.distanceTo(from) * 3, 3);
-    key(canvas, 'keyup', 'KeyW');
+    expect(flown.distanceTo(from)).toBeCloseTo(1.4, 3);
+    expect(flown.clone().sub(from).normalize().distanceTo(turned)).toBeLessThan(0.01);
 
-    // The wheel moves it along its view, and does not scroll the page
-    const wheel = new WheelEvent('wheel', { deltaY: -100, cancelable: true });
-    canvas.dispatchEvent(wheel);
-    expect(wheel.defaultPrevented).toBeTrue();
-    expect(draw(0).camera.position.distanceTo(faster)).toBeCloseTo(2, 3);
-    expect(draw(0).camera.position.clone().sub(faster).normalize().distanceTo(steep)).toBeLessThan(0.01);
+    // Down for a long while: it stops above the floor
+    flight.letGo();
+    flight.press('KeyQ', true);
+    for (let i = 0; i < 200; i++) draw(100);
+    expect(draw(100).camera.position.y).toBe(0.5);
+    scene.dispose();
+  });
 
-    // Leaving the view lets go of the drag too
-    point('pointerdown', 0, 0);
-    canvas.dispatchEvent(new Event('blur'));
-    point('pointermove', 300, 300);
-    expect(looking().distanceTo(steep)).toBeLessThan(0.001);
+  it('flies out of a player\'s eyes as wide as it saw, not seeing them until it is clear of their head', async () => {
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+    const flight = new ReplayFlight(false);
+    scene.flight(flight);
+    scene.show(momentsAt(replay, 1200), null);
+    scene.look('first', 0);
+    const eyes = draw(16).camera.position.clone();
+    const wide = draw(0).camera.fov;
+
+    scene.look('free', 0);
+    expect(draw(0).camera.position.distanceTo(eyes)).toBeLessThan(0.001);
+    expect(draw(0).camera.fov).toBe(wide);
+    scene.show(momentsAt(replay, 1201), null);
+    expect(named('player-0').visible).toBeFalse();
+
+    flight.press('KeyE', false);
+    draw(100);
+    expect(named('player-0').visible).toBeTrue();
+    // Clear of them once, they stay in sight; and any other camera has its own width again
+    scene.look('orbit', 0);
+    expect(draw(0).camera.fov).toBe(45);
     scene.dispose();
   });
 
@@ -509,48 +499,6 @@ describe('createReplayScene', () => {
     expect(tinted.emissive.getHexString()).toBe('0000ff');
     expect(tinted.emissiveIntensity).toBeCloseTo(0.3, 6);
     expect(lit.emissive.getHexString()).toBe('000000');
-  });
-
-  it('flies the camera with the keys while they are held, and not below the floor', async () => {
-    const canvas = sized();
-    const scene = await createReplayScene(canvas, replay, null, colors, none, log(), graphics);
-    const start = draw().camera.position.clone();
-
-    const pressed = key(canvas, 'keydown', 'KeyW');
-    const flown = draw(100).camera.position.clone();
-    // Forward is into the screen, toward the court
-    expect(pressed.defaultPrevented).toBeTrue();
-    expect(flown.z).toBeLessThan(start.z);
-    expect(flown.y).toBeCloseTo(start.y, 3);
-
-    key(canvas, 'keyup', 'KeyW');
-    expect(draw(100).camera.position.z).toBeCloseTo(flown.z, 1);
-
-    // Right, then up; a key with Ctrl is the browser's, and any other key is nothing here
-    key(canvas, 'keydown', 'KeyD');
-    key(canvas, 'keydown', 'KeyE');
-    expect(key(canvas, 'keydown', 'KeyS', { ctrlKey: true }).defaultPrevented).toBeFalse();
-    expect(key(canvas, 'keydown', 'KeyP').defaultPrevented).toBeFalse();
-    const sideways = draw(100).camera.position.clone();
-    expect(sideways.x).toBeGreaterThan(flown.x);
-    expect(sideways.y).toBeGreaterThan(flown.y);
-
-    // Leaving the view lets go of every key
-    canvas.dispatchEvent(new Event('blur'));
-    expect(draw(100).camera.position.x).toBeCloseTo(sideways.x, 1);
-
-    // Down for a long while: it stops above the floor
-    key(canvas, 'keydown', 'KeyQ');
-    for (let i = 0; i < 200; i++) draw(100);
-    expect(draw(100).camera.position.y).toBeGreaterThanOrEqual(0.5);
-
-    // Opposite keys together go nowhere
-    key(canvas, 'keyup', 'KeyQ');
-    const still = draw(100).camera.position.clone();
-    key(canvas, 'keydown', 'KeyA');
-    key(canvas, 'keydown', 'KeyD');
-    expect(draw(100).camera.position.x).toBeCloseTo(still.x, 1);
-    scene.dispose();
   });
 
   it('stands a player\'s own Spartan in for their figure, feet on the floor', async () => {

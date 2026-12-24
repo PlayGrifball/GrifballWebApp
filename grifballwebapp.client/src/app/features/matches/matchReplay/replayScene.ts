@@ -1751,6 +1751,22 @@ export const createReplayScene = async (
     return watched && eyes ? firstPersonPoseOf(watched, eyes.position.toArray(), eyes.rotation.y) : null;
   };
 
+  /** Stands the camera where a view the visitor turns starts from: above the court, at its side, or by whoever is followed. */
+  const standBy = (next: CameraMode, player: number | null) => {
+    if (next === 'top') {
+      // Straight down on the whole court, its length across the view
+      controls.target.copy(center);
+      camera.position.set(center.x, span * 1.15, center.z + 0.01);
+    } else if (next === 'orbit') {
+      controls.target.copy(center);
+      fromTheSide();
+    } else {
+      // Close behind and above whoever is followed (show() then keeps the camera on them)
+      const [up, away] = player !== null && actors.get(player)?.model ? followSpartan : followFigure;
+      camera.position.copy(controls.target).add(new THREE.Vector3(0, up, away));
+    }
+  };
+
   const api: ReplayScene = {
     flight(next) {
       flight = next;
@@ -1812,18 +1828,7 @@ export const createReplayScene = async (
       camera.fov = next === 'first' ? eyeFieldOfView(camera.aspect) : viewAngle;
       camera.updateProjectionMatrix();
       if (rides(next)) return;
-      if (next === 'top') {
-        // Straight down on the whole court, its length across the view
-        controls.target.copy(center);
-        camera.position.set(center.x, span * 1.15, center.z + 0.01);
-      } else if (next === 'orbit') {
-        controls.target.copy(center);
-        fromTheSide();
-      } else {
-        // Close behind and above whoever is followed (show() then keeps the camera on them)
-        const [up, away] = player !== null && actors.get(player)?.model ? followSpartan : followFigure;
-        camera.position.copy(controls.target).add(new THREE.Vector3(0, up, away));
-      }
+      standBy(next, player);
     },
     async spartan(player, url) {
       const actor = actors.get(player);
