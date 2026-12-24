@@ -1,5 +1,5 @@
 import { SKY_FOG_METERS } from './gameFog';
-import { domeUv, gameDirection, gameStarsMesh, GameStars, readGameStars, starsLight, starsThroughFog, starsView } from './gameStars';
+import { domeUv, gameDirection, gameStarsMesh, GameStars, readGameStars, STARS_VIEW, starsLight, starsThroughFog, starsView } from './gameStars';
 
 describe('gameStars', () => {
   // As the render service writes it (stars.py)
@@ -151,6 +151,25 @@ describe('gameStars', () => {
     for (const texture of loaded) texture.addEventListener('dispose', () => disposed.push(texture));
     built.dispose();
     expect(disposed).toHaveSize(2);
+  });
+
+  it('drifts by the clock, within one turn of its picture', async () => {
+    const THREE = await import('three');
+    let seconds = 250;
+    const built = gameStarsMesh(THREE, stars, () => new THREE.Texture(), 1, STARS_VIEW, () => seconds);
+    const draw = () => (built.mesh.onBeforeRender as unknown as (renderer: unknown, scene: unknown, camera: unknown) => void)(null, null, new THREE.PerspectiveCamera());
+
+    draw();
+    expect(built.uniforms['slide'].value.x).toBeCloseTo(0.25, 9);
+    expect(built.uniforms['slide'].value.y).toBeCloseTo(-0.25, 9);
+    seconds = 1903.8;
+    draw();
+    expect(built.uniforms['slide'].value.x).toBeCloseTo(0.9038, 9);
+    expect(built.uniforms['slide'].value.y).toBeCloseTo(-0.9038, 9);
+    // On the tiles, after the tiling, both pictures alike
+    expect(built.mesh.material.fragmentShader).toContain('texture2D(color, uv * tiling + slide)');
+    expect(built.mesh.material.fragmentShader).toContain('texture2D(twinkle, uv * emissiveTiling + slide)');
+    built.dispose();
   });
 
   it('lets through the fog what the fog lets through of the sky in each star\'s direction, once', async () => {

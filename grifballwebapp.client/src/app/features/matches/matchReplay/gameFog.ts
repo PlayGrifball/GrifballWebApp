@@ -297,6 +297,16 @@ export const FOG_COLOR = 'gl_FragColor.rgb = gl_FragColor.rgb * vGameFogThrough 
 /** The same for light added to what is behind it: what the fog lets through of it. */
 export const FOG_THROUGH = 'gl_FragColor.rgb *= vGameFogThrough;';
 
+/**
+ * The fog at a lit piece's vertex, from where the vertex stands in the world: a piece drawn with others in one go stands
+ * by its own instance's matrix too (without it a tower 300 m out was hazed as if it stood at the court's middle).
+ */
+export const FOG_PLACE = `	vec4 gameFogAt = vec4(transformed, 1.0);
+	#ifdef USE_INSTANCING
+		gameFogAt = instanceMatrix * gameFogAt;
+	#endif
+	vGameFog = gameFog((modelMatrix * gameFogAt).xyz, cameraPosition, vGameFogThrough);`;
+
 /** The fog's name in a lit material's program cache key. */
 export const FOG_PATCH = 'game-fog';
 
@@ -320,7 +330,7 @@ export function withGameFog(root: Object3D, uniforms: Record<string, { value: un
       joinShader(material, FOG_PATCH, shader => {
         Object.assign(shader.uniforms, uniforms);
         shader.vertexShader = FOG_VERTEX + shader.vertexShader.replace('#include <worldpos_vertex>',
-          '#include <worldpos_vertex>\n\tvGameFog = gameFog((modelMatrix * vec4(transformed, 1.0)).xyz, cameraPosition, vGameFogThrough);');
+          `#include <worldpos_vertex>\n${FOG_PLACE}`);
         shader.fragmentShader = `${FOG_FRAGMENT}\n` + shader.fragmentShader.replace('#include <opaque_fragment>', `#include <opaque_fragment>\n\t${FOG_COLOR}`);
       });
     }

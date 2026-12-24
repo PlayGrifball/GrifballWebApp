@@ -118,6 +118,17 @@ describe('gameProbes', () => {
     expect(closeEnough(THREE, new THREE.Mesh(new THREE.BufferGeometry()), 42)).toBeFalse();
   });
 
+  it('joins every lit material of a piece that has more than one', async () => {
+    const uniforms = (await gameProbeUniforms(THREE, await probesOf(), 152.4))!, probes = gameProbes(THREE, uniforms);
+    const materials = [new THREE.MeshStandardMaterial(), new THREE.MeshPhongMaterial(), new THREE.MeshBasicMaterial()];
+    const plain = materials.map(material => material.customProgramCacheKey());
+
+    probes.join(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), materials));
+
+    expect(materials.map(material => material.customProgramCacheKey())).toEqual([`${plain[0]}|${PROBES_PATCH}`, `${plain[1]}|${PROBES_PATCH}`, plain[2]]);
+    probes.dispose();
+  });
+
   it('draws at half the picture\'s size with the contact shading, then over the whole of its second layer; leaves take the light at their vertices', async () => {
     const drawn: { target: unknown, layer: number | undefined, material: THREE.Material | null }[] = [];
     let current: [unknown, number | undefined] = [null, undefined];
