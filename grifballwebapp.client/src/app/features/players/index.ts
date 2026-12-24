@@ -4,7 +4,7 @@ export { applyEnergySwords, ENERGY_SWORD_EXTENSION } from './profile/spartanView
 export type { BladeView } from './profile/spartanViewer/energySword';
 export { applyInfiniteCoatings, arraySide, INFINITE_COATING_EXTENSION, pictureArray } from './profile/spartanViewer/infiniteCoating';
 export { joinCoatedParts } from './profile/spartanViewer/coatedParts';
-export { applyHardLights, HARD_LIGHT_EXTENSION, hardLightSort } from './profile/spartanViewer/hardLight';
+export { applyHardLights, exposeLightBeams, HARD_LIGHT_EXTENSION, hardLightSort } from './profile/spartanViewer/hardLight';
 export { boundsOf, releaseDecodedPictures, sharpenTextures, shrinkTextures, textureMegabytes, PHONE_WIDTH, onPhone, phoneCopy } from './profile/spartanViewer/spartanModel';
 export { keepInView, releaseModel } from './profile/spartanViewer/spartanScene';
 export { webglGraphics } from './profile/spartanViewer/sceneGraphics';

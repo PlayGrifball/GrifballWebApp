@@ -45,15 +45,21 @@ import { gameAmbientUniforms, readGameAmbient, withGameAmbient } from './gameAmb
 import { gameDiffuseUniforms, withGameDiffuse, withGameDiffuseChunk } from './gameDiffuse';
 import { BAKED_CUBEMAP_HEIGHT, GameBakedUniforms, gameBakedUniforms, withGameBakedMirrors } from './gameBakedMirrors';
 import { GAME_VOLUME_FOG, gameVolumeUniforms, GameReflectionVolume, GameVolumeUniforms, readGameReflectionVolumes, showVolume, VOLUME_AFTER_FRAMES, volumeInScene, withGameReflectionVolume, withTheCourtAlone } from './gameReflectionVolume';
-import { applyEnergySwords, applyHardLights, BladeView, applyInfiniteCoatings, boundsOf, hardLightSort, joinCoatedParts, keepInView, onPhone, releaseDecodedPictures, releaseModel, SceneGraphicsFactory, sharpenTextures, shrinkTextures, textureMegabytes, webglGraphics } from '../../players';
-import { PlayerMoment, Replay, ReplayCourt, ReplayLife } from './replayFile';
+import { applyEnergySwords, applyHardLights, BladeView, exposeLightBeams, applyInfiniteCoatings, boundsOf, hardLightSort, joinCoatedParts, keepInView, onPhone, releaseDecodedPictures, releaseModel, SceneGraphicsFactory, sharpenTextures, shrinkTextures, textureMegabytes, webglGraphics } from '../../players';
+import { PlayerMoment, Replay, ReplayCourt, ReplayPlayer } from './replayFile';
 import { teamColor } from './replayCourt';
 import { Gait, gaitAt } from './replayGait';
 import { chaseShot, eyeFieldOfView, eyeHeight, eyeShot, Triple } from './replayCamera';
 import type { ReplayFlight } from './replayFlight';
 import { createFirstPersonArms, FirstPersonPose } from './replayArms';
 import { firstPersonLayers, firstPersonMotion, firstPersonWeapon } from './replayFirstPerson';
-import { animationLayers, ClipFacts, directionOf, HeldClass, heldClassOf, strideCycles, WeaponClass, weaponClassOf } from './replayAnimation';
+import { ClipFacts, HeldClass, heldClassOf, WeaponClass, weaponClassOf } from './replayAnimation';
+import { asPosed, BodyBones, bodyBones, bodyMover } from './replayBody';
+import { deathAt } from './replayDeath';
+import { measureWeapon } from './replayFall';
+import { fallenBodies } from './replayFallen';
+import { playerMover } from './replayMover';
+import { Footfall, footfallsOf } from './replayStride';
 import { bodyOnly, heldClips, showWeapon, weaponNodes } from './replayHeld';
 import { gameGrazingUniforms, withGameGrazing } from './gameReflections';
 import { GROUND_TINT, HEMISPHERE_GROUND, HEMISPHERE_INTENSITY, HEMISPHERE_SKY, linear, readEnvironment, SKY_TINT, skyBackground, SUN_DISTANCE_SPANS, sunDirection, sunIntensity } from './replaySky';
@@ -75,7 +81,7 @@ type AnimationMixer = InstanceType<Three['AnimationMixer']>;
 type AnimationAction = NonNullable<ReturnType<AnimationMixer['clipAction']>>;
 
 /** A weapon class's clips, by name, with what the file says of each. */
-interface ClipSet { clips: Map<string, AnimationClip>, facts: Map<string, ClipFacts> }
+interface ClipSet { clips: Map<string, AnimationClip>, facts: Map<string, ClipFacts>, falls: Map<string, Footfall> }
 /** The weapon classes, in the order their clips stand in for a class whose own have not come: the hammer's first. */
 const weaponClasses: readonly WeaponClass[] = ['hammer', 'sword', 'ball'];
 /** The game's name for the bone a Spartan holds things by (its right palm). */
@@ -123,6 +129,8 @@ const viewAngle = 45;
 const CLEAR_OF_HEAD = 1.2;
 /** How quickly the third-person camera catches up with where it should be: the share of the way left, a second (as a rate). */
 const chaseCatchUp = 10;
+/** How far down (radians) that camera looks over a body on the floor. */
+const overBody = -0.6;
 /** How far a Spartan's outline in its team's color stands off its armor and what it holds, in meters. */
 const outlineWidth = 0.022;
 /** How far behind itself (meters) the outline is taken to be where depths are compared: farther than armor plates and a hammer's ribs stand off what is behind them, so it shows round the whole and not over them. CHOSEN by eye between 0.06 and 0.15. */
@@ -217,8 +225,8 @@ const filmSeed = (replay: Replay): number => Math.trunc(hash(replay.start, repla
 
 /** A match's court in 3D with its players and ball, moved to a moment at a time. */
 export interface ReplayScene {
-  /** Puts everyone alive where they are (the others are not shown), and the ball where it lies when nobody has it. */
-  show(moments: readonly PlayerMoment[], looseBall: { x: number, y: number } | null): void;
+  /** Puts everyone alive where they are, the bodies of those who died lately as they fall and lie, and the ball where it lies when nobody has it. `tick` is the moment's own (told by the living when left out). */
+  show(moments: readonly PlayerMoment[], looseBall: { x: number, y: number } | null, tick?: number): void;
   /** Shows each team's score of the moment (the first team's first) on the real court's own scoreboard, where its file has one. */
   score(scores: readonly number[]): void;
   /** Holds the camera this way; `player` is who it stays on when following (null: nobody, so it only turns). */
@@ -515,7 +523,9 @@ export const createReplayScene = async (
   const visorShape = keep(new THREE.BoxGeometry(figureRadius * 0.7, 0.22, figureRadius * 1.3));
   const visorLook = flat(colors.heading);
   interface Actor {
-    group: Group, figure: Object3D, carrier: Object3D, tag: Object3D, model: Group | null, rig: Rig | null,
+    player: ReplayPlayer, group: Group, figure: Object3D, ring: Object3D, carrier: Object3D, tag: Object3D, model: Group | null, rig: Rig | null,
+    /** The bones that are moved after the clips have posed them; null for a model without them. */
+    body: BodyBones | null,
     /** The model's mixer, the clips it has been given an action for, and those playing now. */
     mixer: AnimationMixer | null, actions: Map<AnimationClip, AnimationAction>, playing: Set<AnimationAction>,
     /** The model's own stance, held until the game's clips take the body over. */
@@ -558,7 +568,7 @@ export const createReplayScene = async (
     group.add(figure, ring, carrier, tag);
     group.visible = false;
     scene.add(group);
-    actors.set(player.id, { group, figure, carrier, tag, model: null, rig: null, mixer: null, actions: new Map(), playing: new Set(), stance: null, holds: { hammer: null, sword: null, none: null }, held: null, holding: null, weapons: [], glow: null, grip: null, pitch: null, color });
+    actors.set(player.id, { player, group, figure, ring, carrier, tag, model: null, rig: null, body: null, mixer: null, actions: new Map(), playing: new Set(), stance: null, holds: { hammer: null, sword: null, none: null }, held: null, holding: null, weapons: [], glow: null, grip: null, pitch: null, color });
   }
   // The ball: a gold sphere until the game's own model comes (or when it cannot), which takes its place in the same group
   const ball = new THREE.Group();
@@ -573,10 +583,14 @@ export const createReplayScene = async (
   let ballModel: Group | null = null;
   let ballRest = ballRadius;
 
+  /** Whoever asked for less motion sees nobody thrown. */
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   let mode: CameraMode = 'orbit';
   let followed: number | null = null;
   /** Who is alive at the moment shown. */
   let alive = new Set<number>();
+  /** Who is on the court then: the living, and the dead whose bodies lie there. */
+  let onCourt = new Set<number>();
   /** The riding camera goes straight to its place (not eased there) on its next frame. */
   let snap = true;
   /** Who flies the free camera. */
@@ -611,7 +625,7 @@ export const createReplayScene = async (
     if (leaving === null) return;
     const from = actors.get(leaving)?.group;
     if (from && Math.hypot(from.position.x - camera.position.x, from.position.y + eyeHeight - camera.position.y, from.position.z - camera.position.z) < CLEAR_OF_HEAD) return;
-    if (from) from.visible = alive.has(leaving);
+    if (from) from.visible = onCourt.has(leaving);
     leaving = null;
   };
   // The real court's parts that stand above its floor (walls, goals, a roof), each with the box it fills
@@ -659,10 +673,12 @@ export const createReplayScene = async (
       camera.fov = eyeFieldOfView(camera.aspect);
       camera.updateProjectionMatrix();
     }
-    const actor = followed === null || !alive.has(followed) ? undefined : actors.get(followed);
+    const actor = followed === null || !onCourt.has(followed) ? undefined : actors.get(followed);
     if (!actor) return;
+    // Dead, whoever's eyes these were is watched from behind where their body lies
+    const lies = alive.has(followed!) ? null : fallen.died(followed!);
     // Through their eyes with their own arms, the camera is the arms' eye bone
-    if (mode === 'first' && firstPersonPose && firstPerson.pose(firstPersonPose, camera)) {
+    if (mode === 'first' && !lies && firstPersonPose && firstPerson.pose(firstPersonPose, camera)) {
       controls.target.copy(camera.position).add(camera.getWorldDirection(aim));
       snap = false;
       return;
@@ -670,9 +686,10 @@ export const createReplayScene = async (
     firstPerson.hide();
     const { x, y, z } = actor.group.position;
     const feet: Triple = [x, y, z];
-    const shot = mode === 'first' ? eyeShot(feet, actor.group.rotation.y, actor.pitch) : chaseShot(feet, actor.group.rotation.y, actor.pitch);
+    const looks = lies ? overBody : actor.pitch;
+    const shot = mode === 'first' && !lies ? eyeShot(feet, actor.group.rotation.y, looks) : chaseShot(feet, actor.group.rotation.y, looks);
     // Eyes are where they are; a camera behind eases after them, so a quick turn is a swing, not a jump
-    const share = snap || mode === 'first' ? 1 : 1 - Math.exp(-chaseCatchUp * seconds);
+    const share = snap || (mode === 'first' && !lies) ? 1 : 1 - Math.exp(-chaseCatchUp * seconds);
     snap = false;
     camera.position.lerp(place.set(...shot.position), share);
     controls.target.lerp(aim.set(...shot.target), share);
@@ -970,24 +987,8 @@ export const createReplayScene = async (
     }
     return null;
   };
-  /** The strides each life has taken by each of its samples, for each set of clips it has been posed with. */
-  const strode = new WeakMap<ReplayLife, Map<ClipSet, Float64Array>>();
-  /** The strides a player has taken this life by a moment, as a set's clips take them. */
-  const stridesAt = (set: ClipSet, weapon: WeaponClass, moment: PlayerMoment): number => {
-    let sets = strode.get(moment.life);
-    if (!sets) {
-      sets = new Map();
-      strode.set(moment.life, sets);
-    }
-    let cycles = sets.get(set);
-    if (!cycles) {
-      cycles = strideCycles(moment.life, replay.tickRate, 1 / metersPerFoot, weapon, set.facts);
-      sets.set(set, cycles);
-    }
-    const from = Math.floor(moment.sample);
-    const next = Math.min(from + 1, cycles.length - 1);
-    return cycles[from] + (cycles[next] - cycles[from]) * (moment.sample - from);
-  };
+  const mover = playerMover(replay, metersPerFoot);
+  const move = bodyMover(THREE);
   /**
    * Poses a Spartan with the game's clips for what the film says they are doing. False when there are none to pose
    * it with (the file has not come, or could not be read): the caller swings its legs instead.
@@ -997,21 +998,19 @@ export const createReplayScene = async (
     const found = clipsFor(weapon);
     if (!actor.mixer || !actor.model || !found) return false;
     const [used, set] = found;
-    const swung = moment.swung;
-    const layers = animationLayers(used, set.facts, {
-      seconds: moment.seconds, cycles: stridesAt(set, used, moment), speed: moment.speed * metersPerFoot,
-      direction: directionOf(moment.course, moment.yaw), height: moment.height * metersPerFoot,
-      swing: swung && { since: swung.since, height: swung.height * metersPerFoot, speed: swung.speed * metersPerFoot },
-      jump: moment.jump, thrust: moment.thrust,
-    });
+    const { x, y, layers, throwing, change } = mover.pose(moment, actor.group.rotation.y, used, set, sets.get('ball')?.facts.get('combat:ball:throw_ball'));
+    // The film's places are steps of 4 cm: smoothed, a runner glides and one who stands is still
+    actor.group.position.x = x * metersPerFoot;
+    actor.group.position.z = -y * metersPerFoot;
+    if (actor.body) asPosed(actor.body);
     actor.stance?.stop();
     actor.stance = null;
     // What is in their hands is what the film says, whichever class's clips move them
-    hold(actor, actor.mixer, heldClassOf(moment.weapon, moment.hasBall));
+    hold(actor, actor.mixer, throwing ? 'none' : heldClassOf(moment.weapon, moment.hasBall));
     const now = new Set<AnimationAction>();
     for (const layer of layers) {
-      // Every clip there are facts for is in the set: they were read together
-      const clip = set.clips.get(layer.clip) as AnimationClip;
+      // Every clip there are facts for is in its set (this one, or the ball's for a throw): they were read together
+      const clip = (set.clips.get(layer.clip) ?? sets.get('ball')?.clips.get(layer.clip)) as AnimationClip;
       let action = actor.actions.get(clip);
       if (!action) {
         action = actor.mixer.clipAction(clip);
@@ -1028,6 +1027,7 @@ export const createReplayScene = async (
     // The clips keep a Spartan over its own origin with its feet on the floor
     actor.model.position.y = 0;
     actor.mixer.update(0);
+    if (actor.body) move(actor.body, change);
     return true;
   };
 
@@ -1207,7 +1207,7 @@ export const createReplayScene = async (
     else ball.position.set(x + Math.cos(yaw) * carryAhead, y + carryHeight, z - Math.sin(yaw) * carryAhead);
   };
   /** What was last shown, to show again when something that changes it arrives (clips, a model, the court) while the replay is stopped. */
-  let shown: [readonly PlayerMoment[], { x: number, y: number } | null] | null = null;
+  let shown: [readonly PlayerMoment[], { x: number, y: number } | null, number | undefined] | null = null;
   /** Where the film is, in seconds: what comes and goes by the film (a flock of birds) does by this. */
   let shownAt = replay.start / replay.tickRate;
   const showAgain = () => {
@@ -1242,6 +1242,8 @@ export const createReplayScene = async (
       // (a phone's frame has the display alone: no bloom, no metering, no temporal smoothing)
       made = onPhone() ? gameDisplayPass(THREE, renderer as DisplayRenderer, shown, GAME_EXPOSURE_EV, null, false)
         : gameDisplayPass(THREE, renderer as DisplayRenderer, shown, GAME_EXPOSURE_EV, undefined, undefined, canBloom(renderer as DisplayRenderer), sunInScene(THREE, settings.sun));
+      // The blue of the walls takes the camera's exposure in its opacity too, as it moves
+      exposeLightBeams(model, made.exposed);
       const built = gameSkyMesh(THREE, renderer as SkyRenderer, settings, replay.floor * metersPerFoot);
       scene.add(built.mesh);
       // The sun's and the lights' diffuse light as the game gives it, and the map's own reflection volume
@@ -1738,10 +1740,47 @@ export const createReplayScene = async (
     if (environment?.ambient) hemisphere.groundColor.lerp(linear(THREE, environment.ambient), GROUND_TINT);
   };
 
+  /** Puts a player where they are at a moment, posed for what they do. Whether the game's clips posed them. */
+  const stand = (actor: Actor, moment: PlayerMoment, back: boolean): boolean => {
+    actor.pitch = moment.pitch;
+    actor.group.position.set(...toScene(replay, moment.x, moment.y, moment.z, realCourt !== null));
+    face(actor.group, moment, back);
+    const posed = animate(actor, moment);
+    if (!posed) swing(actor, moment);
+    return posed;
+  };
+  const fallen = fallenBodies(THREE, replay, metersPerFoot, (id, moment) => { stand(actors.get(id)!, moment, true); }, calm);
+
   /** Poses a Spartan the game's clips could not: its legs swung as it goes, the hands holding what the film says (the stance would show what the model's owner picked). */
   const swing = (actor: Actor, moment: PlayerMoment) => {
     if (actor.mixer && hold(actor, actor.mixer, heldClassOf(moment.weapon, moment.hasBall))) actor.mixer.update(0);
     if (actor.rig) pose(actor.rig, gaitAt(moment.walked, moment.speed, moment.swing));
+  };
+
+  /** Keeps the following camera on a player as they go. */
+  const keepOn = (id: number, actor: Actor) => {
+    if (mode === 'follow' && followed === id) shift(actor.group.position.clone().add(new THREE.Vector3(0, figureHeight * 0.6, 0)).sub(controls.target));
+  };
+  /** Shows a player who lives as they are at a moment. */
+  const showLiving = (id: number, actor: Actor, moment: PlayerMoment): boolean => {
+    fallen.rise(id);
+    const posed = stand(actor, moment, !alive.has(id));
+    // Through their own eyes a player is not seen
+    actor.group.visible = !unseen(id);
+    actor.ring.visible = actor.tag.visible = true;
+    actor.carrier.visible = moment.hasBall;
+    if (moment.hasBall) carry(actor, posed);
+    keepOn(id, actor);
+    return true;
+  };
+  /** Shows the body of a player who died lately. False when there is none. */
+  const showDead = (id: number, actor: Actor, tick: number): boolean => {
+    const death = deathAt(replay, actor.player, tick);
+    if (!death || !fallen.show(id, actor, death, tick)) return false;
+    actor.group.visible = true;
+    actor.ring.visible = actor.tag.visible = actor.carrier.visible = false;
+    keepOn(id, actor);
+    return true;
   };
 
   /** The arms' pose of the player looked through, placed where show() put them: none unless the one watched is alive now. */
@@ -1775,30 +1814,18 @@ export const createReplayScene = async (
       scores = [...now];
       scoreboard?.show(scores);
     },
-    show(moments, looseBall) {
-      shown = [moments, looseBall];
-      shownAt = moments[0]?.seconds ?? shownAt;
+    show(moments, looseBall, tick) {
+      shown = [moments, looseBall, tick];
+      shownAt = tick === undefined ? moments[0]?.seconds ?? shownAt : tick / replay.tickRate;
       const now = new Map(moments.map(m => [m.player.id, m]));
       let carried = false;
+      onCourt = new Set();
       for (const [id, actor] of actors) {
         const moment = now.get(id);
-        const back = !alive.has(id);
-        // Through their own eyes a player is not seen
-        actor.group.visible = moment !== undefined && !unseen(id);
-        if (!moment) continue;
-        actor.pitch = moment.pitch;
-        const [x, y, z] = toScene(replay, moment.x, moment.y, moment.z, realCourt !== null);
-        actor.group.position.set(x, y, z);
-        face(actor.group, moment, back);
-        const posed = animate(actor, moment);
-        if (!posed) swing(actor, moment);
-        actor.carrier.visible = moment.hasBall;
-        if (moment.hasBall) {
-          carried = true;
-          carry(actor, posed);
-        }
-        if (mode === 'follow' && followed === id)
-          shift(new THREE.Vector3(x, y + figureHeight * 0.6, z).sub(controls.target));
+        const seen = moment ? showLiving(id, actor, moment) : showDead(id, actor, shownAt * replay.tickRate);
+        if (moment?.hasBall) carried = true;
+        if (!seen) actor.group.visible = false;
+        else onCourt.add(id);
       }
       alive = new Set(now.keys());
       firstPersonPose = watchedPose(now);
@@ -1812,13 +1839,14 @@ export const createReplayScene = async (
       const changed = next !== mode;
       if (changed || player !== followed) snap = true;
       const direction = camera.getWorldDirection(aim);
-      if (changed) leaving = next === 'free' && mode === 'first' ? followed : null;
+      // Out of their eyes: a player who is down is seen from outside already
+      if (changed) leaving = next === 'free' && mode === 'first' && followed !== null && alive.has(followed) ? followed : null;
       mode = next;
       followed = player;
       controls.enableRotate = next !== 'top';
       // Flown freely or riding with a player, the camera is not the orbit controls' to move
       controls.enabled = next !== 'free' && !rides(next);
-      for (const [id, actor] of actors) actor.group.visible = alive.has(id) && !unseen(id);
+      for (const [id, actor] of actors) actor.group.visible = onCourt.has(id) && !(unseen(id) && alive.has(id));
       if (!changed) return;
       if (next === 'free') {
         // From where the camera is, looking as it looks and as wide
@@ -1838,6 +1866,7 @@ export const createReplayScene = async (
         const stance = gltf.animations.find(c => c.name === 'stance') ?? gltf.animations.find(c => c.name === 'neutral');
         // Read before the blades are given their shader: a blade is known by its first material
         const weapons = weaponNodes(gltf.scene);
+        for (const weapon of weapons) measureWeapon(THREE, weapon);
         const holds = weapons.length > 0 ? { hammer: null, sword: null, none: null } : heldClips(THREE, gltf.scene, gltf.animations);
         await applyEnergySwords(THREE, gltf.scene, i => gltf.parser.getDependency('texture', i), log, blades);
         if (!onPhone()) await applyInfiniteCoatings(THREE, gltf.scene, i => gltf.parser.getDependency('texture', i), log, drawing.anisotropy);
@@ -1870,6 +1899,7 @@ export const createReplayScene = async (
           releaseModel(THREE, scene, model);
           return false;
         }
+        fallen.forget(player);
         if (actor.model) {
           // An older render of theirs gives way (it hangs on their group, not the scene)
           actor.group.remove(actor.model);
@@ -1878,6 +1908,7 @@ export const createReplayScene = async (
         actor.group.add(model);
         actor.model = model;
         actor.rig = rigOf(model);
+        actor.body = bodyBones(model);
         actor.mixer = mixer;
         actor.actions = new Map();
         actor.playing = new Set();
@@ -1926,7 +1957,11 @@ export const createReplayScene = async (
           });
         });
         if (clips.size === 0) return false;
-        sets.set(weapon, { clips, facts });
+        const falls = footfallsOf(THREE, gltf.scene, clips, facts);
+        for (const [name, fall] of falls) facts.get(name)!.middle = fall.middle;
+        sets.set(weapon, { clips, facts, falls });
+        // Whoever fell before these came fell from another pose
+        fallen.forget();
         showAgain();
         return true;
       } catch (error) {

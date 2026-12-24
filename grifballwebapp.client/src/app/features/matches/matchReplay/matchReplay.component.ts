@@ -183,7 +183,7 @@ export class MatchReplayComponent {
       const scene = this.scene();
       if (!replay || !scene) return;
       scene.look(this.camera(), this.selected());
-      scene.show(momentsAt(replay, this.tick()), looseBallAt(replay, this.tick()));
+      scene.show(momentsAt(replay, this.tick()), looseBallAt(replay, this.tick()), this.tick());
       scene.score([0, 1].map(team => boardScoreAt(replay, team, this.tick())));
     });
 

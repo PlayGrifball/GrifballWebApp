@@ -94,6 +94,8 @@
 @media (max-width: 600px) {
   .mr-options { gap: 8px; }
   .mr-full { padding-inline: 12px; letter-spacing: 0.06em; }
+  // Beside the arrows, where there is room for it
+  .mr-jump { order: 1; }
 }
 
 .mr-speed { min-width: 0; padding-inline: 12px; }

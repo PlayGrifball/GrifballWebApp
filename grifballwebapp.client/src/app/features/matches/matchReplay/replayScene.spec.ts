@@ -20,6 +20,7 @@ import { ReplayFlight } from './replayFlight';
 import { momentsAt, readReplay } from './replayFile';
 import { sampleReplayFile } from './replayFile.testing';
 import { aimOf, chaseShot, eyeFieldOfView, eyeHeight, eyeShot } from './replayCamera';
+import { skeletonModel } from './replaySkeleton.testing';
 import { testArms, testFirstPersonClips } from './replayArms.testing';
 import { CASCADES_PATCH, createReplayScene, GAME_LIGHT_SCALE, GAME_SKY_REFLECTION, metersPerFoot, REPLAY_SCENE, SHADOW_CASCADES, SHADOW_MAP_SIZE, teamGlow, toScene } from './replayScene';
 import { HEMISPHERE_INTENSITY } from './replaySky';
@@ -438,6 +439,14 @@ describe('createReplayScene', () => {
     // Clear of them once, they stay in sight; and any other camera has its own width again
     scene.look('orbit', 0);
     expect(draw(0).camera.fov).toBe(45);
+
+    // Out of the eyes of one who is down there is no head to clear: living again, they are seen at once
+    flight.letGo();
+    scene.look('first', 1);
+    scene.show(momentsAt(replay, 1300), null);
+    scene.look('free', 1);
+    scene.show(momentsAt(replay, 1550), null);
+    expect(named('player-1').visible).toBeTrue();
     scene.dispose();
   });
 
@@ -518,6 +527,88 @@ describe('createReplayScene', () => {
     expect(await scene.spartan(0, triangle)).toBeTrue();
     expect(ana.children).toHaveSize(5);
     scene.dispose();
+  });
+
+  describe('with a player who dies', () => {
+    /** Bo, with his own Spartan, is killed by Ana at tick 1200, from the middle of the court, and lives again at 1443. */
+    const dying = async (tick: number, look: 'first' | 'follow' | 'orbit' = 'orbit') => {
+      const file = sampleReplayFile();
+      file.lives[2].t = [1443, 300];
+      const film = readReplay(file);
+      const scene = await createReplayScene(sized(), film, null, colors, none, log(), graphics);
+      expect(await scene.spartan(1, skeletonModel(triangle))).toBeTrue();
+      scene.show(momentsAt(film, 1190), null, 1190);
+      scene.look(look, 1);
+      const show = (at: number) => scene.show(momentsAt(film, at), null, at);
+      show(tick);
+      return { scene, show, bo: named('player-1') };
+    };
+    const head = (of: Object3D) => {
+      of.updateMatrixWorld(true);
+      return of.getObjectByName('b_head')!.matrixWorld.elements[13];
+    };
+
+    it('shows the body where the blow throws it until the tick they live again, without ring or name', async () => {
+      const { scene, show, bo } = await dying(1300);
+
+      expect(bo.visible).toBeTrue();
+      expect(head(bo)).toBeLessThan(0.6);
+      // Thrown away from Ana
+      expect(bo.position.x).toBeGreaterThan(5 * metersPerFoot + 2);
+      const marks = () => bo.children.filter(part => part.visible && (part as Mesh).geometry?.type === 'RingGeometry').length;
+      expect(marks()).toBe(0);
+      show(1442);
+      expect(bo.visible).toBeTrue();
+      show(1443);
+      expect(bo.visible).toBeTrue();
+      expect(marks()).toBe(1);
+      expect(head(bo)).toBeGreaterThan(1.5);
+      expect(bo.position.x).toBeCloseTo(40 * metersPerFoot, 3);
+      scene.dispose();
+    });
+
+    it('shows the same body jumped to or scrubbed back to, and nobody before he was ever hit', async () => {
+      const { scene, show, bo } = await dying(1230);
+      const [height, x] = [head(bo), bo.position.x];
+      show(1400);
+      show(1230);
+      expect([head(bo), bo.position.x]).toEqual([height, x]);
+      show(1100);
+      expect(head(bo)).toBeGreaterThan(1.5);
+      show(1230);
+      expect([head(bo), bo.position.x]).toEqual([height, x]);
+      scene.dispose();
+    });
+
+    it('steps back from the eyes of a player who dies, to watch where they lie, and returns to them as they live again', async () => {
+      const { scene, show, bo } = await dying(1199, 'first');
+      expect(bo.visible).toBeFalse();
+      const eyes = draw().camera.position.clone();
+      show(1201);
+      // Seen now, the camera on its way out of him rather than there at once
+      expect(bo.visible).toBeTrue();
+      expect(draw(16).camera.position.distanceTo(eyes)).toBeLessThan(2);
+      show(1400);
+      for (let i = 0; i < 60; i++) draw(50);
+      const { camera } = draw();
+      const from = Math.hypot(camera.position.x - bo.position.x, camera.position.z - bo.position.z);
+      expect(from).toBeGreaterThan(1.5);
+      expect(from).toBeLessThan(6);
+      scene.look('first', 1);
+      expect(bo.visible).toBeTrue();
+      show(1500);
+      expect(bo.visible).toBeFalse();
+      scene.dispose();
+    });
+
+    it('follows a body from above too', async () => {
+      const { scene, show, bo } = await dying(1201, 'follow');
+      const apart = () => draw().camera.position.clone().sub(bo.position).setY(0).length();
+      const near = apart();
+      show(1350);
+      expect(apart()).toBeCloseTo(near, 1);
+      scene.dispose();
+    });
   });
 
   it('swings a Spartan\'s legs as they go and bows it through a swing, and leaves one without those bones as posed', async () => {

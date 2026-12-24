@@ -43,5 +43,5 @@ const choices: Record<ReplayChoice, (playback: ReplayPlayback) => ChoiceOption[]
   court: playback => ([['real', 'Real map'], ['plain', 'Plain court']] as const).map(([map, name]) => ({ name, on: playback.map() === map, choose: () => playback.chooseMap(map) })),
   outlines: playback => ([[true, 'Outlines on'], [false, 'Outlines off']] as const).map(([on, name]) => ({ name, on: playback.outlines() === on, choose: () => playback.chooseOutlines(on) })),
   shown: ({ names, trails }) => ([['Names', names], ['Trails', trails]] as const).map(([name, shown]) => ({ name, on: shown(), choose: () => shown.set(!shown()) })),
-  events: playback => ([['goals', 'Goals'], ['all', 'Goals and deaths']] as const).map(([events, name]) => ({ name, on: playback.eventChoice() === events, choose: () => playback.chooseEvents(events) })),
+  events: playback => ([['goals', 'Goals'], ['all', 'All events']] as const).map(([events, name]) => ({ name, on: playback.eventChoice() === events, choose: () => playback.chooseEvents(events) })),
 };
