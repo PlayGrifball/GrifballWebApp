@@ -180,6 +180,12 @@ export const gameRoughness = (light: 'pointLight' | 'spotLight') => `
 		#ifdef STANDARD
 		if ( ${light}.${GAME_MARK} ) material.roughness = max( gameSurfaceRoughness, gameMinRoughness( ${light}.distance ) );
 		#endif`;
+/**
+ * A light's shading, for the pixels it reaches alone: three.js says a light is not `visible` where its color came to 0,
+ * which the game's own window does from the light's range on (gameAttenuation) and its cone outside the outer angle. What
+ * is left out there adds 0. Without it every pixel works out every light of the map.
+ */
+export const GAME_REACHED = `if ( directLight.visible ) {\n\t\t${SHADE_CALL}\n\t\t}`;
 export const GAME_ROUGHNESS_BACK = '\n\t\t#ifdef STANDARD\n\t\tmaterial.roughness = gameSurfaceRoughness;\n\t\t#endif';
 
 /** The lights' loop chunk with the game's minimum roughness round each point and spot light's shading; null when it is not the chunk this knows. */
@@ -189,7 +195,7 @@ function withMinimumRoughness(chunk: string): string | null {
   for (const [index, call] of INFO_CALLS.entries()) {
     const at = patched.indexOf(call), shade = at < 0 ? -1 : patched.indexOf(SHADE_CALL, at);
     if (shade < 0 || patched.indexOf(call, at + 1) >= 0) return null;
-    patched = patched.slice(0, at + call.length) + gameRoughness(index === 0 ? 'pointLight' : 'spotLight') + patched.slice(at + call.length, shade + SHADE_CALL.length)
+    patched = patched.slice(0, at + call.length) + gameRoughness(index === 0 ? 'pointLight' : 'spotLight') + patched.slice(at + call.length, shade) + GAME_REACHED
       + GAME_ROUGHNESS_BACK + patched.slice(shade + SHADE_CALL.length);
   }
   return GAME_ROUGHNESS_KEPT + patched;

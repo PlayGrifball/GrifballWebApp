@@ -63,6 +63,8 @@ public class MatchFilmsTests : SqliteContextFixture
             MapsAsked++;
             return Task.FromResult(ServeMap());
         }
+
+        public Task<byte[]?> DownloadLightProbesAsync(Guid assetID, Guid versionID, int maxBytes, CancellationToken ct) => Task.FromResult<byte[]?>(null);
     }
 
     private sealed class FakeDecoder : IFilmDecoder
@@ -587,7 +589,7 @@ public class MatchFilmsTests : SqliteContextFixture
         var context = Substitute.For<IJobExecutionContext>();
 
         var noCourtExport = Substitute.For<ICourtRenderer>();
-        noCourtExport.SubmitAsync(default!, default).ReturnsForAnyArgs((string?)null);
+        noCourtExport.SubmitAsync(default!, default, default).ReturnsForAnyArgs((string?)null);
         var models = new MapCourtModelSource(Context, new MapFiles(Context, _storage, _time, Microsoft.Extensions.Logging.Abstractions.NullLogger<MapFiles>.Instance), noCourtExport, _waits, Options.Create(_options), _time, NullLogger<MapCourtModelSource>.Instance);
         // No match here has a game variant: the modes' names have nothing to ask
         var modes = new ModeInfoSource(Context, _halo, _time, NullLogger<ModeInfoSource>.Instance);
@@ -938,6 +940,27 @@ public class MatchFilmsTests : SqliteContextFixture
                 Throws.InvalidOperationException.With.Message.Contains("larger than 100 bytes"));
             Assert.That(() => downloader(_ => Unsized(0)).DownloadMapAsync(MapAsset, MapVersion, 100, CancellationToken.None),
                 Throws.InvalidOperationException.With.Message.Contains("empty"));
+        }
+    }
+
+    [Test]
+    public async Task DownloadLightProbesAsync_Should_GiveTheFileBesideTheMaps_AndNothing_When_TheMapHasNone()
+    {
+        var server = new Server(_ => Unsized(9));
+
+        var bytes = await new FilmChunkDownloader(new HttpClient(server)).DownloadLightProbesAsync(MapAsset, MapVersion, 100, CancellationToken.None);
+        var none = await new FilmChunkDownloader(new HttpClient(new Server(_ => new HttpResponseMessage(HttpStatusCode.NotFound)))).DownloadLightProbesAsync(MapAsset, MapVersion, 100, CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(bytes, Has.Length.EqualTo(9));
+            Assert.That(server.Requests.Single().AbsoluteUri,
+                Is.EqualTo($"https://blobs-infiniteugc.svc.halowaypoint.com/ugcstorage/map/{MapAsset}/{MapVersion}/lightprobes.blob"));
+            Assert.That(none, Is.Null);
+            Assert.That(() => new FilmChunkDownloader(new HttpClient(new Server(_ => Bytes(101)))).DownloadLightProbesAsync(MapAsset, MapVersion, 100, CancellationToken.None),
+                Throws.InvalidOperationException.With.Message.EqualTo("The light probe file is larger than 100 bytes"));
+            Assert.That(() => new FilmChunkDownloader(new HttpClient(new Server(_ => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)))).DownloadLightProbesAsync(MapAsset, MapVersion, 100, CancellationToken.None),
+                Throws.InvalidOperationException.With.Message.EqualTo("The light probe's address answered 503"));
         }
     }
 

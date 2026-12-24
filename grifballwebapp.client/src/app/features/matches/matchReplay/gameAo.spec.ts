@@ -81,7 +81,7 @@ describe('gameAo', () => {
     expect(before).toContain('reflected.directDiffuse = gameAoBefore + ( reflected.directDiffuse - gameAoBefore ) * ( 1.0 + gameAoLight * ( gameAoSeen - 1.0 ) );');
     expect(before).toContain('reflected.directSpecular = gameAoShine + ( reflected.directSpecular - gameAoShine ) * ( 1.0 + gameAoHighlight * ( gameAoSeen - 1.0 ) ); }');
     expect(AO_FRAGMENT_TOP).toContain('float gameAoHighlight = 0.0;');
-    expect(fragment).toContain('void main() {\n\tgameAoSeen = texture2D( gameAoMap, gl_FragCoord.xy * gameAoTexel ).r;');
+    expect(fragment).toContain('void main() {\n\tgameAoSeen = texture( gameAoMap, vec3( gl_FragCoord.xy * gameAoTexel, 0.0 ) ).r;\n\tgameProbeLight = texture( gameAoMap, vec3( gl_FragCoord.xy * gameAoTexel, 1.0 ) );');
     // The loops themselves stay, for the cascades and any other patch to replace
     expect(fragment).toContain('#include <lights_fragment_begin>');
     // The sky's light after three.js's own baked occlusion: min(the material's, the screen's)
@@ -140,14 +140,16 @@ describe('gameAo', () => {
 
     ao.draw(scene, camera);
 
-    expect(drawn.map(d => d.name)).toEqual(['', 'game-ao', 'game-ao']);
+    // The last says that there are no light probes, in the second layer of what the materials read
+    expect(drawn.map(d => d.name)).toEqual(['', 'game-ao', 'game-ao', 'game-ao']);
+    expect(drawn[3].target).toBe(drawn[2].target);
     // The pieces: every material the normals', the see-through ones unseen, the shadow maps not drawn for it
     expect(drawn[0].override).toEqual(jasmine.objectContaining({ isMeshNormalMaterial: true }));
     expect(drawn[0].hidden).toEqual([false, true, true]);
     expect(drawn[0].shadows).toBeFalse();
     expect(drawn[0].target).toEqual(jasmine.objectContaining({ isWebGLRenderTarget: true, width: 800, height: 450 }));
     expect(renderer.clear).toHaveBeenCalledTimes(1);
-    // Three targets, the last the one the materials read
+    // Three targets, the third the one the materials read
     expect(new Set(drawn.map(d => d.target)).size).toBe(3);
     expect((drawn[2].target as THREE.WebGLRenderTarget).texture).toBe(ao.uniforms.gameAoMap.value as THREE.Texture);
     expect(ao.uniforms.gameAoTexel.value.toArray()).toEqual([1 / 800, 1 / 450]);
@@ -253,8 +255,9 @@ describe('gameAo', () => {
 
     ao.dispose();
 
-    const left = ao.uniforms.gameAoMap.value as THREE.DataTexture;
+    // No occlusion in the first layer, and in the second that there are no light probes
+    const left = ao.uniforms.gameAoMap.value as THREE.DataArrayTexture;
     expect(left as unknown).not.toBe(map);
-    expect(Array.from(left.image.data as Uint8Array)).toEqual([255, 255, 255, 255]);
+    expect(Array.from(left.image.data as unknown as Float32Array)).toEqual([1, 1, 1, 1, 0, 0, 0, -1]);
   });
 });

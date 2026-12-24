@@ -8,8 +8,10 @@ import { WATER_FIELDS, WATER_PATCH, WATER_PICTURES } from './gameWater';
 import { FAR_DEPTH } from './gameFar';
 import { FOG_PATCH } from './gameFog';
 import { DIFFUSE_GLSL, DIFFUSE_CHUNK, DIFFUSE_PATCH } from './gameDiffuse';
+import { HIDDEN_LAYER } from './gameShadowKeep';
 import { GAME_DISTANCE } from './gameLights';
 import { GRAZING_GLSL, GRAZING_PATCH } from './gameReflections';
+import { gameFilteredCube } from './gameCubeFilter';
 import { VOLUME_AFTER_FRAMES, VOLUME_CHUNK } from './gameReflectionVolume';
 import { coatedTriangle, fakeAnisotropy, fakeGpu, fakeGraphics, FakeGraphics, skipHeavyGraphics, triangle, triangleWith, webgl, texturedTriangle } from '@shared/testing/spartanModels';
 import type { Camera, DirectionalLight, Material, Mesh, Object3D, PerspectiveCamera, Scene, Texture, Vector3 } from 'three';
@@ -1323,9 +1325,10 @@ describe('with the game\'s own clips', () => {
     // It casts the game's shadows in cascades over the view: so many shadowed lights the sun's way, in its color and
     // strength, the sun itself standing in for them; from the court's solid pieces onto all of them
     const drawn = draw(0).scene;
-    const cascades: { castShadow: boolean, intensity: number, color: { r: number }, shadow: { mapSize: { x: number } } }[] = [];
+    const cascades: { castShadow: boolean, intensity: number, color: { r: number }, shadow: { mapSize: { x: number }, camera: Camera } }[] = [];
     drawn.traverse(o => { if ((o as { isDirectionalLight?: boolean }).isDirectionalLight && o.parent === drawn) cascades.push(o as never); });
     expect(cascades).toHaveSize(SHADOW_CASCADES);
+    expect(cascades.every(l => l.shadow.camera.layers.isEnabled(HIDDEN_LAYER))).withContext('a piece hidden from the camera keeps its shadow').toBeTrue();
     expect(cascades.every(l => l.castShadow && l.shadow.mapSize.x === SHADOW_MAP_SIZE && l.intensity === sun.intensity && l.color.r === sun.color.r)).toBeTrue();
     expect((sun as unknown as { visible: boolean }).visible).toBeFalse();
     const meshes: Mesh[] = [];
@@ -1431,13 +1434,12 @@ describe('with the game\'s own clips', () => {
     // Then the court and its sky, without what moves, from the volume's place in the scene, as far as the camera sees
     expect(skyLights).toHaveSize(2);
     expect(skyLights[1].lit).toEqual(['game-sky', 'real-court']);
-    expect(skyLights[1].view).toEqual({ position: [1, 2 + court.position.y, 3], near: drawn.camera.near, far: drawn.camera.far });
+    expect(skyLights[1].view).toEqual({ position: [1, 2 + court.position.y, 3], near: drawn.camera.near, far: drawn.camera.far, drawnBy: gameFilteredCube });
     // The sun's shadow maps are not drawn again for it, and are for the frames after
     expect(skyLights[1].shadows).toBeFalse();
     expect(shadowMaps?.autoUpdate).toBeTrue();
-    // Nor is the sun's disc in it, which the sky shows again after
-    expect(skyLights[1].disc).toBe(0);
-    expect(discOf(drawn.scene)).toBe(1.5);
+    // The sky in it has its sun
+    expect(skyLights[1].disc).toBe(1.5);
     // The scene's own surroundings stay the sky: the volume's cubemap is read by the materials, with its box in the scene's axes
     expect(drawn.scene.environment).toBe(skyLights[0].texture);
     expect(uniforms['gameVolumeMap'].value).toBe(skyLights[1].texture);
@@ -1772,6 +1774,25 @@ describe('with the game\'s own clips', () => {
     scene.dispose();
   });
 
+  it('hangs the map\'s team banners on the court when its file has them, and takes them away with the court', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());
+    const uri = 'data:image/png;base64,iVBORw0KGgo=';
+    const sprite = { size: [0.2, 0.4], tint: 'white', stripes: [1, 1], levels: null, intensity: [1, 2], whitePoint: [1, 1], cameraRange: [0, 1], paletteRate: 0 };
+    const withBanners = {
+      ...gameSkyEnvironment,
+      teamBanner: { unitMeters: 3.048, sizeScale: 1, brightness: 0.5, panel: sprite, emblem: sprite, teamColors: {}, pictures: { panel: { uri }, stripes: { uri }, palette: { uri }, emblems: { uri, columns: 1, rows: 1, neutral: 0 } } },
+      teamBanners: [{ place: 1, team: 0, position: [0, 5, 0], up: [0, 1, 0], forward: [0, 0, 1] }],
+    };
+
+    expect(await scene.court(withEnvironment(withBanners))).toBeTrue();
+
+    expect(named('real-court').getObjectByName('game-banner-1')).toBeDefined();
+    expect(await scene.court(triangle)).toBeTrue();
+    expect(draw(0).scene.getObjectByName('game-banners')).toBeUndefined();
+    scene.dispose();
+  });
+
   it('plays the Forge beacons\' effect on the court when its file has it, and takes it away with the court', async () => {
     spyOnProperty(window, 'innerWidth').and.returnValue(1600);
     const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());
@@ -1910,7 +1931,7 @@ describe('with the game\'s own clips', () => {
     const shader = { uniforms: {} as Record<string, { value: unknown }>, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
     (pieces[0].material as unknown as { onBeforeCompile(shader: unknown, renderer: unknown): void }).onBeforeCompile(shader, null);
     expect(Object.keys(shader.uniforms)).toEqual(jasmine.arrayContaining(['gameSkyReach', 'gameAoMap', 'CSM_cascades', 'gameFogB']));
-    const sky = shader.fragmentShader.indexOf('irradiance += PI * gameAmbient('), shaded = shader.fragmentShader.indexOf('reflectedLight.indirectDiffuse *= gameAoBoth;');
+    const sky = shader.fragmentShader.indexOf('irradiance += gameKept( material, geometryNormal, geometryViewDir ) * PI * gameAmbient('), shaded = shader.fragmentShader.indexOf('reflectedLight.indirectDiffuse *= gameAoBoth;');
     expect(sky).toBeGreaterThan(0);
     expect(shaded).toBeGreaterThan(sky);
     expect(shader.fragmentShader).toContain('float gameSurfaceRoughness = material.roughness;');
@@ -1924,6 +1945,70 @@ describe('with the game\'s own clips', () => {
     expect(shader.fragmentShader.split('gl_FragColor.rgb * vGameFogThrough')).toHaveSize(2);
     expect(await scene.court(triangle)).toBeTrue();
     expect(['game-stars', 'game-stream', 'forge-lights'].map(name => draw(0).scene.getObjectByName(name))).toEqual([undefined, undefined, undefined]);
+    scene.dispose();
+  });
+
+  it('lights the court by its map\'s light probes when its file carries them, and keeps the sky\'s light without them when they cannot be read', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const deflated = async (length: number) => {
+      const packed = new Uint8Array(await new Response(new Blob([new Uint8Array(length)]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());
+      return btoa(Array.from(packed, b => String.fromCharCode(b)).join(''));
+    };
+    // Eight probes: 36 texels of light and sky, five bytes each, and 196 of distances, two bytes each
+    const whole = 8 * (36 * 5 + 196 * 2);
+    const lightProbes = { min: [-20, -20, 40], max: [20, 20, 80], count: [2, 2, 2], fade: [0.5, 0.5], farthest: 36, widest: 18, data: await deflated(whole) };
+    const said = log(), shadesOf = () => (named('real-court').getObjectByProperty('isMesh', true) as Mesh).material as unknown as { onBeforeCompile(shader: unknown, renderer: unknown): void };
+    const warnings = () => said.warn.calls.allArgs().map(args => String(args[0])).filter(text => text.includes('light probes'));
+    const warned = async (times: number) => { for (let i = 0; i < 200 && warnings().length < times; i++) await new Promise(done => setTimeout(done, 5)); };
+    const scene = await createReplayScene(sized(), replay, null, colors, none, said, targets());
+
+    expect(await scene.court(withEnvironment({ ...wholeLook, lightProbes }))).toBeTrue();
+    draw();
+    const THREE = await import('three');
+    const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
+    shadesOf().onBeforeCompile(shader, null);
+    expect(shader.fragmentShader).toContain('gameProbeLight = texture( gameAoMap, vec3( gl_FragCoord.xy * gameAoTexel, 1.0 ) );');
+    await warned(1);
+    expect(warnings()).toEqual([]);
+    for (let frames = 0; frames < 3; frames++) draw();
+
+    // Shorter than its count says, then no deflated bytes at all: the court is shown either way
+    expect(await scene.court(withEnvironment({ ...wholeLook, lightProbes: { ...lightProbes, data: await deflated(whole - 1) } }))).toBeTrue();
+    await warned(1);
+    expect(warnings()).toEqual(['The map\'s light probes are not as long as their count says: the court keeps the sky\'s light without them']);
+    expect(await scene.court(withEnvironment({ ...wholeLook, lightProbes: { ...lightProbes, data: btoa('nothing deflated') } }))).toBeTrue();
+    await warned(2);
+    expect(warnings()[1]).toBe('The map\'s light probes could not be read: the court keeps the sky\'s light without them');
+    scene.dispose();
+  });
+
+  it('frees light probes that are unpacked only after their court has gone', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const THREE = await import('three');
+    const packed = new Uint8Array(await new Response(new Blob([new Uint8Array(8 * (36 * 5 + 196 * 2))]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());
+    const lightProbes = { min: [-20, -20, 40], max: [20, 20, 80], count: [2, 2, 2], fade: [0.5, 0.5], farthest: 36, widest: 18, data: btoa(Array.from(packed, b => String.fromCharCode(b)).join('')) };
+    // Unpacking ends when the spec says so
+    let unpacked = () => undefined as void;
+    const held = new Promise<void>(done => { unpacked = done; });
+    const Real = window.DecompressionStream;
+    const unpacking = spyOn(window, 'DecompressionStream').and.callFake((function(format: CompressionFormat) {
+      const { readable, writable } = new Real(format);
+      return { writable, readable: readable.pipeThrough(new TransformStream({ flush: () => held })) };
+    }) as never);
+    const freed = spyOn(THREE.Data3DTexture.prototype, 'dispose').and.callThrough();
+    // The probes' pictures: two slices deep, and wide enough for two probes (the display's small table is as deep, not as wide)
+    const probesFreed = () => freed.calls.all().map(call => (call.object as InstanceType<typeof THREE.Data3DTexture>).image).filter(({ width, depth }) => depth === 2 && width >= 16).length;
+    const said = log(), scene = await createReplayScene(sized(), replay, null, colors, none, said, targets());
+
+    expect(await scene.court(withEnvironment({ ...wholeLook, lightProbes }))).toBeTrue();
+    expect(unpacking).toHaveBeenCalledTimes(1);
+    expect(await scene.court(triangle)).toBeTrue();
+    expect(probesFreed()).toBe(0);
+    unpacked();
+    for (let i = 0; i < 200 && probesFreed() < 3; i++) await new Promise(done => setTimeout(done, 5));
+
+    expect(probesFreed()).toBe(3);
+    expect(said.warn.calls.allArgs().filter(args => String(args[0]).includes('light probes'))).toEqual([]);
     scene.dispose();
   });
 
@@ -2354,15 +2439,20 @@ describe('with the game\'s own clips', () => {
     const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
     expect(await scene.court('data:model/gltf+json;base64,' + btoa(JSON.stringify(gltf)))).toBeTrue();
 
+    // Hidden from the camera alone: it stays in the scene, and the sun's maps, which look at its own layer, still have it
+    const wall = () => {
+      const { scene: drawn, camera } = draw(), part = drawn.getObjectByName('wall')!;
+      return { seen: part.layers.test(camera.layers), casts: part.visible && (part.layers.isEnabled(0) || part.layers.isEnabled(HIDDEN_LAYER)) };
+    };
     // From the side the camera looks through it at the middle
-    expect(draw().scene.getObjectByName('wall')!.visible).toBeFalse();
+    expect(wall()).toEqual({ seen: false, casts: true });
     scene.look('top', null);
-    expect(draw().scene.getObjectByName('wall')!.visible).toBeTrue();
+    expect(wall()).toEqual({ seen: true, casts: true });
     // Flown freely the camera is in the map: from the side again, the wall is part of the view
     scene.look('orbit', null);
-    expect(draw().scene.getObjectByName('wall')!.visible).toBeFalse();
+    expect(wall()).toEqual({ seen: false, casts: true });
     scene.look('free', null);
-    expect(draw().scene.getObjectByName('wall')!.visible).toBeTrue();
+    expect(wall()).toEqual({ seen: true, casts: true });
     scene.dispose();
   });
 

@@ -31,6 +31,8 @@ public class MapFilesTests : SqliteContextFixture
             Asked.Add((assetID, versionID, maxBytes));
             return Serves is { } bytes ? Task.FromResult(bytes) : throw new InvalidOperationException("Halo answered 404");
         }
+
+        public Task<byte[]?> DownloadLightProbesAsync(Guid assetID, Guid versionID, int maxBytes, CancellationToken ct) => throw new NotSupportedException();
     }
 
     private readonly Storage _storage = new();
@@ -182,5 +184,7 @@ public class MapFilesTests : SqliteContextFixture
             await other.SaveChangesAsync(ct);
             return [4, 5];
         }
+
+        public Task<byte[]?> DownloadLightProbesAsync(Guid assetID, Guid versionID, int maxBytes, CancellationToken ct) => throw new NotSupportedException();
     }
 }

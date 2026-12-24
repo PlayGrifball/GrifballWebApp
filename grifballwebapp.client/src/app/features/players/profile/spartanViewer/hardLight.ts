@@ -256,9 +256,10 @@ export interface SortedDraw { groupOrder: number, renderOrder: number, id: numbe
  */
 export const hardLightSort = (camera: Placed) => {
   const far = ({ object, material }: SortedDraw) => {
-    const at = object.matrixWorld.elements, eye = camera.matrixWorld.elements, along = Number(object.userData['sortMiddle']) || 0;
+    const at = object.matrixWorld.elements, eye = camera.matrixWorld.elements, own = object.userData;
+    const [x, y, z] = (own['sortPlace'] as number[] | undefined) ?? [Number(own['sortMiddle']) || 0, 0, 0];
     // The camera looks down its own z axis
-    const depth = [0, 1, 2].reduce((sum, i) => sum - (at[12 + i] + along * at[i] - eye[12 + i]) * eye[8 + i], 0);
+    const depth = [0, 1, 2].reduce((sum, i) => sum - (at[12 + i] + x * at[i] + y * at[4 + i] + z * at[8 + i] - eye[12 + i]) * eye[8 + i], 0);
     return depth + (Number(material.userData['sortOffset']) || 0);
   };
   return (a: SortedDraw, b: SortedDraw): number =>
