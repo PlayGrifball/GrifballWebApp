@@ -129,6 +129,8 @@ export interface DyingStart {
   walls: readonly [number, number, number, number],
   /** What is in the hand. */
   weapon: Object3D | null,
+  /** What comes off the body as they die: the film has it lie on the court from that tick. */
+  loose?: readonly Object3D[],
   /** Whoever asked for less motion: nobody is thrown, they sink down where they stood. */
   calm: boolean,
 }
@@ -197,8 +199,8 @@ function limpModel(THREE: Three, bodies: readonly RagdollBody[], parts: readonly
   };
 }
 
-/** What they held: in the hand until it is let go, then on its own way down, going as the hand went. `show` puts the model at a time. */
-function heldThing(THREE: Three, weapon: Object3D, model: Object3D, dropsAt: number, show: (seconds: number) => void, start: DyingStart): ((seconds: number) => void) | null {
+/** A thing on the body: where it hangs until it is let go, then on its own way down, going as what it hung on went. `show` puts the model at a time. */
+function fallingThing(THREE: Three, weapon: Object3D, model: Object3D, dropsAt: number, show: (seconds: number) => void, start: DyingStart): ((seconds: number) => void) | null {
   const thing = boxOfWeapon(THREE, weapon);
   if (!thing) return null;
   const inHand = { position: weapon.position.clone(), quaternion: weapon.quaternion.clone(), scale: weapon.scale.clone() };
@@ -294,13 +296,14 @@ export function dyingBody(THREE: Three, library: DeathLibrary, model: Object3D, 
     group.position.set(now[hips] + off[0] * left, start.floor, now[hips + 2] + off[1] * left);
     lay(now);
   };
-  const holds = start.weapon && heldThing(THREE, start.weapon, model, recorded ? Math.min(recorded.drops, letGo) : 0, show, start);
+  const held = start.weapon && fallingThing(THREE, start.weapon, model, recorded ? Math.min(recorded.drops, letGo) : 0, show, start);
+  const things = [held, ...(start.loose ?? []).map(thing => fallingThing(THREE, thing, model, 0, show, start))];
 
   return {
     pose(seconds, into) {
       show(Math.max(0, seconds));
       into.copy(group.position);
-      holds?.(seconds);
+      for (const thing of things) thing?.(seconds);
     },
   };
 }

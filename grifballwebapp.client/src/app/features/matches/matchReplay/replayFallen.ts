@@ -42,6 +42,8 @@ export function lastAloft(life: ReplayLife, tickRate: number, metersPerFoot: num
 /** Higher than this over the floor (meters), a player is in the air. */
 const aloftFrom = 0.12;
 
+/** What a Spartan wears that comes off as they die, by its node's name: the armor ability. */
+const comesOff = ['thruster'];
 /** The most falls kept: a round's worth of deaths. */
 const keptMost = 32;
 /** The ticks between the two poses a dying player's speed is read from: the film's own. */
@@ -85,7 +87,7 @@ export function fallenBodies(THREE: Three, replay: Replay, metersPerFoot: number
       const dying = dyingBody(THREE, game, model, group, {
         blow: struckFrom(replay, death, metersPerFoot), between: (last - earlier.seconds * replay.tickRate) / replay.tickRate || 1, before: () => pose(id, earlier), died,
         speed: lastSpeed(life, replay.tickRate, metersPerFoot), aloft: lastAloft(life, replay.tickRate, metersPerFoot),
-        floor: feet < -pitFrom ? feet : Math.min(feet, 0), walls, weapon: who.weapons.find(weapon => weapon.visible) ?? null, calm,
+        floor: feet < -pitFrom ? feet : Math.min(feet, 0), walls, weapon: who.weapons.find(weapon => weapon.visible) ?? null, loose: comesOff.map(name => model.getObjectByName(name)).filter(thing => thing?.visible === true) as Object3D[], calm,
       });
       if (dying) return { body: null, dying, held: heldPose(model, who.weapons), yaw, moment };
     }
