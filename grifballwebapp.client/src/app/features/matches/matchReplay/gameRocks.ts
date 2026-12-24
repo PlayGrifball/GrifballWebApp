@@ -18,11 +18,16 @@
  * - the whole is then turned from the surface's normal onto the rock's own (the material's normal picture: the
  *   model's sculpted cracks and ledges, without the layers).
  *
+ * OURS: the six repeating pictures are the layers of one array texture, whatever side each has (drawn at the largest's),
+ * with mipmaps of their own: a browser on Windows or a Mac gives a fragment shader 16 textures (MAX_TEXTURE_IMAGE_UNITS),
+ * of which the sun's shadow maps, the clouds, the occlusion and the reflections take nine and the rock's own normal one.
+ *
  * INFERRED: a layer's tangent frame is worked out from the screen-space change of the coordinates it is read through
  * (three.js's own frame for a normal picture); the game stores a tangent for the first set and an angle to turn it by
  * for the second. Left out, as the service leaves it out: the blend with the level's terrain.
  */
 import { AppLog } from '@core/telemetry/appLog';
+import { arraySide, pictureArray } from '../../players';
 import { joinShader } from './shaderPatch';
 
 type Three = typeof import('three');
@@ -38,6 +43,8 @@ export const ROCK_PATCH = 'gameRocks';
 const LAYERS = 3;
 const PICTURES = ['weights', 'control0', 'bumps0', 'control1', 'bumps1', 'control2', 'bumps2'] as const;
 type Picture = typeof PICTURES[number];
+/** The pictures that repeat over a rock, in the order they are stacked: layer k's control picture is 2 k, its normal picture 2 k + 1. */
+const STACKED = PICTURES.slice(1) as Exclude<Picture, 'weights'>[];
 
 interface RockLayer {
   second: boolean;
@@ -73,8 +80,8 @@ export const ROCK_VERTEX = /* glsl */ `varying vec2 vRockUv;
 /** What the fragment shader declares: the rock's pictures and its layers' numbers, and the game's turn of one normal onto another. */
 export const ROCK_FRAGMENT = /* glsl */ `varying vec2 vRockUv;
 uniform sampler2D rockWeights;
-uniform sampler2D rockControl0, rockControl1, rockControl2;
-uniform sampler2D rockBumps0, rockBumps1, rockBumps2;
+// each layer's control picture and its normal picture, one after the other
+uniform highp sampler2DArray rockPictures;
 // scale and offset of each layer's control picture and of its normal picture
 uniform vec4 rockFrame[ 3 ];
 uniform vec4 rockBumpsFrame[ 3 ];
@@ -111,12 +118,12 @@ export const ROCK_SURFACE = /* glsl */ `
 		vec2 rockOver = texture2D( rockWeights, vNormalMapUv ).rg;
 		#define ROCK_UV( k ) ( rockLayer[ k ].w > 0.5 ? vNormalMapUv : vRockUv )
 		#define ROCK_FRAME( k ) ( rockLayer[ k ].w > 0.5 ? rockSecond : rockFirst )
-		vec3 rockC0 = texture2D( rockControl0, ROCK_UV( 0 ) * rockFrame[ 0 ].xy + rockFrame[ 0 ].zw ).rgb;
-		vec3 rockC1 = texture2D( rockControl1, ROCK_UV( 1 ) * rockFrame[ 1 ].xy + rockFrame[ 1 ].zw ).rgb;
-		vec3 rockC2 = texture2D( rockControl2, ROCK_UV( 2 ) * rockFrame[ 2 ].xy + rockFrame[ 2 ].zw ).rgb;
-		vec3 rockN0 = rockBump( texture2D( rockBumps0, ROCK_UV( 0 ) * rockBumpsFrame[ 0 ].xy + rockBumpsFrame[ 0 ].zw ).rg, rockLayer[ 0 ].z, ROCK_FRAME( 0 ) );
-		vec3 rockN1 = rockBump( texture2D( rockBumps1, ROCK_UV( 1 ) * rockBumpsFrame[ 1 ].xy + rockBumpsFrame[ 1 ].zw ).rg, rockLayer[ 1 ].z, ROCK_FRAME( 1 ) );
-		vec3 rockN2 = rockBump( texture2D( rockBumps2, ROCK_UV( 2 ) * rockBumpsFrame[ 2 ].xy + rockBumpsFrame[ 2 ].zw ).rg, rockLayer[ 2 ].z, ROCK_FRAME( 2 ) );
+		vec3 rockC0 = texture( rockPictures, vec3( ROCK_UV( 0 ) * rockFrame[ 0 ].xy + rockFrame[ 0 ].zw, 0.0 ) ).rgb;
+		vec3 rockC1 = texture( rockPictures, vec3( ROCK_UV( 1 ) * rockFrame[ 1 ].xy + rockFrame[ 1 ].zw, 2.0 ) ).rgb;
+		vec3 rockC2 = texture( rockPictures, vec3( ROCK_UV( 2 ) * rockFrame[ 2 ].xy + rockFrame[ 2 ].zw, 4.0 ) ).rgb;
+		vec3 rockN0 = rockBump( texture( rockPictures, vec3( ROCK_UV( 0 ) * rockBumpsFrame[ 0 ].xy + rockBumpsFrame[ 0 ].zw, 1.0 ) ).rg, rockLayer[ 0 ].z, ROCK_FRAME( 0 ) );
+		vec3 rockN1 = rockBump( texture( rockPictures, vec3( ROCK_UV( 1 ) * rockBumpsFrame[ 1 ].xy + rockBumpsFrame[ 1 ].zw, 3.0 ) ).rg, rockLayer[ 1 ].z, ROCK_FRAME( 1 ) );
+		vec3 rockN2 = rockBump( texture( rockPictures, vec3( ROCK_UV( 2 ) * rockBumpsFrame[ 2 ].xy + rockBumpsFrame[ 2 ].zw, 5.0 ) ).rg, rockLayer[ 2 ].z, ROCK_FRAME( 2 ) );
 		// roughness: red times the layer's white plus its black; occlusion: green, as strong as the layer's normals (at most 1)
 		#define ROCK_ROUGH( k, c ) ( c.r * rockLayer[ k ].y + rockLayer[ k ].x )
 		#define ROCK_SHADE( k, c ) clamp( clamp( rockLayer[ k ].z, 0.0, 1.0 ) * ( c.g - 1.0 ) + 1.0, 0.0, 1.0 )
@@ -137,15 +144,16 @@ export const ROCK_OCCLUSION = /* glsl */ `
 	reflectedLight.indirectDiffuse *= rockShade;
 `;
 
+/** A rock's pictures as its shader reads them: its weights, and the six that repeat over it as one array texture. */
+export interface RockPictures { weights: Texture, stack: Texture }
+
 const NORMALS = '#include <normal_fragment_maps>', OCCLUSION = '#include <aomap_fragment>', PLACED = '#include <uv_vertex>';
 
-/** The uniforms of one rock's layers: its seven pictures and its layers' numbers. */
-export function rockUniforms(THREE: Three, rock: RockExtension, pictures: Record<Picture, Texture>): Record<string, { value: unknown }> {
+/** The uniforms of one rock's layers: its weights picture, its stacked pictures and its layers' numbers. */
+export function rockUniforms(THREE: Three, rock: RockExtension, pictures: RockPictures): Record<string, { value: unknown }> {
   const layers = rock.layers;
   return {
-    rockWeights: { value: pictures.weights },
-    rockControl0: { value: pictures.control0 }, rockControl1: { value: pictures.control1 }, rockControl2: { value: pictures.control2 },
-    rockBumps0: { value: pictures.bumps0 }, rockBumps1: { value: pictures.bumps1 }, rockBumps2: { value: pictures.bumps2 },
+    rockWeights: { value: pictures.weights }, rockPictures: { value: pictures.stack },
     rockFrame: { value: layers.map(l => new THREE.Vector4(l.scale[0], l.scale[1], l.offset[0], l.offset[1])) },
     rockBumpsFrame: { value: layers.map(l => new THREE.Vector4(l.bumpsScale[0], l.bumpsScale[1], l.bumpsOffset[0], l.bumpsOffset[1])) },
     rockColors: { value: layers.flatMap(l => l.colors.map(c => new THREE.Vector3(c[0], c[1], c[2]))) },
@@ -155,7 +163,7 @@ export function rockUniforms(THREE: Three, rock: RockExtension, pictures: Record
 }
 
 /** Joins the layers to a rock material's shader; its baked colors, occlusion and roughness, which the layers stand for, are let go. */
-function layRock(THREE: Three, material: Standard, rock: RockExtension, pictures: Record<Picture, Texture>): void {
+function layRock(THREE: Three, material: Standard, rock: RockExtension, pictures: RockPictures): void {
   const uniforms = rockUniforms(THREE, rock, pictures);
   const baked = new Set([material.map, material.aoMap, material.roughnessMap, material.metalnessMap].filter((t): t is Texture => !!t));
   material.map = material.aoMap = material.roughnessMap = material.metalnessMap = null;
@@ -173,6 +181,19 @@ function layRock(THREE: Three, material: Standard, rock: RockExtension, pictures
 }
 
 /**
+ * The pictures at `indices` as the layers of one array texture, each drawn at the largest one's side, with mipmaps. They
+ * are numbers, not colors: read as they are stored, whatever color space a picture is marked with. Their own copies go.
+ */
+async function stackPictures(THREE: Three, indices: number[], loadTexture: (index: number) => Promise<Texture>, anisotropy: number): Promise<Texture> {
+  const textures = await Promise.all(indices.map(index => loadTexture(index)));
+  const images = textures.map(texture => (texture.image ?? null) as ImageBitmap | null);
+  const stack = pictureArray(THREE, images, arraySide(images));
+  stack.anisotropy = anisotropy;
+  for (const texture of new Set(textures)) texture.dispose();
+  return stack;
+}
+
+/**
  * Lays the layers of every rock under `root` that carries the extension and has its own normal picture, on a device
  * with room for it (the caller decides: a phone keeps the baked rock). `loadTexture` gives a picture of the file by
  * its texture's number. A rock whose pictures fail to load keeps its baked look. Returns how many materials it laid.
@@ -187,16 +208,21 @@ export async function applyGameRocks(THREE: Three, root: Object3D, loadTexture: 
       if (standard.isMeshStandardMaterial && standard.normalMap && readRock(standard)) materials.add(standard);
     }
   });
+  // Rocks that repeat the same pictures (every rock of a map does) read one stack of them
+  const stacks = new Map<string, Promise<Texture>>();
+  const stackOf = (rock: RockExtension): Promise<Texture> => {
+    const indices = STACKED.map(name => rock.textures[name]), key = indices.join();
+    if (!stacks.has(key)) stacks.set(key, stackPictures(THREE, indices, loadTexture, anisotropy));
+    return stacks.get(key)!;
+  };
   let laid = 0;
   for (const material of materials) {
     const rock = readRock(material)!;
     try {
-      const loaded = await Promise.all(PICTURES.map(async name => [name, await loadTexture(rock.textures[name])] as const));
-      for (const [, texture] of loaded) {
-        texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-        texture.anisotropy = anisotropy;
-      }
-      layRock(THREE, material, rock, Object.fromEntries(loaded) as Record<Picture, Texture>);
+      const [weights, stack] = await Promise.all([loadTexture(rock.textures.weights), stackOf(rock)]);
+      weights.wrapS = weights.wrapT = THREE.RepeatWrapping;
+      weights.anisotropy = anisotropy;
+      layRock(THREE, material, rock, { weights, stack });
       laid++;
     } catch (error) {
       log.warn('A rock\'s layers did not load: its baked look stays', error);

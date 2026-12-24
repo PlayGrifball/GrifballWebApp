@@ -36,6 +36,7 @@ describe('gameRocks', () => {
     material.onBeforeCompile(shader as never, null as never);
     return shader;
   };
+  const stackOf = (material: THREE.Material) => compiled(material).uniforms['rockPictures'].value as THREE.DataArrayTexture;
   const log = () => ({ warn: jasmine.createSpy('warn') });
 
   it('reads a rock as the render service writes it, and none where something of it is missing', () => {
@@ -49,9 +50,12 @@ describe('gameRocks', () => {
   });
 
   it('gives a rock\'s layers their numbers: how each repeats, its colors, its roughness and which coordinates it reads', () => {
-    const textures = Object.fromEntries(Object.keys(extension().textures).map(name => [name, new THREE.Texture()])) as never;
+    const weights = new THREE.Texture(), stack = new THREE.DataArrayTexture();
 
-    const uniforms = rockUniforms(THREE, extension() as never, textures);
+    const uniforms = rockUniforms(THREE, extension() as never, { weights, stack });
+
+    expect(uniforms['rockWeights'].value).toBe(weights);
+    expect(uniforms['rockPictures'].value).toBe(stack);
 
     expect((uniforms['rockFrame'].value as THREE.Vector4[])[1].toArray()).toEqual([3, 3, 0.25, -0.1]);
     expect((uniforms['rockBumpsFrame'].value as THREE.Vector4[])[2].toArray()).toEqual([6, 6, 0, 0]);
@@ -71,8 +75,7 @@ describe('gameRocks', () => {
 
     expect(await applyGameRocks(THREE, sceneOf(material, plain, material), load, log(), 8)).toBe(1);
 
-    expect(load.calls.allArgs().map(a => a[0])).toEqual([10, 11, 12, 13, 14, 15, 16]);
-    expect([...made.values()].every(t => t.wrapS === THREE.RepeatWrapping && t.wrapT === THREE.RepeatWrapping && t.anisotropy === 8)).toBeTrue();
+    expect(load.calls.allArgs().map(a => a[0]).sort()).toEqual([10, 11, 12, 13, 14, 15, 16]);
     expect([material.map, material.aoMap, material.roughnessMap, material.metalnessMap]).toEqual([null, null, null, null]);
     // Without the picture that said so it would be all metal, which takes none of the sky's diffuse light: black in shade
     expect(material.metalness).toBe(0);
@@ -80,7 +83,8 @@ describe('gameRocks', () => {
     expect(material.normalMap).toBe(own);
     expect(material.color.getHex()).toBe(0xffffff);
     const shader = compiled(material);
-    expect(shader.uniforms['rockControl2'].value).toBe(made.get(15));
+    expect(shader.uniforms['rockWeights'].value).toBe(made.get(10));
+    for (const picture of [made.get(10)!, stackOf(material)]) expect([picture.wrapS, picture.wrapT, picture.anisotropy]).toEqual([THREE.RepeatWrapping, THREE.RepeatWrapping, 8]);
     expect(shader.vertexShader).toContain('vRockUv = uv;');
     expect(shader.fragmentShader.startsWith(ROCK_FRAGMENT)).toBeTrue();
     expect(shader.fragmentShader).toContain('#include <normal_fragment_maps>' + ROCK_SURFACE);
@@ -88,6 +92,33 @@ describe('gameRocks', () => {
     expect(material.customProgramCacheKey()).toContain(ROCK_PATCH);
     // the plain material is as it was
     expect(compiled(plain).fragmentShader).toBe(THREE.ShaderLib.standard.fragmentShader);
+  });
+
+  it('stacks a rock\'s six repeating pictures in one array, whatever their sides and color spaces, shared by every rock that repeats them', async () => {
+    // Each picture of one gray, its texture's number: two sides among them, and one marked as colors
+    const load = async (index: number) => {
+      const side = index % 2 ? 2 : 4, texture = new THREE.Texture(await createImageBitmap(new ImageData(new Uint8ClampedArray(side * side * 4).map((_, i) => (i % 4 === 3 ? 255 : index)), side, side)));
+      if (index === 13) texture.colorSpace = THREE.SRGBColorSpace;
+      return texture;
+    };
+    const one = rockMaterial(), two = rockMaterial(), other = rockMaterial({ ...extension(), textures: { ...extension().textures, bumps2: 11 } });
+
+    expect(await applyGameRocks(THREE, sceneOf(one, two, other), load, log(), 4)).toBe(3);
+
+    const stack = stackOf(one), { width, height, depth, data } = stack.image as unknown as { width: number, height: number, depth: number, data: Uint8Array };
+    expect([width, height, depth]).toEqual([4, 4, 6]);
+    // In the order the shader reads them, the numbers as they are stored
+    expect([0, 1, 2, 3, 4, 5].map(k => data[k * 4 * 4 * 4])).toEqual([11, 12, 13, 14, 15, 16]);
+    expect([stack.minFilter, stack.generateMipmaps, stack.colorSpace]).toEqual([THREE.LinearMipmapLinearFilter, true, THREE.NoColorSpace]);
+    expect(stackOf(two)).toBe(stack);
+    expect(stackOf(other)).not.toBe(stack);
+  });
+
+  it('takes two of a shader\'s 16 textures, all that the scene\'s light leaves a rock on Windows and Macs', () => {
+    const samplers = [...ROCK_FRAGMENT.matchAll(/^uniform (?:highp )?sampler\w+ ([^;]+);/gm)].flatMap(m => m[1].split(','));
+
+    expect(samplers.map(name => name.trim())).toEqual(['rockWeights', 'rockPictures']);
+    for (let k = 0; k < 6; k++) expect(ROCK_SURFACE).toContain(`.zw, ${k}.0 ) )`);
   });
 
   it('lays the third layer over the others as a hard light and turns the layers onto the rock\'s own normal', () => {
