@@ -104,7 +104,7 @@ describe('applyEnergySwords', () => {
       await turn();
     }
 
-    if (nobodys.deref()) { pending('This browser cleared nothing away.'); return; }
+    if (nobodys.deref()) { pending(`This browser cleared nothing away, asked for ${asked.length} large arrays.`); return; }
     expect(file.deref()).toBeUndefined();
     expect((root.children[0] as InstanceType<typeof THREE.Mesh>).material).toBeInstanceOf(THREE.ShaderMaterial);
   });
