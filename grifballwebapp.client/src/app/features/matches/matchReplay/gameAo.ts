@@ -58,7 +58,6 @@ import { DEPTH_GLSL, flatCamera } from './gameDepth';
 import { PROBE_LIGHT } from './gameAmbient';
 import { isFarPiece } from './gameFar';
 import { GameProbes, PROBES_SEEN } from './gameProbes';
-import { GAME_NORMAL, NORMALS_PATCH, OWN_NORMAL } from './gameNormals';
 import { reliefNormals, reliefOf, RockRelief } from './gameRocks';
 import { GameScreenMirrors } from './gameScreenMirrors';
 import { joinShader } from './shaderPatch';
@@ -342,8 +341,9 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
   // whenever a piece of another kind follows (some 40 times a frame, a fifth of this pass). So have those seen from their
   // front alone: their backs leave no depth
   const normals = Array.from({ length: 6 }, (_, kind) => new THREE.MeshNormalMaterial({ side: kind < 3 ? THREE.DoubleSide : THREE.FrontSide }));
-  // Turned as the game turns them, like the lit materials' (gameNormals.ts)
-  for (const material of normals) joinShader(material, NORMALS_PATCH, shader => { shader.vertexShader = shader.vertexShader.replace(OWN_NORMAL, GAME_NORMAL); });
+  // Square to the surface, as three.js turns them. MEASURED: not as the lit materials turn theirs (gameNormals.ts), which
+  // lean on a stretched piece. The court's cyan lines are drawn out 35 times and more, and each of their ribs lay in a dark
+  // of its own; 20 of the game's pictures are met better so (a mean error of 3.05 of 255, 3.16 with the others)
   const kinds: Mesh[][] = normals.map(() => []);
   /** What `share` leaves out, drawn after the rest. */
   const late: Mesh[][] = normals.map(() => []);

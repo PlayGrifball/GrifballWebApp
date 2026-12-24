@@ -1313,7 +1313,7 @@ describe('with the game\'s own clips', () => {
   /** Whether the graphics can draw a court's surroundings from a place in it (a reflection volume's). */
   let mirrors = true;
   /** The renderer's shadow maps, as the graphics made last have them. */
-  let shadowMaps: { enabled: boolean, type: number, autoUpdate: boolean } | null = null;
+  let shadowMaps: { enabled: boolean, type: number, autoUpdate: boolean, needsUpdate: boolean } | null = null;
   /**
    * Graphics whose renderer can draw into targets, as WebGL's can: the game's sky and display transform are built on it
    * (`fails`: it cannot). What the scene draws stays what the specs look at; the display pass's draws are kept apart.
@@ -1323,7 +1323,7 @@ describe('with the game\'s own clips', () => {
     let current: unknown = null;
     frames = [];
     skyLights = [];
-    const shadowMap = { enabled: false, type: 0, autoUpdate: true };
+    const shadowMap = { enabled: false, type: 0, autoUpdate: true, needsUpdate: false };
     shadowMaps = shadowMap;
     return {
       ...made,
@@ -1453,7 +1453,7 @@ describe('with the game\'s own clips', () => {
     scene.dispose();
   });
 
-  it('holds the court\'s glow to its own color on a phone, which has no game display', async () => {
+  it('holds the court\'s glow to its own color on a phone that cannot carry the game\'s display', async () => {
     spyOnProperty(window, 'innerWidth').and.returnValue(400);
     const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());
 
@@ -1481,6 +1481,67 @@ describe('with the game\'s own clips', () => {
     expect(from.y).toBeGreaterThan(0);
     scene.dispose();
   });
+
+  /** A phone whose graphics can draw the game's light (32-bit float pictures), or as `has` says. */
+  const phoneTargets = (has: readonly string[] = ['EXT_color_buffer_float']): FakeGraphics['graphics'] => async (THREE, canvas) => {
+    const made = await targets()(THREE, canvas);
+    (made.renderer as unknown as { extensions: unknown }).extensions = { has: (name: string) => has.includes(name) };
+    return made;
+  };
+
+  it('lights the court as the game does on a phone too: its display, sky and glow, and the sun\'s shadows in one map drawn once', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(390);
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), phoneTargets());
+
+    expect(await scene.court(glowing(gameSkyEnvironment))).toBeTrue();
+
+    // Not while it was being made, with nothing of the court in the scene yet
+    expect(shadowMaps?.needsUpdate).toBeFalse();
+    draw(0);
+    expect(shadowMaps?.needsUpdate).withContext('drawn with the court\'s first frame').toBeTrue();
+    shadowMaps!.needsUpdate = false;
+    draw(0);
+    expect(shadowMaps?.needsUpdate).withContext('and no other').toBeFalse();
+    expect(gameSkyOf()).toBeDefined();
+    expect(glowOf()).toBe(13);
+    expect(frames.at(-1)?.scene).withContext('the frame is drawn into the display\'s picture').not.toBeNull();
+    const suns: DirectionalLight[] = [];
+    draw(0).scene.traverse(o => { if ((o as { isDirectionalLight?: boolean }).isDirectionalLight && o.visible) suns.push(o as DirectionalLight); });
+    expect(suns.map(l => [l.castShadow, l.shadow.mapSize.x])).toEqual([[true, SHADOW_MAP_SIZE]]);
+    expect([shadowMaps?.enabled, shadowMaps?.autoUpdate]).toEqual([true, false]);
+    const meshes: Mesh[] = [];
+    named('real-court').traverse(o => { if ((o as Mesh).isMesh) meshes.push(o as Mesh); });
+    expect(meshes.every(m => m.castShadow && m.receiveShadow)).toBeTrue();
+    // A Spartan who comes later is lit so too
+    expect(await scene.spartan(0, triangle)).toBeTrue();
+    // (and casts nothing: the map would keep the shadow where they were)
+    named('player-0').traverse(o => expect(o.castShadow).toBeFalse());
+    const worn: string[] = [];
+    named('player-0').traverse(o => { if ((o as Mesh).isMesh && ((o as Mesh).material as { isMeshStandardMaterial?: boolean }).isMeshStandardMaterial) worn.push(((o as Mesh).material as Material).customProgramCacheKey()); });
+    expect(worn.some(key => key.includes('game-diffuse'))).toBeTrue();
+
+    scene.plainCourt();
+    expect(gameSkyOf()).toBeUndefined();
+    expect(shadowMaps?.autoUpdate).toBeTrue();
+    scene.dispose();
+  });
+
+  for (const { why, has, memory } of [{ why: 'whose graphics cannot draw into 32-bit floats', has: ['EXT_color_buffer_half_float'], memory: undefined }, { why: 'with 2 GB of memory', has: ['EXT_color_buffer_float'], memory: 2 }])
+    it(`keeps the court's own light on a phone ${why}`, async () => {
+      spyOnProperty(window, 'innerWidth').and.returnValue(390);
+      const own = Object.getOwnPropertyDescriptor(navigator, 'deviceMemory');
+      Object.defineProperty(navigator, 'deviceMemory', { value: memory, configurable: true });
+      const scene = await createReplayScene(sized(), replay, null, colors, none, log(), phoneTargets(has));
+
+      expect(await scene.court(glowing(gameSkyEnvironment))).toBeTrue();
+
+      expect(gameSkyOf()).toBeUndefined();
+      expect(glowOf()).toBe(1);
+      expect(sunOf()).toBeDefined();
+      scene.dispose();
+      if (own) Object.defineProperty(navigator, 'deviceMemory', own);
+      else delete (navigator as { deviceMemory?: number }).deviceMemory;
+    });
 
   /** The uniforms of the reflection volume, as the court's first standard material's shader takes them. */
   const volumeOf = (court: Object3D) => {
@@ -2050,9 +2111,9 @@ describe('with the game\'s own clips', () => {
     scene.dispose();
   });
 
-  it('draws the game\'s sky without shadows on a renderer that has no shadow map', async () => {
-    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
-    const withMap = targets();
+  for (const { screen, width } of [{ screen: 'a desktop', width: 1600 }, { screen: 'a phone', width: 390 }]) it(`draws the game's sky without shadows on ${screen} whose renderer has no shadow map`, async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(width);
+    const withMap = width < 700 ? phoneTargets() : targets();
     const noShadowMap: FakeGraphics['graphics'] = async (THREE, canvas) => {
       const made = await withMap(THREE, canvas);
       const renderer: typeof made.renderer & { shadowMap?: unknown } = { ...made.renderer };
@@ -2402,7 +2463,7 @@ describe('with the game\'s own clips', () => {
     scene.dispose();
   });
 
-  it('shows none of them for a court whose file has only the sky, or on a phone', async () => {
+  it('shows none of them for a court whose file has only the sky, or on a phone that cannot carry the game\'s light', async () => {
     const width = spyOnProperty(window, 'innerWidth').and.returnValue(1600);
     const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());
     const shown = () => ['game-stars', 'game-stream', 'forge-lights'].map(name => draw(0).scene.getObjectByName(name));
