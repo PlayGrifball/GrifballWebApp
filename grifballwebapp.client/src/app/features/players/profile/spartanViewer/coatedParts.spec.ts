@@ -94,6 +94,12 @@ describe('joinCoatedParts', () => {
     expect(await joinCoatedParts(THREE, root)).toBe(2);
 
     expect((asg.image as ImageBitmap).width).toBe(16);
+    // And two parts that share one have it in one layer
+    const same = coating(1);
+    const pair = await weapon([coating(0), { ...same, textures: { ...same.textures, mask0: 1 } }]);
+    expect(await joinCoatedParts(pair.THREE, pair.root)).toBe(2);
+    const { uniforms } = (pair.node.children[0] as InstanceType<Three['Mesh']>).material as unknown as { uniforms: Record<string, { value: { image: { depth: number } } }> };
+    expect([uniforms['cMasks'].value.image.depth, uniforms['cBaseNormals'].value.image.depth]).toEqual([5, 2]);
   });
 
   it('joins a body on its bones', async () => {
@@ -119,7 +125,7 @@ describe('joinCoatedParts', () => {
     const coated = patchCoatingShader('#include <common>\n#include <map_fragment>');
     const made = partsFragment(coated)!;
     expect(made).not.toContain('uniform sampler2D cAsg');
-    expect(made).toContain('texture(cMasks, vec3(uv, vCoatedPart * 3.0 + 2.0))');
+    expect(made).toContain('texture(cMasks, vec3(uv, coatedLayers.z))');
     expect(made.indexOf('texelFetch(cNumbers')).toBeLessThan(made.indexOf('co = coating('));
     expect(partsFragment(coated.replace('uniform vec4 cGlobal;', 'uniform vec4 cGlobals;'))).toBeNull();
     expect(partsFragment(coatingDeclarations)).toBeNull();
@@ -128,11 +134,11 @@ describe('joinCoatedParts', () => {
 
   it('writes a part\'s numbers in its row', async () => {
     const { node } = await weapon([coating(1)]);
-    const row = rowOf(((node.children[0] as InstanceType<Three['Mesh']>).material as unknown as { uniforms: Record<string, { value: unknown }> }).uniforms);
+    const row = rowOf(((node.children[0] as InstanceType<Three['Mesh']>).material as unknown as { uniforms: Record<string, { value: unknown }> }).uniforms, [3, 4, 5, 1]);
 
     expect(row).toHaveSize(ROW * 4);
-    // Its density and offset, then its amounts
-    expect([...row.slice((ROW - 2) * 4)].map(n => Math.round(n * 100) / 100)).toEqual([5, 2, 0.25, 0.5, 0.6, 0.7, 1.1, 0]);
+    // Its density and offset, its amounts, its layers
+    expect([...row.slice((ROW - 3) * 4)].map(n => Math.round(n * 100) / 100)).toEqual([5, 2, 0.25, 0.5, 0.6, 0.7, 1.1, 0, 3, 4, 5, 1]);
   });
 
   it('draws the very picture the parts draw apart, where the browser can draw WebGL', async () => {
@@ -166,6 +172,11 @@ describe('joinCoatedParts', () => {
     const joined = drawn();
 
     expect(error).toBe('');
+    // The arrays' pixels are on the card alone now
+    root.traverse(part => {
+      const { uniforms } = ((part as InstanceType<Three['Mesh']>).material ?? {}) as { uniforms?: Record<string, { value: { image: { data: unknown } } }> };
+      if (uniforms) expect(['cMasks', 'cBaseNormals', 'cGradients', 'cNormals'].map(name => uniforms[name].value.image.data)).toEqual([null, null, null, null]);
+    });
     expect([draws, renderer.info.render.calls]).toEqual([3, 1]);
     expect(new Set(apart).size).withContext('a picture with something in it').toBeGreaterThan(20);
     expect(Math.max(...joined.map((value, i) => Math.abs(value - apart[i])))).toBeLessThanOrEqual(1);

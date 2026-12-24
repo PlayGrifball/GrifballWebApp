@@ -8,7 +8,7 @@
  * its numbers are the same 32-bit floats; the shader is the coating's own, given that part's. A picture a part has not got
  * (a mask, mostly: one pixel of one color) is a layer of that color. Pictures of another size make another group.
  */
-import { INFINITE_COATING_EXTENSION, patchCoatingShader, patchGrimeVertex, ZONES } from './infiniteCoating';
+import { dropOnUpload, INFINITE_COATING_EXTENSION, patchCoatingShader, patchGrimeVertex, ZONES } from './infiniteCoating';
 
 type Three = typeof import('three');
 type Object3D = InstanceType<Three['Object3D']>;
@@ -22,19 +22,19 @@ type Uniforms = Record<string, { value: unknown }>;
 type Vector = { toArray(): number[] };
 type Numbers = Float32Array | Int8Array | Int16Array | Uint8Array | Uint16Array;
 
-/** The part's pictures that are read at one size: the layers of the first array, three a part. */
+/** The part's pictures that are read at one size: layers of the first array. */
 const MASKS = ['cAsg', 'cMask0', 'cMask1'] as const;
 /** A zone's numbers, one texel each, in the order they stand in a part's row. */
 const PER_ZONE = [
   ['cLayers', 'vec2', 'xy'], ['cScale', 'vec4', 'xyzw'], ['cTop', 'vec3', 'rgb'], ['cMid', 'vec3', 'rgb'], ['cBot', 'vec3', 'rgb'],
   ['cScratchColor', 'vec3', 'rgb'], ['cSpec', 'vec4', 'xyzw'], ['cExtra', 'vec4', 'xyzw'],
 ] as const;
-/** The texels of a part's row: its zones', then its density and offset, then its amounts. */
-export const ROW = PER_ZONE.length * ZONES + 2;
+/** The texels of a part's row: its zones', its density and offset, its amounts, and which layers its pictures are (parts share some). */
+export const ROW = PER_ZONE.length * ZONES + 3;
 
 /** The coating's uniforms that differ by part, as what is read for this one. */
 const DECLARED: readonly (readonly [string, string])[] = [
-  ['uniform sampler2D cAsg, cMask0, cMask1, cBaseNormal;', 'uniform sampler2DArray cMasks, cBaseNormals;\nuniform highp sampler2D cNumbers;\nflat varying float vCoatedPart;'],
+  ['uniform sampler2D cAsg, cMask0, cMask1, cBaseNormal;', 'uniform sampler2DArray cMasks, cBaseNormals;\nuniform highp sampler2D cNumbers;\nflat varying float vCoatedPart;\nvec4 coatedLayers;'],
   ['uniform vec2 cDensity, cOffset;', 'vec2 cDensity, cOffset;'],
   ['uniform vec4 cGlobal;', 'vec4 cGlobal;'],
   ...PER_ZONE.map(([name, type]) => [name, type] as const).filter(([name]) => !['cMid', 'cBot', 'cScratchColor'].includes(name)).map(([name, type]): [string, string] => {
@@ -47,18 +47,19 @@ const READ = /* glsl */ `int coatedRow = int(vCoatedPart + 0.5);
   for (int k = 0; k < ${ZONES}; k++) {
 ${PER_ZONE.map(([name, , parts], at) => `    ${name}[k] = texelFetch(cNumbers, ivec2(k * ${PER_ZONE.length} + ${at}, coatedRow), 0).${parts};`).join('\n')}
   }
-  vec4 coatedPlace = texelFetch(cNumbers, ivec2(${ROW - 2}, coatedRow), 0);
+  vec4 coatedPlace = texelFetch(cNumbers, ivec2(${ROW - 3}, coatedRow), 0);
   cDensity = coatedPlace.xy;
   cOffset = coatedPlace.zw;
-  cGlobal = texelFetch(cNumbers, ivec2(${ROW - 1}, coatedRow), 0);
+  cGlobal = texelFetch(cNumbers, ivec2(${ROW - 2}, coatedRow), 0);
+  coatedLayers = texelFetch(cNumbers, ivec2(${ROW - 1}, coatedRow), 0);
 `;
 
 /** The coating's fragment shader reading each corner's own part; null when it is not the one this was written against. */
 export function partsFragment(coated: string): string | null {
   const swaps: (readonly [string, string])[] = [
     ...DECLARED,
-    ...MASKS.map((name, at): [string, string] => [`texture2D(${name}, uv)`, `texture(cMasks, vec3(uv, vCoatedPart * ${MASKS.length}.0 + ${at}.0))`]),
-    ['texture2D(cBaseNormal, uv)', 'texture(cBaseNormals, vec3(uv, vCoatedPart))'],
+    ...MASKS.map((name, at): [string, string] => [`texture2D(${name}, uv)`, `texture(cMasks, vec3(uv, coatedLayers.${'xyz'[at]}))`]),
+    ['texture2D(cBaseNormal, uv)', 'texture(cBaseNormals, vec3(uv, coatedLayers.w))'],
   ];
   let made = coated;
   for (const [from, to] of swaps) {
@@ -139,12 +140,13 @@ export function joinedCorners(THREE: Three, parts: readonly Geometry[]): Geometr
   return made;
 }
 
-/** A part's row of numbers. */
-export function rowOf(uniforms: Uniforms): Float32Array {
+/** A part's row of numbers; `layers` are its pictures', the masks' and then the normal map's. */
+export function rowOf(uniforms: Uniforms, layers: readonly number[]): Float32Array {
   const row = new Float32Array(ROW * 4), values = (name: string, k: number) => (uniforms[name].value as Vector[])[k].toArray();
   for (let k = 0; k < ZONES; k++) PER_ZONE.forEach(([name], at) => row.set(values(name, k), (k * PER_ZONE.length + at) * 4));
-  row.set([...(uniforms['cDensity'].value as Vector).toArray(), ...(uniforms['cOffset'].value as Vector).toArray()], (ROW - 2) * 4);
-  row.set((uniforms['cGlobal'].value as Vector).toArray(), (ROW - 1) * 4);
+  row.set([...(uniforms['cDensity'].value as Vector).toArray(), ...(uniforms['cOffset'].value as Vector).toArray()], (ROW - 3) * 4);
+  row.set((uniforms['cGlobal'].value as Vector).toArray(), (ROW - 2) * 4);
+  row.set(layers, (ROW - 1) * 4);
   return row;
 }
 
@@ -170,6 +172,7 @@ async function layersOf(THREE: Three, pictures: readonly Texture[], { width, hei
   array.magFilter = THREE.LinearFilter;
   array.anisotropy = like.anisotropy;
   array.generateMipmaps = array.needsUpdate = true;
+  dropOnUpload(array);
   return array;
 }
 
@@ -182,32 +185,44 @@ function onePixel(texture: Texture): Uint8ClampedArray | Uint8Array {
   return draw.getImageData(0, 0, 1, 1).data;
 }
 
-/** One mesh in the place of parts of one group. */
-async function together(THREE: Three, parts: readonly Mesh[]): Promise<Mesh> {
-  const [first] = parts, material = first.material as Standard, own = uniformsOf(first);
-  const real = parts.flatMap(part => MASKS.map(name => picture(part, name))).find(texture => !single(texture))!;
-  const masks = await layersOf(THREE, parts.flatMap(part => MASKS.map(name => picture(part, name))), sizeOf(real), real);
-  const normals = await layersOf(THREE, parts.map(part => picture(part, 'cBaseNormal')), sizeOf(picture(first, 'cBaseNormal')), picture(first, 'cBaseNormal'));
-  const rows = new Float32Array(ROW * 4 * parts.length);
-  parts.forEach((part, at) => rows.set(rowOf(uniformsOf(part)), at * ROW * 4));
-  const numbers = new THREE.DataTexture(rows, ROW, parts.length, THREE.RGBAFormat, THREE.FloatType);
-  numbers.needsUpdate = true;
-
-  const look = new THREE.MeshStandardMaterial({ name: material.name, side: material.side, map: material.map, normalMap: material.map!.clone() });
-  // It only says which set the part's own pictures are read through, as the part's own did
-  look.normalMap!.channel = material.normalMap!.channel;
-  const uniforms: Uniforms = {
-    cMasks: { value: masks }, cBaseNormals: { value: normals }, cNumbers: { value: numbers }, cGradients: own['cGradients'], cNormals: own['cNormals'],
-    cFrames: own['cFrames'], cForge: own['cForge'], cClip: own['cClip'], cForgeSlot: own['cForgeSlot'], cForgeScratch: own['cForgeScratch'],
-  };
+/**
+ * The material of parts drawn as one, looking as `like` does. Made apart from the joining: what its shader is changed
+ * with would keep all that the joining knew (every part's mesh and pictures) for as long as the material lives.
+ */
+function partsMaterial(THREE: Three, like: Standard, uniforms: Uniforms): Standard {
+  const look = new THREE.MeshStandardMaterial({ name: like.name, side: like.side, map: like.map, normalMap: like.map!.clone() });
+  // It only says which set the parts' own pictures are read through, as theirs did
+  look.normalMap!.channel = like.normalMap!.channel;
   look.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = partsVertex(patchGrimeVertex(shader.vertexShader));
     shader.fragmentShader = partsFragment(patchCoatingShader(shader.fragmentShader))!;
   };
   look.customProgramCacheKey = () => `${INFINITE_COATING_EXTENSION}|parts`;
+  // Released with the model, as one part's are (releaseModel). Not marked `coated`: that is one part
   (look as unknown as { uniforms: Uniforms }).uniforms = uniforms;
-  // Not `coated`: that is one part's
+  return look;
+}
+
+/** One mesh in the place of parts of one group. */
+async function together(THREE: Three, parts: readonly Mesh[]): Promise<Mesh> {
+  const [first] = parts, material = first.material as Standard, own = uniformsOf(first);
+  // Each picture once, by what it shows: parts share some, and most have the same empty mask
+  const masksOf = new Map(parts.flatMap(part => MASKS.map(name => picture(part, name))).map(texture => [texture.source, texture]));
+  const bumpsOf = new Map(parts.map(part => picture(part, 'cBaseNormal')).map(texture => [texture.source, texture]));
+  const layerIn = (pictures: ReadonlyMap<unknown, Texture>, texture: Texture) => [...pictures.keys()].indexOf(texture.source);
+  const real = [...masksOf.values()].find(texture => !single(texture))!, bump = picture(first, 'cBaseNormal');
+  const masks = await layersOf(THREE, [...masksOf.values()], sizeOf(real), real), normals = await layersOf(THREE, [...bumpsOf.values()], sizeOf(bump), bump);
+  const rows = new Float32Array(ROW * 4 * parts.length);
+  parts.forEach((part, at) => rows.set(rowOf(uniformsOf(part), [...MASKS.map(name => layerIn(masksOf, picture(part, name))), layerIn(bumpsOf, picture(part, 'cBaseNormal'))]), at * ROW * 4));
+  const numbers = new THREE.DataTexture(rows, ROW, parts.length, THREE.RGBAFormat, THREE.FloatType);
+  numbers.needsUpdate = true;
+
+  const uniforms: Uniforms = {
+    cMasks: { value: masks }, cBaseNormals: { value: normals }, cNumbers: { value: numbers }, cGradients: own['cGradients'], cNormals: own['cNormals'],
+    cFrames: own['cFrames'], cForge: own['cForge'], cClip: own['cClip'], cForgeSlot: own['cForgeSlot'], cForgeScratch: own['cForgeScratch'],
+  };
+  const look = partsMaterial(THREE, material, uniforms);
   look.userData['coatedParts'] = parts.length;
 
   const geometry = joinedCorners(THREE, parts.map(part => part.geometry));
