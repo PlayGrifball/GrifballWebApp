@@ -7,12 +7,14 @@ import { gameScoreboard, ScoreboardView } from './gameScoreboard';
 import { DisplayRenderer, GAME_EXPOSURE_EV, GameDisplayPass, gameDisplayPass, readGameDisplay } from './gameDisplay';
 import { gameBeams, readGameBeams } from './gameBeams';
 import { gameEffects, readGameEffects } from './gameEffects';
+import { gameBanners, readGameBanners } from './gameBanner';
 import { keepFarMeshes } from './gameFar';
 import { joinShader } from './shaderPatch';
 import { applyGameRocks } from './gameRocks';
 import { fogTheSky, GAME_FOG_ACTIVE, gameFogUniforms, readGameFog, withGameFog } from './gameFog';
 import { gameStarsMesh, readGameStars, starsThroughFog, starsView } from './gameStars';
 import { gameNebulaMesh, readGameNebula } from './gameNebula';
+import { gameFilteredCube } from './gameCubeFilter';
 import { gameCubemapUniforms, globalSurroundings, readGameCubemap, showCubemap, Surroundings, withGameCubemap } from './gameCubemap';
 import { gameCloudUniforms, readGameCloudShadows, withGameCloudShadows } from './gameCloudShadows';
 import { gameStream, readGameStream } from './gameStream';
@@ -1113,23 +1115,20 @@ export const createReplayScene = async (
     const fogs = fogging && !GAME_VOLUME_FOG ? [fogging.uniforms['gameFogB'], fogging.uniforms['gameFogVolume']].flatMap(u => (u ? [u.value as { x: number }] : [])) : [];
     const fogged = fogs.map(fog => fog.x);
     const shadows = (drawing.renderer as unknown as { shadowMap?: { autoUpdate: boolean } }).shadowMap, updating = shadows?.autoUpdate;
-    // The sun's disc is left out of it (gameReflectionVolume.ts says why): its glare stays
-    const disc = ((mirror.sky as Mesh).material as { uniforms?: Record<string, { value: unknown }> } | undefined)?.uniforms?.['sunDiskSize'];
-    const discSize = disc?.value;
     const unshaded = unshadedLayers(THREE);
     try {
       if (shade) shade.value = unshaded;
-      if (disc) disc.value = 0;
       for (const fog of fogs) fog.x = 0;
       if (shadows) shadows.autoUpdate = false;
       const inScene = volumeInScene(THREE, mirror.court, mirror.volume);
-      mirror.made = withTheCourtAlone(scene, new Set([mirror.court, mirror.sky]), () => drawing.environmentOf!(scene, { position: inScene.position, near: camera.near, far: camera.far }));
+      mirror.made = withTheCourtAlone(scene, new Set([mirror.court, mirror.sky]), () => drawing.environmentOf!(scene, {
+        position: inScene.position, near: camera.near, far: camera.far, drawnBy: gameFilteredCube,
+      }));
       showVolume(mirror.uniforms, mirror.made.texture, inScene);
     } catch (error) {
       log.warn('The court\'s reflection volume could not be drawn: it mirrors the sky alone', error);
     } finally {
       if (shade) shade.value = shaded;
-      if (disc) disc.value = discSize;
       fogs.forEach((fog, index) => { fog.x = fogged[index]; });
       if (shadows && updating !== undefined) shadows.autoUpdate = updating;
       unshaded.dispose();
@@ -1163,7 +1162,12 @@ export const createReplayScene = async (
     const placedStream = readGameStream(environment);
     const stream = placedStream ? gameStream(THREE, placedStream, load, undefined, 1) : null;
     if (stream) model.add(stream.group);
+    const teamBanners = readGameBanners(environment);
+    const banners = teamBanners ? gameBanners(THREE, teamBanners, model, load) : null;
+    if (banners) model.add(banners.group);
     return { stars: stars?.mesh.material ?? null, remove: () => {
+      banners?.group.removeFromParent();
+      banners?.dispose();
       stars?.mesh.removeFromParent();
       stars?.dispose();
       nebula?.mesh.removeFromParent();

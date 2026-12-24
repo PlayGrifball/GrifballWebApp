@@ -60,7 +60,7 @@ describe('gameReflectionVolume', () => {
     // In the box: toward where the reflected ray leaves the box, from where the cubemap was drawn; out of it, three.js's own line
     expect(VOLUME_GLSL).toContain('all( greaterThan( gameWorld, gameVolumeMin ) ) && all( lessThan( gameWorld, gameVolumeMax ) )');
     expect(VOLUME_GLSL).toContain('vec3 gameReach = ( mix( gameVolumeMin, gameVolumeMax, step( 0.0, reflectVec ) ) - gameWorld ) / gameAway;');
-    expect(VOLUME_GLSL).toContain('envMapColor = textureLod( gameVolumeMap, normalize( gameLeaves - gameVolumeAt ), roughnessToMip( roughness ) );');
+    expect(VOLUME_GLSL).toContain('envMapColor = textureLod( gameVolumeMap, normalize( gameLeaves - gameVolumeAt ), max( 10.0 * min( roughness, 0.99 ), 0.05 ) );');
     expect(VOLUME_GLSL).toContain(`envMapColor = ${VOLUME_LINE.replace('vec4 envMapColor = ', '')}`);
     // With light probes the same whichever way a surface faces: the sky's visibility dims the level's global cubemap alone.
     // Without them the look the rest of its light was fitted to: the reach, and less for a facing that is not up

@@ -10,6 +10,7 @@ import { FOG_PATCH } from './gameFog';
 import { DIFFUSE_GLSL, DIFFUSE_CHUNK, DIFFUSE_PATCH } from './gameDiffuse';
 import { GAME_DISTANCE } from './gameLights';
 import { GRAZING_GLSL, GRAZING_PATCH } from './gameReflections';
+import { gameFilteredCube } from './gameCubeFilter';
 import { VOLUME_AFTER_FRAMES, VOLUME_CHUNK } from './gameReflectionVolume';
 import { coatedTriangle, fakeAnisotropy, fakeGpu, fakeGraphics, FakeGraphics, skipHeavyGraphics, triangle, triangleWith, webgl, texturedTriangle } from '@shared/testing/spartanModels';
 import type { Camera, DirectionalLight, Material, Mesh, Object3D, PerspectiveCamera, Scene, Texture, Vector3 } from 'three';
@@ -1431,13 +1432,12 @@ describe('with the game\'s own clips', () => {
     // Then the court and its sky, without what moves, from the volume's place in the scene, as far as the camera sees
     expect(skyLights).toHaveSize(2);
     expect(skyLights[1].lit).toEqual(['game-sky', 'real-court']);
-    expect(skyLights[1].view).toEqual({ position: [1, 2 + court.position.y, 3], near: drawn.camera.near, far: drawn.camera.far });
+    expect(skyLights[1].view).toEqual({ position: [1, 2 + court.position.y, 3], near: drawn.camera.near, far: drawn.camera.far, drawnBy: gameFilteredCube });
     // The sun's shadow maps are not drawn again for it, and are for the frames after
     expect(skyLights[1].shadows).toBeFalse();
     expect(shadowMaps?.autoUpdate).toBeTrue();
-    // Nor is the sun's disc in it, which the sky shows again after
-    expect(skyLights[1].disc).toBe(0);
-    expect(discOf(drawn.scene)).toBe(1.5);
+    // The sky in it has its sun
+    expect(skyLights[1].disc).toBe(1.5);
     // The scene's own surroundings stay the sky: the volume's cubemap is read by the materials, with its box in the scene's axes
     expect(drawn.scene.environment).toBe(skyLights[0].texture);
     expect(uniforms['gameVolumeMap'].value).toBe(skyLights[1].texture);
@@ -1769,6 +1769,25 @@ describe('with the game\'s own clips', () => {
 
     expect(gameSkyOf()).toBeDefined();
     expect((sunOf() as unknown as { castShadow: boolean }).castShadow).toBeFalse();
+    scene.dispose();
+  });
+
+  it('hangs the map\'s team banners on the court when its file has them, and takes them away with the court', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());
+    const uri = 'data:image/png;base64,iVBORw0KGgo=';
+    const sprite = { size: [0.2, 0.4], tint: 'white', stripes: [1, 1], levels: null, intensity: [1, 2], whitePoint: [1, 1], cameraRange: [0, 1], paletteRate: 0 };
+    const withBanners = {
+      ...gameSkyEnvironment,
+      teamBanner: { unitMeters: 3.048, sizeScale: 1, brightness: 0.5, panel: sprite, emblem: sprite, teamColors: {}, pictures: { panel: { uri }, stripes: { uri }, palette: { uri }, emblems: { uri, columns: 1, rows: 1, neutral: 0 } } },
+      teamBanners: [{ place: 1, team: 0, position: [0, 5, 0], up: [0, 1, 0], forward: [0, 0, 1] }],
+    };
+
+    expect(await scene.court(withEnvironment(withBanners))).toBeTrue();
+
+    expect(named('real-court').getObjectByName('game-banner-1')).toBeDefined();
+    expect(await scene.court(triangle)).toBeTrue();
+    expect(draw(0).scene.getObjectByName('game-banners')).toBeUndefined();
     scene.dispose();
   });
 
