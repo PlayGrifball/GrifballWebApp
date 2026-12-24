@@ -1,3 +1,4 @@
+import { flatCamera } from './gameDepth';
 import { BloomRenderer, canBloom, gameBloom, GameBloomSettings, LEVEL_BLOOM } from './gameBloom';
 import { GAME_METER, gameMeter, MeterRenderer } from './gameMeter';
 
@@ -15,9 +16,10 @@ import { GAME_METER, gameMeter, MeterRenderer } from './gameMeter';
  * The game multiplies its light by the camera's exposure, 2^E (pvExposure), in its shaders: the lit scene, the sky, the
  * fog's light and the effects alike. Here the court is lit in the game's own units (its sun, its sky's light, its fog)
  * and the pass multiplies the whole frame by that one exposure. The game measures E from its lit scene (its
- * auto-exposure, 0x140596ca8: gameMeter.ts, off for now): see GAME_EXPOSURE_EV.
+ * auto-exposure, 0x140596ca8: gameMeter.ts): see GAME_EXPOSURE_EV.
  * The game's bloom is added before the shoulder (gameBloom.ts), where the renderer can draw into its pictures.
- * Not ported: the CAS sharpening of the composite.
+ * With the game's temporal antialiasing (`temporal`: gameTemporal.ts) the two are apart: the graded picture is
+ * antialiased between them, and the composite sharpens it. Without it (four samples a pixel, no history) nothing is.
  */
 type Three = typeof import('three');
 
@@ -76,6 +78,41 @@ const VERTEX = /* glsl */ `
 varying vec2 vUv;
 void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 
+/** Back from PQ, and the screen's curve. */
+const BACK = /* glsl */ `
+vec3 pqInverse(vec3 v) {
+  vec3 p = exp2(log2(max(v, vec3(0.0))) * (1.0 / 78.84375));
+  return exp2(log2(max(p - 0.8359375, vec3(0.0)) / (18.8515625 - 18.6875 * p)) * (1.0 / 0.159301758));
+}
+vec3 srgb(vec3 l) { return mix(l * 12.92, 1.055 * pow(l, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), l)); }
+`;
+
+/**
+ * Exact: the composite's sharpening of the antialiased picture (`cas_`, ps -546580304 of exsh 204, set up at
+ * 0x140846264): what a pixel has over the four beside it, times the strength, less where they are near black or white,
+ * and 0.28 of it where the pixel is the brighter. The strength is the player's own "Sharpening" setting over 100: 60
+ * unless they changed it.
+ */
+export const GAME_SHARPENING = { strength: 0.6, brighter: 0.28 } as const;
+/** The composite on its own, for the antialiased picture: alpha is how much its last frame counted (not sharpened while new). */
+export const COMPOSITE = /* glsl */ `
+precision highp float;
+uniform sampler2D resolved;
+uniform float paperWhite, strength;
+${BACK}
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy), last = textureSize(resolved, 0) - 1;
+  vec4 c = texelFetch(resolved, p, 0);
+  vec4 n = texelFetch(resolved, min(p + ivec2(0, 1), last), 0), s = texelFetch(resolved, max(p - ivec2(0, 1), ivec2(0)), 0);
+  vec4 e = texelFetch(resolved, min(p + ivec2(1, 0), last), 0), w = texelFetch(resolved, max(p - ivec2(1, 0), ivec2(0)), 0);
+  float counted = max(0.8 * max(max(n.a, s.a), max(e.a, w.a)) * max(max(n.a, s.a), max(e.a, w.a)), c.a * c.a) * 3.0;
+  float low = min(c.g, min(min(n.g, s.g), min(e.g, w.g))), high = max(c.g, max(max(n.g, s.g), max(e.g, w.g)));
+  float room = clamp(min(low, 1.0 - high) / max(high, 1e-5), 0.0, 1.0);
+  vec3 over = 4.0 * c.rgb - n.rgb - s.rgb - e.rgb - w.rgb;
+  vec3 sharp = clamp(c.rgb + over * max(1.0 - counted, 0.0) * strength * mix(vec3(1.0), vec3(${GAME_SHARPENING.brighter}), step(vec3(0.0), over)) * room * room, 0.0, 1.0);
+  gl_FragColor = vec4(srgb(clamp(pqInverse(sharp) * 10000.0 / paperWhite, 0.0, 1.0)), 1.0);
+}`;
+
 /** The final pass and the composite (see the top), with their constants as the listings have them. */
 export const DISPLAY = /* glsl */ `
 precision highp float;
@@ -87,16 +124,12 @@ uniform float exposure, t0, t1, paperWhite, lutScale;
 #ifdef GAME_BLOOM
 uniform sampler2D bloom;
 #endif
-// ST.2084 (PQ): from a light in units of 10000 nits, and back
+// ST.2084 (PQ): from a light in units of 10000 nits
 vec3 pq(vec3 l) {
   vec3 p = exp2(log2(max(l, vec3(0.0))) * 0.159301758);
   return exp2(log2((p * 18.8515625 + 0.8359375) / (p * 18.6875 + 1.0)) * 78.84375);
 }
-vec3 pqInverse(vec3 v) {
-  vec3 p = exp2(log2(max(v, vec3(0.0))) * (1.0 / 78.84375));
-  return exp2(log2(max(p - 0.8359375, vec3(0.0)) / (18.8515625 - 18.6875 * p)) * (1.0 / 0.159301758));
-}
-float shoulder(float c) { return c < t0 ? c : t0 + (t1 - t0) * (1.0 - exp2((c - t0) / (t1 - t0) * -1.44269502)); }
+${BACK}float shoulder(float c) { return c < t0 ? c : t0 + (t1 - t0) * (1.0 - exp2((c - t0) / (t1 - t0) * -1.44269502)); }
 // The table filtered by hand as the game's trilinear clamp sampler does: a GPU may not filter a float 3D texture
 vec3 graded(vec3 uvw) {
   float n = float(textureSize(lut, 0).x);
@@ -108,7 +141,6 @@ vec3 graded(vec3 uvw) {
   vec3 c11 = mix(texelFetch(lut, a + ivec3(0, 1, 1), 0).rgb, texelFetch(lut, a + ivec3(1, 1, 1), 0).rgb, f.x);
   return mix(mix(c00, c10, f.y), mix(c01, c11, f.y), f.z);
 }
-vec3 srgb(vec3 l) { return mix(l * 12.92, 1.055 * pow(l, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), l)); }
 void main() {
   vec4 drawn = texture2D(scene, vUv);
   vec3 c = min(drawn.rgb * exposure, vec3(65504.0));
@@ -117,12 +149,16 @@ void main() {
   #endif
   c = vec3(shoulder(c.r), shoulder(c.g), shoulder(c.b));
   vec3 g = graded((pq(c * 0.0001 * paperWhite) - 0.5) * lutScale + 0.5);
+  #ifdef GAME_TEMPORAL
+  gl_FragColor = vec4(g, 1.0);
+  #else
   vec3 shown = clamp(pqInverse(g) * 10000.0 / paperWhite, 0.0, 1.0);
   #ifdef GAME_METER
   // The frame's alpha is the light measured
   drawn.a = 1.0;
   #endif
   gl_FragColor = vec4(srgb(shown), drawn.a);
+  #endif
 }`;
 
 /** What the pass asks of the renderer: WebGL's own. */
@@ -137,7 +173,7 @@ export interface DisplayRenderer extends BloomRenderer, MeterRenderer {
  * (0: what is drawn is taken as it is; see the top). The game's `bloom` is on it where the renderer can (null: none).
  * With the `metered` exposure (gameMeter.ts) it is the camera's own, from what it sees, `exposure` where it cannot be.
  */
-export function gameDisplayPass(THREE: Three, renderer: DisplayRenderer, settings: GameDisplaySettings, exposure = 0, bloom: GameBloomSettings | null = LEVEL_BLOOM, metered = GAME_METER) {
+export function gameDisplayPass(THREE: Three, renderer: DisplayRenderer, settings: GameDisplaySettings, exposure = 0, bloom: GameBloomSettings | null = LEVEL_BLOOM, metered = GAME_METER, temporal = false) {
   const { size } = settings;
   const rgba = new Float32Array(size ** 3 * 4);
   for (let i = 0; i < size ** 3; i++) {
@@ -150,47 +186,85 @@ export function gameDisplayPass(THREE: Three, renderer: DisplayRenderer, setting
   lut.minFilter = lut.magFilter = THREE.NearestFilter;
   lut.wrapS = lut.wrapT = lut.wrapR = THREE.ClampToEdgeWrapping;
   lut.needsUpdate = true;
-  const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
+  const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: temporal ? 0 : 4 });
+  if (temporal) target.depthTexture = new THREE.DepthTexture(1, 1, THREE.FloatType);
+  const graded = temporal ? new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }) : null;
   const exposed = { value: 2 ** exposure };
   const glow = bloom && canBloom(renderer) ? gameBloom(THREE, renderer, target.texture, exposed, bloom) : null;
   const meter = metered && renderer.readRenderTargetPixelsAsync ? gameMeter(THREE, renderer, target.texture, exposed, EXPOSURE_RANGE_EV) : null;
   const material = new THREE.ShaderMaterial({
-    defines: { ...(glow && { GAME_BLOOM: '' }), ...(meter && { GAME_METER: '' }) },
+    defines: { ...(temporal && { GAME_TEMPORAL: '' }), ...(glow && { GAME_BLOOM: '' }), ...(meter && { GAME_METER: '' }) },
     vertexShader: VERTEX, fragmentShader: DISPLAY, depthTest: false, depthWrite: false,
     uniforms: {
       scene: { value: target.texture }, lut: { value: lut }, exposure: exposed, bloom: { value: glow?.texture ?? null },
       t0: { value: settings.shoulder[0] }, t1: { value: settings.shoulder[1] }, paperWhite: { value: settings.paperWhite }, lutScale: { value: lutScale(size) },
     },
   });
-  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
+  const composite = temporal ? new THREE.ShaderMaterial({
+    vertexShader: VERTEX, fragmentShader: COMPOSITE, depthTest: false, depthWrite: false,
+    uniforms: { resolved: { value: null as InstanceType<Three['Texture']> | null }, paperWhite: { value: settings.paperWhite }, strength: { value: GAME_SHARPENING.strength as number } },
+  }) : null;
+  const copied = temporal ? new THREE.ShaderMaterial({ vertexShader: VERTEX, fragmentShader: 'varying vec2 vUv; uniform sampler2D scene; void main() { gl_FragColor = texture2D(scene, vUv); }', depthTest: false, depthWrite: false, uniforms: { scene: { value: target.texture } } }) : null;
+  const quad = new THREE.Mesh<InstanceType<Three['PlaneGeometry']>, InstanceType<Three['Material']>>(new THREE.PlaneGeometry(2, 2), material);
   quad.frustumCulled = false;
   const screen = new THREE.Scene();
   screen.name = 'game-display';
   screen.add(quad);
-  const camera = new THREE.Camera();
+  const camera = flatCamera(THREE);
   const canvasSize = new THREE.Vector2();
   let before: unknown = null;
   return {
     material,
     target,
+    exposed,
+    composite,
     bloom: glow,
     meter,
+    /** What `end` draws on the canvas (its shader can be made before the first frame). */
+    screen,
     /** Before the frame of `shown` from `camera` (what the exposure is measured of). */
     begin(shown?: InstanceType<Three['Object3D']>, from?: InstanceType<Three['Camera']>) {
       if (shown && from) meter?.look(shown, from);
       renderer.getDrawingBufferSize(canvasSize);
-      if (target.width !== canvasSize.x || target.height !== canvasSize.y) target.setSize(canvasSize.x, canvasSize.y);
+      if (target.width !== canvasSize.x || target.height !== canvasSize.y) {
+        target.setSize(canvasSize.x, canvasSize.y);
+        graded?.setSize(canvasSize.x, canvasSize.y);
+      }
       before = renderer.getRenderTarget();
       renderer.setRenderTarget(target);
     },
-    end() {
+    /**
+     * The frame as drawn so far, for what is drawn next to read. One sample a pixel is drawn straight into the target's
+     * picture, which cannot be read meanwhile: then it is a copy.
+     */
+    seen(): InstanceType<Three['Texture']> {
+      if (!graded || !copied) return target.texture;
+      quad.material = copied;
+      renderer.setRenderTarget(graded);
+      renderer.render(screen, camera);
+      renderer.setRenderTarget(target);
+      return graded.texture;
+    },
+    /** After it: `resolve` antialiases the graded picture. */
+    end(resolve?: (graded: InstanceType<Three['Texture']>) => InstanceType<Three['Texture']>) {
       meter?.measure();
       glow?.draw(target.width, target.height);
+      quad.material = material;
+      if (graded && composite) {
+        renderer.setRenderTarget(graded);
+        renderer.render(screen, camera);
+        composite.uniforms['resolved'].value = resolve?.(graded.texture) ?? graded.texture;
+        quad.material = composite;
+      }
       renderer.setRenderTarget(before);
       renderer.render(screen, camera);
     },
     dispose() {
       target.dispose();
+      target.depthTexture?.dispose();
+      graded?.dispose();
+      composite?.dispose();
+      copied?.dispose();
       glow?.dispose();
       meter?.dispose();
       lut.dispose();

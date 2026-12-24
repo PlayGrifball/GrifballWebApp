@@ -12,6 +12,8 @@
  * What moves (`movers`: the Spartans, once they cast) is drawn each frame over a copy of the still court's depth, and
  * only in the cascades it is seen in.
  */
+import { reverseDepth, flatCamera } from './gameDepth';
+
 type Three = typeof import('three');
 type Object3D = InstanceType<Three['Object3D']>;
 type Mesh = InstanceType<Three['Mesh']>;
@@ -36,6 +38,15 @@ export const MOVER_LAYER = 29;
 export const HIDDEN_LAYER = 27;
 /** How far (meters) a mover's shadow may fall from it: which cascades it is drawn in. */
 export const MOVER_REACH = 6;
+
+/**
+ * How much nearer the sun than a surface a caster must be to shade it, in the map's own texels: what keeps a surface from
+ * shading itself is in proportion to them. One length for every cascade (1.2 m, which the farthest needs) had the near
+ * ones lose the shadow of all that is within it: a Spartan's legs cast none. This is that length in the farthest's texels.
+ */
+export const SHADOW_BIAS_TEXELS = 1.36;
+/** A map's texel on the court, in meters. */
+export const texelOf = ({ camera, mapSize }: { camera: { left: number, right: number }, mapSize: { x: number } }): number => (camera.right - camera.left) / mapSize.x;
 
 /** What this asks of the renderer: WebGL's own. */
 export interface ShadowRenderer {
@@ -110,7 +121,7 @@ export function keepShadows(THREE: Three, renderer: ShadowRenderer, csm: CSM, sc
       still: null as Target | null, copied: false, over: false,
     };
   });
-  const sunEye = new THREE.Camera();
+  const sunEye = flatCamera(THREE);
   sunEye.layers.set(SUN_LAYER);
   // As three.js draws a caster that is seen from both sides, which the Spartans' armor is
   const depth = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide });
@@ -207,6 +218,7 @@ export function keepShadows(THREE: Three, renderer: ShadowRenderer, csm: CSM, sc
         keepStill(cascade);
         stillAgain(cascade);
         const lens = cascade.shadow.camera;
+        reverseDepth(moverEye, lens.reversedDepth);
         moverEye.projectionMatrix.copy(lens.projectionMatrix);
         moverEye.projectionMatrixInverse.copy(lens.projectionMatrixInverse);
         moverEye.matrixWorld.copy(lens.matrixWorld);

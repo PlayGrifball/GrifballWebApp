@@ -29,10 +29,11 @@
  * the glare round it: nothing in the game's capture leaves them out. Its filter is what keeps them from showing as a
  * bright spot in the middle of the floor's patch.
  *
- * OURS, not the game's: a surface is in the volume or out of it, with no blend at the box's faces (the court's floor
- * and base walls lie well inside); outside it the sky alone is mirrored, as before.
+ * OURS, not the game's: a surface is in the volume or out of it, with no blend at the box's faces; outside it the level's
+ * global cubemap alone is mirrored (gameCubemap.ts). A court whose file has the map's light probes blends as the game
+ * does (gameBakedMirrors.ts).
  */
-import { GAME_SKY_REACH, PROBE_LIGHT, SKY_VISIBILITY } from './gameAmbient';
+import { GAME_SKY_REACH, SKY_VISIBILITY } from './gameAmbient';
 import { CUBE_LEVEL_GLSL } from './gameCubeFilter';
 import { joinShader } from './shaderPatch';
 
@@ -46,19 +47,13 @@ type Triple = [number, number, number];
 export interface GameReflectionVolume { readonly position: Triple, readonly min: Triple, readonly max: Triple }
 
 /**
- * How much of the volume's cubemap a surface mirrors, whichever way it faces. EXACT (the reflection pass, compute shader
- * shbc -1074107663): a cubemap the map places is taken without the sky's visibility, which dims the level's global one
- * alone. MEASURED, its cause not known: a half. At it the court's base walls, all metal, come to 1.05 to 1.16 of the
- * game's in two of its pictures, on red, green and blue alike; at 1 they are about twice too bright. It is not the
- * camera's exposure: the game captures a cubemap at an exposure of 1 (0x1406576b8, 0x1422e50a9).
+ * How much of the volume's cubemap a surface facing up mirrors, and 0.6 + 0.4 x the normal's rise of it for another
+ * facing. FITTED: the sky's visibility there as the sky's ambient light has it near the camera (gameAmbient.ts: its
+ * reach GAME_SKY_REACH x the level's near depth scalar 0.5), which the rest of such a court's light is fitted with. The
+ * game takes a volume's cubemap whole, but by how deep in the box a surface lies, and holds no reflections in it: a
+ * court whose file has the map's light probes does the same (gameBakedMirrors.ts).
  */
-export const GAME_VOLUME_REACH = 0.5;
-/**
- * FITTED, for a court whose file carries no light probes: what a surface facing up mirrors of the volume's cubemap, and
- * 0.6 + 0.4 x the normal's rise of it for another facing. The rest of such a court's light is fitted without this
- * (gameAmbient.ts's GAME_SKY_REACH), so it keeps the look it was fitted to.
- */
-export const VOLUME_REACH_WITHOUT_PROBES = GAME_SKY_REACH * SKY_VISIBILITY.depthNear;
+export const GAME_VOLUME_REACH = GAME_SKY_REACH * SKY_VISIBILITY.depthNear;
 /** Inferred: whether the volume's cubemap is drawn through the atmospheric fog (see the top). */
 export const GAME_VOLUME_FOG = false;
 /** The scene is drawn this many times with the court in it before the cubemap is: its pictures and shaders are the GPU's by then. */
@@ -95,9 +90,9 @@ export const VOLUME_LINE = 'vec4 envMapColor = textureLod( envMap, envMapRotatio
 /** The chunk that line is in. */
 export const VOLUME_CHUNK = 'envmap_physical_pars_fragment';
 export const VOLUME_UNIFORMS = /* glsl */ `
-${PROBE_LIGHT}uniform samplerCube gameVolumeMap;
+uniform samplerCube gameVolumeMap;
 uniform vec3 gameVolumeMin, gameVolumeMax, gameVolumeAt;
-uniform float gameVolumeOn, gameVolumeReach, gameVolumeReachUnlit;
+uniform float gameVolumeOn, gameVolumeReach;
 `;
 /**
  * Inside the volume's box the reflection is read from the volume's cubemap, fitted to the box: toward the point where
@@ -110,7 +105,8 @@ export const VOLUME_GLSL = /* glsl */ `vec4 envMapColor;
 				vec3 gameReach = ( mix( gameVolumeMin, gameVolumeMax, step( 0.0, reflectVec ) ) - gameWorld ) / gameAway;
 				vec3 gameLeaves = gameWorld + reflectVec * min( min( gameReach.x, gameReach.y ), gameReach.z );
 				envMapColor = textureLod( gameVolumeMap, normalize( gameLeaves - gameVolumeAt ), ${CUBE_LEVEL_GLSL} );
-				envMapColor.rgb *= gameProbeLight.a >= 0.0 ? gameVolumeReach : gameVolumeReachUnlit * ( 0.6 + 0.4 * transformDirectionByInverseViewMatrix( normal, viewMatrix ).y );
+				// The sky's visibility on this surface, as its ambient light has it near the camera: 0.6 + 0.4 x the normal's rise, x the reach
+				envMapColor.rgb *= gameVolumeReach * ( 0.6 + 0.4 * transformDirectionByInverseViewMatrix( normal, viewMatrix ).y );
 			} else {
 				envMapColor = textureLod( envMap, envMapRotation * reflectVec, roughnessToMip( roughness ) );
 			}`;
@@ -123,7 +119,7 @@ export function gameVolumeUniforms(THREE: Three) {
     gameVolumeMax: { value: new THREE.Vector3() },
     gameVolumeAt: { value: new THREE.Vector3() },
     gameVolumeOn: { value: 0 },
-    gameVolumeReach: { value: GAME_VOLUME_REACH }, gameVolumeReachUnlit: { value: VOLUME_REACH_WITHOUT_PROBES },
+    gameVolumeReach: { value: GAME_VOLUME_REACH },
   };
 }
 export type GameVolumeUniforms = ReturnType<typeof gameVolumeUniforms>;

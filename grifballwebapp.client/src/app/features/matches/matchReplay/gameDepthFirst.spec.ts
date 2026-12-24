@@ -55,6 +55,8 @@ describe('gameDepthFirst', () => {
     const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(), solid = piece(), glass = piece(material({ transparent: true })), group = new THREE.Group();
     scene.add(group.add(solid), glass, new THREE.PointLight());
     const said: unknown[] = [];
+    // What the camera sees, as gameFrameView lists it
+    const seenOf = (...children: THREE.Object3D[]) => ({ children }) as THREE.Object3D;
     const renderer = {
       autoClear: true, shadowMap: { autoUpdate: true },
       render: (drawn: THREE.Object3D, eye: THREE.Camera) => {
@@ -66,29 +68,28 @@ describe('gameDepthFirst', () => {
       },
     };
     const first = depthFirst(THREE, renderer, scene)!;
-    expect(first.pieces).toEqual([solid]);
+    expect([...first.pieces]).toEqual([solid]);
 
-    first.draw(camera, () => renderer.render(scene, camera));
+    first.draw(seenOf(solid, glass), camera, () => renderer.render(scene, camera));
     expect(said).toEqual([
       { clears: true, shadows: false, colors: false, seen: [solid], as: 1 },
       { clears: false, shadows: true, colors: true, seen: 'the scene', as: 1 },
     ]);
     expect([scene.overrideMaterial, renderer.autoClear, solid.parent]).toEqual([null, true, group]);
-    // What is hidden, or in something hidden, has no depth
-    group.visible = false;
+    // A piece out of the view has no depth drawn
     said.length = 0;
-    first.draw(camera, () => undefined);
+    first.draw(seenOf(glass), camera, () => undefined);
     expect((said[0] as { seen: unknown }).seen).toEqual([]);
     expect(() => first.dispose()).not.toThrow();
     // What is hidden takes nothing from what is shown beside it
     const shown = piece();
     scene.add(shown);
     said.length = 0;
-    depthFirst(THREE, renderer, scene)!.draw(camera, () => undefined);
+    depthFirst(THREE, renderer, scene)!.draw(seenOf(shown), camera, () => undefined);
     expect((said[0] as { seen: unknown }).seen).toEqual([shown]);
     // A renderer without shadow maps
     const bare = { autoClear: true, render: jasmine.createSpy('render') };
-    depthFirst(THREE, bare, scene)!.draw(camera, () => undefined);
+    depthFirst(THREE, bare, scene)!.draw(scene, camera, () => undefined);
     expect(bare.render).toHaveBeenCalledTimes(1);
   });
 });

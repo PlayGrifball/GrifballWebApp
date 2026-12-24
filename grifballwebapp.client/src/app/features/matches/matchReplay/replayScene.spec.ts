@@ -8,13 +8,13 @@ import { WATER_FIELDS, WATER_PATCH, WATER_PICTURES } from './gameWater';
 import { FAR_DEPTH } from './gameFar';
 import { FOG_PATCH } from './gameFog';
 import { DIFFUSE_GLSL, DIFFUSE_CHUNK, DIFFUSE_PATCH } from './gameDiffuse';
-import { HIDDEN_LAYER } from './gameShadowKeep';
+import { HIDDEN_LAYER, SHADOW_BIAS_TEXELS, texelOf } from './gameShadowKeep';
 import { GAME_DISTANCE } from './gameLights';
 import { GRAZING_GLSL, GRAZING_PATCH } from './gameReflections';
 import { gameFilteredCube } from './gameCubeFilter';
 import { VOLUME_AFTER_FRAMES, VOLUME_CHUNK } from './gameReflectionVolume';
 import { coatedTriangle, fakeAnisotropy, fakeGpu, fakeGraphics, FakeGraphics, skipHeavyGraphics, triangle, triangleWith, webgl, texturedTriangle } from '@shared/testing/spartanModels';
-import type { Camera, DirectionalLight, Material, Mesh, Object3D, PerspectiveCamera, Scene, Texture, Vector3 } from 'three';
+import type { Camera, DirectionalLight, Material, Mesh, Object3D, OrthographicCamera, PerspectiveCamera, Scene, Texture, Vector2, Vector3 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { momentsAt, readReplay } from './replayFile';
 import { sampleReplayFile } from './replayFile.testing';
@@ -1065,6 +1065,8 @@ describe('with the game\'s own clips', () => {
     scene.score([1, 0]);
     const gltf = JSON.parse(atob(withEnvironment({ scoreboard: { teams: [{ team: 0, segments: [5], scores: { 1: [5] } }] } }).split(',')[1]));
     gltf.nodes[0].name = 'Lamp @5';
+    // Farther from the camera than the game still draws a segment (101 m): the score is to be read from anywhere
+    gltf.nodes[0].translation = [0, replay.floor * metersPerFoot, -300];
     expect(await scene.court('data:model/gltf+json;base64,' + btoa(JSON.stringify(gltf)))).toBeTrue();
     const lamp = (): Object3D => {
       const found: Object3D[] = [];
@@ -1072,6 +1074,8 @@ describe('with the game\'s own clips', () => {
       return found[0];
     };
 
+    const from = draw(0).camera.position, at = lamp().matrixWorld.elements;
+    expect(Math.hypot(at[12] - from.x, at[13] - from.y, at[14] - from.z)).toBeGreaterThan(101);
     expect(lamp().visible).toBeTrue();
     scene.score([0, 0]);
     expect(lamp().visible).withContext('a score the board has no segment for').toBeFalse();
@@ -1325,11 +1329,13 @@ describe('with the game\'s own clips', () => {
     // It casts the game's shadows in cascades over the view: so many shadowed lights the sun's way, in its color and
     // strength, the sun itself standing in for them; from the court's solid pieces onto all of them
     const drawn = draw(0).scene;
-    const cascades: { castShadow: boolean, intensity: number, color: { r: number }, shadow: { mapSize: { x: number }, camera: Camera } }[] = [];
-    drawn.traverse(o => { if ((o as { isDirectionalLight?: boolean }).isDirectionalLight && o.parent === drawn) cascades.push(o as never); });
+    const cascades: { castShadow: boolean, intensity: number, color: { r: number }, shadow: { bias: number, mapSize: { x: number }, camera: OrthographicCamera } }[] = [];
+    drawn.traverse(o => { if ((o as { isDirectionalLight?: boolean }).isDirectionalLight && o.parent?.type === 'Scene') cascades.push(o as never); });
     expect(cascades).toHaveSize(SHADOW_CASCADES);
     expect(cascades.every(l => l.shadow.camera.layers.isEnabled(HIDDEN_LAYER))).withContext('a piece hidden from the camera keeps its shadow').toBeTrue();
     expect(cascades.every(l => l.castShadow && l.shadow.mapSize.x === SHADOW_MAP_SIZE && l.intensity === sun.intensity && l.color.r === sun.color.r)).toBeTrue();
+    // A caster shades from as many of its map's texels away in each, not from one length that only the farthest needs
+    for (const { shadow } of cascades) expect(-shadow.bias * (shadow.camera.far - shadow.camera.near) / texelOf(shadow)).toBeCloseTo(SHADOW_BIAS_TEXELS, 9);
     expect((sun as unknown as { visible: boolean }).visible).toBeFalse();
     const meshes: Mesh[] = [];
     named('real-court').traverse(o => { if ((o as Mesh).isMesh) meshes.push(o as Mesh); });
@@ -1340,7 +1346,7 @@ describe('with the game\'s own clips', () => {
     // Gone with the game's sky
     expect(await scene.court(triangle)).toBeTrue();
     const after: unknown[] = [];
-    draw(0).scene.traverse(o => { if ((o as { isDirectionalLight?: boolean }).isDirectionalLight && o.parent === draw(0).scene) after.push(o); });
+    draw(0).scene.traverse(o => { if ((o as { isDirectionalLight?: boolean }).isDirectionalLight && o.parent?.type === 'Scene') after.push(o); });
     expect(after).toEqual([]);
     scene.dispose();
   });
@@ -1510,12 +1516,9 @@ describe('with the game\'s own clips', () => {
     const room = draw(0).scene.environment;
     expect(await scene.court(withEnvironment({ ...gameSkyEnvironment, ...skyExtras }))).toBeTrue();
 
-    // At first the level's own sky, as a file without the cubemap keeps it
+    // The court is there once its cubemap is, which took the place of the level's own sky
     const drawn = draw(0).scene;
-    expect(skyLights).toHaveSize(1);
-    expect(drawn.environment).toBe(skyLights[0].texture);
     expect(drawn.getObjectByName('game-nebula')).toBeDefined();
-    for (let waited = 0; skyLights.length < 2 && waited < 100; waited++) await new Promise(resolve => setTimeout(resolve, 20));
     expect(skyLights).toHaveSize(2);
     expect(skyLights[1].lit).toEqual(['game-global-cubemap']);
     expect(drawn.environment).toBe(skyLights[1].texture);
@@ -1556,10 +1559,8 @@ describe('with the game\'s own clips', () => {
 
     const court = draw(0).scene.getObjectByName('real-court')!;
     const uniforms = cubeOf(court)!;
-    // Off until the cubemap's picture has loaded and its surroundings picture is drawn
-    expect(uniforms['gameCubeReach'].value).toBe(0);
-    await until(() => skyLights.some(light => light.lit[0] === 'game-global-cubemap'));
-    await until(() => uniforms['gameCubeReach'].value !== 0);
+    // The court is there once the cubemap's picture has loaded and its surroundings picture is drawn
+    expect(skyLights.some(light => light.lit[0] === 'game-global-cubemap')).toBeTrue();
     expect(uniforms['gameCubeReach'].value).toBe(GAME_SKY_REACH);
     // The volume's box, in the scene: the court stands lowered
     const box = [uniforms['gameCubeBoxMin'].value, uniforms['gameCubeBoxMax'].value] as InstanceType<typeof THREE.Vector3>[];
@@ -1578,10 +1579,13 @@ describe('with the game\'s own clips', () => {
     spyOn(THREE.TextureLoader.prototype, 'loadAsync').and.returnValue(new Promise<never>(resolve => { loading.loaded = resolve; }));
     const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());
     const room = draw(0).scene.environment;
-    expect(await scene.court(withEnvironment({ ...gameSkyEnvironment, ...skyExtras }))).toBeTrue();
+    // The court waits for its cubemap's picture, and goes before it has come
+    const first = scene.court(withEnvironment({ ...gameSkyEnvironment, ...skyExtras }));
+    await until(() => loading.loaded !== undefined && skyLights.length === 1);
     expect(await scene.court(triangle)).toBeTrue();
 
     loading.loaded?.(new THREE.Texture() as never);
+    expect(await first).toBeFalse();
     await until(() => skyLights.length === 2);
 
     expect(skyLights).toHaveSize(2);
@@ -1722,6 +1726,136 @@ describe('with the game\'s own clips', () => {
     scene.dispose();
   });
 
+  it('smooths the court\'s frames over time where the renderer can keep them, the names drawn over the finished picture', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const passes: string[] = [];
+    let looked: PerspectiveCamera | null = null;
+    const smooth: FakeGraphics['graphics'] = async (THREE, canvas) => {
+      const made = await targets()(THREE, canvas);
+      return { ...made, renderer: {
+        ...made.renderer, extensions: { has: () => true },
+        render: (drawn: Object3D, camera: Camera) => {
+          passes.push(drawn.name);
+          if (drawn.name === 'name-tag') looked = camera as PerspectiveCamera;
+          if (!['game-bloom', 'game-temporal', 'name-tag'].includes(drawn.name)) made.renderer.render(drawn, camera);
+        },
+      } };
+    };
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), smooth);
+    expect(await scene.court(withEnvironment(gameSkyEnvironment))).toBeTrue();
+    scene.show(momentsAt(replay, 1200), null);
+
+    passes.length = 0;
+    draw(0);
+
+    const shown = passes.filter(name => ['game-display', 'game-temporal', 'name-tag'].includes(name));
+    // Graded, smoothed, shown, then the names of who is alive
+    expect(shown.slice(0, 3)).toEqual(['game-display', 'game-temporal', 'game-display']);
+    expect(shown.slice(3)).toEqual(momentsAt(replay, 1200).map(() => 'name-tag'));
+    // Bo is dead at tick 1300: no name for who is not there
+    scene.show(momentsAt(replay, 1300), null);
+    passes.length = 0;
+    draw(0);
+    expect(passes.filter(name => name === 'name-tag')).toHaveSize(momentsAt(replay, 1300).length);
+    expect(momentsAt(replay, 1300).length).toBeLessThan(replay.players.length);
+    // Straight again: only the frame is drawn a part of a pixel aside
+    expect(looked!.projectionMatrix.elements.slice(8, 10)).toEqual([0, 0]);
+    const tag = stage.scene.getObjectByName('name-tag')!;
+    expect(tag.layers.mask).not.toBe(1);
+    // A court without the game's display: the names are the scene's own again
+    expect(await scene.court(triangle)).toBeTrue();
+    passes.length = 0;
+    draw(0);
+    expect(passes).not.toContain('game-temporal');
+    expect(tag.layers.mask).toBe(1);
+    scene.dispose();
+  });
+
+  /** Graphics that can make shaders ahead, whose card is done with them when the spec says so: what was drawn, and asked to be made, for which target. */
+  const compiling = () => {
+    const said = { drawn: [] as { name: string, target: unknown }[], made: [] as { name: string, target: unknown }[], done: false };
+    const ahead: FakeGraphics['graphics'] = async (THREE, canvas) => {
+      const made = await targets()(THREE, canvas), renderer = made.renderer as typeof made.renderer & { getRenderTarget(): unknown };
+      return { ...made, renderer: {
+        ...renderer, extensions: { has: () => true },
+        render: (drawn: Object3D, camera: Camera) => {
+          said.drawn.push({ name: drawn.name, target: renderer.getRenderTarget() });
+          if (!['game-bloom', 'game-temporal', 'name-tag'].includes(drawn.name)) renderer.render(drawn, camera);
+        },
+        compileAsync: (root: Object3D) => { said.made.push({ name: root.name, target: renderer.getRenderTarget() }); return Promise.resolve(root); },
+        compile: () => undefined, initTexture: () => undefined, info: { programs: [] }, properties: { get: () => ({}) },
+        getContext: () => ({
+          SIGNALED: 1, getSupportedExtensions: () => ['KHR_parallel_shader_compile'],
+          fenceSync: () => ({}), flush: () => undefined, deleteSync: () => undefined, getSyncParameter: () => (said.done ? 1 : 0),
+        }),
+      } };
+    };
+    return { said, ahead };
+  };
+
+  it('makes the court\'s shaders before it is drawn: the last picture stands meanwhile, and nothing of the rehearsal reaches the canvas', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const { said, ahead } = compiling();
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), ahead);
+    draw();
+    said.drawn.length = 0;
+
+    const coming = scene.court(withEnvironment(gameSkyEnvironment));
+    await until(() => said.made.length > 0);
+
+    // The passes over the whole picture drawn once, out of sight, and the last one made for the canvas
+    expect(said.drawn.map(({ name }) => name)).toEqual(jasmine.arrayContaining(['game-display', 'game-temporal']));
+    expect(said.drawn.filter(({ target }) => target === null)).toEqual([]);
+    expect(said.made).toEqual([{ name: 'game-display', target: null }]);
+    said.drawn.length = 0;
+    draw();
+    expect(said.drawn).withContext('while they are made').toEqual([]);
+
+    said.done = true;
+    expect(await coming).toBeTrue();
+    // The scene's own for the display pass's target, which they are drawn into
+    expect(said.made).toHaveSize(2);
+    expect(said.made[1].target).toEqual(jasmine.objectContaining({ isWebGLRenderTarget: true, width: 800, height: 450 }));
+    draw();
+    expect(said.drawn[said.drawn.length - 1]).toEqual({ name: 'game-display', target: null });
+    scene.dispose();
+  });
+
+  it('lets go of a Spartan whose shaders were being made as the scene went', async () => {
+    const { said, ahead } = compiling();
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), ahead);
+
+    const coming = scene.spartan(0, triangle);
+    await until(() => said.made.length > 0);
+    expect(said.made).toHaveSize(1);
+    scene.dispose();
+
+    expect(await coming).toBeFalse();
+  });
+
+  it('has the sun\'s cascades reach as far with the depth turned round (far is 0) as without', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const reach = async (reversedDepthBuffer: boolean) => {
+      const turned: FakeGraphics['graphics'] = async (THREE, canvas) => {
+        const made = await targets()(THREE, canvas);
+        return { ...made, renderer: { ...made.renderer, capabilities: { reversedDepthBuffer } } };
+      };
+      const scene = await createReplayScene(sized(), replay, null, colors, none, log(), turned);
+      expect(await scene.court(withEnvironment(gameSkyEnvironment))).toBeTrue();
+      const { scene: drawn, camera } = draw(0);
+      const widths = drawn.children.filter(child => (child as DirectionalLight).isDirectionalLight && child.visible).map(child => ((child as DirectionalLight).shadow.camera as OrthographicCamera).right);
+      const depth = camera.projectionMatrix.elements[10];
+      scene.dispose();
+      return { widths, depth };
+    };
+
+    const [usual, reversed] = [await reach(false), await reach(true)];
+
+    expect(reversed.depth).not.toBeCloseTo(usual.depth, 3);
+    expect(usual.widths).toHaveSize(SHADOW_CASCADES);
+    reversed.widths.forEach((width, i) => expect(width).toBeCloseTo(usual.widths[i], 1));
+  });
+
   it('draws a court whose file carries its water in the water\'s two steps, its contact shading without the water', async () => {
     spyOnProperty(window, 'innerWidth').and.returnValue(1600);
     const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());
@@ -1741,12 +1875,11 @@ describe('with the game\'s own clips', () => {
     const before = frames.length;
     draw(0);
 
-    // The contact shading's depth, then the two steps into the display pass's target, which is then shown
+    // The two steps into the display pass's target, which is then shown (the contact shading's depth is a drawing of its own pieces)
     const drawn = frames.slice(before);
-    expect(drawn).toHaveSize(3);
-    expect(drawn[1].scene).toBe(drawn[2].scene);
+    expect(drawn).toHaveSize(2);
+    expect(drawn[0].scene).toBe(drawn[1].scene);
     expect(drawn[1].scene).toEqual(jasmine.objectContaining({ isWebGLRenderTarget: true, width: 800, height: 450 }));
-    expect(drawn[0].scene).not.toBe(drawn[1].scene);
     expect(lake.layers.mask).toBe(1);
     // The court gone, the frame is drawn in one step again
     expect(await scene.court(triangle)).toBeTrue();
@@ -1898,10 +2031,10 @@ describe('with the game\'s own clips', () => {
     expect(lights.children.map(light => (light as { isPointLight?: boolean }).isPointLight)).toEqual([true]);
     // Made after the sun's cascades, which put three.js's own light shader back: the game's falloff is in it
     expect(THREE.ShaderChunk.lights_pars_begin).toContain(GAME_DISTANCE);
-    // One frame on, before the scene's next look for new materials: what was in the scene before the court (the ball,
-    // the goals) has the cascades and the contact shading but not the fog and the sky light yet. three.js shares a
-    // program between materials with one program cache key, and a piece without the fog drawing with a fogged
-    // program leaves the fog's samplers on texture units it gives to others: each kind has a key of its own
+    // What was in the scene before the court (the ball, the goals) has the fog and the sky light as soon as the court is
+    // there, joined after its cascades: its shaders are made ready with the court's. three.js shares a program between
+    // materials with one program cache key, and one that names not all the patches it draws with leaves the fog's samplers
+    // on texture units it gives to others: each kind has a key of its own
     draw();
     const keysOf = (root: Object3D) => {
       const keys = new Set<string>();
@@ -1912,7 +2045,7 @@ describe('with the game\'s own clips', () => {
       return keys;
     };
     const courtKeys = keysOf(named('real-court')), sceneKeys = keysOf(draw(0).scene);
-    const others = [...sceneKeys].filter(key => !key.includes(`|${FOG_PATCH}|`));
+    const others = [...sceneKeys].filter(key => !courtKeys.has(key));
     expect(courtKeys.size).toBeGreaterThan(0);
     expect([...courtKeys].every(key => key.endsWith(`|${FOG_PATCH}|${AMBIENT_PATCH}|${CASCADES_PATCH}|${AO_PATCH}`) || key.endsWith(`|${FOG_PATCH}|${AMBIENT_PATCH}|${CASCADES_PATCH}`))).toBeTrue();
     // The court's pieces mirror their surroundings at a grazing angle as the game does, joined before the fog
@@ -1921,8 +2054,7 @@ describe('with the game\'s own clips', () => {
     expect([...courtKeys].every(key => key.includes(`|${DIFFUSE_PATCH}|${GRAZING_PATCH}|`))).toBeTrue();
     expect(THREE.ShaderChunk[DIFFUSE_CHUNK]).toContain(DIFFUSE_GLSL);
     expect(others.length).toBeGreaterThan(0);
-    expect(others.filter(key => courtKeys.has(key))).toEqual([]);
-    expect(others.every(key => key.includes(`|${CASCADES_PATCH}`))).toBeTrue();
+    expect(others.every(key => key.includes(`|${CASCADES_PATCH}|${FOG_PATCH}|`))).withContext([...others].join('\n')).toBeTrue();
     // A lit piece's shader takes them all, whatever joined it first: the sky's light goes into the light the contact
     // shading then takes its share of, and the map's lights' loops are the ones written out
     for (let frames = 0; frames < 60; frames++) draw();
@@ -1972,6 +2104,21 @@ describe('with the game\'s own clips', () => {
     expect(warnings()).toEqual([]);
     for (let frames = 0; frames < 3; frames++) draw();
 
+    // Such a court mirrors its map's own cubemaps: one from its volume's place, one from 100 game units over the map's origin
+    const taken = shader.uniforms as Record<string, { value: unknown }>, places = skyLights.flatMap(light => (light.view ? [light.view as { position: number[] }] : []));
+    expect(places.map(view => Math.round(view.position[1] - named('real-court').position.y - 0.0))).toContain(305);
+    expect(skyLights.map(light => light.texture)).toContain(taken['gameMapMap'].value as never);
+    // Drawn once the probes are unpacked, each face with their light and the contact shading worked out for it
+    const lights = skyLights.flatMap(light => (light.view ? [light.view as { beforeFace?: (camera: unknown, side: number) => void }] : []));
+    expect(lights.length).toBeGreaterThan(0);
+    for (const { beforeFace } of lights) {
+      expect(beforeFace).toBeDefined();
+      beforeFace!(new THREE.PerspectiveCamera(-90, 1, 0.2, 500), 128);
+      expect((taken['gameAoTexel'].value as Vector2).toArray()).toEqual([1 / 128, 1 / 128]);
+    }
+    // Nothing mirrors anything in them, and everything does again after
+    expect(draw(0).scene.environmentIntensity).toBe(1);
+
     // Shorter than its count says, then no deflated bytes at all: the court is shown either way
     expect(await scene.court(withEnvironment({ ...wholeLook, lightProbes: { ...lightProbes, data: await deflated(whole - 1) } }))).toBeTrue();
     await warned(1);
@@ -1979,6 +2126,8 @@ describe('with the game\'s own clips', () => {
     expect(await scene.court(withEnvironment({ ...wholeLook, lightProbes: { ...lightProbes, data: btoa('nothing deflated') } }))).toBeTrue();
     await warned(2);
     expect(warnings()[1]).toBe('The map\'s light probes could not be read: the court keeps the sky\'s light without them');
+    // The first court's cubemaps are freed
+    expect(taken['gameMapMap'].value).toBeNull();
     scene.dispose();
   });
 
@@ -2000,11 +2149,14 @@ describe('with the game\'s own clips', () => {
     const probesFreed = () => freed.calls.all().map(call => (call.object as InstanceType<typeof THREE.Data3DTexture>).image).filter(({ width, depth }) => depth === 2 && width >= 16).length;
     const said = log(), scene = await createReplayScene(sized(), replay, null, colors, none, said, targets());
 
-    expect(await scene.court(withEnvironment({ ...wholeLook, lightProbes }))).toBeTrue();
+    // Its court waits for them, and another comes meanwhile
+    const waiting = scene.court(withEnvironment({ ...wholeLook, lightProbes }));
+    for (let i = 0; i < 200 && unpacking.calls.count() === 0; i++) await new Promise(done => setTimeout(done, 5));
     expect(unpacking).toHaveBeenCalledTimes(1);
     expect(await scene.court(triangle)).toBeTrue();
     expect(probesFreed()).toBe(0);
     unpacked();
+    expect(await waiting).withContext('the court that went').toBeFalse();
     for (let i = 0; i < 200 && probesFreed() < 3; i++) await new Promise(done => setTimeout(done, 5));
 
     expect(probesFreed()).toBe(3);

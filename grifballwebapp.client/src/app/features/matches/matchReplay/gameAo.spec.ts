@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { AO_AMBIENT, AO_FRAGMENT_TOP, AO_PATCH, AO_INFERRED, AO_INTENSITY, AO_LIGHTS, AO_TUNABLES, AoRenderer, ARC_COSINE, BLUR, GAME_UNIT, gameAo, occludedFragment, OCCLUSION, shares, solidPiece } from './gameAo';
+import { AO_AMBIENT, AO_FRAGMENT_TOP, AO_PATCH, AO_INTENSITY, AO_LAYERS, AO_LIGHTS, AO_POWER, AO_TUNABLES, AoRenderer, ARC_COSINE, GAME_UNIT, gameAo, joinLayers, layerPixels, occludedFragment, OCCLUSION, shares, solidPiece, stepOnScreen } from './gameAo';
 import { FOG_PATCH, withGameFog } from './gameFog';
 
 describe('gameAo', () => {
@@ -34,8 +34,14 @@ describe('gameAo', () => {
     expect([AO_TUNABLES.outerWorldRadius, AO_TUNABLES.innerWorldRadius, AO_TUNABLES.strideMultiplier, AO_TUNABLES.strideNoiseIntensity]).toEqual([0.177, 0, 0.03, 1]);
     expect(AO_TUNABLES.steps).toEqual([50, 100]);
     expect([AO_TUNABLES.maxStepWorldDistance, AO_TUNABLES.minStepWorldDistance, AO_TUNABLES.minRadiusWorldDistance, AO_TUNABLES.maxRadiusWorldDistance]).toEqual([400, 800, 4, 1000]);
-    // A step on screen: step x multiplier (then 2 / 400 of it for all that is near)
-    expect(AO_INFERRED.stepOnScreen(50)).toBeCloseTo(1.5, 9);
+    // A step on screen: step x multiplier x 2, the occlusion's picture being half the screen (then 2 / 400 of it for all that is near)
+    expect(stepOnScreen(50)).toBeCloseTo(3, 9);
+    // Three pictures, a half, a quarter and an eighth of the screen, each reaching twice as far as the last
+    expect(AO_LAYERS).toBe(3);
+    expect([0, 1, 2].map(layerPixels)).toEqual([2, 4, 8]);
+    expect([0, 1, 2].map(layer => stepOnScreen(100, layer))).toEqual([6, 12, 24]);
+    // Their product's power: 3 / layers x 0.75 x the 1.35 that goes with 2 slices of 2 steps
+    expect(AO_POWER).toBeCloseTo(1.0125, 9);
   });
 
   it('takes the arc cosine as the game\'s polynomial does', () => {
@@ -62,7 +68,12 @@ describe('gameAo', () => {
     expect(OCCLUSION).toContain('return h + (max(h, c2) - h) * w2;');
     expect(OCCLUSION).toContain('angle + HALF_PI');
     expect(OCCLUSION).toContain('* 0.25');
-    expect(BLUR).toContain('1.0 + intensity * (seen - 1.0)');
+    // The coarser picture is multiplied by the finer one's own; over the screen, the whole to its power
+    expect(joinLayers(false)).toContain('vec2 own = texture2D(fine, vUv).rg;');
+    expect(joinLayers(false)).toContain('seen = own.r * sum / weight;');
+    expect(joinLayers(false)).toContain('gl_FragColor = vec4(seen, own.g, 0.0, 1.0);');
+    expect(joinLayers(true)).toContain('vec4(vec3(pow(max(seen, 0.0), power)), 1.0)');
+    expect(joinLayers(true)).not.toContain('texture2D(fine');
   });
 
   it('gives each kind of light\'s diffuse its share and the sky\'s the whole, leaving three.js\'s light loops as they are', () => {
@@ -81,12 +92,15 @@ describe('gameAo', () => {
     expect(before).toContain('reflected.directDiffuse = gameAoBefore + ( reflected.directDiffuse - gameAoBefore ) * ( 1.0 + gameAoLight * ( gameAoSeen - 1.0 ) );');
     expect(before).toContain('reflected.directSpecular = gameAoShine + ( reflected.directSpecular - gameAoShine ) * ( 1.0 + gameAoHighlight * ( gameAoSeen - 1.0 ) ); }');
     expect(AO_FRAGMENT_TOP).toContain('float gameAoHighlight = 0.0;');
-    expect(fragment).toContain('void main() {\n\tgameAoSeen = texture( gameAoMap, vec3( gl_FragCoord.xy * gameAoTexel, 0.0 ) ).r;\n\tgameProbeLight = texture( gameAoMap, vec3( gl_FragCoord.xy * gameAoTexel, 1.0 ) );');
+    expect(fragment).toContain('void main() {\n\tgameAoSeen = texture( gameAoMap, vec3( gl_FragCoord.xy * gameAoTexel, 0.0 ) ).r;\n\tgameAoScreen = gameAoSeen;\n\tgameProbeLight = texture( gameAoMap, vec3( gl_FragCoord.xy * gameAoTexel, 1.0 ) );');
     // The loops themselves stay, for the cascades and any other patch to replace
     expect(fragment).toContain('#include <lights_fragment_begin>');
     // The sky's light after three.js's own baked occlusion: min(the material's, the screen's)
     expect(fragment).toContain('float gameAoBoth = min( gameAoSeen, gameAoOwn ) / gameAoOwn;');
     expect(fragment).toContain('reflectedLight.indirectDiffuse *= gameAoBoth;');
+    // The mirrors take 0.8 of the screen's alone, none of a Forge block's own (which its shader puts in gameAoSeen: the define tells it to)
+    expect(fragment).toContain('1.0 + 0.8 * ( gameAoScreen - 1.0 )');
+    expect(AO_FRAGMENT_TOP).toContain('#define GAME_AO\n');
     expect(fragment.indexOf('#include <aomap_fragment>')).toBeLessThan(fragment.indexOf('gameAoBoth'));
   });
 
@@ -124,7 +138,7 @@ describe('gameAo', () => {
     expect(solidPiece(new THREE.Group())).toBeFalse();
   });
 
-  it('draws the solid pieces\' normals and depth, then the occlusion and its blur, and leaves the scene as it was', () => {
+  it('draws the solid pieces\' normals and depth, then the three pictures of the occlusion and their product, and leaves the scene as it was', () => {
     const { renderer, drawn, watched } = fakeRenderer();
     const scene = new THREE.Scene();
     const wall = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial());
@@ -140,18 +154,20 @@ describe('gameAo', () => {
 
     ao.draw(scene, camera);
 
-    // The last says that there are no light probes, in the second layer of what the materials read
-    expect(drawn.map(d => d.name)).toEqual(['', 'game-ao', 'game-ao', 'game-ao']);
-    expect(drawn[3].target).toBe(drawn[2].target);
+    // Three pictures, two products, the whole; the last says that there are no light probes, in the second layer of what the materials read
+    expect(drawn.map(d => d.name)).toEqual(['', ...Array<string>(7).fill('game-ao')]);
+    expect(drawn[7].target).toBe(drawn[6].target);
+    const sizes = drawn.map(d => d.target as THREE.WebGLRenderTarget).map(({ width, height }) => [width, height]);
+    expect(sizes.slice(1, 7)).toEqual([[400, 225], [200, 113], [100, 57], [200, 113], [400, 225], [800, 450]]);
     // The pieces: every material the normals', the see-through ones unseen, the shadow maps not drawn for it
     expect(drawn[0].override).toEqual(jasmine.objectContaining({ isMeshNormalMaterial: true }));
     expect(drawn[0].hidden).toEqual([false, true, true]);
     expect(drawn[0].shadows).toBeFalse();
     expect(drawn[0].target).toEqual(jasmine.objectContaining({ isWebGLRenderTarget: true, width: 800, height: 450 }));
     expect(renderer.clear).toHaveBeenCalledTimes(1);
-    // Three targets, the third the one the materials read
-    expect(new Set(drawn.map(d => d.target)).size).toBe(3);
-    expect((drawn[2].target as THREE.WebGLRenderTarget).texture).toBe(ao.uniforms.gameAoMap.value as THREE.Texture);
+    // The pieces', the three pictures', the two products' and the one the materials read
+    expect(new Set(drawn.map(d => d.target)).size).toBe(7);
+    expect((drawn[6].target as THREE.WebGLRenderTarget).texture).toBe(ao.uniforms.gameAoMap.value as THREE.Texture);
     expect(ao.uniforms.gameAoTexel.value.toArray()).toEqual([1 / 800, 1 / 450]);
     expect(ao.uniforms.gameAoLights.value.toArray()).toEqual([0.3, 0.5, 0.98]);
     // As it was
@@ -159,6 +175,43 @@ describe('gameAo', () => {
     expect([wall.layers.mask, glass.layers.mask, sky.layers.mask]).toEqual([1, 8, 1]);
     expect(renderer.shadowMap.autoUpdate).toBeTrue();
     expect(renderer.getRenderTarget()).toBe(before);
+    ao.dispose();
+  });
+
+  it('works a picture of its own size out for another drawing than the canvas\'s, and the canvas\'s again after it', () => {
+    const { renderer, drawn } = fakeRenderer();
+    const scene = new THREE.Scene(), ao = gameAo(THREE, renderer), camera = new THREE.PerspectiveCamera(-90, 1, 0.2, 500);
+
+    ao.draw(scene, camera, 128);
+    expect((drawn[1].target as THREE.WebGLRenderTarget).width).toBe(64);
+    expect(ao.uniforms.gameAoTexel.value.toArray()).toEqual([1 / 128, 1 / 128]);
+    ao.draw(scene, camera);
+    expect(ao.uniforms.gameAoTexel.value.toArray()).toEqual([1 / 800, 1 / 450]);
+    expect(ao.lit()).toBeFalse();
+    ao.dispose();
+  });
+
+  it('draws pieces of a kind together, each kind with a material of its own, over one cleared picture', () => {
+    const { renderer, drawn } = fakeRenderer();
+    const shown: string[] = [], own = renderer.render.bind(renderer);
+    renderer.autoClear = true;
+    renderer.render = ((drawing: THREE.Object3D) => {
+      if (drawing.name === '') shown.push(`${drawing.children.map(part => part.name).join()} ${renderer.autoClear ? 'cleared' : 'kept'}`);
+      own(drawing);
+    }) as never;
+    const scene = new THREE.Scene(), named = <T extends THREE.Object3D>(name: string, part: T): T => Object.assign(part, { name });
+    const material = new THREE.MeshStandardMaterial();
+    scene.add(named('rocks', new THREE.InstancedMesh(new THREE.BufferGeometry(), material, 2)), named('wall', new THREE.Mesh(new THREE.BufferGeometry(), material)),
+      named('spartan', new THREE.SkinnedMesh(new THREE.BufferGeometry(), material)), named('floor', new THREE.Mesh(new THREE.BufferGeometry(), material)));
+    const ao = gameAo(THREE, renderer);
+
+    ao.draw(scene, new THREE.PerspectiveCamera());
+
+    expect(shown).toEqual(['wall,floor kept', 'rocks kept', 'spartan kept']);
+    expect(new Set(drawn.slice(0, 3).map(d => d.override)).size).toBe(3);
+    expect(renderer.clear).toHaveBeenCalledTimes(1);
+    expect(renderer.autoClear).toBeTrue();
+    expect(scene.children).toHaveSize(4);
     ao.dispose();
   });
 
@@ -191,6 +244,29 @@ describe('gameAo', () => {
     scene.add(new THREE.Mesh(new THREE.BufferGeometry(), late));
     ao.draw(scene, camera);
     expect(late.onBeforeCompile).not.toBe(lateOwn);
+    ao.dispose();
+  });
+
+  it('joins all there is when asked, seen or not, so that its shaders can be made before it is drawn', () => {
+    const { renderer, drawn } = fakeRenderer();
+    const root = new THREE.Group(), solid = new THREE.MeshStandardMaterial(), glass = new THREE.MeshStandardMaterial({ transparent: true });
+    const [own, untouched] = [solid.onBeforeCompile, glass.onBeforeCompile];
+    root.visible = false;
+    const water = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial()), still = water.material.onBeforeCompile;
+    root.add(new THREE.Mesh(new THREE.BufferGeometry(), solid), new THREE.Mesh(new THREE.BufferGeometry(), glass), water);
+    const ao = gameAo(THREE, renderer);
+
+    ao.join(root, new Set([water]));
+    expect(water.material.onBeforeCompile).withContext('left out').toBe(still);
+
+    expect(solid.onBeforeCompile).not.toBe(own);
+    expect(glass.onBeforeCompile).toBe(untouched);
+    expect(drawn).toEqual([]);
+    // A piece that comes later with a material joined already: once is enough
+    const once = solid.onBeforeCompile;
+    root.add(new THREE.Mesh(new THREE.BufferGeometry(), solid));
+    ao.join(root);
+    expect(solid.onBeforeCompile).toBe(once);
     ao.dispose();
   });
 
@@ -240,11 +316,16 @@ describe('gameAo', () => {
     expect((occlusion['falloff'].value as THREE.Vector2).y).toBeCloseTo(1 / 0.177, 9);
     expect((occlusion['limits'].value as THREE.Vector2).toArray()).toEqual([1 / 800, 1 / 400]);
     expect((occlusion['depths'].value as THREE.Vector2).toArray()).toEqual([4 * 3.048, 1000 * 3.048]);
-    expect((occlusion['steps'].value as THREE.Vector2).x).toBeCloseTo(1.5, 9);
-    expect((occlusion['steps'].value as THREE.Vector2).y).toBeCloseTo(3, 9);
-    expect((occlusion['stride'].value as THREE.Vector2).toArray()).toEqual([450 / 800, 1]);
+    expect((occlusion['steps'].value as THREE.Vector2).x).toBeCloseTo(3, 9);
+    expect((occlusion['steps'].value as THREE.Vector2).y).toBeCloseTo(6, 9);
+    // Shares of the picture's width across and of its height up, whatever its shape
+    expect(OCCLUSION).toContain('vec2 scale = vec2(2.0 * near');
     expect([occlusion['jitter'].value, occlusion['unit'].value]).toEqual([1, 3.048]);
-    expect(seen[1]['intensity'].value).toBe(0.75);
+    // The coarser pictures' steps, and what each product reads: the finer picture, and the coarser with all below it
+    expect(seen.slice(0, 3).map(u => (u['steps'].value as THREE.Vector2).x)).toEqual([3, 6, 12]);
+    expect(seen.slice(0, 3).map(u => (u['size'].value as THREE.Vector2).toArray())).toEqual([[400, 225], [200, 113], [100, 57]]);
+    expect(seen.slice(3, 6).map(u => (u['coarseSize'].value as THREE.Vector2).x)).toEqual([100, 200, 400]);
+    expect(seen[5]['power'].value).toBeCloseTo(1.0125, 9);
     ao.dispose();
   });
 

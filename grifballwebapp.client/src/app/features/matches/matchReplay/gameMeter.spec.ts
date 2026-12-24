@@ -13,8 +13,8 @@ describe('gameMeter', () => {
   /** Lets the readings that are ready arrive. */
   const arrive = () => new Promise(resolve => setTimeout(resolve));
 
-  it('is off until the court\'s shade is the game\'s', () => {
-    expect(GAME_METER).toBeFalse();
+  it('is on: nearer to the game\'s own exposures than the fixed one', () => {
+    expect(GAME_METER).toBeTrue();
   });
 
   it('asks for the exposure the game\'s own meter does, from its tiles\' light', () => {
@@ -185,6 +185,31 @@ describe('gameMeter', () => {
     waiting[1]();
     await arrive();
     expect(meter.eased.value).toBeGreaterThan(0.5);
+    meter.dispose();
+  });
+
+  it('starts anew after a drawing with nothing in it, whose reading may still come', async () => {
+    const waiting: (() => void)[] = [], step = { now: 0 };
+    const { exposed, meter, frame } = await metering((_t, _x, _y, _w, _h, buffer) => new Promise(resolve => waiting.push(() => { buffer.fill(step.now); resolve(buffer); })));
+    const next = async () => {
+      waiting.pop()!();
+      await arrive();
+    };
+
+    // Black: the camera opens up for it
+    await frame();
+    await next();
+    expect(meter.eased.value).toBeGreaterThan(0.5);
+    await frame();
+    meter.restart();
+    expect([meter.eased.value, exposed.value]).toEqual([-1, 0.5]);
+    await next();
+    expect(meter.eased.value).toBe(-1);
+    // The first light picture is taken at once, as at the start
+    step.now = 63;
+    await frame();
+    await next();
+    expect(meter.eased.value).toBe(-1);
     meter.dispose();
   });
 

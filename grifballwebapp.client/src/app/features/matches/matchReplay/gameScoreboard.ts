@@ -15,6 +15,9 @@ import type { Object3D } from 'three';
  * The script reads the score with its "Get Team Score" node (the pin "Total Score") and redraws on "On Round Start"
  * and "On Round End" alone.
  *
+ * On purpose not as the game: it stops drawing the segments far off (MEASURED: they are there up to 82 m from the camera and
+ * gone from 101 m on, with the board itself still there). Here the score can always be read (the owner, 2026-12-24).
+ *
  * So the scores given to `show` are those of the last round's start or end (boardScoreAt in replayFile.ts, which says
  * what of that is inferred).
  */

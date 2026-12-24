@@ -201,6 +201,23 @@ export const hash = (...n: number[]): number => {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 };
 
+/** When an emitter's streaks are born, in seconds into "main": its rate integrated, one each time the count passes a whole number. The same every time it plays. */
+function birthsOf(rate: GameFunction, main: number): readonly number[] {
+  const known = births.get(rate) ?? new Map<number, readonly number[]>();
+  births.set(rate, known);
+  const made = known.get(main);
+  if (made) return made;
+  const step = 1 / 120, out: number[] = [];
+  let count = 0;
+  for (let t = 0; t < main; t += step) {
+    count += gameFunction(rate, { age: 0, system: t / main, random: 0 }) * step;
+    while (count >= out.length + 1) out.push(t);
+  }
+  known.set(main, out);
+  return out;
+}
+const births = new WeakMap<GameFunction, Map<number, readonly number[]>>();
+
 /** A live column streak: units up the axis from the marker, its age 0..1 and seconds alive, its random number, its emitter. */
 export interface Streak { up: number, age: number, seconds: number, random: number, emitter: number }
 
@@ -213,7 +230,6 @@ export function columnStreaks(system: GameSystem, seconds: number, loop: { main:
   const period = loop.main + loop.delay;
   const out: Streak[] = [];
   const now = effectTime(seconds, loop);
-  const step = 1 / 120;
   // This cycle's and the last one's (streaks outlive "main" by up to their lifespan)
   for (const cycle of [now.cycle - 1, now.cycle]) {
     const start = cycle * period;
@@ -232,14 +248,9 @@ export function columnStreaks(system: GameSystem, seconds: number, loop: { main:
       };
       // The emitter's starting count at once (numbered below zero: the rate's streaks keep their numbers)
       for (let k = 1; k <= (emitter.count ?? 0); k++) streak(-k, 0);
-      // The rate integrated over "main": a streak each time the count passes a whole number
-      let count = 0, n = 0;
-      for (let t = 0; t < loop.main && start + t <= seconds; t += step) {
-        count += gameFunction(emitter.rate, { age: 0, system: t / loop.main, random: 0 }) * step;
-        while (count >= n + 1) {
-          n++;
-          streak(n, t);
-        }
+      for (const [index, t] of birthsOf(emitter.rate, loop.main).entries()) {
+        if (start + t > seconds) break;
+        streak(index + 1, t);
       }
     });
   }
