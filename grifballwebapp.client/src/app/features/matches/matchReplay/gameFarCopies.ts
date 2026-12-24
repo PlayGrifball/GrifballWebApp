@@ -55,6 +55,30 @@ export function oneOf(THREE: Three, pieces: readonly Mesh[], from: Matrix4): Ins
   return together;
 }
 
+/** Whether a piece may stand as a set of one (setOfOne): a lit mesh by itself, still, of one material. */
+export function mayBeSet(part: Object3D): part is Mesh {
+  const mesh = part as Mesh & { isInstancedMesh?: boolean, isSkinnedMesh?: boolean };
+  return !!mesh.isMesh && !mesh.isInstancedMesh && !mesh.isSkinnedMesh && mesh.children.length === 0 && mesh.frustumCulled && !mesh.matrixAutoUpdate
+    && !!(mesh.material as { isMeshStandardMaterial?: boolean }).isMeshStandardMaterial;
+}
+
+/**
+ * A piece as a set of one copy, in its very place in the scene and with all that was said of it. three.js has another shader
+ * for sets: with every piece a set there is one, and each of the game's takes about a second to make.
+ */
+export function setOfOne(THREE: Three, piece: Mesh): InstancedMesh {
+  const set = new THREE.InstancedMesh(piece.geometry, piece.material, 1), holder = piece.parent;
+  set.setMatrixAt(0, new THREE.Matrix4());
+  THREE.Object3D.prototype.copy.call(set, piece, false);
+  set.computeBoundingSphere();
+  if (holder) {
+    holder.children[holder.children.indexOf(piece)] = set;
+    set.parent = holder;
+    piece.parent = null;
+  }
+  return set;
+}
+
 /**
  * The copies under a court that has been put in its place (its matrices are read once: a court stands still). `near` are
  * sets to look at however few triangles they have: their copies may be hidden.

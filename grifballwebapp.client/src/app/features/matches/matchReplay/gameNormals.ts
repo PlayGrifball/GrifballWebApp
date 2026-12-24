@@ -28,7 +28,8 @@ export const GAME_NORMAL = /* glsl */ `mat3 gameTurn = mat3( modelViewMatrix );
 	#ifdef USE_TANGENT
 		vec3 transformedTangent = gameTurn * objectTangent;
 	#endif`;
-const OWN = '#include <defaultnormal_vertex>';
+/** three.js's own, which GAME_NORMAL stands for. */
+export const OWN_NORMAL = '#include <defaultnormal_vertex>';
 
 /** Every lit material under `root` turns its normals as the game does. `ready`: those that already do. */
 export function withGameNormals(root: Object3D, ready = new WeakSet<Material>()): void {
@@ -38,7 +39,7 @@ export function withGameNormals(root: Object3D, ready = new WeakSet<Material>())
     for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
       if (ready.has(material) || (material as { isShaderMaterial?: boolean }).isShaderMaterial) continue;
       ready.add(material);
-      joinShader(material, NORMALS_PATCH, shader => { shader.vertexShader = shader.vertexShader.replace(OWN, GAME_NORMAL); });
+      joinShader(material, NORMALS_PATCH, shader => { shader.vertexShader = shader.vertexShader.replace(OWN_NORMAL, GAME_NORMAL); });
     }
   });
 }
