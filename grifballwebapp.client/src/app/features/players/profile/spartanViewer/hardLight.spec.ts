@@ -1,5 +1,5 @@
 import { webgl } from '@shared/testing/spartanModels';
-import { applyHardLights, HARD_LIGHT_EXTENSION, HARD_LIGHT_EXPOSURE, HARD_LIGHT_FIELDS, HARD_LIGHT_SLOTS, HARD_LIGHT_SORT_BIAS, HardLightExtension, hardLightSort, LIGHT_BEAM_SLOTS, SortedDraw } from './hardLight';
+import { applyHardLights, HARD_LIGHT_EXTENSION, HARD_LIGHT_EXPOSURE, HARD_LIGHT_FIELDS, HARD_LIGHT_SLOTS, HARD_LIGHT_SORT_OFFSET, HardLightExtension, hardLightSort, LIGHT_BEAM_MIDDLE, LIGHT_BEAM_SLOTS, SortedDraw } from './hardLight';
 
 describe('applyHardLights', () => {
   // As the render service writes them: a panel's hard light read through sets 0, 1 and 2, its six pictures 0..5; a beam
@@ -16,7 +16,7 @@ describe('applyHardLights', () => {
     textures: Object.fromEntries(LIGHT_BEAM_SLOTS.map((slot, i) => [slot, 6 + i])),
   });
 
-  async function setup(exts: (HardLightExtension | null)[], { failing = false } = {}) {
+  async function setup(exts: (HardLightExtension | null)[], { failing = false, exposures = [] as [] | [number, number] } = {}) {
     const THREE = await import('three');
     const warned: unknown[] = [];
     const loaded: number[] = [];
@@ -24,7 +24,8 @@ describe('applyHardLights', () => {
     const meshes = exts.map((ext, i) => {
       const material = new THREE.MeshStandardMaterial({ name: `bridge-${i}`, side: THREE.DoubleSide, transparent: true });
       if (ext) material.userData['gltfExtensions'] = { [HARD_LIGHT_EXTENSION]: ext };
-      const mesh = new THREE.Mesh(new THREE.BufferGeometry(), material);
+      // Two units long, as a panel whose places are held in whole numbers is read
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 0.3), material);
       root.add(mesh);
       return mesh;
     });
@@ -33,7 +34,7 @@ describe('applyHardLights', () => {
       loaded.push(index);
       if (failing) throw new Error('The picture would not decode');
       return new THREE.Texture();
-    }, { warn: (_message, cause) => warned.push(cause) }, () => now);
+    }, { warn: (_message, cause) => warned.push(cause) }, () => now, ...exposures);
     return { THREE, root, meshes, count, loaded, warned, tick: (t: number) => { now = t; } };
   }
 
@@ -83,28 +84,64 @@ describe('applyHardLights', () => {
     expect([...loaded].sort((a, b) => a - b)).toEqual([6, 7, 8, 9, 10]);
   });
 
+  it('takes the camera\'s exposure in the beam\'s opacity too, whoever multiplies its color by it', async () => {
+    const own = await setup([beam()]);
+    expect(uniformsOf(own.meshes[0].material)['hlCamera'].value).toBe(HARD_LIGHT_EXPOSURE);
+
+    // Through the game's display: the frame's end multiplies the color, the beam's opacity still takes the exposure here
+    const { meshes } = await setup([panel(), beam()], { exposures: [1, 0.25] });
+    const fragment = (meshes[1].material as unknown as { fragmentShader: string }).fragmentShader;
+    expect(['hlExposure', 'hlCamera'].map((name): number => uniformsOf(meshes[1].material)[name].value)).toEqual([1, 0.25]);
+    expect(fragment).toContain('* alpha_multiplier, 0.0, 1.0) * hlCamera);');
+    // The hard light's own opacity does not
+    expect('hlCamera' in uniformsOf(meshes[0].material)).toBeFalse();
+  });
+
   describe('hardLightSort', () => {
-    const draw = (z: number, hardLight = false, more: Partial<SortedDraw> = {}): SortedDraw => ({ groupOrder: 0, renderOrder: 0, z, id: 1, material: { userData: hardLight ? { hardLight: true } : {} }, ...more });
+    /** A thing at a place, its own x axis along the world's. */
+    const at = (x: number, y: number, z: number) => ({ matrixWorld: { elements: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1] } });
+    const draw = (z: number, userData: Record<string, unknown> = {}, more: Partial<SortedDraw> = {}, x = 0): SortedDraw => ({
+      groupOrder: 0, renderOrder: 0, id: 1, object: { ...at(x, 0, z), userData: {} }, material: { userData }, ...more,
+    });
+    // At the world's middle, looking down -z
+    const sort = hardLightSort(at(0, 0, 0));
+    const depths = (all: SortedDraw[]) => [...all].sort(sort).map(d => -d.object.matrixWorld.elements[14]);
 
-    it('draws a light bridge after the glass pane inside its panel, whichever of their middles is nearer', () => {
-      const pane = draw(20), bridge = draw(20.08, true);
+    it('draws a panel\'s hard light before the glass pane inside it, whichever is nearer, and its beam by its own depth', async () => {
+      const { meshes } = await setup([panel(), beam()]);
+      const [light, glow] = meshes.map(m => (m.material as { userData: Record<string, unknown> }).userData);
+      const pane = draw(-20);
 
-      expect([bridge, pane].sort(hardLightSort)).toEqual([pane, bridge]);
-      expect([draw(19.92, true), pane].sort(hardLightSort)[1].material.userData['hardLight']).toBeTrue();
+      expect(light['sortOffset']).toBe(HARD_LIGHT_SORT_OFFSET);
+      expect(depths([pane, draw(-19.92, light)])).toEqual([19.92, 20]);
+      expect(depths([pane, draw(-20.08, light)])).toEqual([20.08, 20]);
+      expect(depths([draw(-19.92, glow), pane])).toEqual([20, 19.92]);
+      expect(depths([pane, draw(-20.08, glow)])).toEqual([20.08, 20]);
+      // A pane as much farther as the offset, and more, is still drawn first
+      expect(depths([draw(-20, light), draw(-21 - HARD_LIGHT_SORT_OFFSET)])).toEqual([21 + HARD_LIGHT_SORT_OFFSET, 20]);
     });
 
-    it('keeps the farthest first for everything else, a far wall\'s light before a near pane', () => {
-      const farBridge = draw(60, true), nearPane = draw(20), beyond = draw(20 + HARD_LIGHT_SORT_BIAS + 0.1, true);
+    it('keeps the farthest first for everything else, by the depth along the view', () => {
+      // The one far to the side is the farther of the two, and the less deep
+      expect(depths([draw(-5, {}, {}, 40), draw(-9)])).toEqual([9, 5]);
+      expect(depths([draw(-20), draw(-60)])).toEqual([60, 20]);
+    });
 
-      expect([nearPane, farBridge].sort(hardLightSort)).toEqual([farBridge, nearPane]);
-      expect([nearPane, beyond].sort(hardLightSort)).toEqual([beyond, nearPane]);
-      expect([draw(5), draw(9)].sort(hardLightSort).map(d => d.z)).toEqual([9, 5]);
+    it('takes a beam\'s middle where its whole bridge\'s is, along its length', async () => {
+      const { meshes } = await setup([beam()]);
+      expect(meshes[0].userData['sortMiddle']).toBeCloseTo(LIGHT_BEAM_MIDDLE, 12);
+
+      // A wall seen lengthwise, its pane's middle as deep as its beam's: the bridge's is a little toward the beam's +x
+      const glow = (far: boolean): SortedDraw => ({ ...draw(0, {}, { id: 2 }), object: { matrixWorld: { elements: [0, 0, far ? -45 : 45, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, -20, 1] }, userData: meshes[0].userData } });
+      expect([glow(false), draw(-20)].sort(sort).map(d => d.id)).toEqual([1, 2]);
+      expect([draw(-20), glow(true)].sort(sort).map(d => d.id)).toEqual([2, 1]);
     });
 
     it('keeps three.js\'s group and render orders first, and its order of two at one depth', () => {
-      expect([draw(1, false, { renderOrder: 1 }), draw(9, true)].sort(hardLightSort).map(d => d.z)).toEqual([9, 1]);
-      expect([draw(1, false, { groupOrder: 1 }), draw(9)].sort(hardLightSort).map(d => d.z)).toEqual([9, 1]);
-      expect([draw(4, false, { id: 7 }), draw(4, false, { id: 3 })].sort(hardLightSort).map(d => d.id)).toEqual([3, 7]);
+      expect(depths([draw(-1, {}, { renderOrder: 1 }), draw(-9)])).toEqual([9, 1]);
+      expect(depths([draw(-9, {}, { renderOrder: 1 }), draw(-1)])).toEqual([1, 9]);
+      expect(depths([draw(-9, {}, { groupOrder: 1 }), draw(-1)])).toEqual([1, 9]);
+      expect([draw(-4, {}, { id: 7 }), draw(-4, {}, { id: 3 })].sort(sort).map(d => d.id)).toEqual([3, 7]);
     });
   });
 

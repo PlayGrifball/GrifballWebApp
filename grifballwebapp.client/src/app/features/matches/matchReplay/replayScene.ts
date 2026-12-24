@@ -332,12 +332,12 @@ export const createReplayScene = async (
     await applyInfiniteCoatings(THREE, gltf.scene, texture, log, drawing.anisotropy);
     // The light bridges' panels as the game draws them: their frame, glyphs, circuits and moving energy. Through the
     // game's display transform they take the game's camera exposure, as the game's shader does
-    await applyHardLights(THREE, gltf.scene, texture, log, undefined, throughGame ? GAME_HARD_LIGHT : undefined);
+    await applyHardLights(THREE, gltf.scene, texture, log, undefined, throughGame ? GAME_HARD_LIGHT : undefined, throughGame ? 2 ** GAME_EXPOSURE_EV : undefined);
     // The rocks' three layers laid per pixel over each rock's own normals, as the game lays them: the grain of a
     // rock face, which a baked picture (a texel every meter or two of a cliff) cannot hold
     await applyGameRocks(THREE, gltf.scene, texture, log, drawing.anisotropy);
-    // Their light over the glass panes inside them, as the game shows it (three.js's own order for everything else)
-    (drawing.renderer as unknown as { setTransparentSort?: (order: typeof hardLightSort) => void }).setTransparentSort?.(hardLightSort);
+    // Their light behind the glass panes inside them, as the game orders what is see-through
+    (drawing.renderer as unknown as { setTransparentSort?: (order: ReturnType<typeof hardLightSort>) => void }).setTransparentSort?.(hardLightSort(camera));
   };
 
   // Through a player's eyes, their own arms, drawn over the court and lit as it is (its sky's light and its sun)
@@ -607,7 +607,7 @@ export const createReplayScene = async (
   const drawCourt = () => {
     if (water) water.shade();
     else occlusion?.draw(scene, camera);
-    display?.begin();
+    display?.begin(scene, camera);
     if (water) water.draw();
     else renderer.render(scene, camera);
   };
@@ -1196,7 +1196,8 @@ export const createReplayScene = async (
     occlusion = shade;
     // After the fog and every other join: the water's shader takes the material's fog by pixel
     const settings = readGameWater(model.userData['environment']);
-    const lake = settings ? gameWater(THREE, drawing.renderer as unknown as WaterRenderer, model, settings, url => new THREE.TextureLoader().load(url)) : null;
+    const lake = settings ? gameWater(THREE, drawing.renderer as unknown as WaterRenderer, model, settings) : null;
+    lake?.ready.catch((error: unknown) => log.warn('The water\'s pictures could not be read: it is drawn without its waves', error));
     const wet = lake && {
       shade: () => lake.without(() => shade.draw(scene, camera)),
       draw: () => lake.draw(scene, camera, { color: pass.target.texture, depth: shade.depth, width: pass.target.width, height: pass.target.height }),

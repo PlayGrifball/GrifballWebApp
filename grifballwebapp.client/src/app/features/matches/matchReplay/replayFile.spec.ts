@@ -259,6 +259,8 @@ it('tells how far a player has gone this life, how fast, and how long since they
     expect(board(twice, [...ticks].reverse())).withContext('scrubbed back').toEqual([...shown].reverse());
     // A score at the very tick a round starts is on the board from that start
     expect(board({ teams: [[1160, 0, 1]], rounds: [1160] }, [1159, 1160])).toEqual([[0, 0], [1, 0]]);
+    // The starts in any order: each score is on the board from its own tick, the last of its round
+    expect(board({ ...twice, rounds: [1560, 1160] }, ticks)).toEqual(shown);
     // A film without rounds: each change of the score
     expect(board({ ...twice, rounds: [] }, [999, 1000, 1100])).toEqual([[0, 0], [1, 0], [1, 1]]);
   });

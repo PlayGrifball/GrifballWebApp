@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { AMBIENT_FRAGMENT } from './gameAmbient';
 import { FOG_COLOR, FOG_PATCH } from './gameFog';
 import {
-  gameWater, GameWaterSettings, readGameWater, underWater, WATER_AT, WATER_FIELDS, WATER_FOG, WATER_PATCH, WATER_PICTURES, WATER_SKY_SEEN, WATER_UNIT, waterColor, waterEdge, waterFragment,
+  gameWater, GameWaterSettings, packSpread, packWaves, Pixels, readGameWater, readPixels, underWater, WATER_AT, WATER_FIELDS, WATER_FOG, WATER_PATCH, WATER_SKY_SEEN, WATER_UNIT, waterColor, waterEdge, waterFragment,
   waterGlsl, waterLight, WaterRenderer, WaterValues, waterVista, waveBlend, waveStrength,
 } from './gameWater';
 import { joinShader } from './shaderPatch';
@@ -190,6 +190,7 @@ describe('gameWater', () => {
     expect(underWater(new THREE.Group())).toBeFalse();
   });
 
+  const still = async (): Promise<Pixels> => ({ data: new Uint8ClampedArray(4), width: 1, height: 1 });
   /** A court: the sky (drawn over whatever is there), a rock, a glass wall, a cut-out bush and the lake; and a renderer that keeps what each drawing saw. */
   const court = () => {
     const scene = new THREE.Scene(), model = new THREE.Group();
@@ -218,42 +219,85 @@ describe('gameWater', () => {
         });
       },
     };
-    const loaded: THREE.Texture[] = [];
-    const load = () => {
-      const texture = new THREE.Texture();
-      loaded.push(texture);
-      return texture;
+    const read = async (url: string, size?: { width: number, height: number }): Promise<Pixels> => {
+      const { width, height } = size ?? { width: 2, height: 1 };
+      return { data: Uint8ClampedArray.from({ length: 4 * width * height }, (_, i) => 10 * Number(url.at(-1)) + (i % 4)), width, height };
     };
+    const four = { normal1: 'data:image/png;base64,1', normal2: 'data:image/png;base64,2', noise: 'data:image/png;base64,3', caustics: 'data:image/png;base64,4' };
+    const bumps = new THREE.Texture();
+    water.normalMap = bumps;
     let clock = 5000;
-    const made = gameWater(THREE, renderer as WaterRenderer, model, settings(), load, () => clock)!;
+    const made = gameWater(THREE, renderer as WaterRenderer, model, readGameWater(environment({ pictures: four }))!, read, () => clock)!;
     uniforms = made.uniforms as unknown as Record<string, { value: unknown }>;
-    return { scene, model, parts, water, renderer, drawn, loaded, made, tick: (ms: number) => { clock += ms; } };
-  };
-
-  it('finds the water by its material\'s name and gives it the shader and its pictures, read as the game reads them', () => {
-    const { water, loaded, made, parts } = court();
-    expect([...made.waters]).toEqual([parts.lake]);
-    expect(water.customProgramCacheKey()).toContain(`${WATER_PATCH}:0`);
-    expect(loaded).toHaveSize(WATER_PICTURES.length);
-    for (const texture of loaded) {
-      expect(texture.flipY).toBeFalse();
-      expect(texture.wrapS).toBe(THREE.RepeatWrapping);
-      expect(texture.wrapT).toBe(THREE.RepeatWrapping);
-    }
-    // The noise alone is turned linear by the sampler
-    expect(loaded.map(texture => texture.colorSpace)).toEqual([THREE.NoColorSpace, THREE.NoColorSpace, THREE.SRGBColorSpace, THREE.NoColorSpace]);
     const shader = { uniforms: {} as Record<string, { value: unknown }>, vertexShader: '', fragmentShader: standard };
     water.onBeforeCompile(shader as never, null as never);
+    const pictured = () => ['gameWaterWaves', 'gameWaterSpread'].map(name => shader.uniforms[name].value as THREE.DataTexture);
+    return { scene, model, parts, water, renderer, drawn, bumps, shader, pictured, made, tick: (ms: number) => { clock += ms; } };
+  };
+
+  it('finds the water by its material\'s name and gives it the shader and its pictures, packed in two', async () => {
+    const { water, shader, pictured, made, parts } = court();
+    expect([...made.waters]).toEqual([parts.lake]);
+    expect(water.customProgramCacheKey()).toContain(`${WATER_PATCH}:0`);
     expect(shader.fragmentShader).toContain('gameWaterColor( totalDiffuse');
-    expect(shader.uniforms['gameWaterNoise'].value).toBe(loaded[2]);
     expect(shader.uniforms['gameWaterShown']).toBe(made.uniforms.gameWaterShown);
+    // Still water until its pictures are read, then two packed pictures in their place, repeated and filtered with distance
+    const first = pictured();
+    expect(first.map(texture => texture.image.width)).toEqual([1, 1]);
+    const freed = first.map(texture => spyOn(texture, 'dispose'));
+    await made.ready;
+    expect(freed.every(spy => spy.calls.count() === 1)).toBeTrue();
+    const [waves, spread] = pictured();
+    expect([waves.image.width, waves.image.height]).toEqual([2, 1]);
+    expect(Array.from(waves.image.data as Uint8Array).slice(0, 4)).toEqual([10, 11, 20, 21]);
+    // The noise alone is turned linear: 31 and 32 of 255 stored are 3 and 4 of light
+    expect(Array.from(spread.image.data as Uint8Array).slice(0, 4)).toEqual([40, 3, 4, 255]);
+    for (const texture of [waves, spread]) {
+      expect([texture.flipY, texture.wrapS, texture.wrapT]).toEqual([false, THREE.RepeatWrapping, THREE.RepeatWrapping]);
+      expect([texture.minFilter, texture.generateMipmaps, texture.colorSpace]).toEqual([THREE.LinearMipmapLinearFilter, true, THREE.NoColorSpace]);
+    }
+  });
+
+  it('takes four textures of its own and gives back the material\'s normal picture: WebGL has 16 for a material on Windows and Macs', () => {
+    const { water, shader } = court();
+    const samplers = [...shader.fragmentShader.matchAll(/uniform sampler\w+ ([^;]+);/g)].flatMap(found => found[1].split(', ')).filter(name => name.startsWith('gameWater'));
+    expect(samplers).toEqual(['gameWaterScene', 'gameWaterDepth', 'gameWaterWaves', 'gameWaterSpread']);
+    expect(water.normalMap).toBeNull();
+  });
+
+  it('packs the waves by their red and green, and the noise beside the caustics, each by its own curve', () => {
+    const pixels = (...data: number[]): Pixels => ({ data: Uint8ClampedArray.from(data), width: 1, height: 1 });
+    const linear = { normal1: 'linear', normal2: 'linear', noise: 'linear', caustics: 'linear' } as const;
+    expect(Array.from(packWaves(pixels(1, 2, 3, 4), pixels(5, 6, 7, 8), linear))).toEqual([1, 2, 5, 6]);
+    expect(Array.from(packSpread(pixels(1, 2, 3, 4), pixels(5, 6, 7, 8), linear))).toEqual([1, 6, 7, 255]);
+    expect(Array.from(packSpread(pixels(188, 0, 0, 0), pixels(0, 0, 188, 0), { ...linear, noise: 'srgb', caustics: 'srgb' }))).toEqual([128, 0, 128, 255]);
+  });
+
+  it('reads a picture\'s pixels at its own size or another', async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 2;
+    canvas.height = 1;
+    const context = canvas.getContext('2d')!;
+    context.fillStyle = 'rgb(10, 20, 30)';
+    context.fillRect(0, 0, 2, 1);
+    const read = await readPixels(canvas.toDataURL('image/png'));
+    expect([read.width, read.height, ...read.data]).toEqual([2, 1, 10, 20, 30, 255, 10, 20, 30, 255]);
+    const larger = await readPixels(canvas.toDataURL('image/png'), { width: 4, height: 2 });
+    expect([larger.width, larger.height, larger.data.length]).toEqual([4, 2, 32]);
+  });
+
+  it('puts no picture on a water that is gone when it has been read', async () => {
+    const { pictured, made } = court();
+    made.dispose();
+    await made.ready;
+    expect(pictured().map(texture => texture.image.width)).toEqual([1, 1]);
   });
 
   it('joins after the fog, whose line it replaces, and is named in the program\'s key', () => {
     const material = new THREE.MeshStandardMaterial({ name: 'lake' });
     joinShader(material, FOG_PATCH, shader => { shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `#include <opaque_fragment>\n\t${FOG_COLOR}`); });
     const model = new THREE.Group().add(new THREE.Mesh(new THREE.BufferGeometry(), material));
-    gameWater(THREE, { autoClear: true, render: () => undefined }, model, settings(), () => new THREE.Texture());
+    gameWater(THREE, { autoClear: true, render: () => undefined }, model, settings(), still);
     const shader = { uniforms: {}, vertexShader: '', fragmentShader: standard.replace(`\t${FOG_COLOR}\n`, '') };
     material.onBeforeCompile(shader as never, null as never);
     expect(shader.fragmentShader).toContain(WATER_FOG);
@@ -262,7 +306,7 @@ describe('gameWater', () => {
 
   it('is nothing for a model that shows none of the file\'s waters', () => {
     const model = new THREE.Group().add(new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ name: 'pond' })));
-    expect(gameWater(THREE, { autoClear: true, render: () => undefined }, model, settings(), () => new THREE.Texture())).toBeNull();
+    expect(gameWater(THREE, { autoClear: true, render: () => undefined }, model, settings(), still)).toBeNull();
   });
 
   it('draws the frame in two steps: the solid pieces, then the water and the see-through pieces over them, nothing drawn twice', () => {
@@ -316,7 +360,7 @@ describe('gameWater', () => {
   it('gives its shader once to each lit material of the water\'s name, and to no other', () => {
     const lit = new THREE.MeshStandardMaterial({ name: 'lake' }), other = new THREE.MeshStandardMaterial({ name: 'shore' }), unlit = new THREE.MeshBasicMaterial({ name: 'lake' });
     const model = new THREE.Group().add(new THREE.Mesh(new THREE.BufferGeometry(), [other, lit, unlit]), new THREE.Mesh(new THREE.BufferGeometry(), lit));
-    const made = gameWater(THREE, { autoClear: true, render: () => undefined }, model, settings(), () => new THREE.Texture())!;
+    const made = gameWater(THREE, { autoClear: true, render: () => undefined }, model, settings(), still)!;
     expect(made.waters.size).toBe(2);
     expect(lit.customProgramCacheKey().split(WATER_PATCH)).toHaveSize(2);
     expect(other.customProgramCacheKey()).not.toContain(WATER_PATCH);
@@ -343,10 +387,12 @@ describe('gameWater', () => {
     expect(parts.lake.visible).toBeFalse();
   });
 
-  it('is its plain material again once disposed, its pictures freed', () => {
-    const { loaded, made } = court();
-    const freed = loaded.map(texture => spyOn(texture, 'dispose'));
+  it('is its plain material again once disposed, its pictures freed', async () => {
+    const { water, bumps, pictured, made } = court();
+    await made.ready;
+    const freed = pictured().map(texture => spyOn(texture, 'dispose'));
     made.dispose();
+    expect(water.normalMap).toBe(bumps);
     expect(made.uniforms.gameWaterShown.value).toBe(0);
     for (const spy of freed) expect(spy).toHaveBeenCalled();
   });
