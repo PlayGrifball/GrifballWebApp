@@ -64,7 +64,11 @@ describe('gameReflectionVolume', () => {
     expect(VOLUME_GLSL).toContain(`envMapColor = ${VOLUME_LINE.replace('vec4 envMapColor = ', '')}`);
     // With light probes the same whichever way a surface faces: the sky's visibility dims the level's global cubemap alone.
     // Without them the look the rest of its light was fitted to: the reach, and less for a facing that is not up
-    expect(VOLUME_GLSL).toContain('envMapColor.rgb *= gameProbeLight.a >= 0.0 ? gameVolumeReach : gameVolumeReachUnlit * ( 0.6 + 0.4 * transformDirectionByInverseViewMatrix( normal, viewMatrix ).y );');
+    expect(VOLUME_GLSL).toContain('envMapColor.rgb = mix( gameProbeLight.a * textureLod( envMap, envMapRotation * reflectVec, roughnessToMip( roughness ) ).rgb, gameVolumeReach * envMapColor.rgb, gameShare );');
+    expect(VOLUME_GLSL).toContain('envMapColor.rgb *= gameVolumeReachUnlit * ( 0.6 + 0.4 * transformDirectionByInverseViewMatrix( normal, viewMatrix ).y );');
+    // Less of it within half a game unit of the box's faces, by a smoothstep
+    expect(VOLUME_GLSL).toContain('min( gameWorld - gameVolumeMin, gameVolumeMax - gameWorld ) / 1.524, 0.0, 1.0 )');
+    expect(VOLUME_GLSL).toContain('float gameShare = smoothstep( 0.0, 1.0, gameInside.x * gameInside.y * gameInside.z );');
     expect(uniforms.gameVolumeReachUnlit.value).toBe(VOLUME_REACH_WITHOUT_PROBES);
     expect(VOLUME_REACH_WITHOUT_PROBES).toBeCloseTo(0.215, 9);
     expect(uniforms.gameVolumeReach.value).toBe(GAME_VOLUME_REACH);

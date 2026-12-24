@@ -24,7 +24,7 @@ import { gameWater, readGameWater, WaterRenderer } from './gameWater';
 import { gameLights } from './gameLights';
 import { gameAmbientUniforms, readGameAmbient, withGameAmbient } from './gameAmbient';
 import { gameDiffuseUniforms, withGameDiffuse, withGameDiffuseChunk } from './gameDiffuse';
-import { GAME_VOLUME_FOG, gameVolumeUniforms, GameReflectionVolume, GameVolumeUniforms, readGameReflectionVolumes, showVolume, VOLUME_AFTER_FRAMES, volumeInScene, withGameReflectionVolume, withTheCourtAlone } from './gameReflectionVolume';
+import { BAKED_CUBEMAP_HEIGHT, GAME_VOLUME_FOG, gameVolumeUniforms, GameReflectionVolume, GameVolumeUniforms, readGameReflectionVolumes, showVolume, VOLUME_AFTER_FRAMES, volumeInScene, withGameReflectionVolume, withTheCourtAlone } from './gameReflectionVolume';
 import { applyEnergySwords, applyHardLights, applyInfiniteCoatings, boundsOf, hardLightSort, keepInView, onPhone, releaseDecodedPictures, releaseModel, SceneGraphicsFactory, sharpenTextures, shrinkTextures, textureMegabytes, webglGraphics } from '../../players';
 import { PlayerMoment, Replay, ReplayCourt, ReplayLife } from './replayFile';
 import { teamColor } from './replayCourt';
@@ -280,9 +280,9 @@ export const createReplayScene = async (
   /**
    * The map's reflection volume, with the game's sky when the court's file carries one (null without): what its
    * cubemap is drawn of (the court and the sky), how many frames the court has been drawn, the cubemap once it is, and
-   * the materials that mirror it.
+   * the materials that mirror it; `surround` takes the one drawn over the court for all that is outside the volume.
    */
-  let mirrored: { volume: GameReflectionVolume, court: Object3D, sky: Object3D, frames: number, drawn: boolean, made: { readonly texture: Texture, dispose(): void } | null, uniforms: GameVolumeUniforms, ready: WeakSet<Material> } | null = null;
+  let mirrored: { volume: GameReflectionVolume, court: Object3D, sky: Object3D, frames: number, drawn: boolean, made: { readonly texture: Texture, dispose(): void } | null, uniforms: GameVolumeUniforms, ready: WeakSet<Material>, surround?: (surroundings: Surroundings) => void } | null = null;
   /** The sun's shadow cascades over the view, with the game's sky (null without it). */
   let cascades: Cascades | null = null;
   /** The game's display transform the frame is drawn through, with the game's sky (null: three.js's own). */
@@ -984,11 +984,15 @@ export const createReplayScene = async (
       scene.environmentIntensity = GAME_SKY_REFLECTION;
       // EXACT: what no reflection volume covers mirrors the level's global cubemap, not a sky (gameCubemap.ts), once its
       // picture has loaded; a file without it keeps the level's sky above. And the level's cloud shadows on the sun
-      const dimmed = globalMirror(model, environment, surroundings => {
+      const surround = (surroundings: Surroundings) => {
         skyLight?.dispose();
         skyLight = surroundings;
         scene.environment = surroundings.texture;
-      });
+      };
+      // A baked map's own takes its place once it is drawn (drawVolume), whichever comes first
+      const baked = { drawn: false };
+      if (mirror && readGameLightProbes(environment)) mirror.surround = surroundings => { baked.drawn = true; surround(surroundings); };
+      const dimmed = globalMirror(model, environment, surroundings => (baked.drawn ? surroundings.dispose() : surround(surroundings)));
       const clouded = cloudShadows(model, environment, settings.sun);
       hemisphere.intensity = 0;
       sun.color.setRGB(...settings.sunLight, THREE.LinearSRGBColorSpace);
@@ -1125,6 +1129,9 @@ export const createReplayScene = async (
         position: inScene.position, near: camera.near, far: camera.far, drawnBy: gameFilteredCube,
       }));
       showVolume(mirror.uniforms, mirror.made.texture, inScene);
+      mirror.surround?.(withTheCourtAlone(scene, new Set([mirror.court, mirror.sky]), () => drawing.environmentOf!(scene, {
+        position: [0, BAKED_CUBEMAP_HEIGHT - replay.floor * metersPerFoot, 0], near: camera.near, far: camera.far,
+      })));
     } catch (error) {
       log.warn('The court\'s reflection volume could not be drawn: it mirrors the sky alone', error);
     } finally {
