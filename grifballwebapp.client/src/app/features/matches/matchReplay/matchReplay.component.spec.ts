@@ -28,6 +28,7 @@ describe('MatchReplayComponent', () => {
   let whenShown: Promise<boolean> | null;
   /** When set, what a scene answers once a weapon class's clips are in; otherwise they are in at once. */
   let whenClips: Promise<boolean> | null;
+  let whenCourt: Promise<boolean> | null;
 
   beforeEach(() => {
     localStorage.removeItem(THEATER_STORAGE_KEY);
@@ -35,6 +36,7 @@ describe('MatchReplayComponent', () => {
     whenMade = null;
     whenShown = null;
     whenClips = null;
+    whenCourt = null;
     noScene = false;
     TestBed.configureTestingModule({
       imports: [MatchReplayComponent],
@@ -52,7 +54,7 @@ describe('MatchReplayComponent', () => {
             scene.firstPersonAnimations.and.resolveTo(true);
             scene.animations.and.callFake(() => whenClips ?? Promise.resolve(true));
             scene.ballModel.and.resolveTo(true);
-            scene.court.and.resolveTo(true);
+            scene.court.and.callFake(() => whenCourt ?? Promise.resolve(true));
             scene.spartan.and.callFake(() => whenShown ?? Promise.resolve(true));
             scenes.push(scene);
             loseScene = lost;
@@ -631,7 +633,7 @@ describe('MatchReplayComponent', () => {
     await new Promise(resolve => setTimeout(resolve));
     fixture.detectChanges();
 
-    expect(scenes[1].court.calls.allArgs()).toEqual([['/api/maps/a/b/court-model']]);
+    expect(scenes[1].court.calls.allArgs()).toEqual([['/api/maps/a/b/court-model', jasmine.any(Function)]]);
   });
 
   it('asks a phone for the court\'s phone copy: its pictures already as small as a phone keeps them', async () => {
@@ -645,7 +647,7 @@ describe('MatchReplayComponent', () => {
     await new Promise(resolve => setTimeout(resolve));
     fixture.detectChanges();
 
-    expect(scenes[1].court.calls.allArgs()).toEqual([['/api/maps/a/b/court-model?phone=true']]);
+    expect(scenes[1].court.calls.allArgs()).toEqual([['/api/maps/a/b/court-model?phone=true', jasmine.any(Function)]]);
   });
 
   /** Turns to the theater and lets its scene be made. */
@@ -824,6 +826,96 @@ describe('MatchReplayComponent', () => {
     await settle();
     // This scene's own could not be shown
     expect(text('.mr-spartans')).toBe('0 of 2 players shown as their Spartan');
+  });
+
+  describe('with everyone\'s Spartan and the map\'s court', () => {
+    /** What the scene was asked to load, in order, each with what ends it. */
+    let asked: { url: string, shown: (shown: boolean) => void }[];
+    const urls = () => asked.map(({ url }) => url.replace('/api/users/', ''));
+    const go = async () => {
+      for (let turns = 0; turns < 3; turns++) {
+        await new Promise(resolve => setTimeout(resolve));
+        fixture.detectChanges();
+      }
+    };
+    /** Turns to the theater with two players' Spartans found and the court asked for, its file still to come. */
+    const theater = async (files: string[][], court = new Promise<boolean>(() => undefined)) => {
+      asked = [];
+      whenCourt = court;
+      fixture.componentRef.setInput('users', [{ xuid: '1', userID: 7 }, { xuid: '2', userID: 8 }]);
+      fixture.componentRef.setInput('courtModel', '/api/maps/a/b/court-model');
+      await load();
+      button('Theater').click();
+      await go();
+      scenes[0].spartan.and.callFake((_player, url) => new Promise(shown => asked.push({ url, shown })));
+      files.forEach((some, i) => http.expectOne(`/api/users/${7 + i}/spartan`).flush({ files: some, renderedAt: null }));
+      await go();
+    };
+
+    it('asks for no Spartan before the court\'s file is here: together they would all be there last', async () => {
+      await theater([['glb-lite'], ['glb-lite']]);
+      expect(asked).toEqual([]);
+      expect(text('.mr-spartans')).toBe('Loading the players\' Spartans…');
+
+      // Its file is here, the court itself not shown yet
+      scenes[0].court.calls.mostRecent().args[1]!();
+      await go();
+
+      expect(urls()).toEqual(['7/spartan/glb-lite', '8/spartan/glb-lite']);
+    });
+
+    it('goes on to them when the court cannot be loaded', async () => {
+      await theater([['glb-lite'], []], Promise.resolve(false));
+      expect(scenes[0].court.calls.mostRecent().args[1]).toBeDefined();
+      expect(urls()).toEqual(['7/spartan/glb-lite']);
+    });
+
+    it('waits for nothing once the plain court is chosen', async () => {
+      await theater([['glb-lite'], []]);
+      expect(asked).toEqual([]);
+      component.chooseMap('plain');
+      await go();
+      expect(urls()).toEqual(['7/spartan/glb-lite']);
+    });
+
+    it('shows everyone\'s small copy first, then the models, two at a time and the picked player\'s before the others\'', async () => {
+      await theater([['glb-lite', 'glb-phone'], ['glb-lite', 'glb-phone']]);
+      scenes[0].court.calls.mostRecent().args[1]!();
+      await go();
+      expect(urls()).toEqual(['7/spartan/glb-phone', '8/spartan/glb-phone']);
+
+      // Bo is picked; his model waits for his small copy, which would take its place
+      component.select(1);
+      asked[0].shown(true);
+      await go();
+      expect(urls()).toHaveSize(2);
+      expect(text('.mr-spartans')).withContext('the models are still to come').toBe('Loading the players\' Spartans…');
+      expect(component.spartansShown()).toBe(1);
+      asked[1].shown(true);
+      await go();
+      expect(urls().slice(2)).toEqual(['8/spartan/glb-lite', '7/spartan/glb-lite']);
+      expect(component.spartansShown()).toBe(2);
+
+      asked[2].shown(true);
+      asked[3].shown(false);
+      await go();
+      // Each counted once; the one whose model did not come keeps the small copy
+      expect(text('.mr-spartans')).toBe('2 of 2 players shown as their Spartan');
+    });
+
+    it('asks for no more of them for a theater turned from', async () => {
+      await theater([['glb-lite', 'glb-phone'], ['glb-lite', 'glb-phone']]);
+      scenes[0].court.calls.mostRecent().args[1]!();
+      await go();
+      button('2D').click();
+      await go();
+      asked[0].shown(true);
+      asked[1].shown(true);
+      await go();
+
+      expect(urls()).toEqual(['7/spartan/glb-phone', '8/spartan/glb-phone']);
+      expect(component.spartansShown()).toBe(0);
+    });
   });
 
   it('shows figures in the theater when no player has an account', async () => {

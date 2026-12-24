@@ -61,6 +61,21 @@ describe('gameFrameView', () => {
     expect(view.scene.children).toBe(scene.children);
   });
 
+  it('passes by bones that hold nothing, and finds what hangs on one', () => {
+    const { scene, names } = stage(), root = new THREE.Bone(), hand = new THREE.Bone(), finger = new THREE.Bone();
+    root.add(hand, finger);
+    hand.add(box('hammer', 0, -5));
+    scene.add(root);
+    scene.updateMatrixWorld();
+    let looked = 0;
+    Object.defineProperty(finger, 'visible', { get: () => { looked++; return true; } });
+
+    expect(names()).toEqual(['hammer']);
+    expect(names()).toEqual(['hammer']);
+    // It is looked at, and not gone through
+    expect(looked).toBe(2);
+  });
+
   it('lists one thing alone with the lights, hidden or behind the camera as it may be, and leaves it as it was', () => {
     const { scene, camera, view } = stage();
     const armor = box('armor', 0, 50), glow = box('glow', 0, 0), dark = new THREE.PointLight();

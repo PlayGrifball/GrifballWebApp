@@ -1353,18 +1353,16 @@ public class SpartanRenderTests : SqliteContextFixture
     }
 
     [Test]
-    public async Task ARenderTheJobBeganLongAgo_IsTakenAgain_ButARecentOneIsLeftAlone()
+    public async Task ARenderAnEarlierRunWasCutOffFrom_IsTakenUpAgain_AtOnce()
     {
-        var stuck = await UserAsync(Choice, UserSpartanRenderState.Rendering, requestedAt: Start.UtcDateTime.AddHours(-3));
-        var busy = await UserAsync(Choice, UserSpartanRenderState.Rendering, requestedAt: Start.UtcDateTime.AddMinutes(-30));
+        var (userId, _) = await UserAsync(Choice, UserSpartanRenderState.Rendering, requestedAt: Start.UtcDateTime.AddMinutes(-5));
 
         var report = await Source().RunAsync();
 
         using (Assert.EnterMultipleScope())
         {
             Assert.That((report.Waiting, report.Done), Is.EqualTo((1, 1)));
-            Assert.That((await RenderOf(stuck.UserId)).State, Is.EqualTo(UserSpartanRenderState.Done));
-            Assert.That((await RenderOf(busy.UserId)).State, Is.EqualTo(UserSpartanRenderState.Rendering));
+            Assert.That((await RenderOf(userId)).State, Is.EqualTo(UserSpartanRenderState.Done));
         }
     }
 

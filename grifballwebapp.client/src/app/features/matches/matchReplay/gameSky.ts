@@ -11,7 +11,7 @@
  * constants), and the sun's direction and light as its native code makes them of the level's and the map's settings
  * (sunDirection, sunLight). A value that is not the game's own is marked INFERRED or FITTED where it is set.
  */
-import { flatCamera } from './gameDepth';
+import { BEHIND, FARTHEST, flatCamera } from './gameDepth';
 import { SKY_EXPOSURE_OFFSET_EV } from './gameDisplay';
 
 type Three = typeof import('three');
@@ -376,13 +376,12 @@ void main() {
 }`;
 
 /** The sky (the game's sky_atmospheric_scattering_rendering pixel shader, shbc 30578652), behind everything. */
-const SKY_VERTEX = /* glsl */ `
-varying vec3 vDirection;
+const SKY_VERTEX = /* glsl */ `${FARTHEST}varying vec3 vDirection;
 uniform mat4 inverseProjection, cameraWorld;
 void main() {
   vec4 v = inverseProjection * vec4(position.xy, 1.0, 1.0);
   vDirection = (cameraWorld * vec4(v.xyz / v.w, 0.0)).xyz;
-  gl_Position = vec4(position.xy, 1.0, 1.0);
+  gl_Position = vec4(position.xy, FARTHEST, 1.0);
 }`;
 
 const SKY = /* glsl */ `${COMMON}
@@ -551,7 +550,7 @@ export function gameSkyMesh(THREE: Three, renderer: SkyRenderer, settings: GameS
   const tables = buildSkyTables(THREE, renderer, settings);
   const v3 = (c: readonly number[]) => new THREE.Vector3(c[0], c[1], c[2]);
   const material = new THREE.ShaderMaterial({
-    vertexShader: SKY_VERTEX, fragmentShader: SKY, depthTest: false, depthWrite: false,
+    vertexShader: SKY_VERTEX, fragmentShader: SKY, depthWrite: false,
     uniforms: {
       transmittance: { value: tables.transmittance.texture as Texture }, scattering: { value: tables.scattering.texture as Texture },
       inverseProjection: { value: new THREE.Matrix4() }, cameraWorld: { value: new THREE.Matrix4() }, cameraZ: { value: 0 },
@@ -567,7 +566,7 @@ export function gameSkyMesh(THREE: Three, renderer: SkyRenderer, settings: GameS
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
   mesh.name = 'game-sky';
   mesh.frustumCulled = false;
-  mesh.renderOrder = -1000;
+  mesh.renderOrder = BEHIND.sky;
   mesh.onBeforeRender = (_renderer, _scene, camera) => {
     material.uniforms['inverseProjection'].value.copy(camera.projectionMatrixInverse);
     material.uniforms['cameraWorld'].value.copy(camera.matrixWorld);

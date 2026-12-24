@@ -23,10 +23,14 @@ export interface ReplayUser {
   userID: number,
 }
 
-/** A player's rendered Spartan: the address of its 3D model, and of their first-person arms when the render has them. */
+/**
+ * A player's rendered Spartan: the address of its 3D model, of the small copy to show until that is here (null when there is
+ * none, or it is the model itself), and of their first-person arms when the render has them.
+ */
 export interface ReplaySpartan {
   xuid: string,
   url: string,
+  first: string | null,
   arms: string | null,
 }
 
@@ -98,7 +102,9 @@ export class MatchReplayStore {
       this.profiles.getUserSpartan({ userId: user.userID }).pipe(
         map(profile => {
           const url = theaterModelUrl(user.userID, profile.files, profile.renderedAt);
-          return url ? { xuid: user.xuid, url, arms: firstPersonArmsUrl(user.userID, profile.files, profile.renderedAt) } : null;
+          // The phone copy: a tenth of the model's size or less, so everyone stands there as themselves long before the models are here
+          const first = theaterModelUrl(user.userID, profile.files.filter(file => file === 'glb-phone'), profile.renderedAt, true);
+          return url ? { xuid: user.xuid, url, first: first === url ? null : first, arms: firstPersonArmsUrl(user.userID, profile.files, profile.renderedAt) } : null;
         }),
         // One player's Spartan that cannot be read leaves only them a figure
         catchError(() => of(null)),

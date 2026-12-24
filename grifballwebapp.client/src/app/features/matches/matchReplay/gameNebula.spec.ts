@@ -1,3 +1,4 @@
+import { BEHIND } from './gameDepth';
 import * as THREE from 'three';
 import { gameNebulaMesh, NEBULA_STEPS, nebulaFragment, nebulaStrength, nebulaUv, readGameNebula } from './gameNebula';
 import { starsThroughFog } from './gameStars';
@@ -79,8 +80,8 @@ describe('gameNebula', () => {
 
     const material = nebula.mesh.material;
     expect(nebula.mesh.name).toBe('game-nebula');
-    expect(nebula.mesh.renderOrder).toBe(-998);
-    expect([material.blending, material.blendSrc, material.blendDst, material.depthTest, material.transparent]).toEqual([THREE.CustomBlending, THREE.OneFactor, THREE.OneFactor, false, false]);
+    expect(nebula.mesh.renderOrder).toBe(BEHIND.band);
+    expect([material.blending, material.blendSrc, material.blendDst, material.depthTest, material.transparent]).toEqual([THREE.CustomBlending, THREE.OneFactor, THREE.OneFactor, true, false]);
     expect((material.uniforms['strength'].value as THREE.Vector3).toArray()).toEqual([91, 91, 91]);
     expect(material.uniforms['exposure'].value).toBe(0.5);
     expect([picture.wrapS, picture.wrapT, picture.flipY, picture.generateMipmaps, picture.colorSpace]).toEqual([THREE.RepeatWrapping, THREE.ClampToEdgeWrapping, false, false, THREE.SRGBColorSpace]);

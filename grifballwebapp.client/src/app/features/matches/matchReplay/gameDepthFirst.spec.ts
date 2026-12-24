@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { depthFirst, firstInDepth, withSamePositions } from './gameDepthFirst';
+import { canShareDepth, depthFirst, firstInDepth, overDepth, SharedDepthRenderer, startWithDepth, withSamePositions } from './gameDepthFirst';
 
 describe('gameDepthFirst', () => {
   const VERTEX_TOP = 'clipping_planes_pars_vertex';
@@ -101,5 +101,23 @@ describe('gameDepthFirst', () => {
     const bare = { autoClear: true, render: jasmine.createSpy('render') };
     depthFirst(THREE, bare, scene)!.draw(scene, camera, () => undefined);
     expect(bare.render).toHaveBeenCalledTimes(1);
+  });
+
+  it('starts a target with a depth drawn before, its old picture still there, and draws over that depth alone', () => {
+    const said: string[] = [], target = { depthTexture: 'its depth' };
+    const renderer: SharedDepthRenderer & { autoClear: boolean } = {
+      autoClear: true, clear: (...what) => said.push(`clear ${what.join()}`),
+      copyTextureToTexture: (from, to) => said.push(`${String(from)} to ${String(to)}`),
+      setRenderTarget: next => said.push(next === target ? 'into it' : 'elsewhere'),
+    };
+
+    startWithDepth(renderer, 'the depth', target);
+    expect(said).toEqual(['into it', 'the depth to its depth', 'into it']);
+    said.length = 0;
+    overDepth(renderer, () => { said.push(`frame, ${renderer.autoClear ? 'cleared' : 'kept'}`); });
+    expect(said).toEqual(['clear true,false,false', 'frame, kept']);
+    expect(() => overDepth(renderer, () => { throw new Error('lost'); })).toThrowError('lost');
+    expect(renderer.autoClear).toBeTrue();
+    expect([canShareDepth(renderer), canShareDepth({ ...renderer, clear: undefined }), canShareDepth(null)]).toEqual([true, false, false]);
   });
 });
