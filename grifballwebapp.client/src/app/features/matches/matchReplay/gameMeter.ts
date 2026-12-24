@@ -240,7 +240,7 @@ export function gameMeter(THREE: Three, renderer: MeterRenderer, frame: Instance
   const eased = easedExposure(range);
   const ready = new WeakSet<Material>();
   const place = new THREE.Vector3(), was = new THREE.Vector3(), way = new THREE.Vector3(), before = new THREE.Vector3();
-  let frames = 0, view = 0, last = now(), reading = false, broken = false;
+  let frames = 0, view = 0, last = now(), reading = false, broken = false, underway: Promise<void> = Promise.resolve();
 
   const join = (piece: Material, sky: boolean) => {
     if (ready.has(piece)) return;
@@ -302,6 +302,8 @@ export function gameMeter(THREE: Three, renderer: MeterRenderer, frame: Instance
       last = at;
       exposed.value = 2 ** eased.value;
     },
+    /** Settles once no reading is underway: one that comes back while the card makes shaders holds the page up until they are made. */
+    settled: () => underway,
     /** After the frame: its light's steps, asked for and not waited for (one reading at a time). */
     measure() {
       if (broken || reading) return;
@@ -310,7 +312,7 @@ export function gameMeter(THREE: Three, renderer: MeterRenderer, frame: Instance
       renderer.render(scene, flat);
       reading = true;
       const steps = new Uint8Array(width * height * 4);
-      Promise.resolve().then(() => {
+      underway = Promise.resolve().then(() => {
         if (!renderer.readRenderTargetPixelsAsync) throw new Error('no reading');
         return renderer.readRenderTargetPixelsAsync(target, 0, 0, width, height, steps);
       }).then(() => {
