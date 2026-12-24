@@ -10826,6 +10826,89 @@
         }
       }
     },
+    "/spartan-pictures/{id}": {
+      "get": {
+        "tags": [
+          "SpartanPictures"
+        ],
+        "summary": "One shared picture, as a model's file names it. Its id is of its content: a browser keeps it for good.",
+        "operationId": "GetSpartanPicture",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "image/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/spartan-pictures": {
+      "get": {
+        "tags": [
+          "SpartanPictures"
+        ],
+        "summary": "Many shared pictures in one answer, so eight Spartans take a few requests and not hundreds: for each of\nids (separated by commas, 100 at most), in the order asked, its length in bytes (four, little\nendian) and its bytes; a length of 0 for one that is gone. The page keeps each by its id, so the pack itself is\nnot kept.",
+        "operationId": "GetSpartanPictures",
+        "parameters": [
+          {
+            "name": "ids",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/objects/thruster": {
       "get": {
         "tags": [
@@ -27110,6 +27193,9 @@
     },
     {
       "name": "SpartanAnimations"
+    },
+    {
+      "name": "SpartanPictures"
     },
     {
       "name": "SpartanRenders"

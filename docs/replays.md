@@ -157,6 +157,11 @@ A match with a replay has a Replay section (`features/matches/matchReplay`) with
   GPU at load, as the game does. The values the game's native code decides (the sun's direction from the map's yaw and
   pitch, the tables' physical parameters, the exposure) are marked INFERRED or FITTED there until that code is traced. A
   phone, and a court without `dws`, keep the level's gradient sky.
+- **The Spartans share their coatings' pictures.** A rendered model names them (`spartan-pictures/{id}`, the id of the
+  picture's content) and does not hold them: the page asks for all it is missing in packs (`spartan-pictures?ids=`, 100 at
+  most), and the browser keeps each for good by its id
+  (`sharedTextures.ts`, `pictureStore.ts`). The baked look is in the file, so a phone, and the first-person arms, never ask for
+  them, and a picture that is gone leaves that Spartan its baked look.
 - **A Spartan on a phone** is its render's `glb-phone`: the light model with its pictures already at the 128 px a phone
   keeps (eight Spartans' 2048 px atlases decoded at once were more memory than a phone's tab has); `glb-lite` for a
   render made before there were copies.

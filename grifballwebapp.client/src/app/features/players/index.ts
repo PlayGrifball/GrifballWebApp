@@ -5,6 +5,7 @@ export type { BladeView } from './profile/spartanViewer/energySword';
 export { applyInfiniteCoatings, arraySide, INFINITE_COATING_EXTENSION, pictureArray } from './profile/spartanViewer/infiniteCoating';
 export { coatedCrowd, coatedKind, joinCoatedParts } from './profile/spartanViewer/coatedParts';
 export { sharedPictures } from './profile/spartanViewer/sharedPictures';
+export { sharedTextures } from './profile/spartanViewer/sharedTextures';
 export { applyHardLights, exposeLightBeams, HARD_LIGHT_EXTENSION, hardLightSort } from './profile/spartanViewer/hardLight';
 export { boundsOf, releaseDecodedPictures, sharpenTextures, shrinkTextures, textureMegabytes, PHONE_WIDTH, onPhone, phoneCopy } from './profile/spartanViewer/spartanModel';
 export { keepInView, releaseModel } from './profile/spartanViewer/spartanScene';
