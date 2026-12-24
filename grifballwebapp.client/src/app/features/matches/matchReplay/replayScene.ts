@@ -448,7 +448,7 @@ export const createReplayScene = async (
     if (onPhone()) await shrinkTextures(THREE, gltf.scene, armsTextureOnPhone, log);
     else await applyInfiniteCoatings(THREE, gltf.scene, i => gltf.parser.getDependency('texture', i), log, drawing.anisotropy);
     return gltf;
-  }, log, blades);
+  }, log, blades, arms => makeArmsShaders(arms));
   firstPerson.scene.environment = scene.environment;
   const armsSky = new THREE.HemisphereLight(HEMISPHERE_SKY, HEMISPHERE_GROUND, HEMISPHERE_INTENSITY);
   const armsSun = new THREE.DirectionalLight(0xffffff, 0);
@@ -772,14 +772,14 @@ export const createReplayScene = async (
     ];
   };
   /** Draws the view's list into a picture nobody sees, of the kind a frame is drawn into. */
-  const drawUnseen = () => {
+  const drawUnseen = (seen: Object3D = view.scene) => {
     const drawer = drawing.renderer as unknown as DisplayRenderer & { shadowMap?: { autoUpdate: boolean } };
     const before = drawer.getRenderTarget(), shadows = drawer.shadowMap, updating = shadows?.autoUpdate ?? true;
     const unseen = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
     try {
       if (shadows) shadows.autoUpdate = false;
       drawer.setRenderTarget(unseen);
-      drawer.render(view.scene, camera);
+      drawer.render(seen, camera);
     } finally {
       if (shadows) shadows.autoUpdate = updating;
       drawer.setRenderTarget(before);
@@ -795,11 +795,29 @@ export const createReplayScene = async (
     try {
       await display?.meter?.settled();
       await compileAhead(renderer, root, camera, view.scene, display?.target ?? null, {
-        draw: part => view.alone(part, camera, drawUnseen),
+        draw: part => view.alone(part, camera, () => { drawUnseen(); }),
         // No frame is asked of the card meanwhile: the page would stand still behind it. The picture stands a moment instead
         held: on => { heldUp += on ? 1 : -1; },
         gone: () => disposed, seen: drawnWith, passes, jobs,
         later: pictures && { come: pictures, waits: material => (material as Material | undefined)?.userData['coated'] === true },
+      });
+    } finally {
+      preparing--;
+    }
+  };
+  /** The arms' scene as `view` is the court's: to draw one thing of it by itself. */
+  const armsView = frameView(THREE, firstPerson.scene);
+  /** The same for what is drawn with the watched player's arms, whose scene has lights of its own: other shaders, for the same materials too. */
+  const makeArmsShaders = async (root: Object3D) => {
+    lightArms();
+    if (skyLit) withGameAmbient(THREE, root, skyLit.uniforms, skyLit.ready);
+    preparing++;
+    try {
+      await display?.meter?.settled();
+      await compileAhead(renderer, root, camera, firstPerson.scene, display?.target ?? null, {
+        draw: part => armsView.alone(part, camera, () => { drawUnseen(armsView.scene); }),
+        held: on => { heldUp += on ? 1 : -1; },
+        gone: () => disposed, seen: drawnWith,
       });
     } finally {
       preparing--;
@@ -2062,6 +2080,8 @@ export const createReplayScene = async (
         castsMoving(pivot);
         // Made before it is seen, as a Spartan's are: one that joins a scene in play has its shaders made as it is drawn, and the page stands still for each
         await makeShaders(pivot);
+        // It is in the hands of the player looked through too
+        await makeArmsShaders(pivot);
         if (disposed) {
           releaseModel(THREE, scene, model);
           return false;

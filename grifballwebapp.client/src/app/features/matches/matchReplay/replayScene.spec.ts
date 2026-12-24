@@ -1679,9 +1679,9 @@ describe('with the game\'s own clips', () => {
     let left = 3;
     const seen: [string[], boolean | undefined][] = [];
     const stepping: FakeGraphics['graphics'] = async (THREE, canvas) => {
-      const made = await targets()(THREE, canvas);
+      const made = await targets()(THREE, canvas), { environmentOf } = made as unknown as { environmentOf(lit: Object3D, view?: unknown): { texture: Texture, dispose(): void } };
       return { ...made, environmentOf: (lit: Object3D, view?: unknown) => {
-        const given = made.environmentOf!(lit as never, view as never);
+        const given = environmentOf(lit, view);
         return view ? { ...given, step: () => {
           seen.push([lit.children.filter(child => child.visible && !(child as { isLight?: boolean }).isLight).map(child => child.name), shadowMaps?.autoUpdate]);
           return --left > 0;
