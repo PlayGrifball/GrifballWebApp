@@ -1,7 +1,7 @@
 import type { Material, ShaderMaterial } from 'three';
 import { webgl } from '@shared/testing/spartanModels';
 import { EXPOSURE_RANGE_EV } from './gameDisplay';
-import { easedExposure, GAME_METER, gameMeter, METER_DIRECT, METER_PATCH, METER_REACH, METER_SIZE, METER_TILES, meteredExposure, meteredFragment, meteredSky, MeterRenderer, tileLights } from './gameMeter';
+import { easedExposure, GAME_METER, gameMeter, METER_DIRECT, METER_EVERY_SECONDS, METER_PATCH, METER_REACH, METER_SIZE, METER_TILES, meteredExposure, meteredFragment, meteredSky, MeterRenderer, tileLights } from './gameMeter';
 
 /** The tiles' light at two of the owner's pictures of Sigma Stadium (8: across the floor at the towers; 15: from a corner), of a model of the game's lighting drawn at -1 stop. */
 const TILES = {
@@ -183,6 +183,23 @@ describe('gameMeter', () => {
     camera.rotation.set(0, 1, 0);
     for (let i = 0; i < 6; i++) await frame();
     expect(exposed.value).toBeCloseTo(2, 5);
+    meter.dispose();
+  });
+
+  it('measures ten times a second once a view has settled, and every frame after a jump until it has', async () => {
+    const read = jasmine.createSpy('read').and.callFake(filled({ now: 30 }));
+    const { meter, camera, frame } = await metering(read);
+    for (let n = 0; n < 12 && !meter.eased.settled; n++) await frame();
+    expect(meter.eased.settled).toBeTrue();
+    read.calls.reset();
+    // A second and some, 40 frames of it a second
+    for (let n = 0; n < 48; n++) await frame(METER_EVERY_SECONDS / 4);
+    expect(read).toHaveBeenCalledTimes(12);
+
+    camera.position.x += 100;
+    read.calls.reset();
+    await frame();
+    expect(read).withContext('the new view at once').toHaveBeenCalledTimes(1);
     meter.dispose();
   });
 

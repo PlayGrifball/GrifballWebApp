@@ -28,7 +28,7 @@
  * (never waited for), as the game's own does.
  */
 import { flatCamera } from './gameDepth';
-import { covers, meterPanes } from './gameMeterPanes';
+import { covers, meterPanes, PaneRenderer } from './gameMeterPanes';
 import { DRAWN_AS, joinShader } from './shaderPatch';
 
 type Three = typeof import('three');
@@ -57,6 +57,8 @@ export const METER_AIM_EV = -0.5;
 export const METER_SPEED = 1.5;
 export const METER_STEP_EV = 0.1;
 export const METER_STEADY_SECONDS = 0.1;
+/** Ours: the light is measured again after so long, once a jump has settled: the exposure eases over far more, and a reading holds the page up for a millisecond or two. */
+export const METER_EVERY_SECONDS = 0.1;
 /** Exact: the share of the way a frame told to adapt at once goes. */
 export const METER_INSTANT = 0.9;
 /** Exact: the weights of a color's brightness, and the sky's share in the measured light. */
@@ -125,6 +127,8 @@ export function easedExposure(range: readonly [number, number], start = range[0]
   let targets: { target: number, at: number }[] = [];
   return {
     get value() { return value; },
+    /** Whether it eases, and does not wait for the light of a new view. */
+    get settled() { return settling === null; },
     /** As at the start: nothing measured yet. */
     restart() {
       value = start;
@@ -215,12 +219,12 @@ void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 const STEPS = /* glsl */ `
 precision highp float;
 varying vec2 vUv;
-uniform sampler2D frame;
+uniform sampler2D frame, panes;
 uniform float exposure;
 uniform vec2 quarter;
 float stepOf(vec2 at) {
   ivec2 size = textureSize(frame, 0);
-  float light = texelFetch(frame, clamp(ivec2(at * vec2(size)), ivec2(0), size - 1), 0).a * exposure;
+  float light = (texelFetch(frame, clamp(ivec2(at * vec2(size)), ivec2(0), size - 1), 0).a + texture2D(panes, at).r) * exposure;
   return (light > 0.0 ? floor(min(light / ${METER_REACH.toFixed(1)}, 1.0) * ${(METER_BINS - 1).toFixed(1)}) : 0.0) / 255.0;
 }
 void main() {
@@ -228,9 +232,7 @@ void main() {
 }`;
 
 /** What the meter asks of the renderer: WebGL's own. */
-export interface MeterRenderer {
-  setRenderTarget(target: unknown): void;
-  render(scene: Object3D, camera: Camera): void;
+export interface MeterRenderer extends PaneRenderer {
   readRenderTargetPixelsAsync?(target: unknown, x: number, y: number, width: number, height: number, buffer: Uint8Array): Promise<unknown>;
 }
 
@@ -239,12 +241,15 @@ export interface MeterRenderer {
  * write the light on them, and the exposure takes its step), `measure` once it is. When a reading cannot be had, the
  * exposure stays at the range's minimum for good.
  */
-export function gameMeter(THREE: Three, renderer: MeterRenderer, frame: InstanceType<Three['Texture']>, exposed: { value: number }, range: readonly [number, number], now = () => performance.now()) {
+export function gameMeter(THREE: Three, renderer: MeterRenderer, frame: InstanceType<Three['Texture']>, exposed: { value: number }, range: readonly [number, number], now = () => performance.now(), depth: InstanceType<Three['Texture']> | null = null) {
   const [width, height] = METER_SIZE;
   const target = new THREE.WebGLRenderTarget(width, height, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false });
+  const panes = meterPanes(THREE, renderer, [width * 2, height * 2], {
+    luminance: LUMINANCE, metered: fragment => meteredFragment(fragment, THREE.ShaderChunk.lights_fragment_begin), uniforms: { gameMeterExposure: exposed }, depth,
+  });
   const material = new THREE.ShaderMaterial({
     vertexShader: VERTEX, fragmentShader: STEPS, depthTest: false, depthWrite: false,
-    uniforms: { frame: { value: frame }, exposure: exposed, quarter: { value: new THREE.Vector2(0.25 / width, 0.25 / height) } },
+    uniforms: { frame: { value: frame }, panes: { value: panes.texture }, exposure: exposed, quarter: { value: new THREE.Vector2(0.25 / width, 0.25 / height) } },
   });
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
   quad.frustumCulled = false;
@@ -255,6 +260,8 @@ export function gameMeter(THREE: Three, renderer: MeterRenderer, frame: Instance
   const eased = easedExposure(range);
   const ready = new WeakSet<Material>();
   const place = new THREE.Vector3(), was = new THREE.Vector3(), way = new THREE.Vector3(), before = new THREE.Vector3();
+  /** What was looked at last, and when it was measured. */
+  let seenLast: { shown: Object3D, camera: Camera } | null = null, measured = -Infinity;
   let frames = 0, view = 0, last = now(), reading = false, broken = false, underway: Promise<void> = Promise.resolve();
 
   const join = (piece: Material, sky: boolean) => {
@@ -280,8 +287,6 @@ export function gameMeter(THREE: Three, renderer: MeterRenderer, frame: Instance
     }
   };
 
-  const panes = meterPanes(THREE, LUMINANCE, fragment => meteredFragment(fragment, THREE.ShaderChunk.lights_fragment_begin), { gameMeterExposure: exposed });
-
   const joinAll = (shown: Object3D) => {
     panes.join(shown);
     shown.traverse(part => {
@@ -301,6 +306,7 @@ export function gameMeter(THREE: Three, renderer: MeterRenderer, frame: Instance
     restart() {
       view++;
       frames = 0;
+      measured = -Infinity;
       eased.restart();
       exposed.value = 2 ** eased.value;
     },
@@ -308,7 +314,7 @@ export function gameMeter(THREE: Three, renderer: MeterRenderer, frame: Instance
     look(shown: Object3D, camera: Camera) {
       if (broken) return;
       if (frames++ % 60 === 0) joinAll(shown);
-      panes.follow();
+      seenLast = { shown, camera };
       const at = now();
       camera.getWorldPosition(place);
       camera.getWorldDirection(way);
@@ -326,8 +332,10 @@ export function gameMeter(THREE: Three, renderer: MeterRenderer, frame: Instance
     settled: () => underway,
     /** After the frame: its light's steps, asked for and not waited for (one reading at a time). */
     measure() {
-      if (broken || reading) return;
+      if (broken || reading || (eased.settled && now() - measured < METER_EVERY_SECONDS * 1000)) return;
+      measured = now();
       const drawnAt = eased.value, seen = view;
+      if (seenLast) panes.draw(seenLast.shown, seenLast.camera);
       renderer.setRenderTarget(target);
       renderer.render(scene, flat);
       reading = true;
