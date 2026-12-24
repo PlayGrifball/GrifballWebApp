@@ -496,18 +496,23 @@ const swatchLayers = (coated: Iterable<Material>, kind: 'gradient' | 'normal'): 
  * large picture would have every other swatch take four times its memory). By material.
  */
 const loadPictures = async (THREE: Three, coated: Set<Material>, textures: Map<number, Texture>, loadTexture: (index: number) => Promise<Texture>): Promise<Map<Material, Arrays>> => {
-  const texture = async (index: number) => {
-    if (!textures.has(index)) textures.set(index, await loadTexture(index));
-    return textures.get(index)!;
+  const asked = new Map<number, Promise<Texture>>();
+  const texture = (index: number): Promise<Texture> => {
+    const load = async () => {
+      const loaded = await loadTexture(index);
+      textures.set(index, loaded);
+      return loaded;
+    };
+    if (!asked.has(index)) asked.set(index, load());
+    return asked.get(index)!;
   };
   const picture = async (index: number) => (await texture(index)).image as ImageBitmap;
   const pictures = (layers: Map<number, number>) => Promise.all([...layers.keys()].map(picture));
   const patterns = swatchLayers(coated, 'gradient'), bumps = swatchLayers(coated, 'normal');
-  const drawn = await pictures(patterns);
-  await pictures(bumps);
+  // All at once: beside a picture that is drawn all the time, each that is waited for alone waits for a frame
+  const [drawn] = await Promise.all([pictures(patterns), pictures(bumps), ...[...coated].flatMap(m => Object.values(extOf(m)!.textures)).map(texture)]);
   const sides = new Map<number, Material[]>();
   for (const m of coated) {
-    for (const index of Object.values(extOf(m)!.textures)) await texture(index);
     const side = arraySide(await pictures(swatchLayers([m], 'normal')));
     sides.set(side, [...sides.get(side) ?? [], m]);
   }

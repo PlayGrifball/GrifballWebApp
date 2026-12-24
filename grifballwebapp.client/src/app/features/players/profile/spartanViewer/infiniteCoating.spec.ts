@@ -328,6 +328,28 @@ describe('applyInfiniteCoatings', () => {
     expect(bitmap.width).toBe(4);
   });
 
+  it('asks for all its pictures at once, each once, not one after another', async () => {
+    const THREE = await import('three'), asked: number[] = [];
+    let come = () => undefined as void;
+    const here = new Promise<void>(go => { come = go; });
+    const parts = [coating(), coating({ textures: { asg: 0, mask0: 1, mask1: 10, normal: 11 } })].map(ext => {
+      const material = new THREE.MeshStandardMaterial();
+      material.userData['gltfExtensions'] = { [INFINITE_COATING_EXTENSION]: ext };
+      return new THREE.Mesh(new THREE.BufferGeometry(), material);
+    });
+    const coming = applyInfiniteCoatings(THREE, new THREE.Group().add(...parts), async index => {
+      asked.push(index);
+      await here;
+      return new THREE.Texture(await createImageBitmap(new ImageData(4, 4)));
+    }, { warn: () => undefined });
+
+    // None has come yet
+    expect(asked.sort((x, y) => x - y)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    come();
+    expect(await coming).toBe(2);
+    expect(asked).toHaveSize(12);
+  });
+
   it('lets go of the swatch pictures once they are in the arrays', async () => {
     const THREE = await import('three');
     const swatches: ImageBitmap[] = [];
