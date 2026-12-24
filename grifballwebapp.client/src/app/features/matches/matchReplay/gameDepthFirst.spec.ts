@@ -88,6 +88,12 @@ describe('gameDepthFirst', () => {
     first.draw(seenOf(rocks, solid, leaves), camera, () => undefined);
     expect((said as { seen: unknown, clears: boolean }[]).map(({ seen, clears }) => [seen, clears])).toEqual([[[solid], true], [[rocks], false]]);
     expect(renderer.autoClear).toBeTrue();
+    // And so is a batch, by another
+    const batch = new THREE.BatchedMesh(1, 3, 3, material());
+    first.add(batch);
+    said.length = 0;
+    first.draw(seenOf(rocks, batch), camera, () => undefined);
+    expect((said as { seen: unknown }[]).map(({ seen }) => seen)).toEqual([[], [rocks], [batch]]);
     first.remove(rocks);
     expect(first.pieces.has(rocks)).toBeFalse();
     expect(() => first.dispose()).not.toThrow();

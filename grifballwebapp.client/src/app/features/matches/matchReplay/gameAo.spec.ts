@@ -241,16 +241,17 @@ describe('gameAo', () => {
     const scene = new THREE.Scene(), named = <T extends THREE.Object3D>(name: string, part: T): T => Object.assign(part, { name });
     const material = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide });
     scene.add(named('rocks', new THREE.InstancedMesh(new THREE.BufferGeometry(), material, 2)), named('wall', new THREE.Mesh(new THREE.BufferGeometry(), material)),
-      named('spartan', new THREE.SkinnedMesh(new THREE.BufferGeometry(), material)), named('floor', new THREE.Mesh(new THREE.BufferGeometry(), material)));
+      named('spartan', new THREE.SkinnedMesh(new THREE.BufferGeometry(), material)), named('floor', new THREE.Mesh(new THREE.BufferGeometry(), material)),
+      named('batch', new THREE.BatchedMesh(1, 3, 3, material)));
     const ao = gameAo(THREE, renderer);
 
     ao.draw(scene, new THREE.PerspectiveCamera());
 
-    expect(shown).toEqual(['wall,floor kept', 'rocks kept', 'spartan kept']);
-    expect(new Set(drawn.slice(0, 3).map(d => d.override)).size).toBe(3);
+    expect(shown).toEqual(['wall,floor kept', 'rocks kept', 'spartan kept', 'batch kept']);
+    expect(new Set(drawn.slice(0, 4).map(d => d.override)).size).toBe(4);
     expect(renderer.clear).toHaveBeenCalledTimes(1);
     expect(renderer.autoClear).toBeTrue();
-    expect(scene.children).toHaveSize(4);
+    expect(scene.children).toHaveSize(5);
     ao.dispose();
   });
 
