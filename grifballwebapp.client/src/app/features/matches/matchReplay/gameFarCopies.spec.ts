@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { farCopies, mayJoin, oneOf } from './gameFarCopies';
+import { farCopies, inSets, mayBeCopy, mayJoin, oneOf } from './gameFarCopies';
 
 describe('gameFarCopies', () => {
   /** A court at a height, with copies of a finely cut ball in a row along x, and a camera at the middle looking along +x. */
@@ -60,6 +60,15 @@ describe('gameFarCopies', () => {
     for (const change of not) expect(mayJoin(piece(change))).withContext(change.toString()).toBeFalse();
     expect(mayJoin(new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial(), 2))).toBeFalse();
     expect(mayJoin(new THREE.Group())).toBeFalse();
+    // What is seen through may be a copy, and is not drawn with others
+    expect(mayBeCopy(piece(not[0]))).toBeTrue();
+    expect(mayBeCopy(piece(not[1]))).toBeFalse();
+  });
+
+  it('tells the materials that sets wear', () => {
+    const root = new THREE.Group(), [worn, other] = [new THREE.MeshStandardMaterial(), new THREE.MeshStandardMaterial()];
+    root.add(new THREE.InstancedMesh(new THREE.BoxGeometry(), worn, 2), new THREE.Mesh(new THREE.BoxGeometry(), worn), new THREE.Mesh(new THREE.BoxGeometry(), other));
+    expect([...inSets(root)]).toEqual([worn]);
   });
 
   it('hides a copy of a near set from the camera alone, however few triangles the set has', () => {

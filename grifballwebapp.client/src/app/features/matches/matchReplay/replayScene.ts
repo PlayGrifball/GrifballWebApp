@@ -15,7 +15,7 @@ import { keepFarMeshes } from './gameFar';
 import { partSides, partSkinned } from './gameBothSides';
 import { canCompile, compileAhead, drawAhead, standIns } from './gameCompile';
 import { canShareDepth, DepthFirst, depthFirst, overDepth, SharedDepthRenderer } from './gameDepthFirst';
-import { FarCopies, farCopies, mayJoin, oneOf } from './gameFarCopies';
+import { FarCopies, farCopies, inSets, mayBeCopy, mayJoin, oneOf } from './gameFarCopies';
 import { frameView } from './gameFrameView';
 import { canKeepShadows, castHidden, castMoving, HIDDEN_LAYER, keepShadows, KeptShadows, SHADOW_BIAS_TEXELS, texelOf } from './gameShadowKeep';
 import { castShadowMeshes } from './gameShadowMeshes';
@@ -1118,7 +1118,7 @@ export const createReplayScene = async (
    * of the view is hidden by itself. `parts` is all that may have to get out of the way.
    */
   const gatherPieces = (model: Object3D, board: ScoreboardView | null) => {
-    const parts: typeof standing = [];
+    const parts: typeof standing = [], single: { mesh: Mesh, box: Box3 | null }[] = [];
     const far = new Map<string, Mesh[]>(), near = new Map<string, { mesh: Mesh, box: Box3 }[]>();
     const sameAs = ({ geometry, material }: Mesh) => `${geometry.uuid} ${(material as Material).uuid}`;
     const alone = ({ mesh, box }: { mesh: Mesh, box: Box3 }) => {
@@ -1137,13 +1137,16 @@ export const createReplayScene = async (
       const box = new THREE.Box3().setFromObject(mesh);
       const reach = Math.hypot(box.clampPoint(center, met).x - center.x, met.z - center.z);
       if (reach > farFrom && !Array.isArray(mesh.material)) {
-        far.set(sameAs(mesh), [...(far.get(sameAs(mesh)) ?? []), mesh]);
+        if (mayBeCopy(mesh)) far.set(sameAs(mesh), [...(far.get(sameAs(mesh)) ?? []), mesh]);
       } else if (mayJoin(mesh)) near.set(sameAs(mesh), [...(near.get(sameAs(mesh)) ?? []), { mesh, box }]);
-      else alone({ mesh, box });
+      else single.push({ mesh, box });
     });
     const fromModel = new THREE.Matrix4().copy(model.matrixWorld).invert();
     for (const placed of far.values()) {
-      if (placed.length < 2) continue;
+      if (placed.length < 2) {
+        single.push({ mesh: placed[0], box: null });
+        continue;
+      }
       const together = oneOf(THREE, placed, fromModel);
       together.name = `far-${placed[0].name}`;
       model.add(together);
@@ -1151,7 +1154,7 @@ export const createReplayScene = async (
     const sets = new Set<Object3D>();
     for (const pieces of near.values()) {
       if (pieces.length < 2) {
-        pieces.forEach(alone);
+        single.push(...pieces);
         continue;
       }
       const together = oneOf(THREE, pieces.map(({ mesh }) => mesh), fromModel);
@@ -1160,6 +1163,20 @@ export const createReplayScene = async (
       sets.add(together);
       first?.add(together);
       pieces.forEach(({ box }, copy) => { if (box.max.y > standsFrom) parts.push({ box, hidden: false, hide: hidden => { copies?.hide(together, copy, hidden); } }); });
+    }
+    // A piece by itself that wears what a set does is a set of one: three.js works a material's shader out again at each turn
+    // from a set to a piece, and makes it twice
+    const worn = inSets(model);
+    for (const { mesh, box } of single) {
+      let piece = mesh;
+      if (mayBeCopy(mesh) && worn.has(mesh.material as Material) && !water?.waters.has(mesh)) {
+        piece = oneOf(THREE, [mesh], fromModel);
+        piece.name = mesh.name;
+        piece.layers.mask = mesh.layers.mask;
+        model.add(piece);
+        first?.add(piece);
+      }
+      if (box) alone({ mesh: piece, box });
     }
     return { parts, sets };
   };
