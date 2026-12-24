@@ -7,6 +7,7 @@ import { gameScoreboard, ScoreboardView } from './gameScoreboard';
 import { DisplayRenderer, GAME_EXPOSURE_EV, GameDisplayPass, gameDisplayPass, readGameDisplay } from './gameDisplay';
 import { gameBeams, readGameBeams } from './gameBeams';
 import { gameEffects, readGameEffects } from './gameEffects';
+import { gameBanners, readGameBanners } from './gameBanner';
 import { keepFarMeshes } from './gameFar';
 import { joinShader } from './shaderPatch';
 import { applyGameRocks } from './gameRocks';
@@ -1161,7 +1162,12 @@ export const createReplayScene = async (
     const placedStream = readGameStream(environment);
     const stream = placedStream ? gameStream(THREE, placedStream, load, undefined, 1) : null;
     if (stream) model.add(stream.group);
+    const teamBanners = readGameBanners(environment);
+    const banners = teamBanners ? gameBanners(THREE, teamBanners, model, load) : null;
+    if (banners) model.add(banners.group);
     return { stars: stars?.mesh.material ?? null, remove: () => {
+      banners?.group.removeFromParent();
+      banners?.dispose();
       stars?.mesh.removeFromParent();
       stars?.dispose();
       nebula?.mesh.removeFromParent();

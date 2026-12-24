@@ -1772,6 +1772,25 @@ describe('with the game\'s own clips', () => {
     scene.dispose();
   });
 
+  it('hangs the map\'s team banners on the court when its file has them, and takes them away with the court', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());
+    const uri = 'data:image/png;base64,iVBORw0KGgo=';
+    const sprite = { size: [0.2, 0.4], tint: 'white', stripes: [1, 1], levels: null, intensity: [1, 2], whitePoint: [1, 1], cameraRange: [0, 1], paletteRate: 0 };
+    const withBanners = {
+      ...gameSkyEnvironment,
+      teamBanner: { unitMeters: 3.048, sizeScale: 1, brightness: 0.5, panel: sprite, emblem: sprite, teamColors: {}, pictures: { panel: { uri }, stripes: { uri }, palette: { uri }, emblems: { uri, columns: 1, rows: 1, neutral: 0 } } },
+      teamBanners: [{ place: 1, team: 0, position: [0, 5, 0], up: [0, 1, 0], forward: [0, 0, 1] }],
+    };
+
+    expect(await scene.court(withEnvironment(withBanners))).toBeTrue();
+
+    expect(named('real-court').getObjectByName('game-banner-1')).toBeDefined();
+    expect(await scene.court(triangle)).toBeTrue();
+    expect(draw(0).scene.getObjectByName('game-banners')).toBeUndefined();
+    scene.dispose();
+  });
+
   it('plays the Forge beacons\' effect on the court when its file has it, and takes it away with the court', async () => {
     spyOnProperty(window, 'innerWidth').and.returnValue(1600);
     const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());
