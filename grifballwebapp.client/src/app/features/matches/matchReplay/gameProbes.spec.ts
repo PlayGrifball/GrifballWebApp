@@ -147,7 +147,7 @@ describe('gameProbes', () => {
     // Without probes the layer says so, once
     ao.draw(scene, camera);
     ao.draw(scene, camera);
-    const layers = () => drawn.filter(d => d.target === drawn[2].target).map(d => d.layer);
+    const layers = () => drawn.filter(d => d.target === drawn[6].target).map(d => d.layer);
     expect(layers()).toEqual([0, 1, 0]);
     expect(leaf.customProgramCacheKey()).toBe(plain);
 
@@ -156,8 +156,9 @@ describe('gameProbes', () => {
     ao.draw(scene, camera);
     ao.draw(scene, camera);
 
-    expect(drawn).toHaveSize(10);
-    const [small, whole] = [drawn[3], drawn[4]];
+    // The pieces, the occlusion in six and over the screen, the light at half the size and over the screen
+    expect(drawn).toHaveSize(18);
+    const [small, whole] = [drawn[7], drawn[8]];
     expect([(small.target as THREE.WebGLRenderTarget).width, (small.target as THREE.WebGLRenderTarget).height]).toEqual([401, 225]);
     expect((small.material as THREE.ShaderMaterial).uniforms['gameProbeLit']).toBe(uniforms.gameProbeLit);
     expect([(whole.target as THREE.WebGLRenderTarget).texture, whole.layer]).toEqual([ao.uniforms.gameAoMap.value as THREE.Texture, 1]);

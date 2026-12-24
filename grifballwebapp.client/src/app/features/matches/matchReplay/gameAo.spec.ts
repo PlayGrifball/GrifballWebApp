@@ -138,7 +138,7 @@ describe('gameAo', () => {
     expect(solidPiece(new THREE.Group())).toBeFalse();
   });
 
-  it('draws the solid pieces\' normals and depth, then the occlusion's three pictures and their product, and leaves the scene as it was', () => {
+  it('draws the solid pieces\' normals and depth, then the three pictures of the occlusion and their product, and leaves the scene as it was', () => {
     const { renderer, drawn, watched } = fakeRenderer();
     const scene = new THREE.Scene();
     const wall = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial());
