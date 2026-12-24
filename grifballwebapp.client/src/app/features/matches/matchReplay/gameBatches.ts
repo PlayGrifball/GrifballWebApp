@@ -141,7 +141,7 @@ const cornersOf = ({ attributes }: Geometry): string => Object.entries(attribute
 /** What a set must have in common with others to be drawn with them; null when it has to stay as it is. */
 function looksOf(set: Pieces, at: Matrix4, comesAndGoes: boolean): Looks | null {
   if (!isPlaced(set, at)) return null;
-  const material = set.material as Lit, shadows = [set.castShadow, set.receiveShadow];
+  const material = set.material as Material, shadows = [set.castShadow, set.receiveShadow];
   if (!plainLook(material)) return comesAndGoes ? { like: [material.uuid, ...shadows, cornersOf(set.geometry)].join('|'), map: null, glow: null, own: material } : null;
   if (material.lightMap || material.bumpMap || material.displacementMap || !cornersFit(set.geometry)) return null;
   const { map, emissiveMap } = material;
