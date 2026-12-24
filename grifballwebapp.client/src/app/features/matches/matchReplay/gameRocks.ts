@@ -160,6 +160,9 @@ function layRock(THREE: Three, material: Standard, rock: RockExtension, pictures
   const baked = new Set([material.map, material.aoMap, material.roughnessMap, material.metalnessMap].filter((t): t is Texture => !!t));
   material.map = material.aoMap = material.roughnessMap = material.metalnessMap = null;
   for (const texture of baked) texture.dispose();
+  // A rock is no metal (EXACT: the service bakes none). The baked picture said so, over glTF's default of 1: with the
+  // picture gone and the 1 left, a rock was all metal, with no diffuse light, and black wherever the sun did not reach
+  material.metalness = 0;
   material.color.setRGB(1, 1, 1);
   joinShader(material, ROCK_PATCH, shader => {
     if (!shader.fragmentShader.includes(NORMALS) || !shader.fragmentShader.includes(OCCLUSION) || !shader.vertexShader.includes(PLACED)) return;
