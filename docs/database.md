@@ -627,7 +627,7 @@ erDiagram
 
 ### Xbox
 
-Xbox users, past gamertags, XUID lookups, images and equipped armor (10 tables).
+Xbox users, past gamertags, XUID lookups, images and equipped armor (12 tables).
 
 ```mermaid
 erDiagram
@@ -637,6 +637,14 @@ erDiagram
     PastGamertags {
         int XboxGamertagHistoryID PK
         long XboxUserID FK
+    }
+    SpartanPictures {
+        string Id PK
+    }
+    UserSpartanFilePictures {
+        int UserId PK, FK
+        string Name PK, FK
+        string PictureId PK, FK
     }
     UserSpartanFiles {
         int UserId PK, FK
@@ -667,6 +675,8 @@ erDiagram
     Users {
         external Auth
     }
+    SpartanPictures ||--o{ UserSpartanFilePictures : "PictureId"
+    UserSpartanFiles ||--o{ UserSpartanFilePictures : "UserId, Name"
     UserSpartanRenders ||--o{ UserSpartanFiles : "UserId"
     Users ||--o{ UserSpartanRenders : "UserId"
     Users ||--o{ UserSpartans : "UserId"
