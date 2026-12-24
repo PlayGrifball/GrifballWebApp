@@ -2169,7 +2169,13 @@ describe('with the game\'s own clips', () => {
           said.drawn.push({ name: drawn.name, target: renderer.getRenderTarget() });
           if (!['game-bloom', 'game-temporal', 'name-tag'].includes(drawn.name)) renderer.render(drawn, camera);
         },
-        compile: (root: Object3D) => { said.made.push({ name: root.name, target: renderer.getRenderTarget() }); }, initTexture: () => undefined, properties: { get: () => ({ currentProgram: said.program }) },
+        // Asked part by part or at once, it is one model's
+        compile: (part: Object3D) => {
+          let root = part;
+          while (root.parent && !(root.parent as Scene).isScene) root = root.parent;
+          const target = renderer.getRenderTarget(), last = said.made.at(-1);
+          if (last?.name !== root.name || last.target !== target) said.made.push({ name: root.name, target });
+        }, initTexture: () => undefined, properties: { get: () => ({ currentProgram: said.program }) },
         getContext: () => ({
           SIGNALED: 1,
           fenceSync: () => ({}), flush: () => undefined, deleteSync: () => undefined, getSyncParameter: () => (said.done ? 1 : 0),
@@ -2185,7 +2191,7 @@ describe('with the game\'s own clips', () => {
     const copying: FakeGraphics['graphics'] = async (THREE, canvas) => {
       const made = await ahead(THREE, canvas), renderer = made.renderer as unknown as { getContext(): object, compile(root: Object3D): void };
       const compile = (root: Object3D) => {
-        if (refuse && root.name === 'crowd') throw new Error('no shaders');
+        if (refuse && (root.name === 'crowd' || root.parent?.name === 'crowd')) throw new Error('no shaders');
         renderer.compile(root);
       };
       return { ...made, renderer: { ...renderer, compile, copyTextureToTexture: () => undefined, getContext: () => ({ ...renderer.getContext(), getParameter: () => 256 }) } as unknown as typeof made.renderer };

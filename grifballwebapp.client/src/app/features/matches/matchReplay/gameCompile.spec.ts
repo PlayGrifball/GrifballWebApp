@@ -47,6 +47,21 @@ describe('gameCompile', () => {
     expect(target()).toBe('canvas');
   });
 
+  it('asks for a few shaders at a time where it is told to, the card done with those before the next', async () => {
+    const { renderer, said, root, target } = stage();
+
+    await compileAhead(renderer, root, camera, new THREE.Scene(), 'float target', { few: 1 });
+
+    // 'again' wears the first's material, and 'several' has nothing new; one that has no shader yet does not count
+    expect(said.slice(0, 6)).toEqual(['compile first for float target', 'done', 'compile other for float target', 'done', 'compile unmade for float target', 'done']);
+    expect(said.filter(line => line.startsWith('ask'))).toEqual(['ask one', 'ask two']);
+    expect(target()).toBe('canvas');
+
+    said.length = 0;
+    await compileAhead(renderer, root, camera, new THREE.Scene(), null, { few: 1, gone: () => true });
+    expect(said.filter(line => line.startsWith('compile'))).withContext('nobody waits').toEqual([]);
+  });
+
   it('draws one thing for each shader as it is done, the next once the card is, and sends pictures while none is', async () => {
     const { renderer, said, root } = stage({ looks: { one: 3, two: 1 } });
 

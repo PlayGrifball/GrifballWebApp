@@ -78,6 +78,43 @@ export interface Ahead {
   passes?: readonly Pass[];
   /** What else is to be done before anything is drawn, once the pictures are sent: one at a time, the page going on between. */
   jobs?: readonly (() => void)[];
+  /** How many shaders the card is asked for at a time; all at once without (or 0). A picture asked for meanwhile waits for these alone, but a card that makes them side by side takes longer. */
+  few?: number;
+}
+
+/** Asks for the shaders of what is under a part, as they are for `into` and the lights of `lit`. */
+const asking = (renderer: CompileRenderer, camera: Camera) => (part: Object3D, into: unknown, lit: Object3D): void => {
+  const before = renderer.getRenderTarget();
+  try {
+    renderer.setRenderTarget(into);
+    renderer.compile(part, camera, lit);
+  } finally {
+    renderer.setRenderTarget(before);
+  }
+};
+
+/** Asks for the shaders under `root` a part at a time, and goes on once the card is `done` with each `few` new ones. */
+async function inGroups(root: Object3D, few: number, ask: (part: Object3D) => void, programOf: (material: unknown) => unknown, done: () => Promise<void>, gone: () => boolean): Promise<void> {
+  const asked = new Set<unknown>();
+  for (const part of onePerMaterial(root)) {
+    if (gone()) return;
+    ask(part);
+    const before = asked.size;
+    for (const material of [(part as InstanceType<Three['Mesh']>).material].flat()) asked.add(programOf(material));
+    if (asked.size > before && asked.size % few === 0) await done();
+  }
+}
+
+/** One thing under `root` for each material: with all of them, every material is there. */
+function onePerMaterial(root: Object3D): Object3D[] {
+  const known = new Set<unknown>();
+  const found: Object3D[] = [];
+  root.traverse(part => {
+    const materials = [(part as InstanceType<Three['Mesh']>).material ?? []].flat(), fresh = materials.filter(material => !known.has(material));
+    fresh.forEach(material => known.add(material));
+    if (fresh.length > 0) found.push(part);
+  });
+  return found;
 }
 
 /** One thing under `root` for each shader its materials have that is not among the `seen`. */
@@ -99,22 +136,12 @@ export function onePerShader(root: Object3D, programOf: (material: unknown) => o
  * another one for the canvas); at once with a renderer that cannot. A `root` that is the scene itself must be the same
  * object, or its lights are counted twice. Everything must be joined to the materials' shaders by now.
  */
-export async function compileAhead(renderer: unknown, root: Object3D, camera: Camera, scene: Object3D, target: unknown, { draw, gone = () => false, seen, later, passes = [], jobs = [] }: Ahead = {}): Promise<void> {
+export async function compileAhead(renderer: unknown, root: Object3D, camera: Camera, scene: Object3D, target: unknown, { draw, gone = () => false, seen, later, passes = [], jobs = [], few }: Ahead = {}): Promise<void> {
   if (!canCompile(renderer)) {
     for (const job of jobs) job();
     return;
   }
-  const before = renderer.getRenderTarget();
-  try {
-    for (const pass of passes) {
-      renderer.setRenderTarget(pass.target);
-      renderer.compile(pass.root, camera, pass.root);
-    }
-    renderer.setRenderTarget(target);
-    renderer.compile(root, camera, scene);
-  } finally {
-    renderer.setRenderTarget(before);
-  }
+  const ask = asking(renderer, camera);
   const kept = (material: unknown) => renderer.properties.get(material) as { currentProgram?: Program, uniforms?: Record<string, { value?: unknown }> };
   const materialOf = (part: Object3D) => (part as InstanceType<Three['Mesh']>).material, programOf = (part: Object3D) => kept(materialOf(part)).currentProgram!;
   /** Goes on once the card is done with what `ask` asks. */
@@ -122,6 +149,9 @@ export async function compileAhead(renderer: unknown, root: Object3D, camera: Ca
     ask();
     await cardDone(renderer.getContext(), gone);
   };
+  for (const pass of passes) ask(pass.root, pass.target, pass.root);
+  if (few) await inGroups(root, few, part => { ask(part, target, scene); }, material => kept(material).currentProgram, () => thenDone(() => undefined), gone);
+  else ask(root, target, scene);
   // The card only takes the shaders in: they are made after
   await thenDone(() => undefined);
   const waits = (material: unknown) => !!later && later.waits(material), uniformsOf = (material: unknown) => kept(material).uniforms;

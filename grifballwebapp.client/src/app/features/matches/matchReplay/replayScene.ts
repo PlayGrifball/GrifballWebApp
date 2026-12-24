@@ -151,6 +151,8 @@ const outlineNear = 20;
 const outlineWidest = 2;
 /** How long after the last Spartan came they are put together in a few drawings (replayCrowd.ts). */
 const CROWD_AFTER_MS = 1500;
+/** How many shaders the graphics card is asked for at a time while the picture goes on: it waits for those it is at. The court's are asked for all at once, the picture stands then. */
+const FEW_SHADERS = 2;
 /**
  * The sun's shadow map: its texels a side, and how far from the court's middle it reaches, in court spans: far enough
  * that the map's tall pieces round the court (its towers, which shade half the floor in the game's pictures) are in it.
@@ -281,7 +283,7 @@ export interface ReplayScene {
 }
 
 /** What makeShaders is to make besides the shaders of what is under a root, and whether nobody waits for them any more. */
-interface ToMake { pictures?: Promise<unknown>, passes?: readonly Pass[], jobs?: readonly (() => void)[], gone?: () => boolean }
+interface ToMake { pictures?: Promise<unknown>, passes?: readonly Pass[], jobs?: readonly (() => void)[], gone?: () => boolean, few?: number }
 
 /** Makes the scene; `lost` is called if the browser takes the canvas's WebGL away (out of GPU memory, say). */
 export type ReplaySceneFactory = (canvas: HTMLCanvasElement, replay: Replay, court: ReplayCourt | null, colors: HudColors, lost: () => void) => Promise<ReplayScene>;
@@ -798,7 +800,7 @@ export const createReplayScene = async (
     }
   };
   /** Has the shaders of what is under `root` (the whole scene without one) made in the background, joined to all they are to be joined to. */
-  const makeShaders = async (root: Object3D = view.scene, { pictures, passes, jobs, gone = () => disposed }: ToMake = {}) => {
+  const makeShaders = async (root: Object3D = view.scene, { pictures, passes, jobs, gone = () => disposed, few = FEW_SHADERS }: ToMake = {}) => {
     joinNewcomers(root);
     occlusion?.join(root, water?.waters);
     display?.meter?.join(root);
@@ -807,7 +809,7 @@ export const createReplayScene = async (
       await display?.meter?.settled();
       await compileAhead(renderer, root, camera, view.scene, display?.target ?? null, {
         draw: part => view.alone(part, camera, () => { drawUnseen(); }),
-        gone, seen: drawnWith, passes, jobs,
+        gone, seen: drawnWith, passes, jobs, few,
         later: pictures && { come: pictures, waits: material => (material as Material | undefined)?.userData['coated'] === true },
       });
     } finally {
@@ -825,7 +827,7 @@ export const createReplayScene = async (
       await display?.meter?.settled();
       await compileAhead(renderer, root, camera, firstPerson.scene, display?.target ?? null, {
         draw: part => armsView.alone(part, camera, () => { drawUnseen(armsView.scene); }),
-        gone: () => disposed, seen: drawnWith,
+        gone: () => disposed, seen: drawnWith, few: FEW_SHADERS,
       });
     } finally {
       preparing--;
@@ -1246,7 +1248,7 @@ export const createReplayScene = async (
       const gone = () => disposed || turn !== courtTurn;
       if (!gone()) await Promise.race([Promise.all(coming), new Promise<void>(go => { overtaken = go; })]);
       if (gone()) return;
-      await makeShaders(view.scene, { pictures, passes: rehearse(), jobs, gone });
+      await makeShaders(view.scene, { pictures, passes: rehearse(), jobs, gone, few: 0 });
     } finally {
       // (another court's may be being made since)
       if (making === turn) making = null;
