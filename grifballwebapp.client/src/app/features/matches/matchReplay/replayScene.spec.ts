@@ -360,7 +360,8 @@ describe('createReplayScene', () => {
 
   it('looks through the eyes of a player whose arms have not come, or whose hands are empty, as before', async () => {
     const file = sampleReplayFile();
-    file.weapons = [{ tick: 600, player: 0, weapon: 'Gravity Hammer' }, { tick: 1150, player: 0 }];
+    // A match of other weapons than Grifball's: there, what the film calls empty hands are
+    file.weapons = [{ tick: 600, player: 0, weapon: 'Gravity Hammer' }, { tick: 1150, player: 0 }, ...[600, 700].map(tick => ({ tick, player: 1, weapon: 'BR75' }))];
     const empty = readReplay(file);
     const scene = await createReplayScene(sized(), empty, null, colors, none, log(), graphics);
     scene.look('first', 1);
@@ -455,9 +456,12 @@ describe('createReplayScene', () => {
     expect(look.side).toBe(THREE.BackSide);
     expect(look.color.getHexString()).toBe(new THREE.Color(colors.red).getHexString());
     expect((glow.parent as InstanceType<typeof THREE.Mesh>).geometry).toBe(glow.geometry);
-    const shader = { vertexShader: 'void main() {\n#include <begin_vertex>\n}' };
+    const shader = { vertexShader: 'void main() {\n#include <begin_vertex>\n#include <project_vertex>\n}' };
     look.onBeforeCompile(shader as never, null as never);
-    expect(shader.vertexShader).toContain('transformed += normalize(normal) * 0.0220 * clamp(away / 20.0, 1.0, 2.0);');
+    // As wide on a weapon, whose model is a third the size and stands scaled up under its hand
+    expect(shader.vertexShader).toContain('transformed += normalize(normal) * 0.0220 / grown * clamp(away / 20.0, 1.0, 2.0);');
+    // Round its edge alone: the shell is as deep as if it stood a little behind, where the armor in front of it covers it
+    expect(shader.vertexShader).toContain('#include <project_vertex>\n  vec4 behind = projectionMatrix * (mvPosition - vec4(0.0, 0.0, 0.15, 0.0));\n  gl_Position.z = behind.z / behind.w * gl_Position.w;');
     scene.dispose();
 
     // A skinned piece's outline is on the same bones
@@ -470,6 +474,11 @@ describe('createReplayScene', () => {
     const shell = skinned.getObjectByName('team-glow') as InstanceType<typeof THREE.SkinnedMesh>;
     expect(shell.isSkinnedMesh).toBeTrue();
     expect(shell.skeleton).toBe(skinned.skeleton);
+
+    // What is seen through (the sword's blade) has none: from behind, it would show through as a solid sheet of the team's color
+    const armed = new THREE.Group().add(new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial()), new THREE.Mesh(new THREE.BufferGeometry(), new THREE.ShaderMaterial({ transparent: true })));
+    teamGlow(THREE, armed, '#0000ff');
+    expect(armed.children.map(piece => piece.children.length)).toEqual([1, 0]);
 
     // Many pieces: no outlines, a tint, but not over what glows by its own picture or cannot glow
     const many = new THREE.Group();
@@ -800,7 +809,7 @@ describe('with the game\'s own clips', () => {
       scene.dispose();
     });
 
-    it('holds nothing but the ball while carrying it, and nothing in empty hands, even where the model shows a sword at rest', async () => {
+    it('holds nothing but the ball while carrying it, and never a sword the film does not name, even where the model shows a sword at rest', async () => {
       const replay = readReplay(realMoments());
       const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
       expect(await scene.animations('hammer', clipsOf('hammer'))).toBeTrue();
@@ -830,7 +839,7 @@ describe('with the game\'s own clips', () => {
       scene.show(momentsAt(replay, 7700), null);
       expect(part('hammer', 1).scale.x).toBeGreaterThan(0);
       scene.show(momentsAt(replay, 7930), null);
-      expect(part('hammer', 1).scale.x).withContext('empty hands, then a rifle').toBeCloseTo(0, 6);
+      expect(part('hammer', 1).scale.x).withContext('where the film says empty hands, then a rifle').toBeGreaterThan(0);
       scene.dispose();
     });
 
@@ -904,14 +913,14 @@ describe('with the game\'s own clips', () => {
 
       // Before any moment is shown: nothing, not even the stance's weapon
       expect(shownWeapons(1)).toEqual([]);
-      // Bo: the sword 7388 to 7427, the hammer 7606 to 7911, empty hands (7930), a rifle (8000); Ana carries the ball from 7256
+      // Bo: the sword 7388 to 7427, the hammer 7606 to 7911, then what the film calls empty hands (7930) and a rifle (8000): the hammer still. Ana carries the ball from 7256
       const seen = new Map<number, string[]>();
       for (const tick of [7400, 7700, 7930, 8000, 8300, 8600]) {
         scene.show(momentsAt(replay, tick), null);
         seen.set(tick, shownWeapons(1));
         expect(shownWeapons(0)).withContext(`Ana, tick ${tick}`).toEqual([]);
       }
-      expect([...seen]).toEqual([[7400, ['Energy Sword']], [7700, ['Gravity Hammer']], [7930, []], [8000, []], [8300, ['Gravity Hammer']], [8600, []]]);
+      expect([...seen]).toEqual([[7400, ['Energy Sword']], [7700, ['Gravity Hammer']], [7930, ['Gravity Hammer']], [8000, ['Gravity Hammer']], [8300, ['Gravity Hammer']], [8600, ['Gravity Hammer']]]);
       scene.dispose();
     });
 

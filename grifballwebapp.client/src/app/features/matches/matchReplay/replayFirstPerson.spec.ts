@@ -137,10 +137,9 @@ describe('firstPersonMotion', () => {
   });
 
   it('tells a draw from the weapon taken out, the first of the life as the initial one', () => {
-    // The rifle is no Grifball weapon: the hammer is the first thing held
-    expect(motionAt(acting(), 660).ready).toEqual({ since: 0.5, initial: true });
+    // The rifle is no Grifball weapon: the hammer was in hand all the while, since the life began
+    expect(motionAt(acting(), 660).ready).toEqual({ since: 1, initial: true });
     expect(motionAt(acting(), 1230).ready).toEqual({ since: 0.5, initial: false });
-    expect(motionAt(acting(), 610).ready).toBeNull();
     // The same weapon named again is no draw: held since it was first taken out
     const again = acting();
     again.weapons = [{ tick: 600, player: 0, weapon: 'Gravity Hammer' }, { tick: 630, player: 0, weapon: 'Gravity Hammer' }];
