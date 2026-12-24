@@ -141,9 +141,8 @@ async function drawnWhole(page: Page, complaints: string[], left: (record: GlRec
     record = await readGl(page);
     return record.broken.length + record.errors.length + complaints.length > 0 || left(record).length === 0;
   }, { timeout, intervals: [500] }).toBe(true).catch(() => { /* What is missing is named below */ });
-  expect(record.broken, 'shaders that did not build').toEqual([]);
-  expect(record.errors, 'WebGL errors').toEqual([]);
-  expect(complaints, 'what the page complained of').toEqual([]);
+  // Together: the console's word on a fault says more than the fault
+  expect({ broken: record.broken, errors: record.errors, complaints }).toEqual({ broken: [], errors: [], complaints: [] });
   expect(left(record), 'parts not drawn').toEqual([]);
   return record;
 }

@@ -42,20 +42,33 @@ export async function recordGl(page: Page): Promise<void> {
       current.set(this, program);
       useProgram.call(this, program);
     };
-    /** After a draw: that it was made, and what WebGL thinks of it (an error of a call since the last draw shows here too). */
+    /** What WebGL thinks of the calls made since it was last asked. */
+    const check = (context: WebGL2RenderingContext, at: string) => {
+      const names: Record<number, string> = { [context.INVALID_ENUM]: 'INVALID_ENUM', [context.INVALID_VALUE]: 'INVALID_VALUE', [context.INVALID_OPERATION]: 'INVALID_OPERATION',
+        [context.INVALID_FRAMEBUFFER_OPERATION]: 'INVALID_FRAMEBUFFER_OPERATION', [context.OUT_OF_MEMORY]: 'OUT_OF_MEMORY', [context.CONTEXT_LOST_WEBGL]: 'CONTEXT_LOST_WEBGL' };
+      for (let error = context.getError(); error !== context.NO_ERROR; error = context.getError()) {
+        errors.add(`${names[error] ?? error} at ${at}`);
+        if (error === context.CONTEXT_LOST_WEBGL) break;
+      }
+    };
+    /** After a draw: that it was made, and whether WebGL took it. */
     const after = (context: WebGL2RenderingContext, count: number) => {
       const program = current.get(context);
       if (!program) return;
       contexts.set(program, context);
       const counts = drawn.get(program) ?? new Set();
       drawn.set(program, counts.add(count));
-      const names: Record<number, string> = { [context.INVALID_ENUM]: 'INVALID_ENUM', [context.INVALID_VALUE]: 'INVALID_VALUE', [context.INVALID_OPERATION]: 'INVALID_OPERATION',
-        [context.INVALID_FRAMEBUFFER_OPERATION]: 'INVALID_FRAMEBUFFER_OPERATION', [context.OUT_OF_MEMORY]: 'OUT_OF_MEMORY', [context.CONTEXT_LOST_WEBGL]: 'CONTEXT_LOST_WEBGL' };
-      for (let error = context.getError(); error !== context.NO_ERROR; error = context.getError()) {
-        errors.add(`${names[error] ?? error} at a draw of ${count}`);
-        if (error === context.CONTEXT_LOST_WEBGL) break;
-      }
+      check(context, `a draw of ${count}`);
     };
+    // A picture's upload, told apart from the draw after it
+    for (const name of ['texImage2D', 'texSubImage2D', 'texSubImage3D', 'generateMipmap'] as const) {
+      const upload = gl[name] as (this: WebGL2RenderingContext, ...values: unknown[]) => void;
+      Object.assign(gl, { [name](this: WebGL2RenderingContext, ...values: unknown[]) {
+        check(this, `a call before ${name}`);
+        upload.apply(this, values);
+        check(this, name);
+      } });
+    }
     gl.drawElements = function (mode, count, type, offset) {
       drawElements.call(this, mode, count, type, offset);
       after(this, count);

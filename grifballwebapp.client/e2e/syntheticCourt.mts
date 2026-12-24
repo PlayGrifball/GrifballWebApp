@@ -40,12 +40,16 @@ function png(size: number, pixel: (x: number, y: number) => Rgba, height = size)
 }
 
 /** The court's few pictures, all 8 x 8: any slot of the look that wants a picture takes the one of these that suits it. */
+const bump = (x: number, y: number): Rgba => [128 + 20 * (x % 2), 128 + 20 * (y % 2), 250, 255];
+const smooth = (x: number, y: number): Rgba => [100 + 12 * x, 100 + 12 * y, 160, 255];
 const pictures = {
   checks: png(8, (x, y) => ((x + y) % 2 ? [220, 180, 140, 255] : [90, 120, 160, 255])),
   // A normal map: nearly flat, leaning one way and the other
-  bumps: png(8, (x, y) => [128 + 20 * (x % 2), 128 + 20 * (y % 2), 250, 255]),
+  bumps: png(8, bump),
   // Smooth, every channel at a middling value
-  noise: png(8, (x, y) => [100 + 12 * x, 100 + 12 * y, 160, 255]),
+  noise: png(8, smooth),
+  // A coating's own: it lets go of them once they are in its arrays, so nothing else may show them
+  swatch: png(8, smooth), swatchBumps: png(8, bump),
   // A cut-out's holes
   holes: png(8, (x, y) => [80, 160, 80, (x >> 1) % 2 === (y >> 1) % 2 ? 255 : 0]),
 };
@@ -57,7 +61,7 @@ const checks = uri(pictures.checks), bumps = uri(pictures.bumps), noise = uri(pi
 
 /** The material extensions the render service writes (infiniteCoating.ts, gameRocks.ts, hardLight.ts), with this court's own numbers. */
 const zone = (color: Triple): Json => ({
-  on: true, gradient: picture('noise'), normal: picture('bumps'), gradientScale: [2, 2], normalScale: [2, 2],
+  on: true, gradient: picture('swatch'), normal: picture('swatchBumps'), gradientScale: [2, 2], normalScale: [2, 2],
   top: color, mid: color.map(c => c / 2), bot: color.map(c => c / 4), roughness: 2, roughnessBlack: 0.5, roughnessWhite: 1, metallic: 0.5,
   scratchColor: [0.5, 0.5, 0.5], scratchMetallic: 0.5, scratchRoughness: 0.5, emissive: 0,
 });
