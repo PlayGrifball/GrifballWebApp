@@ -1,0 +1,198 @@
+import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
+import { forgetGlDraws, readGl, recordGl, type GlProgram, type GlRecord } from './glRecorder.mts';
+import { mockResponse, typed } from './mockApi.mts';
+import { indicesOf, PIECES, syntheticBall, syntheticCourt, type Piece } from './syntheticCourt.mts';
+import type { MatchDetailsDto } from '../src/generated/api/models';
+
+// The replay theater draws the map's court through many patches joined to three.js's shaders (matchReplay/shaderPatch.ts).
+// The unit tests read the patched text; only a browser compiles it. Here it is: a made-up court with one piece for each
+// kind of material and every part of the look switched on (syntheticCourt.mts), in a small canvas. Two faults that only
+// showed in a browser, which this is here to catch: a uniform with a name GLSL ES 3.00 keeps for itself (`flat`), and two
+// materials patched differently that shared one program, whose samplers then clashed.
+
+const matchID = '0f8fad5b-d9cb-469f-a165-70867728950e';
+/** The replay's floor, in meters: the lowest height of the mock's match (matchReplay in mockApi.mts), 475 feet. */
+const floor = 475 * 0.3048;
+
+// The software renderer, by name: a runner has no GPU, and Chromium no longer falls back to it unasked
+test.use({
+  launchOptions: {
+    args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
+    ...(process.env.PW_CHROMIUM_PATH ? { executablePath: process.env.PW_CHROMIUM_PATH } : {}),
+  },
+});
+
+/** What the page complained of: the console's errors and warnings, and errors thrown. */
+function complaintsOf(page: Page): string[] {
+  const complaints: string[] = [];
+  page.on('console', message => {
+    if (message.type() === 'error' || message.type() === 'warning') complaints.push(`${message.type()}: ${message.text()}`);
+  });
+  page.on('pageerror', error => complaints.push(`thrown: ${error.message}`));
+  return complaints;
+}
+
+/** Opens the mock's match with the made-up court as its map's, and its theater, in a small canvas. The court's requests. */
+async function openTheater(page: Page): Promise<string[]> {
+  const asked: string[] = [];
+  const model = (body: Buffer) => ({ status: 200, contentType: 'model/gltf-binary', body });
+  await page.route('**/api/**', route => {
+    const url = new URL(route.request().url());
+    const mocked = mockResponse('anon', url.pathname, url.search);
+    return mocked ? route.fulfill(mocked) : route.fallback();
+  });
+  await page.route(`**/api/matches/${matchID}`, route => {
+    const details = JSON.parse(mockResponse('anon', `/api/matches/${matchID}`)!.body) as MatchDetailsDto;
+    details.replay!.hasCourtModel = true;
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(typed('getMatchDetails', details)) });
+  });
+  await page.route('**/court-model*', route => {
+    asked.push(route.request().url());
+    return route.fulfill(model(syntheticCourt(floor)));
+  });
+  // Not what is tested here: no player has a Spartan, there are no clips, and the ball is a small board
+  await page.route('**/api/users/*/spartan', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(typed('getUserSpartan', {
+    choice: null, files: [], hasEquippedSet: false, progress: null, queuePosition: null, renderError: null, renderState: null, renderedAt: null, retryAt: null, weapon: null,
+  })) }));
+  for (const path of ['**/api/spartan-animations/*', '**/api/objects/ball']) await page.route(path, route => route.fulfill(model(syntheticBall())));
+
+  await recordGl(page);
+  // Few pixels: what is tested is that they are drawn, not how they look
+  await page.addInitScript(() => {
+    const small = new CSSStyleSheet();
+    small.replaceSync('.mr-stage { width: 256px !important; min-height: 0 !important; aspect-ratio: 16 / 9 !important; }');
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, small];
+  });
+  await page.goto(`/match/${matchID}`);
+  await page.getByRole('heading', { name: 'Replay', exact: true }).scrollIntoViewIfNeeded();
+  await page.getByRole('button', { name: 'Theater' }).click();
+  await theater(page).scrollIntoViewIfNeeded();
+  return asked;
+}
+const theater = (page: Page): Locator => page.getByLabel(/^Theater view\./);
+
+/** Whether a program reads a uniform, and it is not all 0. */
+const has = (program: GlProgram, name: string): boolean => program.uniforms[name]?.some(v => v !== 0) ?? false;
+const draws = (program: GlProgram, piece: Piece): boolean => program.counts.includes(indicesOf(piece));
+
+/** The parts of the look every lit piece of the court takes, each by a uniform that is 0 until the part is on. */
+const everyPiece = {
+  fog: 'gameFogB', 'volumetric fog': 'gameFogVolume', 'sky light': 'gameSkyReach', 'sky light\'s color': 'gameSkyUp', 'the game\'s highlights': 'gameGrazing', 'the game\'s diffuse light': 'gameDiffuse',
+  'the reflection volume': 'gameVolumeOn', 'the global cubemap': 'gameCubeReach', 'cloud shadows': 'gameCloudOn',
+  'the sun\'s cascades': 'CSM_cascades', 'the map\'s point light': 'pointLights[0].color', 'the map\'s spot light': 'spotLights[0].color',
+};
+/** The lit pieces, those of them the contact shading leaves out (see-through, cut-out or the water), and what each has of its own. */
+const litPieces: Piece[] = ['plain', 'textured', 'forgeBlock', 'glass', 'rock', 'water', 'emissive', 'cutOut', 'scoreLit', 'farRing', 'farTree', 'bed'];
+const unshaded: Piece[] = ['glass', 'cutOut', 'water'];
+const own: Partial<Record<Piece, string[]>> = {
+  forgeBlock: ['cForge'], rock: ['rockOwnStrength'], water: ['gameWaterShown', 'gameWaterSeen'], emissive: ['emissive'], farRing: ['farBias'],
+};
+/** What is drawn by a shader of its own: uniforms its program reads that are not 0, and none other's does together. */
+const ownShaders: Record<string, string[]> = {
+  'the sky, through the fog': ['aerosol', 'rayleighStrength', 'gameFogB'],
+  'the stars, through the fog': ['emissiveTiling', 'light', 'gameFogB'],
+  'the nebula, through the fog': ['strength', 'gameFogB'],
+  'the display transform': ['paperWhite', 'lutScale'],
+  'the contact shading': ['falloff', 'stride'],
+  'the light bridge': ['Global_Opacity', 'Emissive_Mult', 'gameFogB'],
+  'the light bridge\'s beam': ['diffuse_texture1_tint', 'gameFogB'],
+  'the energy stream': ['distortBy', 'tint', 'alpha'],
+  'the waterfall\'s steam': ['frames', 'columns'],
+  'the tower beam\'s column, through the fog': ['distortionStrength', 'axis', 'gameFogB'],
+  'the tower beam\'s ball': ['fresnel', 'intensity', 'opacity'],
+  'the tower beam\'s glow, through the fog': ['axis', 'fades', 'gameFogB'],
+  'the tower beam\'s halo': ['redOnly', 'axis'],
+};
+
+/** What of the look has not been drawn yet, each in words: empty once all of it is on. */
+function missing({ programs }: GlRecord): string[] {
+  const left: string[] = [];
+  for (const piece of litPieces) {
+    const wanted = [...Object.values(everyPiece), ...(unshaded.includes(piece) ? [] : ['gameAoLights']), ...(own[piece] ?? [])];
+    // The program that comes nearest: a piece is drawn by others too (the shadow maps', the depth's)
+    const lacks = programs.filter(program => draws(program, piece)).map(program => wanted.filter(name => !has(program, name)));
+    const nearest = lacks.sort((a, b) => a.length - b.length)[0];
+    if (!nearest) left.push(`${piece}: not drawn`);
+    else if (nearest.length > 0) left.push(`${piece}: drawn without ${nearest.join(', ')}`);
+  }
+  for (const [part, uniforms] of Object.entries(ownShaders))
+    if (!programs.some(program => uniforms.every(name => has(program, name)))) left.push(`${part}: not drawn`);
+  return left;
+}
+
+/** How many different colors the canvas shows, to eight steps a channel: a blank one shows one. */
+async function colorsShown(page: Page, picture: Buffer): Promise<number> {
+  return page.evaluate(async data => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${data}`;
+    await image.decode();
+    const canvas = new OffscreenCanvas(image.width, image.height), context = canvas.getContext('2d')!;
+    context.drawImage(image, 0, 0);
+    const pixels = context.getImageData(0, 0, image.width, image.height).data, colors = new Set<number>();
+    for (let i = 0; i < pixels.length; i += 4) colors.add((pixels[i] >> 5) * 64 + (pixels[i + 1] >> 5) * 8 + (pixels[i + 2] >> 5));
+    return colors.size;
+  }, picture.toString('base64'));
+}
+
+/** Waits until `left` names nothing more, or something is wrong already; then nothing may be: no shader, no draw, no word from the page. */
+async function drawnWhole(page: Page, complaints: string[], left: (record: GlRecord) => string[], timeout: number): Promise<GlRecord> {
+  let record: GlRecord = { broken: [], errors: [], programs: [] };
+  await expect.poll(async () => {
+    record = await readGl(page);
+    return record.broken.length + record.errors.length + complaints.length > 0 || left(record).length === 0;
+  }, { timeout, intervals: [500] }).toBe(true).catch(() => { /* What is missing is named below */ });
+  expect(record.broken, 'shaders that did not build').toEqual([]);
+  expect(record.errors, 'WebGL errors').toEqual([]);
+  expect(complaints, 'what the page complained of').toEqual([]);
+  expect(left(record), 'parts not drawn').toEqual([]);
+  return record;
+}
+
+/** The theater's picture, kept with the test's results, is not a blank one. */
+async function notBlank(page: Page, info: TestInfo): Promise<void> {
+  const picture = await theater(page).screenshot();
+  await info.attach('theater', { body: picture, contentType: 'image/png' });
+  expect(await colorsShown(page, picture)).toBeGreaterThan(8);
+}
+
+test('every shader of the replay court builds and draws, with every part of its look on', async ({ page }, info) => {
+  test.setTimeout(120_000);
+  const complaints = complaintsOf(page);
+  const asked = await openTheater(page);
+
+  const { programs } = await drawnWhole(page, complaints, missing, 90_000);
+  expect(asked).toHaveLength(1);
+  expect(asked[0]).not.toContain('phone');
+  await notBlank(page, info);
+
+  // The map's scoreboard: the first team's 0 at the start, its 1 at the end, the other segment not there
+  expect(programs.some(program => draws(program, 'scoreDark'))).toBe(false);
+  await page.getByLabel('Position in the match').fill('60');
+  const scored = ({ programs: now }: GlRecord) => now.some(program => draws(program, 'scoreDark')) ? [] : ['the score of 1'];
+  await drawnWhole(page, complaints, scored, 20_000);
+  await forgetGlDraws(page);
+  const after = await drawnWhole(page, complaints, scored, 20_000);
+  expect(after.programs.some(program => draws(program, 'scoreLit'))).toBe(false);
+});
+
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 390, height: 800 } });
+
+  test('the court\'s phone copy builds and draws in the plain look', async ({ page }, info) => {
+    test.setTimeout(60_000);
+    const complaints = complaintsOf(page);
+    const asked = await openTheater(page);
+
+    // The ring lies past the camera's far plane, which only the desktop's look brings nearer; the board shows one segment
+    const pieces = (Object.keys(PIECES) as Piece[]).filter(piece => piece !== 'farRing' && piece !== 'scoreDark');
+    const { programs } = await drawnWhole(page, complaints, record => pieces
+      .filter(piece => !record.programs.some(program => draws(program, piece) && has(program, 'roughness') && has(program, 'directionalLights[0].color')))
+      .map(piece => `${piece}: not drawn`), 45_000);
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toContain('phone=true');
+    // None of the desktop's look, which a phone has no room for
+    const heavy = ['gameFogB', 'gameSkyReach', 'gameAoLights', 'gameWaterShown', 'CSM_cascades', 'cForge', 'rockOwnStrength', 'Global_Opacity', 'paperWhite'];
+    expect(heavy.filter(name => programs.some(program => name in program.uniforms))).toEqual([]);
+    await notBlank(page, info);
+  });
+});
