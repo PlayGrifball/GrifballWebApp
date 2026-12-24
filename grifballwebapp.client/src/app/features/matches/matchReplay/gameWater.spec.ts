@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { AMBIENT_FRAGMENT } from './gameAmbient';
 import { FOG_COLOR, FOG_PATCH } from './gameFog';
 import {
-  gameWater, GameWaterSettings, packSpread, packWaves, Pixels, readGameWater, readPixels, underWater, WATER_AT, WATER_FIELDS, WATER_FOG, WATER_PATCH, WATER_MIRROR_SEEN, WATER_SKY_SEEN, WATER_UNIT, waterColor, waterEdge, waterFragment,
+  CAUSTICS_FADE, gameWater, GameWaterSettings, packSpread, packWaves, Pixels, readGameWater, readPixels, spreadCopies, underWater, WATER_AT, WATER_FIELDS, WATER_FOG, WATER_PATCH, WATER_MIRROR_SEEN, WATER_SKY_SEEN, WATER_UNIT, waterColor, waterEdge, waterFragment,
   waterGlsl, waterLight, WaterRenderer, WaterValues, waterVista, waveBlend, waveStrength,
 } from './gameWater';
 import { joinShader } from './shaderPatch';
@@ -281,8 +281,11 @@ describe('gameWater', () => {
     expect(Array.from(spread.image.data as Uint8Array).slice(0, 4)).toEqual([40, 3, 4, 255]);
     for (const texture of [waves, spread]) {
       expect([texture.flipY, texture.wrapS, texture.wrapT]).toEqual([false, THREE.RepeatWrapping, THREE.RepeatWrapping]);
-      expect([texture.minFilter, texture.generateMipmaps, texture.colorSpace]).toEqual([THREE.LinearMipmapLinearFilter, true, THREE.NoColorSpace]);
+      expect([texture.minFilter, texture.colorSpace]).toEqual([THREE.LinearMipmapLinearFilter, THREE.NoColorSpace]);
     }
+    // The caustics bring their own smaller copies, down to one pixel; the waves' are the card's plain averages
+    expect([waves.generateMipmaps, waves.mipmaps?.length]).toEqual([true, 0]);
+    expect([spread.generateMipmaps, spread.mipmaps?.map(copy => [copy.width, copy.height])]).toEqual([false, [[2, 1], [1, 1]]]);
   });
 
   it('takes four textures of its own and gives back the material\'s normal picture: WebGL has 16 for a material on Windows and Macs', () => {
@@ -292,6 +295,30 @@ describe('gameWater', () => {
     expect(water.normalMap).toBeNull();
     // Its own light covers what is under it; the light the camera's meter reads in the alpha stays that one's
     expect(water).toEqual(jasmine.objectContaining({ blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }));
+  });
+
+  it('fades the caustics\' smaller copies to their mean, as the game\'s picture does, and not the noise beside them', () => {
+    const size = 64, contrast = (data: Uint8Array, channel: number) => {
+      const values = Array.from({ length: data.length / 4 }, (_, i) => data[i * 4 + channel]);
+      return [Math.max(...values) - Math.min(...values), values.reduce((sum, value) => sum + value, 0) / values.length];
+    };
+    // One half dark and one bright: plain averages keep all of the difference until the last copy
+    const data = Uint8Array.from({ length: size * size * 4 }, (_, i) => ((i >> 2) % size < size / 2 ? 50 : 150));
+
+    const copies = spreadCopies(data, size, size);
+
+    expect(copies.map(copy => copy.width)).toEqual([64, 32, 16, 8, 4, 2, 1]);
+    expect(copies[0].data).toBe(data);
+    expect(copies.map(copy => contrast(copy.data, 0))).toEqual([[100, 100], [80, 100], [60, 100], [40, 100], [20, 100], [0, 100], [0, 100]]);
+    expect(copies.map(copy => contrast(copy.data, 1)[0])).toEqual([100, 100, 100, 100, 100, 100, 0]);
+    expect(CAUSTICS_FADE).toBe(5);
+  });
+
+  it('takes a picture that is wider than high down to one pixel', () => {
+    const copies = spreadCopies(Uint8Array.from([0, 0, 0, 255, 100, 100, 100, 255, 40, 40, 40, 255, 60, 60, 60, 255]), 4, 1);
+
+    expect(copies.map(copy => [copy.width, copy.height])).toEqual([[4, 1], [2, 1], [1, 1]]);
+    expect(Array.from(copies[1].data)).toEqual([50, 50, 50, 255, 50, 50, 50, 255]);
   });
 
   it('packs the waves by their red and green, and the noise beside the caustics, each by its own curve', () => {

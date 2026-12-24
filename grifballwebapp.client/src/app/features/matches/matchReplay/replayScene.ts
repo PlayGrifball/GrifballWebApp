@@ -414,8 +414,9 @@ export const createReplayScene = async (
     const texture = (i: number) => gltf.parser.getDependency('texture', i);
     if (!onPhone()) await applyInfiniteCoatings(THREE, gltf.scene, texture, log, drawing.anisotropy, later);
     // The light bridges' panels as the game draws them: their frame, glyphs, circuits and moving energy. Through the
-    // game's display transform they take the game's camera exposure, as the game's shader does
-    await applyHardLights(THREE, gltf.scene, texture, log, undefined, throughGame ? GAME_HARD_LIGHT : undefined, throughGame ? 2 ** GAME_EXPOSURE_EV : undefined);
+    // game's display transform they take the game's camera exposure, as the game's shader does. A phone in the plain
+    // look keeps their flat color
+    if (!onPhone() || throughGame) await applyHardLights(THREE, gltf.scene, texture, log, undefined, throughGame ? GAME_HARD_LIGHT : undefined, throughGame ? 2 ** GAME_EXPOSURE_EV : undefined);
     // The rocks' three layers laid per pixel over each rock's own normals, as the game lays them: the grain of a
     // rock face, which a baked picture (a texel every meter or two of a cliff) cannot hold
     if (!onPhone()) await applyGameRocks(THREE, gltf.scene, texture, log, drawing.anisotropy);
