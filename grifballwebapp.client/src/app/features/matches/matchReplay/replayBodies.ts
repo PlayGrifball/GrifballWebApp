@@ -66,8 +66,8 @@ const holds = 1 - Math.exp(-stiff * every);
 /** What of a body was in the floor or a wall as it was let go comes out over this many seconds: put right at once, it would throw the body about. */
 const eases = 0.5;
 /** Lying longer than the first (seconds), a body loses its last speed, all of it from the second on. OURS: the game puts one to sleep. */
-const tiresFrom = 0.8;
-const tiredBy = 2;
+const tiresFrom = 0.5;
+const tiredBy = 1.6;
 const low = 0.65;
 /** Slower than this (meters a second, and radians) for so many kept steps, it lies still for good. */
 const stillBelow = 0.1;
@@ -87,7 +87,7 @@ interface Joint {
 }
 
 const cross = (a: ArrayLike<number>, b: ArrayLike<number>, into: Float64Array) => {
-  const [x, y, z] = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const x = a[1] * b[2] - a[2] * b[1], y = a[2] * b[0] - a[0] * b[2], z = a[0] * b[1] - a[1] * b[0];
   into[0] = x; into[1] = y; into[2] = z;
   return into;
 };
@@ -117,7 +117,8 @@ export function bodiesFrom(ragdoll: Ragdoll, start: BodiesStart): BodiesFall {
   const lightTurn = Float64Array.from(bodies.flatMap(body => body.inertia.map(i => 1 / i)));
 
   const axes = (i: number) => {
-    const [x, y, z, r] = [q[i * 4], q[i * 4 + 1], q[i * 4 + 2], q[i * 4 + 3]];
+    const j = i * 4;
+    const x = q[j], y = q[j + 1], z = q[j + 2], r = q[j + 3];
     const o = i * 9;
     m[o] = 1 - 2 * (y * y + z * z); m[o + 1] = 2 * (x * y - z * r); m[o + 2] = 2 * (x * z + y * r);
     m[o + 3] = 2 * (x * y + z * r); m[o + 4] = 1 - 2 * (x * x + z * z); m[o + 5] = 2 * (y * z - x * r);
@@ -126,7 +127,7 @@ export function bodiesFrom(ragdoll: Ragdoll, start: BodiesStart): BodiesFall {
   /** A direction in a part's own axes, in the scene's. */
   const out = (i: number, d: ArrayLike<number>, into: Float64Array) => {
     const o = i * 9;
-    const [x, y, z] = [d[0], d[1], d[2]];
+    const x = d[0], y = d[1], z = d[2];
     into[0] = m[o] * x + m[o + 1] * y + m[o + 2] * z;
     into[1] = m[o + 3] * x + m[o + 4] * y + m[o + 5] * z;
     into[2] = m[o + 6] * x + m[o + 7] * y + m[o + 8] * z;
@@ -142,9 +143,9 @@ export function bodiesFrom(ragdoll: Ragdoll, start: BodiesStart): BodiesFall {
   /** Turns a part a little: by `share` radians about `d`, whatever its length. */
   const turn = (i: number, d: ArrayLike<number>, share: number) => {
     const o = i * 4;
-    const [x, y, z, r] = [q[o], q[o + 1], q[o + 2], q[o + 3]];
-    const [a, b, c] = [d[0] * share / 2, d[1] * share / 2, d[2] * share / 2];
-    const [nx, ny, nz, nr] = [x + a * r + b * z - c * y, y + b * r + c * x - a * z, z + c * r + a * y - b * x, r - a * x - b * y - c * z];
+    const x = q[o], y = q[o + 1], z = q[o + 2], r = q[o + 3];
+    const a = d[0] * share / 2, b = d[1] * share / 2, c = d[2] * share / 2;
+    const nx = x + a * r + b * z - c * y, ny = y + b * r + c * x - a * z, nz = z + c * r + a * y - b * x, nr = r - a * x - b * y - c * z;
     const long = Math.sqrt(nx * nx + ny * ny + nz * nz + nr * nr);
     q[o] = nx / long; q[o + 1] = ny / long; q[o + 2] = nz / long; q[o + 3] = nr / long;
     axes(i);
@@ -426,18 +427,21 @@ export function bodiesFrom(ragdoll: Ragdoll, start: BodiesStart): BodiesFall {
   let [lain, quiet, still] = [0, 0, false];
   const trunk = indexOf.get('b_pelvis') ?? 0;
 
-  const advance = (tired: number) => {
+  /** Moves a part on by its own speed, the pull down and what the air takes. */
+  const drift = (i: number, tired: number) => {
+    const [slows, calms] = [(1 - bodies[i].drag[0] * every) * tired, (1 - bodies[i].drag[1] * every) * tired];
+    for (let k = 0; k < 3; k++) { v[i * 3 + k] *= slows; w[i * 3 + k] *= calms; }
+    v[i * 3 + 1] -= gravity * every;
+    for (let k = 0; k < 3; k++) p[i * 3 + k] += v[i * 3 + k] * every;
+    turn(i, turning[i], every);
+  };
+  /** One small step. The parts are only kept out of each other in every `other` one: they come near slowly. */
+  const advance = (tired: number, other: boolean) => {
     pWas.set(p); qWas.set(q);
     touches = 0;
-    for (let i = 0; i < count; i++) {
-      const [slows, calms] = [(1 - bodies[i].drag[0] * every) * tired, (1 - bodies[i].drag[1] * every) * tired];
-      for (let k = 0; k < 3; k++) { v[i * 3 + k] *= slows; w[i * 3 + k] *= calms; }
-      v[i * 3 + 1] -= gravity * every;
-      for (let k = 0; k < 3; k++) p[i * 3 + k] += v[i * 3 + k] * every;
-      turn(i, turning[i], every);
-    }
+    for (let i = 0; i < count; i++) drift(i, tired);
     for (const joint of joints) { if (joint.hinge) bend(joint); else swivel(joint); }
-    for (let i = 0; i < ragdoll.pairs.length; i++) part(ragdoll.pairs[i], allowed[i], false);
+    if (other) for (let i = 0; i < ragdoll.pairs.length; i++) part(ragdoll.pairs[i], allowed[i], false);
     for (const joint of joints) tie(joint);
     for (let i = 0; i < count; i++) collide(i);
     for (let i = 0; i < count; i++) quicken(i);
@@ -447,7 +451,7 @@ export function bodiesFrom(ragdoll: Ragdoll, start: BodiesStart): BodiesFall {
   };
   const step = () => {
     const tired = Math.max(0, Math.min(1, (lain - tiresFrom) / (tiredBy - tiresFrom)));
-    for (let i = 0; i < parts; i++) advance(1 - tired * tired * 0.12);
+    for (let i = 0; i < parts; i++) advance(1 - tired * tired * 0.12, i % 2 === 0);
     if (p[trunk * 3 + 1] < start.floor + low) lain += 1 / keptRate;
     keep();
     const [now, before] = [kept[kept.length - 1], kept[kept.length - 2]];

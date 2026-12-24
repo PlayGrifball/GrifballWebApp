@@ -126,6 +126,27 @@ describe('dyingBody', () => {
     expect(weapon.position.distanceTo(inHand)).toBeLessThan(1e-9);
   });
 
+  it('lets what comes off the body fall from the tick of the death', () => {
+    const [group, model] = [new THREE.Group(), skeleton()];
+    group.add(model);
+    const thruster = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.05, 0.05));
+    model.getObjectByName('b_pelvis')!.add(thruster);
+    const stand = () => { group.position.set(0, 0, 0); };
+    const body = dyingBody(THREE, library, model, group, { blow: null, between: 0.05, before: stand, died: stand, speed: [6, 0, 0], aloft: 0, floor: 0, walls: [-30, -30, 30, 30], weapon: null, loose: [thruster], calm: false })!;
+    const at = (seconds: number) => {
+      body.pose(seconds, new THREE.Vector3());
+      group.updateMatrixWorld(true);
+      return thruster.getWorldPosition(new THREE.Vector3());
+    };
+    const hung = at(0);
+    expect(hung.distanceTo(placeOf(model, 'b_pelvis'))).toBeLessThan(0.05);
+    // The hips are still up in the recorded death as it lands; it went on with their speed
+    expect(at(0.7).y).toBeLessThan(0.3);
+    expect(placeOf(model, 'b_pelvis').y).toBeGreaterThan(0.9);
+    expect(at(0.7).x).toBeGreaterThan(1);
+    expect(at(0).distanceTo(hung)).toBeLessThan(1e-6);
+  });
+
   it('throws nobody for whoever asked for less motion', () => {
     const { at } = setUp({ blow: { weapon: 'hammer', way: [1, 0] }, speed: [15, 5, 0], calm: true });
     const down = at(4);
