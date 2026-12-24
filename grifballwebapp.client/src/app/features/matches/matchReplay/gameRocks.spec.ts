@@ -75,7 +75,7 @@ describe('gameRocks', () => {
 
     expect(await applyGameRocks(THREE, sceneOf(material, plain, material), load, log(), 8)).toBe(1);
 
-    expect(load.calls.allArgs().map(a => a[0]).sort()).toEqual([10, 11, 12, 13, 14, 15, 16]);
+    expect(load.calls.allArgs().map(a => a[0]).sort((a, b) => a - b)).toEqual([10, 11, 12, 13, 14, 15, 16]);
     expect([material.map, material.aoMap, material.roughnessMap, material.metalnessMap]).toEqual([null, null, null, null]);
     // Without the picture that said so it would be all metal, which takes none of the sky's diffuse light: black in shade
     expect(material.metalness).toBe(0);
