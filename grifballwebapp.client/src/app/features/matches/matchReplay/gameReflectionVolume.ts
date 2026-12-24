@@ -32,6 +32,7 @@
  * OURS, not the game's: a surface is in the volume or out of it, with no blend at the box's faces (the court's floor
  * and base walls lie well inside); outside it the sky alone is mirrored, as before.
  */
+import { GAME_SKY_REACH, PROBE_LIGHT, SKY_VISIBILITY } from './gameAmbient';
 import { joinShader } from './shaderPatch';
 
 type Three = typeof import('three');
@@ -51,6 +52,12 @@ export interface GameReflectionVolume { readonly position: Triple, readonly min:
  * camera's exposure: the game captures a cubemap at an exposure of 1 (0x1406576b8, 0x1422e50a9).
  */
 export const GAME_VOLUME_REACH = 0.5;
+/**
+ * FITTED, for a court whose file carries no light probes: what a surface facing up mirrors of the volume's cubemap, and
+ * 0.6 + 0.4 x the normal's rise of it for another facing. The rest of such a court's light is fitted without this
+ * (gameAmbient.ts's GAME_SKY_REACH), so it keeps the look it was fitted to.
+ */
+export const VOLUME_REACH_WITHOUT_PROBES = GAME_SKY_REACH * SKY_VISIBILITY.depthNear;
 /** Inferred: whether the volume's cubemap is drawn through the atmospheric fog (see the top). */
 export const GAME_VOLUME_FOG = false;
 /** The scene is drawn this many times with the court in it before the cubemap is: its pictures and shaders are the GPU's by then. */
@@ -87,9 +94,9 @@ export const VOLUME_LINE = 'vec4 envMapColor = textureLod( envMap, envMapRotatio
 /** The chunk that line is in. */
 export const VOLUME_CHUNK = 'envmap_physical_pars_fragment';
 export const VOLUME_UNIFORMS = /* glsl */ `
-uniform samplerCube gameVolumeMap;
+${PROBE_LIGHT}uniform samplerCube gameVolumeMap;
 uniform vec3 gameVolumeMin, gameVolumeMax, gameVolumeAt;
-uniform float gameVolumeOn, gameVolumeReach;
+uniform float gameVolumeOn, gameVolumeReach, gameVolumeReachUnlit;
 `;
 /**
  * Inside the volume's box the reflection is read from the volume's cubemap, fitted to the box: toward the point where
@@ -102,7 +109,7 @@ export const VOLUME_GLSL = /* glsl */ `vec4 envMapColor;
 				vec3 gameReach = ( mix( gameVolumeMin, gameVolumeMax, step( 0.0, reflectVec ) ) - gameWorld ) / gameAway;
 				vec3 gameLeaves = gameWorld + reflectVec * min( min( gameReach.x, gameReach.y ), gameReach.z );
 				envMapColor = textureLod( gameVolumeMap, normalize( gameLeaves - gameVolumeAt ), roughnessToMip( roughness ) );
-				envMapColor.rgb *= gameVolumeReach;
+				envMapColor.rgb *= gameProbeLight.a >= 0.0 ? gameVolumeReach : gameVolumeReachUnlit * ( 0.6 + 0.4 * transformDirectionByInverseViewMatrix( normal, viewMatrix ).y );
 			} else {
 				envMapColor = textureLod( envMap, envMapRotation * reflectVec, roughnessToMip( roughness ) );
 			}`;
@@ -115,7 +122,7 @@ export function gameVolumeUniforms(THREE: Three) {
     gameVolumeMax: { value: new THREE.Vector3() },
     gameVolumeAt: { value: new THREE.Vector3() },
     gameVolumeOn: { value: 0 },
-    gameVolumeReach: { value: GAME_VOLUME_REACH },
+    gameVolumeReach: { value: GAME_VOLUME_REACH }, gameVolumeReachUnlit: { value: VOLUME_REACH_WITHOUT_PROBES },
   };
 }
 export type GameVolumeUniforms = ReturnType<typeof gameVolumeUniforms>;
