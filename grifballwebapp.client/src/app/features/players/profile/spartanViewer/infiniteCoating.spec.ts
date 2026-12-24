@@ -344,7 +344,7 @@ describe('applyInfiniteCoatings', () => {
     }, { warn: () => undefined });
 
     // None has come yet
-    expect(asked.sort((x, y) => x - y)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    expect(new Set(asked)).toEqual(new Set([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]));
     come();
     expect(await coming).toBe(2);
     expect(asked).toHaveSize(12);
