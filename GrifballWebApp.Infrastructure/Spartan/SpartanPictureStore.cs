@@ -1,5 +1,6 @@
 using GrifballWebApp.Application.Spartan;
 using GrifballWebApp.Domain.Players;
+using GrifballWebApp.Infrastructure.HaloInfinite;
 using Microsoft.EntityFrameworkCore;
 
 namespace GrifballWebApp.Infrastructure.Spartan;
@@ -36,9 +37,12 @@ public sealed class SpartanPictureStore(GrifballContext context, TimeProvider ti
         var split = 0;
         while (split < most)
         {
-            var file = await context.UserSpartanFiles.Where(f => !f.PicturesShared && f.ContentType == ModelType).OrderBy(f => f.UserId).ThenBy(f => f.Name).FirstOrDefaultAsync(ct);
-            if (file is null)
+            var next = await context.UserSpartanFiles.AsNoTracking().Where(f => !f.PicturesShared && f.ContentType == ModelType)
+                .OrderBy(f => f.UserId).ThenBy(f => f.Name).Select(f => new { f.UserId, f.Name }).FirstOrDefaultAsync(ct);
+            if (next is null || await ContentAsync(next.UserId, next.Name, ct) is not { } content)
                 break;
+            var file = new UserSpartanFile { UserId = next.UserId, Name = next.Name, ContentType = ModelType, Content = content };
+            context.UserSpartanFiles.Attach(file);
             await using var transaction = await context.Database.BeginTransactionAsync(ct);
             await SplitAsync(file, ct);
             await context.SaveChangesAsync(ct);
@@ -47,6 +51,17 @@ public sealed class SpartanPictureStore(GrifballContext context, TimeProvider ti
             split++;
         }
         return split;
+    }
+
+    /// <summary>A file's bytes, read as a stream: SQL Server's client takes many times as long over a value of tens of megabytes asked for whole.</summary>
+    private async Task<byte[]?> ContentAsync(int userId, string name, CancellationToken ct)
+    {
+        await using var stored = await BlobStreams.OpenAsync(context, context.UserSpartanFiles.AsNoTracking().Where(f => f.UserId == userId && f.Name == name).Select(f => f.Content), ct);
+        if (stored is null)
+            return null;
+        using var whole = new MemoryStream();
+        await stored.Content.CopyToAsync(whole, ct);
+        return whole.ToArray();
     }
 
     /// <summary>Deletes the pictures no file shows, and none has for <see cref="SpartanPicture.KeptUnused"/>. How many.</summary>
