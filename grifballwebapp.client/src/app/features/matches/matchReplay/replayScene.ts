@@ -23,6 +23,7 @@ import { castShadowMeshes } from './gameShadowMeshes';
 import { joinShader } from './shaderPatch';
 import { sameLooks } from './gameFewerShaders';
 import { isShape, joinShapes, shapeOf } from './gameWhole';
+import { applyGamePanes } from './gamePanes';
 import { applyGameRocks } from './gameRocks';
 import { withGameNormals } from './gameNormals';
 import { fogTheSky, GAME_FOG_ACTIVE, gameFogUniforms, readGameFog, withGameFog } from './gameFog';
@@ -142,6 +143,8 @@ export const SHADOW_MAP_SIZE = 2048;
  * coarser, sharp near the camera, out to this many court spans from it (the map's towers and cliffs round the court).
  */
 export const SHADOW_CASCADES = 4;
+/** How far a phone's one shadow map reaches from the court's middle, in court spans. */
+export const PHONE_SHADOW_SPANS = 3;
 /** The cascades' name in a lit material's program cache key (joinShader: a program is shared only by materials patched alike). */
 export const CASCADES_PATCH = 'cascades';
 export const SHADOW_FAR_SPANS = 15;
@@ -190,6 +193,8 @@ const spartanTexture = 2048;
 const spartanTextureOnSmallDesktop = 1024;
 /** The memory a desktop says it has (navigator.deviceMemory, GB; Chrome only, and at most 8) to keep the whole atlas. */
 const ROOMY_GB = 8;
+/** The memory a phone says it has, at least, to light the court as the game does (gameLit). */
+const GAME_LIGHT_GB = 3;
 /**
  * The largest side of a picture of the real court, in pixels: on a desktop, all the render service bakes (1024 for what
  * stands near the court); on a phone, 256.
@@ -376,6 +381,23 @@ export const createReplayScene = async (
   };
   const flat = (color: string, opacity = 1) => keep(new THREE.MeshStandardMaterial({ color, roughness: 0.9, metalness: 0, transparent: opacity < 1, opacity }));
 
+  /** What moves casts the sun's shadow, but on a phone, whose one map is drawn once: the shadow would stay where it was. */
+  const castsMoving = (part: Object3D) => {
+    if (!onPhone()) castMoving(part);
+  };
+
+  /**
+   * Whether a court is drawn in the game's light: its file carries the game's display, and a phone can carry it (its
+   * sky's tables are 32-bit floats, and take a floor of memory; one that cannot say its memory, an iPhone, is taken to
+   * have it). The others keep to the court's own colors under this viewer's lights.
+   */
+  const gameLit = (environment: unknown): boolean => {
+    if (readGameDisplay(environment) === null) return false;
+    if (!onPhone()) return true;
+    const { extensions } = drawing.renderer as unknown as DisplayRenderer, memory = (navigator as { deviceMemory?: number }).deviceMemory;
+    return extensions?.has('EXT_color_buffer_float') === true && drawing.gpu.maxTextureSize >= SHADOW_MAP_SIZE && (memory === undefined || memory >= GAME_LIGHT_GB);
+  };
+
   /** The real court's pictures as this device draws them. */
   const courtPictures = async (gltf: GLTF, later: (pictures: Promise<void>) => void) => {
     // A whole map has a couple of hundred pictures: at the size they come in they are hundreds of megabytes of
@@ -385,19 +407,20 @@ export const createReplayScene = async (
     withGameNormals(gltf.scene);
     // The file's glow is in the game's units (gameGlow.ts): drawn so through the game's display alone, else held to
     // its own colors, before the coatings read their zones
-    const throughGame = !onPhone() && readGameDisplay(gltf.scene.userData['environment']) !== null;
+    const throughGame = gameLit(gltf.scene.userData['environment']);
     if (!throughGame) holdCourtGlow(gltf.scene);
     // A desktop draws the floor and walls near the court as the game does (their Forge blocks' coatings): the floor's
-    // tiles, which its baked picture is far too small to hold. A phone's copy has no coatings
-    if (onPhone()) return;
+    // tiles, which its baked picture is far too small to hold. A phone keeps to the bake
     const texture = (i: number) => gltf.parser.getDependency('texture', i);
-    await applyInfiniteCoatings(THREE, gltf.scene, texture, log, drawing.anisotropy, later);
+    if (!onPhone()) await applyInfiniteCoatings(THREE, gltf.scene, texture, log, drawing.anisotropy, later);
     // The light bridges' panels as the game draws them: their frame, glyphs, circuits and moving energy. Through the
     // game's display transform they take the game's camera exposure, as the game's shader does
     await applyHardLights(THREE, gltf.scene, texture, log, undefined, throughGame ? GAME_HARD_LIGHT : undefined, throughGame ? 2 ** GAME_EXPOSURE_EV : undefined);
     // The rocks' three layers laid per pixel over each rock's own normals, as the game lays them: the grain of a
     // rock face, which a baked picture (a texel every meter or two of a cliff) cannot hold
-    await applyGameRocks(THREE, gltf.scene, texture, log, drawing.anisotropy);
+    if (!onPhone()) await applyGameRocks(THREE, gltf.scene, texture, log, drawing.anisotropy);
+    // The mottles of the glass panes inside them
+    await applyGamePanes(THREE, gltf.scene, texture, log, drawing.anisotropy);
     // Their light behind the glass panes inside them, as the game orders what is see-through
     (drawing.renderer as unknown as { setTransparentSort?: (order: ReturnType<typeof hardLightSort>) => void }).setTransparentSort?.(hardLightSort(camera));
   };
@@ -539,7 +562,7 @@ export const createReplayScene = async (
     const visor = new THREE.Mesh(visorShape, visorLook);
     visor.position.set(figureRadius * 0.75, figureHeight * 0.82, 0);
     figure.add(visor);
-    castMoving(figure);
+    castsMoving(figure);
     visor.position.y -= figureHeight / 2;
     const tag = nameTag(THREE, player.name, color, colors, keep);
     group.add(figure, ring, carrier, tag);
@@ -555,7 +578,7 @@ export const createReplayScene = async (
   sphere.name = 'ball-sphere';
   ball.add(sphere);
   scene.add(ball);
-  castMoving(ball);
+  castsMoving(ball);
   /** The game's ball model, centered and sized, once it has come; and how high the ball's middle is where it lies on the floor. */
   let ballModel: Group | null = null;
   let ballRest = ballRadius;
@@ -676,8 +699,8 @@ export const createReplayScene = async (
   /** What moves on the court and casts the sun's shadow now: whoever is seen, and the ball. */
   const movers = (): Object3D[] => [...[...actors.values()].map(actor => actor.group), ball].filter(part => part.visible);
   /** What came into the scene since the court was lit takes what the court's pieces took: the sun's shadows, the fog, the sky's light and the game's reflections. */
-  const joinNewcomers = (shading: Cascades, root: Object3D = scene) => {
-    receiveCascades(shading, root);
+  const joinNewcomers = (root: Object3D = scene) => {
+    if (cascades) receiveCascades(cascades, root);
     if (fogging) withGameFog(root, fogging.uniforms, fogging.ready);
     if (skyLit) lightBySky(skyLit, root);
     if (grazing) withGameGrazing(root, grazing.uniforms, grazing.ready);
@@ -741,7 +764,7 @@ export const createReplayScene = async (
   };
   /** Has the shaders of what is under `root` (the whole scene without one) made in the background, joined to all they are to be joined to. */
   const makeShaders = async (root: Object3D = view.scene, pictures?: Promise<unknown>, passes?: readonly Pass[], jobs?: readonly (() => void)[]) => {
-    if (cascades) joinNewcomers(cascades, root);
+    joinNewcomers(root);
     occlusion?.join(root, water?.waters);
     display?.meter?.join(root);
     preparing++;
@@ -837,7 +860,7 @@ export const createReplayScene = async (
     clearView();
     view.next();
     // A Spartan may have come since: its materials take the shadows too (one look every second or so)
-    if (cascades && ++cascadeFrames % 60 === 0) joinNewcomers(cascades);
+    if (display && ++cascadeFrames % 60 === 0) joinNewcomers();
     sunMaps();
     camera.updateMatrixWorld();
     copies?.seenBy(camera);
@@ -1257,14 +1280,16 @@ export const createReplayScene = async (
    */
   const gameSky = (model: Object3D, sun: InstanceType<Three['DirectionalLight']>, middle: InstanceType<Three['Vector3']>): boolean => {
     const environment: unknown = model.userData['environment'];
-    const settings = onPhone() ? null : readGameSky(environment);
+    const settings = gameLit(environment) ? readGameSky(environment) : null;
     const shown = settings ? readGameDisplay(environment) : null;
     const renderer = drawing.renderer as unknown as Partial<SkyRenderer & DisplayRenderer>;
     if (!settings || !shown || typeof renderer.setRenderTarget !== 'function' || typeof renderer.getRenderTarget !== 'function' || typeof renderer.getDrawingBufferSize !== 'function') return false;
     let made: GameDisplayPass | null = null;
     try {
       // The frame takes the camera's exposure whole, in the pass: the sky, the effects and the fog are in the game's units
-      made = gameDisplayPass(THREE, renderer as DisplayRenderer, shown, GAME_EXPOSURE_EV, undefined, undefined, canBloom(renderer as DisplayRenderer), sunInScene(THREE, settings.sun));
+      // (a phone's frame has the display alone: no bloom, no metering, no temporal smoothing)
+      made = onPhone() ? gameDisplayPass(THREE, renderer as DisplayRenderer, shown, GAME_EXPOSURE_EV, null, false)
+        : gameDisplayPass(THREE, renderer as DisplayRenderer, shown, GAME_EXPOSURE_EV, undefined, undefined, canBloom(renderer as DisplayRenderer), sunInScene(THREE, settings.sun));
       const built = gameSkyMesh(THREE, renderer as SkyRenderer, settings, replay.floor * metersPerFoot);
       scene.add(built.mesh);
       // The sun's and the lights' diffuse light as the game gives it, and the map's own reflection volume
@@ -1343,7 +1368,7 @@ export const createReplayScene = async (
       };
       sun.position.copy(sunInScene(THREE, settings.sun).multiplyScalar(span * SUN_DISTANCE_SPANS)).add(middle);
       const lighting = sky;
-      const unshade = shadeCourt(model, sun, middle, renderer as AoRenderer, pass, [fogged?.ready, lit?.ready, grazed.ready, mirror?.ready, diffused?.ready, dimmed?.ready, clouded?.ready]);
+      const unshade = onPhone() ? shadeOnce(model, sun, middle) : shadeCourt(model, sun, middle, renderer as AoRenderer, pass, [fogged?.ready, lit?.ready, grazed.ready, mirror?.ready, diffused?.ready, dimmed?.ready, clouded?.ready]);
       sky = { dispose: () => { lighting?.dispose(); unshade(); } };
       return true;
     } catch (error) {
@@ -1677,6 +1702,37 @@ export const createReplayScene = async (
   };
 
   /**
+   * A phone's shadows of the game's sun: one map over the court and what stands round it, drawn once, of the court alone.
+   * Every frame reads it; none draws it again. Gives what takes it away.
+   */
+  const shadeOnce = (model: Object3D, sun: InstanceType<Three['DirectionalLight']>, middle: InstanceType<Three['Vector3']>): (() => void) => {
+    const shadows = (drawing.renderer as unknown as { shadowMap?: { enabled: boolean, type: number, autoUpdate: boolean, needsUpdate: boolean } }).shadowMap;
+    if (!shadows) return () => undefined;
+    Object.assign(shadows, { enabled: true, type: THREE.PCFShadowMap, autoUpdate: false, needsUpdate: true });
+    const half = span * PHONE_SHADOW_SPANS, away = span * SHADOW_SUN_SPANS;
+    sun.position.sub(middle).setLength(away).add(middle);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(SHADOW_MAP_SIZE, SHADOW_MAP_SIZE);
+    Object.assign(sun.shadow.camera, { left: -half, right: half, top: half, bottom: -half, near: 1, far: away * 2 });
+    sun.shadow.camera.updateProjectionMatrix();
+    const texel = 2 * half / SHADOW_MAP_SIZE;
+    sun.shadow.normalBias = 0.05;
+    sun.shadow.bias = -SHADOW_BIAS_TEXELS * texel / (away * 2);
+    model.traverse(part => {
+      const mesh = part as Mesh;
+      if (!mesh.isMesh) return;
+      const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      mesh.castShadow = materials.every(m => !m.transparent);
+      mesh.receiveShadow = true;
+    });
+    return () => {
+      sun.castShadow = false;
+      sun.shadow.dispose();
+      shadows.autoUpdate = true;
+    };
+  };
+
+  /**
    * Every lit material in the scene takes the cascades' shadows (a Spartan's too, which may come after the court): the
    * cascades' part of its shader joined to what its own does (a coating's), and named in its program cache key.
    */
@@ -1842,7 +1898,7 @@ export const createReplayScene = async (
         // push the Spartan off the spot the film has them on
         model.position.set(0, -boundsOf(THREE, model).min.y, 0);
         partSkinned(model);
-        castMoving(model);
+        castsMoving(model);
         joinShapes(THREE, model);
         const glow = teamGlow(THREE, model, actor.color);
         await makeShaders(model);
@@ -1939,7 +1995,7 @@ export const createReplayScene = async (
           ball.remove(ballModel);
           releaseModel(THREE, scene, ballModel);
         }
-        castMoving(pivot);
+        castsMoving(pivot);
         ball.add(pivot);
         ballModel = pivot;
         firstPerson.ballModel(pivot);
