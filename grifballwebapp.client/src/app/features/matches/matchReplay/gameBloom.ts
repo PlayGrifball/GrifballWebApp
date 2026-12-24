@@ -112,10 +112,13 @@ void main() {
 }`;
 
 const MERGE = /* glsl */ `${HEAD}
-uniform sampler2D medium, small;
+uniform sampler2D medium, small, rays;
 uniform vec3 layers, tint;
+uniform float raysOn;
 void main() {
-  gl_FragColor = vec4((texture2D(picture, vUv).rgb * layers.x + texture2D(medium, vUv).rgb * layers.y + texture2D(small, vUv).rgb * layers.z) * tint, 1.0);
+  vec3 sum = (texture2D(picture, vUv).rgb * layers.x + texture2D(medium, vUv).rgb * layers.y + texture2D(small, vUv).rgb * layers.z) * tint;
+  if (raysOn > 0.0) sum += texture2D(rays, vUv).rgb;
+  gl_FragColor = vec4(sum, 1.0);
 }`;
 
 /** What the bloom asks of the renderer: WebGL's own. */
@@ -151,6 +154,7 @@ export function gameBloom(THREE: Three, renderer: BloomRenderer, frame: Instance
     merge: pass(MERGE, {
       medium: { value: medium[0].texture }, small: { value: small[0].texture },
       layers: { value: new THREE.Vector3(...layers).multiplyScalar(intensity) }, tint: { value: new THREE.Vector3(...tint) },
+      rays: { value: null }, raysOn: { value: 0 },
     }),
   };
   const quad = new THREE.Mesh<InstanceType<Three['PlaneGeometry']>, InstanceType<Three['ShaderMaterial']>>(new THREE.PlaneGeometry(2, 2), passes.reduce);
@@ -176,8 +180,10 @@ export function gameBloom(THREE: Three, renderer: BloomRenderer, frame: Instance
     texture: large[1].texture,
     passes,
     targets,
-    /** Draws the bloom of a frame `width` by `height`; the renderer is left drawing into the bloom's picture. */
-    draw(width: number, height: number) {
+    /** Draws the bloom of a frame `width` by `height`, with the sun's `rays` (gameRays.ts) in it; the renderer is left drawing into the bloom's picture. */
+    draw(width: number, height: number, rays: InstanceType<Three['Texture']> | null = null) {
+      passes.merge.uniforms['rays'].value = rays;
+      passes.merge.uniforms['raysOn'].value = rays ? 1 : 0;
       const aspect = width / Math.max(height, 1);
       bloomSizes(aspect).forEach(([w, h], i) => targets[i].forEach(target => {
         if (target.width !== w || target.height !== h) target.setSize(w, h);

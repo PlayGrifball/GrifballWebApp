@@ -53,7 +53,8 @@
  */
 import { DEPTH_GLSL, flatCamera } from './gameDepth';
 import { PROBE_LIGHT } from './gameAmbient';
-import { GameProbes } from './gameProbes';
+import { isFarPiece } from './gameFar';
+import { GameProbes, PROBES_SEEN } from './gameProbes';
 import { GAME_NORMAL, NORMALS_PATCH, OWN_NORMAL } from './gameNormals';
 import { reliefNormals, reliefOf } from './gameRocks';
 import { GameScreenMirrors } from './gameScreenMirrors';
@@ -275,7 +276,7 @@ export function occludedFragment(fragment: string): string | null {
   const direct = DIRECT.find(([chunk]) => fragment.includes(chunk))?.[1];
   if (!direct || !fragment.includes('void main() {') || !fragment.includes('#include <aomap_fragment>') || fragment.includes('#define GAME_AO')) return null;
   return AO_FRAGMENT_TOP + fragment
-    .replace('void main() {', `${shares(direct)}void main() {\n\tgameAoSeen = texture( gameAoMap, vec3( gl_FragCoord.xy * gameAoTexel, 0.0 ) ).r;\n\tgameAoScreen = gameAoSeen;\n\tgameProbeLight = texture( gameAoMap, vec3( gl_FragCoord.xy * gameAoTexel, 1.0 ) );`)
+    .replace('void main() {', `${shares(direct)}void main() {\n\tgameAoSeen = texture( gameAoMap, vec3( gl_FragCoord.xy * gameAoTexel, 0.0 ) ).r;\n\tgameAoScreen = gameAoSeen;\n\t${PROBES_SEEN}`)
     .replace('#include <aomap_fragment>', /* glsl */ `vec3 gameAoMirrored = reflectedLight.indirectSpecular;
 #include <aomap_fragment>
 	{
@@ -427,6 +428,8 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
       return false;
     }
     for (const material of Array.isArray(part.material) ? part.material : [part.material]) if (!ready.has(material)) join(material);
+    // A mountain past the far plane is cut off in this pass: it had the whole sky's light, as if nothing stood there
+    if (isFarPiece(part)) joinUnseen(part);
     return true;
   };
 

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { gameAo } from './gameAo';
-import { borderOf, closeEnough, DEPTH_SIDE, gameProbes, gameProbeUniforms, GameLightProbes, LIGHT_SIDE, PASS_FRAGMENT, PROBES_GLSL, PROBES_PATCH, readGameLightProbes, SPREAD_FRAGMENT, unpackProbes, VERTEX_AT, VERTEX_LIGHT } from './gameProbes';
+import { keepFarMeshes } from './gameFar';
+import { borderOf, closeEnough, DEPTH_SIDE, gameProbes, gameProbeUniforms, GameLightProbes, LIGHT_SIDE, PASS_FRAGMENT, PROBES_GLSL, PROBES_PATCH, PROBES_SEEN, readGameLightProbes, SPREAD_FRAGMENT, unpackProbes, VERTEX_AT, VERTEX_LIGHT } from './gameProbes';
 
 describe('gameProbes', () => {
   const count: [number, number, number] = [2, 3, 2], probes = 12;
@@ -127,6 +128,32 @@ describe('gameProbes', () => {
 
     expect(materials.map(material => material.customProgramCacheKey())).toEqual([`${plain[0]}|${PROBES_PATCH}`, `${plain[1]}|${PROBES_PATCH}`, plain[2]]);
     probes.dispose();
+  });
+
+  it('lights a mountain past the far plane at its vertices: the pass cuts it off, and what is empty there has the whole sky\'s light', async () => {
+    const uniforms = (await gameProbeUniforms(THREE, await probesOf(), 152.4))!, material = new THREE.MeshStandardMaterial();
+    const renderer = { setRenderTarget: () => undefined, getRenderTarget: () => null, getDrawingBufferSize: (size: THREE.Vector2) => size.set(80, 45), render: () => undefined };
+    const root = new THREE.Group(), mountain = new THREE.Mesh(new THREE.PlaneGeometry(100, 100, 10, 10), material), wall = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), material);
+    mountain.position.x = 2000;
+    root.add(mountain, wall);
+    keepFarMeshes(THREE, root, 1000);
+    const ao = gameAo(THREE, renderer), far = mountain.material as THREE.Material;
+    // Before the probes are there, and with them
+    ao.draw(root, new THREE.PerspectiveCamera());
+    ao.light(gameProbes(THREE, uniforms));
+    ao.draw(root, new THREE.PerspectiveCamera());
+
+    const compiled = (of: THREE.Material) => {
+      const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
+      of.onBeforeCompile(shader as never, null as never);
+      return shader;
+    };
+    expect(compiled(wall.material).fragmentShader).toContain(PROBES_SEEN);
+    expect(compiled(wall.material).vertexShader).not.toContain(VERTEX_LIGHT);
+    expect(compiled(far).fragmentShader).not.toContain(PROBES_SEEN);
+    expect(compiled(far).fragmentShader).toContain('gameProbeLight = vGameProbes;');
+    expect(compiled(far).vertexShader).toContain(VERTEX_LIGHT);
+    ao.dispose();
   });
 
   it('draws at half the picture\'s size with the contact shading, then over the whole of its second layer; leaves take the light at their vertices', async () => {

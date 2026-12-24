@@ -58,6 +58,11 @@ describe('gameBloom', () => {
     });
     expect(renderer.drawn[12].picture).toBe(large[0].texture);
     expect([merge.uniforms['medium'].value, merge.uniforms['small'].value]).toEqual([medium[0].texture, small[0].texture]);
+    // The sun's rays are in the sum where the frame has them
+    const rays = new THREE.Texture();
+    expect([merge.uniforms['rays'].value, merge.uniforms['raysOn'].value]).toEqual([null, 0]);
+    bloom.draw(1920, 1080, rays);
+    expect([merge.uniforms['rays'].value, merge.uniforms['raysOn'].value]).toEqual([rays, 1]);
     expect(renderer.drawn[14].to!.texture).toBe(bloom.texture);
     expect([reduced, large, medium, small].map(([t]) => [t.width, t.height])).toEqual(bloomSizes(16 / 9));
     // The steps are a texel of what is read; the frame's a pixel of 1080 lines, however large the canvas

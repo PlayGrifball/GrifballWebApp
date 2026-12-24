@@ -124,6 +124,34 @@ describe('gameDisplay', () => {
     }
   });
 
+  it('puts the sun\'s rays in the bloom where the sun is ahead of the camera and the frame\'s depth can be read', async () => {
+    const THREE = await import('three');
+    const settings = readGameDisplay({ display: testDisplay() })!;
+    const renderer = { ...recording(), extensions: { has: () => true } };
+    const camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.2, 5000), ahead = new THREE.Vector3(0, 0, -1), scene = new THREE.Scene();
+    camera.updateMatrixWorld(true);
+    const pass = gameDisplayPass(THREE, renderer, settings, -1, undefined, false, true, ahead);
+    const merge = pass.bloom!.passes.merge.uniforms;
+
+    pass.begin(scene, camera);
+    pass.end();
+    expect(merge['rays'].value).toBeInstanceOf(THREE.Texture);
+    expect(pass.rays!.passes.far.uniforms['depth'].value).toBe(pass.target.depthTexture);
+    expect(pass.rays!.passes.far.uniforms['exposure']).toBe(pass.material.uniforms['exposure']);
+    camera.lookAt(0, 0, 1);
+    camera.updateMatrixWorld(true);
+    pass.begin(scene, camera);
+    pass.end();
+    expect(merge['rays'].value).toBeNull();
+    pass.dispose();
+    // Without a depth to read, a bloom to be in or a sun there are none
+    for (const [bloom, temporal, toward] of [[undefined, false, ahead], [null, true, ahead], [undefined, true, null]] as const) {
+      const plain = gameDisplayPass(THREE, renderer, settings, -1, bloom, false, temporal, toward);
+      expect(plain.rays).toBeNull();
+      plain.dispose();
+    }
+  });
+
   it('draws one sample a pixel for the temporal antialiasing: graded, then smoothed, then to the screen, sharpened', async () => {
     const THREE = await import('three');
     const renderer = recording();

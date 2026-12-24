@@ -198,7 +198,7 @@ function withMinimumRoughness(chunk: string): string | null {
     patched = patched.slice(0, at + call.length) + gameRoughness(index === 0 ? 'pointLight' : 'spotLight') + patched.slice(at + call.length, shade) + GAME_REACHED
       + GAME_ROUGHNESS_BACK + patched.slice(shade + SHADE_CALL.length);
   }
-  return GAME_ROUGHNESS_KEPT + INFO_CALLS.reduce(rolled, patched);
+  return GAME_ROUGHNESS_KEPT + INFO_CALLS.reduce((loops, call) => rolled(loops, call), patched);
 }
 
 /**
