@@ -113,11 +113,14 @@ public class SpartanPictureStoreUnitTests : SqliteContextFixture
     {
         var user = await RenderAsync(1, ("glb", Model(Common, Mine)), ("glb-lite", Model(Common)), ("glb-phone", [7]), ("fp-arms", Model(Yours)));
 
-        var runs = new[] { await Store.SplitOldFilesAsync(0, CancellationToken.None), await Store.SplitOldFilesAsync(3, CancellationToken.None), await Store.SplitOldFilesAsync(3, CancellationToken.None), await Store.SplitOldFilesAsync(3, CancellationToken.None) };
+        var none = await Store.SplitOldFilesAsync(0, CancellationToken.None);
+        var first = await Store.SplitOldFilesAsync(3, CancellationToken.None);
+        var second = await Store.SplitOldFilesAsync(3, CancellationToken.None);
+        var last = await Store.SplitOldFilesAsync(3, CancellationToken.None);
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(runs, Is.EqualTo(new[] { 0, 3, 1, 0 }));
+            Assert.That((none, first, second, last), Is.EqualTo((0, 3, 1, 0)));
             Assert.That(await KeptAsync(), Is.EqualTo(IdsOf(Common, Mine, Yours)));
             Assert.That((await FileAsync(user, "glb")).Pictures.Select(p => p.PictureId), Is.EquivalentTo(IdsOf(Common, Mine)));
             Assert.That((await FileAsync(user, "glb-phone")).Content, Is.EqualTo(new byte[] { 7 }));
