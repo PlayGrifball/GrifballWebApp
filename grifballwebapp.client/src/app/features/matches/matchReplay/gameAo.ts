@@ -380,9 +380,10 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
     uniforms,
     /** The solid pieces' depth as last drawn, as big as the canvas (the water reads what lies under it there: gameWater.ts). */
     depth,
-    /** The occlusion of what `camera` sees of `scene`, ready for the scene's own drawing. */
-    draw(scene: Object3D, camera: Camera) {
-      renderer.getDrawingBufferSize(canvasSize);
+    /** The occlusion of what `camera` sees of `scene`, ready for the scene's own drawing: over the canvas, or a picture of `side` pixels a side. */
+    draw(scene: Object3D, camera: Camera, side?: number) {
+      if (side === undefined) renderer.getDrawingBufferSize(canvasSize);
+      else canvasSize.set(side, side);
       const width = Math.max(1, canvasSize.x), height = Math.max(1, canvasSize.y);
       if (pieces.width !== width || pieces.height !== height) {
         pieces.setSize(width, height);
@@ -432,6 +433,8 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
       blank = !probes;
       renderer.setRenderTarget(before);
     },
+    /** Whether the map's light probes light the pieces. */
+    lit: () => probes !== null,
     /** The map's light probes from now on (their pass runs with the occlusion's, from the same pictures); null takes them away. */
     light(given: GameProbes | null) {
       probes = given;

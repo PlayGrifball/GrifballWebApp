@@ -61,6 +61,31 @@ describe('the game\'s cubemap filter', () => {
     expect(freed).toHaveBeenCalledTimes(1);
   });
 
+  it('has each face worked out for its own camera before it is drawn, whatever that draws into', () => {
+    const { renderer, draws, use } = recorder();
+    const scene = new THREE.Scene(), faces: [THREE.PerspectiveCamera, number][] = [], elsewhere = {} as THREE.WebGLCubeRenderTarget, automatic: boolean[] = [];
+    const drawing = renderer.render;
+    renderer.render = drawn => {
+      if (drawn === scene) automatic.push(renderer.getRenderTarget()!.texture.mipmapsAutoUpdate);
+      drawing(drawn);
+    };
+
+    gameFilteredCube(THREE, use, scene, {
+      position: [1, 2, 3], near: 0.2, far: 500,
+      beforeFace: (camera, side) => {
+        faces.push([camera, side]);
+        renderer.setRenderTarget(elsewhere);
+      },
+    }).dispose();
+
+    expect(draws.slice(0, 6).map(draw => [draw.scene, draw.face, draw.target === elsewhere])).toEqual([0, 1, 2, 3, 4, 5].map(face => [scene, face, false]));
+    expect(new Set(faces.map(([camera]) => camera)).size).toBe(6);
+    expect(faces.every(([camera, side]) => side === CUBE_SIZE && camera.getWorldPosition(new THREE.Vector3()).equals(new THREE.Vector3(1, 2, 3)))).toBeTrue();
+    // The levels are made once, from all six
+    expect(automatic).toEqual([false, false, false, false, false, true]);
+    expect(renderer.getRenderTarget()).toBeNull();
+  });
+
   it('gives back what it took when the cubemap cannot be drawn', () => {
     const { renderer, use } = recorder(true);
     const freed = spyOn(THREE.WebGLCubeRenderTarget.prototype, 'dispose').and.callThrough();

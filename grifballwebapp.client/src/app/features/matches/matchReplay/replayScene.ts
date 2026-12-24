@@ -301,6 +301,8 @@ export const createReplayScene = async (
   let display: GameDisplayPass | null = null;
   /** The game's contact shading, with the game's sky (null without it). */
   let occlusion: GameAo | null = null;
+  /** Whether a court's light probes are still being unpacked: what its cubemaps are lit by. */
+  let unpacking = false;
   /** The court's depth, drawn before the court is lit, with the game's sky (null without it). */
   let first: DepthFirst | null = null;
   /** The copies of the real court's far pieces, of which only those in the view are drawn (null without a real court). */
@@ -697,7 +699,7 @@ export const createReplayScene = async (
       display?.end(graded => smoothing.resolve(graded, going, armed));
       drawTags();
     } else display?.end();
-    if (mirrored && !mirrored.drawn && ++mirrored.frames > VOLUME_AFTER_FRAMES) drawVolume(mirrored);
+    if (mirrored && !mirrored.drawn && ++mirrored.frames > VOLUME_AFTER_FRAMES && !unpacking) drawVolume(mirrored);
   };
   const resizer = new ResizeObserver(resize);
   resizer.observe(canvas);
@@ -1171,8 +1173,9 @@ export const createReplayScene = async (
 
   /**
    * The reflection volume's cubemap, drawn once from the volume's place (gameReflectionVolume.ts): the court and its
-   * sky as they are lit, without what moves, the screen's contact shading (a picture of the view, not of this drawing)
-   * or a second drawing of the sun's shadow maps. The sky alone stays mirrored when it cannot be drawn.
+   * sky as they are lit, without what moves or
+   * a second drawing of the sun's shadow maps. The screen's contact shading, a picture of the view, is left out: a baked
+   * map's has its own for each face (gameBakedMirrors.ts). The sky alone stays mirrored when it cannot be drawn.
    */
   const drawVolume = (mirror: NonNullable<typeof mirrored>) => {
     mirror.drawn = true;
@@ -1183,13 +1186,16 @@ export const createReplayScene = async (
     const fogged = fogs.map(fog => fog.x), reflections = scene.environmentIntensity;
     const shadows = (drawing.renderer as unknown as { shadowMap?: { autoUpdate: boolean } }).shadowMap, updating = shadows?.autoUpdate;
     const unshaded = unshadedLayers(THREE);
+    // A baked map's cubemaps are lit as its frames are: by its light probes and with contact shading, worked out for each face
+    const lit = mirror.baked && occlusion?.lit() ? occlusion : null;
+    const lightFace = lit ? { beforeFace: (from: InstanceType<Three['PerspectiveCamera']>, side: number) => lit.draw(scene, from, side) } : {};
     const drawnFrom = (position: [number, number, number]) => {
-      const cubemap = withTheCourtAlone(scene, new Set([mirror.court, mirror.sky]), () => drawing.environmentOf!(scene, { position, near: camera.near, far: camera.far, drawnBy: gameFilteredCube }));
+      const cubemap = withTheCourtAlone(scene, new Set([mirror.court, mirror.sky]), () => drawing.environmentOf!(scene, { position, near: camera.near, far: camera.far, drawnBy: gameFilteredCube, ...lightFace }));
       mirror.made.push(cubemap);
       return cubemap.texture;
     };
     try {
-      if (shade) shade.value = unshaded;
+      if (shade && !lit) shade.value = unshaded;
       for (const fog of fogs) fog.x = 0;
       if (shadows) shadows.autoUpdate = false;
       // Nothing in the game's capture mirrors anything (gameBakedMirrors.ts)
@@ -1314,6 +1320,7 @@ export const createReplayScene = async (
   const lightByProbes = (environment: unknown, shade: GameAo) => {
     const probes = readGameLightProbes(environment);
     if (!probes) return;
+    unpacking = true;
     gameProbeUniforms(THREE, probes, replay.floor * metersPerFoot).then(uniforms => {
       if (!uniforms) {
         log.warn('The map\'s light probes are not as long as their count says: the court keeps the sky\'s light without them');
@@ -1323,7 +1330,7 @@ export const createReplayScene = async (
       // The court may have gone while they were unpacked
       if (occlusion === shade) shade.light(lit);
       else lit.dispose();
-    }).catch((error: unknown) => log.warn('The map\'s light probes could not be read: the court keeps the sky\'s light without them', error));
+    }).catch((error: unknown) => log.warn('The map\'s light probes could not be read: the court keeps the sky\'s light without them', error)).finally(() => { unpacking = false; });
   };
 
   /** Every lit material in the scene, and the watched player's arms, takes the game's sky light (a Spartan may come after the court). */

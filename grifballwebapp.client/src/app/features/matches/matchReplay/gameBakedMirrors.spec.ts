@@ -46,9 +46,9 @@ describe('gameBakedMirrors', () => {
   it('fades the volume out at its box\'s faces, and takes the map\'s cubemap by the sky\'s visibility for the rest', () => {
     expect(BAKED_GLSL).toContain('vec3 gameInside = clamp( min( gameWorld - gameVolumeMin, gameVolumeMax - gameWorld ) / 1.524, 0.0, 1.0 );');
     expect(BAKED_GLSL).toContain('float gameShare = gameVolumeOn * smoothstep( 0.0, 1.0, gameInside.x * gameInside.y * gameInside.z );');
-    // The probes' visibility as the ambient light has it, the level's scalar by distance in it, and no strength beside it; the volume's is measured
+    // The probes' visibility as the ambient light has it, the level's scalar by distance in it, and no strength beside it
     expect(BAKED_GLSL).toContain('gameSeen = gameProbeLight.a >= 0.0 ? gameProbeLight.a : gameSeen * gameSeen;');
-    expect(BAKED_GLSL).toContain('normalize( gameLeaves - gameVolumeAt ), gameLevel ).rgb * 0.5, gameShare );\n\t\t\t\t}\n\t\t\t}');
+    expect(BAKED_GLSL).toContain('normalize( gameLeaves - gameVolumeAt ), gameLevel ).rgb, gameShare );\n\t\t\t\t}\n\t\t\t}');
     expect(BAKED_GLSL).toContain('envMapColor.rgb = gameSeen * textureLod( gameMapMap, gameRay, gameLevel ).rgb;');
   });
 

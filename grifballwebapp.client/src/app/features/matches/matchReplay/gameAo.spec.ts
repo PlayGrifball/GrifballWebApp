@@ -178,6 +178,19 @@ describe('gameAo', () => {
     ao.dispose();
   });
 
+  it('works a picture of its own size out for another drawing than the canvas\'s, and the canvas\'s again after it', () => {
+    const { renderer, drawn } = fakeRenderer();
+    const scene = new THREE.Scene(), ao = gameAo(THREE, renderer), camera = new THREE.PerspectiveCamera(-90, 1, 0.2, 500);
+
+    ao.draw(scene, camera, 128);
+    expect((drawn[1].target as THREE.WebGLRenderTarget).width).toBe(64);
+    expect(ao.uniforms.gameAoTexel.value.toArray()).toEqual([1 / 128, 1 / 128]);
+    ao.draw(scene, camera);
+    expect(ao.uniforms.gameAoTexel.value.toArray()).toEqual([1 / 800, 1 / 450]);
+    expect(ao.lit()).toBeFalse();
+    ao.dispose();
+  });
+
   it('joins each lit solid material once, after its own shader, and not the see-through ones', () => {
     const { renderer } = fakeRenderer();
     const scene = new THREE.Scene();

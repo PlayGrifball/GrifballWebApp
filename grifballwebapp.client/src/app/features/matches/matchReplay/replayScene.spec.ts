@@ -14,7 +14,7 @@ import { GRAZING_GLSL, GRAZING_PATCH } from './gameReflections';
 import { gameFilteredCube } from './gameCubeFilter';
 import { VOLUME_AFTER_FRAMES, VOLUME_CHUNK } from './gameReflectionVolume';
 import { coatedTriangle, fakeAnisotropy, fakeGpu, fakeGraphics, FakeGraphics, skipHeavyGraphics, triangle, triangleWith, webgl, texturedTriangle } from '@shared/testing/spartanModels';
-import type { Camera, DirectionalLight, Material, Mesh, Object3D, PerspectiveCamera, Scene, Texture, Vector3 } from 'three';
+import type { Camera, DirectionalLight, Material, Mesh, Object3D, PerspectiveCamera, Scene, Texture, Vector2, Vector3 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { momentsAt, readReplay } from './replayFile';
 import { sampleReplayFile } from './replayFile.testing';
@@ -2015,6 +2015,14 @@ describe('with the game\'s own clips', () => {
     const taken = shader.uniforms as Record<string, { value: unknown }>, places = skyLights.flatMap(light => (light.view ? [light.view as { position: number[] }] : []));
     expect(places.map(view => Math.round(view.position[1] - named('real-court').position.y - 0.0))).toContain(305);
     expect(skyLights.map(light => light.texture)).toContain(taken['gameMapMap'].value as never);
+    // Drawn once the probes are unpacked, each face with their light and the contact shading worked out for it
+    const lights = skyLights.flatMap(light => (light.view ? [light.view as { beforeFace?: (camera: unknown, side: number) => void }] : []));
+    expect(lights.length).toBeGreaterThan(0);
+    for (const { beforeFace } of lights) {
+      expect(beforeFace).toBeDefined();
+      beforeFace!(new THREE.PerspectiveCamera(-90, 1, 0.2, 500), 128);
+      expect((taken['gameAoTexel'].value as Vector2).toArray()).toEqual([1 / 128, 1 / 128]);
+    }
     // Nothing mirrors anything in them, and everything does again after
     expect(draw(0).scene.environmentIntensity).toBe(1);
 
