@@ -58,7 +58,7 @@ describe('joinCoatedParts', () => {
 
     expect(node.children).toHaveSize(1);
     const joined = node.children[0] as InstanceType<Three['Mesh']>, look = joined.material as InstanceType<Three['MeshStandardMaterial']>;
-    expect([...joined.geometry.getAttribute('coatedPart').array]).toEqual([0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2]);
+    expect([...(joined.geometry.getAttribute('coatedPart') as InstanceType<Three['BufferAttribute']>).array]).toEqual([0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2]);
     expect(joined.geometry.index!.count).toBe(18);
     expect(Math.max(...joined.geometry.index!.array)).toBe(11);
     expect(look.userData['coatedParts']).toBe(3);
@@ -112,7 +112,7 @@ describe('joinCoatedParts', () => {
     expect(await joinCoatedParts(THREE, root)).toBe(2);
 
     const joined = node.children[0] as InstanceType<Three['SkinnedMesh']>;
-    expect([joined.isSkinnedMesh, joined.skeleton, joined.geometry.getAttribute('skinIndex').array.constructor]).toEqual([true, skeleton, Uint8Array]);
+    expect([joined.isSkinnedMesh, joined.skeleton, (joined.geometry.getAttribute('skinIndex') as InstanceType<Three['BufferAttribute']>).array.constructor]).toEqual([true, skeleton, Uint8Array]);
   });
 
   it('changes the coating\'s shader only where it knows it', () => {
