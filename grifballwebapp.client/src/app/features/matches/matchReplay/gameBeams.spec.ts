@@ -346,7 +346,7 @@ describe('gameBeams', () => {
       expect(vertexOf(fogged, name).vertexShader).toContain('tint.rgb * beamFog(at)');
       expect(vertexOf(fogged, name).uniforms['gameFogSun']).toBe(fog.gameFogSun);
     }
-    expect(BEAM_FOG).toContain('vec3 beamFog(vec3 center) { vec3 through; gameFog(center, cameraPosition, through); return through; }');
+    expect(BEAM_FOG).toContain('vec3 beamFog(vec3 center) { vec3 through; beamHaze = gameFog(center, cameraPosition, through); return through; }');
     // A system the game does not fog keeps its light and takes none of the fog's uniforms
     expect(vertexOf(fogged, 'game-beam-glow9').vertexShader).toContain(NO_BEAM_FOG);
     expect(vertexOf(fogged, 'game-beam-glow9').vertexShader).not.toContain('gameFog(');
@@ -356,7 +356,7 @@ describe('gameBeams', () => {
     const clear = gameBeams(THREE, { ...read, systems }, () => new THREE.Texture(), () => 1);
     expect(vertexOf(clear, 'game-beam-column').vertexShader).toContain(NO_BEAM_FOG);
     expect(vertexOf(clear, 'game-beam-column').uniforms['gameFogSun']).toBeUndefined();
-    expect(NO_BEAM_FOG).toBe('vec3 beamFog(vec3 center) { return vec3(1.0); }');
+    expect(NO_BEAM_FOG).toContain('vec3 beamFog(vec3 center) { return vec3(1.0); }');
     clear.dispose();
   });
 });

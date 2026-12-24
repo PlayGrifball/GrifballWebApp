@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { AMBIENT_FRAGMENT } from './gameAmbient';
 import { FOG_COLOR, FOG_PATCH } from './gameFog';
 import {
-  gameWater, GameWaterSettings, packSpread, packWaves, Pixels, readGameWater, readPixels, underWater, WATER_AT, WATER_FIELDS, WATER_FOG, WATER_PATCH, WATER_SKY_SEEN, WATER_UNIT, waterColor, waterEdge, waterFragment,
+  gameWater, GameWaterSettings, packSpread, packWaves, Pixels, readGameWater, readPixels, underWater, WATER_AT, WATER_FIELDS, WATER_FOG, WATER_PATCH, WATER_MIRROR_SEEN, WATER_SKY_SEEN, WATER_UNIT, waterColor, waterEdge, waterFragment,
   waterGlsl, waterLight, WaterRenderer, WaterValues, waterVista, waveBlend, waveStrength,
 } from './gameWater';
 import { joinShader } from './shaderPatch';
@@ -167,7 +167,7 @@ describe('gameWater', () => {
     expect(waterLight(lake)).toContain(`${WATER_SKY_SEEN} * (s.z`);
     expect(waterLight(lake)).not.toContain('gameSkyReach');
     // What the lake mirrors of a map's own cubemap takes the same share, set before the lights: no pass has it for the lake
-    const seen = `gameProbeLight = vec4( 0.0, 0.0, 0.0, ${WATER_SKY_SEEN} );`;
+    const seen = `gameProbeLight = vec4( 0.0, 0.0, 0.0, ${WATER_MIRROR_SEEN.toFixed(1)} );`;
     expect(made.indexOf('#ifdef GAME_BAKED_MIRRORS')).toBeGreaterThan(made.indexOf(WATER_AT.normal));
     expect(made).toContain(seen);
     expect(made.indexOf(seen)).toBeLessThan(made.indexOf(WATER_AT.diffuse));
