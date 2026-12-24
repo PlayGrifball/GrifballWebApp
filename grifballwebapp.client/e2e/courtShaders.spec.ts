@@ -93,6 +93,8 @@ const ownShaders: Record<string, string[]> = {
   'the stars, through the fog': ['emissiveTiling', 'light', 'gameFogB'],
   'the nebula, through the fog': ['strength', 'gameFogB'],
   'the display transform': ['paperWhite', 'lutScale'],
+  'the bloom\'s threshold': ['threshold', 'highlight'],
+  'the bloom\'s sum': ['layers', 'tint'],
   'the contact shading': ['falloff', 'stride'],
   'the light bridge': ['Global_Opacity', 'Emissive_Mult', 'gameFogB'],
   'the light bridge\'s beam': ['diffuse_texture1_tint', 'gameFogB'],
