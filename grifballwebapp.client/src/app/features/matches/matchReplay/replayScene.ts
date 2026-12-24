@@ -332,12 +332,12 @@ export const createReplayScene = async (
     await applyInfiniteCoatings(THREE, gltf.scene, texture, log, drawing.anisotropy);
     // The light bridges' panels as the game draws them: their frame, glyphs, circuits and moving energy. Through the
     // game's display transform they take the game's camera exposure, as the game's shader does
-    await applyHardLights(THREE, gltf.scene, texture, log, undefined, throughGame ? GAME_HARD_LIGHT : undefined);
+    await applyHardLights(THREE, gltf.scene, texture, log, undefined, throughGame ? GAME_HARD_LIGHT : undefined, throughGame ? 2 ** GAME_EXPOSURE_EV : undefined);
     // The rocks' three layers laid per pixel over each rock's own normals, as the game lays them: the grain of a
     // rock face, which a baked picture (a texel every meter or two of a cliff) cannot hold
     await applyGameRocks(THREE, gltf.scene, texture, log, drawing.anisotropy);
-    // Their light over the glass panes inside them, as the game shows it (three.js's own order for everything else)
-    (drawing.renderer as unknown as { setTransparentSort?: (order: typeof hardLightSort) => void }).setTransparentSort?.(hardLightSort);
+    // Their light behind the glass panes inside them, as the game orders what is see-through
+    (drawing.renderer as unknown as { setTransparentSort?: (order: ReturnType<typeof hardLightSort>) => void }).setTransparentSort?.(hardLightSort(camera));
   };
 
   // Through a player's eyes, their own arms, drawn over the court and lit as it is (its sky's light and its sun)

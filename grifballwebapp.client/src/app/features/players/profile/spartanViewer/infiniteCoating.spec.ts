@@ -116,6 +116,25 @@ describe('applyInfiniteCoatings', () => {
     expect(loaded).toHaveSize(10);
   });
 
+  it('stacks the normal maps of materials of unlike picture sides apart, so one large picture does not enlarge the rest', async () => {
+    const THREE = await import('three');
+    const wearing = (normal: number) => {
+      const material = new THREE.MeshStandardMaterial();
+      material.userData['gltfExtensions'] = { [INFINITE_COATING_EXTENSION]: coating({ zones: [zone(4, normal), null, null, null, null, null, null, zone(4, 5)] }) };
+      return new THREE.Mesh(new THREE.BufferGeometry(), material);
+    };
+    const small = wearing(6), also = wearing(8), large = wearing(7);
+
+    await applyInfiniteCoatings(THREE, new THREE.Group().add(small, also, large), async index =>
+      new THREE.Texture(await createImageBitmap(new ImageData(index === 7 ? 16 : 4, index === 7 ? 16 : 4))), { warn: () => undefined });
+
+    const normals = [small, also, large].map(mesh => uniformsOf(mesh.material)['cNormals'].value as InstanceType<typeof THREE.DataArrayTexture>);
+    expect(normals.map(array => [array.image.width, array.image.depth])).toEqual([[4, 3], [4, 3], [16, 2]]);
+    expect(normals[0]).toBe(normals[1]);
+    expect((uniformsOf(large.material)['cLayers'].value as InstanceType<typeof THREE.Vector2>[]).map(v => v.y)[7]).toBe(1);
+    expect(uniformsOf(small.material)['cGradients'].value).toBe(uniformsOf(large.material)['cGradients'].value);
+  });
+
   it('draws a part without masks or ASG as its first zone, fully lit', async () => {
     const { coated } = await setup(coating({ textures: { normal: 3 } }));
     const u = uniformsOf(coated.material);
@@ -174,7 +193,7 @@ describe('applyInfiniteCoatings', () => {
   it('gives the shader its uniforms and its coating code when three.js compiles it', async () => {
     const { coated } = await setup(coating({ detailNormals: false }));
     const material = coated.material as InstanceType<typeof import('three').MeshStandardMaterial>;
-    const shader = { uniforms: {} as Record<string, unknown>, fragmentShader: '#include <common>\n#include <map_fragment>' };
+    const shader = { uniforms: {} as Record<string, unknown>, vertexShader: '', fragmentShader: '#include <common>\n#include <map_fragment>' };
 
     material.onBeforeCompile(shader as never, undefined as never);
 
@@ -340,7 +359,46 @@ describe('applyInfiniteCoatings', () => {
     it('reads the grime through the block\'s own set, not the one its swatches repeat over, and adds its normal', () => {
       expect(coatingDeclarations).toContain('vec2 own = vec2(uv.x, 1.0 - uv.y);');
       expect(coatingDeclarations).toContain('vec4 gg = swatch(cGradients, swatchUv(own, cScale[7].xy), cLayers[7].x);');
-      expect(coatingDeclarations).toContain('n += (gd + vec2(dFdx(asg.b), dFdy(asg.b))) * grime;');
+      expect(coatingDeclarations).toContain('n += (gd + vec2(dFdx(asg.b), -dFdy(asg.b))) * grime;');
+    });
+
+    it('runs a normal map\'s y along v as its x along u, neither flipped: the block\'s own, its swatches\' and its grime\'s', () => {
+      expect(coatingDeclarations).toContain('vec2 forgeXy(vec3 c) {\n  return c.rg * 2.0 - 1.0;\n}');
+      expect(coatingDeclarations).toContain('vec2 b = forgeXy(texture2D(cBaseNormal, uv).rgb);');
+      // The slope of a picture's scratches or grime is the game's screen's, which runs down: WebGL's runs up
+      expect(coatingDeclarations).toContain('n = mix(n, vec2(dFdx(asg.g), -dFdy(asg.g)), scratched);');
+    });
+
+    it('reads a scaled block\'s grime through the set the file stretched for it', async () => {
+      const { coated } = await setup(block({ grimeTexCoord: 3 }));
+      const material = coated.material as InstanceType<typeof import('three').MeshStandardMaterial>;
+      const shader = { uniforms: {}, vertexShader: '#include <common>\n#include <uv_vertex>', fragmentShader: '' };
+
+      material.onBeforeCompile(shader as never, undefined as never);
+
+      expect(material.defines).toEqual({ STANDARD: '', GRIME_UV: 'uv3' });
+      expect(shader.vertexShader).toContain('attribute vec2 GRIME_UV;');
+      expect(shader.vertexShader).toContain('vGrimeUv = GRIME_UV;');
+      expect(coatingDeclarations).toContain('vec2 own = vec2(vGrimeUv.x, 1.0 - vGrimeUv.y);');
+      expect(((await setup(block())).coated.material as typeof material).defines).toEqual({ STANDARD: '' });
+    });
+
+    it('gives a mesh the map does not scale its pictures\' own set for its grime, and keeps the one a scaled mesh has', async () => {
+      const THREE = await import('three');
+      const material = new THREE.MeshStandardMaterial();
+      material.userData['gltfExtensions'] = { [INFINITE_COATING_EXTENSION]: block({ grimeTexCoord: 3 }) };
+      const mesh = (...sets: string[]) => {
+        const geometry = new THREE.BufferGeometry();
+        for (const set of sets) geometry.setAttribute(set, new THREE.BufferAttribute(new Float32Array(6), 2));
+        return new THREE.Mesh(geometry, material);
+      };
+      const plain = mesh('uv', 'uv1'), scaled = mesh('uv', 'uv1', 'uv3');
+      const stretched = scaled.geometry.getAttribute('uv3');
+
+      await applyInfiniteCoatings(THREE, new THREE.Group().add(plain, scaled), async () => new THREE.Texture(await createImageBitmap(new ImageData(4, 4))), { warn: () => undefined });
+
+      expect(plain.geometry.getAttribute('uv3')).toBe(plain.geometry.getAttribute('uv1'));
+      expect(scaled.geometry.getAttribute('uv3')).toBe(stretched);
     });
 
     it('glows by the slots\' amounts and shares, not where scratched or under grime', () => {
@@ -363,14 +421,14 @@ describe('applyInfiniteCoatings', () => {
       expect(coatingNormal).toContain('vec2 xy = co.xy + vec2( dot( own, tiles[0] ), dot( own, tiles[1] ) );');
     });
 
-    it('compiles, where the browser can draw WebGL', async () => {
+    for (const [what, changes] of [['a block', {}], ['a scaled block', { grimeTexCoord: 3 }]] as const) it(`compiles for ${what}, where the browser can draw WebGL`, async () => {
       if (!webgl) { pending('This browser has no WebGL.'); return; }
-      const { THREE, coated } = await setup(block());
+      const { THREE, coated } = await setup(block(changes));
       const renderer = new THREE.WebGLRenderer({ canvas: document.createElement('canvas') });
       let error = '';
       renderer.debug.onShaderError = (gl, program, vertex, fragment) => { error = `${gl.getShaderInfoLog(vertex)} ${gl.getShaderInfoLog(fragment)}`; };
       const geometry = new THREE.BufferGeometry();
-      for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2], ['uv1', 2]] as const)
+      for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2], ['uv1', 2], ['uv3', 2]] as const)
         geometry.setAttribute(name, new THREE.BufferAttribute(new Float32Array(size * 3), size));
       const scene = new THREE.Scene();
       scene.add(new THREE.Mesh(geometry, coated.material), new THREE.AmbientLight());
