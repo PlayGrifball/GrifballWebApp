@@ -8,6 +8,9 @@ import { DisplayRenderer, GAME_EXPOSURE_EV, GameDisplayPass, gameDisplayPass, re
 import { gameBeams, readGameBeams } from './gameBeams';
 import { gameEffects, readGameEffects } from './gameEffects';
 import { keepFarMeshes } from './gameFar';
+import { DepthFirst, depthFirst } from './gameDepthFirst';
+import { FarCopies, farCopies } from './gameFarCopies';
+import { canKeepShadows, keepShadows, KeptShadows } from './gameShadowKeep';
 import { joinShader } from './shaderPatch';
 import { applyGameRocks } from './gameRocks';
 import { fogTheSky, GAME_FOG_ACTIVE, gameFogUniforms, readGameFog, withGameFog } from './gameFog';
@@ -63,8 +66,8 @@ const replacementOver = 200;
 interface Joint { bone: Object3D, parent: Object3D, rest: Quaternion }
 /** The bones of a Spartan that its gait moves. */
 interface Rig { model: Object3D, leftThigh: Joint, leftKnee: Joint, rightThigh: Joint, rightKnee: Joint, spine: Joint }
-/** The sun's shadow cascades, the materials set up to take them, and the sun they stand in for. */
-interface Cascades { csm: CSM, ready: WeakSet<Material>, sun: InstanceType<Three['DirectionalLight']> }
+/** The sun's shadow cascades, their maps kept between frames (null where the renderer cannot), the materials set up to take them, and the sun they stand in for. */
+interface Cascades { csm: CSM, kept: KeptShadows | null, ready: WeakSet<Material>, sun: InstanceType<Three['DirectionalLight']> }
 /** The game's names for them. */
 const rigBones = { leftThigh: 'b_l_thigh', leftKnee: 'b_l_calf', rightThigh: 'b_r_thigh', rightKnee: 'b_r_calf', spine: 'b_spine1' } as const;
 type Vector3 = InstanceType<Three['Vector3']>;
@@ -286,6 +289,10 @@ export const createReplayScene = async (
   let display: GameDisplayPass | null = null;
   /** The game's contact shading, with the game's sky (null without it). */
   let occlusion: GameAo | null = null;
+  /** The court's depth, drawn before the court is lit, with the game's sky (null without it). */
+  let first: DepthFirst | null = null;
+  /** The copies of the real court's far pieces, of which only those in the view are drawn (null without a real court). */
+  let copies: FarCopies | null = null;
   /** A court with its water as the game's shader draws it (gameWater.ts): its contact shading, then its frame. Null without. */
   let water: { shade: () => void, draw: () => void } | null = null;
 
@@ -608,8 +615,9 @@ export const createReplayScene = async (
     if (water) water.shade();
     else occlusion?.draw(scene, camera);
     display?.begin(scene, camera);
-    if (water) water.draw();
-    else renderer.render(scene, camera);
+    const lit = () => (water ? water.draw() : renderer.render(scene, camera));
+    if (first) first.draw(scene, camera, lit);
+    else lit();
   };
   const frame = () => {
     const now = performance.now();
@@ -624,8 +632,15 @@ export const createReplayScene = async (
     if (cascades) {
       // A Spartan may have come since: its materials take the shadows too (one look every second or so)
       if (++cascadeFrames % 60 === 0) joinNewcomers(cascades);
+      // The view as it is now: the maps drawn for the last frame's would not reach all of it
+      camera.updateMatrixWorld();
       cascades.csm.update();
+      // The sun sees copies the camera does not
+      copies?.all();
+      cascades.kept?.draw();
     }
+    camera.updateMatrixWorld();
+    copies?.seenBy(camera);
     drawCourt();
     if (mode === 'first') {
       lightArms();
@@ -1107,6 +1122,7 @@ export const createReplayScene = async (
    */
   const drawVolume = (mirror: NonNullable<typeof mirrored>) => {
     mirror.drawn = true;
+    copies?.all();
     const shade = occlusion?.uniforms.gameAoMap, shaded = shade?.value;
     // Both fogs: the atmospheric one's strength and the volumetric one's density
     const fogs = fogging && !GAME_VOLUME_FOG ? [fogging.uniforms['gameFogB'], fogging.uniforms['gameFogVolume']].flatMap(u => (u ? [u.value as { x: number }] : [])) : [];
@@ -1202,12 +1218,19 @@ export const createReplayScene = async (
       draw: () => lake.draw(scene, camera, { color: pass.target.texture, depth: shade.depth, width: pass.target.width, height: pass.target.height }),
     };
     water = wet;
+    // As the sun's maps have always been drawn: without the water, which lets the light through
+    for (const part of lake?.waters ?? []) part.castShadow = false;
+    const ahead = depthFirst(THREE, drawing.renderer, model, new Set([...far.meshes, ...(lake?.waters ?? [])]));
+    first = ahead;
     return () => {
+      ahead?.dispose();
+      if (first === ahead) first = null;
       lake?.dispose();
       if (water === wet) water = null;
       mapLights?.removeFromParent();
       shading?.csm.remove();
       shading?.csm.dispose();
+      shading?.kept?.dispose();
       if (cascades === shading) cascades = null;
       far.dispose();
       shade.dispose();
@@ -1254,7 +1277,8 @@ export const createReplayScene = async (
       mesh.castShadow = materials.every(m => !m.transparent);
       mesh.receiveShadow = true;
     });
-    const made: Cascades = { csm, ready: new WeakSet(), sun };
+    const kept = canKeepShadows(drawing.renderer) ? keepShadows(THREE, drawing.renderer, csm, scene, camera) : null;
+    const made: Cascades = { csm, kept, ready: new WeakSet(), sun };
     receiveCascades(made, model);
     return made;
   };
@@ -1586,6 +1610,8 @@ export const createReplayScene = async (
         scene.add(model);
         // What the court made of its pieces since it was lit (a far set drawn in one go) takes the shadows too
         if (cascades) receiveCascades(cascades);
+        cascades?.kept?.changed();
+        copies = farCopies(THREE, model);
         plain.visible = false;
         // Where the real floor is, a little off the middle (where the ball's stand is): the marks go just over it,
         // and the rings a little over the players' feet, which are on it
@@ -1608,6 +1634,7 @@ export const createReplayScene = async (
       scene.remove(realCourt);
       releaseModel(THREE, scene, realCourt);
       realCourt = null;
+      copies = null;
       scoreboard = null;
       standing = [];
       plain.visible = true;
