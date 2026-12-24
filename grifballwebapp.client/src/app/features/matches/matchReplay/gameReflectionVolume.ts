@@ -29,9 +29,11 @@
  * the glare round it: nothing in the game's capture leaves them out. Its filter is what keeps them from showing as a
  * bright spot in the middle of the floor's patch.
  *
- * Outside the volume the level's global cubemap alone is mirrored (gameCubemap.ts).
+ * OURS, not the game's: a surface is in the volume or out of it, with no blend at the box's faces; outside it the level's
+ * global cubemap alone is mirrored (gameCubemap.ts). A court whose file has the map's light probes blends as the game
+ * does (gameBakedMirrors.ts).
  */
-import { GAME_SKY_REACH, PROBE_LIGHT, SKY_VISIBILITY } from './gameAmbient';
+import { GAME_SKY_REACH, SKY_VISIBILITY } from './gameAmbient';
 import { CUBE_LEVEL_GLSL } from './gameCubeFilter';
 import { joinShader } from './shaderPatch';
 
@@ -45,33 +47,15 @@ type Triple = [number, number, number];
 export interface GameReflectionVolume { readonly position: Triple, readonly min: Triple, readonly max: Triple }
 
 /**
- * How much of the volume's cubemap a surface mirrors, whichever way it faces. EXACT (the reflection pass, compute shader
- * shbc -1074107663): a cubemap the map places is taken without the sky's visibility, which dims the level's global one
- * alone. MEASURED, its cause not known: a half. At it the court's base walls, all metal, come to 1.05 to 1.16 of the
- * game's in two of its pictures, on red, green and blue alike; at 1 they are about twice too bright. It is not the
- * camera's exposure: the game captures a cubemap at an exposure of 1 (0x1406576b8, 0x1422e50a9).
+ * How much of the volume's cubemap a surface facing up mirrors, and 0.6 + 0.4 x the normal's rise of it for another
+ * facing. FITTED: the sky's visibility there as the sky's ambient light has it near the camera (gameAmbient.ts: its
+ * reach GAME_SKY_REACH x the level's near depth scalar 0.5), which the rest of such a court's light is fitted with. The
+ * game takes a volume's cubemap whole, but by how deep in the box a surface lies, and holds no reflections in it: a
+ * court whose file has the map's light probes does the same (gameBakedMirrors.ts).
  */
-export const GAME_VOLUME_REACH = 0.5;
-/**
- * EXACT (the same pass, and the map file's schema): a surface nearer to a face of the volume's box than its blend distance,
- * 0.5 of the game's units unless a map sets another, mirrors that much less of its cubemap, through a smoothstep, and the
- * level's global cubemap for the rest. Sigma Stadium's floor lies 0.25 over its box's bottom: it takes half. In meters.
- */
-export const VOLUME_BLEND = 0.5 * 3.048;
-/**
- * FITTED, for a court whose file carries no light probes: what a surface facing up mirrors of the volume's cubemap, and
- * 0.6 + 0.4 x the normal's rise of it for another facing. The rest of such a court's light is fitted without this
- * (gameAmbient.ts's GAME_SKY_REACH), so it keeps the look it was fitted to.
- */
-export const VOLUME_REACH_WITHOUT_PROBES = GAME_SKY_REACH * SKY_VISIBILITY.depthNear;
+export const GAME_VOLUME_REACH = GAME_SKY_REACH * SKY_VISIBILITY.depthNear;
 /** Inferred: whether the volume's cubemap is drawn through the atmospheric fog (see the top). */
 export const GAME_VOLUME_FOG = false;
-/**
- * EXACT (0x142a558b8, 0x1428ef090, 0x140b734f0): when Forge bakes a map's cubemaps it draws one more than the map's volumes,
- * from 100 of the game's units over its origin, and that one takes the place of the level's global cubemap: what every
- * surface outside the volumes mirrors, by the sky's visibility there. In meters.
- */
-export const BAKED_CUBEMAP_HEIGHT = 100 * 3.048;
 /** The scene is drawn this many times with the court in it before the cubemap is: its pictures and shaders are the GPU's by then. */
 export const VOLUME_AFTER_FRAMES = 2;
 /** The volume's name in a lit material's program cache key (joinShader). */
@@ -106,9 +90,9 @@ export const VOLUME_LINE = 'vec4 envMapColor = textureLod( envMap, envMapRotatio
 /** The chunk that line is in. */
 export const VOLUME_CHUNK = 'envmap_physical_pars_fragment';
 export const VOLUME_UNIFORMS = /* glsl */ `
-${PROBE_LIGHT}uniform samplerCube gameVolumeMap;
+uniform samplerCube gameVolumeMap;
 uniform vec3 gameVolumeMin, gameVolumeMax, gameVolumeAt;
-uniform float gameVolumeOn, gameVolumeReach, gameVolumeReachUnlit;
+uniform float gameVolumeOn, gameVolumeReach;
 `;
 /**
  * Inside the volume's box the reflection is read from the volume's cubemap, fitted to the box: toward the point where
@@ -121,13 +105,8 @@ export const VOLUME_GLSL = /* glsl */ `vec4 envMapColor;
 				vec3 gameReach = ( mix( gameVolumeMin, gameVolumeMax, step( 0.0, reflectVec ) ) - gameWorld ) / gameAway;
 				vec3 gameLeaves = gameWorld + reflectVec * min( min( gameReach.x, gameReach.y ), gameReach.z );
 				envMapColor = textureLod( gameVolumeMap, normalize( gameLeaves - gameVolumeAt ), ${CUBE_LEVEL_GLSL} );
-				if ( gameProbeLight.a >= 0.0 ) {
-					vec3 gameInside = clamp( min( gameWorld - gameVolumeMin, gameVolumeMax - gameWorld ) / ${VOLUME_BLEND.toFixed(3)}, 0.0, 1.0 );
-					float gameShare = smoothstep( 0.0, 1.0, gameInside.x * gameInside.y * gameInside.z );
-					envMapColor.rgb = mix( gameProbeLight.a * textureLod( envMap, envMapRotation * reflectVec, roughnessToMip( roughness ) ).rgb, gameVolumeReach * envMapColor.rgb, gameShare );
-				} else {
-					envMapColor.rgb *= gameVolumeReachUnlit * ( 0.6 + 0.4 * transformDirectionByInverseViewMatrix( normal, viewMatrix ).y );
-				}
+				// The sky's visibility on this surface, as its ambient light has it near the camera: 0.6 + 0.4 x the normal's rise, x the reach
+				envMapColor.rgb *= gameVolumeReach * ( 0.6 + 0.4 * transformDirectionByInverseViewMatrix( normal, viewMatrix ).y );
 			} else {
 				envMapColor = textureLod( envMap, envMapRotation * reflectVec, roughnessToMip( roughness ) );
 			}`;
@@ -140,7 +119,7 @@ export function gameVolumeUniforms(THREE: Three) {
     gameVolumeMax: { value: new THREE.Vector3() },
     gameVolumeAt: { value: new THREE.Vector3() },
     gameVolumeOn: { value: 0 },
-    gameVolumeReach: { value: GAME_VOLUME_REACH }, gameVolumeReachUnlit: { value: VOLUME_REACH_WITHOUT_PROBES },
+    gameVolumeReach: { value: GAME_VOLUME_REACH },
   };
 }
 export type GameVolumeUniforms = ReturnType<typeof gameVolumeUniforms>;

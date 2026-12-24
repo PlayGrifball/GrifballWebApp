@@ -24,7 +24,8 @@ import { gameWater, readGameWater, WaterRenderer } from './gameWater';
 import { gameLights } from './gameLights';
 import { gameAmbientUniforms, readGameAmbient, withGameAmbient } from './gameAmbient';
 import { gameDiffuseUniforms, withGameDiffuse, withGameDiffuseChunk } from './gameDiffuse';
-import { BAKED_CUBEMAP_HEIGHT, GAME_VOLUME_FOG, gameVolumeUniforms, GameReflectionVolume, GameVolumeUniforms, readGameReflectionVolumes, showVolume, VOLUME_AFTER_FRAMES, volumeInScene, withGameReflectionVolume, withTheCourtAlone } from './gameReflectionVolume';
+import { BAKED_CUBEMAP_HEIGHT, GameBakedUniforms, gameBakedUniforms, withGameBakedMirrors } from './gameBakedMirrors';
+import { GAME_VOLUME_FOG, gameVolumeUniforms, GameReflectionVolume, GameVolumeUniforms, readGameReflectionVolumes, showVolume, VOLUME_AFTER_FRAMES, volumeInScene, withGameReflectionVolume, withTheCourtAlone } from './gameReflectionVolume';
 import { applyEnergySwords, applyHardLights, applyInfiniteCoatings, boundsOf, hardLightSort, keepInView, onPhone, releaseDecodedPictures, releaseModel, SceneGraphicsFactory, sharpenTextures, shrinkTextures, textureMegabytes, webglGraphics } from '../../players';
 import { PlayerMoment, Replay, ReplayCourt, ReplayLife } from './replayFile';
 import { teamColor } from './replayCourt';
@@ -280,9 +281,10 @@ export const createReplayScene = async (
   /**
    * The map's reflection volume, with the game's sky when the court's file carries one (null without): what its
    * cubemap is drawn of (the court and the sky), how many frames the court has been drawn, the cubemap once it is, and
-   * the materials that mirror it; `surround` takes the one drawn over the court for all that is outside the volume.
+   * the materials that mirror it. `baked`: a court with the map's light probes mirrors as the game's baked maps do
+   * (gameBakedMirrors.ts), a cubemap drawn over the map with the volume's; its map may have no volume.
    */
-  let mirrored: { volume: GameReflectionVolume, court: Object3D, sky: Object3D, frames: number, drawn: boolean, made: { readonly texture: Texture, dispose(): void } | null, uniforms: GameVolumeUniforms, ready: WeakSet<Material>, surround?: (surroundings: Surroundings) => void } | null = null;
+  let mirrored: { volume: GameReflectionVolume | null, court: Object3D, sky: Object3D, frames: number, drawn: boolean, made: Surroundings[], uniforms: GameVolumeUniforms, baked: GameBakedUniforms | null, ready: WeakSet<Material> } | null = null;
   /** The sun's shadow cascades over the view, with the game's sky (null without it). */
   let cascades: Cascades | null = null;
   /** The game's display transform the frame is drawn through, with the game's sky (null: three.js's own). */
@@ -984,15 +986,11 @@ export const createReplayScene = async (
       scene.environmentIntensity = GAME_SKY_REFLECTION;
       // EXACT: what no reflection volume covers mirrors the level's global cubemap, not a sky (gameCubemap.ts), once its
       // picture has loaded; a file without it keeps the level's sky above. And the level's cloud shadows on the sun
-      const surround = (surroundings: Surroundings) => {
+      const dimmed = globalMirror(model, environment, !!mirror?.baked, surroundings => {
         skyLight?.dispose();
         skyLight = surroundings;
         scene.environment = surroundings.texture;
-      };
-      // A baked map's own takes its place once it is drawn (drawVolume), whichever comes first
-      const baked = { drawn: false };
-      if (mirror && readGameLightProbes(environment)) mirror.surround = surroundings => { baked.drawn = true; surround(surroundings); };
-      const dimmed = globalMirror(model, environment, surroundings => (baked.drawn ? surroundings.dispose() : surround(surroundings)));
+      });
       const clouded = cloudShadows(model, environment, settings.sun);
       hemisphere.intensity = 0;
       sun.color.setRGB(...settings.sunLight, THREE.LinearSRGBColorSpace);
@@ -1041,13 +1039,14 @@ export const createReplayScene = async (
    * The level's global cubemap in place of the sky the court mirrors (gameCubemap.ts), when the court's file carries it
    * and the graphics can draw a surroundings picture: every lit standard material of the court takes the sky visibility
    * on what it mirrors, and `mirrored` is given the cubemap's surroundings picture once the cubemap's own has loaded.
+   * A `baked` court mirrors its own cubemaps instead: the level's is for the players alone.
    * Gives the materials done and what takes it off again; null without a cubemap.
    */
-  const globalMirror = (model: Object3D, environment: unknown, mirrored: (surroundings: Surroundings) => void) => {
+  const globalMirror = (model: Object3D, environment: unknown, baked: boolean, mirrored: (surroundings: Surroundings) => void) => {
     const cubemap = drawing.environmentOf ? readGameCubemap(environment) : null;
     if (!cubemap) return null;
     const uniforms = gameCubemapUniforms(THREE), ready = new WeakSet<Material>();
-    withGameCubemap(THREE, model, uniforms, ready);
+    if (!baked) withGameCubemap(THREE, model, uniforms, ready);
     let gone = false;
     globalSurroundings(THREE, cubemap, url => new THREE.TextureLoader().loadAsync(url), holding => drawing.environmentOf?.(holding) ?? null).then(surroundings => {
       if (!surroundings) return;
@@ -1090,9 +1089,11 @@ export const createReplayScene = async (
     if (diffused) withGameDiffuse(model, diffused.uniforms, diffused.ready);
     diffusing = diffused;
     const volume = drawing.environmentOf ? readGameReflectionVolumes(environment)[0] : undefined;
-    const mirror: typeof mirrored = volume
-      ? { volume, court: model, sky: skyMesh, frames: 0, drawn: false, made: null, uniforms: gameVolumeUniforms(THREE), ready: new WeakSet<Material>() } : null;
-    if (mirror) withGameReflectionVolume(THREE, model, mirror.uniforms, mirror.ready);
+    const uniforms = gameVolumeUniforms(THREE), baked = drawing.environmentOf && readGameLightProbes(environment) ? gameBakedUniforms(uniforms) : null;
+    const mirror: typeof mirrored = volume || baked
+      ? { volume: volume ?? null, court: model, sky: skyMesh, frames: 0, drawn: false, made: [], uniforms, baked, ready: new WeakSet<Material>() } : null;
+    if (mirror?.baked) withGameBakedMirrors(THREE, model, mirror.baked, mirror.ready);
+    else if (mirror) withGameReflectionVolume(THREE, model, mirror.uniforms, mirror.ready);
     mirrored = mirror;
     return { diffused, mirror };
   };
@@ -1100,7 +1101,8 @@ export const createReplayScene = async (
   const plainSurfaces = (diffused: typeof diffusing, mirror: typeof mirrored) => {
     if (mirror) {
       showVolume(mirror.uniforms, null, null);
-      mirror.made?.dispose();
+      if (mirror.baked) mirror.baked.gameMapMap.value = null;
+      for (const cubemap of mirror.made.splice(0)) cubemap.dispose();
     }
     if (mirrored === mirror) mirrored = null;
     if (diffused) diffused.uniforms.gameDiffuse.value = 0;
@@ -1115,26 +1117,30 @@ export const createReplayScene = async (
   const drawVolume = (mirror: NonNullable<typeof mirrored>) => {
     mirror.drawn = true;
     const shade = occlusion?.uniforms.gameAoMap, shaded = shade?.value;
-    // Both fogs: the atmospheric one's strength and the volumetric one's density
-    const fogs = fogging && !GAME_VOLUME_FOG ? [fogging.uniforms['gameFogB'], fogging.uniforms['gameFogVolume']].flatMap(u => (u ? [u.value as { x: number }] : [])) : [];
-    const fogged = fogs.map(fog => fog.x);
+    // Both fogs: the atmospheric one's strength and the volumetric one's density. The game's own capture has the first
+    const fogs = fogging && !GAME_VOLUME_FOG ? [mirror.baked ? undefined : fogging.uniforms['gameFogB'], fogging.uniforms['gameFogVolume']].flatMap(u => (u ? [u.value as { x: number }] : [])) : [];
+    const fogged = fogs.map(fog => fog.x), reflections = scene.environmentIntensity;
     const shadows = (drawing.renderer as unknown as { shadowMap?: { autoUpdate: boolean } }).shadowMap, updating = shadows?.autoUpdate;
     const unshaded = unshadedLayers(THREE);
+    const drawnFrom = (position: [number, number, number]) => {
+      const cubemap = withTheCourtAlone(scene, new Set([mirror.court, mirror.sky]), () => drawing.environmentOf!(scene, { position, near: camera.near, far: camera.far, drawnBy: gameFilteredCube }));
+      mirror.made.push(cubemap);
+      return cubemap.texture;
+    };
     try {
       if (shade) shade.value = unshaded;
       for (const fog of fogs) fog.x = 0;
       if (shadows) shadows.autoUpdate = false;
-      const inScene = volumeInScene(THREE, mirror.court, mirror.volume);
-      mirror.made = withTheCourtAlone(scene, new Set([mirror.court, mirror.sky]), () => drawing.environmentOf!(scene, {
-        position: inScene.position, near: camera.near, far: camera.far, drawnBy: gameFilteredCube,
-      }));
-      showVolume(mirror.uniforms, mirror.made.texture, inScene);
-      mirror.surround?.(withTheCourtAlone(scene, new Set([mirror.court, mirror.sky]), () => drawing.environmentOf!(scene, {
-        position: [0, BAKED_CUBEMAP_HEIGHT - replay.floor * metersPerFoot, 0], near: camera.near, far: camera.far,
-      })));
+      // Nothing in the game's capture mirrors anything (gameBakedMirrors.ts)
+      if (mirror.baked) scene.environmentIntensity = 0;
+      const inScene = mirror.volume ? volumeInScene(THREE, mirror.court, mirror.volume) : null;
+      const placed = inScene ? drawnFrom([...inScene.position]) : null;
+      if (mirror.baked) mirror.baked.gameMapMap.value = drawnFrom([0, BAKED_CUBEMAP_HEIGHT - replay.floor * metersPerFoot, 0]);
+      showVolume(mirror.uniforms, placed, inScene);
     } catch (error) {
       log.warn('The court\'s reflection volume could not be drawn: it mirrors the sky alone', error);
     } finally {
+      scene.environmentIntensity = reflections;
       if (shade) shade.value = shaded;
       fogs.forEach((fog, index) => { fog.x = fogged[index]; });
       if (shadows && updating !== undefined) shadows.autoUpdate = updating;
