@@ -49,8 +49,9 @@ const keyOf = async (pixels: Pixels): Promise<string> => {
   return new Uint32Array(await hashes.digest('SHA-256', pixels as BufferSource)).join();
 };
 
-/** The scene's pictures; null for a renderer that cannot copy between textures. `room` is what a new array has over, in bytes. */
-export function sharedPictures(THREE: Three, given: unknown, room = ROOM_BYTES): SharedPictures | null {
+/** The scene's pictures; null for a renderer that cannot copy between textures. `room` is what a new array has over, in bytes; what is
+ * sent to the graphics card is sent in a `turn` at it, the pictures read and known before. */
+export function sharedPictures(THREE: Three, given: unknown, room = ROOM_BYTES, turn: <T>(work: () => Promise<T>) => Promise<T> = work => work()): SharedPictures | null {
   const renderer = given as Renderer, asked = given as Partial<Renderer> | undefined;
   if (![asked?.copyTextureToTexture, asked?.initTexture, asked?.getContext].every(f => typeof f === 'function')) return null;
   const shelves = new Map<string, Shelf>();
@@ -156,6 +157,8 @@ export function sharedPictures(THREE: Three, given: unknown, room = ROOM_BYTES):
         shelf = { width, height, uniform: { value: new THREE.DataArrayTexture(null, width, height, 0) }, keys: [], uses: [], layerOf: new Map() };
         shelves.set(name, shelf);
       }
+      /** Whether all have come meanwhile: there is nothing to send. */
+      const known = (pixels: ReadonlyMap<string, Pixels>) => [...pixels.keys()].every(key => mine.layerOf.has(key));
       const mine = shelf, asked: Promise<string>[] = [], read: Pixels[] = [], fresh = new Map<string, Pixels>(), { use, release } = hold(mine);
       let from = performance.now();
       for (const picture of pictures) {
@@ -175,7 +178,7 @@ export function sharedPictures(THREE: Three, given: unknown, room = ROOM_BYTES):
       });
       read.length = 0;
       // In turn even with nothing to add: another's may be on their way into the array this very moment
-      const placed = await inTurn(() => add(mine, fresh, use, as)).catch(() => {
+      const placed = await inTurn(() => (known(fresh) ? add(mine, fresh, use, as) : turn(() => add(mine, fresh, use, as)))).catch(() => {
         // An array may be left half made: from here on each body has arrays of its own
         broken = true;
         return false;

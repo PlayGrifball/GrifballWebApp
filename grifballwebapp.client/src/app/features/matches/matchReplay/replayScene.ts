@@ -400,7 +400,7 @@ export const createReplayScene = async (
     return thing;
   };
   /** The pictures the Spartans' coatings are painted with, each once for all of them. */
-  const coatings = sharedPictures(THREE, drawing.renderer);
+  const coatings = sharedPictures(THREE, drawing.renderer, undefined, atCard);
   if (coatings) keep(coatings);
   const flat = (color: string, opacity = 1) => keep(new THREE.MeshStandardMaterial({ color, roughness: 0.9, metalness: 0, transparent: opacity < 1, opacity }));
 
@@ -1259,18 +1259,15 @@ export const createReplayScene = async (
   /** The Spartans in a few drawings (replayCrowd.ts), while none is on its way; null until then, and where they do not share their pictures. */
   let crowd: Crowd | null = null, arriving = 0, crowdDue: ReturnType<typeof setTimeout> | undefined;
   const gatherCrowd = async () => {
-    const turn = crowdDue, gone = () => disposed || turn !== crowdDue || arriving > 0;
-    await atCard(async () => { if (!gone()) await joinAll(gone); });
-  };
-  const joinAll = async (gone: () => boolean) => {
     crowd?.open();
     crowd = null;
+    const turn = crowdDue, gone = () => disposed || turn !== crowdDue || arriving > 0;
     const bodies = [...actors.values()].flatMap(({ model, color }) => (model ? [{ model, color }] : []));
     try {
       const made = await makeCrowd(THREE, bodies, () => crowdOutline(THREE), gone);
       if (!made) return;
       // Each is drawn by itself until then, so the picture goes on
-      await makeShaders(made.root);
+      await atCard(() => makeShaders(made.root, { gone }));
       if (gone()) {
         made.open();
         return;
@@ -1978,37 +1975,35 @@ export const createReplayScene = async (
         const model = gltf.scene;
         if (!disposed) await shrinkTextures(THREE, model, spartanTextureHere(), log);
         keepInView(THREE, model);
-        // Its coatings' pictures go to the card as its parts are joined
-        const ready = await atCard(async () => {
-          await joinCoatedParts(THREE, model, () => disposed, coatings);
-          if (disposed) return null;
-          // Standing as posed in its stance (still: a replay moves it about, it does not act yet), feet on the floor
-          const mixer = new THREE.AnimationMixer(model);
-          let standing: AnimationAction | null = null;
-          if (stance) {
-            // Its body only: what is in the hands is the film's to say (the stance shows what its owner picked)
-            standing = mixer.clipAction(bodyOnly(THREE, stance));
-            standing.play();
-            mixer.update(0);
-          }
-          // Where its own origin is (under its hips), not at the middle of its box: a hammer held out to one side would
-          // push the Spartan off the spot the film has them on
-          model.position.set(0, -boundsOf(THREE, model).min.y, 0);
-          partSkinned(model);
-          // Before what makes its shadow and outline of the parts it has
-          const stowed = stowWeapons(THREE, model, weapons);
-          wearThruster(THREE, model, thruster);
-          castsMoving(model);
-          joinShapes(THREE, model);
-          const glow = teamGlow(THREE, model, actor.color);
-          await makeShaders(model);
-          return { mixer, standing, stowed, glow };
-        });
-        if (!ready || disposed) {
+        await joinCoatedParts(THREE, model, () => disposed, coatings);
+        if (disposed) {
           releaseModel(THREE, scene, model);
           return false;
         }
-        const { mixer, standing, stowed, glow } = ready;
+        // Standing as posed in its stance (still: a replay moves it about, it does not act yet), feet on the floor
+        const mixer = new THREE.AnimationMixer(model);
+        let standing: AnimationAction | null = null;
+        if (stance) {
+          // Its body only: what is in the hands is the film's to say (the stance shows what its owner picked)
+          standing = mixer.clipAction(bodyOnly(THREE, stance));
+          standing.play();
+          mixer.update(0);
+        }
+        // Where its own origin is (under its hips), not at the middle of its box: a hammer held out to one side would
+        // push the Spartan off the spot the film has them on
+        model.position.set(0, -boundsOf(THREE, model).min.y, 0);
+        partSkinned(model);
+        // Before what makes its shadow and outline of the parts it has
+        const stowed = stowWeapons(THREE, model, weapons);
+        wearThruster(THREE, model, thruster);
+        castsMoving(model);
+        joinShapes(THREE, model);
+        const glow = teamGlow(THREE, model, actor.color);
+        await atCard(() => makeShaders(model));
+        if (disposed) {
+          releaseModel(THREE, scene, model);
+          return false;
+        }
         fallen.forget(player);
         if (actor.model) {
           // An older render of theirs gives way (it hangs on their group, not the scene)
