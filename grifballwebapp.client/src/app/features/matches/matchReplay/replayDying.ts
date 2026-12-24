@@ -129,7 +129,7 @@ export interface DyingStart {
   walls: readonly [number, number, number, number],
   /** What is in the hand. */
   weapon: Object3D | null,
-  /** What comes off the body as they die: the film has it lie on the court from that tick. */
+  /** What comes off the body a while after they die. */
   loose?: readonly Object3D[],
   /** Whoever asked for less motion: nobody is thrown, they sink down where they stood. */
   calm: boolean,
@@ -297,7 +297,7 @@ export function dyingBody(THREE: Three, library: DeathLibrary, model: Object3D, 
     lay(now);
   };
   const held = start.weapon && fallingThing(THREE, start.weapon, model, recorded ? Math.min(recorded.drops, letGo) : 0, show, start);
-  const things = [held, ...(start.loose ?? []).map(thing => fallingThing(THREE, thing, model, 0, show, start))];
+  const things = [held, ...(start.loose ?? []).map(thing => fallingThing(THREE, thing, model, comesOffAfter, show, start))];
 
   return {
     pose(seconds, into) {
@@ -308,6 +308,8 @@ export function dyingBody(THREE: Three, library: DeathLibrary, model: Object3D, 
   };
 }
 
+/** How long after a death what they wear comes off, in seconds: MEASURED in a film, half of an armor ability's drops sooner than this. */
+export const comesOffAfter = 55 / 60;
 /** How heavy what they held is (kilograms). OURS: only how it turns depends on it. */
 const looseMass = 10;
 /** A weapon as a solid block of its size about its middle, in its node's own axes. */

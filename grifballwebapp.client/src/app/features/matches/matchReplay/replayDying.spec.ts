@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Ragdoll, RagdollBody } from './replayBodies';
-import { DeathLibrary, deathFor, dyingBody, DyingStart, RecordedDeath, struck } from './replayDying';
+import { comesOffAfter, DeathLibrary, deathFor, dyingBody, DyingStart, RecordedDeath, struck } from './replayDying';
 import { poseBones, poseClip } from './replayPoses';
 import { placeOf, skeleton } from './replaySkeleton.testing';
 
@@ -126,7 +126,7 @@ describe('dyingBody', () => {
     expect(weapon.position.distanceTo(inHand)).toBeLessThan(1e-9);
   });
 
-  it('lets what comes off the body fall from the tick of the death', () => {
+  it('lets what comes off the body fall a while after the death', () => {
     const [group, model] = [new THREE.Group(), skeleton()];
     group.add(model);
     const thruster = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.05, 0.05));
@@ -140,10 +140,11 @@ describe('dyingBody', () => {
     };
     const hung = at(0);
     expect(hung.distanceTo(placeOf(model, 'b_pelvis'))).toBeLessThan(0.05);
-    // The hips are still up in the recorded death as it lands; it went on with their speed
-    expect(at(0.7).y).toBeLessThan(0.3);
-    expect(placeOf(model, 'b_pelvis').y).toBeGreaterThan(0.9);
-    expect(at(0.7).x).toBeGreaterThan(1);
+    expect(at(comesOffAfter - 0.05).distanceTo(placeOf(model, 'b_pelvis'))).toBeLessThan(0.05);
+    // Then it lies on the floor by itself, whatever the body does
+    const lies = at(3.5);
+    expect(lies.y).toBeLessThan(0.15);
+    expect(at(3.9).distanceTo(lies)).toBeLessThan(0.02);
     expect(at(0).distanceTo(hung)).toBeLessThan(1e-6);
   });
 
