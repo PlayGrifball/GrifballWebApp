@@ -128,17 +128,4 @@ describe('sharedPictures', () => {
     expect((await pictures.place('mask', size, as, [picture(2)]))!.layers).toEqual([one.layers[1]]);
     expect(waiting).toEqual([]);
   });
-
-  it('sends no more before the card has taken in what it was sent', async () => {
-    let looks = 0, sent = 0;
-    const { holds, renderer } = card(256, large, () => { sent++; }), asked: number[] = [];
-    renderer.getContext = (() => ({
-      getParameter: () => 256, SYNC_GPU_COMMANDS_COMPLETE: 1, SYNC_STATUS: 2, SIGNALED: 3, flush: () => undefined, deleteSync: () => undefined,
-      fenceSync: () => { looks = 0; asked.push(sent); return {}; }, getSyncParameter: () => (++looks < 3 ? 0 : 3),
-    })) as never;
-    const placed = (await sharedPictures(THREE, renderer, 0)!.place('mask', large, as, [1, 2, 3].map(picture)))!;
-    // Asked after each of the three (each more than is sent at a time), and before they are shown
-    expect(asked).toEqual([1, 2, 3, 3]);
-    expect(placed.layers.map(layer => holds.get(placed.uniform.value)![layer])).toEqual([1, 2, 3]);
-  });
 });

@@ -35,11 +35,9 @@ interface Shelf { width: number, height: number, uniform: { value: ArrayTexture 
 /** The room a new array has over what it is made for. */
 const ROOM_BYTES = 8 * 1048576;
 /** How much is sent to the graphics card, or copied there, before the page has its turn, and how long pictures are read for (ms). */
-const SEND_BYTES = 8 * 1048576, COPY_BYTES = 64 * 1048576, READ_MS = 8;
-/** The longest the card is waited for before more is sent, in ms. */
-const CARD_MS = 2000;
+const SEND_BYTES = 16 * 1048576, COPY_BYTES = 64 * 1048576, READ_MS = 8;
 
-const pause = (ms = 0) => new Promise<void>(resolve => { setTimeout(resolve, ms); });
+const pause = () => new Promise<void>(resolve => { setTimeout(resolve); });
 /** With its smaller copies. */
 const layerBytes = ({ width, height }: { width: number, height: number }) => width * height * 4 * 4 / 3;
 
@@ -58,18 +56,6 @@ export function sharedPictures(THREE: Three, given: unknown, room = ROOM_BYTES, 
   if (![asked?.copyTextureToTexture, asked?.initTexture, asked?.getContext].every(f => typeof f === 'function')) return null;
   const shelves = new Map<string, Shelf>();
   let gone = false, broken = false, last: Promise<unknown> = Promise.resolve(), limit = 0;
-
-  /**
-   * Goes on once the graphics card has done with what it was sent, or after a while all the same. Sent faster than it takes
-   * them in, pictures pile up, and the page then stands still in the middle of a frame until they are through.
-   */
-  const caughtUp = async () => {
-    const gl = renderer.getContext(), fence = gl.fenceSync?.(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-    if (fence) gl.flush();
-    await pause();
-    for (let waited = 0; fence && !gone && waited < CARD_MS && gl.getSyncParameter(fence, gl.SYNC_STATUS) !== gl.SIGNALED; waited += 5) await pause(5);
-    if (fence) gl.deleteSync(fence);
-  };
 
   /** One after another: two Spartans arriving together must not make the same array larger at once. */
   const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
@@ -110,7 +96,7 @@ export function sharedPictures(THREE: Three, given: unknown, room = ROOM_BYTES, 
     const depth = Math.min(limit, shelf.keys.length + Math.max(1, Math.floor(room / layerBytes(shelf))));
     const made = arrayOf(shelf, depth, as), step = slice(shelf, COPY_BYTES);
     for (let layer = 0; layer < had && !gone; layer += step) {
-      await caughtUp();
+      await pause();
       copy(shelf.uniform.value, made, shelf, layer, Math.min(step, had - layer));
     }
     return made;
@@ -152,10 +138,8 @@ export function sharedPictures(THREE: Three, given: unknown, room = ROOM_BYTES, 
     for (const key of missing) {
       if (gone) return false;
       write(to, shelf, shelf.layerOf.get(key)!, fresh.get(key)!);
-      if (++since % slice(shelf, SEND_BYTES) === 0) await caughtUp();
+      if (++since % slice(shelf, SEND_BYTES) === 0) await pause();
     }
-    if (missing.length > 0) await caughtUp();
-    if (gone) return false;
     if (to !== old) {
       shelf.uniform.value = to;
       letGo(old);
