@@ -94,6 +94,21 @@ describe('gameFrameView', () => {
     expect([armor.visible, armor.frustumCulled, armor.layers.isEnabled(9), armor.layers.isEnabled(0), armor.children]).toEqual([false, true, true, false, [glow]]);
   });
 
+  it('gives what shows under a thing on a layer, wherever the camera looks, and does not go through bones that hold nothing', () => {
+    const { view } = stage(), body = new THREE.Group(), spine = new THREE.Bone(), hand = new THREE.Bone(), finger = new THREE.Bone();
+    const [armor, hammer, sword, tag, gem] = ['armor', 'hammer', 'sword', 'tag', 'gem'].map(name => box(name, 0, 50));
+    for (const part of [armor, hammer, sword, gem]) part.layers.enable(29);
+    sword.visible = false;
+    hammer.add(gem);
+    body.add(armor, tag, spine.add(hand.add(hammer, sword), finger));
+
+    // What the hammer holds is reached from it
+    expect(view.on(body, 29).map(part => part.name)).toEqual(['armor', 'hammer']);
+    expect(view.on(body, 29)).toHaveSize(2);
+    hand.visible = false;
+    expect(view.on(body, 29)).toEqual([armor]);
+  });
+
   it('reads a skeleton\'s bones once a frame', () => {
     const { scene, camera, view } = stage();
     const bone = new THREE.Bone(), skeleton = new THREE.Skeleton([bone]);

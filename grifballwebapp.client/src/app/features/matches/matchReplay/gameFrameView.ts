@@ -28,6 +28,8 @@ export function inView(part: Part, layers: Object3D['layers'], frustum: Frustum)
   return !part.frustumCulled || !part.intersectsFrustum || part.intersectsFrustum(frustum);
 }
 
+const isMeshOn = (part: Object3D, layer: number): boolean => !!(part as unknown as Part).isMesh && part.layers.isEnabled(layer);
+
 /** A scene's view (see the top): `see(camera, draw)` once a frame, with everything in its place. */
 export function frameView(THREE: Three, scene: Scene) {
   const listed: Object3D[] = [];
@@ -76,6 +78,13 @@ export function frameView(THREE: Three, scene: Scene) {
     if (shown && part.children.length > 0) holders.push({ part, children: part.children });
   };
 
+  /** Adds what shows under a part and is on a layer; what such a thing holds is reached from it. */
+  const listOn = (part: Object3D, layer: number, found: Object3D[]) => {
+    if (!part.visible || ((part as unknown as Part).isBone && isBare(part))) return;
+    if (isMeshOn(part, layer)) found.push(part);
+    else for (const child of part.children) listOn(child, layer, found);
+  };
+
   /** Lists by `gather`, and runs `draw` with `scene` (this one's) as the list. */
   const listing = <T>(gather: () => void, draw: () => T): T => {
     try {
@@ -95,6 +104,12 @@ export function frameView(THREE: Three, scene: Scene) {
     scene: seen,
     /** Bones are read again from now on: to be called once a frame, before anything is drawn. */
     next() { frame++; },
+    /** What shows under a part and is on a layer, wherever the camera looks: without the bones that hold nothing, which three.js would go through for each drawing. */
+    on(part: Object3D, layer: number): Object3D[] {
+      const found: Object3D[] = [];
+      listOn(part, layer, found);
+      return found;
+    },
     /** Lists what `camera` sees and runs `draw`, which draws `scene` (this one's). */
     see<T>(camera: Camera, draw: () => T): T {
       frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);

@@ -166,6 +166,27 @@ describe('gameShadowKeep', () => {
     expect(() => kept.dispose()).not.toThrow();
   });
 
+  it('draws of what moves the parts it is told cast, each mover looked through once for all its maps', () => {
+    const { scene, csm, frame, kept, renderer } = stage(), spartan = new THREE.Group(), armor = new THREE.Mesh();
+    frame();
+    // Where two maps meet
+    spartan.position.set(0, 0, -csm.breaks[0] * 700);
+    spartan.add(armor);
+    scene.add(spartan);
+    scene.updateMatrixWorld(true);
+    const drawn: THREE.Object3D[][] = [], render = renderer.render, casting = jasmine.createSpy('casting').and.returnValue([armor]);
+    renderer.render = (what, eye) => {
+      if (what.name === 'shadow-movers') drawn.push([...what.children]);
+      render(what, eye);
+    };
+
+    kept.draw([spartan], undefined, null, casting);
+
+    expect(drawn).toEqual([[armor], [armor]]);
+    expect(casting).toHaveBeenCalledOnceWith(spartan);
+    expect(armor.parent).toBe(spartan);
+  });
+
   it('copies no map that the renderer has not made', () => {
     const { scene, frame, renderer } = stage(), behind = new THREE.Group();
     const render = renderer.render = jasmine.createSpy('render');

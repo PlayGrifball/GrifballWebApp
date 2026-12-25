@@ -20,7 +20,7 @@ import { canCompile, compileAhead, Pass, standIns } from './gameCompile';
 import { canShareDepth, DepthFirst, depthFirst, overDepth, startWithDepth } from './gameDepthFirst';
 import { FarCopies, farCopies, mayBeSet, mayJoin, oneOf, setOfOne } from './gameFarCopies';
 import { frameView } from './gameFrameView';
-import { canKeepShadows, castHidden, castMoving, HIDDEN_LAYER, keepShadows, KeptShadows, SHADOW_BIAS_TEXELS, texelOf } from './gameShadowKeep';
+import { canKeepShadows, castHidden, castMoving, HIDDEN_LAYER, keepShadows, KeptShadows, MOVER_LAYER, SHADOW_BIAS_TEXELS, texelOf } from './gameShadowKeep';
 import { castShadowMeshes } from './gameShadowMeshes';
 import { canShareLooks, SharedLooks, shareLooks } from './gameSharedLooks';
 import { joinShader } from './shaderPatch';
@@ -930,7 +930,7 @@ export const createReplayScene = async (
     if (batched?.batches.map(partsTurned).some(Boolean)) cascades?.kept?.changed();
     // The sun sees copies the camera does not
     const whole = () => { copies?.all(); };
-    if (cascades?.kept) cascades.kept.draw(movers(), whole, crowd);
+    if (cascades?.kept) cascades.kept.draw(movers(), whole, crowd, mover => view.on(mover, MOVER_LAYER));
     else whole();
   };
   /** Whether a phone's one shadow map (shadeOnce) is still to be drawn: with the first frame of the court, when all of it stands. */
