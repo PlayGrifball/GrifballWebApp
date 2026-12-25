@@ -376,7 +376,7 @@ const single = (THREE: Three, rgba: [number, number, number, number]) => {
  */
 export const pictureArray = (THREE: Three, pictures: (CanvasImageSource | null)[], side = SWATCH_SIDE) => {
   const { data, put } = layersFor(pictures.length, side);
-  pictures.forEach(put);
+  pictures.forEach((picture, layer) => { put(picture, layer); });
   return arrayFrom(THREE, data, side);
 };
 
