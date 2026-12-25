@@ -40,14 +40,14 @@ public interface ICourtRenderer
     /// <summary>Where the job stands.</summary>
     Task<CourtRenderStatus> GetAsync(string renderID, CancellationToken ct);
 
-    /// <summary>The model a finished job made (a GLB).</summary>
-    Task<byte[]> FileAsync(string renderID, CancellationToken ct);
+    /// <summary>Writes the model a finished job made (a GLB, up to hundreds of megabytes) to <paramref name="into"/>.</summary>
+    Task FileAsync(string renderID, Stream into, CancellationToken ct);
 
     /// <summary>
-    /// The phone copy of the model a finished job made (a GLB: its pictures as small as a phone keeps them); null when it
-    /// has none (an older render service, or its step failed).
+    /// Writes the phone copy of the model a finished job made (a GLB: its pictures as small as a phone keeps them) to
+    /// <paramref name="into"/>; false when it has none (an older render service, or its step failed).
     /// </summary>
-    Task<byte[]?> PhoneFileAsync(string renderID, CancellationToken ct);
+    Task<bool> PhoneFileAsync(string renderID, Stream into, CancellationToken ct);
 }
 
 /// <summary>
@@ -112,6 +112,12 @@ public sealed class MapCourtModelSource(
     /// </summary>
     public const int ModelVersion = 7;
 
+    /// <summary>
+    /// How much of a model's file is in memory at once: it goes from the render service to a temporary file, and from
+    /// there to the database this much at a time. A whole one (the largest map's is 305 MB) would take a fifth of the app's memory.
+    /// </summary>
+    public int PartBytes { get; init; } = 4 * 1024 * 1024;
+
     private readonly MatchFilmsOptions _options = options.Value;
 
     /// <summary>What a model is asked with now: one kept that was asked another way is asked for again.</summary>
@@ -149,34 +155,91 @@ public sealed class MapCourtModelSource(
 
     /// <summary>
     /// A finished model's file in place of the one it has (the model was read without it): the old file's row is deleted
-    /// and the new one saved together, so a reader gets one or the other.
+    /// and the new one saved together, so a reader gets one or the other. The model keeps the first part of its file, and the
+    /// rest is added to it in the database, a part at a time.
     /// </summary>
-    private async Task KeepAsync(MapCourtModel model, byte[] content, byte[]? phone, DateTime now, CourtRenderStatus status, CancellationToken ct)
+    private async Task KeepAsync(MapCourtModel model, Stream content, Stream? phone, DateTime now, CourtRenderStatus status, CancellationToken ct)
     {
         await using var transaction = await context.Database.BeginTransactionAsync(ct);
         await context.Set<MapCourtModelFile>().Where(f => f.MapAssetID == model.MapAssetID && f.MapVersionID == model.MapVersionID).ExecuteDeleteAsync(ct);
-        model.Finish(now, content, status.Placed, status.Skipped, phone);
+        content.Position = 0;
+        phone?.Position = 0;
+        model.Finish(now, await PartAsync(content, ct) ?? [], status.Placed, status.Skipped, phone is null ? null : await PartAsync(phone, ct));
         await context.SaveChangesAsync(ct);
+        while (await PartAsync(content, ct) is { } part)
+            await context.Database.ExecuteSqlAsync(AddToContent(model, part), ct);
+        while (phone is not null && await PartAsync(phone, ct) is { } part)
+            await context.Database.ExecuteSqlAsync(AddToPhoneContent(model, part), ct);
         await transaction.CommitAsync(ct);
+    }
+
+    /// <summary>The next part of a file; null at its end.</summary>
+    private async Task<byte[]?> PartAsync(Stream file, CancellationToken ct)
+    {
+        var left = file.Length - file.Position;
+        if (left <= 0)
+            return null;
+        var part = new byte[Math.Min(left, PartBytes)];
+        await file.ReadExactlyAsync(part, ct);
+        return part;
+    }
+
+    /// <summary>Adds a part to the end of a kept file. SQLite's || gives text, of the same bytes: cast back.</summary>
+    private FormattableString AddToContent(MapCourtModel model, byte[] part) => context.Database.IsSqlite()
+        ? $"""UPDATE "MapCourtModelFiles" SET "Content" = CAST("Content" || {part} AS BLOB) WHERE "MapAssetID" = {model.MapAssetID} AND "MapVersionID" = {model.MapVersionID}"""
+        : context.Database.IsNpgsql()
+        ? $"""UPDATE "Infinite"."MapCourtModelFiles" SET "Content" = "Content" || {part} WHERE "MapAssetID" = {model.MapAssetID} AND "MapVersionID" = {model.MapVersionID}"""
+        : $"UPDATE [Infinite].[MapCourtModelFiles] SET [Content].WRITE({part}, NULL, NULL) WHERE [MapAssetID] = {model.MapAssetID} AND [MapVersionID] = {model.MapVersionID}";
+
+    /// <summary>The same for the phone copy (a column's name can't be a parameter).</summary>
+    private FormattableString AddToPhoneContent(MapCourtModel model, byte[] part) => context.Database.IsSqlite()
+        ? $"""UPDATE "MapCourtModelFiles" SET "PhoneContent" = CAST("PhoneContent" || {part} AS BLOB) WHERE "MapAssetID" = {model.MapAssetID} AND "MapVersionID" = {model.MapVersionID}"""
+        : context.Database.IsNpgsql()
+        ? $"""UPDATE "Infinite"."MapCourtModelFiles" SET "PhoneContent" = "PhoneContent" || {part} WHERE "MapAssetID" = {model.MapAssetID} AND "MapVersionID" = {model.MapVersionID}"""
+        : $"UPDATE [Infinite].[MapCourtModelFiles] SET [PhoneContent].WRITE({part}, NULL, NULL) WHERE [MapAssetID] = {model.MapAssetID} AND [MapVersionID] = {model.MapVersionID}";
+
+    /// <summary>A file on disk for a model on its way to the database, gone when it is let go of.</summary>
+    private static FileStream TemporaryFile() => new(Path.Combine(Path.GetTempPath(), $"grif-court-{Guid.NewGuid():N}"),
+        FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 81920, FileOptions.Asynchronous | FileOptions.DeleteOnClose);
+
+    /// <summary>Whether two files hold the same bytes.</summary>
+    private async Task<bool> AreSameAsync(Stream one, Stream other, CancellationToken ct)
+    {
+        if (one.Length != other.Length)
+            return false;
+        one.Position = other.Position = 0;
+        while (await PartAsync(one, ct) is { } part)
+        {
+            if (!part.AsSpan().SequenceEqual(await PartAsync(other, ct)))
+                return false;
+        }
+        return true;
     }
 
     /// <summary>
     /// The phone copy of a finished model, when the render service has one. It never fails the model: without it a phone
     /// is given the model itself, as before there were copies.
     /// </summary>
-    private async Task<byte[]?> PhoneCopyAsync(MapCourtModel model, byte[] content, CancellationToken ct)
+    private async Task<FileStream?> PhoneCopyAsync(MapCourtModel model, Stream content, CancellationToken ct)
     {
+        var phone = TemporaryFile();
+        var kept = false;
         try
         {
-            var phone = await renderer.PhoneFileAsync(model.RenderID, ct);
             // A service older than the copies gives the court itself for ?phone=true: that is no copy, and is not kept twice
-            return phone is null || phone.AsSpan().SequenceEqual(content) ? null : phone;
+            kept = await renderer.PhoneFileAsync(model.RenderID, phone, ct) && !await AreSameAsync(phone, content, ct);
+            return kept ? phone : null;
         }
         // A download that broke off or ran out its own time too: only the job's own cancellation goes on
         catch (Exception e) when (e is HttpRequestException or IOException or InvalidOperationException || (e is OperationCanceledException && !ct.IsCancellationRequested))
         {
             logger.LogWarning(e, "The phone copy of map {MapAssetID} version {MapVersionID}'s court could not be fetched: phones get the court itself", model.MapAssetID, model.MapVersionID);
             return null;
+        }
+        finally
+        {
+            if (!kept)
+                await phone.DisposeAsync();
         }
     }
 
@@ -189,8 +252,10 @@ public sealed class MapCourtModelSource(
             var status = await renderer.GetAsync(model.RenderID, ct);
             if (status.State == CourtRenderState.Done)
             {
-                var content = await renderer.FileAsync(model.RenderID, ct);
-                await KeepAsync(model, content, await PhoneCopyAsync(model, content, ct), now, status, ct);
+                await using var content = TemporaryFile();
+                await renderer.FileAsync(model.RenderID, content, ct);
+                await using var phone = await PhoneCopyAsync(model, content, ct);
+                await KeepAsync(model, content, phone, now, status, ct);
                 report.Finished++;
             }
             else if (status.State != CourtRenderState.Pending || TimedOut(model, now))
@@ -468,8 +533,8 @@ internal sealed class CourtJobContent : HttpContent
 /// </summary>
 public sealed class HttpCourtRenderer(HttpClient http, IOptions<MatchFilmsOptions> options, ILogger<HttpCourtRenderer> logger) : ICourtRenderer
 {
-    /// <summary>The largest model kept.</summary>
-    public const int MaxModelBytes = 128 * 1024 * 1024;
+    /// <summary>The largest model kept: the largest map played (Winter League 2008, 5,100 pieces) is 305 MB.</summary>
+    public const int MaxModelBytes = 384 * 1024 * 1024;
 
     /// <summary>The render service's address and this app's key there: the ones the Spartans' renders use.</summary>
     public static void Configure(HttpClient client, IConfiguration configuration)
@@ -521,33 +586,45 @@ public sealed class HttpCourtRenderer(HttpClient http, IOptions<MatchFilmsOption
         };
     }
 
-    public async Task<byte[]> FileAsync(string renderID, CancellationToken ct)
+    public async Task FileAsync(string renderID, Stream into, CancellationToken ct)
     {
         using var limit = FilmChunkDownloader.Limit(http, ct);
-        return await ModelAsync(renderID, limit.Token);
+        await ModelAsync(renderID, into, limit.Token);
     }
 
-    public async Task<byte[]?> PhoneFileAsync(string renderID, CancellationToken ct)
+    public async Task<bool> PhoneFileAsync(string renderID, Stream into, CancellationToken ct)
     {
         using var limit = FilmChunkDownloader.Limit(http, ct);
         try
         {
-            return await ModelAsync(renderID, limit.Token, "?phone=true");
+            await ModelAsync(renderID, into, limit.Token, "?phone=true");
+            return true;
         }
         catch (HttpRequestException e) when (e.StatusCode == System.Net.HttpStatusCode.NotFound)
         {
             // No copy (its step failed): the court itself serves phones
-            return null;
+            return false;
         }
     }
 
-    private async Task<byte[]> ModelAsync(string renderID, CancellationToken ct, string query = "")
+    private async Task ModelAsync(string renderID, Stream into, CancellationToken ct, string query = "")
     {
         using var response = await http.GetAsync($"courts/{Uri.EscapeDataString(renderID)}/file{query}", HttpCompletionOption.ResponseHeadersRead, ct);
         response.EnsureSuccessStatusCode();
         if (response.Content.Headers.ContentLength > MaxModelBytes)
             throw new InvalidOperationException($"The court model is larger than {MaxModelBytes} bytes");
-        var bytes = await response.Content.ReadAsByteArrayAsync(ct);
-        return bytes.Length is > 0 and <= MaxModelBytes ? bytes : throw new InvalidOperationException("The court model is empty or too large");
+        await using var body = await response.Content.ReadAsStreamAsync(ct);
+        var buffer = new byte[81920];
+        long total = 0;
+        // Counted as it comes: a body need not say how long it is
+        while (await body.ReadAsync(buffer, ct) is > 0 and var read)
+        {
+            total += read;
+            if (total > MaxModelBytes)
+                throw new InvalidOperationException($"The court model is larger than {MaxModelBytes} bytes");
+            await into.WriteAsync(buffer.AsMemory(0, read), ct);
+        }
+        if (total == 0)
+            throw new InvalidOperationException("The court model is empty");
     }
 }

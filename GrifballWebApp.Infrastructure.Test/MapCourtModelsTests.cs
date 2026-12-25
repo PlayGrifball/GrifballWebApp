@@ -70,9 +70,15 @@ public class MapCourtModelsTests : SqliteContextFixture
 
         public Task<CourtRenderStatus> GetAsync(string renderID, CancellationToken ct) => Task.FromResult(Status(renderID));
 
-        public Task<byte[]> FileAsync(string renderID, CancellationToken ct) => Task.FromResult(File(renderID));
+        public async Task FileAsync(string renderID, Stream into, CancellationToken ct) => await into.WriteAsync(File(renderID), ct);
 
-        public Task<byte[]?> PhoneFileAsync(string renderID, CancellationToken ct) => Task.FromResult(PhoneFile(renderID));
+        public async Task<bool> PhoneFileAsync(string renderID, Stream into, CancellationToken ct)
+        {
+            if (PhoneFile(renderID) is not { } copy)
+                return false;
+            await into.WriteAsync(copy, ct);
+            return true;
+        }
     }
 
     private readonly Maps _maps = new();
@@ -81,8 +87,56 @@ public class MapCourtModelsTests : SqliteContextFixture
     private readonly MatchFilmsOptions _options = new();
     private readonly CourtWaits _waits = new();
 
-    private MapCourtModelSource Source() =>
-        new(Context, new MapFiles(Context, _maps, _time, Microsoft.Extensions.Logging.Abstractions.NullLogger<MapFiles>.Instance), _renderer, _waits, Options.Create(_options), _time, NullLogger<MapCourtModelSource>.Instance);
+    private MapCourtModelSource Source(int partBytes = 4 * 1024 * 1024) =>
+        new(Context, new MapFiles(Context, _maps, _time, Microsoft.Extensions.Logging.Abstractions.NullLogger<MapFiles>.Instance), _renderer, _waits, Options.Create(_options), _time, NullLogger<MapCourtModelSource>.Instance)
+        {
+            PartBytes = partBytes,
+        };
+
+    /// <summary>What an <see cref="ICourtRenderer"/> writes for a model.</summary>
+    private static async Task<byte[]> WrittenAsync(Func<Stream, Task> write)
+    {
+        using var into = new MemoryStream();
+        await write(into);
+        return into.ToArray();
+    }
+
+    /// <summary>A file of bytes of every kind (zeros, and ones that are no text), not a whole number of parts long.</summary>
+    private static byte[] Bytes(int length, int step) => [.. Enumerable.Range(0, length).Select(i => (byte)(i * step))];
+
+    [Test]
+    public async Task RunAsync_Should_KeepAWholeModelAndItsPhoneCopy_When_TheyAreSavedInParts()
+    {
+        await AddReplayAsync(Asset, Version);
+        await Source().RunAsync();
+        var (court, phone) = (Bytes(1000, 7), Bytes(333, 251));
+        _renderer.Status = _ => new CourtRenderStatus(CourtRenderState.Done, 5);
+        _renderer.File = _ => court;
+        _renderer.PhoneFile = _ => phone;
+
+        var report = await Source(partBytes: 64).RunAsync();
+
+        var model = await ModelAsync();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((report.Finished, model.State, model.Placed), Is.EqualTo((1, MapCourtModelState.Done, 5)));
+            Assert.That(model.File!.Content, Is.EqualTo(court));
+            Assert.That(model.File.PhoneContent, Is.EqualTo(phone));
+        }
+    }
+
+    [Test]
+    public async Task RunAsync_Should_KeepNoPhoneCopy_When_ItIsTheCourtItselfInParts()
+    {
+        await AddReplayAsync(Asset, Version);
+        await Source().RunAsync();
+        _renderer.Status = _ => new CourtRenderStatus(CourtRenderState.Done);
+        _renderer.File = _renderer.PhoneFile = _ => Bytes(200, 3);
+
+        await Source(partBytes: 64).RunAsync();
+
+        Assert.That((await ModelAsync()).File!.PhoneContent, Is.Null);
+    }
 
     /// <summary>A match with a decoded replay on the map, with its court when <paramref name="court"/>.</summary>
     private async Task AddReplayAsync(Guid? asset, Guid? version, bool court = true)
@@ -516,7 +570,7 @@ public class MapCourtModelsTests : SqliteContextFixture
             },
             Options.Create(_options), NullLogger<HttpCourtRenderer>.Instance);
 
-        Assert.That(() => renderer.FileAsync("a", CancellationToken.None), Throws.InstanceOf<OperationCanceledException>());
+        Assert.That(() => renderer.FileAsync("a", Stream.Null, CancellationToken.None), Throws.InstanceOf<OperationCanceledException>());
     }
 
     /// <summary>A body that never comes.</summary>
@@ -717,7 +771,7 @@ public class MapCourtModelsTests : SqliteContextFixture
     {
         var server = new Server(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([0x67, 0x6C, 0x54, 0x46]) });
 
-        var bytes = await Http(server).FileAsync("abc", CancellationToken.None);
+        var bytes = await WrittenAsync(into => Http(server).FileAsync("abc", into, CancellationToken.None));
 
         using (Assert.EnterMultipleScope())
         {
@@ -731,11 +785,13 @@ public class MapCourtModelsTests : SqliteContextFixture
     {
         var server = new Server(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([0x67, 0x6C, 0x54, 0x46, 0x50]) });
 
-        var bytes = await Http(server).PhoneFileAsync("abc", CancellationToken.None);
+        var there = false;
+        var bytes = await WrittenAsync(async into => there = await Http(server).PhoneFileAsync("abc", into, CancellationToken.None));
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(Convert.ToHexString(bytes!), Is.EqualTo("676C544650"));
+            Assert.That(there, Is.True);
+            Assert.That(Convert.ToHexString(bytes), Is.EqualTo("676C544650"));
             Assert.That(server.Requests.Single().Path, Is.EqualTo("/courts/abc/file?phone=true"));
         }
     }
@@ -745,7 +801,7 @@ public class MapCourtModelsTests : SqliteContextFixture
     {
         var server = new Server(_ => new HttpResponseMessage(HttpStatusCode.NotFound));
 
-        Assert.That(await Http(server).PhoneFileAsync("abc", CancellationToken.None), Is.Null);
+        Assert.That(await Http(server).PhoneFileAsync("abc", Stream.Null, CancellationToken.None), Is.False);
     }
 
     [Test]
@@ -759,9 +815,9 @@ public class MapCourtModelsTests : SqliteContextFixture
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(() => empty.FileAsync("a", CancellationToken.None), Throws.InvalidOperationException);
-            Assert.That(() => tooLarge.FileAsync("a", CancellationToken.None), Throws.InvalidOperationException);
-            Assert.That(() => missing.FileAsync("a", CancellationToken.None), Throws.InstanceOf<HttpRequestException>());
+            Assert.That(() => empty.FileAsync("a", Stream.Null, CancellationToken.None), Throws.InvalidOperationException);
+            Assert.That(() => tooLarge.FileAsync("a", Stream.Null, CancellationToken.None), Throws.InvalidOperationException);
+            Assert.That(() => missing.FileAsync("a", Stream.Null, CancellationToken.None), Throws.InstanceOf<HttpRequestException>());
         }
     }
 
