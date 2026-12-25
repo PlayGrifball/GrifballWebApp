@@ -2363,14 +2363,16 @@ describe('with the game\'s own clips', () => {
     scene.dispose();
   });
 
-  /** What the canvas showed at each drawing of the scene itself: the named things that show, and what they are lit by. */
+  /** What each drawing of the scene itself had in it: the pieces that show, by name, and what they are lit by. */
   const watched = (made: FakeGraphics['graphics']) => {
     const pictures: { shown: string[], white: number | undefined, shadows: boolean, environment: unknown }[] = [];
     const watching: FakeGraphics['graphics'] = async (THREE, canvas) => {
       const drawing = await made(THREE, canvas), { render } = drawing.renderer;
       return { ...drawing, renderer: { ...drawing.renderer, render: (drawn: Object3D, camera: Camera) => {
+        const shown: string[] = [];
+        drawn.traverseVisible(part => { if ((part as Mesh).isMesh || (part as { isSprite?: boolean }).isSprite) shown.push(part.name); });
         if (drawn instanceof THREE.Scene && drawn.name === '') pictures.push({
-          shown: drawn.children.filter(({ visible, name }) => visible && name !== '').map(({ name }) => name),
+          shown,
           white: (drawn.children.find(child => (child as { isHemisphereLight?: boolean }).isHemisphereLight) as { intensity?: number } | undefined)?.intensity,
           shadows: !!shadowMaps?.enabled, environment: drawn.environment,
         });
@@ -2388,7 +2390,7 @@ describe('with the game\'s own clips', () => {
     draw();
     const plain = pictures.at(-1)!, carrier = named('player-0').getObjectByName('carrier')!;
     expect(plain).toEqual(jasmine.objectContaining({ white: HEMISPHERE_INTENSITY, shadows: false }));
-    expect(plain.shown).toEqual(jasmine.arrayContaining(['plain-court', 'player-0', 'ball']));
+    expect(plain.shown).toEqual(jasmine.arrayContaining(['figure', 'carrier', 'name-tag', 'ball-sphere']));
 
     const coming = scene.court(withEnvironment(gameSkyEnvironment));
     await until(() => said.made.length > 0);
