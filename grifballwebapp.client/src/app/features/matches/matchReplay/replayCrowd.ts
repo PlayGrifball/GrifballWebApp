@@ -163,6 +163,8 @@ async function gather(THREE: Three, pieces: readonly Piece[], names: readonly st
 
 /** Lets go of a geometry's numbers once they are on the graphics card: the bodies' own meshes have them too. */
 function dropOnceSent(geometry: Geometry) {
+  // Its size is worked out while they are there: a court that comes later asks it of all in the scene
+  geometry.computeBoundingSphere();
   for (const attribute of [...Object.values(geometry.attributes), geometry.index!] as Attribute[]) attribute.onUpload(() => { (attribute as { array: unknown }).array = null; });
 }
 
