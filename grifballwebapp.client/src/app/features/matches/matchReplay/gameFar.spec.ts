@@ -69,6 +69,9 @@ describe('gameFar', () => {
     material.customProgramCacheKey = () => 'court';
     // As the shadow cascades leave a material
     material.defines = { ...material.defines, USE_CSM: 1, CSM_CASCADES: 4 };
+    // As a coating keeps what its shader reads
+    const uniforms = {};
+    Object.assign(material, { uniforms });
 
     const kept = keepFarMeshes(THREE, root, 3000, 0.5);
 
@@ -77,6 +80,7 @@ describe('gameFar', () => {
     // The copy keeps the defines put on the first (clone() alone would not), in an object of its own
     expect((ring.material as InstanceType<typeof THREE.MeshStandardMaterial>).defines).toEqual(material.defines);
     expect((ring.material as InstanceType<typeof THREE.MeshStandardMaterial>).defines).not.toBe(material.defines);
+    expect((ring.material as unknown as { uniforms: object }).uniforms).toBe(uniforms);
     expect(near.material).toBe(material);
     const made = ring.material as InstanceType<typeof THREE.MeshStandardMaterial>;
     expect(made).not.toBe(material);

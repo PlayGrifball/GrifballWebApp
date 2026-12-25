@@ -3414,6 +3414,38 @@ describe('with the game\'s own clips', () => {
     scene.dispose();
   });
 
+  it('draws a court\'s coated blocks with one material, but a segment of its scoreboard, and puts their pictures in it once they have come', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const THREE = await import('three');
+    const scoreboard = { teams: [{ team: 0, segments: [1, 2], scores: { 0: [1], 1: [2] } }] };
+    const gltf = JSON.parse(atob(coatedTriangle(64).split(',')[1])), names = ['one @1', 'two @2', 'three', 'four'];
+    const [material] = gltf.materials, { PLAYGRIFBALL_infinite_coating: coating } = material.extensions;
+    gltf.scenes[0].extras = { environment: { ...wholeLook, scoreboard } };
+    gltf.materials = names.map((_, n) => ({ ...material, name: `floor|coating:${n}`, extensions: { PLAYGRIFBALL_infinite_coating: { ...coating, swatchTexCoord: 1, grime: n / 4 } } }));
+    gltf.meshes = names.map((_, n) => ({ primitives: [{ ...gltf.meshes[0].primitives[0], material: n }] }));
+    gltf.nodes = names.map((name, mesh) => ({ name, mesh, translation: [mesh, replay.floor * metersPerFoot, 0] }));
+    gltf.scenes[0].nodes = [0, 1, 2, 3];
+    const setOpaqueSort = jasmine.createSpy('setOpaqueSort');
+    const sharing: FakeGraphics['graphics'] = async (three, canvas) => {
+      const made = await targets()(three, canvas);
+      return { ...made, renderer: { ...made.renderer, capabilities: { maxFragmentUniforms: 1024 }, setOpaqueSort, copyTextureToTexture: () => undefined, clear: () => undefined } as unknown as typeof made.renderer };
+    };
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), sharing);
+
+    expect(await scene.court('data:model/gltf+json;base64,' + btoa(JSON.stringify(gltf)))).toBeTrue();
+
+    const worn = new Map<string, Mesh['material']>();
+    named('real-court').traverse(part => { if (part instanceof THREE.Mesh) worn.set(part.userData['name'] ?? part.name, part.material); });
+    const looks = ['one_1', 'two_2', 'three', 'four'].map((name, n) => (worn.get(name) ?? worn.get(names[n])) as Material);
+    expect(looks[2]).toBe(looks[3]);
+    expect(new Set(looks).size).toBe(3);
+    const { gameLooks } = (looks[2] as unknown as { uniforms: { gameLooks: { value: Float32Array } } }).uniforms;
+    // Their grime's amount, first of the third number a row has
+    expect([gameLooks.value[2 * 4], gameLooks.value[gameLooks.value.length / 12 + 2 * 4]]).toEqual([0.5, 0.75]);
+    expect(setOpaqueSort).toHaveBeenCalledTimes(1);
+    scene.dispose();
+  });
+
   it('leaves a phone\'s real court baked, coatings or not', async () => {
     spyOnProperty(window, 'innerWidth').and.returnValue(390);
     const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);

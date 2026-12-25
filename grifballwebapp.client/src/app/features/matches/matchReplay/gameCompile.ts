@@ -133,16 +133,21 @@ export function onePerShader(root: Object3D, programOf: (material: unknown) => o
   return found;
 }
 
+/** What there is to do besides the shaders, for a renderer that makes none ahead. */
+async function jobsAlone(jobs: readonly (() => void)[], later: Ahead['later']): Promise<void> {
+  for (const job of jobs) job();
+  if (!later?.jobs) return;
+  await later.come;
+  for (const job of later.jobs()) job();
+}
+
 /**
  * Settles once all that is under `root` can be drawn without a wait, for `scene`'s lights and into `target` (a shader is
  * another one for the canvas); at once with a renderer that cannot. A `root` that is the scene itself must be the same
  * object, or its lights are counted twice. Everything must be joined to the materials' shaders by now.
  */
 export async function compileAhead(renderer: unknown, root: Object3D, camera: Camera, scene: Object3D, target: unknown, { draw, gone = () => false, seen, later, passes = [], jobs = [], few, slice = SLICE_MS }: Ahead = {}): Promise<void> {
-  if (!canCompile(renderer)) {
-    for (const job of jobs) job();
-    return;
-  }
+  if (!canCompile(renderer)) return jobsAlone(jobs, later);
   const ask = asking(renderer, camera);
   const kept = (material: unknown) => renderer.properties.get(material) as { currentProgram?: Program, uniforms?: Record<string, { value?: unknown }> };
   const materialOf = (part: Object3D) => (part as InstanceType<Three['Mesh']>).material;

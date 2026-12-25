@@ -136,16 +136,19 @@ describe('gameSharedLooks', () => {
     expect([Math.sign(asBefore(a, b)), Math.sign(asBefore({ ...a, z: 1 }, b)), asBefore({ ...a, renderOrder: 1 }, b), asBefore({ ...a, groupOrder: -1 }, b)]).toEqual([-1, 1, 1, -1]);
   });
 
-  it('leaves alone what is alone of its kind, left out, a batch\'s, or shows a picture that something apart shows too', async () => {
-    const { court, sets, rocks, blocks, own } = await courtOf();
-    const apart = new THREE.Mesh(shape(), new THREE.MeshStandardMaterial({ map: uniformsOf(own[0])['rockWeights'].value as THREE.Texture }));
+  it('leaves alone what is alone of its kind or left out, and keeps the decoded copy of a picture that something apart shows too', async () => {
+    const { court, sets, blocks, own } = await courtOf(), shown = uniformsOf(own[0])['rockWeights'].value as THREE.Texture, sent = jasmine.createSpy('sent');
+    const apart = new THREE.Mesh(shape(), new THREE.MeshStandardMaterial({ map: shown }));
     court.add(apart);
+    shown.onUpdate = sent;
 
     const shared = shareLooks(THREE, standIn(), court, () => undefined, part => part === blocks[0] || part === blocks[1])!;
-    shared.rocks();
+    shared.rocks().forEach(job => { job(); });
 
-    expect(sets.map((set, n) => set.material === own[n])).toEqual([true, false, false, true, true, true]);
-    expect(rocks[1].material).toBe(rocks[2].material);
+    expect(sets.map((set, n) => set.material === own[n])).toEqual([false, false, false, true, true, true]);
+    // Sent by itself, it is still there to be sent into the array
+    expect(sent).not.toHaveBeenCalled();
+    expect(shown.onUpdate as unknown).toBeNull();
     expect(shareLooks(THREE, standIn(), new THREE.Group().add(apart), () => undefined)).toBeNull();
   });
 
@@ -175,6 +178,37 @@ describe('gameSharedLooks', () => {
   it('takes the uniforms out of a shader\'s text that a row stands for, and no other', () => {
     expect(withoutUniforms('uniform sampler2D cAsg, cMask0, cMask1;\nuniform vec2 cDensity;\n  uniform highp sampler2D other;', new Set(['cAsg', 'cMask0', 'cDensity']))).toBe('uniform sampler2D cMask1;\n\n  uniform highp sampler2D other;');
     expect(sharedShader(SHARED_KINDS.rocks, { vertexShader: 'void main() {}', fragmentShader: 'void main() {}' })).toBeNull();
+  });
+
+  it('reads every number and picture of a rock and of a block by its row, in the shader and in the rock\'s relief', async () => {
+    const { court, rocks, blocks, own } = await courtOf({ sides: { 21: 4 } }), shared = shareLooks(THREE, standIn(), court, () => undefined)!;
+    shared.rocks();
+    shared.blocks();
+    const compiled = (material: THREE.Material, { vertexShader, fragmentShader } = THREE.ShaderLib.standard) => {
+      const shader = { uniforms: {} as Record<string, { value: unknown }>, vertexShader, fragmentShader };
+      material.onBeforeCompile(shader as never, null as never);
+      return shader;
+    };
+    const materialOf = (set: THREE.Mesh) => set.material as THREE.Material;
+    const relief = reliefNormals(THREE, reliefOf(rocks[0].material)!);
+    for (const [kind, shader] of [[SHARED_KINDS.rocks, compiled(materialOf(rocks[0]))], [SHARED_KINDS.rocks, compiled(relief, THREE.ShaderLib.normal)], [SHARED_KINDS.forge, compiled(materialOf(blocks[0]))]] as const) {
+      const code = shader.fragmentShader.replaceAll(/\/\/.*/g, '');
+      expect(kind.numbers.filter(({ name }) => new RegExp(`\\b${name}\\b`).test(code)).map(({ name }) => name)).withContext(kind.name).toEqual([]);
+      expect(kind.pictures.filter(name => new RegExp(`texture2D\\(\\s*${name}\\b|sampler2D[^;]*\\b${name}\\b`).test(code))).toEqual([]);
+      expect(code).toContain(`uniform vec4 gameLooks[ ${kind.most * rowOf(kind).length} ];`);
+      expect(shader.vertexShader).toContain('vLookRow = lookRow;');
+      expect(Object.keys(shader.uniforms).filter(name => kind.pictures.includes(name))).withContext('none is sent by itself').toEqual([]);
+      expect([shader.uniforms['gameLooks'], shader.uniforms['gameLookMap1']].every(uniform => uniform.value !== null)).toBeTrue();
+    }
+    const { at } = rowOf(SHARED_KINDS.forge), forge = compiled(materialOf(blocks[0])).fragmentShader;
+    expect(forge).toContain(`gameLooks[ gameLookAt + ${at.get('cTop')} + ( k ) ].xyz`);
+    expect(forge).withContext('the grime').toContain(`gameLooks[ gameLookAt + ${at.get('cTop')} + 4 ].xyz`);
+    expect(forge).not.toContain('Coating coating(');
+    // The second material has the first's shader, with lists and pictures of its own; one alone is as it was
+    const [one, other] = [rocks[0], rocks[1]].map(set => compiled(materialOf(set)));
+    expect(other.fragmentShader).toBe(one.fragmentShader);
+    expect(other.uniforms['gameLooks'].value).not.toBe(one.uniforms['gameLooks'].value);
+    expect(compiled(own[0]).fragmentShader).toContain('uniform sampler2D rockWeights;');
   });
 
   // Draws with WebGL, and gives the context back

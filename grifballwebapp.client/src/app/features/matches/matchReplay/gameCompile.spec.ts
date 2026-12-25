@@ -101,6 +101,10 @@ describe('gameCompile', () => {
     expect(said.indexOf('jobs asked')).toBeGreaterThan(said.indexOf('come'));
     expect(said.indexOf('late job')).toBeGreaterThan(said.lastIndexOf('send joined'));
     expect(said.filter(line => line.endsWith('job'))).toEqual(['job', 'late job']);
+    // So does a renderer that makes no shaders ahead
+    const plain: string[] = [];
+    await compileAhead({}, root, camera, root, null, { jobs: [() => plain.push('job')], later: { come: Promise.resolve().then(() => plain.push('come')), waits: () => false, jobs: () => [() => plain.push('late job')] } });
+    expect(plain).toEqual(['job', 'come', 'late job']);
   });
 
   it('has the shaders of other passes made with its own, each for what it is drawn into, and never draws those', async () => {

@@ -271,10 +271,16 @@ const placeOf = ({ object, material }: Drawn): number => object.lookPlace ?? mat
 export const asBefore = (a: Drawn, b: Drawn): number =>
   a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || placeOf(a) - placeOf(b) || a.z - b.z || a.id - b.id;
 
-/** The pictures of a material, by what they show: its own, and those its shader is given. */
-const sourcesOf = (material: Material): unknown[] =>
-  [...Object.values(material), ...Object.values((material as unknown as { uniforms?: Uniforms }).uniforms ?? {}).map(uniform => uniform.value)]
-    .flatMap(value => ((value as Texture | null)?.isTexture && !single(value as Texture) ? [(value as Texture).source] : []));
+/** The pictures of what is under `court`: its materials' own, and those their shaders are given. */
+function texturesUnder(court: Object3D): Set<Texture> {
+  const found = new Set<Texture>();
+  court.traverse(part => {
+    for (const material of [(part as Mesh).material ?? []].flat())
+      for (const value of [...Object.values(material), ...Object.values((material as unknown as { uniforms?: Uniforms }).uniforms ?? {}).map(uniform => uniform.value)])
+        if ((value as Texture | null)?.isTexture) found.add(value as Texture);
+  });
+  return found;
+}
 
 /** What this asks of the renderer besides: WebGL's own. */
 interface SharingRenderer { capabilities: { maxFragmentUniforms: number }, setOpaqueSort(order: typeof asBefore): void }
@@ -293,30 +299,19 @@ export const canShareLooks = (renderer: unknown): renderer is LayerRenderer & Sh
 export function shareLooks(THREE: Three, renderer: LayerRenderer & SharingRenderer, court: Object3D, joined: (material: Material) => void, left: (part: Object3D) => boolean = () => false) {
   const room = renderer.capabilities.maxFragmentUniforms - REST;
   const found = new Map<string, { kind: Kind, wearers: { mesh: Mesh, own: Own }[] }>();
-  /** The pictures of what stays apart: a picture is sent to the graphics card once, by itself or into an array, and then let go of. */
-  const apart = new Set<unknown>();
-  const stays = (mesh: Mesh) => { for (const material of [mesh.material].flat()) for (const source of sourcesOf(material)) apart.add(source); };
   court.traverse(part => {
     const mesh = part as Mesh & { isBatchedMesh?: boolean };
     if (!mesh.isMesh) return;
     const known = mesh.isBatchedMesh || Array.isArray(mesh.material) || left(mesh) ? null : ownOf(mesh.material as Lit);
-    if (!known || known.kind.most * rowOf(known.kind).length > room) {
-      stays(mesh);
-      return;
-    }
+    if (!known || known.kind.most * rowOf(known.kind).length > room) return;
     const key = alike(known.kind, known.own, mesh), group = found.get(key) ?? { kind: known.kind, wearers: [] };
     group.wearers.push({ mesh, own: known.own });
     found.set(key, group);
   });
-  const groups: Group[] = [], several = [...found.values()].filter(({ wearers }) => {
-    if (wearers.some(({ own }) => own.material !== wearers[0].own.material)) return true;
-    stays(wearers[0].mesh);
-    return false;
-  });
-  for (const { kind, wearers: all } of several) {
-    const wearers = all.filter(({ own }) => kind.pictures.every(name => !apart.has((own.uniforms[name].value as Texture).source)));
-    if (new Set(wearers.map(({ own }) => own.material)).size < 2) continue;
+  const groups: Group[] = [];
+  for (const { kind, wearers } of found.values()) {
     const [{ own: { material } }] = wearers;
+    if (wearers.every(({ own }) => own.material === material)) continue;
     const uniforms: Uniforms = {}, flat = new THREE.DataTexture(new Uint8Array([128, 128, 255, 255]), 1, 1), shapes = new Map<Geometry, Map<Material, Geometry>>();
     flat.needsUpdate = true;
     flat.channel = material.normalMap!.channel;
@@ -373,14 +368,17 @@ export function shareLooks(THREE: Three, renderer: LayerRenderer & SharingRender
   /** A picture may be in several arrays: it goes when all have it. */
   const of = (kind: Kind) => (): (() => void)[] => {
     const rows = groups.filter(group => group.kind === kind).flatMap(settle);
-    return [...rows.flatMap(({ fill }) => fill(renderer)), () => { letGo(rows.flatMap(({ used }) => used)); }];
+    const used = new Map(rows.flatMap(one => one.used).map(picture => [picture.source, picture]));
+    // One that something apart shows too keeps its decoded copy: that is sent by itself, before this or after
+    for (const picture of texturesUnder(court)) if (used.delete(picture.source)) picture.onUpdate = null;
+    return [...rows.flatMap(({ fill }) => fill(renderer)), () => { letGo(used.values()); }];
   };
   return { rocks: of(ROCK), blocks: of(FORGE) };
 }
 
 /** All sent: the decoded copies go, as each does that is sent by itself. */
-function letGo(used: readonly Texture[]): void {
-  for (const picture of new Map(used.map(one => [one.source, one])).values()) (picture.onUpdate as ((texture: Texture) => void) | null)?.(picture);
+function letGo(used: Iterable<Texture>): void {
+  for (const picture of used) (picture.onUpdate as ((texture: Texture) => void) | null)?.(picture);
 }
 
 export type SharedLooks = NonNullable<ReturnType<typeof shareLooks>>;
