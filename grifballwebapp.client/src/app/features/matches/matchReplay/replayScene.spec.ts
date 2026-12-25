@@ -2323,7 +2323,7 @@ describe('with the game\'s own clips', () => {
     scene.dispose();
   });
 
-  it('makes the court\'s shaders before it is drawn: the last picture stands meanwhile, and nothing of the rehearsal reaches the canvas', async () => {
+  it('makes the court\'s shaders before it is drawn: the plain court plays on meanwhile, and nothing of the rehearsal reaches the canvas', async () => {
     spyOnProperty(window, 'innerWidth').and.returnValue(1600);
     const { said, ahead } = compiling();
     const scene = await createReplayScene(sized(), replay, null, colors, none, log(), ahead);
@@ -2339,15 +2339,213 @@ describe('with the game\'s own clips', () => {
     expect(said.made[0]).toEqual({ name: 'game-display', target: null });
     said.drawn.length = 0;
     draw();
-    expect(said.drawn).withContext('while they are made').toEqual([]);
+    expect(said.drawn).withContext('while they are made: the scene, straight on the canvas').toEqual([{ name: '', target: null }]);
 
     said.done = true;
     expect(await coming).toBeTrue();
     // The scene's own for the display pass's target, which they are drawn into
-    expect(said.made).toHaveSize(2);
-    expect(said.made[1].target).toEqual(jasmine.objectContaining({ isWebGLRenderTarget: true, width: 800, height: 450 }));
+    const own = said.made.slice(1);
+    expect(own.map(({ name }) => name)).toContain('real-court');
+    for (const { target } of own) expect(target).toEqual(jasmine.objectContaining({ isWebGLRenderTarget: true, width: 800, height: 450 }));
     draw();
     expect(said.drawn[said.drawn.length - 1]).toEqual({ name: 'game-display', target: null });
+
+    // Another in its place: there is no plain court to play on, and its last picture stands
+    said.done = false;
+    said.made.length = 0;
+    const other = scene.court(triangle);
+    await until(() => said.made.length > 0);
+    said.drawn.length = 0;
+    draw();
+    expect(said.drawn).toEqual([]);
+    said.done = true;
+    expect(await other).toBeTrue();
+    scene.dispose();
+  });
+
+  /** What each drawing of the scene itself had in it: the pieces that show, by name, and what they are lit by. */
+  const watched = (made: FakeGraphics['graphics']) => {
+    const pictures: { shown: string[], white: number | undefined, shadows: boolean, environment: unknown }[] = [];
+    const watching: FakeGraphics['graphics'] = async (THREE, canvas) => {
+      const drawing = await made(THREE, canvas), { render } = drawing.renderer;
+      return { ...drawing, renderer: { ...drawing.renderer, render: (drawn: Object3D, camera: Camera) => {
+        const shown: string[] = [];
+        drawn.traverseVisible(part => { if ((part as Mesh).isMesh || (part as { isSprite?: boolean }).isSprite) shown.push(part.name); });
+        if (drawn instanceof THREE.Scene && drawn.name === '') pictures.push({
+          shown,
+          white: (drawn.children.find(child => (child as { isHemisphereLight?: boolean }).isHemisphereLight) as { intensity?: number } | undefined)?.intensity,
+          shadows: !!shadowMaps?.enabled, environment: drawn.environment,
+        });
+        render(drawn as Parameters<typeof render>[0], camera);
+      } } };
+    };
+    return { pictures, watching };
+  };
+
+  it('plays the match on the plain court, in its own light, for as long as the full one is made, and changes in one frame', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const { said, ahead } = compiling(), { pictures, watching } = watched(ahead);
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), watching);
+    scene.show(momentsAt(replay, 1000), null);
+    draw();
+    const plain = pictures.at(-1)!, carrier = named('player-0').getObjectByName('carrier')!;
+    expect(plain).toEqual(jasmine.objectContaining({ white: HEMISPHERE_INTENSITY, shadows: false }));
+    expect(plain.shown).toEqual(jasmine.arrayContaining(['figure', 'carrier', 'name-tag', 'ball-sphere']));
+
+    const coming = scene.court(withEnvironment(gameSkyEnvironment));
+    await until(() => said.made.length > 0);
+    // The match goes on, whichever camera it is watched by
+    scene.look('third', 0);
+    scene.show(momentsAt(replay, 1200), null);
+    const before = draw().camera.position.clone();
+    scene.flight(new ReplayFlight());
+    scene.look('free', null);
+    draw();
+    scene.look('orbit', null);
+    scene.show(momentsAt(replay, 1000), null);
+    draw();
+    expect(pictures.at(-1)).toEqual(plain);
+    expect(draw().camera.position.distanceTo(before)).toBeGreaterThan(1);
+    expect(carrier.position.y).withContext('on the plain floor').toBeCloseTo(0.04, 6);
+
+    said.done = true;
+    expect(await coming).toBeTrue();
+    pictures.length = 0;
+    draw();
+    expect(named('plain-court').visible).toBeFalse();
+    expect(shadowMaps!.enabled).toBeTrue();
+    expect(pictures.map(({ white }) => white).filter(white => white === HEMISPHERE_INTENSITY)).toEqual([]);
+    expect(carrier.position.y).withContext('on the full court\'s').toBeGreaterThan(0.04);
+    scene.dispose();
+  });
+
+  it('draws the watched player\'s arms on the plain court too while the full one is made', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const file = sampleReplayFile();
+    file.lives[0] = { player: 0, t: [600, 1200], x: [0, 0], y: [0, 0], yaw: [0, 0] };
+    file.weapons = [{ tick: 600, player: 0, weapon: 'Gravity Hammer' }];
+    const standing = readReplay(file), { said, ahead } = compiling();
+    said.done = true;
+    const scene = await createReplayScene(sized(), standing, null, colors, none, log(), ahead);
+    expect(await scene.arms(0, testArms())).toBeTrue();
+    expect(await scene.firstPersonAnimations('hammer', testFirstPersonClips())).toBeTrue();
+    scene.look('first', 0);
+    scene.show(momentsAt(standing, 800), null);
+    said.done = false;
+    said.made.length = 0;
+
+    const coming = scene.court(withEnvironment(gameSkyEnvironment));
+    await until(() => said.made.length > 0);
+    said.drawn.length = 0;
+    draw();
+
+    expect(said.drawn).toEqual([{ name: '', target: null }, { name: 'first-person', target: null }]);
+    said.done = true;
+    expect(await coming).toBeTrue();
+    scene.dispose();
+  });
+
+  it('lets go of the court being made when the plain one is chosen, or the page left, without a word, and makes it again when asked', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const { said, ahead } = compiling(), warned = log();
+    const scene = await createReplayScene(sized(), replay, null, colors, none, warned, ahead);
+    // With a Spartan on it: some of what one is drawn with (the outline) had nothing joined to it before
+    said.done = true;
+    expect(await scene.spartan(0, triangle)).toBeTrue();
+    const making = async () => {
+      said.done = false;
+      said.made.length = 0;
+      const coming = scene.court(withEnvironment(gameSkyEnvironment));
+      await until(() => said.made.length > 0);
+      draw();
+      return { coming };
+    };
+    const environment = draw().scene.environment, figure = () => (named('player-0').getObjectByName('figure') as Mesh).material as Material;
+    const own = figure().customProgramCacheKey();
+
+    const first = await making();
+    expect(figure().customProgramCacheKey()).withContext('joined to the court being made').not.toBe(own);
+    scene.plainCourt();
+    // Those it was to have are not made: drawn with them, the picture would stand until they were
+    expect(figure().customProgramCacheKey()).toBe(own);
+    draw();
+    expect(await first.coming).toBeFalse();
+    const { scene: left } = draw();
+    expect(left.getObjectByName('real-court')).toBeUndefined();
+    expect(left.getObjectByName('game-sky')).toBeUndefined();
+    expect(named('plain-court').visible).toBeTrue();
+    expect(left.environment).toBe(environment);
+    expect((hemisphereOf() as unknown as { intensity: number }).intensity).toBe(HEMISPHERE_INTENSITY);
+
+    const again = await making();
+    said.done = true;
+    expect(await again.coming).toBeTrue();
+    expect(named('plain-court').visible).toBeFalse();
+    scene.plainCourt();
+
+    const last = await making();
+    scene.dispose();
+    expect(await last.coming).toBeFalse();
+    expect(warned.warn).not.toHaveBeenCalled();
+  });
+
+  it('goes on with the plain court, and says so, when the full one fails while it is made', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    const THREE = await import('three');
+    const { said, ahead } = compiling(), warned = log();
+    let refuse = true;
+    const failing: FakeGraphics['graphics'] = async (three, canvas) => {
+      const made = await ahead(three, canvas), renderer = made.renderer as unknown as { compile(root: Object3D): void };
+      const compile = (root: Object3D) => {
+        if (refuse && said.made.length > 0) throw new Error('no shaders');
+        renderer.compile(root);
+      };
+      return { ...made, renderer: { ...renderer, compile } as unknown as typeof made.renderer };
+    };
+    said.done = true;
+    const scene = await createReplayScene(sized(), replay, null, colors, none, warned, failing);
+    const plainAgain = (error: string) => {
+      const { scene: left } = draw();
+      expect(left.getObjectByName('real-court')).toBeUndefined();
+      expect(left.getObjectByName('game-sky')).toBeUndefined();
+      expect(named('plain-court').visible).toBeTrue();
+      expect(warned.warn).toHaveBeenCalledOnceWith('A court could not be shown in the replay', { url: jasmine.any(String) as unknown as string, error });
+      warned.warn.calls.reset();
+    };
+
+    expect(await scene.court(withEnvironment(gameSkyEnvironment))).toBeFalse();
+    plainAgain('Error: no shaders');
+    refuse = false;
+    expect(await scene.court(withEnvironment(gameSkyEnvironment))).toBeTrue();
+
+    // One that fails before it took the place of another: that one's light is gone, and so is it
+    const boxes = spyOn(THREE.Box3.prototype, 'setFromObject').and.throwError('no box');
+    expect(await scene.court(triangle)).toBeFalse();
+    boxes.and.callThrough();
+    plainAgain('Error: no box');
+    scene.dispose();
+  });
+
+  it('joins the Spartans once the full court is there, not while the plain one plays on', async () => {
+    const { said, copying } = joining();
+    said.done = true;
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), copying);
+    scene.show(momentsAt(replay, 1000), null);
+    expect(await scene.spartan(0, solidTriangle())).toBeTrue();
+    said.done = false;
+    said.made.length = 0;
+    const coming = scene.court(triangle);
+    await until(() => said.made.length > 0);
+
+    // Past the moment they are joined after
+    await new Promise(resolve => { setTimeout(resolve, 1600); });
+    expect(draw().scene.getObjectByName('crowd')).toBeUndefined();
+    expect(named('player-0').getObjectByName('team-glow')).toBeDefined();
+
+    said.done = true;
+    expect(await coming).toBeTrue();
+    await until(() => !!draw(0).scene.getObjectByName('crowd'));
+    expect(named('player-0').getObjectByName('team-glow')).toBeUndefined();
     scene.dispose();
   });
 

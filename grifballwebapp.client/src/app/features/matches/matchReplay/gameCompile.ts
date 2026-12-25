@@ -80,6 +80,8 @@ export interface Ahead {
   jobs?: readonly (() => void)[];
   /** How many shaders the card is asked for at a time; all at once without (or 0). A picture asked for meanwhile waits for these alone, but a card that makes them side by side takes longer. */
   few?: number;
+  /** How long (milliseconds) the page works at a time before it lets everything else have its turn. */
+  slice?: number;
 }
 
 /** Asks for the shaders of what is under a part, as they are for `into` and the lights of `lit`. */
@@ -136,35 +138,46 @@ export function onePerShader(root: Object3D, programOf: (material: unknown) => o
  * another one for the canvas); at once with a renderer that cannot. A `root` that is the scene itself must be the same
  * object, or its lights are counted twice. Everything must be joined to the materials' shaders by now.
  */
-export async function compileAhead(renderer: unknown, root: Object3D, camera: Camera, scene: Object3D, target: unknown, { draw, gone = () => false, seen, later, passes = [], jobs = [], few }: Ahead = {}): Promise<void> {
+export async function compileAhead(renderer: unknown, root: Object3D, camera: Camera, scene: Object3D, target: unknown, { draw, gone = () => false, seen, later, passes = [], jobs = [], few, slice = SLICE_MS }: Ahead = {}): Promise<void> {
   if (!canCompile(renderer)) {
     for (const job of jobs) job();
     return;
   }
   const ask = asking(renderer, camera);
   const kept = (material: unknown) => renderer.properties.get(material) as { currentProgram?: Program, uniforms?: Record<string, { value?: unknown }> };
-  const materialOf = (part: Object3D) => (part as InstanceType<Three['Mesh']>).material, programOf = (part: Object3D) => kept(materialOf(part)).currentProgram!;
+  const materialOf = (part: Object3D) => (part as InstanceType<Three['Mesh']>).material;
+  /** The shader each material was asked for: drawn otherwise since (in a frame of the plain court), it has another now. */
+  const asked = new Map<unknown, Program>(), shaderOf = (material: unknown) => asked.get(material) ?? kept(material).currentProgram;
+  const askFor = (part: Object3D) => {
+    ask(part, target, scene);
+    part.traverse(one => {
+      for (const material of [materialOf(one) ?? []].flat()) {
+        const program = kept(material).currentProgram;
+        if (program) asked.set(material, program);
+      }
+    });
+  };
   /** Goes on once the card is done with what `ask` asks. */
   const thenDone = async (ask: () => void) => {
     ask();
     await cardDone(renderer.getContext(), gone);
   };
   for (const pass of passes) ask(pass.root, pass.target, pass.root);
-  if (few) await inGroups(root, few, part => { ask(part, target, scene); }, material => kept(material).currentProgram, () => thenDone(() => undefined), gone);
-  else ask(root, target, scene);
+  if (few) await inGroups(root, few, askFor, shaderOf, () => thenDone(() => undefined), gone);
+  else askFor(root);
   // The card only takes the shaders in: they are made after
   await thenDone(() => undefined);
   const waits = (material: unknown) => !!later && later.waits(material), uniformsOf = (material: unknown) => kept(material).uniforms;
-  const screens = new Set(passes.flatMap(pass => onePerShader(pass.root, material => kept(material).currentProgram, seen)));
-  const waiting = [...screens, ...onePerShader(root, material => kept(material).currentProgram, seen)], pictures = [...picturesOf(root, uniformsOf, material => !waits(material))], left = [...jobs];
-  let come = !later;
+  const screens = new Set(passes.flatMap(pass => onePerShader(pass.root, shaderOf, seen)));
+  const waiting = [...screens, ...onePerShader(root, shaderOf, seen)].map(part => ({ part, program: shaderOf(materialOf(part))! })), pictures = [...picturesOf(root, uniformsOf, material => !waits(material))], left = [...jobs];
+  let come = !later, drawn = 0;
   const coming = later?.come.then(() => {
     come = true;
     pictures.push(...picturesOf(root, uniformsOf, waits));
   });
   /** Whether there was something to do: a shader that is done, else a picture, else a job. */
   const step = async (): Promise<boolean> => {
-    const done = waiting.findIndex(part => (come || !waits(materialOf(part))) && programOf(part).isReady());
+    const done = waiting.findIndex(({ part, program }) => (come || !waits(materialOf(part))) && program.isReady());
     if (done < 0) {
       const picture = pictures.shift();
       if (picture) renderer.initTexture(picture);
@@ -172,18 +185,22 @@ export async function compileAhead(renderer: unknown, root: Object3D, camera: Ca
       job?.();
       return !!(picture ?? job);
     }
-    const [part] = waiting.splice(done, 1);
+    const [{ part, program }] = waiting.splice(done, 1);
     // three.js asks a shader for its faults and its inputs when it is first used
-    programOf(part).getUniforms();
-    if (draw && !screens.has(part)) await thenDone(() => { draw(part); });
-    seen?.add(programOf(part));
+    program.getUniforms();
+    if (draw && !screens.has(part)) {
+      draw(part);
+      // As many as are asked for at a time are drawn before the card is waited for
+      if (++drawn % (few || 1) === 0) await cardDone(renderer.getContext(), gone);
+    }
+    seen?.add(program);
     return true;
   };
   let from = performance.now();
   while (waiting.length + pictures.length + left.length > 0 || !come) {
     if (gone()) return;
     const busy = await step();
-    if (busy && performance.now() - from < SLICE_MS) continue;
+    if (busy && performance.now() - from < slice) continue;
     await pause(busy ? 0 : 10);
     from = performance.now();
   }
