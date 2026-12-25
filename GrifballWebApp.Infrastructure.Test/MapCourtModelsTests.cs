@@ -575,6 +575,61 @@ public class MapCourtModelsTests : SqliteContextFixture
     }
 
     [Test]
+    public async Task RunAsync_Should_FailAModelAtOnce_When_ItIsTooLarge()
+    {
+        await AddReplayAsync(Asset, Version);
+        await Source().RunAsync();
+        _renderer.Status = _ => new CourtRenderStatus(CourtRenderState.Done);
+        _renderer.File = _ => throw new CourtModelTooLargeException("too large");
+
+        var report = await Source().RunAsync();
+
+        var model = await ModelAsync();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((report.Failed, report.NoRenderer), Is.EqualTo((1, false)), "The other maps do not wait for it");
+            Assert.That((model.State, model.Error), Is.EqualTo((MapCourtModelState.Failed, "too large")));
+        }
+    }
+
+    [Test]
+    public async Task RunAsync_Should_GoOnAndGiveUpInTheEnd_When_TheDatabaseDoesNotTakeTheFile()
+    {
+        await AddReplayAsync(Asset, Version);
+        await Source().RunAsync();
+        _renderer.Status = _ => new CourtRenderStatus(CourtRenderState.Done);
+        _renderer.File = _ => Bytes(200, 3);
+        // The first part is saved with the model; what writes the rest is refused
+        await Context.Database.ExecuteSqlRawAsync("""CREATE TRIGGER full BEFORE UPDATE ON "MapCourtModelFiles" BEGIN SELECT RAISE(ABORT, 'full'); END""");
+
+        var report = await Source(partBytes: 64).RunAsync();
+        var waiting = await ModelAsync();
+        _time.Advance(_options.CourtModelTimeout + TimeSpan.FromMinutes(1));
+        var last = await Source(partBytes: 64).RunAsync();
+
+        var model = await ModelAsync();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((report.Finished, report.Failed, waiting.State, waiting.File), Is.EqualTo((0, 0, MapCourtModelState.Rendering, (MapCourtModelFile?)null)), "Nothing of it is kept, and it is tried again");
+            Assert.That((last.Failed, model.State, model.File), Is.EqualTo((1, MapCourtModelState.Failed, (MapCourtModelFile?)null)));
+        }
+    }
+
+    [Test]
+    public async Task RunAsync_Should_DeleteWhatAKilledRunLeftBehind_When_AModelIsOnItsWay()
+    {
+        var left = Path.Combine(Path.GetTempPath(), $"grif-court-{Guid.NewGuid():N}");
+        await System.IO.File.WriteAllTextAsync(left, "half a court");
+        System.IO.File.SetLastWriteTimeUtc(left, Start.UtcDateTime.AddHours(-2));
+        await AddReplayAsync(Asset, Version);
+        await Source().RunAsync();
+
+        await Source().RunAsync();
+
+        Assert.That(System.IO.File.Exists(left), Is.False);
+    }
+
+    [Test]
     public async Task RunAsync_Should_KeepAPhoneCopyAsLongAsTheCourt_When_ItsBytesAreOthers()
     {
         await AddReplayAsync(Asset, Version);
@@ -596,7 +651,7 @@ public class MapCourtModelsTests : SqliteContextFixture
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(() => renderer.FileAsync("a", Stream.Null, CancellationToken.None), Throws.InvalidOperationException);
+            Assert.That(() => renderer.FileAsync("a", Stream.Null, CancellationToken.None), Throws.TypeOf<CourtModelTooLargeException>());
             Assert.That(body.Given, Is.InRange(HttpCourtRenderer.MaxModelBytes + 1L, HttpCourtRenderer.MaxModelBytes + 1_000_000L), "No more is read than the limit and a piece");
         }
     }
@@ -873,7 +928,7 @@ public class MapCourtModelsTests : SqliteContextFixture
         using (Assert.EnterMultipleScope())
         {
             Assert.That(() => empty.FileAsync("a", Stream.Null, CancellationToken.None), Throws.InvalidOperationException);
-            Assert.That(() => tooLarge.FileAsync("a", Stream.Null, CancellationToken.None), Throws.InvalidOperationException);
+            Assert.That(() => tooLarge.FileAsync("a", Stream.Null, CancellationToken.None), Throws.TypeOf<CourtModelTooLargeException>());
             Assert.That(() => missing.FileAsync("a", Stream.Null, CancellationToken.None), Throws.InstanceOf<HttpRequestException>());
         }
     }
