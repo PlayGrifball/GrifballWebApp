@@ -56,7 +56,7 @@ const eachNumber = (value: unknown, put: (number: number) => void): void => {
 /** The uniforms that are sent here, and as what: the fog's sun is the sky's own, which the sky's shader reads by another name. */
 const apart = new WeakMap<Uniform, Set<string>>();
 /** Takes what is sent here out of a material's uniforms: after they were joined to it, before its shader is made. */
-export function leaveOut(uniforms: Uniforms): void {
+export function leaveOut(uniforms: Uniforms = {}): void {
   for (const name of Object.keys(uniforms)) if (apart.get(uniforms[name])?.has(name)) delete uniforms[name];
 }
 
