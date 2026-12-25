@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { webgl } from '@shared/testing/spartanModels';
 import { applyInfiniteCoatings, joinCoatedParts, sharedPictures } from '../../players';
+import { closeEnough } from './gameProbes';
 import { castMoving, MOVER_LAYER } from './gameShadowKeep';
 import { joinShapes, SHAPE, shapeOf } from './gameWhole';
 import { Body, Crowd, makeCrowd } from './replayCrowd';
@@ -264,6 +265,11 @@ describe('makeCrowd', () => {
     for (const mesh of lit) for (const attribute of [...Object.values(mesh.geometry.attributes), mesh.geometry.index!] as THREE.BufferAttribute[]) {
       attribute.onUploadCallback();
       expect(attribute.array).toBeNull();
+    }
+    // A court that comes later measures all that is in the scene: these as if their numbers were there still
+    for (const mesh of crowd.root.children as THREE.SkinnedMesh[]) {
+      expect(closeEnough(THREE, mesh, 100)).withContext(mesh.name).toBeTrue();
+      expect(mesh.geometry.boundingSphere!.radius).withContext(mesh.name).toBeGreaterThan(0);
     }
 
     // The shape is drawn of those a shadow map reaches
