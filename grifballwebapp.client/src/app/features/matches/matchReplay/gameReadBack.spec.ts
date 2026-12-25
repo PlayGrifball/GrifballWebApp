@@ -15,7 +15,7 @@ describe('readBack', () => {
     return { state, reads: readBack({ getContext: () => gl }, 2, 1)!, come: jasmine.createSpy('come') };
   };
 
-  it('fetches the picture at the first look at which the card is done, into one buffer however many are read', () => {
+  it('fetches the picture at the first look at which the card is done, each into a buffer of its own', () => {
     const { state, reads, come } = card();
     reads.look();
     for (let turn = 1; turn <= 3; turn++) {
@@ -29,9 +29,9 @@ describe('readBack', () => {
       expect(come).toHaveBeenCalledTimes(turn);
     }
     expect(come.calls.mostRecent().args).toEqual([new Uint8Array(8).fill(9)]);
-    expect(state.asked).toEqual(['create', 'room', ...[1, 2, 3].flatMap(() => ['read', 'fence gone', 'fetch'])]);
+    expect(state.asked).toEqual([1, 2, 3].flatMap(() => ['create', 'room', 'read', 'fence gone', 'fetch', 'delete']));
     reads.dispose();
-    expect(state.asked.at(-1)).toBe('delete');
+    expect(state.asked).withContext('none left to let go of').toHaveSize(18);
   });
 
   it('settles without frames too, at once when none is underway', async () => {
@@ -63,6 +63,8 @@ describe('readBack', () => {
     reads.dispose();
     reads.look();
     expect(come).toHaveBeenCalledTimes(2);
+    const times = (name: string) => state.asked.filter(asked => asked === name).length;
+    expect(times('delete')).toBe(times('create'));
   });
 
   it('reads what three.js\'s own reading does, where the browser can draw WebGL', async () => {
