@@ -2457,10 +2457,14 @@ describe('with the game\'s own clips', () => {
       draw();
       return { coming };
     };
-    const environment = draw().scene.environment;
+    const environment = draw().scene.environment, figure = () => (named('player-0').getObjectByName('figure') as Mesh).material as Material;
+    const own = figure().customProgramCacheKey();
 
     const first = await making();
+    expect(figure().customProgramCacheKey()).withContext('joined to the court being made').not.toBe(own);
     scene.plainCourt();
+    // Those it was to have are not made: drawn with them, the picture would stand until they were
+    expect(figure().customProgramCacheKey()).toBe(own);
     draw();
     expect(await first.coming).toBeFalse();
     const { scene: left } = draw();

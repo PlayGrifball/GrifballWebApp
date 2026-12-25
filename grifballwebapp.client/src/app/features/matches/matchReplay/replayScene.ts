@@ -26,7 +26,7 @@ import { joinShader } from './shaderPatch';
 import { sameLooks } from './gameFewerShaders';
 import { isShape, joinShapes, shapeOf } from './gameWhole';
 import { Crowd, makeCrowd } from './replayCrowd';
-import { asItWas } from './asItWas';
+import { AsItWas, asItWas } from './asItWas';
 import { cardTurns } from './cardTurns';
 import { applyGamePanes } from './gamePanes';
 import { applyGameRocks } from './gameRocks';
@@ -155,10 +155,13 @@ const outlineWidest = 2;
 const CROWD_AFTER_MS = 1500;
 /** How many shaders the graphics card is asked for at a time while the picture goes on: it waits for those it is at. Those of a court in another's place are asked for all at once, the picture stands then. */
 const FEW_SHADERS = 2;
-/** The same for the full court, while the plain one plays on. */
-const COURT_SHADERS = 8;
-/** How long (milliseconds) the page works on it between two frames of the plain one: the longer, the sooner it is there. */
+/** How long (milliseconds) the page works on the full court between two frames of the plain one: the longer, the sooner it is there. */
 const COURT_SLICE = 30;
+/** Goes on once a frame has been drawn and shown, or soon after where none is (a hidden tab). */
+const aFrame = () => new Promise<void>(go => {
+  requestAnimationFrame(() => { setTimeout(go); });
+  setTimeout(go, 100);
+});
 /** Shown this much farther on (or back) at once, the film was sought through, not played. */
 const SEEK_SECONDS = 1;
 /**
@@ -365,8 +368,8 @@ export const createReplayScene = async (
   let coming: Promise<void>[] = [];
   /** The court (its turn) whose shaders are being made: the plain one plays on meanwhile; where another stood before, its last picture stands. */
   let making: number | null = null;
-  /** While a court is made in the plain one's place: does a thing with the scene as the plain one has it. Null at any other time, and where another court stood before. */
-  let before: ((work: () => void) => void) | null = null;
+  /** While a court is made in the plain one's place: the scene as the plain one has it. Null at any other time, and where another court stood before. */
+  let before: AsItWas | null = null;
   /** How many models' shaders and pictures are being made ready: the graphics card is busy with them. */
   let preparing = 0;
   /** Whoever sends the graphics card something large, or has shaders made, waits for a turn. */
@@ -833,6 +836,7 @@ export const createReplayScene = async (
     preparing++;
     try {
       await display?.meter?.settled();
+      if (gone()) return;
       await compileAhead(renderer, root, camera, view.scene, display?.target ?? null, {
         draw: part => view.alone(part, camera, () => { drawUnseen(); }),
         gone, seen: drawnWith, passes, jobs, few, slice,
@@ -937,16 +941,19 @@ export const createReplayScene = async (
     (renderer as unknown as { shadowMap: { needsUpdate: boolean } }).shadowMap.needsUpdate = true;
   };
   /** Remembers the plain court and all that is drawn with it, the watched player's arms too, for as long as the full one is made: what is done through it finds no other. */
-  const plainAsItWas = () => {
-    const once = asItWas(scene, hemisphere, plain, (drawing.renderer as { shadowMap?: { enabled: boolean, type: number } }).shadowMap, [firstPerson.scene]);
-    return (work: () => void) => {
-      const full = { display, courtSun };
-      display = courtSun = null;
-      try {
-        once(work);
-      } finally {
-        ({ display, courtSun } = full);
-      }
+  const plainAsItWas = (): AsItWas => {
+    const { once, forGood } = asItWas(scene, hemisphere, plain, (drawing.renderer as { shadowMap?: { enabled: boolean, type: number } }).shadowMap, [firstPerson.scene]);
+    return {
+      once(work) {
+        const full = { display, courtSun };
+        display = courtSun = null;
+        try {
+          once(work);
+        } finally {
+          ({ display, courtSun } = full);
+        }
+      },
+      forGood,
     };
   };
   /** A frame of the plain court while the full one is made: as it was, straight on the canvas. */
@@ -970,7 +977,7 @@ export const createReplayScene = async (
   const frame = () => {
     if (making === courtTurn) {
       drawingScale.pause();
-      before?.(drawPlain);
+      before?.once(drawPlain);
       return;
     }
     const now = performance.now();
@@ -1312,8 +1319,10 @@ export const createReplayScene = async (
       // (the cubemap is drawn once it has come, which would wait for every shader being made)
       const gone = () => disposed || turn !== courtTurn;
       if (!gone()) await Promise.race([Promise.all(coming), new Promise<void>(go => { overtaken = go; })]);
+      // What has come was long to unpack, and the rehearsal is long too: a frame of the plain court between them
+      await aFrame();
       if (gone()) return;
-      await makeShaders(view.scene, { pictures, passes: rehearse(), jobs, gone, ...(before ? { few: COURT_SHADERS, slice: COURT_SLICE } : { few: 0 }) });
+      await makeShaders(view.scene, { pictures, passes: rehearse(), jobs, gone, ...(before ? { slice: COURT_SLICE } : { few: 0 }) });
     } finally {
       // (another court's may be being made since)
       if (making === turn) making = null;
@@ -1332,6 +1341,8 @@ export const createReplayScene = async (
   const dropCourt = () => {
     if (!realCourt) return;
     exchangeCourt(null);
+    // One that was still being made: the players' shaders as they were are all made, those they were to have are not
+    before?.forGood();
     ballStand = null;
     copies = stillCourt = batched = null;
     scoreboard = null;
@@ -2252,7 +2263,7 @@ export const createReplayScene = async (
         // Before the Spartans that wait: the plain court goes on until the one being made is
         const stands = await atCard(async () => {
           // Whoever had the card before puts what it made in the scene first: it is part of what plays on
-          await new Promise(go => { setTimeout(go); });
+          await aFrame();
           // The scene gone, or the plain court asked for while this one came
           if (disposed || turn !== courtTurn) {
             releaseModel(THREE, scene, model);
@@ -2309,11 +2320,11 @@ export const createReplayScene = async (
             showAgain();
             return true;
           } catch (error) {
-            before = null;
             if (disposed || turn !== courtTurn) return false;
             // Half a court is none: the plain one again
             exchangeCourt(model);
             dropCourt();
+            before = null;
             throw error;
           }
         }, true);

@@ -40,7 +40,7 @@ describe('asItWas', () => {
     const now = state();
     let then: ReturnType<typeof state> | undefined;
 
-    before(() => { then = state(); });
+    before.once(() => { then = state(); });
 
     expect(then).toEqual({
       court: false, hidden: false, plain: true, white: 2, color: 0xffffff, shadows: { enabled: false, type: 0 },
@@ -51,12 +51,26 @@ describe('asItWas', () => {
     expect(now.joined.map(([key]) => key)).toEqual(['theirs', 'theirs', 'theirs']);
   });
 
+  it('gives what stays its own shaders back for good, to be drawn with at once', () => {
+    const { scene, plain, white, shadows, arms, come, state } = stage(), before = asItWas(scene, white, plain, shadows, [arms]), was = state().joined;
+    const materials = [...scene.children, ...arms.children].flatMap(part => ((part as THREE.Mesh).material ?? []) as THREE.Material[]);
+    come();
+    const versions = materials.map(({ version }) => version);
+
+    before.forGood();
+
+    expect(state().joined).toEqual(was);
+    expect(materials.map(({ version }, i) => version > versions[i])).toEqual([true, true, true]);
+    // The court itself is the caller's to take away
+    expect(state().background).not.toBeNull();
+  });
+
   it('puts the new court back when the thing fails, and does without shadows to set', () => {
     const { scene, plain, white, come, state } = stage(), before = asItWas(scene, white, plain);
     come();
     const now = state();
 
-    expect(() => { before(() => { throw new Error('lost'); }); }).toThrowError('lost');
+    expect(() => { before.once(() => { throw new Error('lost'); }); }).toThrowError('lost');
 
     expect(state()).toEqual(now);
   });
