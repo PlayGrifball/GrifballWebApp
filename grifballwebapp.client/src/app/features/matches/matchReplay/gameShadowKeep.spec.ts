@@ -147,26 +147,17 @@ describe('gameShadowKeep', () => {
   it('draws what moves over a copy of the still map, in the cascades it is seen in, and puts the still map back after', () => {
     const { scene, frame, kept } = stage();
     const spartan = new THREE.Group();
-    const named = <T extends THREE.Object3D>(part: T, name: string, casts = true) => {
-      part.name = name;
-      if (casts) part.layers.enable(MOVER_LAYER);
-      return part;
-    };
-    // Armor on bones, one of which holds a weapon; its glass, and what is put away, cast nothing
-    const [hand, finger, away] = [new THREE.Bone(), new THREE.Bone(), named(new THREE.Mesh(), 'put away')];
-    away.visible = false;
-    hand.add(finger, named(new THREE.Mesh(), 'weapon'));
-    spartan.add(named(new THREE.Mesh(), 'armor'), hand, named(new THREE.Mesh(), 'glass', false), away);
+    spartan.name = 'spartan';
     spartan.position.set(0, 0, -20);
     scene.add(spartan);
 
-    expect(frame(0, [spartan])).toEqual([...ALL, 'clear', 'map 0 to still', 'armor,weapon over map 0, kept']);
+    expect(frame(0, [spartan])).toEqual([...ALL, 'clear', 'map 0 to still', 'spartan over map 0, kept']);
     expect(spartan.parent).toBe(scene);
     // Next frame: the court without it, then it where it is now
-    expect(frame(0, [spartan])).toEqual(['still to map 0', 'armor,weapon over map 0, kept']);
+    expect(frame(0, [spartan])).toEqual(['still to map 0', 'spartan over map 0, kept']);
     // Far off, it is seen in another map: the first is the still court's again
     spartan.position.z = -550;
-    expect(frame(0, [spartan])).toEqual(['still to map 0', 'clear', 'map 3 to still', 'armor,weapon over map 3, kept']);
+    expect(frame(0, [spartan])).toEqual(['still to map 0', 'clear', 'map 3 to still', 'spartan over map 3, kept']);
     expect(frame()).toEqual(['still to map 3']);
     expect(frame()).toEqual([]);
     // Behind the camera it is in none

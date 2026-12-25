@@ -28,18 +28,6 @@ export function inView(part: Part, layers: Object3D['layers'], frustum: Frustum)
   return !part.frustumCulled || !part.intersectsFrustum || part.intersectsFrustum(frustum);
 }
 
-/** Bones that hold nothing to draw: half of what is in the scene with eight Spartans. What hangs on a bone is there when its model comes. */
-const bare = new WeakMap<Object3D, boolean>();
-export function isBare(part: Object3D): boolean {
-  if (!(part as unknown as Part).isBone) return false;
-  const known = bare.get(part);
-  if (known !== undefined) return known;
-  let holds = false;
-  part.traverse(held => { holds ||= !(held as unknown as Part).isBone; });
-  bare.set(part, !holds);
-  return !holds;
-}
-
 /** A scene's view (see the top): `see(camera, draw)` once a frame, with everything in its place. */
 export function frameView(THREE: Three, scene: Scene) {
   const listed: Object3D[] = [];
@@ -65,10 +53,21 @@ export function frameView(THREE: Three, scene: Scene) {
     };
   };
 
+  /** Bones that hold nothing to draw: half of what is in the scene with eight Spartans. What hangs on a bone is there when its model comes. */
+  const bare = new WeakMap<Object3D, boolean>();
+  const isBare = (bone: Object3D): boolean => {
+    const known = bare.get(bone);
+    if (known !== undefined) return known;
+    let holds = false;
+    bone.traverse(part => { holds ||= !(part as unknown as Part).isBone; });
+    bare.set(bone, !holds);
+    return !holds;
+  };
+
   const walk = (part: Object3D, layers: Object3D['layers']) => {
     if (!part.visible) return;
     const drawn = part as unknown as Part;
-    if (isBare(part)) return;
+    if (drawn.isBone && isBare(part)) return;
     if (drawn.skeleton) poseOnce(drawn.skeleton);
     const shown = drawn.isLight ? drawn.layers.test(layers) : inView(drawn, layers, frustum);
     if (shown) listed.push(part);

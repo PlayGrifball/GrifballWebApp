@@ -13,7 +13,6 @@
  * only in the cascades it is seen in.
  */
 import { reverseDepth, flatCamera } from './gameDepth';
-import { isBare } from './gameFrameView';
 
 type Three = typeof import('three');
 type Object3D = InstanceType<Three['Object3D']>;
@@ -71,15 +70,6 @@ export function castMoving(root: Object3D) {
     const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
     if (materials.every(m => !m.transparent && !(m as { isShaderMaterial?: boolean }).isShaderMaterial)) mesh.layers.enable(MOVER_LAYER);
   });
-}
-
-/** What of a mover casts, by itself: three.js would go through its hundred bones for each map. */
-export function castersOf(mover: Object3D, casters: Object3D[] = []): Object3D[] {
-  if (!mover.visible || isBare(mover)) return casters;
-  if (mover.layers.isEnabled(MOVER_LAYER)) casters.push(mover);
-  // (three.js looks through what a listed one holds itself)
-  else for (const child of mover.children) castersOf(child, casters);
-  return casters;
 }
 
 /** One shape for many movers (replayCrowd.ts): `only` has it drawn of the movers given alone. */
@@ -238,8 +228,7 @@ export function keepShadows(THREE: Three, renderer: ShadowRenderer, csm: CSM, sc
         moverEye.matrixWorldInverse.copy(lens.matrixWorldInverse);
         // Their own places in the scene are left as they are: only listed here
         crowd?.only(here);
-        const casters = here.flatMap(mover => castersOf(mover));
-        moving.children = crowd ? [...casters, crowd.root] : casters;
+        moving.children = crowd ? [...here, crowd.root] : here;
         renderer.setRenderTarget(cascade.shadow.map);
         renderer.autoClear = false;
         renderer.render(moving, moverEye);
