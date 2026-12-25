@@ -80,6 +80,8 @@ export interface Ahead {
   jobs?: readonly (() => void)[];
   /** How many shaders the card is asked for at a time; all at once without (or 0). A picture asked for meanwhile waits for these alone, but a card that makes them side by side takes longer. */
   few?: number;
+  /** How long (milliseconds) the page works at a time before it lets everything else have its turn. */
+  slice?: number;
 }
 
 /** Asks for the shaders of what is under a part, as they are for `into` and the lights of `lit`. */
@@ -136,7 +138,7 @@ export function onePerShader(root: Object3D, programOf: (material: unknown) => o
  * another one for the canvas); at once with a renderer that cannot. A `root` that is the scene itself must be the same
  * object, or its lights are counted twice. Everything must be joined to the materials' shaders by now.
  */
-export async function compileAhead(renderer: unknown, root: Object3D, camera: Camera, scene: Object3D, target: unknown, { draw, gone = () => false, seen, later, passes = [], jobs = [], few }: Ahead = {}): Promise<void> {
+export async function compileAhead(renderer: unknown, root: Object3D, camera: Camera, scene: Object3D, target: unknown, { draw, gone = () => false, seen, later, passes = [], jobs = [], few, slice = SLICE_MS }: Ahead = {}): Promise<void> {
   if (!canCompile(renderer)) {
     for (const job of jobs) job();
     return;
@@ -156,15 +158,16 @@ export async function compileAhead(renderer: unknown, root: Object3D, camera: Ca
   await thenDone(() => undefined);
   const waits = (material: unknown) => !!later && later.waits(material), uniformsOf = (material: unknown) => kept(material).uniforms;
   const screens = new Set(passes.flatMap(pass => onePerShader(pass.root, material => kept(material).currentProgram, seen)));
-  const waiting = [...screens, ...onePerShader(root, material => kept(material).currentProgram, seen)], pictures = [...picturesOf(root, uniformsOf, material => !waits(material))], left = [...jobs];
-  let come = !later;
+  // The shader each was listed for: one that is drawn otherwise meanwhile has another then
+  const waiting = [...screens, ...onePerShader(root, material => kept(material).currentProgram, seen)].map(part => ({ part, program: programOf(part) })), pictures = [...picturesOf(root, uniformsOf, material => !waits(material))], left = [...jobs];
+  let come = !later, drawn = 0;
   const coming = later?.come.then(() => {
     come = true;
     pictures.push(...picturesOf(root, uniformsOf, waits));
   });
   /** Whether there was something to do: a shader that is done, else a picture, else a job. */
   const step = async (): Promise<boolean> => {
-    const done = waiting.findIndex(part => (come || !waits(materialOf(part))) && programOf(part).isReady());
+    const done = waiting.findIndex(({ part, program }) => (come || !waits(materialOf(part))) && program.isReady());
     if (done < 0) {
       const picture = pictures.shift();
       if (picture) renderer.initTexture(picture);
@@ -172,18 +175,22 @@ export async function compileAhead(renderer: unknown, root: Object3D, camera: Ca
       job?.();
       return !!(picture ?? job);
     }
-    const [part] = waiting.splice(done, 1);
+    const [{ part, program }] = waiting.splice(done, 1);
     // three.js asks a shader for its faults and its inputs when it is first used
-    programOf(part).getUniforms();
-    if (draw && !screens.has(part)) await thenDone(() => { draw(part); });
-    seen?.add(programOf(part));
+    program.getUniforms();
+    if (draw && !screens.has(part)) {
+      draw(part);
+      // As many as are asked for at a time are drawn before the card is waited for
+      if (++drawn % (few || 1) === 0) await cardDone(renderer.getContext(), gone);
+    }
+    seen?.add(program);
     return true;
   };
   let from = performance.now();
   while (waiting.length + pictures.length + left.length > 0 || !come) {
     if (gone()) return;
     const busy = await step();
-    if (busy && performance.now() - from < SLICE_MS) continue;
+    if (busy && performance.now() - from < slice) continue;
     await pause(busy ? 0 : 10);
     from = performance.now();
   }
