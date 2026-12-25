@@ -186,17 +186,17 @@ public sealed class MapCourtModelSource(
 
     /// <summary>Adds a part to the end of a kept file. SQLite's || gives text, of the same bytes: cast back.</summary>
     private FormattableString AddToContent(MapCourtModel model, byte[] part) => context.Database.IsSqlite()
-        ? $"""UPDATE "MapCourtModelFiles" SET "Content" = CAST("Content" || {part} AS BLOB) WHERE "MapAssetID" = {model.MapAssetID} AND "MapVersionID" = {model.MapVersionID}"""
+        ? (FormattableString)$"""UPDATE "MapCourtModelFiles" SET "Content" = CAST("Content" || {part} AS BLOB) WHERE "MapAssetID" = {model.MapAssetID} AND "MapVersionID" = {model.MapVersionID}"""
         : context.Database.IsNpgsql()
-        ? $"""UPDATE "Infinite"."MapCourtModelFiles" SET "Content" = "Content" || {part} WHERE "MapAssetID" = {model.MapAssetID} AND "MapVersionID" = {model.MapVersionID}"""
-        : $"UPDATE [Infinite].[MapCourtModelFiles] SET [Content].WRITE({part}, NULL, NULL) WHERE [MapAssetID] = {model.MapAssetID} AND [MapVersionID] = {model.MapVersionID}";
+        ? (FormattableString)$"""UPDATE "Infinite"."MapCourtModelFiles" SET "Content" = "Content" || {part} WHERE "MapAssetID" = {model.MapAssetID} AND "MapVersionID" = {model.MapVersionID}"""
+        : (FormattableString)$"UPDATE [Infinite].[MapCourtModelFiles] SET [Content].WRITE({part}, NULL, NULL) WHERE [MapAssetID] = {model.MapAssetID} AND [MapVersionID] = {model.MapVersionID}";
 
     /// <summary>The same for the phone copy (a column's name can't be a parameter).</summary>
     private FormattableString AddToPhoneContent(MapCourtModel model, byte[] part) => context.Database.IsSqlite()
-        ? $"""UPDATE "MapCourtModelFiles" SET "PhoneContent" = CAST("PhoneContent" || {part} AS BLOB) WHERE "MapAssetID" = {model.MapAssetID} AND "MapVersionID" = {model.MapVersionID}"""
+        ? (FormattableString)$"""UPDATE "MapCourtModelFiles" SET "PhoneContent" = CAST("PhoneContent" || {part} AS BLOB) WHERE "MapAssetID" = {model.MapAssetID} AND "MapVersionID" = {model.MapVersionID}"""
         : context.Database.IsNpgsql()
-        ? $"""UPDATE "Infinite"."MapCourtModelFiles" SET "PhoneContent" = "PhoneContent" || {part} WHERE "MapAssetID" = {model.MapAssetID} AND "MapVersionID" = {model.MapVersionID}"""
-        : $"UPDATE [Infinite].[MapCourtModelFiles] SET [PhoneContent].WRITE({part}, NULL, NULL) WHERE [MapAssetID] = {model.MapAssetID} AND [MapVersionID] = {model.MapVersionID}";
+        ? (FormattableString)$"""UPDATE "Infinite"."MapCourtModelFiles" SET "PhoneContent" = "PhoneContent" || {part} WHERE "MapAssetID" = {model.MapAssetID} AND "MapVersionID" = {model.MapVersionID}"""
+        : (FormattableString)$"UPDATE [Infinite].[MapCourtModelFiles] SET [PhoneContent].WRITE({part}, NULL, NULL) WHERE [MapAssetID] = {model.MapAssetID} AND [MapVersionID] = {model.MapVersionID}";
 
     /// <summary>A file on disk for a model on its way to the database, gone when it is let go of.</summary>
     private static FileStream TemporaryFile() => new(Path.Combine(Path.GetTempPath(), $"grif-court-{Guid.NewGuid():N}"),
@@ -210,7 +210,8 @@ public sealed class MapCourtModelSource(
         one.Position = other.Position = 0;
         while (await PartAsync(one, ct) is { } part)
         {
-            if (!part.AsSpan().SequenceEqual(await PartAsync(other, ct)))
+            var beside = await PartAsync(other, ct);
+            if (!part.AsSpan().SequenceEqual(beside))
                 return false;
         }
         return true;
