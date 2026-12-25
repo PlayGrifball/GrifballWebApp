@@ -1,0 +1,9 @@
+# The images deployed to prod with this chart (env-deploy.sh), by digest.
+backend:
+  image:
+    repository: ghcr.io/playgrifball/grifballwebappserver
+    tag: prod@sha256:45439494dbe9fce1389597cf80cb2633b46d915d912e826ec228d191ef6eba14
+frontend:
+  image:
+    repository: ghcr.io/playgrifball/grifballwebappclient
+    tag: prod@sha256:42c0198b3821bb21c3518e32d8ca16bc56a4e6b95b406920608a47cd9fc7c033
