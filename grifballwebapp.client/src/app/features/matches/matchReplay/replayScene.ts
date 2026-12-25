@@ -157,10 +157,10 @@ const CROWD_AFTER_MS = 1500;
 const FEW_SHADERS = 2;
 /** How long (milliseconds) the page works on the full court between two frames of the plain one: the longer, the sooner it is there. */
 const COURT_SLICE = 30;
-/** Goes on once a frame has been drawn and shown, or soon after where none is (a hidden tab). */
+/** Goes on once a frame has been drawn and shown, or after a second where none is (a hidden tab; the page can be busy for longer than a frame takes). */
 const aFrame = () => new Promise<void>(go => {
   requestAnimationFrame(() => { setTimeout(go); });
-  setTimeout(go, 100);
+  setTimeout(go, 1000);
 });
 /** Shown this much farther on (or back) at once, the film was sought through, not played. */
 const SEEK_SECONDS = 1;
@@ -1341,14 +1341,15 @@ export const createReplayScene = async (
   const dropCourt = () => {
     if (!realCourt) return;
     exchangeCourt(null);
-    // One that was still being made: the players' shaders as they were are all made, those they were to have are not
-    before?.forGood();
     ballStand = null;
     copies = stillCourt = batched = null;
     scoreboard = null;
     standing = [];
     plain.visible = true;
     plainLook();
+    // One that was still being made: the players' shaders as they were are all made, those they were to have are not.
+    // After its light has gone: what takes that away counts on finding what it joined
+    before?.forGood();
     for (const mark of lying) mark.part.position.y = mark.over;
     showAgain();
   };

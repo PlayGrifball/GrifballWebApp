@@ -2449,6 +2449,9 @@ describe('with the game\'s own clips', () => {
     spyOnProperty(window, 'innerWidth').and.returnValue(1600);
     const { said, ahead } = compiling(), warned = log();
     const scene = await createReplayScene(sized(), replay, null, colors, none, warned, ahead);
+    // With a Spartan on it: some of what one is drawn with (the outline) had nothing joined to it before
+    said.done = true;
+    expect(await scene.spartan(0, triangle)).toBeTrue();
     const making = async () => {
       said.done = false;
       said.made.length = 0;
