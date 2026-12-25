@@ -295,7 +295,7 @@ export interface ReplayScene {
 }
 
 /** What makeShaders is to make besides the shaders of what is under a root, and whether nobody waits for them any more. */
-interface ToMake { pictures?: Promise<unknown>, passes?: readonly Pass[], jobs?: readonly (() => void)[], /** And these once the pictures have come. */ then?: () => readonly (() => void)[], gone?: () => boolean, few?: number, slice?: number }
+interface ToMake { pictures?: Promise<unknown>, passes?: readonly Pass[], jobs?: readonly (() => void)[], /** And these once the pictures have come. */ lateJobs?: () => readonly (() => void)[], gone?: () => boolean, few?: number, slice?: number }
 
 /** Makes the scene; `lost` is called if the browser takes the canvas's WebGL away (out of GPU memory, say). */
 export type ReplaySceneFactory = (canvas: HTMLCanvasElement, replay: Replay, court: ReplayCourt | null, colors: HudColors, lost: () => void) => Promise<ReplayScene>;
@@ -830,7 +830,7 @@ export const createReplayScene = async (
     }
   };
   /** Has the shaders of what is under `root` (the whole scene without one) made in the background, joined to all they are to be joined to. */
-  const makeShaders = async (root: Object3D = view.scene, { pictures, passes, jobs, then, gone = () => disposed, few = FEW_SHADERS, slice }: ToMake = {}) => {
+  const makeShaders = async (root: Object3D = view.scene, { pictures, passes, jobs, lateJobs, gone = () => disposed, few = FEW_SHADERS, slice }: ToMake = {}) => {
     joinNewcomers(root);
     occlusion?.join(root, water?.waters);
     display?.meter?.join(root);
@@ -841,7 +841,7 @@ export const createReplayScene = async (
       await compileAhead(renderer, root, camera, view.scene, display?.target ?? null, {
         draw: part => view.alone(part, camera, () => { drawUnseen(); }),
         gone, seen: drawnWith, passes, jobs, few, slice,
-        later: pictures && { come: pictures, waits: material => (material as Material | undefined)?.userData['coated'] === true, jobs: then },
+        later: pictures && { come: pictures, waits: material => (material as Material | undefined)?.userData['coated'] === true, jobs: lateJobs },
       });
     } finally {
       preparing--;
@@ -1319,7 +1319,7 @@ export const createReplayScene = async (
     return ++courtTurn;
   };
   /** Makes the court's shaders and passes ready before it is drawn, once what they depend on has come: for one that went meanwhile, nothing. */
-  const makeReady = async (turn: number, pictures: Promise<unknown>, jobs?: readonly (() => void)[], then?: () => readonly (() => void)[]) => {
+  const makeReady = async (turn: number, pictures: Promise<unknown>, jobs?: readonly (() => void)[], lateJobs?: () => readonly (() => void)[]) => {
     making = turn;
     try {
       // (the cubemap is drawn once it has come, which would wait for every shader being made)
@@ -1328,7 +1328,7 @@ export const createReplayScene = async (
       // What has come was long to unpack, and the rehearsal is long too: a frame of the plain court between them
       await aFrame();
       if (gone()) return;
-      await makeShaders(view.scene, { pictures, passes: rehearse(), jobs, then, gone, ...(before ? { slice: COURT_SLICE } : { few: 0 }) });
+      await makeShaders(view.scene, { pictures, passes: rehearse(), jobs, lateJobs, gone, ...(before ? { slice: COURT_SLICE } : { few: 0 }) });
     } finally {
       // (another court's may be being made since)
       if (making === turn) making = null;
