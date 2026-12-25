@@ -217,14 +217,16 @@ export function reliefNormals(THREE: Three, relief: RockRelief): InstanceType<Th
 }
 
 /** The uniforms of one rock's layers: its weights picture, its stacked pictures and its layers' numbers. */
-export function rockUniforms(THREE: Three, rock: RockExtension, pictures: RockPictures): Record<string, { value: unknown }> {
-  const layers = rock.layers;
+export function rockUniforms(rock: RockExtension, pictures: RockPictures): Record<string, { value: unknown }> {
+  const { layers } = rock;
+  // A list of vectors as its numbers in one row: three.js would put them in a row itself each time the rock is drawn
+  const row = (numbers: (layer: (typeof layers)[number]) => number[]) => ({ value: new Float32Array(layers.flatMap(numbers)) });
   return {
     rockWeights: { value: pictures.weights }, rockPictures: { value: pictures.stack },
-    rockFrame: { value: layers.map(l => new THREE.Vector4(l.scale[0], l.scale[1], l.offset[0], l.offset[1])) },
-    rockBumpsFrame: { value: layers.map(l => new THREE.Vector4(l.bumpsScale[0], l.bumpsScale[1], l.bumpsOffset[0], l.bumpsOffset[1])) },
-    rockColors: { value: layers.flatMap(l => l.colors.map(c => new THREE.Vector3(c[0], c[1], c[2]))) },
-    rockLayer: { value: layers.map(l => new THREE.Vector4(l.rough[0], l.rough[1], l.strength, l.second ? 1 : 0)) },
+    rockFrame: row(l => [l.scale[0], l.scale[1], l.offset[0], l.offset[1]]),
+    rockBumpsFrame: row(l => [l.bumpsScale[0], l.bumpsScale[1], l.bumpsOffset[0], l.bumpsOffset[1]]),
+    rockColors: row(l => l.colors.flatMap(c => [c[0], c[1], c[2]])),
+    rockLayer: row(l => [l.rough[0], l.rough[1], l.strength, l.second ? 1 : 0]),
     rockOwnStrength: { value: rock.strength },
   };
 }
@@ -239,7 +241,7 @@ function laid(shader: { uniforms: object, vertexShader: string, fragmentShader: 
 
 /** Joins the layers to a rock material's shader; its baked colors, occlusion and roughness, which the layers stand for, are let go. */
 function layRock(THREE: Three, material: Standard, rock: RockExtension, pictures: RockPictures): void {
-  const uniforms = rockUniforms(THREE, rock, pictures);
+  const uniforms = rockUniforms(rock, pictures);
   const apart = rock.layers.some(l => `${l.scale}|${l.offset}` !== `${l.bumpsScale}|${l.bumpsOffset}`);
   const baked = new Set([material.map, material.aoMap, material.roughnessMap, material.metalnessMap].filter((t): t is Texture => !!t));
   material.map = material.aoMap = material.roughnessMap = material.metalnessMap = null;

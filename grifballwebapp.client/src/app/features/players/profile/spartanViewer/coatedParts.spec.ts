@@ -151,6 +151,9 @@ describe('joinCoatedParts', () => {
     const shader = { uniforms: {} as Record<string, unknown>, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
     look.onBeforeCompile(shader as never, null as never);
     expect(shader.uniforms['cNumbers']).toBe(uniforms['cNumbers']);
+    // A list of vectors in one row, which three.js sends as it is
+    const vectors = (uniforms['cForgeSlot'] as unknown as { value: { toArray(): number[] }[] }).value;
+    expect(shader.uniforms['cForgeSlot']).toEqual({ value: new Float32Array(vectors.flatMap(vector => vector.toArray())) });
     expect(shader.vertexShader).toContain('vCoatedPart = coatedPart;');
     expect(shader.fragmentShader).toContain('texelFetch(cNumbers');
     expect(look.customProgramCacheKey()).toContain('|parts');

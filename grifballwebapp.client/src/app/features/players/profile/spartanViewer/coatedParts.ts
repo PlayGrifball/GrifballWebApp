@@ -10,7 +10,7 @@
  *
  * Given the scene's pictures (sharedPictures.ts), the layers are the whole scene's, each picture there once whoever wears it.
  */
-import { dropOnUpload, INFINITE_COATING_EXTENSION, patchCoatingShader, patchGrimeVertex, ZONES } from './infiniteCoating';
+import { dropOnUpload, INFINITE_COATING_EXTENSION, inRows, patchCoatingShader, patchGrimeVertex, ZONES } from './infiniteCoating';
 import { Placed, SharedPictures } from './sharedPictures';
 
 type Three = typeof import('three');
@@ -204,7 +204,7 @@ function partsMaterial(THREE: Three, like: Standard, uniforms: Uniforms, shared:
   // It only says which set the parts' own pictures are read through, as theirs did
   look.normalMap!.channel = like.normalMap!.channel;
   look.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, uniforms, shared);
+    Object.assign(shader.uniforms, inRows(uniforms), shared);
     shader.vertexShader = partsVertex(patchGrimeVertex(shader.vertexShader));
     shader.fragmentShader = partsFragment(patchCoatingShader(shader.fragmentShader))!;
   };

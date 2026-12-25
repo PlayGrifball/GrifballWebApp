@@ -53,18 +53,19 @@ describe('gameRocks', () => {
   it('gives a rock\'s layers their numbers: how each repeats, its colors, its roughness and which coordinates it reads', () => {
     const weights = new THREE.Texture(), stack = new THREE.DataArrayTexture();
 
-    const uniforms = rockUniforms(THREE, extension() as never, { weights, stack });
+    const uniforms = rockUniforms(extension() as never, { weights, stack });
 
     expect(uniforms['rockWeights'].value).toBe(weights);
     expect(uniforms['rockPictures'].value).toBe(stack);
 
-    expect((uniforms['rockFrame'].value as THREE.Vector4[])[1].toArray()).toEqual([3, 3, 0.25, -0.1]);
-    expect((uniforms['rockBumpsFrame'].value as THREE.Vector4[])[2].toArray()).toEqual([6, 6, 0, 0]);
-    expect((uniforms['rockLayer'].value as THREE.Vector4[]).map(v => v.w)).toEqual([0, 1, 0]);
+    // Each list in one row, as three.js sends it soonest
+    const row = (name: string) => uniforms[name].value as Float32Array;
+    expect(row('rockFrame').slice(4, 8)).toEqual(new Float32Array([3, 3, 0.25, -0.1]));
+    expect(row('rockBumpsFrame').slice(8)).toEqual(new Float32Array([6, 6, 0, 0]));
+    expect([3, 7, 11].map(at => row('rockLayer')[at])).toEqual([0, 1, 0]);
     // nine colors: each layer's bottom, middle and top
-    const colors = uniforms['rockColors'].value as THREE.Vector3[];
-    expect(colors).toHaveSize(9);
-    expect(colors[8].toArray()).toEqual([0.305, 0.305, 0.305]);
+    expect(row('rockColors')).toHaveSize(27);
+    expect(row('rockColors').slice(24)).toEqual(new Float32Array([0.305, 0.305, 0.305]));
     expect(uniforms['rockOwnStrength'].value).toBe(1);
   });
 
