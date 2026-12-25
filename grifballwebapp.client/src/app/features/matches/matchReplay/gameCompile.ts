@@ -82,6 +82,20 @@ export interface Ahead {
   few?: number;
 }
 
+/** Takes one step after another, the page having its turn between slices of them, each of which is `through` before the next. False when it was `gone` before all was `over`. */
+async function inSlices(step: () => Promise<boolean>, over: () => boolean, gone: () => boolean, through?: () => Promise<void>): Promise<boolean> {
+  let from = performance.now();
+  while (!over()) {
+    if (gone()) return false;
+    const busy = await step();
+    if (busy && performance.now() - from < SLICE_MS) continue;
+    await pause(busy ? 0 : 10);
+    if (busy) await through?.();
+    from = performance.now();
+  }
+  return true;
+}
+
 /** Asks for the shaders of what is under a part, as they are for `into` and the lights of `lit`. */
 const asking = (renderer: CompileRenderer, camera: Camera) => (part: Object3D, into: unknown, lit: Object3D): void => {
   const before = renderer.getRenderTarget();
@@ -179,14 +193,10 @@ export async function compileAhead(renderer: unknown, root: Object3D, camera: Ca
     seen?.add(programOf(part));
     return true;
   };
-  let from = performance.now();
-  while (waiting.length + pictures.length + left.length > 0 || !come) {
-    if (gone()) return;
-    const busy = await step();
-    if (busy && performance.now() - from < SLICE_MS) continue;
-    await pause(busy ? 0 : 10);
-    from = performance.now();
-  }
+  const finished = await inSlices(step, () => waiting.length + pictures.length + left.length === 0 && come, gone,
+    // Beside a picture that goes on, no more is sent than the card has taken in: a frame would wait for all of it
+    few ? () => cardDone(renderer.getContext(), gone) : undefined);
+  if (!finished) return;
   await coming;
   await cardDone(renderer.getContext(), gone);
 }
