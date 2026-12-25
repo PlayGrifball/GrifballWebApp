@@ -46,6 +46,19 @@ describe('gameBothSides', () => {
     expect(partSides(THREE, root)).toBe(0);
   });
 
+  it('parts a set drawn in one go in two, each copy in its place', () => {
+    const whole = glass(), set = new THREE.InstancedMesh(new THREE.BoxGeometry(), whole, 2), root = new THREE.Group().add(set);
+    set.setMatrixAt(1, new THREE.Matrix4().makeTranslation(4, 5, 6));
+
+    expect(partSides(THREE, root)).toBe(1);
+
+    const [back, front] = root.children as THREE.InstancedMesh[];
+    expect([back, front].map(side => (side.material as THREE.Material).side)).toEqual([THREE.BackSide, THREE.FrontSide]);
+    expect([front.isInstancedMesh, front.count, front.geometry === back.geometry, front.id > back.id]).toEqual([true, 2, true, true]);
+    expect([...front.instanceMatrix.array]).toEqual([...back.instanceMatrix.array]);
+    expect([...front.instanceMatrix.array].slice(28, 31)).toEqual([4, 5, 6]);
+  });
+
   it('gives each side what was joined to the whole\'s shader', () => {
     const whole = glass(), joined = jasmine.createSpy('joined'), piece = mesh(whole), root = new THREE.Group().add(piece);
     joinShader(whole, 'game-normals', joined);
@@ -69,7 +82,7 @@ describe('gameBothSides', () => {
     parent.add(new THREE.Object3D());
     const kept = [
       mesh(glass({ transparent: false })), mesh(glass({ side: THREE.FrontSide })), mesh(glass({ forceSinglePass: true })), mesh(joined), mesh([glass()]), parent,
-      new THREE.SkinnedMesh(new THREE.BoxGeometry(), glass()), new THREE.InstancedMesh(new THREE.BoxGeometry(), glass(), 2),
+      new THREE.SkinnedMesh(new THREE.BoxGeometry(), glass()),
     ];
     const root = new THREE.Group().add(...kept);
 
@@ -78,12 +91,13 @@ describe('gameBothSides', () => {
   });
 
   it('does not let go of a material another piece still wears whole', () => {
-    const whole = glass(), copies = new THREE.InstancedMesh(new THREE.BoxGeometry(), whole, 2);
+    const whole = glass(), holder = mesh(whole);
+    holder.add(new THREE.Object3D());
     const freed = jasmine.createSpy('dispose');
     whole.addEventListener('dispose', freed);
 
-    expect(partSides(THREE, new THREE.Group().add(mesh(whole), copies))).toBe(1);
-    expect(copies.material).toBe(whole);
+    expect(partSides(THREE, new THREE.Group().add(mesh(whole), holder))).toBe(1);
+    expect(holder.material).toBe(whole);
     expect(freed).not.toHaveBeenCalled();
   });
 });

@@ -22,6 +22,7 @@ import { FarCopies, farCopies, mayBeSet, mayJoin, oneOf, setOfOne } from './game
 import { frameView } from './gameFrameView';
 import { canKeepShadows, castHidden, castMoving, HIDDEN_LAYER, keepShadows, KeptShadows, SHADOW_BIAS_TEXELS, texelOf } from './gameShadowKeep';
 import { castShadowMeshes } from './gameShadowMeshes';
+import { canShareLooks, SharedLooks, shareLooks } from './gameSharedLooks';
 import { joinShader } from './shaderPatch';
 import { sameLooks } from './gameFewerShaders';
 import { isShape, joinShapes, shapeOf } from './gameWhole';
@@ -294,7 +295,7 @@ export interface ReplayScene {
 }
 
 /** What makeShaders is to make besides the shaders of what is under a root, and whether nobody waits for them any more. */
-interface ToMake { pictures?: Promise<unknown>, passes?: readonly Pass[], jobs?: readonly (() => void)[], gone?: () => boolean, few?: number, slice?: number }
+interface ToMake { pictures?: Promise<unknown>, passes?: readonly Pass[], jobs?: readonly (() => void)[], /** And these once the pictures have come. */ then?: () => readonly (() => void)[], gone?: () => boolean, few?: number, slice?: number }
 
 /** Makes the scene; `lost` is called if the browser takes the canvas's WebGL away (out of GPU memory, say). */
 export type ReplaySceneFactory = (canvas: HTMLCanvasElement, replay: Replay, court: ReplayCourt | null, colors: HudColors, lost: () => void) => Promise<ReplayScene>;
@@ -829,7 +830,7 @@ export const createReplayScene = async (
     }
   };
   /** Has the shaders of what is under `root` (the whole scene without one) made in the background, joined to all they are to be joined to. */
-  const makeShaders = async (root: Object3D = view.scene, { pictures, passes, jobs, gone = () => disposed, few = FEW_SHADERS, slice }: ToMake = {}) => {
+  const makeShaders = async (root: Object3D = view.scene, { pictures, passes, jobs, then, gone = () => disposed, few = FEW_SHADERS, slice }: ToMake = {}) => {
     joinNewcomers(root);
     occlusion?.join(root, water?.waters);
     display?.meter?.join(root);
@@ -840,7 +841,7 @@ export const createReplayScene = async (
       await compileAhead(renderer, root, camera, view.scene, display?.target ?? null, {
         draw: part => view.alone(part, camera, () => { drawUnseen(); }),
         gone, seen: drawnWith, passes, jobs, few, slice,
-        later: pictures && { come: pictures, waits: material => (material as Material | undefined)?.userData['coated'] === true },
+        later: pictures && { come: pictures, waits: material => (material as Material | undefined)?.userData['coated'] === true, jobs: then },
       });
     } finally {
       preparing--;
@@ -1304,6 +1305,11 @@ export const createReplayScene = async (
     made?.materials.forEach(material => joined(material));
     return made;
   };
+  /** A court's rocks and coated blocks with a few materials (gameSharedLooks.ts), once what else is drawn in one go is; null when they keep their own. */
+  const sharingLooks = (model: Object3D, board: ScoreboardView | null): SharedLooks | null => {
+    const joined = asJoined;
+    return occlusion && joined && canShareLooks(renderer) ? shareLooks(THREE, renderer, model, joined, part => !!board?.has(part as Mesh)) : null;
+  };
   /** Bumped when the real court is no longer wanted, so one still being loaded is let go of when it arrives. */
   let courtTurn = 0;
   /** Told when it is bumped: a court on its way gives up its turn at the card. */
@@ -1313,7 +1319,7 @@ export const createReplayScene = async (
     return ++courtTurn;
   };
   /** Makes the court's shaders and passes ready before it is drawn, once what they depend on has come: for one that went meanwhile, nothing. */
-  const makeReady = async (turn: number, pictures: Promise<unknown>, jobs?: readonly (() => void)[]) => {
+  const makeReady = async (turn: number, pictures: Promise<unknown>, jobs?: readonly (() => void)[], then?: () => readonly (() => void)[]) => {
     making = turn;
     try {
       // (the cubemap is drawn once it has come, which would wait for every shader being made)
@@ -1322,7 +1328,7 @@ export const createReplayScene = async (
       // What has come was long to unpack, and the rehearsal is long too: a frame of the plain court between them
       await aFrame();
       if (gone()) return;
-      await makeShaders(view.scene, { pictures, passes: rehearse(), jobs, gone, ...(before ? { slice: COURT_SLICE } : { few: 0 }) });
+      await makeShaders(view.scene, { pictures, passes: rehearse(), jobs, then, gone, ...(before ? { slice: COURT_SLICE } : { few: 0 }) });
     } finally {
       // (another court's may be being made since)
       if (making === turn) making = null;
@@ -2296,7 +2302,7 @@ export const createReplayScene = async (
             // (the others' are small, and soon made)
             const lakes = new Set([...(water?.waters ?? [])].flatMap(lake => (lake as Mesh).material));
             if (occlusion) sameLooks(THREE, model, material => lakes.has(material));
-            const made = inBatches(model, board);
+            const made = inBatches(model, board), looks = sharingLooks(model, board);
             exchangeCourt(model);
             scoreboard = board;
             board?.show(scores);
@@ -2313,7 +2319,7 @@ export const createReplayScene = async (
             const down = new THREE.Raycaster(new THREE.Vector3(center.x + length * 0.2, floorSearch, center.z + depth * 0.2), new THREE.Vector3(0, -1, 0));
             const heights = down.intersectObject(model, true).map(hit => hit.point.y).filter(y => Math.abs(y) < floorWithin);
             const floorAt = heights.length > 0 ? Math.max(...heights) : 0;
-            await makeReady(turn, Promise.all(pictures), canBatch(renderer) ? made?.jobs(renderer) : undefined);
+            await makeReady(turn, Promise.all(pictures), [...(canBatch(renderer) ? made?.jobs(renderer) ?? [] : []), ...looks?.rocks() ?? []], looks?.blocks);
             // Another came, or this one went, while they were made: it was let go of with its scene
             if (disposed || turn !== courtTurn) return false;
             // With its first frame, not before: on the plain court the marks, the ball and the players have its floor

@@ -67,7 +67,8 @@ export interface CoatingExtension {
   scratchClip?: number; grungeClip?: number;
 }
 
-export const coatingDeclarations = /* glsl */ `
+/** What both roads of a coating's shader read. */
+const coatingShared = /* glsl */ `
 uniform sampler2D cAsg, cMask0, cMask1, cBaseNormal;
 uniform highp sampler2DArray cGradients, cNormals;
 uniform vec2 cDensity, cOffset;
@@ -128,7 +129,9 @@ vec3 coatingCombined(vec3 base, vec3 detail) {
 // specular at a right angle before metal, and how much of the albedo tints it
 struct Coating { vec3 color; float roughness; float metallic; vec3 glow; vec3 normal; float ao; vec3 base; vec3 detail; float light; vec2 xy; float f0; float tint; };
 
-// uv: the part's own set as glTF holds it (v down), which its own pictures are read with as they are; tiles: the set its
+`;
+/** The armor's: the port of Ekur's node groups. */
+export const coatingArmor = /* glsl */ `// uv: the part's own set as glTF holds it (v down), which its own pictures are read with as they are; tiles: the set its
 // swatches repeat over (the same, but for a Forge block: its UV0, beside its pictures' UV1)
 Coating coating(vec2 uv, vec2 tiles) {
   vec2 blender = vec2(tiles.x, 1.0 - tiles.y);
@@ -177,7 +180,9 @@ Coating coating(vec2 uv, vec2 tiles) {
   return Coating(c, r, m, c * e, normal, pow(max(asg.r, 1e-4), cGlobal.z), base, mix(vec3(0.5, 0.5, 1.0), detail, cGlobal.w), 1.0, vec2(0.0), 0.04, 0.0);
 }
 
-// A normal map's color as the x and y the game's shader adds up, neither flipped: its y runs along v, which the frame
+`;
+/** The Forge block's: the game's own shader. */
+const coatingForge = /* glsl */ `// A normal map's color as the x and y the game's shader adds up, neither flipped: its y runs along v, which the frame
 // here does too (getTangentFrame's B is where glTF's v grows, and glTF's v is the game's own)
 vec2 forgeXy(vec3 c) {
   return c.rg * 2.0 - 1.0;
@@ -244,6 +249,9 @@ Coating forge(vec2 uv, vec2 tiles) {
   return Coating(c, clamp(r, 0.0, 1.0), clamp(m, 0.0, 1.0), glow, base, 1.0, base, vec3(0.5, 0.5, 1.0), asg.r, n, f, t);
 }
 `;
+export const coatingDeclarations = coatingShared + coatingArmor + coatingForge;
+/** Which of the two a part is drawn by. */
+export const COATING_ROAD = 'if (cForge > 0.5) co = forge(vNormalMapUv, vMapUv); else co = coating(vNormalMapUv, vMapUv);';
 
 /**
  * The coating's normal in the view: the part's own normal map and its swatches' as one, turned by the frame of the UV set
@@ -292,7 +300,7 @@ export const FORGE_SUN_AO = '0.3';
 /** Patches a MeshStandardMaterial's shader to draw the coating: its color, roughness, metalness, normal and glow. */
 export const patchCoatingShader = (fragmentShader: string): string => fragmentShader
   .replace('#include <common>', `#include <common>\n${coatingDeclarations}`)
-  .replace('#include <map_fragment>', 'Coating co;\n  if (cForge > 0.5) co = forge(vNormalMapUv, vMapUv); else co = coating(vNormalMapUv, vMapUv);\n  diffuseColor.rgb = co.color * co.ao;\n  #ifdef GAME_AO\n    gameAoSeen = min(gameAoSeen, co.light);\n  #endif')
+  .replace('#include <map_fragment>', `Coating co;\n  ${COATING_ROAD}\n  diffuseColor.rgb = co.color * co.ao;\n  #ifdef GAME_AO\n    gameAoSeen = min(gameAoSeen, co.light);\n  #endif`)
   .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = co.roughness;')
   .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = co.metallic;')
   .replace('#include <normal_fragment_maps>', coatingNormal)
@@ -492,7 +500,10 @@ const coatedLater = async (THREE: Three, root: InstanceType<Three['Object3D']>, 
     // By name: a far piece wears a copy of its material (the matchReplay's gameFar.ts)
     const baked = new Map([...coated].map(old => [old.name, old]));
     const back = (m: Material) => (m.userData['coated'] === true ? baked.get(m.name) ?? m : m);
-    for (const mesh of meshes()) mesh.material = Array.isArray(mesh.material) ? mesh.material.map(back) : back(mesh.material);
+    for (const mesh of meshes()) {
+      const worn = ownLookOf(mesh);
+      mesh.material = Array.isArray(worn) ? worn.map(back) : back(worn);
+    }
   }
 };
 
@@ -501,6 +512,12 @@ type Material = InstanceType<Three['Material']>;
 type Swatches = { gradients: Map<number, number>, normals: Map<number, number> };
 /** The two arrays a material reads its swatches from, and which layer of them each swatch picture is. */
 type Arrays = { gradients: Texture, normals: Texture, layers: Swatches };
+
+/** The material a mesh was given, by the mesh, where it wears one it shares with others (the matchReplay's gameSharedLooks.ts). */
+const ownLooks = new WeakMap<object, Material>();
+const ownLookOf = (mesh: Mesh): Material | Material[] => ownLooks.get(mesh) ?? mesh.material;
+/** Says that a mesh wears a shared material in its own one's place: should that one's pictures not come, the mesh gets its baked look back all the same. */
+export const wearsShared = (mesh: Mesh, own: Material): void => { ownLooks.set(mesh, own); };
 
 const materialsOf = (mesh: Mesh): Material[] => (Array.isArray(mesh.material) ? mesh.material : [mesh.material]);
 const extOf = (m: Material) => (m.userData?.['gltfExtensions'] as Record<string, CoatingExtension> | undefined)?.[INFINITE_COATING_EXTENSION];

@@ -73,7 +73,7 @@ export interface Ahead {
   /** The shaders done with before, which each of these joins once it is. */
   seen?: WeakSet<object>;
   /** Pictures still on their way: when they have `come`, and the materials that wait for them. Their shaders are made meanwhile. */
-  later?: { come: Promise<unknown>, waits(material: unknown): boolean };
+  later?: { come: Promise<unknown>, waits(material: unknown): boolean, /** What is to be done then besides, as `jobs` are. */ jobs?(): readonly (() => void)[] };
   /** Passes whose shaders are made too, never drawn here. Handed over apart, the first asked for would wait for all the others: the card takes them in one after the other. */
   passes?: readonly Pass[];
   /** What else is to be done before anything is drawn, once the pictures are sent: one at a time, the page going on between. */
@@ -173,6 +173,7 @@ export async function compileAhead(renderer: unknown, root: Object3D, camera: Ca
   let come = !later, drawn = 0;
   const coming = later?.come.then(() => {
     come = true;
+    left.push(...later.jobs?.() ?? []);
     pictures.push(...picturesOf(root, uniformsOf, waits));
   });
   /** Whether there was something to do: a shader that is done, else a picture, else a job. */

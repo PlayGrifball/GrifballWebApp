@@ -194,8 +194,14 @@ export interface RockPictures { weights: Texture, stack: Texture, own?: Texture 
 const NORMALS = '#include <normal_fragment_maps>', PLACED = '#include <uv_vertex>', VIEWED = '#include <project_vertex>';
 
 /** What a rock's normals are drawn from: the picture of its own, and its layers' (rockUniforms), read apart where they repeat otherwise. */
-export interface RockRelief { own: Texture, uniforms: Record<string, { value: unknown }>, apart: boolean }
+export interface RockRelief {
+  own: Texture, uniforms: Record<string, { value: unknown }>, apart: boolean,
+  /** What the shader is changed with besides, when several rocks share it (gameSharedLooks.ts). */
+  shared?: (shader: { uniforms: Record<string, { value: unknown }>, vertexShader: string, fragmentShader: string }) => void,
+}
 const reliefs = new WeakMap<Material, RockRelief>();
+/** Says what a material draws its relief from. */
+export const setRelief = (material: Material, relief: RockRelief): void => { reliefs.set(material, relief); };
 /** A rock's relief, when its material draws it from the file's own pictures. */
 export const reliefOf = (material: Material | Material[]): RockRelief | undefined => (Array.isArray(material) ? undefined : reliefs.get(material));
 
@@ -206,12 +212,13 @@ export const reliefOf = (material: Material | Material[]): RockRelief | undefine
  */
 export function reliefNormals(THREE: Three, relief: RockRelief): InstanceType<Three['MeshNormalMaterial']> {
   const material = new THREE.MeshNormalMaterial({ side: THREE.DoubleSide, normalMap: relief.own, normalMapType: THREE.ObjectSpaceNormalMap });
-  joinShader(material, `rock-relief${relief.apart ? ':apart' : ''}`, shader => {
+  joinShader(material, `rock-relief${relief.apart ? ':apart' : ''}${relief.shared ? ':shared' : ''}`, shader => {
     laid(shader, relief);
     // The surface's place in the view, which this material's shader does not have, and a roughness nobody reads
     const vertex = shader.vertexShader.replace(OWN_NORMAL, GAME_NORMAL).replace(VIEWED, `${VIEWED}\n\tvViewPosition = - mvPosition.xyz;`);
     shader.vertexShader = `varying vec3 vViewPosition;\n${vertex}`;
     shader.fragmentShader = `#define ROCK_MIP , 1.0\nvarying vec3 vViewPosition;\nfloat roughnessFactor = 1.0;\n${shader.fragmentShader}`;
+    relief.shared?.(shader);
   });
   return material;
 }
@@ -240,6 +247,8 @@ function laid(shader: { uniforms: object, vertexShader: string, fragmentShader: 
 /** Joins the layers to a rock material's shader; its baked colors, occlusion and roughness, which the layers stand for, are let go. */
 function layRock(THREE: Three, material: Standard, rock: RockExtension, pictures: RockPictures): void {
   const uniforms = rockUniforms(THREE, rock, pictures);
+  // Released with the model, as a coating's are (releaseModel)
+  Object.assign(material, { uniforms });
   const apart = rock.layers.some(l => `${l.scale}|${l.offset}` !== `${l.bumpsScale}|${l.bumpsOffset}`);
   const baked = new Set([material.map, material.aoMap, material.roughnessMap, material.metalnessMap].filter((t): t is Texture => !!t));
   material.map = material.aoMap = material.roughnessMap = material.metalnessMap = null;

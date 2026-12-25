@@ -39,14 +39,14 @@ const inTwo = (THREE: Three, material: Material) =>
 
 /**
  * Parts every such piece under `root` in its two sides, sharing its geometry; the front follows its back in the scene
- * and in drawing (three.js draws two pieces as far off in the order they were made). A side is a material of its own, with
+ * and in drawing (three.js draws two pieces as far off in the order they were made). A set drawn in one go is parted in two sets. A side is a material of its own, with
  * all that was joined to the whole's shader. How many pieces were parted.
  */
 export function partSides(THREE: Three, root: Object3D): number {
   const pieces: Mesh[] = [];
   root.traverse(part => {
-    const mesh = part as Mesh & { isInstancedMesh?: boolean, isSkinnedMesh?: boolean };
-    if (mesh.isMesh && !mesh.isInstancedMesh && !mesh.isSkinnedMesh && mesh.children.length === 0 && !Array.isArray(mesh.material) && inTwo(THREE, mesh.material)) pieces.push(mesh);
+    const mesh = part as Mesh & { isSkinnedMesh?: boolean };
+    if (mesh.isMesh && !mesh.isSkinnedMesh && mesh.children.length === 0 && !Array.isArray(mesh.material) && inTwo(THREE, mesh.material)) pieces.push(mesh);
   });
   const sides = new Map<Material, { back: Material, front: Material }>();
   for (const piece of pieces) {
@@ -64,7 +64,7 @@ export function partSides(THREE: Three, root: Object3D): number {
     piece.material = own.back;
     piece.parent?.add(front);
   }
-  // Still worn by a piece this leaves whole (an instanced one), a material is not let go of
+  // Still worn by a piece this leaves whole (one with something on it), a material is not let go of
   const worn = new Set<Material>();
   root.traverse(part => { for (const material of [(part as Mesh).material ?? []].flat()) worn.add(material); });
   for (const whole of sides.keys()) if (!worn.has(whole)) whole.dispose();

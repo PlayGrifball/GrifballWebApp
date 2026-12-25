@@ -87,6 +87,22 @@ describe('gameCompile', () => {
     expect(said).toEqual(['ask one', 'draw first', 'done', 'send late', 'send joined', 'done']);
   });
 
+  it('asks what else is to be done once those pictures have come, and does it after they are sent', async () => {
+    const { renderer, said, root } = stage(), one = (root.children[0] as THREE.Mesh).material;
+
+    await compileAhead(renderer, root, camera, root, null, { jobs: [() => said.push('job')], later: {
+      come: Promise.resolve().then(() => said.push('come')), waits: material => material === one,
+      jobs: () => {
+        said.push('jobs asked');
+        return [() => said.push('late job')];
+      },
+    } });
+
+    expect(said.indexOf('jobs asked')).toBeGreaterThan(said.indexOf('come'));
+    expect(said.indexOf('late job')).toBeGreaterThan(said.lastIndexOf('send joined'));
+    expect(said.filter(line => line.endsWith('job'))).toEqual(['job', 'late job']);
+  });
+
   it('has the shaders of other passes made with its own, each for what it is drawn into, and never draws those', async () => {
     const { renderer, said, root } = stage(), pass = Object.assign(new THREE.Group(), { name: 'pass' });
     pass.add(Object.assign(new THREE.Mesh(new THREE.BufferGeometry(), (root.children[2] as THREE.Mesh).material), { name: 'screen' }));

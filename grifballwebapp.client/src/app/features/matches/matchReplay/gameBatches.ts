@@ -195,7 +195,7 @@ function grouped(sets: readonly Pieces[], partOf: PartOf, THREE: Three): Group[]
 }
 
 /** Pictures as the layers of an array yet to be filled, read as they were: `fill` has a job for each. */
-function layered(THREE: Three, pictures: readonly Texture[]) {
+export function layered(THREE: Three, pictures: readonly Texture[]) {
   const [first] = pictures as readonly (Texture | undefined)[], { width, height } = (first?.image ?? { width: 1, height: 1 }) as { width: number, height: number };
   const array = new THREE.DataArrayTexture(null, width, height, Math.max(pictures.length, 1));
   if (first) {

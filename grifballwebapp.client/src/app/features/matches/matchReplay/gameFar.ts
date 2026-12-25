@@ -108,6 +108,9 @@ export function keepFarMeshes(THREE: Three, root: Object3D, beyond: number, bias
       patched.fragmentShader = withoutShadowMaps(patched.fragmentShader);
     };
     made.customProgramCacheKey = () => `${key()}|far-depth`;
+    // What its shader reads, for whoever asks what pictures a coating has (gameSharedLooks.ts)
+    const { uniforms: read } = material as { uniforms?: unknown };
+    if (read) Object.assign(made, { uniforms: read });
     copies.set(material, made);
     return made;
   };

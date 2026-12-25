@@ -186,7 +186,7 @@ async function layersOf(THREE: Three, pictures: readonly Texture[], { width, hei
 }
 
 /** The color of a picture of one pixel. */
-function onePixel(texture: Texture): Uint8ClampedArray | Uint8Array {
+export function onePixel(texture: Texture): Uint8ClampedArray | Uint8Array {
   const { data } = texture.image as { data?: Uint8Array };
   if (data) return data;
   const draw = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true })!;
