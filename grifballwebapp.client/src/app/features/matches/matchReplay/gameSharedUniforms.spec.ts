@@ -30,6 +30,18 @@ describe('sendOnce', () => {
     expect(frame(0, 1)).toEqual([]);
   });
 
+  it('looks at the values once a drawing, and not at all for one whose shaders read none', () => {
+    const { renderer, frame } = drawing(['on'], ['picture'], ['on']), once = sendOnce(renderer);
+    let looks = 0;
+    once.share({ on: { get value() { looks++; return 1; } } });
+    frame(0, 1, 2);
+    looks = 0;
+    frame(1, 1);
+    expect(looks).toBe(0);
+    frame(0, 2, 0);
+    expect(looks).toBe(1);
+  });
+
   it('sends a value again to every shader once it has changed, a place in an array too', () => {
     const names = ['fog', 'sky', 'on', 'tint', 'turn'], { renderer, frame } = drawing(names, names), once = sendOnce(renderer);
     const sky = [new THREE.Vector2(), new THREE.Vector2(1)], fog: Uniforms = { fog: { value: new THREE.Vector3() }, sky: { value: sky }, on: { value: true }, tint: { value: new THREE.Color(0) }, turn: { value: new THREE.Matrix3() } };

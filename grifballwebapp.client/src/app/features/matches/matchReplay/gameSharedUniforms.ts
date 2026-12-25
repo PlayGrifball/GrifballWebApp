@@ -6,7 +6,7 @@
  *
  * A shader keeps what it was sent for as long as it lives. So these are left out of what each material gives three.js
  * (`leaveOut`), and sent here when a shader comes into use, those alone whose value it has not got. The values are
- * looked at at the start of each drawing (`render`), so they may be changed freely between two. A name stands for one
+ * looked at once for each drawing (`render`) that has a shader that reads them, so they may be changed freely between two. A name stands for one
  * value in all shaders: the last one shared under it, for good (a Spartan outlives a court, its fog then switched off).
  *
  * Pictures are left to three.js: each material gives all of its pictures their places anew.
@@ -67,7 +67,7 @@ export function sendOnce(renderer: unknown) {
   const byName = new Map<string, Shared>();
   /** What each shader has of them, and how far it is up to date. */
   const shaders = new WeakMap<object, { names: number, sent: Sent[], mark: number }>();
-  let marks = 0, names = 0;
+  let marks = 0, names = 0, looked = false;
 
   /** Whether a value is not what it was. */
   const turned = ({ uniform, was }: Shared): boolean => {
@@ -96,6 +96,11 @@ export function sendOnce(renderer: unknown) {
         shader = read(program);
         shaders.set(program, shader);
       }
+      if (shader.sent.length === 0) return other;
+      if (!looked) {
+        looked = true;
+        for (const shared of byName.values()) if (turned(shared)) shared.mark = ++marks;
+      }
       if (shader.mark === marks) return other;
       shader.mark = marks;
       for (const one of shader.sent) {
@@ -106,7 +111,7 @@ export function sendOnce(renderer: unknown) {
       return other;
     };
     renderer.render = (...drawing) => {
-      for (const shared of byName.values()) if (turned(shared)) shared.mark = ++marks;
+      looked = false;
       render.apply(renderer, drawing);
     };
   }
