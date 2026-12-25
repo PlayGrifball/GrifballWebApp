@@ -131,7 +131,8 @@ public class MapCourtModelsTests : SqliteContextFixture
         await AddReplayAsync(Asset, Version);
         await Source().RunAsync();
         _renderer.Status = _ => new CourtRenderStatus(CourtRenderState.Done);
-        _renderer.File = _renderer.PhoneFile = _ => Bytes(200, 3);
+        _renderer.File = _ => Bytes(200, 3);
+        _renderer.PhoneFile = _ => Bytes(200, 3);
 
         await Source(partBytes: 64).RunAsync();
 
