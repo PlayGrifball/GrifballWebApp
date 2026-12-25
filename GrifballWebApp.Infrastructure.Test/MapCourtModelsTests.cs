@@ -573,6 +573,62 @@ public class MapCourtModelsTests : SqliteContextFixture
         Assert.That(() => renderer.FileAsync("a", Stream.Null, CancellationToken.None), Throws.InstanceOf<OperationCanceledException>());
     }
 
+    [Test]
+    public async Task RunAsync_Should_KeepAPhoneCopyAsLongAsTheCourt_When_ItsBytesAreOthers()
+    {
+        await AddReplayAsync(Asset, Version);
+        await Source().RunAsync();
+        _renderer.Status = _ => new CourtRenderStatus(CourtRenderState.Done);
+        _renderer.File = _ => Bytes(200, 3);
+        _renderer.PhoneFile = _ => Bytes(200, 5);
+
+        await Source(partBytes: 64).RunAsync();
+
+        Assert.That((await ModelAsync()).File!.PhoneContent, Is.EqualTo(Bytes(200, 5)));
+    }
+
+    [Test]
+    public void HttpCourtRenderer_Should_StopReading_When_AModelThatSaysNoLengthPassesTheLimit()
+    {
+        var body = new Endless();
+        var renderer = Http(new Server(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(body) }));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(() => renderer.FileAsync("a", Stream.Null, CancellationToken.None), Throws.InvalidOperationException);
+            Assert.That(body.Given, Is.InRange(HttpCourtRenderer.MaxModelBytes + 1L, HttpCourtRenderer.MaxModelBytes + 1_000_000L), "No more is read than the limit and a piece");
+        }
+    }
+
+    /// <summary>A body that goes on and on, and can't say how long it is.</summary>
+    private sealed class Endless : Stream
+    {
+        public long Given { get; private set; }
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => Given; set => throw new NotSupportedException(); }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            Given += count;
+            return count;
+        }
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            Given += buffer.Length;
+            return ValueTask.FromResult(buffer.Length);
+        }
+
+        public override void Flush() => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
     /// <summary>A body that never comes.</summary>
     private sealed class Never : MemoryStream
     {
