@@ -95,17 +95,18 @@ vec3 srgb(vec3 l) { return mix(l * 12.92, 1.055 * pow(l, vec3(1.0 / 2.4)) - 0.05
  * unless they changed it.
  */
 export const GAME_SHARPENING = { strength: 0.6, brighter: 0.28 } as const;
-/** The composite on its own, for the antialiased picture: alpha is how much its last frame counted (not sharpened while new). */
+/** The composite on its own, for the antialiased picture: alpha is how much its last frame counted (not sharpened while new). A picture smaller than the canvas (gameScale.ts) is brought to its size here; one as big is read pixel by pixel. */
 export const COMPOSITE = /* glsl */ `
 precision highp float;
+varying vec2 vUv;
 uniform sampler2D resolved;
 uniform float paperWhite, strength;
 ${BACK}
 void main() {
-  ivec2 p = ivec2(gl_FragCoord.xy), last = textureSize(resolved, 0) - 1;
-  vec4 c = texelFetch(resolved, p, 0);
-  vec4 n = texelFetch(resolved, min(p + ivec2(0, 1), last), 0), s = texelFetch(resolved, max(p - ivec2(0, 1), ivec2(0)), 0);
-  vec4 e = texelFetch(resolved, min(p + ivec2(1, 0), last), 0), w = texelFetch(resolved, max(p - ivec2(1, 0), ivec2(0)), 0);
+  vec2 beside = 1.0 / vec2(textureSize(resolved, 0));
+  vec4 c = texture2D(resolved, vUv);
+  vec4 n = texture2D(resolved, vUv + vec2(0.0, beside.y)), s = texture2D(resolved, vUv - vec2(0.0, beside.y));
+  vec4 e = texture2D(resolved, vUv + vec2(beside.x, 0.0)), w = texture2D(resolved, vUv - vec2(beside.x, 0.0));
   float counted = max(0.8 * max(max(n.a, s.a), max(e.a, w.a)) * max(max(n.a, s.a), max(e.a, w.a)), c.a * c.a) * 3.0;
   float low = min(c.g, min(min(n.g, s.g), min(e.g, w.g))), high = max(c.g, max(max(n.g, s.g), max(e.g, w.g)));
   float room = clamp(min(low, 1.0 - high) / max(high, 1e-5), 0.0, 1.0);

@@ -92,6 +92,23 @@ describe('replayFile', () => {
   });
 
   describe('heights', () => {
+  it('has whoever comes onto the court just after the match starts stand at their spawn from its first moment', () => {
+    const file = sampleReplayFile(), start = 588;
+    // Ana and Bo come 12 ticks in, as the film has them
+    const replay = readReplay({ ...file, film: { ...file.film, match_start: start } });
+    const [first, then] = [start, 600].map(tick => momentsAt(replay, tick));
+
+    expect(first.map(moment => moment.player.name)).toEqual(['Ana', 'Bo']);
+    for (const [i, moment] of first.entries()) {
+      expect([moment.x, moment.y, moment.z, moment.yaw, moment.speed]).toEqual([then[i].x, then[i].y, then[i].z, then[i].yaw, 0]);
+    }
+    // As the film has them from there on
+    expect(momentsAt(replay, 900).map(({ x, y, walked }) => [x, y, walked])).toEqual(momentsAt(readReplay(file), 900).map(({ x, y, walked }) => [x, y, walked]));
+    // Who comes later is not there before
+    const late = readReplay({ ...file, film: { ...file.film, match_start: 600 - 3 * file.film.tick_rate } });
+    expect(momentsAt(late, late.start)).toEqual([]);
+  });
+
     /**
      * Ana stands on the floor at 500 ft, jumps 8 ft at tick 900 and is down by 920, then at 1260 steps up onto a part
      * raised 6 ft and stays there. Bo stands in a pit at 480 ft, the film's lowest point.

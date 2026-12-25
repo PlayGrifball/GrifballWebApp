@@ -67,6 +67,23 @@ describe('fallenBodies', () => {
     expect(jumped.posed()).toBe(2);
   });
 
+  it('lets the armor ability come off, gone a moment after the death, and has it back on whoever lives', () => {
+    const { model, who, bodies } = setUp(), thruster = Object.assign(new THREE.Group(), { name: 'thruster' });
+    model.getObjectByName('b_pelvis')!.add(thruster);
+    const seen = (tick: number) => {
+      bodies.show(1, who, death, tick);
+      return thruster.visible;
+    };
+
+    expect([seen(1201), seen(1210), seen(1440), seen(1202)]).toEqual([true, false, false, true]);
+    seen(1440);
+    bodies.rise(1);
+    expect(thruster.visible).toBeTrue();
+    // A match without: there is none to hide
+    thruster.removeFromParent();
+    expect(bodies.show(1, who, death, 1440)).toBeTrue();
+  });
+
   it('works a fall out again when the model or the clips have changed', () => {
     const { who, bodies, posed } = setUp();
     bodies.show(1, who, death, 1210);

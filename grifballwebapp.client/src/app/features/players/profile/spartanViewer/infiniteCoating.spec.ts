@@ -328,6 +328,40 @@ describe('applyInfiniteCoatings', () => {
     expect(bitmap.width).toBe(4);
   });
 
+  it('gives the page its turn while it stacks the swatches, and before what comes next', async () => {
+    const THREE = await import('three'), material = new THREE.MeshStandardMaterial();
+    material.userData['gltfExtensions'] = { [INFINITE_COATING_EXTENSION]: coating() };
+    const root = new THREE.Group().add(new THREE.Mesh(new THREE.BufferGeometry(), material)), pictures = await Promise.all(Array.from({ length: 10 }, () => createImageBitmap(new ImageData(4, 4))));
+    // Every look at the clock finds that long gone by: a turn after each of the six swatches, and one at the end
+    let now = 0;
+    spyOn(performance, 'now').and.callFake(() => now += 100);
+    const turns = spyOn(window, 'setTimeout').and.callThrough();
+    expect(await applyInfiniteCoatings(THREE, root, async index => new THREE.Texture(pictures[index]), { warn: () => undefined })).toBe(1);
+    expect(turns).toHaveBeenCalledTimes(7);
+  });
+
+  it('asks for all its pictures at once, each once, not one after another', async () => {
+    const THREE = await import('three'), asked: number[] = [];
+    let come = () => undefined as void;
+    const here = new Promise<void>(go => { come = go; });
+    const parts = [coating(), coating({ textures: { asg: 0, mask0: 1, mask1: 10, normal: 11 } })].map(ext => {
+      const material = new THREE.MeshStandardMaterial();
+      material.userData['gltfExtensions'] = { [INFINITE_COATING_EXTENSION]: ext };
+      return new THREE.Mesh(new THREE.BufferGeometry(), material);
+    });
+    const coming = applyInfiniteCoatings(THREE, new THREE.Group().add(...parts), async index => {
+      asked.push(index);
+      await here;
+      return new THREE.Texture(await createImageBitmap(new ImageData(4, 4)));
+    }, { warn: () => undefined });
+
+    // None has come yet
+    expect(new Set(asked)).toEqual(new Set([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]));
+    come();
+    expect(await coming).toBe(2);
+    expect(asked).toHaveSize(12);
+  });
+
   it('lets go of the swatch pictures once they are in the arrays', async () => {
     const THREE = await import('three');
     const swatches: ImageBitmap[] = [];

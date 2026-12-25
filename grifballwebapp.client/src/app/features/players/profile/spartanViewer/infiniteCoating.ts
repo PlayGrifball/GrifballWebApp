@@ -375,17 +375,42 @@ const single = (THREE: Three, rgba: [number, number, number, number]) => {
  * a zone's swatch by layer, as many as a model has, with only two of the GPU's texture units.
  */
 export const pictureArray = (THREE: Three, pictures: (CanvasImageSource | null)[], side = SWATCH_SIDE) => {
-  const layers = Math.max(1, pictures.length);
-  const data = new Uint8Array(side * side * 4 * layers);
-  const canvas = new OffscreenCanvas(side, side);
-  const draw = canvas.getContext('2d', { willReadFrequently: true })!;
-  pictures.forEach((picture, layer) => {
+  const { data, put } = layersFor(pictures.length, side);
+  pictures.forEach((picture, layer) => { put(picture, layer); });
+  return arrayFrom(THREE, data, side);
+};
+
+/** The same with a pause every few milliseconds, so the page goes on: a Spartan's take a tenth of a second and more. */
+const pictureArrayInTurns = async (THREE: Three, pictures: (CanvasImageSource | null)[], side: number) => {
+  const { data, put } = layersFor(pictures.length, side);
+  let from = performance.now();
+  for (const [layer, picture] of pictures.entries()) {
+    put(picture, layer);
+    if (performance.now() - from < READ_MS) continue;
+    await pause();
+    from = performance.now();
+  }
+  return arrayFrom(THREE, data, side);
+};
+/** How long pictures are read before the page has its turn, in milliseconds. */
+const READ_MS = 8;
+const pause = () => new Promise<void>(resolve => { setTimeout(resolve); });
+
+/** Room for the pixels of so many pictures (one at least), and what puts one of them, drawn at that side, in its layer. */
+const layersFor = (count: number, side: number) => {
+  const data = new Uint8Array(side * side * 4 * Math.max(1, count));
+  const draw = new OffscreenCanvas(side, side).getContext('2d', { willReadFrequently: true })!;
+  const put = (picture: CanvasImageSource | null, layer: number) => {
     if (!picture) return;
     draw.clearRect(0, 0, side, side);
     draw.drawImage(picture, 0, 0, side, side);
     data.set(draw.getImageData(0, 0, side, side).data, layer * side * side * 4);
-  });
-  const array = new THREE.DataArrayTexture(data, side, side, layers);
+  };
+  return { data, put };
+};
+/** An array of pictures from the pixels of all its layers. */
+const arrayFrom = (THREE: Three, data: Uint8Array<ArrayBuffer>, side: number) => {
+  const array = new THREE.DataArrayTexture(data, side, side, data.length / (side * side * 4));
   array.wrapS = array.wrapT = THREE.RepeatWrapping;
   array.minFilter = THREE.LinearMipmapLinearFilter;
   array.magFilter = THREE.LinearFilter;
@@ -496,26 +521,31 @@ const swatchLayers = (coated: Iterable<Material>, kind: 'gradient' | 'normal'): 
  * large picture would have every other swatch take four times its memory). By material.
  */
 const loadPictures = async (THREE: Three, coated: Set<Material>, textures: Map<number, Texture>, loadTexture: (index: number) => Promise<Texture>): Promise<Map<Material, Arrays>> => {
-  const texture = async (index: number) => {
-    if (!textures.has(index)) textures.set(index, await loadTexture(index));
-    return textures.get(index)!;
+  const asked = new Map<number, Promise<Texture>>();
+  const texture = (index: number): Promise<Texture> => {
+    const load = async () => {
+      const loaded = await loadTexture(index);
+      textures.set(index, loaded);
+      return loaded;
+    };
+    if (!asked.has(index)) asked.set(index, load());
+    return asked.get(index)!;
   };
   const picture = async (index: number) => (await texture(index)).image as ImageBitmap;
   const pictures = (layers: Map<number, number>) => Promise.all([...layers.keys()].map(picture));
   const patterns = swatchLayers(coated, 'gradient'), bumps = swatchLayers(coated, 'normal');
-  const drawn = await pictures(patterns);
-  await pictures(bumps);
+  // All at once: beside a picture that is drawn all the time, each that is waited for alone waits for a frame
+  const [drawn] = await Promise.all([pictures(patterns), pictures(bumps), ...[...coated].flatMap(m => Object.values(extOf(m)!.textures)).map(texture)]);
   const sides = new Map<number, Material[]>();
   for (const m of coated) {
-    for (const index of Object.values(extOf(m)!.textures)) await texture(index);
     const side = arraySide(await pictures(swatchLayers([m], 'normal')));
     sides.set(side, [...sides.get(side) ?? [], m]);
   }
-  const gradients = pictureArray(THREE, drawn, arraySide(drawn));
+  const gradients = await pictureArrayInTurns(THREE, drawn, arraySide(drawn));
   const arrays = new Map<Material, Arrays>();
   for (const [side, materials] of sides) {
     const layers = swatchLayers(materials, 'normal');
-    const normals = pictureArray(THREE, await pictures(layers), side);
+    const normals = await pictureArrayInTurns(THREE, await pictures(layers), side);
     for (const m of materials) arrays.set(m, { gradients, normals, layers: { gradients: patterns, normals: layers } });
   }
   // The swatches are in the arrays now: their own pictures go
@@ -524,6 +554,8 @@ const loadPictures = async (THREE: Three, coated: Set<Material>, textures: Map<n
     (t.image as { close?: () => void } | null)?.close?.();
     t.dispose();
   }
+  // What comes next (a Spartan's parts are joined) begins with a turn of its own
+  await pause();
   return arrays;
 };
 

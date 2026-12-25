@@ -112,4 +112,20 @@ describe('sharedPictures', () => {
     two.release();
     expect(await pictures.place('mask', size, as, [picture(2)])).withContext('free').not.toBeNull();
   });
+
+  it('sends in a turn at the card, after the pictures are read, and asks for none where all are there', async () => {
+    const { holds, renderer } = card(), waiting: (() => void)[] = [];
+    let read = 0;
+    const turn = async <T>(work: () => Promise<T>) => { await new Promise<void>(go => { waiting.push(go); }); return work(); };
+    const pictures = sharedPictures(THREE, renderer, 0, turn)!, counted = (color: number) => () => { read++; return picture(color)(); };
+    const coming = pictures.place('mask', size, as, [1, 2].map(counted));
+    for (let i = 0; i < 50 && waiting.length === 0; i++) await new Promise(resolve => { setTimeout(resolve, 5); });
+    expect([read, holds.size]).withContext('read, nothing sent').toEqual([2, 0]);
+
+    waiting.shift()!();
+    const one = (await coming)!;
+    expect(one.layers.map(layer => holds.get(one.uniform.value)![layer])).toEqual([1, 2]);
+    expect((await pictures.place('mask', size, as, [picture(2)]))!.layers).toEqual([one.layers[1]]);
+    expect(waiting).toEqual([]);
+  });
 });
