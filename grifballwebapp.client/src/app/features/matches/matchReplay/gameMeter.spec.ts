@@ -136,11 +136,11 @@ describe('gameMeter', () => {
   });
 
   /** A meter of a frame whose light is all one step, its clock and camera the test's. */
-  const metering = async (read?: MeterRenderer['readRenderTargetPixelsAsync'], more: object = {}) => {
+  const metering = async (read?: MeterRenderer['readRenderTargetPixelsAsync']) => {
     const THREE = await import('three');
     const time = { now: 0 };
     const exposed = { value: 0.5 };
-    const renderer = { setRenderTarget: jasmine.createSpy('setRenderTarget'), render: jasmine.createSpy('render'), readRenderTargetPixelsAsync: read, ...more };
+    const renderer = { setRenderTarget: jasmine.createSpy('setRenderTarget'), render: jasmine.createSpy('render'), readRenderTargetPixelsAsync: read };
     const meter = gameMeter(THREE, renderer, new THREE.Texture(), exposed, EXPOSURE_RANGE_EV, () => time.now);
     const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
     const frame = async (seconds = 0.02) => {
@@ -264,27 +264,6 @@ describe('gameMeter', () => {
     await frame();
     await next();
     expect(meter.eased.value).toBe(-1);
-    meter.dispose();
-  });
-
-  it('takes a reading at the start of a later frame, before that frame\'s exposure, where the card can be asked', async () => {
-    const card = { done: false, pictures: 0 };
-    const gl = {
-      SIGNALED: 1, createBuffer: () => ({}), bindBuffer: () => undefined, bufferData: () => undefined, deleteBuffer: () => undefined, deleteSync: () => undefined, flush: () => undefined,
-      readPixels: () => undefined, getBufferSubData: () => { card.pictures++; }, fenceSync: () => ({}), getSyncParameter: () => Number(card.done), isContextLost: () => false,
-    };
-    const { exposed, renderer, meter, frame } = await metering(undefined, { getContext: () => gl });
-    await frame();
-    await frame();
-    expect([card.pictures, exposed.value]).toEqual([0, 0.5]);
-    expect(renderer.render).toHaveBeenCalledTimes(1);
-    // All dark: the camera opens up, in the very frame that finds the reading there
-    card.done = true;
-    await frame();
-    expect(card.pictures).toBe(1);
-    expect(exposed.value).toBeGreaterThan(1);
-    await meter.settled();
-    expect(card.pictures).toBe(2);
     meter.dispose();
   });
 

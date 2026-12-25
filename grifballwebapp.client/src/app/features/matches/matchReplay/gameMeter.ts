@@ -29,7 +29,6 @@
  */
 import { flatCamera } from './gameDepth';
 import { covers, meterPanes, PaneRenderer } from './gameMeterPanes';
-import { readBack } from './gameReadBack';
 import { DRAWN_AS, joinShader } from './shaderPatch';
 
 type Three = typeof import('three');
@@ -258,7 +257,7 @@ export function gameMeter(THREE: Three, renderer: MeterRenderer, frame: Instance
   scene.name = 'game-meter';
   scene.add(quad);
   const flat = flatCamera(THREE);
-  const eased = easedExposure(range), reads = readBack(renderer, width, height);
+  const eased = easedExposure(range);
   const ready = new WeakSet<Material>();
   const place = new THREE.Vector3(), was = new THREE.Vector3(), way = new THREE.Vector3(), before = new THREE.Vector3();
   /** What was looked at last, and when it was measured. */
@@ -297,15 +296,6 @@ export function gameMeter(THREE: Three, renderer: MeterRenderer, frame: Instance
     });
   };
 
-  /** A reading of the light of `seen`, drawn at `drawnAt` stops, has come (null: there will be none). */
-  const come = (steps: Uint8Array | null, seen: number, drawnAt: number) => {
-    reading = false;
-    if (!steps) {
-      broken = true;
-      exposed.value = 2 ** range[0];
-    } else if (seen === view) eased.aim(meteredExposure(tileLights(steps, width * 4), drawnAt), now() / 1000); // (else of the view before a jump: not this one's)
-  };
-
   return {
     target,
     material,
@@ -322,7 +312,6 @@ export function gameMeter(THREE: Three, renderer: MeterRenderer, frame: Instance
     },
     /** Before a frame of `shown` from `camera`: its new materials joined (looked for now and then), a jump seen, the exposure's step. */
     look(shown: Object3D, camera: Camera) {
-      reads?.look();
       if (broken) return;
       if (frames++ % 60 === 0) joinAll(shown);
       seenLast = { shown, camera };
@@ -340,7 +329,7 @@ export function gameMeter(THREE: Three, renderer: MeterRenderer, frame: Instance
       exposed.value = 2 ** eased.value;
     },
     /** Settles once no reading is underway: one that comes back while the card makes shaders holds the page up until they are made. */
-    settled: () => reads?.settled() ?? underway,
+    settled: () => underway,
     /** After the frame: its light's steps, asked for and not waited for (one reading at a time). */
     measure() {
       if (broken || reading || (eased.settled && now() - measured < METER_EVERY_SECONDS * 1000)) return;
@@ -350,19 +339,21 @@ export function gameMeter(THREE: Three, renderer: MeterRenderer, frame: Instance
       renderer.setRenderTarget(target);
       renderer.render(scene, flat);
       reading = true;
-      if (reads) {
-        reads.ask(steps => { come(steps, seen, drawnAt); });
-        return;
-      }
       const steps = new Uint8Array(width * height * 4);
       underway = Promise.resolve().then(() => {
         if (!renderer.readRenderTargetPixelsAsync) throw new Error('no reading');
         return renderer.readRenderTargetPixelsAsync(target, 0, 0, width, height, steps);
-      }).then(() => { come(steps, seen, drawnAt); }, () => { come(null, seen, drawnAt); });
+      }).then(() => {
+        reading = false;
+        // Of the view before a jump: not this one's
+        if (seen === view) eased.aim(meteredExposure(tileLights(steps, width * 4), drawnAt), now() / 1000);
+      }).catch(() => {
+        broken = true;
+        exposed.value = 2 ** range[0];
+      });
     },
     dispose() {
       broken = true;
-      reads?.dispose();
       target.dispose();
       material.dispose();
       quad.geometry.dispose();
