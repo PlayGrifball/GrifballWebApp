@@ -1,4 +1,5 @@
 import { readGameAmbient } from './gameAmbient';
+import { leaveOut } from './gameSharedUniforms';
 import { GAME_AXES, mapField, readGameSky } from './gameSky';
 import { joinShader } from './shaderPatch';
 
@@ -281,6 +282,7 @@ export function fogTheSky(sky: { fragmentShader: string, uniforms: Record<string
   const main = 'void main() {', end = '#include <tonemapping_fragment>';
   if (!sky.fragmentShader.includes(main) || !sky.fragmentShader.includes(end) || sky.fragmentShader.includes('skyFog')) return false;
   Object.assign(sky.uniforms, uniforms);
+  leaveOut(sky.uniforms);
   sky.fragmentShader = sky.fragmentShader
     .replace(main, `${FOG_GLSL}uniform float gameFogExposure;\n${main}`)
     .replace(end, `vec3 skyFogThrough;
@@ -385,6 +387,7 @@ export function fogHardLight(material: Drawn, uniforms: Record<string, { value: 
   const placed = 'vec4 mv = modelViewMatrix * local;', colored = '#include <tonemapping_fragment>';
   if (!material.vertexShader.includes(placed) || !material.fragmentShader.includes(colored) || material.vertexShader.includes('vGameFog')) return false;
   Object.assign(material.uniforms, uniforms);
+  leaveOut(material.uniforms);
   material.vertexShader = material.vertexShader
     .replace('void main() {', `${FOG_VERTEX}\nvoid main() {`)
     .replace(placed, `vGameFog = gameFog((modelMatrix * local).xyz, cameraPosition, vGameFogThrough);\n  ${placed}`);

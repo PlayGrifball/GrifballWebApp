@@ -1,3 +1,5 @@
+import { leaveOut } from './gameSharedUniforms';
+
 type Three = typeof import('three');
 type Material = InstanceType<Three['Material']>;
 type Compile = Material['onBeforeCompile'];
@@ -36,6 +38,7 @@ export function joinShader(material: Material, name: string, patch: Compile): vo
   material.onBeforeCompile = (shader, renderer) => {
     own.call(material, shader, renderer);
     patch.call(material, shader, renderer);
+    leaveOut(shader.uniforms);
   };
   material.customProgramCacheKey = () => `${key()}|${name}`;
   material.needsUpdate = true;

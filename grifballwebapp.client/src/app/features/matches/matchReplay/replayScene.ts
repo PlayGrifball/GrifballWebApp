@@ -11,6 +11,7 @@ import { DisplayRenderer, GAME_EXPOSURE_EV, GameDisplayPass, gameDisplayPass, re
 import { gameBeams, hash, readGameBeams } from './gameBeams';
 import { gameEffects, readGameEffects } from './gameEffects';
 import { cardTimer, gameScale } from './gameScale';
+import { sendOnce } from './gameSharedUniforms';
 import { behindUniforms, lookBehind } from './gameSoftEdges';
 import { Batches, batchPieces, canBatch, partsTurned } from './gameBatches';
 import { gameBanners, readGameBanners } from './gameBanner';
@@ -106,7 +107,7 @@ interface Joint { bone: Object3D, parent: Object3D, rest: Quaternion }
 /** The bones of a Spartan that its gait moves. */
 interface Rig { model: Object3D, leftThigh: Joint, leftKnee: Joint, rightThigh: Joint, rightKnee: Joint, spine: Joint }
 /** The sun's shadow cascades, their maps kept between frames (null where the renderer cannot), the materials set up to take them, and the sun they stand in for. */
-interface Cascades { csm: CSM, kept: KeptShadows | null, ready: WeakSet<Material>, sun: InstanceType<Three['DirectionalLight']> }
+interface Cascades { csm: CSM, kept: KeptShadows | null, ready: WeakSet<Material>, sun: InstanceType<Three['DirectionalLight']>, uniforms?: Record<string, { value: unknown }> }
 /** The game's names for them. */
 const rigBones = { leftThigh: 'b_l_thigh', leftKnee: 'b_l_calf', rightThigh: 'b_r_thigh', rightKnee: 'b_r_calf', spine: 'b_spine1' } as const;
 type Vector3 = InstanceType<Three['Vector3']>;
@@ -314,6 +315,7 @@ export const createReplayScene = async (
 
   const drawing = await graphics(THREE, canvas);
   const { renderer } = drawing;
+  const once = sendOnce(renderer);
   const scene = new THREE.Scene();
   scene.environment = drawing.environment;
   // Everything is put in its place once a frame (frame), not again for each of the frame's drawings
@@ -1372,11 +1374,13 @@ export const createReplayScene = async (
       const { diffused, mirror } = gameSurfaces(model, built.mesh, environment);
       // The court's reflections rise at a grazing angle as far as the game's do
       const grazed = { uniforms: gameGrazingUniforms(), ready: new WeakSet<Material>() };
+      once.share(grazed.uniforms);
       withGameGrazing(model, grazed.uniforms, grazed.ready);
       grazing = grazed;
       // The game's atmospheric fog over the court, through the sky's own tables
       const fog = GAME_FOG_ACTIVE ? readGameFog(environment) : null;
       const fogged = fog ? { uniforms: gameFogUniforms(THREE, (built.mesh.material as InstanceType<Three['ShaderMaterial']>).uniforms, fog, replay.floor * metersPerFoot, 1), ready: new WeakSet<Material>() } : null;
+      once.share(fogged?.uniforms);
       // After the fog's uniforms: the beacons' fogged systems read them (their own shaders, not the lit materials below)
       const sights = gameSights(model, environment, fogged?.uniforms ?? null, made.exposed);
       if (fogged) withGameFog(model, fogged.uniforms, fogged.ready);
@@ -1387,6 +1391,7 @@ export const createReplayScene = async (
       // hemisphere, the map's sun; the sky's own picture in place of the room's, for the reflections alone
       const ambient = readGameAmbient(environment);
       const lit = ambient ? { uniforms: gameAmbientUniforms(THREE, ambient), ready: new WeakSet<Material>() } : null;
+      once.share(lit?.uniforms);
       if (lit) withGameAmbient(THREE, model, lit.uniforms, lit.ready);
       skyLit = lit;
       const holder = new THREE.Scene();
@@ -1493,6 +1498,7 @@ export const createReplayScene = async (
     let gone = false;
     const picture = new THREE.TextureLoader().load(clouds.picture, () => { if (!gone) uniforms.gameCloudOn.value = on; });
     const uniforms = gameCloudUniforms(THREE, clouds, picture, sun, replay.floor * metersPerFoot), ready = new WeakSet<Material>();
+    once.share(uniforms);
     const on = uniforms.gameCloudOn.value;
     uniforms.gameCloudOn.value = 0;
     withGameCloudShadows(THREE, model, clouds, uniforms, ready);
@@ -1506,12 +1512,14 @@ export const createReplayScene = async (
    */
   const gameSurfaces = (model: Object3D, skyMesh: Object3D, environment: unknown) => {
     const diffused = withGameDiffuseChunk(THREE) ? { uniforms: gameDiffuseUniforms(), ready: new WeakSet<Material>() } : null;
+    once.share(diffused?.uniforms);
     if (diffused) withGameDiffuse(model, diffused.uniforms, diffused.ready);
     diffusing = diffused;
     const volume = drawing.environmentOf ? readGameReflectionVolumes(environment)[0] : undefined;
     const uniforms = gameVolumeUniforms(THREE), baked = drawing.environmentOf && readGameLightProbes(environment) ? gameBakedUniforms(uniforms) : null;
     // The level's sky, a dusk its map has not, is left for what lies outside the volume where there is nothing better
     uniforms.gameVolumeAll.value = onPhone() ? 1 : 0;
+    once.share(uniforms);
     const mirror: typeof mirrored = volume || baked
       ? { volume: volume ?? null, court: model, sky: skyMesh, frames: 0, drawn: false, made: [], uniforms, baked, ready: new WeakSet<Material>() } : null;
     if (mirror?.baked) withGameBakedMirrors(THREE, model, mirror.baked, mirror.ready);
@@ -1663,6 +1671,7 @@ export const createReplayScene = async (
     asJoined = known;
     const shade = gameAo(THREE, renderer);
     occlusion = shade;
+    once.share(shade.uniforms);
     // What a baked map mirrors is looked for in the last frame first
     if (mirrored?.baked) shade.mirror(gameScreenMirrors(THREE, pass.target));
     const aside = pass.target.depthTexture;
@@ -1721,6 +1730,7 @@ export const createReplayScene = async (
         log.warn('The map\'s light probes are not as long as their count says: the court keeps the sky\'s light without them');
         return;
       }
+      once.share(uniforms);
       const lit = gameProbes(THREE, uniforms);
       // The court may have gone while they were unpacked
       if (occlusion === shade) shade.light(lit);
@@ -1834,7 +1844,15 @@ export const createReplayScene = async (
         made.csm.setupMaterial(material);
         const theirs = material.onBeforeCompile;
         material.onBeforeCompile = own;
-        joinShader(material, CASCADES_PATCH, theirs);
+        joinShader(material, CASCADES_PATCH, (shader, by) => {
+          // The cascades give each material uniforms of its own, and keep them to change them: here the first one's are everyone's
+          const given = { ...shader, uniforms: {} };
+          theirs.call(material, given, by);
+          made.uniforms ??= given.uniforms;
+          given.uniforms = made.uniforms;
+          once.share(made.uniforms);
+          Object.assign(shader.uniforms, made.uniforms);
+        });
       }
     });
   };

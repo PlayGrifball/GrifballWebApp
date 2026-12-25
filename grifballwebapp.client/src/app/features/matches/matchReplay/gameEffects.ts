@@ -1,4 +1,5 @@
 import { GameFunction, gameFunction, hash, SORT_PLACE } from './gameBeams';
+import { leaveOut } from './gameSharedUniforms';
 import { FOG_VERTEX } from './gameFog';
 import { BehindUniforms, behindUniforms, SOFT_EDGE_GLSL } from './gameSoftEdges';
 
@@ -420,6 +421,7 @@ export function gameEffects(THREE: Three, effects: GameEffects, load: (url: stri
         exposureAmount: { value: system.exposureAmount ?? 1 }, softRange: { value: (system.depthFade ?? SOFT_RANGES[placed.effect] ?? 0) * sized },
         atlas: { value: atlas }, frames: { value: system.frames }, columns: { value: picture.columns }, rows: { value: picture.rows } },
     });
+    leaveOut(material.uniforms);
     const mesh = new THREE.Mesh(geometry, material);
     mesh.name = `game-effect-${placed.effect}-${p}`;
     mesh.frustumCulled = false;

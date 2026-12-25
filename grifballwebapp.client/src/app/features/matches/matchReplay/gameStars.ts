@@ -33,6 +33,7 @@
  * the emissive intensity (a twinkle; how the game puts it on the constant was not read).
  */
 import { BEHIND, FARTHEST } from './gameDepth';
+import { leaveOut } from './gameSharedUniforms';
 import { FOG_GLSL, SKY_FOG_METERS } from './gameFog';
 import { GAME_AXES } from './gameSky';
 
@@ -260,6 +261,7 @@ export function starsThroughFog(stars: { fragmentShader: string, uniforms: Recor
   const main = 'void main() {', drawn = 'gl_FragColor = vec4(rgb, 1.0);';
   if (!stars.fragmentShader.includes(main) || !stars.fragmentShader.includes(drawn) || stars.fragmentShader.includes('starsThrough')) return false;
   Object.assign(stars.uniforms, uniforms);
+  leaveOut(stars.uniforms);
   stars.fragmentShader = stars.fragmentShader
     .replace(main, `${GAME_AXES}\n${FOG_GLSL}${main}`)
     .replace(drawn, `vec3 starsThrough;

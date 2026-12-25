@@ -2720,6 +2720,14 @@ describe('with the game\'s own clips', () => {
     const shader = { uniforms: {} as Record<string, { value: unknown }>, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
     (pieces[0].material as unknown as { onBeforeCompile(shader: unknown, renderer: unknown): void }).onBeforeCompile(shader, null);
     expect(Object.keys(shader.uniforms)).toEqual(jasmine.arrayContaining(['gameSkyReach', 'gameAoMap', 'CSM_cascades', 'gameFogB']));
+    // The cascades' numbers are one for all, a shader made again too: they are sent once a shader (gameSharedUniforms.ts)
+    const cascadesOf = (piece: Mesh) => {
+      const made = { ...shader, uniforms: {} as typeof shader.uniforms };
+      (piece.material as unknown as { onBeforeCompile(shader: unknown, renderer: unknown): void }).onBeforeCompile(made, null);
+      return ['CSM_cascades', 'cameraNear', 'shadowFar'].map(name => made.uniforms[name]);
+    };
+    const [first, ...rest] = [pieces[0], pieces[pieces.length - 1], pieces[0]].map(cascadesOf);
+    for (const cascades of rest) cascades.forEach((uniform, at) => { expect(uniform).toBe(first[at]); });
     const sky = shader.fragmentShader.indexOf('irradiance += gameKept( material, geometryNormal, geometryViewDir ) * PI * gameAmbient('), shaded = shader.fragmentShader.indexOf('reflectedLight.indirectDiffuse *= min( gameAoBoth, gameAoGrain / gameAoOwn );');
     expect(sky).toBeGreaterThan(0);
     expect(shaded).toBeGreaterThan(sky);
