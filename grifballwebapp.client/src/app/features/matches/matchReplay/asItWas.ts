@@ -43,10 +43,10 @@ const set = (scene: Scene, white: Hemisphere, shadows: ShadowMap | undefined, to
   if (shadows) Object.assign(shadows, { enabled: to.enabled, type: to.type });
 };
 
-/** Remembers `scene` as it is; the function given back does one thing with it so again. `plain` is the court that shows then. */
-export function asItWas(scene: Scene, white: Hemisphere, plain: Object3D, shadows?: ShadowMap): (work: () => void) => void {
+/** Remembers `scene` as it is; the function given back does one thing with it so again. `plain` is the court that shows then, `others` are scenes beside it whose materials the new court joins too. */
+export function asItWas(scene: Scene, white: Hemisphere, plain: Object3D, shadows?: ShadowMap, others: readonly Object3D[] = []): (work: () => void) => void {
   const there = new Set(scene.children), settings = settingsOf(scene, white, shadows), materials = new Map<Material, Joined>();
-  scene.traverse(part => { for (const material of [(part as Mesh).material ?? []].flat()) if (!materials.has(material)) materials.set(material, joinedOf(material)); });
+  for (const root of [scene, ...others]) root.traverse(part => { for (const material of [(part as Mesh).material ?? []].flat()) if (!materials.has(material)) materials.set(material, joinedOf(material)); });
   return work => {
     const now = settingsOf(scene, white, shadows), joined = [...materials.keys()].map(material => [material, joinedOf(material)] as const);
     const come = scene.children.filter(child => !there.has(child) && child.visible), { visible } = plain;

@@ -110,6 +110,30 @@ describe('gameCompile', () => {
     expect(said).toEqual(['job']);
   });
 
+  it('is done with the shader it asked for, whatever its material was drawn with since', async () => {
+    const { renderer, said, root } = stage({ polls: 1 }), one = (root.children[0] as THREE.Mesh).material, get = renderer.properties.get;
+    let plain = false;
+    const other = { isReady: () => true, getUniforms: () => said.push('ask plain') }, seen = new WeakSet<object>([other]);
+    renderer.properties.get = (material => (plain && material === one ? { uniforms: {}, currentProgram: other } : get(material))) as typeof get;
+
+    const making = compileAhead(renderer, root, camera, root, null, { draw: part => said.push(`draw ${part.name}`), seen });
+    // A frame of the plain court, while the card is at them
+    plain = true;
+    await making;
+
+    expect(said.filter(line => /^(ask|draw)/.test(line))).toEqual(['ask one', 'draw first', 'ask two', 'draw other']);
+  });
+
+  it('draws as many as it asks for at a time before it waits for the card, and works as long as it is told between two turns of the page', async () => {
+    const { renderer, said, root } = stage();
+    let now = 0;
+    spyOn(performance, 'now').and.callFake(() => now += 10);
+    const making = compileAhead(renderer, root, camera, root, null, { draw: part => said.push(`draw ${part.name}`), few: 2, slice: 1000 });
+    await making;
+
+    expect(said.slice(said.indexOf('ask one'))).toEqual(['ask one', 'draw first', 'ask two', 'draw other', 'done', 'send own', 'send joined', 'done']);
+  });
+
   it('leaves a shader done with before, and has its own among them once each is done', async () => {
     const { renderer, said, root, shaders: [one, two] } = stage(), seen = new WeakSet<object>([one]);
 

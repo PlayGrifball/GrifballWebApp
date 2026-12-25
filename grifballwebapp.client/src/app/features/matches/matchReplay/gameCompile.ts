@@ -145,21 +145,31 @@ export async function compileAhead(renderer: unknown, root: Object3D, camera: Ca
   }
   const ask = asking(renderer, camera);
   const kept = (material: unknown) => renderer.properties.get(material) as { currentProgram?: Program, uniforms?: Record<string, { value?: unknown }> };
-  const materialOf = (part: Object3D) => (part as InstanceType<Three['Mesh']>).material, programOf = (part: Object3D) => kept(materialOf(part)).currentProgram!;
+  const materialOf = (part: Object3D) => (part as InstanceType<Three['Mesh']>).material;
+  /** The shader each material was asked for: drawn otherwise since (in a frame of the plain court), it has another now. */
+  const asked = new Map<unknown, Program>(), shaderOf = (material: unknown) => asked.get(material) ?? kept(material).currentProgram;
+  const askFor = (part: Object3D) => {
+    ask(part, target, scene);
+    part.traverse(one => {
+      for (const material of [materialOf(one) ?? []].flat()) {
+        const program = kept(material).currentProgram;
+        if (program) asked.set(material, program);
+      }
+    });
+  };
   /** Goes on once the card is done with what `ask` asks. */
   const thenDone = async (ask: () => void) => {
     ask();
     await cardDone(renderer.getContext(), gone);
   };
   for (const pass of passes) ask(pass.root, pass.target, pass.root);
-  if (few) await inGroups(root, few, part => { ask(part, target, scene); }, material => kept(material).currentProgram, () => thenDone(() => undefined), gone);
-  else ask(root, target, scene);
+  if (few) await inGroups(root, few, askFor, shaderOf, () => thenDone(() => undefined), gone);
+  else askFor(root);
   // The card only takes the shaders in: they are made after
   await thenDone(() => undefined);
   const waits = (material: unknown) => !!later && later.waits(material), uniformsOf = (material: unknown) => kept(material).uniforms;
-  const screens = new Set(passes.flatMap(pass => onePerShader(pass.root, material => kept(material).currentProgram, seen)));
-  // The shader each was listed for: one that is drawn otherwise meanwhile has another then
-  const waiting = [...screens, ...onePerShader(root, material => kept(material).currentProgram, seen)].map(part => ({ part, program: programOf(part) })), pictures = [...picturesOf(root, uniformsOf, material => !waits(material))], left = [...jobs];
+  const screens = new Set(passes.flatMap(pass => onePerShader(pass.root, shaderOf, seen)));
+  const waiting = [...screens, ...onePerShader(root, shaderOf, seen)].map(part => ({ part, program: shaderOf(materialOf(part))! })), pictures = [...picturesOf(root, uniformsOf, material => !waits(material))], left = [...jobs];
   let come = !later, drawn = 0;
   const coming = later?.come.then(() => {
     come = true;
