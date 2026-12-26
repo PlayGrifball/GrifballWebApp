@@ -355,16 +355,21 @@ public sealed class MapCourtModelSource(
         catch (Exception e) when (e is HttpRequestException or IOException or InvalidOperationException or System.Text.Json.JsonException or DbException or DbUpdateException
             || (e is OperationCanceledException && !ct.IsCancellationRequested))
         {
-            // The render service not answering, or not handing its file over, or the database not taking it: looked in on again next run, but not for good
-            logger.LogWarning(e, "Could not look in on the court model of map {AssetID}: {Error}", model.MapAssetID, e.GetType().Name);
-            // The model may say it is done, where the database took back all of it: read again as it stands there
-            context.ChangeTracker.Clear();
-            var asItStands = await context.MapCourtModels.SingleAsync(m => m.MapAssetID == model.MapAssetID && m.MapVersionID == model.MapVersionID, ct);
-            if (TimedOut(asItStands, now))
-                Fail(report, asItStands, now, $"the render service gave no model in {_options.CourtModelTimeout}");
-            else
-                report.NoRenderer = true;
+            await TryAgainAsync(report, model, now, e, ct);
         }
+    }
+
+    /// <summary>The render service not answering, or not handing its file over, or the database not taking it: looked in on again next run, but not for good.</summary>
+    private async Task TryAgainAsync(MapCourtModelsReport report, MapCourtModel model, DateTime now, Exception why, CancellationToken ct)
+    {
+        logger.LogWarning(why, "Could not look in on the court model of map {AssetID}: {Error}", model.MapAssetID, why.GetType().Name);
+        // The model may say it is done, where the database took back all of it: read again as it stands there
+        context.ChangeTracker.Clear();
+        var asItStands = await context.MapCourtModels.SingleAsync(m => m.MapAssetID == model.MapAssetID && m.MapVersionID == model.MapVersionID, ct);
+        if (TimedOut(asItStands, now))
+            Fail(report, asItStands, now, $"the render service gave no model in {_options.CourtModelTimeout}");
+        else
+            report.NoRenderer = true;
     }
 
     private bool TimedOut(MapCourtModel model, DateTime now) => now - model.RequestedAt > _options.CourtModelTimeout;
