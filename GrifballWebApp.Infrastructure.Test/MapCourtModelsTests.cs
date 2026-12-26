@@ -87,11 +87,20 @@ public class MapCourtModelsTests : SqliteContextFixture
     private readonly MatchFilmsOptions _options = new();
     private readonly CourtWaits _waits = new();
 
+    private readonly string _folder = Path.Combine(Path.GetTempPath(), $"grif-courts-{Guid.NewGuid():N}");
+
+    [TearDown]
+    public void DeleteFolder()
+    {
+        if (Directory.Exists(_folder))
+            Directory.Delete(_folder, recursive: true);
+    }
+
     private MapCourtModelSource Source(int partBytes = 4 * 1024 * 1024, string? folder = null) =>
         new(Context, new MapFiles(Context, _maps, _time, Microsoft.Extensions.Logging.Abstractions.NullLogger<MapFiles>.Instance), _renderer, _waits, Options.Create(_options), _time, NullLogger<MapCourtModelSource>.Instance)
         {
             PartBytes = partBytes,
-            TemporaryFolder = folder ?? Path.GetTempPath(),
+            TemporaryFolder = folder ?? _folder,
         };
 
     /// <summary>What an <see cref="ICourtRenderer"/> writes for a model.</summary>
@@ -637,7 +646,12 @@ public class MapCourtModelsTests : SqliteContextFixture
         await Source().RunAsync();
         _renderer.Status = _ => new CourtRenderStatus(CourtRenderState.Done);
 
-        var report = await Source(folder: Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"))).RunAsync();
+        // A file stands where its folder would
+        Directory.CreateDirectory(_folder);
+        var file = Path.Combine(_folder, "file");
+        await System.IO.File.WriteAllTextAsync(file, "");
+
+        var report = await Source(folder: Path.Combine(file, "courts")).RunAsync();
 
         Assert.That((report.Finished, report.NoRenderer, (await ModelAsync()).State), Is.EqualTo((0, true, MapCourtModelState.Rendering)));
     }
@@ -645,7 +659,8 @@ public class MapCourtModelsTests : SqliteContextFixture
     [Test]
     public async Task RunAsync_Should_DeleteWhatAKilledRunLeftBehind_When_AModelIsOnItsWay()
     {
-        var left = Path.Combine(Path.GetTempPath(), $"grif-court-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(_folder);
+        var left = Path.Combine(_folder, $"grif-court-{Guid.NewGuid():N}");
         await System.IO.File.WriteAllTextAsync(left, "half a court");
         System.IO.File.SetLastWriteTimeUtc(left, Start.UtcDateTime.AddHours(-2));
         await AddReplayAsync(Asset, Version);

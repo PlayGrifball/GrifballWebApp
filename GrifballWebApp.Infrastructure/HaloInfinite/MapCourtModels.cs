@@ -126,7 +126,7 @@ public sealed class MapCourtModelSource(
     public int PartBytes { get; init; } = 4 * 1024 * 1024;
 
     /// <summary>Where a model's file is on its way to the database.</summary>
-    public string TemporaryFolder { get; init; } = Path.GetTempPath();
+    public string TemporaryFolder { get; init; } = Path.Combine(Path.GetTempPath(), "grif-courts");
 
     private readonly MatchFilmsOptions _options = options.Value;
 
@@ -153,7 +153,7 @@ public sealed class MapCourtModelSource(
         var rendering = await context.MapCourtModels.AsNoTracking().Where(m => m.State == MapCourtModelState.Rendering)
             .Select(m => new { m.MapAssetID, m.MapVersionID }).ToListAsync(ct);
         if (rendering.Count > 0)
-            DeleteLeftovers();
+            ReadyFolder();
         foreach (var key in rendering)
         {
             ct.ThrowIfCancellationRequested();
@@ -250,18 +250,18 @@ public sealed class MapCourtModelSource(
 
     private const string TemporaryPrefix = "grif-court-";
 
-    /// <summary>Deletes what a process that was killed in the middle of a transfer left behind (a container's /tmp outlives it).</summary>
-    private void DeleteLeftovers()
+    /// <summary>Makes the folder the files go in, and deletes what a process that was killed in the middle of a transfer left there (a container's /tmp outlives it).</summary>
+    private void ReadyFolder()
     {
         var old = time.GetUtcNow().UtcDateTime.AddHours(-1);
         try
         {
-            foreach (var left in new DirectoryInfo(TemporaryFolder).EnumerateFiles($"{TemporaryPrefix}*").Where(f => f.LastWriteTimeUtc < old))
+            foreach (var left in Directory.CreateDirectory(TemporaryFolder).EnumerateFiles($"{TemporaryPrefix}*").Where(f => f.LastWriteTimeUtc < old))
                 left.Delete();
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            logger.LogWarning("Could not delete the court files left behind: {Error}", e.GetType().Name);
+            logger.LogWarning("Could not ready the folder the court files go in: {Error}", e.GetType().Name);
         }
     }
 
