@@ -364,21 +364,58 @@ public sealed partial class DatabaseConverter(ILogger<DatabaseConverter> logger,
         await using var reader = await command.ExecuteReaderAsync(CommandBehavior.SequentialAccess, cancellationToken);
         var rows = new List<object?[]>();
         long bytes = 0;
-        while (await reader.ReadAsync(cancellationToken))
+        var toTheEnd = false;
+        try
         {
-            var row = new object?[table.Columns.Count];
-            for (var i = 0; i < row.Length; i++)
-                row[i] = await reader.IsDBNullAsync(i, cancellationToken) ? null : dialect.ReadValue(reader, i, table.Name, table.Columns[i]);
-            rows.Add(row);
-            bytes += row.Sum(BytesOf);
-            if (table.RefersToItself || (rows.Count < batchRows && bytes < batchBytes))
-                continue;
-            yield return rows;
-            rows.Clear();
-            bytes = 0;
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                var row = new object?[table.Columns.Count];
+                for (var i = 0; i < row.Length; i++)
+                    row[i] = await ReadValueAsync(dialect, reader, i, table, cancellationToken);
+                rows.Add(row);
+                bytes += row.Sum(BytesOf);
+                if (table.RefersToItself || (rows.Count < batchRows && bytes < batchBytes))
+                    continue;
+                yield return rows;
+                rows.Clear();
+                bytes = 0;
+            }
+            toTheEnd = true;
+        }
+        finally
+        {
+            if (!toTheEnd)
+                await StopReadingAsync(command, reader);
         }
         if (rows.Count > 0)
             yield return table.OrderForInsert(rows);
+    }
+
+    /// <summary>A column's value; null for none. A file is read as it comes, so a stop does not wait for all of it.</summary>
+    private static async Task<object?> ReadValueAsync(SqlDialect dialect, DbDataReader reader, int ordinal, TablePlan table, CancellationToken cancellationToken)
+    {
+        if (await reader.IsDBNullAsync(ordinal, cancellationToken))
+            return null;
+        return reader.GetFieldType(ordinal) == typeof(byte[])
+            ? await reader.GetFieldValueAsync<byte[]>(ordinal, cancellationToken)
+            : dialect.ReadValue(reader, ordinal, table.Name, table.Columns[ordinal]);
+    }
+
+    /// <summary>
+    /// Ends a read before its last row, when something failed or was stopped: a reader that is only closed reads on to the end
+    /// of the table first, gigabytes of it. What the server says of being stopped is not what went wrong.
+    /// </summary>
+    private static async Task StopReadingAsync(DbCommand command, DbDataReader reader)
+    {
+        try
+        {
+            command.Cancel();
+            await reader.DisposeAsync();
+        }
+        catch (Exception e) when (e is DbException or OperationCanceledException or InvalidOperationException)
+        {
+            // Stopped: the error on its way says why
+        }
     }
 
     /// <summary>About how much memory a value takes: what matters is a file's or a text's.</summary>

@@ -29,6 +29,9 @@ internal sealed class FakeDbConnection : DbConnection
 
     public IReadOnlyList<SentCommand> Sent => _sent;
 
+    /// <summary>How many of its commands were told to stop.</summary>
+    public int Stops { get; set; }
+
     public List<IsolationLevel> TransactionsBegun { get; } = [];
     public int Opened { get; private set; }
     public int Closed { get; private set; }
@@ -135,10 +138,8 @@ internal sealed class FakeDbCommand(DbConnection connection) : DbCommand
     protected override DbParameterCollection DbParameterCollection => _parameters;
     protected override DbTransaction? DbTransaction { get; set; }
 
-    public override void Cancel()
-    {
-        // Nothing runs long enough to cancel
-    }
+    // Nothing runs long enough to cancel: that it was asked is noted
+    public override void Cancel() => ((FakeDbConnection)connection).Stops++;
 
     public override void Prepare()
     {

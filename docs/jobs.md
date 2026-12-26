@@ -92,7 +92,7 @@ A run someone started runs as them (`JobUser`, Quartz's job scope hook, before t
 input carries `RequestedByUserID` (`IRequestedByUser`, set by the server when it's queued), and "run now" on the Jobs
 page puts the user who pressed it in its trigger. So what the run saves has their `CreatedByID`/`ModifiedByID`, as when
 the work ran in their request. A scheduled run names nobody.
-The database backup and export share `database-backups`, one at a time across the pods (each copy holds a table's rows in memory); the
+The database backup and export share `database-backups`, one at a time across the pods (each copy holds a batch of a table's rows in memory, or its largest file); the
 page answers 409 while either is queued or running.
 
 ## Where they run

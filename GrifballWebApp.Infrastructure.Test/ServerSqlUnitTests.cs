@@ -127,6 +127,21 @@ public class ServerSqlUnitTests
     }
 
     [Test]
+    public async Task ReadBatches_StopsTheServer_WhenNotReadToTheEnd()
+    {
+        await _connection.OpenAsync();
+        _connection.Answer = _ => FakeDbConnection.Rows(["Id"], [1], [2], [3]);
+        var plan = new TablePlan(new TableName("", "Teams"), [new ColumnInfo("Id", "int", false, true)], [0], [], []);
+
+        await BatchesAsync(plan, rows: 1);
+        var whole = _connection.Stops;
+        await foreach (var _ in DatabaseConverter.ReadBatchesAsync(SqlDialect.For(DatabaseProvider.SqlServer), _connection, null, plan, CancellationToken.None, batchRows: 1))
+            break;
+
+        Assert.That((whole, _connection.Stops), Is.EqualTo((0, 1)));
+    }
+
+    [Test]
     public async Task ReadBatches_GivesATableWhoseRowsReferToEachOtherWhole_InOrder()
     {
         await _connection.OpenAsync();

@@ -32,7 +32,7 @@ public sealed record BuiltBackup(string Path, string FileName, string ContentTyp
 /// Or the database copied straight into a new one on another server, any of the three (<see cref="ExportAsync"/>): the
 /// converter creates it, or takes an empty one, and drops it again (or undoes its migrations) if anything fails. The
 /// Database Backup page runs both as jobs (BackupJobs), on the pod that runs the jobs. One backup or export at a time in
-/// a process: the copy holds a table's rows in memory.
+/// a process: the copy holds a batch of a table's rows in memory, or its largest file.
 /// </summary>
 /// <param name="contexts">How a context on a database is made; the app's own (DatabaseConverter.NewContext) unless given. The tests give theirs, whose migrations are fakes (Infrastructure.Test can't reference the Migrations assemblies); passed on to every converter and script exporter made here.</param>
 public sealed partial class DatabaseBackupService(IConfiguration configuration, ILoggerFactory loggerFactory, TimeProvider timeProvider,

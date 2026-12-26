@@ -1408,7 +1408,7 @@ migrations:
       connectionString:
         secretName: ""
         key: ""
-    # The convert step: it holds a table's rows in memory while it copies them.
+    # The convert step: it holds a batch of a table's rows in memory while it copies them, or a row's one large file (a map's model: 300 MB).
     resources:
       requests:
         cpu: 100m
