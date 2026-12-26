@@ -418,6 +418,36 @@ describe('createReplayScene', () => {
     scene.dispose();
   });
 
+  it('leaves out the players\' names and rings when they are not wanted, a clip without them say', async () => {
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+    const tags = () => { scene.show(momentsAt(replay, 1200), null); return [0, 1].map(id => named(`player-${id}`).getObjectByName('name-tag')!.visible); };
+    expect(tags()).toContain(true);
+    scene.names(false);
+    expect(tags()).toEqual([false, false]);
+    scene.dispose();
+  });
+
+  it('has the camera where a clip wants it, whoever else would move it, and lets go of it there', async () => {
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+    const flight = new ReplayFlight(false);
+    scene.flight(flight);
+    draw();
+    flight.press('KeyW', false);
+    // From the camera about the court, which it is no more
+    scene.film({ position: [3, 4, 5], target: [3, 4, 9] });
+    expect(draw(500).camera.position.toArray()).toEqual([3, 4, 5]);
+    const { position, target } = scene.shot();
+    expect(position).toEqual([3, 4, 5]);
+    expect(target.map(v => Math.round(v * 1000) / 1000)).toEqual([3, 4, 6]);
+
+    // Its flight goes on from there, the way it looks
+    scene.film(null);
+    const flown = draw(100).camera.position;
+    expect(flown.x).toBeCloseTo(3, 3);
+    expect(flown.z).toBeCloseTo(6.4, 3);
+    scene.dispose();
+  });
+
   it('flies out of a player\'s eyes as wide as it saw, not seeing them until it is clear of their head', async () => {
     const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
     const flight = new ReplayFlight(false);

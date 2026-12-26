@@ -54,7 +54,7 @@ import { applyEnergySwords, applyHardLights, BladeView, exposeLightBeams, applyI
 import { PlayerMoment, Replay, ReplayCourt, ReplayPlayer } from './replayFile';
 import { teamColor } from './replayCourt';
 import { Gait, gaitAt } from './replayGait';
-import { chaseShot, eyeFieldOfView, eyeHeight, eyeShot, Triple } from './replayCamera';
+import { CameraShot, chaseShot, eyeFieldOfView, eyeHeight, eyeShot, Triple } from './replayCamera';
 import type { ReplayFlight } from './replayFlight';
 import { createFirstPersonArms, FirstPersonPose } from './replayArms';
 import { firstPersonLayers, firstPersonMotion, firstPersonWeapon } from './replayFirstPerson';
@@ -262,6 +262,10 @@ export interface ReplayScene {
   look(mode: CameraMode, player: number | null): void;
   /** Takes the free camera's flight: where it is turned to and goes, asked for with each frame while the camera is the free one. */
   flight(flight: ReplayFlight): void;
+  /** The camera as it is: where, and what it looks at. */
+  shot(): CameraShot;
+  /** Has the camera at a shot, whoever would move it, until the next; null lets go of it where it is, the free camera's to fly on. */
+  film(shot: CameraShot | null): void;
   /** Stands the player's own Spartan model in for their figure. False when it could not be shown. */
   spartan(player: number, url: string): Promise<boolean>;
   /**
@@ -290,6 +294,8 @@ export interface ReplayScene {
   plainCourt(): void;
   /** Shows or hides the outlines (tints) in the teams' colors on every Spartan, those that come later too. */
   outlines(on: boolean): void;
+  /** Whether the players have their name over them and their ring on the floor, from the next moment shown on. */
+  names(on: boolean): void;
   dispose(): void;
 }
 
@@ -643,6 +649,10 @@ export const createReplayScene = async (
   let onCourt = new Set<number>();
   /** The riding camera goes straight to its place (not eased there) on its next frame. */
   let snap = true;
+  /** Whether the players' names and rings are shown. */
+  let named = true;
+  /** Whether a clip has the camera: nobody else moves it. */
+  let filmed = false;
   /** Who flies the free camera. */
   let flight: ReplayFlight | null = null;
   /** The player whose eyes the free camera set out from: not seen until it is clear of their head. */
@@ -686,6 +696,10 @@ export const createReplayScene = async (
     camera.rotation.set(tilt, turn, 0, 'YXZ');
     shift(new THREE.Vector3(...by));
     if (camera.position.y < 0.5) camera.position.y = 0.5;
+    leave();
+  };
+  /** The player whose eyes the camera set out from is seen again once it is clear of their head. */
+  const leave = () => {
     if (leaving === null) return;
     const from = actors.get(leaving)?.group;
     if (from && Math.hypot(from.position.x - camera.position.x, from.position.y + eyeHeight - camera.position.y, from.position.z - camera.position.z) < CLEAR_OF_HEAD) return;
@@ -956,13 +970,18 @@ export const createReplayScene = async (
       forGood,
     };
   };
+  /** The camera's frame, by who has it: a clip, a player it rides with, its flight, or the visitor's mouse. */
+  const moveCamera = (seconds: number) => {
+    if (filmed) leave();
+    else if (rides(mode)) ride(seconds);
+    else if (mode === 'free') fly(seconds);
+    else controls.update();
+  };
   /** A frame of the plain court while the full one is made: as it was, straight on the canvas. */
   const drawPlain = () => {
     const now = performance.now(), seconds = Math.min((now - drawn) / 1000, 0.1);
     drawn = now;
-    if (rides(mode)) ride(seconds);
-    else if (mode === 'free') fly(seconds);
-    else controls.update();
+    moveCamera(seconds);
     view.next();
     crowd?.look();
     for (const child of scene.children) if (child.visible) child.updateMatrixWorld();
@@ -985,9 +1004,7 @@ export const createReplayScene = async (
     const seconds = Math.min((now - drawn) / 1000, 0.1);
     drawn = now;
     card?.begin();
-    if (rides(mode)) ride(seconds);
-    else if (mode === 'free') fly(seconds);
-    else controls.update();
+    moveCamera(seconds);
     clearView();
     view.next();
     crowd?.look();
@@ -1975,8 +1992,8 @@ export const createReplayScene = async (
     const posed = stand(actor, moment, !alive.has(id));
     // Through their own eyes a player is not seen
     actor.group.visible = !unseen(id);
-    actor.ring.visible = actor.tag.visible = true;
-    actor.carrier.visible = moment.hasBall;
+    actor.ring.visible = actor.tag.visible = named;
+    actor.carrier.visible = named && moment.hasBall;
     if (moment.hasBall) carry(actor, posed);
     keepOn(id, actor);
     return true;
@@ -2015,9 +2032,49 @@ export const createReplayScene = async (
     }
   };
 
+  /** Another camera, or another player to be with. */
+  const look = (next: CameraMode, player: number | null) => {
+    const changed = next !== mode;
+    if (changed || player !== followed) snap = true;
+    const direction = camera.getWorldDirection(aim);
+    // Out of their eyes: a player who is down is seen from outside already
+    if (changed) leaving = next === 'free' && mode === 'first' && followed !== null && alive.has(followed) ? followed : null;
+    mode = next;
+    followed = player;
+    controls.enableRotate = next !== 'top';
+    // Flown freely or riding with a player, the camera is not the orbit controls' to move
+    controls.enabled = next !== 'free' && !rides(next);
+    for (const [id, actor] of actors) actor.group.visible = onCourt.has(id) && !(unseen(id) && alive.has(id));
+    if (!changed) return;
+    if (next === 'free') {
+      // From where the camera is, looking as it looks and as wide
+      flight?.aim(direction.toArray());
+      return;
+    }
+    camera.fov = next === 'first' ? eyeFieldOfView(camera.aspect) : viewAngle;
+    camera.updateProjectionMatrix();
+    if (rides(next)) return;
+    standBy(next, player);
+  };
   const api: ReplayScene = {
     flight(next) {
       flight = next;
+    },
+    shot() {
+      const way = camera.getWorldDirection(aim);
+      return { position: camera.position.toArray(), target: camera.position.clone().add(way).toArray() };
+    },
+    film(shot) {
+      filmed = shot !== null;
+      if (shot) {
+        // The free camera from now on, whichever it was: nobody else has it in the frame after
+        look('free', followed);
+        camera.position.set(...shot.position);
+        camera.lookAt(...shot.target);
+      } else if (mode === 'free') {
+        // The flight goes on from here, looking as it looks
+        flight?.aim(camera.getWorldDirection(aim).toArray());
+      }
     },
     score(now) {
       scores = [...now];
@@ -2042,29 +2099,7 @@ export const createReplayScene = async (
       firstPersonPose = watchedPose(now);
       showBall(carrier, looseBall);
     },
-    look(next, player) {
-      const changed = next !== mode;
-      if (changed || player !== followed) snap = true;
-      const direction = camera.getWorldDirection(aim);
-      // Out of their eyes: a player who is down is seen from outside already
-      if (changed) leaving = next === 'free' && mode === 'first' && followed !== null && alive.has(followed) ? followed : null;
-      mode = next;
-      followed = player;
-      controls.enableRotate = next !== 'top';
-      // Flown freely or riding with a player, the camera is not the orbit controls' to move
-      controls.enabled = next !== 'free' && !rides(next);
-      for (const [id, actor] of actors) actor.group.visible = onCourt.has(id) && !(unseen(id) && alive.has(id));
-      if (!changed) return;
-      if (next === 'free') {
-        // From where the camera is, looking as it looks and as wide
-        flight?.aim(direction.toArray());
-        return;
-      }
-      camera.fov = next === 'first' ? eyeFieldOfView(camera.aspect) : viewAngle;
-      camera.updateProjectionMatrix();
-      if (rides(next)) return;
-      standBy(next, player);
-    },
+    look,
     async spartan(player, url) {
       const actor = actors.get(player);
       if (!actor) return false;
@@ -2341,6 +2376,9 @@ export const createReplayScene = async (
     plainCourt() {
       nextCourt();
       dropCourt();
+    },
+    names(on) {
+      named = on;
     },
     outlines(on) {
       outlinesOn = on;

@@ -8,6 +8,8 @@ import { ClipsFile, REPLAY_SCENE, ReplayScene } from './replayScene';
 import { onPhone, phoneCopy } from '../../players';
 import { WeaponClass } from './replayAnimation';
 import { ReplayChoicesComponent } from './replayChoices.component';
+import { ReplayClips } from './replayClips';
+import { ReplayClipsComponent } from './replayClips.component';
 import { ReplayFeedComponent } from './replayFeed.component';
 import { ReplayFlight } from './replayFlight';
 import { ReplayIconComponent } from './replayIcon.component';
@@ -36,7 +38,7 @@ const maxClipTries = 10;
  */
 @Component({
   selector: 'app-match-replay',
-  imports: [SkeletonComponent, ReplayChoicesComponent, ReplayFeedComponent, ReplayIconComponent, ReplayRosterComponent, ReplayStageComponent, ReplayTimelineComponent, ReplayTransportComponent],
+  imports: [SkeletonComponent, ReplayChoicesComponent, ReplayClipsComponent, ReplayFeedComponent, ReplayIconComponent, ReplayRosterComponent, ReplayStageComponent, ReplayTimelineComponent, ReplayTransportComponent],
   templateUrl: './matchReplay.component.html',
   styleUrl: './matchReplay.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -47,13 +49,14 @@ const maxClipTries = 10;
     '[style.--team-second]': '`var(--hud-${teamHues[1]})`',
     '[style.--team-second-text]': '`var(--hud-${teamHues[1]}-text)`',
   },
-  providers: [MatchReplayStore, ReplayPlayback, { provide: ReplayFlight, useFactory: () => new ReplayFlight(!prefersStill()) }],
+  providers: [MatchReplayStore, ReplayPlayback, ReplayClips, { provide: ReplayFlight, useFactory: () => new ReplayFlight(!prefersStill()) }],
 })
 export class MatchReplayComponent {
   protected readonly teamHues = teamHues;
   private readonly store = inject(MatchReplayStore);
   private readonly playback = inject(ReplayPlayback);
   private readonly flight = inject(ReplayFlight);
+  private readonly clips = inject(ReplayClips);
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
   private readonly makeScene = inject(REPLAY_SCENE);
@@ -192,6 +195,7 @@ export class MatchReplayComponent {
         made = scene;
         scene.flight(this.flight);
         this.scene.set(scene);
+        this.clips.stage.set({ scene, canvas });
       }).catch(() => {
         // No WebGL here, or the view's code did not load: say so rather than leave an empty box
         if (!gone) this.sceneLost.set(true);
@@ -199,6 +203,7 @@ export class MatchReplayComponent {
       onCleanup(() => {
         gone = true;
         this.scene.set(null);
+        this.clips.stage.set(null);
         this.spartansShown.set(0);
         this.spartansArriving.set(0);
         made?.dispose();
@@ -211,6 +216,7 @@ export class MatchReplayComponent {
       const scene = this.scene();
       if (!replay || !scene) return;
       scene.look(this.camera(), this.selected());
+      scene.names(this.names());
       scene.show(momentsAt(replay, this.tick()), looseBallAt(replay, this.tick()), this.tick());
       scene.score([0, 1].map(team => boardScoreAt(replay, team, this.tick())));
     });

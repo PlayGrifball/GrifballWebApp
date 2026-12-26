@@ -1,8 +1,11 @@
 import { ChangeDetectionStrategy, Component, viewChild } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { CameraShot } from './replayCamera';
+import { ReplayClips } from './replayClips';
 import { ReplayFlight } from './replayFlight';
 import { ReplayPlayback } from './replayPlayback';
 import { samplePlayback } from './replayPlayback.testing';
+import { CANVAS_RECORDER, FILE_SAVER } from './replayRecorder';
 import { ReplayStageComponent } from './replayStage.component';
 
 @Component({
@@ -70,7 +73,11 @@ describe('ReplayStageComponent', () => {
     spyOn(document, 'exitPointerLock').and.callFake(() => { locked = null; document.dispatchEvent(new Event('pointerlockchange')); });
     spyOn(window, 'matchMedia').and.returnValue({ matches: false } as MediaQueryList);
 
-    TestBed.configureTestingModule({ imports: [HostComponent], providers: samplePlayback().providers });
+    TestBed.configureTestingModule({ imports: [HostComponent], providers: [
+      ...samplePlayback().providers,
+      { provide: CANVAS_RECORDER, useValue: { able: true, start: () => ({ stop: async () => new Blob() }) } },
+      { provide: FILE_SAVER, useValue: () => undefined },
+    ] });
     fixture = TestBed.createComponent(HostComponent);
     playback = TestBed.inject(ReplayPlayback);
     flight = TestBed.inject(ReplayFlight);
@@ -97,6 +104,29 @@ describe('ReplayStageComponent', () => {
     // Held, it asks once
     await key('Space', { repeat: true });
     expect(playback.playing()).toBeTrue();
+  });
+
+  it('sets a camera point and records with a key, and leaves the mouse alone when a clip takes the free camera', async () => {
+    const shot: CameraShot = { position: [0, 1, 0], target: [0, 1, 1] };
+    const clips = TestBed.inject(ReplayClips);
+    clips.stage.set({ scene: { shot: () => shot, film: () => undefined }, canvas: document.createElement('canvas') });
+    playback.view.set('3d');
+    await full();
+    await key('KeyK');
+    expect(clips.points()).toEqual([{ tick: 600, shot }]);
+    clips.goTo(clips.points()[0]);
+    await update();
+    expect([playback.camera(), lock.calls.count()]).toEqual(['free', 0]);
+    await key('KeyR');
+    expect(clips.doing()).toBe('recording');
+    await key('KeyR');
+    expect(clips.doing()).toBe('nothing');
+    // Picked by the visitor it is caught, as ever
+    playback.camera.set('orbit');
+    await update();
+    playback.camera.set('free');
+    await update();
+    expect(lock).toHaveBeenCalledTimes(1);
   });
 
   it('leaves the space bar to a button come to with the keyboard, not to one just clicked', async () => {
@@ -386,7 +416,7 @@ describe('ReplayStageComponent', () => {
     button('Previous goal').click();
     button('Back 10 seconds').click();
     expect(playback.seconds()).toBe(0);
-    for (const [name, inside] of [['Camera', 'First person'], ['Players', 'Ana'], ['Speed 1×', '0.25×'], ['Settings', 'Outlines on']]) {
+    for (const [name, inside] of [['Camera', 'First person'], ['Players', 'Ana'], ['Speed 1×', '0.25×'], ['Clip', 'Set camera point'], ['Settings', 'Outlines on']]) {
       button(name).click();
       await update();
       expect(find('.ro-menu').textContent).withContext(name).toContain(inside);

@@ -52,7 +52,7 @@ describe('MatchReplayComponent', () => {
             await whenMade;
             if (noScene) throw new Error('no WebGL');
             sceneCourts.push(court);
-            const scene = jasmine.createSpyObj<ReplayScene>('ReplayScene', ['show', 'score', 'look', 'flight', 'spartan', 'court', 'plainCourt', 'outlines', 'animations', 'ballModel', 'thruster', 'arms', 'firstPersonAnimations', 'dispose']);
+            const scene = jasmine.createSpyObj<ReplayScene>('ReplayScene', ['show', 'score', 'look', 'flight', 'shot', 'film', 'names', 'spartan', 'court', 'plainCourt', 'outlines', 'animations', 'ballModel', 'thruster', 'arms', 'firstPersonAnimations', 'dispose']);
             scene.arms.and.resolveTo(true);
             scene.firstPersonAnimations.and.resolveTo(true);
             scene.animations.and.callFake(() => whenClips ?? Promise.resolve(true));

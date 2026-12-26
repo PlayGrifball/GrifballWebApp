@@ -1,0 +1,39 @@
+<div class="rk" role="group" aria-label="Clip">
+  <span class="rk-title" aria-hidden="true">Clip</span>
+  @if (clips.doing() === 'nothing') {
+    <button type="button" class="hud-btn rk-btn" (click)="clips.add()"><app-replay-icon name="camera" /> Set camera point</button>
+    @if (clips.path()) {
+      <button type="button" class="hud-btn rk-btn" (click)="clips.show()">Preview</button>
+    }
+    @if (clips.able) {
+      <button type="button" class="hud-btn rk-btn" (click)="clips.record()"><app-replay-icon class="rk-dot" name="record" /> {{clips.path() ? 'Record the camera path' : 'Record'}}</button>
+    }
+    <app-replay-choices of="marks" />
+  } @else {
+    <button type="button" class="hud-btn hud-btn--primary rk-btn" (click)="clips.stop()">{{clips.doing() === 'recording' ? 'Stop and save the video' : 'Stop the preview'}}</button>
+  }
+</div>
+
+@if (clips.points().length > 0 && clips.doing() === 'nothing') {
+  <ol class="rk-points" aria-label="Camera points">
+    @for (entry of clips.listed(); track entry.point) {
+      <li class="rk-point">
+        <button type="button" class="hud-btn rk-btn" [attr.aria-label]="'Go to camera point ' + ($index + 1) + ', at ' + entry.at" (click)="clips.goTo(entry.point)">{{$index + 1}} · {{entry.at}}</button>
+        <button type="button" class="hud-btn rk-btn" [attr.aria-label]="'Remove camera point ' + ($index + 1)" (click)="clips.remove(entry.point)">×</button>
+      </li>
+    }
+    <li><button type="button" class="hud-btn rk-btn" (click)="clips.clear()">Remove all</button></li>
+  </ol>
+}
+
+<p class="rk-hint">
+  @if (!clips.able) {
+    This browser cannot record a video. The camera path still plays.
+  } @else if (clips.points().length === 0) {
+    Record saves what you are watching. For a moving camera, set a point, go to another moment and place, and set the next.
+  } @else if (clips.points().length === 1) {
+    Go to another moment, move the camera, and set the next point.
+  } @else {
+    The camera glides through the points at the playback speed you picked.
+  }
+</p>
