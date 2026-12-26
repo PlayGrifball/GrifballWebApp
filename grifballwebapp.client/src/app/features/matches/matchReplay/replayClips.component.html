@@ -8,6 +8,7 @@
     @if (clips.able) {
       <button type="button" class="hud-btn rk-btn" (click)="clips.record()"><app-replay-icon class="rk-dot" name="record" /> {{clips.path() ? 'Record the camera path' : 'Record'}}</button>
     }
+    <app-replay-choices of="marks" />
   } @else {
     <button type="button" class="hud-btn hud-btn--primary rk-btn" (click)="clips.stop()">{{clips.doing() === 'recording' ? 'Stop and save the video' : 'Stop the preview'}}</button>
   }

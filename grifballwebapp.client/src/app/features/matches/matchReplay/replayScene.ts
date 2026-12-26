@@ -294,6 +294,8 @@ export interface ReplayScene {
   plainCourt(): void;
   /** Shows or hides the outlines (tints) in the teams' colors on every Spartan, those that come later too. */
   outlines(on: boolean): void;
+  /** Whether the players have their name over them and their ring on the floor, from the next moment shown on. */
+  names(on: boolean): void;
   dispose(): void;
 }
 
@@ -647,6 +649,8 @@ export const createReplayScene = async (
   let onCourt = new Set<number>();
   /** The riding camera goes straight to its place (not eased there) on its next frame. */
   let snap = true;
+  /** Whether the players' names and rings are shown. */
+  let named = true;
   /** Whether a clip has the camera: nobody else moves it. */
   let filmed = false;
   /** Who flies the free camera. */
@@ -1988,8 +1992,8 @@ export const createReplayScene = async (
     const posed = stand(actor, moment, !alive.has(id));
     // Through their own eyes a player is not seen
     actor.group.visible = !unseen(id);
-    actor.ring.visible = actor.tag.visible = true;
-    actor.carrier.visible = moment.hasBall;
+    actor.ring.visible = actor.tag.visible = named;
+    actor.carrier.visible = named && moment.hasBall;
     if (moment.hasBall) carry(actor, posed);
     keepOn(id, actor);
     return true;
@@ -2372,6 +2376,9 @@ export const createReplayScene = async (
     plainCourt() {
       nextCourt();
       dropCourt();
+    },
+    names(on) {
+      named = on;
     },
     outlines(on) {
       outlinesOn = on;

@@ -77,7 +77,7 @@ describe('ReplayClipsComponent', () => {
     await point(900, [10, 1, 0]);
     expect(names()).toContain('Record');
     await point(600, [0, 1, 0]);
-    expect(names()).toEqual(['Set camera point', 'Preview', 'Record the camera path', 'Go to camera point 1, at 0:00', 'Remove camera point 1', 'Go to camera point 2, at 0:05', 'Remove camera point 2', 'Remove all']);
+    expect(names()).toEqual(['Set camera point', 'Preview', 'Record the camera path', 'Names and rings', 'Go to camera point 1, at 0:00', 'Remove camera point 1', 'Go to camera point 2, at 0:05', 'Remove camera point 2', 'Remove all']);
     await goTo(1000);
     await click('Record the camera path');
     expect([playback.tick(), playback.camera()]).toEqual([600, 'free']);
@@ -115,7 +115,9 @@ describe('ReplayClipsComponent', () => {
     await click('Remove camera point 1');
     expect(clips.points().map(({ tick }) => tick)).toEqual([900]);
     await click('Remove all');
-    expect(names()).toEqual(['Set camera point', 'Record']);
+    expect(names()).toEqual(['Set camera point', 'Record', 'Names and rings']);
+    await click('Names and rings');
+    expect(playback.names()).toBeFalse();
   });
 
   it('saves what there is when the visitor pauses, the view goes, or it has gone on for long', async () => {
