@@ -125,6 +125,9 @@ public sealed class MapCourtModelSource(
     /// </summary>
     public int PartBytes { get; init; } = 4 * 1024 * 1024;
 
+    /// <summary>Where a model's file is on its way to the database.</summary>
+    public string TemporaryFolder { get; init; } = Path.GetTempPath();
+
     private readonly MatchFilmsOptions _options = options.Value;
 
     /// <summary>What a model is asked with now: one kept that was asked another way is asked for again.</summary>
@@ -253,7 +256,7 @@ public sealed class MapCourtModelSource(
         var old = time.GetUtcNow().UtcDateTime.AddHours(-1);
         try
         {
-            foreach (var left in new DirectoryInfo(Path.GetTempPath()).EnumerateFiles($"{TemporaryPrefix}*").Where(f => f.LastWriteTimeUtc < old))
+            foreach (var left in new DirectoryInfo(TemporaryFolder).EnumerateFiles($"{TemporaryPrefix}*").Where(f => f.LastWriteTimeUtc < old))
                 left.Delete();
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -263,8 +266,9 @@ public sealed class MapCourtModelSource(
     }
 
     /// <summary>A file on disk for a model on its way to the database, gone when it is let go of.</summary>
-    private static FileStream TemporaryFile() => new(Path.Combine(Path.GetTempPath(), $"{TemporaryPrefix}{Guid.NewGuid():N}"),
-        FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 81920, FileOptions.Asynchronous | FileOptions.DeleteOnClose);
+    /// <remarks>Without a buffer: what is written is on the disk, and letting go of a file writes nothing (a full disk would refuse it then).</remarks>
+    private FileStream TemporaryFile() => new(Path.Combine(TemporaryFolder, $"{TemporaryPrefix}{Guid.NewGuid():N}"),
+        FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 0, FileOptions.Asynchronous | FileOptions.DeleteOnClose);
 
     /// <summary>Whether two files hold the same bytes.</summary>
     private async Task<bool> AreSameAsync(Stream one, Stream other, CancellationToken ct)
@@ -305,20 +309,7 @@ public sealed class MapCourtModelSource(
         finally
         {
             if (!kept && phone is not null)
-                await LetGoAsync(phone);
-        }
-    }
-
-    /// <summary>Lets go of a file that is not wanted. What it had not written yet is written first, which a full disk refuses: no matter.</summary>
-    private static async Task LetGoAsync(FileStream file)
-    {
-        try
-        {
-            await file.DisposeAsync();
-        }
-        catch (IOException)
-        {
-            // The file is closed and gone all the same
+                await phone.DisposeAsync();
         }
     }
 

@@ -87,10 +87,11 @@ public class MapCourtModelsTests : SqliteContextFixture
     private readonly MatchFilmsOptions _options = new();
     private readonly CourtWaits _waits = new();
 
-    private MapCourtModelSource Source(int partBytes = 4 * 1024 * 1024) =>
+    private MapCourtModelSource Source(int partBytes = 4 * 1024 * 1024, string? folder = null) =>
         new(Context, new MapFiles(Context, _maps, _time, Microsoft.Extensions.Logging.Abstractions.NullLogger<MapFiles>.Instance), _renderer, _waits, Options.Create(_options), _time, NullLogger<MapCourtModelSource>.Instance)
         {
             PartBytes = partBytes,
+            TemporaryFolder = folder ?? Path.GetTempPath(),
         };
 
     /// <summary>What an <see cref="ICourtRenderer"/> writes for a model.</summary>
@@ -613,6 +614,32 @@ public class MapCourtModelsTests : SqliteContextFixture
             Assert.That((report.Finished, report.Failed, waiting.State, waiting.File), Is.EqualTo((0, 0, MapCourtModelState.Rendering, (MapCourtModelFile?)null)), "Nothing of it is kept, and it is tried again");
             Assert.That((last.Failed, model.State, model.File), Is.EqualTo((1, MapCourtModelState.Failed, (MapCourtModelFile?)null)));
         }
+    }
+
+    [Test]
+    public async Task RunAsync_Should_KeepNothing_When_TheRowIsGoneBeforeTheWholeFileIsIn()
+    {
+        await AddReplayAsync(Asset, Version);
+        await Source().RunAsync();
+        _renderer.Status = _ => new CourtRenderStatus(CourtRenderState.Done);
+        _renderer.File = _ => Bytes(200, 3);
+        await Context.Database.ExecuteSqlRawAsync("""CREATE TRIGGER gone AFTER INSERT ON "MapCourtModelFiles" BEGIN DELETE FROM "MapCourtModelFiles"; END""");
+
+        var report = await Source(partBytes: 64).RunAsync();
+
+        Assert.That((report.Finished, (await ModelAsync()).State), Is.EqualTo((0, MapCourtModelState.Rendering)), "Not done with a part of its file");
+    }
+
+    [Test]
+    public async Task RunAsync_Should_TryAgainLater_When_ThereIsNowhereToPutTheFile()
+    {
+        await AddReplayAsync(Asset, Version);
+        await Source().RunAsync();
+        _renderer.Status = _ => new CourtRenderStatus(CourtRenderState.Done);
+
+        var report = await Source(folder: Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"))).RunAsync();
+
+        Assert.That((report.Finished, report.NoRenderer, (await ModelAsync()).State), Is.EqualTo((0, true, MapCourtModelState.Rendering)));
     }
 
     [Test]
