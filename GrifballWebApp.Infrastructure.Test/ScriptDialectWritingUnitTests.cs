@@ -48,6 +48,18 @@ public class ScriptDialectWritingUnitTests
         }
     }
 
+    [TestCase(DatabaseProvider.SqlServer)]
+    [TestCase(DatabaseProvider.Postgres)]
+    public async Task ALargeFile_IsWrittenInPieces_AsTheOneLiteralItIs(DatabaseProvider target)
+    {
+        var script = ScriptDialect.For(target);
+        var file = Enumerable.Range(0, 100_001).Select(i => (byte)(i * 7)).ToArray();
+
+        await script.WriteLiteralAsync(_output, file, Column("File", "varbinary(max)"));
+
+        Assert.That(_output.ToString(), Is.EqualTo(script.Literal(file, Column("File", "varbinary(max)"))));
+    }
+
     [Test]
     public async Task SqlServer_Begin_RefusesATakenDatabase_ChecksEachSchemaBatch_AndClearsChildrenFirst()
     {

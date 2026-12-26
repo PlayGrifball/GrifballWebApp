@@ -1,5 +1,6 @@
 using System.Data;
 using System.Data.Common;
+using System.Runtime.CompilerServices;
 using Microsoft.Data.SqlClient;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -41,6 +42,9 @@ public sealed class ConversionException(string message) : Exception(message);
 /// microsecond). If anything fails, the target is put back as it was: dropped when the conversion created
 /// it, or, when it was there already (an empty database made beforehand), its migrations undone, so it
 /// has no tables again and the next conversion takes it.
+///
+/// A table is read, written and checked a batch of rows at a time (ReadBatchesAsync): the films' tables are gigabytes, and
+/// the largest file in one row (a map's model) some hundreds of megabytes, which is what this holds at once.
 ///
 /// The source is only read. On Postgres, and on SQL Server with snapshot isolation allowed, it's read in
 /// one snapshot; otherwise nothing should write to it while this runs (a change part way through can
@@ -198,15 +202,20 @@ public sealed partial class DatabaseConverter(ILogger<DatabaseConverter> logger,
         foreach (var (table, index) in plan.Select((t, i) => (t, i)))
         {
             progress?.Report(new ConversionProgress(index, steps, $"Copying {table.Name.Name} ({index + 1} of {plan.Count})"));
-            var rows = await ReadRowsAsync(sourceDialect, sourceConnection, sourceTransaction, table, cancellationToken);
-            fingerprints[table.Name] = TableFingerprint.Of(rows);
-            var ordered = table.OrderForInsert(rows);
-            await writer.WriteAsync(table, ordered.Select(table.WithoutDeferred).ToList(), cancellationToken);
+            using var fingerprint = new TableFingerprint.Builder();
+            var later = new List<object?[]>();
+            await foreach (var rows in ReadBatchesAsync(sourceDialect, sourceConnection, sourceTransaction, table, cancellationToken))
+            {
+                fingerprint.Add(rows);
+                await writer.WriteAsync(table, rows.Select(table.WithoutDeferred).ToList(), cancellationToken);
+                later.AddRange(table.WithDeferred(rows));
+            }
+            var read = fingerprints[table.Name] = fingerprint.Finish();
             if (table.Deferred.Length > 0)
-                deferred.Add((table, table.WithDeferred(rows)));
+                deferred.Add((table, later));
             if (logger.IsEnabled(LogLevel.Information))
-                logger.LogInformation("Copied {Rows} rows of {Table}", rows.Count, table.Name);
-            results.Add(new ConvertedTable(table.Name.Schema, table.Name.Name, rows.Count));
+                logger.LogInformation("Copied {Rows} rows of {Table}", read.Rows, table.Name);
+            results.Add(new ConvertedTable(table.Name.Schema, table.Name.Name, read.Rows));
         }
 
         // The foreign keys that close a cycle between tables, now that every row they point at is in.
@@ -224,8 +233,7 @@ public sealed partial class DatabaseConverter(ILogger<DatabaseConverter> logger,
         foreach (var (table, index) in plan.Select((t, i) => (t, i)))
         {
             progress?.Report(new ConversionProgress(plan.Count + index, steps, $"Checking the copy ({index + 1} of {plan.Count})"));
-            var rows = await ReadRowsAsync(targetDialect, targetConnection, targetTransaction, table, cancellationToken);
-            var copied = TableFingerprint.Of(rows);
+            var copied = await FingerprintAsync(targetDialect, targetConnection, targetTransaction, table, cancellationToken);
             var expected = fingerprints[table.Name];
             if (copied != expected)
                 mismatches.Add($"{table.Name} ({expected.Rows} rows in the source, {copied.Rows} in the target{(copied.Rows == expected.Rows ? ", with different values" : "")})");
@@ -259,8 +267,8 @@ public sealed partial class DatabaseConverter(ILogger<DatabaseConverter> logger,
         var mismatches = new List<string>();
         foreach (var table in plan)
         {
-            var expected = TableFingerprint.Of(await ReadRowsAsync(sourceDialect, sourceConnection, null, table, cancellationToken));
-            var actual = TableFingerprint.Of(await ReadRowsAsync(targetDialect, targetConnection, null, table, cancellationToken));
+            var expected = await FingerprintAsync(sourceDialect, sourceConnection, null, table, cancellationToken);
+            var actual = await FingerprintAsync(targetDialect, targetConnection, null, table, cancellationToken);
             if (actual != expected)
                 mismatches.Add($"{table.Name} ({expected.Rows} rows in the source, {actual.Rows} in the target)");
         }
@@ -327,7 +335,23 @@ public sealed partial class DatabaseConverter(ILogger<DatabaseConverter> logger,
         return null;
     }
 
-    internal static async Task<List<object?[]>> ReadRowsAsync(SqlDialect dialect, DbConnection connection, DbTransaction? transaction, TablePlan table, CancellationToken cancellationToken)
+    private static async Task<TableFingerprint> FingerprintAsync(SqlDialect dialect, DbConnection connection, DbTransaction? transaction, TablePlan table, CancellationToken cancellationToken)
+    {
+        using var fingerprint = new TableFingerprint.Builder();
+        await foreach (var rows in ReadBatchesAsync(dialect, connection, transaction, table, cancellationToken))
+            fingerprint.Add(rows);
+        return fingerprint.Finish();
+    }
+
+    /// <summary>A batch ends at this many rows, or with the row that takes it to this many bytes.</summary>
+    private const int BatchRows = 5000, BatchBytes = 16 * 1024 * 1024;
+
+    /// <summary>
+    /// The table's rows a batch at a time, in an order the target takes them in. The list is emptied for the next batch: what
+    /// is to be kept of one is copied from it. A table whose rows refer to each other comes in one batch (OrderForInsert).
+    /// </summary>
+    internal static async IAsyncEnumerable<List<object?[]>> ReadBatchesAsync(SqlDialect dialect, DbConnection connection, DbTransaction? transaction, TablePlan table,
+        [EnumeratorCancellation] CancellationToken cancellationToken, int batchRows = BatchRows, long batchBytes = BatchBytes)
     {
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
@@ -336,17 +360,34 @@ public sealed partial class DatabaseConverter(ILogger<DatabaseConverter> logger,
 #pragma warning disable S2077 // quoted identifiers from the model, no values
         command.CommandText = $"SELECT {string.Join(", ", table.Columns.Select(c => dialect.Quote(c.Name)))} FROM {dialect.Quote(table.Name)}";
 #pragma warning restore S2077
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        // Sequential: the driver keeps no copy of a row's files beside the one read
+        await using var reader = await command.ExecuteReaderAsync(CommandBehavior.SequentialAccess, cancellationToken);
         var rows = new List<object?[]>();
+        long bytes = 0;
         while (await reader.ReadAsync(cancellationToken))
         {
             var row = new object?[table.Columns.Count];
             for (var i = 0; i < row.Length; i++)
                 row[i] = await reader.IsDBNullAsync(i, cancellationToken) ? null : dialect.ReadValue(reader, i, table.Name, table.Columns[i]);
             rows.Add(row);
+            bytes += row.Sum(BytesOf);
+            if (table.RefersToItself || (rows.Count < batchRows && bytes < batchBytes))
+                continue;
+            yield return rows;
+            rows.Clear();
+            bytes = 0;
         }
-        return rows;
+        if (rows.Count > 0)
+            yield return table.OrderForInsert(rows);
     }
+
+    /// <summary>About how much memory a value takes: what matters is a file's or a text's.</summary>
+    private static long BytesOf(object? value) => value switch
+    {
+        byte[] file => file.Length,
+        string text => 2L * text.Length,
+        _ => 16,
+    };
 }
 
 /// <summary>

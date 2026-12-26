@@ -21,24 +21,40 @@ internal readonly record struct TableFingerprint(int Rows, string Hash)
     /// </summary>
     public static TableFingerprint Of(IReadOnlyList<object?[]> rows)
     {
-        var hashes = new byte[rows.Count][];
-        using (var row = IncrementalHash.CreateHash(HashAlgorithmName.SHA256))
+        using var table = new Builder();
+        table.Add(rows);
+        return table.Finish();
+    }
+
+    /// <summary>The fingerprint of a table whose rows come a batch at a time: what is kept of each is its hash.</summary>
+    internal sealed class Builder : IDisposable
+    {
+        private readonly List<byte[]> _hashes = [];
+        private readonly IncrementalHash _row = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+
+        public void Add(IEnumerable<object?[]> rows)
         {
-            for (var i = 0; i < rows.Count; i++)
+            foreach (var row in rows)
             {
-                foreach (var value in rows[i])
+                foreach (var value in row)
                 {
-                    Append(row, value);
-                    row.AppendData("\u001e"u8);
+                    Append(_row, value);
+                    _row.AppendData("\u001e"u8);
                 }
-                hashes[i] = row.GetHashAndReset();
+                _hashes.Add(_row.GetHashAndReset());
             }
         }
-        Array.Sort(hashes, (x, y) => x.AsSpan().SequenceCompareTo(y));
-        using var table = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        foreach (var hash in hashes)
-            table.AppendData(hash);
-        return new TableFingerprint(rows.Count, Convert.ToHexString(table.GetHashAndReset()));
+
+        public TableFingerprint Finish()
+        {
+            _hashes.Sort((x, y) => x.AsSpan().SequenceCompareTo(y));
+            using var table = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            foreach (var hash in _hashes)
+                table.AppendData(hash);
+            return new TableFingerprint(_hashes.Count, Convert.ToHexString(table.GetHashAndReset()));
+        }
+
+        public void Dispose() => _row.Dispose();
     }
 
     /// <summary>A value as <see cref="Canonical"/> writes it, text and bytes streamed into the hash (bytes as they are, not hex).</summary>

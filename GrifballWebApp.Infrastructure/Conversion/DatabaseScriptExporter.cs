@@ -57,12 +57,18 @@ public sealed partial class DatabaseScriptExporter(ILogger<DatabaseConverter> lo
         {
             cancellationToken.ThrowIfCancellationRequested();
             progress?.Report(new ConversionProgress(index, plan.Count, $"Writing {table.Name.Name} ({index + 1} of {plan.Count})"));
-            var rows = await DatabaseConverter.ReadRowsAsync(dialect, connection, transaction, table, cancellationToken);
-            await script.InsertAsync(output, table, table.OrderForInsert(rows).Select(table.WithoutDeferred).ToList());
+            var count = 0;
+            var later = new List<object?[]>();
+            await foreach (var rows in DatabaseConverter.ReadBatchesAsync(dialect, connection, transaction, table, cancellationToken))
+            {
+                await script.InsertAsync(output, table, rows.Select(table.WithoutDeferred).ToList());
+                later.AddRange(table.WithDeferred(rows));
+                count += rows.Count;
+            }
             if (table.Deferred.Length > 0)
-                deferred.Add((table, table.WithDeferred(rows)));
-            LogScriptedTable(logger, rows.Count, table.Name);
-            results.Add(new ConvertedTable(table.Name.Schema, table.Name.Name, rows.Count));
+                deferred.Add((table, later));
+            LogScriptedTable(logger, count, table.Name);
+            results.Add(new ConvertedTable(table.Name.Schema, table.Name.Name, count));
         }
         foreach (var (table, rows) in deferred.Where(d => d.Rows.Count > 0))
             await script.SetDeferredAsync(output, table, rows);
@@ -151,11 +157,38 @@ internal abstract class ScriptDialect
             await output.WriteLineAsync(insert);
             for (var r = 0; r < chunk.Length; r++)
             {
-                var row = chunk[r];
-                await output.WriteLineAsync($"  ({string.Join(", ", columns.Select(c => Literal(row[c.Index], c.Column)))}){(r == chunk.Length - 1 ? ";" : ",")}");
+                await output.WriteAsync("  (");
+                for (var c = 0; c < columns.Count; c++)
+                {
+                    if (c > 0)
+                        await output.WriteAsync(", ");
+                    await WriteLiteralAsync(output, chunk[r][columns[c].Index], columns[c].Column);
+                }
+                await output.WriteLineAsync(r == chunk.Length - 1 ? ");" : "),");
             }
             await output.WriteLineAsync(separator);
         }
+    }
+
+    /// <summary>What a file's digits stand between in this server's literal.</summary>
+    protected abstract (string Before, string After) AroundBytes { get; }
+
+    /// <summary>A file's literal, whole (<see cref="Literal"/>).</summary>
+    protected string Bytes(byte[] file) => AroundBytes.Before + Convert.ToHexString(file) + AroundBytes.After;
+
+    /// <summary>Writes a value's literal. A file's is written a piece at a time: as one text a map's model would take a gigabyte and more.</summary>
+    internal async Task WriteLiteralAsync(TextWriter output, object? value, ColumnInfo column)
+    {
+        if (value is not byte[] file)
+        {
+            await output.WriteAsync(Literal(value, column));
+            return;
+        }
+        const int piece = 32 * 1024;
+        await output.WriteAsync(AroundBytes.Before);
+        for (var at = 0; at < file.Length; at += piece)
+            await output.WriteAsync(Convert.ToHexString(file, at, Math.Min(piece, file.Length - at)));
+        await output.WriteAsync(AroundBytes.After);
     }
 
     /// <summary>Sets the deferred foreign keys (TablePlan.Deferred) of rows already in, one UPDATE each, by key.</summary>
@@ -185,6 +218,8 @@ internal abstract class ScriptDialect
 internal sealed class SqlServerScript : ScriptDialect
 {
     protected override SqlDialect Names => SqlServerDialect.Instance;
+
+    protected override (string Before, string After) AroundBytes => ("0x", "");
 
     public override string ModelConnectionString => "Server=localhost;Database=GrifballWebApp";
 
@@ -336,7 +371,7 @@ internal sealed class SqlServerScript : ScriptDialect
         bool b => b ? "1" : "0",
         string s => Unicode(s),
         Guid g => $"'{g}'",
-        byte[] bytes => "0x" + Convert.ToHexString(bytes),
+        byte[] bytes => Bytes(bytes),
         DateTime d when column.DataType.StartsWith("datetime2", StringComparison.OrdinalIgnoreCase) || column.DataType.StartsWith("datetimeoffset", StringComparison.OrdinalIgnoreCase)
             => $"'{d.ToString("yyyy-MM-ddTHH:mm:ss.fffffff", CultureInfo.InvariantCulture)}'",
         // datetime and smalldatetime read three fractional digits at most
@@ -385,6 +420,8 @@ internal sealed class SqlServerScript : ScriptDialect
 internal sealed class PostgresScript : ScriptDialect
 {
     protected override SqlDialect Names => PostgresDialect.Instance;
+
+    protected override (string Before, string After) AroundBytes => (@"'\x", "'");
 
     public override string ModelConnectionString => "Host=localhost;Database=GrifballWebApp";
 
@@ -443,7 +480,7 @@ internal sealed class PostgresScript : ScriptDialect
         bool b => b ? "TRUE" : "FALSE",
         string s => Text(s),
         Guid g => $"'{g}'",
-        byte[] bytes => $"'\\x{Convert.ToHexString(bytes)}'",
+        byte[] bytes => Bytes(bytes),
         DateTime d when d == DateTime.MaxValue => "'infinity'",
         DateTime d when d == DateTime.MinValue => "'-infinity'",
         DateTime d => $"'{d.ToString("yyyy-MM-dd HH:mm:ss.ffffff", CultureInfo.InvariantCulture)}+00'",

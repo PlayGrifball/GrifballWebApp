@@ -206,8 +206,22 @@ internal sealed class TablePlan(TableName name, List<ColumnInfo> columns, int[] 
         return copy;
     }
 
-    /// <summary>The rows whose deferred foreign keys have a value to set.</summary>
-    public List<object?[]> WithDeferred(IEnumerable<object?[]> rows) => rows.Where(r => Deferred.Any(i => r[i] is not null)).ToList();
+    /// <summary>
+    /// The rows whose deferred foreign keys have a value to set, with only that and their key: they are held until every table
+    /// is in, and the rest of a row may be megabytes.
+    /// </summary>
+    public List<object?[]> WithDeferred(IEnumerable<object?[]> rows) => rows.Where(r => Deferred.Any(i => r[i] is not null)).Select(KeyAndDeferredOf).ToList();
+
+    private object?[] KeyAndDeferredOf(object?[] row)
+    {
+        var kept = new object?[row.Length];
+        foreach (var i in Key.Concat(Deferred))
+            kept[i] = row[i];
+        return kept;
+    }
+
+    /// <summary>Whether a row may refer to another of the table: its rows are then put in order, all of them at once (OrderForInsert).</summary>
+    public bool RefersToItself => selfReferences.Count > 0;
 
     /// <summary>
     /// The rows with every row a row refers to (a foreign key to its own table) before it, so the
