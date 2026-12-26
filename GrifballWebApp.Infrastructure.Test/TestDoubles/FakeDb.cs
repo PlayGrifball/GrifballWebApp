@@ -139,7 +139,7 @@ internal sealed class FakeDbCommand(DbConnection connection) : DbCommand
     protected override DbTransaction? DbTransaction { get; set; }
 
     // Nothing runs long enough to cancel: that it was asked is noted
-    public override void Cancel() => ((FakeDbConnection)connection).Stops++;
+    public override void Cancel() => ((FakeDbConnection)DbConnection!).Stops++;
 
     public override void Prepare()
     {
