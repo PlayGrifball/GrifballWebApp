@@ -264,7 +264,7 @@ export interface ReplayScene {
   flight(flight: ReplayFlight): void;
   /** The camera as it is: where, and what it looks at. */
   shot(): CameraShot;
-  /** Has the camera at a shot, whoever would move it, until the next; null lets go of it where it is. */
+  /** Has the camera at a shot, whoever would move it, until the next; null lets go of it where it is, the free camera's to fly on. */
   film(shot: CameraShot | null): void;
   /** Stands the player's own Spartan model in for their figure. False when it could not be shown. */
   spartan(player: number, url: string): Promise<boolean>;
@@ -2028,6 +2028,30 @@ export const createReplayScene = async (
     }
   };
 
+  /** Another camera, or another player to be with. */
+  const look = (next: CameraMode, player: number | null) => {
+    const changed = next !== mode;
+    if (changed || player !== followed) snap = true;
+    const direction = camera.getWorldDirection(aim);
+    // Out of their eyes: a player who is down is seen from outside already
+    if (changed) leaving = next === 'free' && mode === 'first' && followed !== null && alive.has(followed) ? followed : null;
+    mode = next;
+    followed = player;
+    controls.enableRotate = next !== 'top';
+    // Flown freely or riding with a player, the camera is not the orbit controls' to move
+    controls.enabled = next !== 'free' && !rides(next);
+    for (const [id, actor] of actors) actor.group.visible = onCourt.has(id) && !(unseen(id) && alive.has(id));
+    if (!changed) return;
+    if (next === 'free') {
+      // From where the camera is, looking as it looks and as wide
+      flight?.aim(direction.toArray());
+      return;
+    }
+    camera.fov = next === 'first' ? eyeFieldOfView(camera.aspect) : viewAngle;
+    camera.updateProjectionMatrix();
+    if (rides(next)) return;
+    standBy(next, player);
+  };
   const api: ReplayScene = {
     flight(next) {
       flight = next;
@@ -2039,6 +2063,8 @@ export const createReplayScene = async (
     film(shot) {
       filmed = shot !== null;
       if (shot) {
+        // The free camera from now on, whichever it was: nobody else has it in the frame after
+        look('free', followed);
         camera.position.set(...shot.position);
         camera.lookAt(...shot.target);
       } else if (mode === 'free') {
@@ -2069,29 +2095,7 @@ export const createReplayScene = async (
       firstPersonPose = watchedPose(now);
       showBall(carrier, looseBall);
     },
-    look(next, player) {
-      const changed = next !== mode;
-      if (changed || player !== followed) snap = true;
-      const direction = camera.getWorldDirection(aim);
-      // Out of their eyes: a player who is down is seen from outside already
-      if (changed) leaving = next === 'free' && mode === 'first' && followed !== null && alive.has(followed) ? followed : null;
-      mode = next;
-      followed = player;
-      controls.enableRotate = next !== 'top';
-      // Flown freely or riding with a player, the camera is not the orbit controls' to move
-      controls.enabled = next !== 'free' && !rides(next);
-      for (const [id, actor] of actors) actor.group.visible = onCourt.has(id) && !(unseen(id) && alive.has(id));
-      if (!changed) return;
-      if (next === 'free') {
-        // From where the camera is, looking as it looks and as wide
-        flight?.aim(direction.toArray());
-        return;
-      }
-      camera.fov = next === 'first' ? eyeFieldOfView(camera.aspect) : viewAngle;
-      camera.updateProjectionMatrix();
-      if (rides(next)) return;
-      standBy(next, player);
-    },
+    look,
     async spartan(player, url) {
       const actor = actors.get(player);
       if (!actor) return false;

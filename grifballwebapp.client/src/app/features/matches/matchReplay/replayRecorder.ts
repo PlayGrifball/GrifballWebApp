@@ -10,8 +10,8 @@ export interface Recording {
 export interface CanvasRecorder {
   /** Whether this browser can. */
   readonly able: boolean;
-  /** Starts; throws when the browser refuses after all. */
-  start(canvas: HTMLCanvasElement): Recording;
+  /** Starts; throws when the browser refuses after all. `ended` is told when it is over, also when the browser ends it itself. */
+  start(canvas: HTMLCanvasElement, ended: () => void): Recording;
 }
 
 /** The kinds of video asked for, the best first: MP4 opens everywhere, WebM is what older browsers make. */
@@ -33,10 +33,11 @@ export function browserRecorder(): CanvasRecorder {
   const mimeType = videoType();
   return {
     able: mimeType !== null && typeof HTMLCanvasElement !== 'undefined' && 'captureStream' in HTMLCanvasElement.prototype,
-    start(canvas) {
+    start(canvas, ended) {
       const stream = canvas.captureStream(pictures), parts: Blob[] = [];
       const recorder = new MediaRecorder(stream, { mimeType: mimeType ?? undefined, videoBitsPerSecond: bits });
       recorder.addEventListener('dataavailable', ({ data }) => { if (data.size > 0) parts.push(data); });
+      recorder.addEventListener('stop', ended);
       recorder.start(1000);
       return {
         stop: () => new Promise(resolve => {

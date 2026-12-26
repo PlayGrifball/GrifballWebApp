@@ -34,6 +34,7 @@ describe('browserRecorder', () => {
   }
 
   const real = globalThis.MediaRecorder;
+  const none = () => undefined;
   const track = { stop: jasmine.createSpy('stop') };
   const canvas = { captureStream: () => ({ getTracks: () => [track] }) } as unknown as HTMLCanvasElement;
 
@@ -48,7 +49,7 @@ describe('browserRecorder', () => {
   it('puts what it was given together as one video, and lets go of the canvas', async () => {
     const recorder = browserRecorder();
     expect(recorder.able).toBeTrue();
-    const recording = recorder.start(canvas);
+    const recording = recorder.start(canvas, none);
     const [made] = FakeMediaRecorder.made;
     expect(made.options.mimeType).toBe('video/webm;codecs=vp9');
     made.gives('a start, ');
@@ -60,10 +61,13 @@ describe('browserRecorder', () => {
   });
 
   it('gives what there is when the browser ended it itself', async () => {
-    const recording = browserRecorder().start(canvas);
+    const ended = jasmine.createSpy('ended');
+    const recording = browserRecorder().start(canvas, ended);
     const [made] = FakeMediaRecorder.made;
     made.gives('some');
     made.state = 'inactive';
+    made.dispatchEvent(new Event('stop'));
+    expect(ended).toHaveBeenCalledTimes(1);
     expect(await (await recording.stop()).text()).toBe('some');
   });
 });

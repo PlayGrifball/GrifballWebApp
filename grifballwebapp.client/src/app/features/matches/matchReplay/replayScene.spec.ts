@@ -423,8 +423,8 @@ describe('createReplayScene', () => {
     const flight = new ReplayFlight(false);
     scene.flight(flight);
     draw();
-    scene.look('free', null);
     flight.press('KeyW', false);
+    // From the camera about the court, which it is no more
     scene.film({ position: [3, 4, 5], target: [3, 4, 9] });
     expect(draw(500).camera.position.toArray()).toEqual([3, 4, 5]);
     const { position, target } = scene.shot();

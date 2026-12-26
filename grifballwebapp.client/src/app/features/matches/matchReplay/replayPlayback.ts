@@ -50,6 +50,8 @@ export class ReplayPlayback {
   readonly view = signal<ReplayView>('2d');
   /** How the 3D and theater views' camera is held. */
   readonly camera = signal<CameraMode>('orbit');
+  /** The free camera was last turned to by a clip, not by the visitor: their mouse stays theirs. */
+  takenByClip = false;
 
   /** The choices kept for the visitor's next visit: the theater's court, the Spartans' outlines, and what the event buttons stop at. */
   private readonly chosen = signal(isPlatformBrowser(inject(PLATFORM_ID)) ? readTheaterPreferences() : defaultTheaterPreferences);

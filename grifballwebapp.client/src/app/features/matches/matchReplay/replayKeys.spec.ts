@@ -29,7 +29,7 @@ describe('the player\'s keys', () => {
     expect(names(barHints('free', false))).toContain('Up, down');
     expect(names(barHints('orbit', false))).toContain('Fly free');
     expect(names(barHints('orbit', true))).not.toContain('Camera');
-    expect(keyGroups.map(group => group.name)).toEqual(['Film', 'Camera', 'Free camera', 'Screen']);
+    expect(keyGroups.map(group => group.name)).toEqual(['Film', 'Camera', 'Clip', 'Free camera', 'Screen']);
   });
 
   it('tell how to fly by thumbs, and how the mouse is caught and freed', () => {

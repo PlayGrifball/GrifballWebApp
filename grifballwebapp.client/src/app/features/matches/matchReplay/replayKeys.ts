@@ -5,7 +5,7 @@ import type { CameraMode } from './replayScene';
 export type PlayerCommand =
   | 'play' | 'back' | 'forward' | 'stepBack' | 'stepForward' | 'previousEvent' | 'nextEvent' | 'eventChoice'
   | 'slower' | 'faster' | 'previousPlayer' | 'nextPlayer' | 'nextCamera' | CameraMode
-  | 'outlines' | 'interface' | 'help' | 'fullScreen';
+  | 'outlines' | 'point' | 'record' | 'interface' | 'help' | 'fullScreen';
 
 /** The cameras, in the order of their keys (1 to 6) and their buttons. */
 export const cameras: readonly { mode: CameraMode, name: string }[] = [
@@ -23,6 +23,7 @@ const commands: Record<string, PlayerCommand> = {
   KeyB: 'previousEvent', KeyN: 'nextEvent', KeyG: 'eventChoice', Minus: 'slower', Equal: 'faster',
   KeyZ: 'previousPlayer', KeyX: 'nextPlayer', KeyV: 'nextCamera',
   Digit1: 'orbit', Digit2: 'top', Digit3: 'free', Digit4: 'follow', Digit5: 'third', Digit6: 'first',
+  KeyK: 'point', KeyR: 'record',
   KeyO: 'outlines', KeyU: 'interface', KeyH: 'help', KeyM: 'help', Slash: 'help', KeyF: 'fullScreen',
 };
 
@@ -76,6 +77,10 @@ export const keyGroups: readonly { name: string, hints: readonly KeyHint[] }[] =
     { keys: ['1 – 6'], does: 'Court, Top, Free, Follow, Third, First' },
     { keys: ['Z', 'X'], does: 'Previous, next player' },
     { keys: ['O'], does: 'Outlines' },
+  ] },
+  { name: 'Clip', hints: [
+    { keys: ['K'], does: 'Set a camera point' },
+    { keys: ['R'], does: 'Record a video, and stop it' },
   ] },
   { name: 'Free camera', hints: [...flying, { keys: ['Click'], does: 'Catch the mouse, or free it' }] },
   { name: 'Screen', hints: [

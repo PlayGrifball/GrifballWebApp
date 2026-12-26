@@ -1,3 +1,4 @@
+import { DOCUMENT } from '@angular/common';
 import { computed, DestroyRef, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { ClipPoint, shotAt, withPoint } from './replayClipPath';
 import { clock } from './replayFile';
@@ -44,7 +45,12 @@ export class ReplayClips {
 
   constructor() {
     // The page was left: what was recorded so far is saved
-    inject(DestroyRef).onDestroy(() => void this.stop());
+    const [destroyRef, document] = [inject(DestroyRef), inject(DOCUMENT)];
+    destroyRef.onDestroy(() => void this.stop());
+    // Nothing is drawn in a hidden tab: a clip would stand still
+    const onHidden = () => { if (document.hidden) void this.stop(); };
+    document.addEventListener('visibilitychange', onHidden);
+    destroyRef.onDestroy(() => document.removeEventListener('visibilitychange', onHidden));
     // Another match, or none: its points are of no use
     effect(() => {
       this.playback.replay();
@@ -62,7 +68,7 @@ export class ReplayClips {
       const [tick, playing, stage] = [this.playback.tick(), this.playback.playing(), this.stage()], held = this.playback.camera() === 'free';
       if (this.doing() === 'nothing' || !stage) return;
       untracked(() => {
-        if (this.gliding) stage.scene.film(shotAt(this.points(), tick));
+        if (this.gliding && held) stage.scene.film(shotAt(this.points(), tick));
         if (!playing || (this.gliding && (!held || tick >= (this.points().at(-1)?.tick ?? 0)))) void this.stop();
       });
     });
@@ -92,7 +98,7 @@ export class ReplayClips {
     this.playback.tick.set(point.tick);
     stage.scene.film(point.shot);
     stage.scene.film(null);
-    this.playback.camera.set('free');
+    this.takeCamera();
   }
 
   /** Plays the camera's way through the points, at the speed that is picked. */
@@ -106,13 +112,26 @@ export class ReplayClips {
     if (!stage || !this.able || this.doing() === 'recording') return;
     if (!this.begin('recording')) return;
     try {
-      this.recording = this.recorder.start(stage.canvas);
+      this.recording = this.recorder.start(stage.canvas, () => { if (this.recording) void this.stop(); });
     } catch {
       this.playback.say('This browser could not record the video');
       void this.stop();
       return;
     }
     this.longest = setTimeout(() => void this.stop(), longestClip);
+  }
+
+  /** Records, or stops and saves what was. */
+  toggleRecord(): void {
+    if (this.doing() === 'recording') void this.stop();
+    else this.record();
+  }
+
+  /** Has the free camera, without the visitor's mouse with it. */
+  private takeCamera(): void {
+    if (this.playback.camera() === 'free') return;
+    this.playback.takenByClip = true;
+    this.playback.camera.set('free');
   }
 
   /** Stops, and saves what was recorded. */
@@ -142,7 +161,7 @@ export class ReplayClips {
     this.gliding = this.path();
     if (this.gliding && first) {
       this.playback.tick.set(first.tick);
-      this.playback.camera.set('free');
+      this.takeCamera();
       this.stage()?.scene.film(first.shot);
     } else if (this.playback.atEnd()) {
       return false;

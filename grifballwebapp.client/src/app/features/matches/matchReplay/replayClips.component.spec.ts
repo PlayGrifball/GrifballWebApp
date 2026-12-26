@@ -62,7 +62,7 @@ describe('ReplayClipsComponent', () => {
     await make();
     await goTo(660);
     await click('Record');
-    expect(start).toHaveBeenCalledOnceWith(canvas);
+    expect(start).toHaveBeenCalledOnceWith(canvas, jasmine.any(Function));
     expect(playback.playing()).toBeTrue();
     expect(names()).toEqual(['Stop and save the video']);
     await goTo(720);
@@ -135,6 +135,22 @@ describe('ReplayClipsComponent', () => {
     (stop as () => void)();
     await update();
     expect(save).toHaveBeenCalledTimes(3);
+  });
+
+  it('saves what there is when the browser ends it, or the tab is hidden', async () => {
+    await make();
+    await click('Record');
+    start.calls.mostRecent().args[1]();
+    await update();
+    expect([clips.doing(), save.calls.count()]).toEqual(['nothing', 1]);
+    await click('Record');
+    const hidden = spyOnProperty(document, 'hidden').and.returnValue(false);
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(clips.doing()).toBe('recording');
+    hidden.and.returnValue(true);
+    document.dispatchEvent(new Event('visibilitychange'));
+    await update();
+    expect([clips.doing(), save.calls.count()]).toEqual(['nothing', 2]);
   });
 
   it('saves what there is when the page is left', async () => {
