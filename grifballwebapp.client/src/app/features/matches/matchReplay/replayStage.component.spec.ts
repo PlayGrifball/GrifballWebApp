@@ -386,7 +386,7 @@ describe('ReplayStageComponent', () => {
     button('Previous goal').click();
     button('Back 10 seconds').click();
     expect(playback.seconds()).toBe(0);
-    for (const [name, inside] of [['Camera', 'First person'], ['Players', 'Ana'], ['Speed 1×', '0.25×'], ['Settings', 'Outlines on']]) {
+    for (const [name, inside] of [['Camera', 'First person'], ['Players', 'Ana'], ['Speed 1×', '0.25×'], ['Clip', 'Set camera point'], ['Settings', 'Outlines on']]) {
       button(name).click();
       await update();
       expect(find('.ro-menu').textContent).withContext(name).toContain(inside);
