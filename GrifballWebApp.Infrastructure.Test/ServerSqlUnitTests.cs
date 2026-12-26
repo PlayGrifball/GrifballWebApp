@@ -86,13 +86,82 @@ public class ServerSqlUnitTests
         _connection.Answer = _ => FakeDbConnection.Rows(["Id", "Name"], [1, "Red"], [2, null]);
         var plan = new TablePlan(new TableName("", "Teams"), [new ColumnInfo("Id", "int", false, true), new ColumnInfo("Name", "nvarchar", false, false)], [0], [], []);
 
-        var rows = await DatabaseConverter.ReadRowsAsync(SqlDialect.For(DatabaseProvider.SqlServer), _connection, null, plan, CancellationToken.None);
+        var batches = await BatchesAsync(plan);
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(rows, Is.EqualTo(ReadBack));
+            Assert.That(batches.Single(), Is.EqualTo(ReadBack));
             Assert.That((_connection.Sent.Single().Sql, _connection.Sent.Single().Timeout), Is.EqualTo(("SELECT [Id], [Name] FROM [dbo].[Teams]", 0)));
         }
+    }
+
+    /// <summary>The table's rows as they come: each batch copied, for the reader empties its list for the next.</summary>
+    private async Task<List<object?[][]>> BatchesAsync(TablePlan table, int rows = 100, long bytes = 1000)
+    {
+        var batches = new List<object?[][]>();
+        await foreach (var batch in DatabaseConverter.ReadBatchesAsync(SqlDialect.For(DatabaseProvider.SqlServer), _connection, null, table, CancellationToken.None, rows, bytes))
+            batches.Add([.. batch]);
+        return batches;
+    }
+
+    private static readonly int[] TwoAndOne = [2, 1], TwoAndTwo = [2, 2];
+
+    [Test]
+    public async Task ReadBatches_EndsABatchAtItsRows_AndWithALargeFile()
+    {
+        await _connection.OpenAsync();
+        var plan = new TablePlan(new TableName("", "Files"), [new ColumnInfo("File", "varbinary", false, false)], [0], [], []);
+        _connection.Answer = _ => FakeDbConnection.Rows(["File"], [new byte[10]], [new byte[10]], [new byte[10]]);
+        var byRows = await BatchesAsync(plan, rows: 2);
+        _connection.Answer = _ => FakeDbConnection.Rows(["File"], [new byte[10]], [new byte[5000]], [new byte[10]], [new byte[10]]);
+        var byBytes = await BatchesAsync(plan);
+        _connection.Answer = _ => FakeDbConnection.Rows(["File"]);
+        var none = await BatchesAsync(plan);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(byRows.Select(b => b.Length), Is.EqualTo(TwoAndOne));
+            Assert.That(byBytes.Select(b => b.Length), Is.EqualTo(TwoAndTwo), "nothing is read on after the large file until it is let go of");
+            Assert.That(none, Is.Empty);
+        }
+    }
+
+    [Test]
+    public async Task ReadBatches_StopsTheServer_WhenNotReadToTheEnd()
+    {
+        await _connection.OpenAsync();
+        _connection.Answer = _ => FakeDbConnection.Rows(["Id"], [1], [2], [3]);
+        var plan = new TablePlan(new TableName("", "Teams"), [new ColumnInfo("Id", "int", false, true)], [0], [], []);
+
+        await BatchesAsync(plan, rows: 1);
+        var whole = _connection.Stops;
+        await foreach (var _ in DatabaseConverter.ReadBatchesAsync(SqlDialect.For(DatabaseProvider.SqlServer), _connection, null, plan, CancellationToken.None, batchRows: 1))
+            break;
+
+        Assert.That((whole, _connection.Stops), Is.EqualTo((0, 1)));
+    }
+
+    [Test]
+    public async Task ReadBatches_GivesATableWhoseRowsReferToEachOtherWhole_InOrder()
+    {
+        await _connection.OpenAsync();
+        _connection.Answer = _ => FakeDbConnection.Rows(["Id", "ParentId"], [1, 3], [2, null], [3, 2]);
+        var plan = new TablePlan(new TableName("", "Matches"), [new ColumnInfo("Id", "int", false, true), new ColumnInfo("ParentId", "int", false, false)], [0], [([1], [0])], []);
+
+        var batches = await BatchesAsync(plan, rows: 1);
+
+        Assert.That(batches.Single().Select(r => r[0]), Is.EqualTo(new object[] { 2, 3, 1 }), "a parent before its child");
+    }
+
+    [Test]
+    public void WithDeferred_KeepsOnlyTheKeyAndTheForeignKey()
+    {
+        var plan = new TablePlan(new TableName("", "Teams"),
+            [new ColumnInfo("Id", "int", false, true), new ColumnInfo("Logo", "varbinary", false, false), new ColumnInfo("CaptainId", "int", false, false)], [0], [], [2]);
+
+        var kept = plan.WithDeferred([[1, new byte[3], 5], [2, new byte[3], null]]);
+
+        Assert.That(kept.Single(), Is.EqualTo(new object?[] { 1, null, 5 }));
     }
 
     // ---- DatabaseConverter: the source's snapshot, and the connections ----

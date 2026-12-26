@@ -57,12 +57,18 @@ public sealed partial class DatabaseScriptExporter(ILogger<DatabaseConverter> lo
         {
             cancellationToken.ThrowIfCancellationRequested();
             progress?.Report(new ConversionProgress(index, plan.Count, $"Writing {table.Name.Name} ({index + 1} of {plan.Count})"));
-            var rows = await DatabaseConverter.ReadRowsAsync(dialect, connection, transaction, table, cancellationToken);
-            await script.InsertAsync(output, table, table.OrderForInsert(rows).Select(table.WithoutDeferred).ToList());
+            var count = 0;
+            var later = new List<object?[]>();
+            await foreach (var rows in DatabaseConverter.ReadBatchesAsync(dialect, connection, transaction, table, cancellationToken))
+            {
+                await script.InsertAsync(output, table, rows.Select(table.WithoutDeferred).ToList());
+                later.AddRange(table.WithDeferred(rows));
+                count += rows.Count;
+            }
             if (table.Deferred.Length > 0)
-                deferred.Add((table, table.WithDeferred(rows)));
-            LogScriptedTable(logger, rows.Count, table.Name);
-            results.Add(new ConvertedTable(table.Name.Schema, table.Name.Name, rows.Count));
+                deferred.Add((table, later));
+            LogScriptedTable(logger, count, table.Name);
+            results.Add(new ConvertedTable(table.Name.Schema, table.Name.Name, count));
         }
         foreach (var (table, rows) in deferred.Where(d => d.Rows.Count > 0))
             await script.SetDeferredAsync(output, table, rows);
@@ -151,11 +157,38 @@ internal abstract class ScriptDialect
             await output.WriteLineAsync(insert);
             for (var r = 0; r < chunk.Length; r++)
             {
-                var row = chunk[r];
-                await output.WriteLineAsync($"  ({string.Join(", ", columns.Select(c => Literal(row[c.Index], c.Column)))}){(r == chunk.Length - 1 ? ";" : ",")}");
+                await output.WriteAsync("  (");
+                for (var c = 0; c < columns.Count; c++)
+                {
+                    if (c > 0)
+                        await output.WriteAsync(", ");
+                    await WriteLiteralAsync(output, chunk[r][columns[c].Index], columns[c].Column);
+                }
+                await output.WriteLineAsync(r == chunk.Length - 1 ? ");" : "),");
             }
             await output.WriteLineAsync(separator);
         }
+    }
+
+    /// <summary>What a file's digits stand between in this server's literal.</summary>
+    protected abstract (string Before, string After) AroundBytes { get; }
+
+    /// <summary>A file's literal, whole (<see cref="Literal"/>).</summary>
+    protected string Bytes(byte[] file) => AroundBytes.Before + Convert.ToHexString(file) + AroundBytes.After;
+
+    /// <summary>Writes a value's literal. A file's is written a piece at a time: as one text a map's model would take a gigabyte and more.</summary>
+    internal async Task WriteLiteralAsync(TextWriter output, object? value, ColumnInfo column)
+    {
+        if (value is not byte[] file)
+        {
+            await output.WriteAsync(Literal(value, column));
+            return;
+        }
+        const int piece = 32 * 1024;
+        await output.WriteAsync(AroundBytes.Before);
+        for (var at = 0; at < file.Length; at += piece)
+            await output.WriteAsync(Convert.ToHexString(file, at, Math.Min(piece, file.Length - at)));
+        await output.WriteAsync(AroundBytes.After);
     }
 
     /// <summary>Sets the deferred foreign keys (TablePlan.Deferred) of rows already in, one UPDATE each, by key.</summary>
@@ -185,6 +218,8 @@ internal abstract class ScriptDialect
 internal sealed class SqlServerScript : ScriptDialect
 {
     protected override SqlDialect Names => SqlServerDialect.Instance;
+
+    protected override (string Before, string After) AroundBytes => ("0x", "");
 
     public override string ModelConnectionString => "Server=localhost;Database=GrifballWebApp";
 
@@ -294,6 +329,8 @@ internal sealed class SqlServerScript : ScriptDialect
     {
         if (rows.Count == 0)
             return;
+        var pieces = new List<(object?[] Row, int Column, byte[] File)>();
+        rows = rows.Select(row => WithFirstPieces(table, row, pieces)).ToList();
         var name = Names.Quote(table.Name);
         var hasIdentity = $"OBJECTPROPERTY(OBJECT_ID(N'{name.Replace("'", "''")}'), 'TableHasIdentity') = 1";
         await output.WriteLineAsync($"IF {hasIdentity} SET IDENTITY_INSERT {name} ON;");
@@ -302,6 +339,45 @@ internal sealed class SqlServerScript : ScriptDialect
         // The identity carries on after the highest value written.
         await output.WriteLineAsync($"IF {hasIdentity} DBCC CHECKIDENT (N'{name.Replace("'", "''")}', RESEED) WITH NO_INFOMSGS;");
         await output.WriteLineAsync(Go);
+        foreach (var (row, column, file) in pieces)
+            await WriteRestAsync(output, table, row, column, file);
+    }
+
+    /// <summary>
+    /// The most of a file one batch has, in bytes. SQL Server takes a batch of 65,536 packets, 256 MB as sqlcmd sends it: of a
+    /// file's digits, two for a byte and two bytes each, that is 64 MB of it.
+    /// </summary>
+    internal const int FilePiece = 8 * 1024 * 1024;
+
+    /// <summary>The row with only the first piece of each large file, what is left of them added to <paramref name="pieces"/>. A row without a key can't be found again, and stays whole.</summary>
+    private static object?[] WithFirstPieces(TablePlan table, object?[] row, List<(object?[] Row, int Column, byte[] File)> pieces)
+    {
+        if (table.Key.Length == 0)
+            return row;
+        var cut = row;
+        for (var i = 0; i < row.Length; i++)
+        {
+            if (row[i] is not byte[] { Length: > FilePiece } file || table.Columns[i].Generated)
+                continue;
+            if (ReferenceEquals(cut, row))
+                cut = (object?[])row.Clone();
+            cut[i] = file[..FilePiece];
+            pieces.Add((row, i, file));
+        }
+        return cut;
+    }
+
+    /// <summary>What follows a file's first piece, added to its row a batch at a time.</summary>
+    private async Task WriteRestAsync(TextWriter output, TablePlan table, object?[] row, int column, byte[] file)
+    {
+        var where = string.Join(" AND ", table.Key.Select(i => $"{Names.Quote(table.Columns[i].Name)} = {Literal(row[i], table.Columns[i])}"));
+        for (var at = FilePiece; at < file.Length; at += FilePiece)
+        {
+            await output.WriteAsync($"UPDATE {Names.Quote(table.Name)} SET {Names.Quote(table.Columns[column].Name)}.WRITE(");
+            await WriteLiteralAsync(output, file[at..Math.Min(at + FilePiece, file.Length)], table.Columns[column]);
+            await output.WriteLineAsync($", NULL, NULL) WHERE {where};");
+            await output.WriteLineAsync(Go);
+        }
     }
 
     public override async Task SetDeferredAsync(TextWriter output, TablePlan table, IReadOnlyList<object?[]> rows)
@@ -336,7 +412,7 @@ internal sealed class SqlServerScript : ScriptDialect
         bool b => b ? "1" : "0",
         string s => Unicode(s),
         Guid g => $"'{g}'",
-        byte[] bytes => "0x" + Convert.ToHexString(bytes),
+        byte[] bytes => Bytes(bytes),
         DateTime d when column.DataType.StartsWith("datetime2", StringComparison.OrdinalIgnoreCase) || column.DataType.StartsWith("datetimeoffset", StringComparison.OrdinalIgnoreCase)
             => $"'{d.ToString("yyyy-MM-ddTHH:mm:ss.fffffff", CultureInfo.InvariantCulture)}'",
         // datetime and smalldatetime read three fractional digits at most
@@ -385,6 +461,8 @@ internal sealed class SqlServerScript : ScriptDialect
 internal sealed class PostgresScript : ScriptDialect
 {
     protected override SqlDialect Names => PostgresDialect.Instance;
+
+    protected override (string Before, string After) AroundBytes => (@"'\x", "'");
 
     public override string ModelConnectionString => "Host=localhost;Database=GrifballWebApp";
 
@@ -443,7 +521,7 @@ internal sealed class PostgresScript : ScriptDialect
         bool b => b ? "TRUE" : "FALSE",
         string s => Text(s),
         Guid g => $"'{g}'",
-        byte[] bytes => $"'\\x{Convert.ToHexString(bytes)}'",
+        byte[] bytes => Bytes(bytes),
         DateTime d when d == DateTime.MaxValue => "'infinity'",
         DateTime d when d == DateTime.MinValue => "'-infinity'",
         DateTime d => $"'{d.ToString("yyyy-MM-dd HH:mm:ss.ffffff", CultureInfo.InvariantCulture)}+00'",

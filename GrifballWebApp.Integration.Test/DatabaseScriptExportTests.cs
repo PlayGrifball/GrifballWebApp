@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using DotNet.Testcontainers.Containers;
 using GrifballWebApp.Infrastructure;
 using GrifballWebApp.Infrastructure.Conversion;
+using GrifballWebApp.Domain.Halo;
 using GrifballWebApp.Domain.League;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -112,6 +113,14 @@ public partial class DatabaseScriptExportTests
     {
         var source = Database(TestDatabase.Provider);
         var filled = await DatabaseConversionTestData.Fill(source);
+        // A file of more than one piece (SqlServerScript.FilePiece), as a map's model is
+        await using (var files = DatabaseConverter.NewContext(source))
+        {
+            var model = MapCourtModel.Request(Guid.NewGuid(), Guid.NewGuid(), DateTime.UtcNow, "render-1", "v1");
+            model.Finish(DateTime.UtcNow, [.. Enumerable.Range(0, 20_000_000).Select(i => (byte)(i * 7))], 1, 0);
+            files.MapCourtModels.Add(model);
+            await files.SaveChangesAsync();
+        }
         var restored = EmptyDatabase(target);
 
         await RunAsync(restored, await ScriptAsync(source, target));

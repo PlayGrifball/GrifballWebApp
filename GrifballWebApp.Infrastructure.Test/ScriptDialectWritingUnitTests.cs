@@ -48,6 +48,65 @@ public class ScriptDialectWritingUnitTests
         }
     }
 
+    [TestCase(DatabaseProvider.SqlServer)]
+    [TestCase(DatabaseProvider.Postgres)]
+    public async Task ALargeFile_IsWrittenInPieces_AsTheOneLiteralItIs(DatabaseProvider target)
+    {
+        var script = ScriptDialect.For(target);
+        var file = Enumerable.Range(0, 100_001).Select(i => (byte)(i * 7)).ToArray();
+
+        await using var output = new Pieces();
+        await script.WriteLiteralAsync(output, file, Column("File", "varbinary(max)"));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(output.ToString(), Is.EqualTo(script.Literal(file, Column("File", "varbinary(max)"))));
+            Assert.That(output.Longest, Is.EqualTo(64 * 1024), "never the whole of it as one text");
+        }
+    }
+
+    /// <summary>Knows the longest text it was given at once.</summary>
+    private sealed class Pieces : StringWriter
+    {
+        public int Longest { get; private set; }
+
+        public override Task WriteAsync(string? value)
+        {
+            Longest = Math.Max(Longest, value?.Length ?? 0);
+            return base.WriteAsync(value);
+        }
+    }
+
+    [Test]
+    public async Task SqlServer_Insert_AddsTheRestOfALargeFileInBatchesOfTheirOwn()
+    {
+        var table = Plan(new TableName("", "Files"), Column("Id", "int"), Column("File", "varbinary(max)"));
+        var file = new byte[2 * SqlServerScript.FilePiece + 1];
+        file[^1] = 0xAB;
+
+        await new SqlServerScript().InsertAsync(_output, table, [[7, file], [8, new byte[] { 1 }]]);
+
+        var batches = Written().Split("\nGO\n");
+        var rest = batches.Where(b => b.Contains(".WRITE(")).ToList();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(batches.Max(b => b.Length), Is.LessThan(2 * SqlServerScript.FilePiece + 1000));
+            Assert.That(rest, Has.Count.EqualTo(2));
+            Assert.That(rest[^1], Does.EndWith("UPDATE [dbo].[Files] SET [File].WRITE(0xAB, NULL, NULL) WHERE [Id] = 7;"));
+            Assert.That(Written(), Does.Contain("  (8, 0x01);"));
+        }
+    }
+
+    [Test]
+    public async Task SqlServer_Insert_LeavesAFileWhole_WhereTheTableHasNoKey()
+    {
+        var table = new TablePlan(new TableName("", "FilesHistory"), [Column("File", "varbinary(max)")], key: [], selfReferences: [], deferred: []);
+
+        await new SqlServerScript().InsertAsync(_output, table, [[new byte[SqlServerScript.FilePiece + 1]]]);
+
+        Assert.That(Written(), Does.Not.Contain(".WRITE("));
+    }
+
     [Test]
     public async Task SqlServer_Begin_RefusesATakenDatabase_ChecksEachSchemaBatch_AndClearsChildrenFirst()
     {
