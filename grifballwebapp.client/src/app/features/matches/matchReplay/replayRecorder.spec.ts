@@ -1,11 +1,11 @@
 import { TestBed } from '@angular/core/testing';
-import { browserRecorder, endingOf, FILE_SAVER, videoType } from './replayRecorder';
+import { browserRecorder, endingOf, FILE_SAVER, videoTypesOf } from './replayRecorder';
 
-describe('videoType', () => {
-  it('is the best kind the browser records, and none where it records nothing', () => {
-    expect(videoType({ isTypeSupported: () => true })).toBe('video/mp4;codecs=avc1.640033');
-    expect(videoType({ isTypeSupported: type => type.startsWith('video/webm') })).toBe('video/webm;codecs=vp9');
-    expect(videoType({ isTypeSupported: () => false })).toBeNull();
+describe('videoTypesOf', () => {
+  it('has the kinds the browser records, the best first, and none where it records nothing', () => {
+    expect(videoTypesOf({ isTypeSupported: () => true })[0]).toBe('video/mp4;codecs=avc1.640033');
+    expect(videoTypesOf({ isTypeSupported: type => type.startsWith('video/webm') })).toEqual(['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm']);
+    expect(videoTypesOf({ isTypeSupported: () => false })).toEqual([]);
   });
 
   it('has the file\'s ending', () => {
@@ -17,14 +17,20 @@ describe('browserRecorder', () => {
   /** A browser's recorder that is told what to do by the test. */
   class FakeMediaRecorder extends EventTarget {
     static readonly made: FakeMediaRecorder[] = [];
-    static isTypeSupported(type: string): boolean { return type.startsWith('video/webm'); }
+    /** The kinds it says it records, and those it then refuses: on being made, or on its start. */
+    static readonly browser = { says: 'video/webm', refusesMade: 'none', refusesStart: 'none' };
+    static isTypeSupported(type: string): boolean { return type.startsWith(FakeMediaRecorder.browser.says); }
     state = 'inactive';
     mimeType = 'video/webm;codecs=vp9';
     constructor(readonly stream: MediaStream, readonly options: MediaRecorderOptions) {
       super();
+      if (options.mimeType?.startsWith(FakeMediaRecorder.browser.refusesMade)) throw new Error('refused');
       FakeMediaRecorder.made.push(this);
     }
-    start(): void { this.state = 'recording'; }
+    start(): void {
+      if (this.options.mimeType?.startsWith(FakeMediaRecorder.browser.refusesStart)) throw new Error('refused');
+      this.state = 'recording';
+    }
     stop(): void {
       this.state = 'inactive';
       this.gives('the end');
@@ -41,6 +47,7 @@ describe('browserRecorder', () => {
   beforeEach(() => {
     track.stop.calls.reset();
     FakeMediaRecorder.made.length = 0;
+    Object.assign(FakeMediaRecorder.browser, { says: 'video/webm', refusesMade: 'none', refusesStart: 'none' });
     globalThis.MediaRecorder = FakeMediaRecorder as unknown as typeof MediaRecorder;
   });
 
@@ -57,6 +64,25 @@ describe('browserRecorder', () => {
     const video = await recording.stop();
     expect(await video.text()).toBe('a start, the end');
     expect(video.type).toBe('video/webm;codecs=vp9');
+    expect(track.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it('records WebM where the browser says it records MP4 and then refuses to', async () => {
+    FakeMediaRecorder.browser.says = 'video/';
+    for (const refuses of ['refusesMade', 'refusesStart'] as const) {
+      FakeMediaRecorder.made.length = 0;
+      Object.assign(FakeMediaRecorder.browser, { refusesMade: 'none', refusesStart: 'none', [refuses]: 'video/mp4' });
+      const recording = browserRecorder().start(canvas, none);
+      expect(FakeMediaRecorder.made.at(-1)?.options.mimeType).withContext(refuses).toBe('video/webm;codecs=vp9');
+      expect(track.stop).not.toHaveBeenCalled();
+      expect(await (await recording.stop()).text()).withContext(refuses).toBe('the end');
+      track.stop.calls.reset();
+    }
+  });
+
+  it('lets go of the canvas when the browser refuses every kind', () => {
+    FakeMediaRecorder.browser.refusesStart = 'video/';
+    expect(() => browserRecorder().start(canvas, none)).toThrowError('refused');
     expect(track.stop).toHaveBeenCalledTimes(1);
   });
 

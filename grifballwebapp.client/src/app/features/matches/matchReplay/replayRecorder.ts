@@ -20,30 +20,53 @@ export const videoTypes = ['video/mp4;codecs=avc1.640033', 'video/mp4', 'video/w
 const pictures = 60;
 const bits = 20_000_000;
 
-/** The kind of video this browser records; null for none. */
-export function videoType(recorder: Pick<typeof MediaRecorder, 'isTypeSupported'> | undefined = globalThis.MediaRecorder): string | null {
-  return videoTypes.find(type => recorder?.isTypeSupported(type)) ?? null;
+/** The kinds of video this browser says it records, the best first. */
+export function videoTypesOf(recorder: Pick<typeof MediaRecorder, 'isTypeSupported'> | undefined = globalThis.MediaRecorder): string[] {
+  return videoTypes.filter(type => recorder?.isTypeSupported(type));
 }
 
 /** A file's ending for a kind of video. */
 export const endingOf = (type: string): string => (type.startsWith('video/mp4') ? 'mp4' : 'webm');
 
+/** Starts a recorder of the best kind that does start: a browser may refuse one it said it records. Throws when it refuses them all. */
+function startOf(stream: MediaStream, types: readonly string[], listen: (recorder: MediaRecorder) => void): MediaRecorder {
+  let refused: unknown = new Error('No kind of video to record');
+  for (const mimeType of types) {
+    try {
+      const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: bits });
+      recorder.start(1000);
+      listen(recorder);
+      return recorder;
+    } catch (error) {
+      refused = error;
+    }
+  }
+  throw refused;
+}
+
 /** The browser's own recorder. */
 export function browserRecorder(): CanvasRecorder {
-  const mimeType = videoType();
+  const types = videoTypesOf();
   return {
-    able: mimeType !== null && typeof HTMLCanvasElement !== 'undefined' && 'captureStream' in HTMLCanvasElement.prototype,
+    able: types.length > 0 && typeof HTMLCanvasElement !== 'undefined' && 'captureStream' in HTMLCanvasElement.prototype,
     start(canvas, ended) {
       const stream = canvas.captureStream(pictures), parts: Blob[] = [];
-      const recorder = new MediaRecorder(stream, { mimeType: mimeType ?? undefined, videoBitsPerSecond: bits });
-      recorder.addEventListener('dataavailable', ({ data }) => { if (data.size > 0) parts.push(data); });
-      recorder.addEventListener('stop', ended);
-      recorder.start(1000);
+      const letGo = () => { for (const track of stream.getTracks()) track.stop(); };
+      let recorder: MediaRecorder;
+      try {
+        recorder = startOf(stream, types, started => {
+          started.addEventListener('dataavailable', ({ data }) => { if (data.size > 0) parts.push(data); });
+          started.addEventListener('stop', ended);
+        });
+      } catch (error) {
+        letGo();
+        throw error;
+      }
       return {
         stop: () => new Promise(resolve => {
           const done = () => {
-            for (const track of stream.getTracks()) track.stop();
-            resolve(new Blob(parts, { type: recorder.mimeType || mimeType || 'video/webm' }));
+            letGo();
+            resolve(new Blob(parts, { type: recorder.mimeType || 'video/webm' }));
           };
           // The browser may have ended it itself
           if (recorder.state === 'inactive') {
