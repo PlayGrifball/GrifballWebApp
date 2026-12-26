@@ -14,6 +14,7 @@ describe('ReplayClipsComponent', () => {
   /** Where the visitor has the camera. */
   let here: CameraShot;
   let film: jasmine.Spy;
+  let drawUnseen: jasmine.Spy;
   let start: jasmine.Spy;
   let ended: jasmine.Spy;
   let save: jasmine.Spy;
@@ -43,7 +44,7 @@ describe('ReplayClipsComponent', () => {
     fixture = TestBed.createComponent(ReplayClipsComponent);
     clips = TestBed.inject(ReplayClips);
     playback = TestBed.inject(ReplayPlayback);
-    clips.stage.set({ scene: { shot: () => here, film }, canvas });
+    clips.stage.set({ scene: { shot: () => here, film, drawUnseen }, canvas });
     await update();
   };
 
@@ -54,7 +55,8 @@ describe('ReplayClipsComponent', () => {
     video = new Blob(['video'], { type: 'video/mp4' });
     ended = jasmine.createSpy('stop').and.callFake(async () => video);
     film = jasmine.createSpy('film');
-    start = jasmine.createSpy('start').and.returnValue({ stop: ended });
+    drawUnseen = jasmine.createSpy('drawUnseen');
+    start = jasmine.createSpy('start').and.callFake(() => ({ stop: ended }));
     save = jasmine.createSpy('save');
   });
 
@@ -70,6 +72,8 @@ describe('ReplayClipsComponent', () => {
     await click('Stop and save the video');
     expect(save).toHaveBeenCalledOnceWith(video, 'grifball 0-01.mp4');
     expect([playback.playing(), playback.says()]).toEqual([false, 'Video saved']);
+    // Scrolled off the screen it was drawn on all the same
+    expect(drawUnseen.calls.allArgs()).toEqual([[true], [false]]);
   });
 
   it('glides through the points as it records, and ends at the last', async () => {
@@ -122,7 +126,7 @@ describe('ReplayClipsComponent', () => {
 
   it('saves what there is when the visitor pauses, the view goes, or it has gone on for long', async () => {
     await make();
-    const record = async () => { clips.stage.set({ scene: { shot: () => here, film }, canvas }); await update(); await click('Record'); };
+    const record = async () => { clips.stage.set({ scene: { shot: () => here, film, drawUnseen }, canvas }); await update(); await click('Record'); };
     await record();
     playback.playing.set(false);
     await update();
@@ -137,6 +141,30 @@ describe('ReplayClipsComponent', () => {
     (stop as () => void)();
     await update();
     expect(save).toHaveBeenCalledTimes(3);
+    expect(playback.says()).toContain('three minutes');
+  });
+
+  it('keeps the keyboard\'s focus in the player, whatever is pressed', async () => {
+    await make();
+    document.body.append(element());
+    await point(600, [0, 1, 0]);
+    await point(900, [10, 1, 0]);
+    for (const name of ['Preview', 'Stop the preview', 'Record the camera path', 'Stop and save the video', 'Remove camera point 1', 'Remove all']) {
+      [...element().querySelectorAll('button')].find(b => (b.getAttribute('aria-label') ?? b.textContent?.trim()) === name)!.focus();
+      await click(name);
+      expect(element().contains(document.activeElement)).withContext(name).toBeTrue();
+    }
+    element().remove();
+  });
+
+  it('is not ended by the one before it, which tells of its end late', async () => {
+    await make();
+    clips.record();
+    const before = start.calls.mostRecent().args[1] as () => void;
+    void clips.stop();
+    clips.record();
+    before();
+    expect(clips.doing()).toBe('recording');
   });
 
   it('saves what there is when the browser ends it, or the tab is hidden', async () => {
@@ -187,6 +215,7 @@ describe('ReplayClipsComponent', () => {
     await goTo(playback.replay()!.end);
     await click('Record');
     expect(clips.doing()).toBe('nothing');
+    expect(playback.says()).toContain('go back');
     clips.stage.set(null);
     await goTo(600);
     await click('Record');

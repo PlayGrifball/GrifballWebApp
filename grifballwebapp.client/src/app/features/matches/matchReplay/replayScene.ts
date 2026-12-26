@@ -266,6 +266,8 @@ export interface ReplayScene {
   shot(): CameraShot;
   /** Has the camera at a shot, whoever would move it, until the next; null lets go of it where it is, the free camera's to fly on. */
   film(shot: CameraShot | null): void;
+  /** Draws on while its canvas is off the screen, or not: it is being recorded. */
+  drawUnseen(on: boolean): void;
   /** Stands the player's own Spartan model in for their figure. False when it could not be shown. */
   spartan(player: number, url: string): Promise<boolean>;
   /**
@@ -1035,12 +1037,14 @@ export const createReplayScene = async (
   const resizer = new ResizeObserver(resize);
   resizer.observe(canvas);
   resize();
-  // Off screen, nothing is drawn
+  // Off screen, nothing is drawn, unless it is being recorded
+  let unseenToo = false;
+  const draw = () => renderer.setAnimationLoop(seen || unseenToo ? frame : null);
   const watcher = new IntersectionObserver(entries => {
     if (disposed) return;
     seen = entries.some(e => e.isIntersecting);
     drawn = performance.now();
-    renderer.setAnimationLoop(seen ? frame : null);
+    draw();
   });
   watcher.observe(canvas);
   renderer.setAnimationLoop(frame);
@@ -2062,7 +2066,7 @@ export const createReplayScene = async (
     },
     shot() {
       const way = camera.getWorldDirection(aim);
-      return { position: camera.position.toArray(), target: camera.position.clone().add(way).toArray() };
+      return { position: camera.position.toArray(), target: camera.position.clone().add(way).toArray(), view: camera.fov };
     },
     film(shot) {
       filmed = shot !== null;
@@ -2071,10 +2075,18 @@ export const createReplayScene = async (
         look('free', followed);
         camera.position.set(...shot.position);
         camera.lookAt(...shot.target);
+        if (shot.view) {
+          camera.fov = shot.view;
+          camera.updateProjectionMatrix();
+        }
       } else if (mode === 'free') {
         // The flight goes on from here, looking as it looks
         flight?.aim(camera.getWorldDirection(aim).toArray());
       }
+    },
+    drawUnseen(on) {
+      unseenToo = on;
+      if (!disposed) draw();
     },
     score(now) {
       scores = [...now];

@@ -109,7 +109,7 @@ describe('ReplayStageComponent', () => {
   it('sets a camera point and records with a key, and leaves the mouse alone when a clip takes the free camera', async () => {
     const shot: CameraShot = { position: [0, 1, 0], target: [0, 1, 1] };
     const clips = TestBed.inject(ReplayClips);
-    clips.stage.set({ scene: { shot: () => shot, film: () => undefined }, canvas: document.createElement('canvas') });
+    clips.stage.set({ scene: { shot: () => shot, film: () => undefined, drawUnseen: () => undefined }, canvas: document.createElement('canvas') });
     playback.view.set('3d');
     await full();
     await key('KeyK');

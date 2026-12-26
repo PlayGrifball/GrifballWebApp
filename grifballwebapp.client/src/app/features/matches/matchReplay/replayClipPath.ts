@@ -6,27 +6,52 @@ export interface ClipPoint { readonly tick: number, readonly shot: CameraShot }
 /** Points nearer each other than this many ticks (a tenth of a second) are one: the later takes the other's place. */
 export const pointsApart = 6;
 
-/** The way a shot looks, a unit vector. */
-const wayOf = ({ position, target }: CameraShot): Triple => {
-  const way = target.map((v, i) => v - position[i]), length = Math.hypot(...way) || 1;
-  return [way[0] / length, way[1] / length, way[2] / length];
-};
+/** Looking straighter up or down than this (the level part of a unit vector), a shot has no turn of its own. */
+const upright = 1e-3;
+
+/**
+ * Where each point looks, as its turn about the upright and its tilt, in radians, and how much it sees. By angle, so that between two that look
+ * opposite ways the camera turns past what is between them: the short way round from each to the next.
+ */
+function looks(points: readonly ClipPoint[]): Triple[] {
+  let turn: number | null = null;
+  const made = points.map(({ shot: { position, target, view } }): [number | null, number, number] => {
+    const [x, y, z] = target.map((v, i) => v - position[i]), level = Math.hypot(x, z);
+    if (level > upright * Math.hypot(level, y)) {
+      const to = Math.atan2(x, z);
+      turn = turn === null ? to : turn + Math.atan2(Math.sin(to - turn), Math.cos(to - turn));
+    }
+    return [turn, Math.atan2(y, level), view ?? 0];
+  });
+  // Those before the first that has a turn take that one
+  const first = made.find(([to]) => to !== null)?.[0] ?? 0;
+  return made.map(([to, tilt, view]) => [to ?? first, tilt, view]);
+}
 
 /** The points with one more, in the film's order. */
 export function withPoint(points: readonly ClipPoint[], point: ClipPoint): ClipPoint[] {
   return [...points.filter(({ tick }) => Math.abs(tick - point.tick) >= pointsApart), point].sort((a, b) => a.tick - b.tick);
 }
 
+/** How fast a value goes at a point, between a stretch at one speed and a stretch at another: never so fast that it would run past either's ends, and still where it turns back or stands. */
+function passing(before: number, after: number, lasted: number, lasts: number): number {
+  if (before * after <= 0) return 0;
+  return (3 * (lasted + lasts)) / ((2 * lasts + lasted) / before + (lasts + 2 * lasted) / after);
+}
+
 /**
- * Between two of the values at `at` and the next: a curve through all of them that has one speed on both sides of each, so the
- * camera glides past a point and does not turn a corner there. It sets out and arrives as fast as the first and last stretch are.
+ * Between two of the values at `at` and the next: a curve through all of them that has one speed on both sides of each, so the camera glides past a
+ * point and does not turn a corner there, and that stays between the two: it stands where both are the same, and is under neither.
  */
 function curved(times: readonly number[], values: readonly Triple[], at: number, share: number): Triple {
+  const lasts = (i: number) => times[i + 1] - times[i];
+  const pace = (i: number, k: number) => (values[i + 1][k] - values[i][k]) / lasts(i);
   const speed = (i: number, k: number) => {
-    const [a, b] = [Math.max(0, i - 1), Math.min(times.length - 1, i + 1)];
-    return (values[b][k] - values[a][k]) / (times[b] - times[a]);
+    if (i === 0) return pace(0, k);
+    if (i === times.length - 1) return pace(i - 1, k);
+    return passing(pace(i - 1, k), pace(i, k), lasts(i - 1), lasts(i));
   };
-  const span = times[at + 1] - times[at], [s2, s3] = [share * share, share * share * share];
+  const span = lasts(at), [s2, s3] = [share * share, share * share * share];
   return [0, 1, 2].map(k => (2 * s3 - 3 * s2 + 1) * values[at][k] + (s3 - 2 * s2 + share) * span * speed(at, k)
     + (3 * s2 - 2 * s3) * values[at + 1][k] + (s3 - s2) * span * speed(at + 1, k)) as Triple;
 }
@@ -40,6 +65,7 @@ export function shotAt(points: readonly ClipPoint[], tick: number): CameraShot |
   const next = points.findIndex(point => point.tick > tick), at = next - 1;
   const times = points.map(point => point.tick), share = (tick - times[at]) / (times[next] - times[at]);
   const position = curved(times, points.map(({ shot }) => shot.position), at, share);
-  const way = curved(times, points.map(({ shot }) => wayOf(shot)), at, share);
-  return { position, target: [position[0] + way[0], position[1] + way[1], position[2] + way[2]] };
+  const [turn, tilt, view] = curved(times, looks(points), at, share), level = Math.cos(tilt);
+  const target: Triple = [position[0] + Math.sin(turn) * level, position[1] + Math.sin(tilt), position[2] + Math.cos(turn) * level];
+  return points[at].shot.view && points[next].shot.view ? { position, target, view } : { position, target };
 }

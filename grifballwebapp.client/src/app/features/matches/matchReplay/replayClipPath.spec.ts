@@ -49,6 +49,41 @@ describe('shotAt', () => {
     expect(after[0]).toBeCloseTo(after[1], 2);
   });
 
+  it('stands still between two points at one place, and never goes under the lower of two', () => {
+    const points = [at(0, [0, 10, 0]), at(100, [0, 0.5, 0]), at(200, [0, 0.5, 0]), at(300, [0, 4, 0])];
+    for (let tick = 100; tick <= 200; tick += 10) expect(shotAt(points, tick)!.position[1]).withContext(`${tick}`).toBeCloseTo(0.5, 9);
+    for (let tick = 0; tick <= 300; tick += 5) expect(shotAt(points, tick)!.position[1]).withContext(`${tick}`).toBeGreaterThanOrEqual(0.5 - 1e-9);
+  });
+
+  it('turns evenly past what is between two points that look opposite ways, the short way round', () => {
+    const looking = (tick: number, target: Triple): ClipPoint => ({ tick, shot: { position: [0, 0, 0], target } });
+    const points = [looking(0, [1, -0.2, 0.1]), looking(100, [-1, -0.2, 0.1])];
+    let last = shotAt(points, 0)!.target, before = Math.atan2(last[0], last[2]);
+    for (let tick = 5; tick <= 100; tick += 5) {
+      last = shotAt(points, tick)!.target;
+      const turn = Math.atan2(last[0], last[2]);
+      expect(Math.abs(turn - before)).withContext(`${tick}`).toBeLessThan(0.2);
+      expect(last[1]).withContext(`${tick}`).toBeGreaterThan(-0.25);
+      before = turn;
+    }
+    // Across straight behind: from nearly there to just past it, not all the way back round
+    const behind = shotAt([looking(0, [0.1, 0, -1]), looking(100, [-0.1, 0, -1])], 50)!.target;
+    expect(behind[2]).toBeCloseTo(-1, 6);
+  });
+
+  it('keeps the turn of the others at a point that looks straight down', () => {
+    const down: ClipPoint = { tick: 0, shot: { position: [0, 9, 0], target: [0, 0, 0] } };
+    const [x, , z] = shotAt([down, { tick: 100, shot: { position: [0, 9, 0], target: [5, 9, 0] } }], 50)!.target;
+    expect(x).toBeGreaterThan(0.5);
+    expect(z).toBeCloseTo(0, 9);
+  });
+
+  it('sees as much as its points do, and what lies between', () => {
+    const seeing = (tick: number, view: number): ClipPoint => ({ tick, shot: { position: [0, 0, 0], target: [0, 0, 1], view } });
+    expect(shotAt([seeing(0, 50), seeing(100, 80)], 50)!.view).toBeCloseTo(65, 6);
+    expect(shotAt([at(0, [0, 0, 0]), at(100, [1, 0, 0])], 50)!.view).toBeUndefined();
+  });
+
   it('turns from one way of looking to the other', () => {
     const points: ClipPoint[] = [{ tick: 0, shot: { position: [0, 0, 0], target: [0, 0, 8] } }, { tick: 100, shot: { position: [0, 0, 0], target: [3, 0, 0] } }];
     const [x, y, z] = shotAt(points, 50)!.target;

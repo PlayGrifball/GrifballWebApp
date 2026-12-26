@@ -9,6 +9,8 @@ export type Triple = [number, number, number];
 export interface CameraShot {
   position: Triple,
   target: Triple,
+  /** How much it sees from bottom to top, in degrees; without it, as much as it does. */
+  view?: number,
 }
 
 /** How far behind and above a player's feet the third-person camera rides, and how far ahead of them it looks, in meters. */

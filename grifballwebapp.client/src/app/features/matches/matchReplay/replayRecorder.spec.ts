@@ -80,6 +80,36 @@ describe('browserRecorder', () => {
     }
   });
 
+  it('goes on with WebM when MP4 fails after its start, and does not ask for that MP4 again', async () => {
+    FakeMediaRecorder.browser.says = 'video/';
+    const ended = jasmine.createSpy('ended'), recorder = browserRecorder();
+    const recording = recorder.start(canvas, ended);
+    // Both kinds of MP4 give nothing and end
+    for (const type of ['video/mp4;codecs=avc1.640033', 'video/mp4']) {
+      const made = FakeMediaRecorder.made.at(-1)!;
+      expect(made.options.mimeType).toBe(type);
+      made.state = 'inactive';
+      made.dispatchEvent(new Event('stop'));
+    }
+    expect(FakeMediaRecorder.made.at(-1)!.options.mimeType).toBe('video/webm;codecs=vp9');
+    expect(await (await recording.stop()).text()).toBe('the end');
+    expect(ended).not.toHaveBeenCalled();
+    recorder.start(canvas, none);
+    expect(FakeMediaRecorder.made.at(-1)!.options.mimeType).toBe('video/webm;codecs=vp9');
+  });
+
+  it('is over when every kind fails after its start', async () => {
+    const ended = jasmine.createSpy('ended');
+    const recording = browserRecorder().start(canvas, ended);
+    for (let i = 0; i < 3; i++) {
+      const made = FakeMediaRecorder.made.at(-1)!;
+      made.state = 'inactive';
+      made.dispatchEvent(new Event('stop'));
+    }
+    expect([FakeMediaRecorder.made.length, ended.calls.count()]).toEqual([3, 1]);
+    expect((await recording.stop()).size).toBe(0);
+  });
+
   it('lets go of the canvas when the browser refuses every kind', () => {
     FakeMediaRecorder.browser.refusesStart = 'video/';
     expect(() => browserRecorder().start(canvas, none)).toThrowError('refused');

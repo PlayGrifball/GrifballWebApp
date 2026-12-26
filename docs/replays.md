@@ -132,7 +132,7 @@ A match with a replay has a Replay section (`features/matches/matchReplay`) with
   out from its very view. By touch the left thumb flies and the right one looks; a gamepad works too.
 - **Clips** (`replayClips.ts`): in 3D and the theater a visitor sets camera points, each a place and a moment of the film, and
   the camera glides through them (`replayClipPath.ts`) at the playback speed they picked. Record saves a video of that, or
-  without points of whatever they watch until they stop or pause (three minutes at most). The browser records the picture
+  without points of whatever they watch until they stop, pause or leave the tab (three minutes at most). The browser records the picture
   itself (`replayRecorder.ts`: MP4 where it can, else WebM), as large as it is on their screen and without the page's
   score, kills or buttons, and without the players' names and rings where those are
   turned off; nothing is sent to the server. K sets a point and R records, so neither needs the mouse, which the free camera holds. The film plays in real time while it records, so a computer that

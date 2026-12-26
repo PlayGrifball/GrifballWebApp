@@ -29,13 +29,13 @@ export function videoTypesOf(recorder: Pick<typeof MediaRecorder, 'isTypeSupport
 export const endingOf = (type: string): string => (type.startsWith('video/mp4') ? 'mp4' : 'webm');
 
 /** Starts a recorder of the best kind that does start: a browser may refuse one it said it records. Throws when it refuses them all. */
-function startOf(stream: MediaStream, types: readonly string[], listen: (recorder: MediaRecorder) => void): MediaRecorder {
+function startOf(stream: MediaStream, types: readonly string[], listen: (recorder: MediaRecorder, type: string) => void): MediaRecorder {
   let refused: unknown = new Error('No kind of video to record');
   for (const mimeType of types) {
     try {
       const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: bits });
       recorder.start(1000);
-      listen(recorder);
+      listen(recorder, mimeType);
       return recorder;
     } catch (error) {
       refused = error;
@@ -44,39 +44,60 @@ function startOf(stream: MediaStream, types: readonly string[], listen: (recorde
   throw refused;
 }
 
+/** Records a stream with the first of these kinds that gives a video. One that fails before it gave any is taken off the list, and the next has its turn. */
+function record(stream: MediaStream, types: string[], ended: () => void): Recording {
+  const parts: Blob[] = [];
+  let asked = false;
+  const listen = (recorder: MediaRecorder, type: string) => {
+    recorder.addEventListener('dataavailable', ({ data }) => { if (data.size > 0) parts.push(data); });
+    recorder.addEventListener('stop', () => {
+      if (asked) return;
+      if (parts.length === 0) {
+        types.splice(types.indexOf(type), 1);
+        try {
+          now = startOf(stream, types, listen);
+          return;
+        } catch {
+          // None is left: it is over
+        }
+      }
+      ended();
+    });
+  };
+  let now = startOf(stream, types, listen);
+  return {
+    stop: () => new Promise(resolve => {
+      asked = true;
+      const done = () => {
+        letGo(stream);
+        resolve(new Blob(parts, { type: now.mimeType || 'video/webm' }));
+      };
+      // The browser may have ended it itself
+      if (now.state === 'inactive') {
+        done();
+        return;
+      }
+      now.addEventListener('stop', done, { once: true });
+      now.stop();
+    }),
+  };
+}
+
+const letGo = (stream: MediaStream) => { for (const track of stream.getTracks()) track.stop(); };
+
 /** The browser's own recorder. */
 export function browserRecorder(): CanvasRecorder {
   const types = videoTypesOf();
   return {
     able: types.length > 0 && typeof HTMLCanvasElement !== 'undefined' && 'captureStream' in HTMLCanvasElement.prototype,
     start(canvas, ended) {
-      const stream = canvas.captureStream(pictures), parts: Blob[] = [];
-      const letGo = () => { for (const track of stream.getTracks()) track.stop(); };
-      let recorder: MediaRecorder;
+      const stream = canvas.captureStream(pictures);
       try {
-        recorder = startOf(stream, types, started => {
-          started.addEventListener('dataavailable', ({ data }) => { if (data.size > 0) parts.push(data); });
-          started.addEventListener('stop', ended);
-        });
+        return record(stream, types, ended);
       } catch (error) {
-        letGo();
+        letGo(stream);
         throw error;
       }
-      return {
-        stop: () => new Promise(resolve => {
-          const done = () => {
-            letGo();
-            resolve(new Blob(parts, { type: recorder.mimeType || 'video/webm' }));
-          };
-          // The browser may have ended it itself
-          if (recorder.state === 'inactive') {
-            done();
-            return;
-          }
-          recorder.addEventListener('stop', done, { once: true });
-          recorder.stop();
-        }),
-      };
     },
   };
 }

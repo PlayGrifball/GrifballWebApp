@@ -1,16 +1,23 @@
-<div class="rk" role="group" aria-label="Clip">
+<div #controls class="rk" role="group" aria-label="Clip" tabindex="-1">
   <span class="rk-title" aria-hidden="true">Clip</span>
   @if (clips.doing() === 'nothing') {
     <button type="button" class="hud-btn rk-btn" (click)="clips.add()"><app-replay-icon name="camera" /> Set camera point</button>
-    @if (clips.path()) {
-      <button type="button" class="hud-btn rk-btn" (click)="clips.show()">Preview</button>
-    }
-    @if (clips.able) {
-      <button type="button" class="hud-btn rk-btn" (click)="clips.record()"><app-replay-icon class="rk-dot" name="record" /> {{clips.path() ? 'Record the camera path' : 'Record'}}</button>
-    }
+  }
+  <!-- One button to begin and to stop: the keyboard's focus stays on it -->
+  @if (clips.doing() === 'showing' || (clips.path() && clips.doing() === 'nothing')) {
+    <button type="button" class="hud-btn rk-btn" (click)="clips.toggleShow()">{{clips.doing() === 'showing' ? 'Stop the preview' : 'Preview'}}</button>
+  }
+  @if (clips.able && clips.doing() !== 'showing') {
+    <button type="button" class="hud-btn rk-btn" [class.hud-btn--primary]="clips.doing() === 'recording'" (click)="clips.toggleRecord()">
+      @if (clips.doing() === 'recording') {
+        Stop and save the video
+      } @else {
+        <app-replay-icon class="rk-dot" name="record" /> {{clips.path() ? 'Record the camera path' : 'Record'}}
+      }
+    </button>
+  }
+  @if (clips.doing() === 'nothing') {
     <app-replay-choices of="marks" />
-  } @else {
-    <button type="button" class="hud-btn hud-btn--primary rk-btn" (click)="clips.stop()">{{clips.doing() === 'recording' ? 'Stop and save the video' : 'Stop the preview'}}</button>
   }
 </div>
 
@@ -19,10 +26,10 @@
     @for (entry of clips.listed(); track entry.point) {
       <li class="rk-point">
         <button type="button" class="hud-btn rk-btn" [attr.aria-label]="'Go to camera point ' + ($index + 1) + ', at ' + entry.at" (click)="clips.goTo(entry.point)">{{$index + 1}} · {{entry.at}}</button>
-        <button type="button" class="hud-btn rk-btn" [attr.aria-label]="'Remove camera point ' + ($index + 1)" (click)="clips.remove(entry.point)">×</button>
+        <button type="button" class="hud-btn rk-btn" [attr.aria-label]="'Remove camera point ' + ($index + 1)" (click)="clips.remove(entry.point); controls.focus()">×</button>
       </li>
     }
-    <li><button type="button" class="hud-btn rk-btn" (click)="clips.clear()">Remove all</button></li>
+    <li><button type="button" class="hud-btn rk-btn" (click)="clips.clear(); controls.focus()">Remove all</button></li>
   </ol>
 }
 
@@ -30,7 +37,7 @@
   @if (!clips.able) {
     This browser cannot record a video. The camera path still plays.
   } @else if (clips.points().length === 0) {
-    Record saves what you are watching. For a moving camera, set a point, go to another moment and place, and set the next.
+    Record saves what you are watching, three minutes at most. For a moving camera, set a point, go to another moment and place, and set the next.
   } @else if (clips.points().length === 1) {
     Go to another moment, move the camera, and set the next point.
   } @else {

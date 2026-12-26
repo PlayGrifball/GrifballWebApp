@@ -440,6 +440,11 @@ describe('createReplayScene', () => {
     expect(position).toEqual([3, 4, 5]);
     expect(target.map(v => Math.round(v * 1000) / 1000)).toEqual([3, 4, 6]);
 
+    // As much in the picture as its point had, whatever the camera had since
+    scene.film({ position: [3, 4, 5], target: [3, 4, 9], view: 77 });
+    expect(draw(0).camera.fov).toBe(77);
+    expect(scene.shot().view).toBe(77);
+
     // Its flight goes on from there, the way it looks
     scene.film(null);
     const flown = draw(100).camera.position;
@@ -3646,6 +3651,11 @@ describe('with the game\'s own clips', () => {
     expect(fake.loop).not.toBeNull();
 
     onScreen(false);
+    expect(fake.loop).toBeNull();
+    // Recorded, it is drawn all the same
+    scene.drawUnseen(true);
+    expect(fake.loop).not.toBeNull();
+    scene.drawUnseen(false);
     expect(fake.loop).toBeNull();
     onScreen(true);
     expect(fake.loop).not.toBeNull();

@@ -7,7 +7,7 @@ import { CANVAS_RECORDER, endingOf, FILE_SAVER, Recording } from './replayRecord
 import type { ReplayScene } from './replayScene';
 
 /** What a clip is made of: the scene whose camera it moves, and the canvas it is drawn on. */
-export interface ClipStage { readonly scene: Pick<ReplayScene, 'shot' | 'film'>, readonly canvas: HTMLCanvasElement }
+export interface ClipStage { readonly scene: Pick<ReplayScene, 'shot' | 'film' | 'drawUnseen'>, readonly canvas: HTMLCanvasElement }
 
 /** The longest a clip is recorded, in milliseconds: it is kept in the browser's memory until it is saved. */
 export const longestClip = 180_000;
@@ -112,13 +112,22 @@ export class ReplayClips {
     if (!stage || !this.able || this.doing() === 'recording') return;
     if (!this.begin('recording')) return;
     try {
-      this.recording = this.recorder.start(stage.canvas, () => { if (this.recording) void this.stop(); });
+      // One before this may tell of its end only now
+      const started = this.recorder.start(stage.canvas, () => { if (this.recording === started) void this.stop(); });
+      this.recording = started;
+      stage.scene.drawUnseen(true);
     } catch {
       this.playback.say('This browser could not record the video');
       void this.stop();
       return;
     }
-    this.longest = setTimeout(() => void this.stop(), longestClip);
+    this.longest = setTimeout(() => void this.stop('Video saved: three minutes is the longest'), longestClip);
+  }
+
+  /** Plays the camera's way, or stops it. */
+  toggleShow(): void {
+    if (this.doing() === 'showing') void this.stop();
+    else this.show();
   }
 
   /** Records, or stops and saves what was. */
@@ -135,7 +144,7 @@ export class ReplayClips {
   }
 
   /** Stops, and saves what was recorded. */
-  async stop(): Promise<void> {
+  async stop(saved = 'Video saved'): Promise<void> {
     if (this.doing() === 'nothing') return;
     const [recording, stage, replay] = [this.recording, this.stage(), this.playback.replay()];
     this.recording = null;
@@ -145,13 +154,14 @@ export class ReplayClips {
     if (this.gliding) stage?.scene.film(null);
     this.gliding = false;
     if (!recording) return;
+    stage?.scene.drawUnseen(false);
     const video = await recording.stop();
     if (video.size === 0) {
       this.playback.say('Nothing was recorded');
       return;
     }
     this.save(video, `grifball ${replay ? clock(replay, this.from).replace(':', '-') : 'clip'}.${endingOf(video.type)}`);
-    this.playback.say('Video saved');
+    this.playback.say(saved);
   }
 
   /** Starts the film, and the camera's glide where there is one; false at the film's end, with nothing to come. */
@@ -164,6 +174,7 @@ export class ReplayClips {
       this.takeCamera();
       this.stage()?.scene.film(first.shot);
     } else if (this.playback.atEnd()) {
+      this.playback.say('The match is over here: go back to where the clip starts');
       return false;
     }
     this.from = this.playback.tick();
