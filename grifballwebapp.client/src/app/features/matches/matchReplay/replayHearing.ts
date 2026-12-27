@@ -90,6 +90,11 @@ export class ReplayHearing {
       output.volume.gain.value = VOLUME;
       output.volume.connect(output.context.destination);
       output.volume.connect(output.heard);
+      // Silence, always: with nothing playing the browser gives a recording no sound at all, and all that comes later in it comes too early
+      const silence = output.context.createConstantSource();
+      silence.offset.value = 0;
+      silence.connect(output.heard);
+      silence.start();
       this.output.set(output);
     }
     ask(output.context.resume());

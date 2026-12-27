@@ -81,6 +81,15 @@ describe('ReplayHearing', () => {
     expect(browser.started.map(s => [s.length, s.rate, s.place === null])[1]).toEqual([0.5, 0.5, true]);
   });
 
+  it('gives a clip its silences too: without them its sounds come too early', async () => {
+    hearing.scene.set(scene);
+    playback.run('sound');
+    await settle();
+    expect(browser.silence.connect).toHaveBeenCalledOnceWith(browser.heard);
+    expect(browser.silence.offset.value).toBe(0);
+    expect(browser.silence.start).toHaveBeenCalledTimes(1);
+  });
+
   it('is silent once turned off, and loads nothing again when turned on', async () => {
     hearing.scene.set(scene);
     playback.run('sound');
