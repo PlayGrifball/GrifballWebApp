@@ -39,6 +39,8 @@ describe('ReplayHearing', () => {
       await new Promise(resolve => setTimeout(resolve));
     }
   };
+  /** Waits for a file being read. */
+  const until = async (done: () => boolean) => { while (!done()) await settle(); };
   const goTo = (tick: number) => { playback.tick.set(tick); TestBed.tick(); };
   /** The film goes over Ana's swing. */
   const swing = () => { goTo(695); goTo(701); };
@@ -60,8 +62,8 @@ describe('ReplayHearing', () => {
   it('sounds while the film plays, not while it is run through, and gives a clip what is heard', async () => {
     hearing.scene.set(scene);
     playback.run('sound');
-    await settle();
     expect(playback.says()).toBe('Sound on');
+    await until(() => hearing.stream() !== null);
     expect(hearing.stream()).toBe(browser.context.stream);
     swing();
     expect(browser.started).toEqual([]);
@@ -82,7 +84,7 @@ describe('ReplayHearing', () => {
   it('is silent once turned off, and loads nothing again when turned on', async () => {
     hearing.scene.set(scene);
     playback.run('sound');
-    await settle();
+    await until(() => hearing.stream() !== null);
     playback.playing.set(true);
     playback.run('sound');
     await settle();
@@ -110,15 +112,13 @@ describe('ReplayHearing', () => {
     hearing.scene.set(scene);
     sounds.and.resolveTo(null);
     playback.run('sound');
-    await settle();
-    expect(playback.says()).toBe('The sounds are not here yet');
+    await until(() => playback.says() === 'The sounds are not here yet');
     playback.run('sound');
     await settle();
     sounds.and.callFake(async () => new Blob([soundsFile()]));
     browser.context.decodeAudioData.and.rejectWith(new Error('no such sound'));
     playback.run('sound');
-    await settle();
-    expect(playback.says()).toBe('The sounds could not be read');
+    await until(() => playback.says() === 'The sounds could not be read');
     expect(hearing.stream()).toBeNull();
   });
 
