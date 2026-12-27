@@ -45,7 +45,7 @@ describe('gameHammerBlast', () => {
     expect(hit.x).toBeCloseTo(-10 + 20 * 96 / 1200);
     expect(blastsAt(replay, 726, 0.5)).toEqual([]);
     // Bo dies at 1200: the first of his swings lands before, the second never does
-    expect(blastsAt(replay, 1190, 0.5).length).toBe(1);
+    expect(blastsAt(replay, 1190, 0.5)).toHaveSize(1);
     expect(blastsAt(replay, 1230, 0.5)).toEqual([]);
     // With the ball in her hands
     expect(blastsAt(swung([[950, 0]]), 990, 0.5)).toEqual([]);
@@ -67,15 +67,15 @@ describe('gameHammerBlast', () => {
 
   it('shows a wave for each of its shots that has left, ahead of the player along their aim, and grows it by its age', () => {
     const { blasts, urls, waves } = built();
-    expect(urls.length).toBe(7);
+    expect(urls).toHaveSize(7);
     expect(waves()).toEqual([]);
 
     blasts.show([blast(0.05)], () => [10, 0, 5]);
-    expect(waves().length).toBe(1);
+    expect(waves()).toHaveSize(1);
     blasts.show([blast(0.25)], () => [10, 0, 5]);
 
     const [first, second] = waves();
-    expect(waves().length).toBe(2);
+    expect(waves()).toHaveSize(2);
     expect(first.position.toArray()).toEqual([11.5, 1.1, 5]);
     // Half its life gone: three quarters of its size, two units of three meters, and half as wide
     expect(first.scale.toArray().map(v => +v.toFixed(6))).toEqual([2.25, 4.5, 4.5]);

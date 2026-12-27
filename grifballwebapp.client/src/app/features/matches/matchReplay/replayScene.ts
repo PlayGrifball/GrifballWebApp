@@ -1704,6 +1704,20 @@ export const createReplayScene = async (
     }
   };
 
+  /** The hammers' blasts, when the court's file has what the game draws them with. Gives what takes them away again. */
+  const armHammers = (environment: unknown, load: (url: string) => InstanceType<Three['Texture']>, exposed: { value: number }): (() => void) => {
+    const blast = readHammerBlast(environment);
+    if (!blast) return () => undefined;
+    const blasts = gameHammerBlast(THREE, blast, load, { behind, exposed });
+    hammerBlasts = blasts;
+    scene.add(blasts.group);
+    return () => {
+      blasts.group.removeFromParent();
+      blasts.dispose();
+      hammerBlasts = null;
+    };
+  };
+
   /**
    * What a court's file places with the game's sky, each when the file carries it: the sky dome's stars beside the sky,
    * and in the court file's own axes (the model's) the Forge beacons' effect, the map's other effects (its waterfall)
@@ -1728,9 +1742,7 @@ export const createReplayScene = async (
     const placedEffects = readGameEffects(environment);
     const effects = placedEffects ? gameEffects(THREE, placedEffects, load, undefined, 1, fog, { seconds: () => shownAt, seed: filmSeed(replay) }, { behind, exposed }) : null;
     if (effects) model.add(effects.group);
-    const blast = readHammerBlast(environment);
-    hammerBlasts = blast ? gameHammerBlast(THREE, blast, load, { behind, exposed }) : null;
-    if (hammerBlasts) scene.add(hammerBlasts.group);
+    const putOut = armHammers(environment, load, exposed);
     const placedStream = readGameStream(environment);
     const stream = placedStream ? gameStream(THREE, placedStream, load, undefined, 1, fog, behind) : null;
     if (stream) model.add(stream.group);
@@ -1750,9 +1762,7 @@ export const createReplayScene = async (
       effects?.dispose();
       stream?.group.removeFromParent();
       stream?.dispose();
-      hammerBlasts?.group.removeFromParent();
-      hammerBlasts?.dispose();
-      hammerBlasts = null;
+      putOut();
     } };
   };
 

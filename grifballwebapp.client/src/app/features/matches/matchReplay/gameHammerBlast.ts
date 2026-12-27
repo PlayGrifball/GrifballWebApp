@@ -295,7 +295,7 @@ function overOf(THREE: Three, blast: HammerBlast, ripple: Texture, behind: Behin
       while (pairs.length < blasts.length) pairs.push(make());
       any = blasts.length > 0;
       pairs.forEach(({ lit, ring }, i) => {
-        const now = blasts[i];
+        const now = blasts.at(i);
         const aged = (seconds: number): Inputs | null => (now && now.since < seconds ? { age: now.since / seconds, system: now.since / seconds, random: 0 } : null);
         const shining = aged(light.seconds), bending = aged(blast.ripple.lifespan);
         lit.visible = shining !== null;
@@ -397,7 +397,7 @@ export function gameHammerBlast(THREE: Three, blast: HammerBlast, load: (url: st
       const waves = blasts.flatMap((now, i) => blast.waves.map(late => ({ ...now, since: now.since - late, at: from[i] })).filter(w => w.since >= 0 && w.since < blast.lifespan));
       while (meshes.length < waves.length) meshes.push(make());
       meshes.forEach((mesh, i) => {
-        const now = waves[i];
+        const now = waves.at(i);
         mesh.visible = now !== undefined;
         if (!now) return;
         const age = now.since / blast.lifespan, inputs: Inputs = { age, system: age, random: 0 };
