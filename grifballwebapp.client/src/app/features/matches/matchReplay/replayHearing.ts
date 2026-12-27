@@ -12,6 +12,9 @@ const VOLUME = 0.6;
 /** The camera looks this straight up or down: what is up for its ears is then not the sky. */
 const STRAIGHT = 0.99;
 
+/** Asks something of the browser's sound that may come too late: it refuses once the page is left. */
+const ask = (asked: Promise<void> | undefined): void => { asked?.catch(() => undefined); };
+
 /** The ears of a camera that stands at `position` and looks at `target`. */
 export function earsOf({ position, target }: { position: readonly [number, number, number], target: readonly [number, number, number] }): Ears {
   const [x, y, z] = target.map((v, i) => v - position[i]);
@@ -47,12 +50,12 @@ export class ReplayHearing {
       const on = this.on();
       untracked(() => {
         if (on) this.open();
-        else void this.output()?.context.suspend();
+        else ask(this.output()?.context.suspend());
       });
     });
     // A browser lets a page sound only after the visitor did something: a choice kept from an earlier visit waits for them to play
     effect(() => {
-      if (this.playback.playing() && this.on()) void untracked(this.output)?.context.resume();
+      if (this.playback.playing() && this.on()) ask(untracked(this.output)?.context.resume());
     });
     effect(() => {
       const [tick, sounds, scene, on] = [this.playback.tick(), this.sounds(), this.scene(), this.on()];
@@ -63,7 +66,7 @@ export class ReplayHearing {
       });
     });
     inject(DestroyRef).onDestroy(() => {
-      void this.output()?.context.close();
+      ask(this.output()?.context.close());
       this.output.set(null);
     });
   }
@@ -89,7 +92,7 @@ export class ReplayHearing {
       output.volume.connect(output.heard);
       this.output.set(output);
     }
-    void output.context.resume();
+    ask(output.context.resume());
     void this.load(output.context);
   }
 

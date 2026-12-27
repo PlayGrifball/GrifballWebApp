@@ -108,6 +108,21 @@ describe('ReplayHearing', () => {
     expect(browser.context.resume).toHaveBeenCalledTimes(1);
   });
 
+  it('does not mind a browser that refuses, as it does once the page is left', async () => {
+    const refused = jasmine.createSpy('refused');
+    window.addEventListener('unhandledrejection', refused);
+    for (const asked of [browser.context.resume, browser.context.suspend, browser.context.close]) asked.and.rejectWith(new Error('AudioContext is closed'));
+    hearing.scene.set(scene);
+    playback.run('sound');
+    await settle();
+    playback.run('sound');
+    await settle();
+    TestBed.resetTestingModule();
+    await new Promise(resolve => setTimeout(resolve));
+    window.removeEventListener('unhandledrejection', refused);
+    expect(refused).not.toHaveBeenCalled();
+  });
+
   it('says so when there is nothing to hear', async () => {
     hearing.scene.set(scene);
     sounds.and.resolveTo(null);
