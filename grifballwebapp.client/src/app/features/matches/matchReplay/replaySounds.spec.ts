@@ -25,12 +25,10 @@ describe('replaySounds', () => {
 
   it('has jumps, thrusts and landings', () => {
     const file = sampleReplayFile({ weapons: [], actions: { jump: [[700, 0]], melee: [], thrust: [[800, 0]], sprint: [] } });
-    // Up 4 feet and down again, over a second
-    file.lives[0] = { player: 0, t: [600, 100, 30, 30, 500], x: [0, 0, 0, 0, 0], y: [0, 0, 0, 0, 0], z: [9500, 0, 80, -80, 0] };
+    // Up three and a half feet and down again, in 24 ticks
+    file.lives[0] = { player: 0, t: [600, 100, 6, 6, 6, 6, 500], x: [0, 0, 0, 0, 0, 0, 0], y: [0, 0, 0, 0, 0, 0, 0], z: [9500, 0, 40, 30, -30, -40, 0] };
     const sounds = heard(cuesOf(readReplay(file))).filter(c => c[1] === 0);
-    expect(sounds.map(c => c[2])).toEqual(['jump', 'land', 'thrust']);
-    expect(sounds[1][0]).toBeGreaterThan(730);
-    expect(sounds[1][0]).toBeLessThanOrEqual(760);
+    expect(sounds).toEqual([[700, 0, 'jump'], [724, 0, 'land'], [800, 0, 'thrust']]);
   });
 
   it('plays what lies between two frames, and nothing for a step back or a jump', () => {
