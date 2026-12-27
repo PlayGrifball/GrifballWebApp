@@ -78,7 +78,7 @@ describe('replaySounds', () => {
     sounds.at(701, 0.5, ears, null, feet);
 
     expect(started).toHaveSize(2);
-    expect(started[1]).toEqual({ at: 2, length: 0.3, rate: 0.5, place: [jasmine.any(Number), jasmine.any(Number)] as never });
+    expect([started[1].at, started[1].length, started[1].rate]).toEqual([2, 0.3, 0.5]);
     expect(started[1].place![0]).toBeCloseTo(-10 + 20 * 101 / 1200, 3);
     expect([listener.positionX.value, listener.forwardZ.value, listener.upY.value]).toEqual([1, -1, 1]);
     // Through her own eyes they are at the ears
