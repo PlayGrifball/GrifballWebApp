@@ -10,6 +10,7 @@ import { reverseDepth } from './gameDepth';
 import { DisplayRenderer, GAME_EXPOSURE_EV, GameDisplayPass, gameDisplayPass, readGameDisplay } from './gameDisplay';
 import { gameBeams, hash, readGameBeams } from './gameBeams';
 import { gameEffects, readGameEffects } from './gameEffects';
+import { blastsAt, gameHammerBlast, HammerBlasts, readHammerBlast } from './gameHammerBlast';
 import { cardTimer, gameScale } from './gameScale';
 import { behindUniforms, lookBehind } from './gameSoftEdges';
 import { Batches, batchPieces, canBatch, partsTurned } from './gameBatches';
@@ -1218,6 +1219,8 @@ export const createReplayScene = async (
   let realCourt: Group | null = null;
   // The real court's own scoreboard (gameScoreboard.ts), and the score it was last asked to show
   let scoreboard: ScoreboardView | null = null;
+  /** The hammers' blasts, when the court's file has what the game draws them with. */
+  let hammerBlasts: HammerBlasts | null = null;
   let scores: readonly number[] = [];
   /** The largest side this device keeps a Spartan's pictures at (spartanTexture). */
   const spartanTextureHere = (): number => {
@@ -1723,6 +1726,9 @@ export const createReplayScene = async (
     const placedEffects = readGameEffects(environment);
     const effects = placedEffects ? gameEffects(THREE, placedEffects, load, undefined, 1, fog, { seconds: () => shownAt, seed: filmSeed(replay) }, { behind, exposed }) : null;
     if (effects) model.add(effects.group);
+    const blast = readHammerBlast(environment);
+    hammerBlasts = blast ? gameHammerBlast(THREE, blast, load, { behind, exposed }) : null;
+    if (hammerBlasts) scene.add(hammerBlasts.group);
     const placedStream = readGameStream(environment);
     const stream = placedStream ? gameStream(THREE, placedStream, load, undefined, 1, fog, behind) : null;
     if (stream) model.add(stream.group);
@@ -1742,6 +1748,9 @@ export const createReplayScene = async (
       effects?.dispose();
       stream?.group.removeFromParent();
       stream?.dispose();
+      hammerBlasts?.group.removeFromParent();
+      hammerBlasts?.dispose();
+      hammerBlasts = null;
     } };
   };
 
@@ -2111,6 +2120,7 @@ export const createReplayScene = async (
       }
       alive = new Set(now.keys());
       firstPersonPose = watchedPose(now);
+      hammerBlasts?.show(blastsAt(replay, shownAt * replay.tickRate, hammerBlasts.lifespan), at => toScene(replay, at.x, at.y, at.z, true));
       showBall(carrier, looseBall);
     },
     look,
