@@ -6,9 +6,10 @@ export function fakeContext() {
   const does = (name: string) => jasmine.createSpy(name).and.resolveTo();
   const connect = <T>(to: T): T => to;
   const stream = { getAudioTracks: () => [] } as unknown as MediaStream;
+  const heard = { stream }, silence = { offset: { value: 1 }, connect: jasmine.createSpy('connect'), start: jasmine.createSpy('start') };
   const context = {
     listener, stream, destination: {}, resume: does('resume'), suspend: does('suspend'), close: does('close'),
-    createGain: () => ({ gain: value(), connect }), createMediaStreamDestination: () => ({ stream }),
+    createGain: () => ({ gain: value(), connect }), createMediaStreamDestination: () => heard, createConstantSource: () => silence,
     decodeAudioData: jasmine.createSpy('decodeAudioData').and.resolveTo({}),
     createPanner: () => ({ kind: 'panner', positionX: value(), positionY: value(), positionZ: value(), connect }),
     createBufferSource: () => {
@@ -20,7 +21,7 @@ export function fakeContext() {
       return source;
     },
   };
-  return { context, started, browser: context as unknown as AudioContext };
+  return { context, heard, silence, started, browser: context as unknown as AudioContext };
 }
 
 const SHEET = { sounds: { events: { hammerSwing: [[[0, 0.5]]] } } };
