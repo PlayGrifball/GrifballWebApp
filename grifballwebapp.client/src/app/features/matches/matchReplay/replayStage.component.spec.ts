@@ -216,7 +216,8 @@ describe('ReplayStageComponent', () => {
     button('Close').click();
     await update();
     expect(gone('.rp-panel--help')).toBeTrue();
-    await key('KeyM');
+    await key('Slash');
+    expect(find('.rp-panel--help').textContent).toContain('Sound on, off');
     await key('Escape');
     expect(gone('.rp-panel--help')).toBeTrue();
   });

@@ -71,6 +71,17 @@ public class SpartanAnimationsController(ISpartanClipFiles clips, ISpartanClipsN
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable, "application/problem+json")]
     public Task<IActionResult> GetThrusterModel(CancellationToken ct) => ServeAsync(SpartanClips.ThrusterModel, ct);
 
+    /// <summary>
+    /// The game's own sounds of the hammer and the sword (a GLB with no scene: one MP3 of every recording, and in <c>extras.sounds</c>
+    /// where each is in it), which the replay's theater view plays once the visitor turns its sound on. Kept and served as the ball
+    /// model is; 503 only while none has ever been kept.
+    /// </summary>
+    [AllowAnonymous]
+    [HttpGet("objects/sounds", Name = "GetReplaySounds")]
+    [ProducesResponseType<FileResult>(StatusCodes.Status200OK, SpartanClipsFile.ContentType)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable, "application/problem+json")]
+    public Task<IActionResult> GetReplaySounds(CancellationToken ct) => ServeAsync(SpartanClips.Sounds, ct);
+
     private async Task<IActionResult> ServeAsync(string weaponClass, CancellationToken ct)
     {
         if (await clips.VersionAsync(weaponClass, ct) is not { } version)

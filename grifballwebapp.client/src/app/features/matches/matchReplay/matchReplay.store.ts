@@ -150,6 +150,11 @@ export class MatchReplayStore {
     return firstValueFrom(this.animations.getThrusterModel().pipe(catchError(() => of(null))));
   }
 
+  /** The game's own sounds, or null while the server has none to give: they are not waited for. */
+  sounds(): Promise<Blob | null> {
+    return firstValueFrom(this.animations.getReplaySounds().pipe(catchError(() => of(null))));
+  }
+
   /** Loading (also before the inputs are handed over), loaded, or failed. */
   readonly state = computed<MatchReplayState>(() => {
     if (this.file.failed())

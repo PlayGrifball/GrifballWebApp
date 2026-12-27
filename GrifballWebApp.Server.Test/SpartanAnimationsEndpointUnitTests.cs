@@ -186,6 +186,22 @@ public class SpartanAnimationsEndpointUnitTests
     }
 
     [Test]
+    public async Task GetReplaySounds_Should_ServeTheKeptSounds_AndSayToAskAgain_When_NoneIsKept()
+    {
+        var none = await Controller().GetReplaySounds(CancellationToken.None) as ObjectResult;
+        _clips.VersionAsync("sounds", Arg.Any<CancellationToken>()).Returns("50d5");
+        _clips.OpenAsync("sounds", Arg.Any<CancellationToken>()).Returns(Content(1, 2));
+
+        var served = await Controller().GetReplaySounds(CancellationToken.None) as FileStreamResult;
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(none!.StatusCode, Is.EqualTo(StatusCodes.Status503ServiceUnavailable));
+            Assert.That((served!.ContentType, served.EntityTag?.ToString()), Is.EqualTo(("model/gltf-binary", "\"50d5\"")));
+        }
+    }
+
+    [Test]
     public async Task GetBallModel_Should_ServeTheKeptBallModelWithItsVersion()
     {
         _clips.VersionAsync("ball-model", Arg.Any<CancellationToken>()).Returns("b411");

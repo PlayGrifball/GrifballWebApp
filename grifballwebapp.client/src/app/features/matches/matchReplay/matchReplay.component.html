@@ -52,6 +52,7 @@
           @if (view() !== '2d' && !sceneLost()) {
             <div class="mr-options">
               <app-replay-choices of="camera" />
+              <app-replay-choices of="sound" />
               @if (view() === 'theater') {
                 <app-replay-choices of="court" />
                 <app-replay-choices of="outlines" />

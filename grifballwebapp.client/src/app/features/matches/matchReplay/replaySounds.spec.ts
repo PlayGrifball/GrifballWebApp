@@ -1,6 +1,8 @@
-import { readReplay } from './replayFile';
+import { momentsAt, readReplay } from './replayFile';
 import { sampleReplayFile } from './replayFile.testing';
-import { Cue, cuesBetween, cuesOf, Ears, recordingsOf, replaySounds, SoundSheet } from './replaySounds';
+import { toScene } from './replayScene';
+import { Cue, cuesBetween, cuesOf, Ears, readSounds, recordingsOf, replaySounds, SoundSheet } from './replaySounds';
+import { fakeContext, soundsFile } from './replaySounds.testing';
 
 const replayOf = (weapon: string, melee: number[][]) => readReplay(sampleReplayFile({
   weapons: [0, 1].map(player => ({ tick: 600, player, weapon })), actions: { jump: [], melee, thrust: [], sprint: [] },
@@ -40,54 +42,38 @@ describe('replaySounds', () => {
     expect(recordingsOf(sheet, { ...cue, sound: 'unheard of' })).toEqual([]);
   });
 
-  /** A browser's sound, as far as the replay uses it. */
-  const fakeContext = () => {
-    const started: { at: number, length: number, rate: number, place: number[] | null }[] = [];
-    const value = () => ({ value: 0 });
-    const listener = { positionX: value(), positionY: value(), positionZ: value(), forwardX: value(), forwardY: value(), forwardZ: value(), upX: value(), upY: value(), upZ: value() };
-    const context = {
-      listener, destination: {}, resume: jasmine.createSpy('resume').and.resolveTo(), suspend: jasmine.createSpy('suspend').and.resolveTo(), close: jasmine.createSpy('close').and.resolveTo(),
-      createGain: () => ({ gain: value(), connect: () => undefined }), decodeAudioData: () => Promise.resolve({}),
-      createPanner: () => ({ kind: 'panner', positionX: value(), positionY: value(), positionZ: value(), connect: () => undefined }),
-      createBufferSource: () => {
-        const source = {
-          playbackRate: { value: 1 }, to: null as { kind?: string, positionX: { value: number }, positionZ: { value: number } } | null,
-          connect(to: never) { source.to = to; return to; },
-          start(_: number, at: number, length: number) { started.push({ at, length, rate: source.playbackRate.value, place: source.to?.kind === 'panner' ? [source.to.positionX.value, source.to.positionZ.value] : null }); },
-        };
-        return source;
-      },
-    };
-    return { context, started, listener };
-  };
+  it('reads the render service\'s file, and nothing from another', () => {
+    const read = readSounds(soundsFile())!;
+    expect(read.sheet.events).toEqual({ hammerSwing: [[[0, 0.5]]] });
+    expect([...new Uint8Array(read.recording)]).toEqual([7, 8, 9, 10]);
+    expect(readSounds(soundsFile({}))).toBeNull();
+    expect(readSounds(new ArrayBuffer(8))).toBeNull();
+    expect(readSounds(new ArrayBuffer(64))).toBeNull();
+    expect(readSounds(soundsFile().slice(0, 100))).toBeNull();
+  });
+
   const ears: Ears = { position: [1, 2, 3], forward: [0, 0, -1], up: [0, 1, 0] };
-  const feet = (x: number, y: number) => [x, 0, -y] as const;
 
-  it('plays them only once turned on and while the film plays, from where their maker is, as fast as it plays', async () => {
-    const { context, started, listener } = fakeContext();
-    const sounds = replaySounds(replayOf('Gravity Hammer', [[700, 0]]), sheet, new ArrayBuffer(4), () => context as unknown as AudioContext);
-    sounds.at(695, 1, ears, null, feet);
-    sounds.at(701, 1, ears, null, feet);
+  it('plays them while the film plays, from where their maker is, as fast as it plays', () => {
+    const { context: { listener }, started, browser } = fakeContext();
+    const replay = replayOf('Gravity Hammer', [[700, 0]]);
+    const sounds = replaySounds(replay, sheet, browser, {} as AudioBuffer, {} as AudioNode);
+    sounds.at(701, 1, ears, null);
+    sounds.at(695, 1, ears, null);
+    sounds.at(701, 0, ears, null);
     expect(started).toEqual([]);
-
-    expect(await sounds.on(true)).toBeTrue();
-    sounds.at(695, 1, ears, null, feet);
-    sounds.at(701, 0, ears, null, feet);
-    expect(started).toEqual([]);
-    sounds.at(695, 0.5, ears, null, feet);
-    sounds.at(701, 0.5, ears, null, feet);
+    sounds.at(695, 0.5, ears, null);
+    sounds.at(701, 0.5, ears, null);
 
     expect(started).toHaveSize(2);
     expect([started[1].at, started[1].length, started[1].rate]).toEqual([2, 0.3, 0.5]);
-    expect(started[1].place![0]).toBeCloseTo(-10 + 20 * 101 / 1200, 3);
+    const ana = momentsAt(replay, 701).find(m => m.player.id === 0)!;
+    const [x, , z] = toScene(replay, ana.x, ana.y, ana.z, true);
+    expect(started[1].place).toEqual([x, z]);
     expect([listener.positionX.value, listener.forwardZ.value, listener.upY.value]).toEqual([1, -1, 1]);
     // Through her own eyes they are at the ears
-    sounds.at(695, 1, ears, 0, feet);
-    sounds.at(701, 1, ears, 0, feet);
+    sounds.at(695, 1, ears, 0);
+    sounds.at(701, 1, ears, 0);
     expect(started[3].place).toBeNull();
-    expect(await sounds.on(false)).toBeFalse();
-    expect(context.suspend).toHaveBeenCalledTimes(1);
-    await sounds.dispose();
-    expect(context.close).toHaveBeenCalledTimes(1);
   });
 });

@@ -2,6 +2,7 @@ import { DOCUMENT } from '@angular/common';
 import { computed, DestroyRef, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { ClipPoint, shotAt, withPoint } from './replayClipPath';
 import { clock } from './replayFile';
+import { ReplayHearing } from './replayHearing';
 import { ReplayPlayback } from './replayPlayback';
 import { CANVAS_RECORDER, endingOf, FILE_SAVER, Recording } from './replayRecorder';
 import type { ReplayScene } from './replayScene';
@@ -19,6 +20,7 @@ export const longestClip = 180_000;
 @Injectable()
 export class ReplayClips {
   private readonly playback = inject(ReplayPlayback);
+  private readonly hearing = inject(ReplayHearing);
   private readonly recorder = inject(CANVAS_RECORDER);
   private readonly save = inject(FILE_SAVER);
 
@@ -113,7 +115,7 @@ export class ReplayClips {
     if (!this.begin('recording')) return;
     try {
       // One before this may tell of its end only now
-      const started = this.recorder.start(stage.canvas, () => { if (this.recording === started) void this.stop(); });
+      const started = this.recorder.start(stage.canvas, () => { if (this.recording === started) void this.stop(); }, this.hearing.stream());
       this.recording = started;
       stage.scene.drawUnseen(true);
     } catch {

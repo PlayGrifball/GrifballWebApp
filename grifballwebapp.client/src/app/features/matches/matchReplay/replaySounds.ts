@@ -2,6 +2,7 @@ import { hash } from './gameBeams';
 import { BLAST_AFTER } from './gameHammerBlast';
 import { momentsAt, Replay, weaponAt } from './replayFile';
 import { firstPersonClassOf } from './replayFirstPerson';
+import { toScene } from './replayScene';
 
 /**
  * What the theater sounds like: the game's own recordings, each played when the film says what makes it, from where it is made. The render
@@ -60,17 +61,30 @@ const MOST_BETWEEN = 0.5;
 /** Within this many meters a sound is as loud as it gets, and by how much it fades beyond. */
 const NEAR = 4;
 const FADES = 1.1;
-/** How loud all of it is, and a sound of the player looked through, which is at the ears. */
-const VOLUME = 0.7;
 
-/** Plays a match's sounds. Nothing sounds until `on(true)`, which a browser only allows from something the visitor did. */
-export function replaySounds(replay: Replay, sheet: SoundSheet, file: ArrayBuffer, make: () => AudioContext = () => new AudioContext()) {
+/** What a file of sounds holds: where each is, and the recording they are all in. */
+export interface SoundFile { sheet: SoundSheet, recording: ArrayBuffer }
+
+/** 'glTF', and the kinds of a GLB's two chunks: 'JSON' and 'BIN'. */
+const GLB = 0x46546c67, JSON_CHUNK = 0x4e4f534a, BINARY_CHUNK = 0x004e4942;
+
+/** Reads the render service's file: a GLB with no scene, whose binary chunk is the recording and whose `extras.sounds` is the sheet. Null for anything else. */
+export function readSounds(file: ArrayBuffer): SoundFile | null {
+  const view = new DataView(file);
+  if (file.byteLength < 28 || view.getUint32(0, true) !== GLB || view.getUint32(16, true) !== JSON_CHUNK) return null;
+  const after = 20 + view.getUint32(12, true);
+  if (after + 8 > file.byteLength || view.getUint32(after + 4, true) !== BINARY_CHUNK) return null;
+  const said = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 20, after - 20))) as { extras?: { sounds?: Partial<SoundSheet> } };
+  const events = said.extras?.sounds?.events;
+  return events ? { sheet: { events }, recording: file.slice(after + 8, after + 8 + view.getUint32(after, true)) } : null;
+}
+
+/** Plays a match's sounds in a browser's sound (`context`), from its `recordings`, into `out`. */
+export function replaySounds(replay: Replay, sheet: SoundSheet, context: BaseAudioContext, recordings: AudioBuffer, out: AudioNode) {
   const cues = cuesOf(replay);
-  let context: AudioContext | null = null, recordings: AudioBuffer | null = null, volume: GainNode | null = null;
-  let last: number | null = null, sounding = false;
+  let last: number | null = null;
 
-  const playAt = (cue: Cue, place: readonly [number, number, number] | null, rate: number) => {
-    if (!context || !recordings || !volume) return;
+  const play = (cue: Cue, place: readonly [number, number, number] | null, rate: number) => {
     for (const [at, length] of recordingsOf(sheet, cue)) {
       const source = context.createBufferSource();
       source.buffer = recordings;
@@ -82,36 +96,18 @@ export function replaySounds(replay: Replay, sheet: SoundSheet, file: ArrayBuffe
         from.refDistance = NEAR;
         from.rolloffFactor = FADES;
         [from.positionX.value, from.positionY.value, from.positionZ.value] = place;
-        source.connect(from).connect(volume);
-      } else source.connect(volume);
+        source.connect(from).connect(out);
+      } else source.connect(out);
       source.start(0, at, length);
     }
   };
 
   return {
-    /** Turns the sound on or off. Gives whether it is on. */
-    async on(wanted: boolean): Promise<boolean> {
-      if (wanted && !context) {
-        context = make();
-        volume = context.createGain();
-        volume.gain.value = VOLUME;
-        volume.connect(context.destination);
-        // The file is handed over: decoding takes it apart
-        recordings = await context.decodeAudioData(file.slice(0));
-      }
-      sounding = wanted;
-      if (wanted) await context?.resume();
-      else await context?.suspend();
-      return sounding;
-    },
-    /**
-     * The film is at `tick` now, playing at `speed` times its own (0: it does not play). `ears` are the camera's, `within` whose
-     * eyes it looks through; `feet` puts a place of the film's in the scene's meters.
-     */
-    at(tick: number, speed: number, ears: Ears, within: number | null, feet: (x: number, y: number, z: number | null) => readonly [number, number, number]) {
+    /** The film is at `tick` now, playing at `speed` times its own (0: it does not play). `ears` are the camera's, `within` whose eyes it looks through. */
+    at(tick: number, speed: number, ears: Ears, within: number | null) {
       const from = last;
       last = tick;
-      if (!sounding || !context || from === null || speed <= 0) return;
+      if (from === null || speed <= 0) return;
       const now = cuesBetween(cues, from, tick, MOST_BETWEEN * replay.tickRate);
       if (now.length === 0) return;
       const { listener } = context;
@@ -121,15 +117,8 @@ export function replaySounds(replay: Replay, sheet: SoundSheet, file: ArrayBuffe
       const moments = new Map(momentsAt(replay, tick).map(m => [m.player.id, m]));
       for (const cue of now) {
         const maker = moments.get(cue.player);
-        if (maker) playAt(cue, cue.player === within ? null : feet(maker.x, maker.y, maker.z), speed);
+        if (maker) play(cue, cue.player === within ? null : toScene(replay, maker.x, maker.y, maker.z, true), speed);
       }
-    },
-    async dispose() {
-      sounding = false;
-      await context?.close();
-      context = null;
     },
   };
 }
-
-export type ReplaySounds = ReturnType<typeof replaySounds>;

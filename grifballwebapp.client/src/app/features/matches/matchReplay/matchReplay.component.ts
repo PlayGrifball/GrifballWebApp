@@ -11,6 +11,7 @@ import { ReplayChoicesComponent } from './replayChoices.component';
 import { ReplayClips } from './replayClips';
 import { ReplayClipsComponent } from './replayClips.component';
 import { ReplayFeedComponent } from './replayFeed.component';
+import { ReplayHearing } from './replayHearing';
 import { ReplayFlight } from './replayFlight';
 import { ReplayIconComponent } from './replayIcon.component';
 import { ReplayPlayback, ReplayView } from './replayPlayback';
@@ -49,7 +50,7 @@ const maxClipTries = 10;
     '[style.--team-second]': '`var(--hud-${teamHues[1]})`',
     '[style.--team-second-text]': '`var(--hud-${teamHues[1]}-text)`',
   },
-  providers: [MatchReplayStore, ReplayPlayback, ReplayClips, { provide: ReplayFlight, useFactory: () => new ReplayFlight(!prefersStill()) }],
+  providers: [MatchReplayStore, ReplayPlayback, ReplayHearing, ReplayClips, { provide: ReplayFlight, useFactory: () => new ReplayFlight(!prefersStill()) }],
 })
 export class MatchReplayComponent {
   protected readonly teamHues = teamHues;
@@ -57,6 +58,7 @@ export class MatchReplayComponent {
   private readonly playback = inject(ReplayPlayback);
   private readonly flight = inject(ReplayFlight);
   private readonly clips = inject(ReplayClips);
+  private readonly hearing = inject(ReplayHearing);
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
   private readonly makeScene = inject(REPLAY_SCENE);
@@ -196,6 +198,7 @@ export class MatchReplayComponent {
         scene.flight(this.flight);
         this.scene.set(scene);
         this.clips.stage.set({ scene, canvas });
+        this.hearing.scene.set(scene);
       }).catch(() => {
         // No WebGL here, or the view's code did not load: say so rather than leave an empty box
         if (!gone) this.sceneLost.set(true);
@@ -204,6 +207,7 @@ export class MatchReplayComponent {
         gone = true;
         this.scene.set(null);
         this.clips.stage.set(null);
+        this.hearing.scene.set(null);
         this.spartansShown.set(0);
         this.spartansArriving.set(0);
         made?.dispose();

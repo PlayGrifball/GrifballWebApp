@@ -14,6 +14,8 @@ import { getBallModel } from '../fn/spartan-animations/get-ball-model';
 import { GetBallModel$Params } from '../fn/spartan-animations/get-ball-model';
 import { getFirstPersonAnimations } from '../fn/spartan-animations/get-first-person-animations';
 import { GetFirstPersonAnimations$Params } from '../fn/spartan-animations/get-first-person-animations';
+import { getReplaySounds } from '../fn/spartan-animations/get-replay-sounds';
+import { GetReplaySounds$Params } from '../fn/spartan-animations/get-replay-sounds';
 import { getSpartanAnimations } from '../fn/spartan-animations/get-spartan-animations';
 import { GetSpartanAnimations$Params } from '../fn/spartan-animations/get-spartan-animations';
 import { getThrusterModel } from '../fn/spartan-animations/get-thruster-model';
@@ -186,6 +188,45 @@ export class SpartanAnimationsService extends BaseService {
    */
   getThrusterModel(params?: GetThrusterModel$Params, context?: HttpContext): Observable<Blob> {
     const resp = this.getThrusterModel$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<Blob>): Blob => r.body)
+    );
+  }
+
+  /** Path part for operation `getReplaySounds()` */
+  static readonly GetReplaySoundsPath = '/objects/sounds';
+
+  /**
+   * The game's own sounds of the hammer and the sword (a GLB with no scene: one MP3 of every recording, and in `extras.sounds`
+   * where each is in it), which the replay's theater view plays once the visitor turns its sound on. Kept and served as the ball
+   * model is; 503 only while none has ever been kept.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `getReplaySounds()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getReplaySounds$Response(params?: GetReplaySounds$Params, context?: HttpContext): Observable<StrictHttpResponse<Blob>> {
+    const obs = getReplaySounds(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * The game's own sounds of the hammer and the sword (a GLB with no scene: one MP3 of every recording, and in `extras.sounds`
+   * where each is in it), which the replay's theater view plays once the visitor turns its sound on. Kept and served as the ball
+   * model is; 503 only while none has ever been kept.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `getReplaySounds$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getReplaySounds(params?: GetReplaySounds$Params, context?: HttpContext): Observable<Blob> {
+    const resp = this.getReplaySounds$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<Blob>): Blob => r.body)
     );

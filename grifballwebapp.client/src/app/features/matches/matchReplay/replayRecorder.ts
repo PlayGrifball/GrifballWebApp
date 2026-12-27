@@ -10,12 +10,14 @@ export interface Recording {
 export interface CanvasRecorder {
   /** Whether this browser can. */
   readonly able: boolean;
-  /** Starts; throws when the browser refuses after all. `ended` is told when it is over, also when the browser ends it itself. */
-  start(canvas: HTMLCanvasElement, ended: () => void): Recording;
+  /** Starts, with what is heard when there is `sound`; throws when the browser refuses after all. `ended` is told when it is over, also when the browser ends it itself. */
+  start(canvas: HTMLCanvasElement, ended: () => void, sound?: MediaStream | null): Recording;
 }
 
 /** The kinds of video asked for, the best first: MP4 opens everywhere, WebM is what older browsers make. */
 export const videoTypes = ['video/mp4;codecs=avc1.640033', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'] as const;
+/** The kind asked for first when there is sound: the one every player plays. */
+export const videoTypeWithSound = 'video/mp4;codecs=avc1.640033,mp4a.40.2';
 /** Pictures a second, and bits a second: a court full of thin lines and fast Spartans needs them. */
 const pictures = 60;
 const bits = 20_000_000;
@@ -88,12 +90,16 @@ const letGo = (stream: MediaStream) => { for (const track of stream.getTracks())
 /** The browser's own recorder. */
 export function browserRecorder(): CanvasRecorder {
   const types = videoTypesOf();
+  const withSound = [...(globalThis.MediaRecorder?.isTypeSupported(videoTypeWithSound) ? [videoTypeWithSound] : []), ...types];
   return {
     able: types.length > 0 && typeof HTMLCanvasElement !== 'undefined' && 'captureStream' in HTMLCanvasElement.prototype,
-    start(canvas, ended) {
+    start(canvas, ended, sound) {
       const stream = canvas.captureStream(pictures);
+      // Copies: the recording's end stops its tracks, and the replay sounds on
+      const heard = sound?.getAudioTracks() ?? [];
+      for (const track of heard) stream.addTrack(track.clone());
       try {
-        return record(stream, types, ended);
+        return record(stream, heard.length > 0 ? withSound : types, ended);
       } catch (error) {
         letGo(stream);
         throw error;
