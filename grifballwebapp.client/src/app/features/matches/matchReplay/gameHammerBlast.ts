@@ -379,7 +379,7 @@ export function gameHammerBlast(THREE: Three, blast: HammerBlast, load: (url: st
   // One is there from the start, unseen: its shader is made with the court's
   const meshes = [make()];
   meshes[0].visible = false;
-  const right = new THREE.Vector3(), up = new THREE.Vector3(), ahead = new THREE.Vector3();
+  const left = new THREE.Vector3(), up = new THREE.Vector3(), ahead = new THREE.Vector3();
   return {
     group,
     /** The longest any of it lasts, seconds. */
@@ -406,11 +406,11 @@ export function gameHammerBlast(THREE: Three, blast: HammerBlast, load: (url: st
         uniforms['seconds'].value = now.since;
         uniforms['alpha'].value = gameFunction(blast.alpha, inputs);
         ahead.set(Math.cos(now.yaw) * Math.cos(now.pitch), Math.sin(now.pitch), -Math.sin(now.yaw) * Math.cos(now.pitch));
-        right.set(Math.sin(now.yaw), 0, Math.cos(now.yaw));
-        up.crossVectors(right, ahead);
+        left.set(-Math.sin(now.yaw), 0, -Math.cos(now.yaw));
+        up.crossVectors(ahead, left);
         const size = blast.size * gameFunction(blast.scale, inputs) * blast.unitMeters;
         const turn: InstanceType<Three['Matrix4']> = uniforms['turn'].value;
-        turn.makeBasis(right, up, ahead);
+        turn.makeBasis(left, up, ahead);
         mesh.quaternion.setFromRotationMatrix(turn);
         mesh.scale.set(size * gameFunction(blast.scaleX, inputs), size, size);
         mesh.position.copy(now.at);
