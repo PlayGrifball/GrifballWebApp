@@ -8,7 +8,7 @@ import { Ears, readSounds, replaySounds, SoundSheet } from './replaySounds';
 export const AUDIO_CONTEXT = new InjectionToken<() => AudioContext>('AUDIO_CONTEXT', { providedIn: 'root', factory: () => () => new AudioContext() });
 
 /** How loud all of it is: the busiest moment of a match, heard through a player's eyes, stays within what a speaker can play. */
-const VOLUME = 0.6;
+const VOLUME = 0.55;
 /** The camera looks this straight up or down: what is up for its ears is then not the sky. */
 const STRAIGHT = 0.99;
 
