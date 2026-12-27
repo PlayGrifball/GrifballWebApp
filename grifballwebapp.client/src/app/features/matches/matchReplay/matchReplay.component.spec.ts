@@ -698,12 +698,12 @@ describe('MatchReplayComponent', () => {
     fixture.detectChanges();
     expect(scenes[0].plainCourt).toHaveBeenCalled();
     expect([pressed('Real map'), pressed('Plain court')]).toEqual(['false', 'true']);
-    expect(JSON.parse(localStorage.getItem(THEATER_STORAGE_KEY)!)).toEqual({ map: 'plain', outlines: true, events: 'goals' });
+    expect(JSON.parse(localStorage.getItem(THEATER_STORAGE_KEY)!)).toEqual({ map: 'plain', outlines: true, events: 'goals', sound: false });
 
     button('Real map').click();
     fixture.detectChanges();
     expect(scenes[0].court).toHaveBeenCalledTimes(2);
-    expect(JSON.parse(localStorage.getItem(THEATER_STORAGE_KEY)!)).toEqual({ map: 'real', outlines: true, events: 'goals' });
+    expect(JSON.parse(localStorage.getItem(THEATER_STORAGE_KEY)!)).toEqual({ map: 'real', outlines: true, events: 'goals', sound: false });
   });
 
   it('starts on the plain court, never asking for the real one, when the visitor chose it last time', async () => {
@@ -729,6 +729,23 @@ describe('MatchReplayComponent', () => {
     expect(component.courtDropped()).toBeFalse();
   });
 
+  it('asks for the sounds once the sound is turned on in a 3D view, and keeps the choice', async () => {
+    await load();
+    expect(button('Sound on')).toBeUndefined();
+    button('3D').click();
+    fixture.detectChanges();
+    await settle();
+    fixture.detectChanges();
+    expect(button('Sound off').getAttribute('aria-pressed')).toBe('true');
+    http.expectNone('/api/objects/sounds');
+    button('Sound on').click();
+    fixture.detectChanges();
+    http.expectOne('/api/objects/sounds').flush(new Blob(), { status: 503, statusText: 'Service Unavailable' });
+    await settle();
+    expect(playback.says()).toBe('The sounds are not here yet');
+    expect(JSON.parse(localStorage.getItem(THEATER_STORAGE_KEY)!).sound).toBeTrue();
+  });
+
   it('turns the outlines off and on, and keeps the choice', async () => {
     await load();
     await toTheater();
@@ -736,7 +753,7 @@ describe('MatchReplayComponent', () => {
     button('Outlines off').click();
     fixture.detectChanges();
     expect(scenes[0].outlines).toHaveBeenCalledWith(false);
-    expect(JSON.parse(localStorage.getItem(THEATER_STORAGE_KEY)!)).toEqual({ map: 'real', outlines: false, events: 'goals' });
+    expect(JSON.parse(localStorage.getItem(THEATER_STORAGE_KEY)!)).toEqual({ map: 'real', outlines: false, events: 'goals', sound: false });
     button('Outlines on').click();
     fixture.detectChanges();
     expect(scenes[0].outlines.calls.mostRecent().args).toEqual([true]);

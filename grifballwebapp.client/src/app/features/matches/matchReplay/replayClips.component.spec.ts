@@ -64,7 +64,7 @@ describe('ReplayClipsComponent', () => {
     await make();
     await goTo(660);
     await click('Record');
-    expect(start).toHaveBeenCalledOnceWith(canvas, jasmine.any(Function));
+    expect(start).toHaveBeenCalledOnceWith(canvas, jasmine.any(Function), null);
     expect(playback.playing()).toBeTrue();
     expect(names()).toEqual(['Stop and save the video']);
     await goTo(720);

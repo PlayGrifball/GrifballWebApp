@@ -53,11 +53,12 @@ export class ReplayPlayback {
   /** The free camera was last turned to by a clip, not by the visitor: their mouse stays theirs. */
   takenByClip = false;
 
-  /** The choices kept for the visitor's next visit: the theater's court, the Spartans' outlines, and what the event buttons stop at. */
+  /** The choices kept for the visitor's next visit: the theater's court, the Spartans' outlines, what the event buttons stop at, and whether it sounds. */
   private readonly chosen = signal(isPlatformBrowser(inject(PLATFORM_ID)) ? readTheaterPreferences() : defaultTheaterPreferences);
   readonly map = computed(() => this.chosen().map);
   readonly outlines = computed(() => this.chosen().outlines);
   readonly eventChoice = computed(() => this.chosen().events);
+  readonly sound = computed(() => this.chosen().sound);
 
   /** What is on its way or missing in the theater, in a few words; empty when all is there. */
   readonly notice = signal('');
@@ -240,6 +241,10 @@ export class ReplayPlayback {
     this.keep({ outlines });
   }
 
+  chooseSound(sound: boolean): void {
+    this.keep({ sound });
+  }
+
   private keep(choice: Partial<ReturnType<typeof readTheaterPreferences>>): void {
     this.chosen.update(chosen => ({ ...chosen, ...choice }));
     saveTheaterPreferences(this.chosen());
@@ -272,6 +277,7 @@ export class ReplayPlayback {
     nextPlayer: () => this.changePlayer(1),
     nextCamera: () => this.holdNext(),
     outlines: () => this.toggleOutlines(),
+    sound: () => this.toggleSound(),
     ...Object.fromEntries(cameras.map(({ mode }) => [mode, () => { if (this.view() !== '2d') this.hold(mode); }])),
   };
 
@@ -279,6 +285,12 @@ export class ReplayPlayback {
     if (this.view() === '2d') return;
     const at = cameras.findIndex(({ mode }) => mode === this.camera());
     this.hold(cameras[(at + 1) % cameras.length].mode);
+  }
+
+  private toggleSound(): void {
+    if (this.view() === '2d') return;
+    this.chooseSound(!this.sound());
+    this.say(`Sound ${this.sound() ? 'on' : 'off'}`);
   }
 
   private toggleOutlines(): void {

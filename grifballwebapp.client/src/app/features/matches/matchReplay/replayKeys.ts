@@ -5,7 +5,7 @@ import type { CameraMode } from './replayScene';
 export type PlayerCommand =
   | 'play' | 'back' | 'forward' | 'stepBack' | 'stepForward' | 'previousEvent' | 'nextEvent' | 'eventChoice'
   | 'slower' | 'faster' | 'previousPlayer' | 'nextPlayer' | 'nextCamera' | CameraMode
-  | 'outlines' | 'point' | 'record' | 'interface' | 'help' | 'fullScreen';
+  | 'outlines' | 'sound' | 'point' | 'record' | 'interface' | 'help' | 'fullScreen';
 
 /** The cameras, in the order of their keys (1 to 6) and their buttons. */
 export const cameras: readonly { mode: CameraMode, name: string }[] = [
@@ -24,7 +24,7 @@ const commands: Record<string, PlayerCommand> = {
   KeyZ: 'previousPlayer', KeyX: 'nextPlayer', KeyV: 'nextCamera',
   Digit1: 'orbit', Digit2: 'top', Digit3: 'free', Digit4: 'follow', Digit5: 'third', Digit6: 'first',
   KeyK: 'point', KeyR: 'record',
-  KeyO: 'outlines', KeyU: 'interface', KeyH: 'help', KeyM: 'help', Slash: 'help', KeyF: 'fullScreen',
+  KeyO: 'outlines', KeyU: 'interface', KeyH: 'help', KeyM: 'sound', Slash: 'help', KeyF: 'fullScreen',
 };
 
 /** The keys that fly the free camera: to the right, up and ahead. */
@@ -71,6 +71,7 @@ export const keyGroups: readonly { name: string, hints: readonly KeyHint[] }[] =
     { keys: ['−', '='], does: 'Slower, faster' },
     { keys: ['B', 'N'], does: 'Previous, next event' },
     { keys: ['G'], does: 'Events: goals alone, or all' },
+    { keys: ['M'], does: 'Sound on, off' },
   ] },
   { name: 'Camera', hints: [
     { keys: ['V'], does: 'Next camera' },

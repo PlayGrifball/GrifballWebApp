@@ -98,6 +98,19 @@ describe('browserRecorder', () => {
     expect(FakeMediaRecorder.made.at(-1)!.options.mimeType).toBe('video/webm;codecs=vp9');
   });
 
+  it('records what is heard with it, as MP4 with the sound every player plays where the browser can, and stops only its own copy', async () => {
+    FakeMediaRecorder.browser.says = 'video/';
+    const copy = { stop: jasmine.createSpy('stop copy') }, own = { clone: () => copy, stop: jasmine.createSpy('stop own') };
+    const tracks: { stop: () => void }[] = [track];
+    const filmed = { captureStream: () => ({ getTracks: () => tracks, addTrack: (added: typeof copy) => tracks.push(added) }) } as unknown as HTMLCanvasElement;
+    const recording = browserRecorder().start(filmed, none, { getAudioTracks: () => [own] } as unknown as MediaStream);
+    expect(FakeMediaRecorder.made.at(-1)!.options.mimeType).toBe('video/mp4;codecs=avc1.640033,mp4a.40.2');
+    await recording.stop();
+    expect([track.stop, copy.stop, own.stop].map(spy => spy.calls.count())).toEqual([1, 1, 0]);
+    browserRecorder().start(canvas, none, { getAudioTracks: () => [] } as unknown as MediaStream);
+    expect(FakeMediaRecorder.made.at(-1)!.options.mimeType).toBe('video/mp4;codecs=avc1.640033');
+  });
+
   it('is over when every kind fails after its start', async () => {
     const ended = jasmine.createSpy('ended');
     const recording = browserRecorder().start(canvas, ended);

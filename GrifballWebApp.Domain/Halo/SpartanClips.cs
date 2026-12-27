@@ -40,14 +40,18 @@ public class SpartanClips
     /// Spartan's lower back, kept as the ball model is. An older render service has none: the theater then shows none.</summary>
     public const string ThrusterModel = "thruster-model";
 
+    /// <summary>The key of the weapons' own sounds (a GLB with no scene, the render service's <c>GET /objects/sounds</c>: one recording
+    /// of them all, and where each is in it), kept as the ball model is. A render service without them has none: the theater is then silent.</summary>
+    public const string Sounds = "sounds";
+
     /// <summary>The key a weapon class's first-person clips are kept under (the render service's
     /// <c>GET /first-person-animations/{weaponClass}</c>): the class with <c>fp-</c> before it, <c>fp-hammer</c>, <c>fp-sword</c>
     /// and <c>fp-ball</c>. The game's first-person clips play on a player's first-person arms, not on their whole Spartan,
     /// so a class's two files are kept apart.</summary>
     public static string FirstPersonKey(string weaponClass) => $"fp-{weaponClass}";
 
-    /// <summary>Every file kept here: the weapon classes' clips, their first-person clips, the ball and Thruster models and the clips they share.</summary>
-    public static readonly IReadOnlyList<string> Keys = [.. WeaponClasses, .. WeaponClasses.Select(FirstPersonKey), BallModel, ThrusterModel, Shared];
+    /// <summary>Every file kept here: the weapon classes' clips, their first-person clips, the ball and Thruster models, the sounds and the clips they share.</summary>
+    public static readonly IReadOnlyList<string> Keys = [.. WeaponClasses, .. WeaponClasses.Select(FirstPersonKey), BallModel, ThrusterModel, Sounds, Shared];
 
     /// <summary>For EF. Clips begin through <see cref="Ask"/>.</summary>
     private SpartanClips() { }

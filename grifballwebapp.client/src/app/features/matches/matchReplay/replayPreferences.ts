@@ -13,9 +13,11 @@ export interface TheaterPreferences {
   outlines: boolean,
   /** What the previous and next event buttons stop at. */
   events: EventChoice,
+  /** Whether the match sounds: not until the visitor asks for it. */
+  sound: boolean,
 }
 
-export const defaultTheaterPreferences: TheaterPreferences = { map: 'real', outlines: true, events: 'goals' };
+export const defaultTheaterPreferences: TheaterPreferences = { map: 'real', outlines: true, events: 'goals', sound: false };
 
 /** The choices kept on this device; what is missing or not usable (stored text is anyone's to edit) is the default. Never on the server: it has no storage. */
 export function readTheaterPreferences(): TheaterPreferences {
@@ -25,6 +27,7 @@ export function readTheaterPreferences(): TheaterPreferences {
       map: kept?.map === 'plain' ? 'plain' : defaultTheaterPreferences.map,
       outlines: typeof kept?.outlines === 'boolean' ? kept.outlines : defaultTheaterPreferences.outlines,
       events: kept?.events === 'all' ? 'all' : defaultTheaterPreferences.events,
+      sound: kept?.sound === true,
     };
   } catch {
     // Nothing kept, not JSON, or no storage here (the server, a blocked browser)

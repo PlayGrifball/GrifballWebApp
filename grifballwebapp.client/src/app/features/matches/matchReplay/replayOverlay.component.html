@@ -31,6 +31,7 @@
       <button type="button" class="hud-btn ro-btn ro-btn--word" [attr.aria-expanded]="menu() === 'player'" (click)="toggle('player')">Players</button>
       <button type="button" class="hud-btn ro-btn ro-btn--word" [attr.aria-expanded]="menu() === 'clip'" [disabled]="flat()" (click)="toggle('clip')"><app-replay-icon name="record" /> Clip</button>
       <span class="ro-gap"></span>
+      <button type="button" class="hud-btn ro-btn" aria-label="Sound" [attr.aria-pressed]="playback.sound()" [disabled]="flat()" (click)="asked.emit('sound')"><app-replay-icon [name]="playback.sound() ? 'sound' : 'silent'" /></button>
       <button type="button" class="hud-btn ro-btn" [attr.aria-expanded]="menu() === 'settings'" aria-label="Settings" (click)="toggle('settings')"><app-replay-icon name="settings" /></button>
       <button type="button" class="hud-btn ro-btn" aria-label="Keys and help" (click)="asked.emit('help')"><app-replay-icon name="help" /></button>
       <button type="button" class="hud-btn ro-btn" aria-label="Hide everything" (click)="asked.emit('interface')"><app-replay-icon name="hide" /></button>
