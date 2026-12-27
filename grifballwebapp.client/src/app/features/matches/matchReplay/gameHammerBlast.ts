@@ -88,7 +88,7 @@ export function blastsAt(replay: Replay, tick: number, lifespan: number): Blast[
     if (tick - landed >= lifespan * replay.tickRate) continue;
     const moment = momentsAt(replay, landed).find(m => m.player.id === swing.player);
     if (!moment || firstPersonClassOf(moment.weapon, moment.hasBall) !== 'hammer') continue;
-    blasts.push({ seed: hash(swing.tick, swing.player), since: (tick - landed) / replay.tickRate, x: moment.x, y: moment.y, z: moment.z, yaw: moment.yaw ?? moment.heading ?? 0, pitch: moment.pitch ?? 0 });
+    blasts.push({ seed: swing.tick * 64 + swing.player, since: (tick - landed) / replay.tickRate, x: moment.x, y: moment.y, z: moment.z, yaw: moment.yaw ?? moment.heading ?? 0, pitch: moment.pitch ?? 0 });
   }
   return blasts;
 }
