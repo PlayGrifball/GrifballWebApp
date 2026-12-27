@@ -1018,6 +1018,8 @@ export const createReplayScene = async (
     if (shadowDue) drawOnce();
     else copies?.seenBy(camera);
     view.see(camera, drawCourt);
+    // Only while a hammer's blast is out: what it bends and lights is the picture so far
+    if (display && hammerBlasts?.over.any()) hammerBlasts.over.draw(renderer, camera, display.seen());
     let armed = false;
     if (mode === 'first') {
       lightArms();
