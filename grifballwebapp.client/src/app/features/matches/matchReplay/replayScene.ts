@@ -1020,6 +1020,8 @@ export const createReplayScene = async (
     let armed = false;
     if (mode === 'first') {
       lightArms();
+      // The floor shows the court, not the arms and the sword that are drawn over it
+      occlusion?.takeMirrored();
       armed = firstPerson.draw(renderer, camera);
     }
     const smoothing = temporal;

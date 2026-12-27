@@ -322,6 +322,7 @@ the film alone (scrubbing and pausing re-pose at once; nothing keeps time of its
   clips' own camera motion with it. The view is 78 degrees across, the game's default.
 - **Drawn over the court**: the arms are a scene of their own, lit like the court (its sky's light and its sun), drawn after
   it with the depth cleared by a camera whose near plane is 1 cm: no wall or teammate before the eye cuts into them.
+  The floor does not mirror them (`gameScreenMirrors.ts`): the frame it reads is taken before they are drawn.
 - **Not there yet**: a player whose render has no `fp-arms` (renders made before them) is looked through as before. Until
   a class's clips come, another class's `hold` stands in; with none, the arms stand as loaded. The arms of the last four
   players looked through are kept.

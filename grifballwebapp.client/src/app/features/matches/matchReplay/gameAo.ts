@@ -542,6 +542,13 @@ export function gameAo(THREE: Three, renderer: AoRenderer, tunables: AoTunables 
     },
     /** What the mirrors' passes are drawn with (null without them): their shaders are to be made ahead. */
     get mirrored() { return mirrors?.looks ?? null; },
+    /** The next frame mirrors this one as it is now, and not what is drawn over it yet. */
+    takeMirrored() {
+      if (!mirrors) return;
+      const before = renderer.getRenderTarget();
+      mirrors.take(over);
+      renderer.setRenderTarget(before);
+    },
     /** What is mirrored on the screen is worked out from now on, from the same pictures. */
     mirror(given: GameScreenMirrors) {
       mirrors = given;
