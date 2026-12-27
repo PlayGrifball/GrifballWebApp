@@ -297,6 +297,21 @@ them, `replayDying.ts` how they go by the game's rules, `replayBodies.ts` is the
 - **Through the eyes of a player who dies**, the camera steps back out of them and watches the body until they live again.
 - **Reduced motion**: nobody is thrown; they sink down where they died.
 
+### The hammer's blast
+
+A Gravity Hammer's swing lands 0.6 s after the film records it (36 ticks: the time of each of 248 kills by a blast in one match), and the game
+sends out its blast then. `gameHammerBlast.ts` draws it from the court file's own `effects.models.hammerBlast` (the render service's README), at the
+place and along the aim its holder has at that moment, for every swing of a hammer whose holder lives to see it land:
+
+- **the waves**: a curved sheet for each of the three shots, its pattern slid and thrown about, colored by the game's palette over its half second;
+- **the streaks**: 15 that fly ahead in a cone, the same ones each time the same swing is watched;
+- **the ring** that bends what is seen through it, and **the light** on what stands round it: both read the picture as drawn so far
+  (`GameDisplayPass.seen`), which is copied only while a blast is out. The light is no lamp: one that comes and goes would have every shader
+  made again.
+
+A court file made before the blast was exported has none, and nothing is drawn. Not drawn: the shimmer behind each wave, its small pieces, and the kick
+to the camera.
+
 ### First person
 
 The first-person camera on a player looks through their eyes as the game's theater does: their own arms (their render's

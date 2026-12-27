@@ -10,6 +10,7 @@ import { reverseDepth } from './gameDepth';
 import { DisplayRenderer, GAME_EXPOSURE_EV, GameDisplayPass, gameDisplayPass, readGameDisplay } from './gameDisplay';
 import { gameBeams, hash, readGameBeams } from './gameBeams';
 import { gameEffects, readGameEffects } from './gameEffects';
+import { blastsAt, gameHammerBlast, HammerBlasts, readHammerBlast } from './gameHammerBlast';
 import { cardTimer, gameScale } from './gameScale';
 import { behindUniforms, lookBehind } from './gameSoftEdges';
 import { Batches, batchPieces, canBatch, partsTurned } from './gameBatches';
@@ -1017,6 +1018,8 @@ export const createReplayScene = async (
     if (shadowDue) drawOnce();
     else copies?.seenBy(camera);
     view.see(camera, drawCourt);
+    // Only while a hammer's blast is out: what it bends and lights is the picture so far
+    if (display && hammerBlasts?.over.any()) hammerBlasts.over.draw(renderer, camera, display.seen());
     let armed = false;
     if (mode === 'first') {
       lightArms();
@@ -1218,6 +1221,8 @@ export const createReplayScene = async (
   let realCourt: Group | null = null;
   // The real court's own scoreboard (gameScoreboard.ts), and the score it was last asked to show
   let scoreboard: ScoreboardView | null = null;
+  /** The hammers' blasts, when the court's file has what the game draws them with. */
+  let hammerBlasts: HammerBlasts | null = null;
   let scores: readonly number[] = [];
   /** The largest side this device keeps a Spartan's pictures at (spartanTexture). */
   const spartanTextureHere = (): number => {
@@ -1699,6 +1704,20 @@ export const createReplayScene = async (
     }
   };
 
+  /** The hammers' blasts, when the court's file has what the game draws them with. Gives what takes them away again. */
+  const armHammers = (environment: unknown, load: (url: string) => InstanceType<Three['Texture']>, exposed: { value: number }): (() => void) => {
+    const blast = readHammerBlast(environment);
+    if (!blast) return () => undefined;
+    const blasts = gameHammerBlast(THREE, blast, load, { behind, exposed });
+    hammerBlasts = blasts;
+    scene.add(blasts.group);
+    return () => {
+      blasts.group.removeFromParent();
+      blasts.dispose();
+      hammerBlasts = null;
+    };
+  };
+
   /**
    * What a court's file places with the game's sky, each when the file carries it: the sky dome's stars beside the sky,
    * and in the court file's own axes (the model's) the Forge beacons' effect, the map's other effects (its waterfall)
@@ -1723,6 +1742,7 @@ export const createReplayScene = async (
     const placedEffects = readGameEffects(environment);
     const effects = placedEffects ? gameEffects(THREE, placedEffects, load, undefined, 1, fog, { seconds: () => shownAt, seed: filmSeed(replay) }, { behind, exposed }) : null;
     if (effects) model.add(effects.group);
+    const putOut = armHammers(environment, load, exposed);
     const placedStream = readGameStream(environment);
     const stream = placedStream ? gameStream(THREE, placedStream, load, undefined, 1, fog, behind) : null;
     if (stream) model.add(stream.group);
@@ -1742,6 +1762,7 @@ export const createReplayScene = async (
       effects?.dispose();
       stream?.group.removeFromParent();
       stream?.dispose();
+      putOut();
     } };
   };
 
@@ -2111,6 +2132,7 @@ export const createReplayScene = async (
       }
       alive = new Set(now.keys());
       firstPersonPose = watchedPose(now);
+      hammerBlasts?.show(blastsAt(replay, shownAt * replay.tickRate, hammerBlasts.lifespan), at => toScene(replay, at.x, at.y, at.z, true));
       showBall(carrier, looseBall);
     },
     look,
