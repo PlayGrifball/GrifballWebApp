@@ -54,7 +54,7 @@ import { GAME_VOLUME_FOG, gameVolumeUniforms, GameReflectionVolume, GameVolumeUn
 import { applyEnergySwords, applyHardLights, BladeView, exposeLightBeams, applyInfiniteCoatings, boundsOf, hardLightSort, joinCoatedParts, keepInView, onPhone, releaseDecodedPictures, releaseModel, SceneGraphicsFactory, sharedPictures, sharedTextures, sharpenTextures, shrinkTextures, textureMegabytes, webglGraphics } from '../../players';
 import { PlayerMoment, Replay, ReplayCourt, ReplayPlayer } from './replayFile';
 import { teamColor } from './replayCourt';
-import { Gait, gaitAt } from './replayGait';
+import { Gait, gaitAt, strideFeet } from './replayGait';
 import { CameraShot, chaseShot, eyeFieldOfView, eyeHeight, eyeShot, Triple } from './replayCamera';
 import type { ReplayFlight } from './replayFlight';
 import { createFirstPersonArms, FirstPersonPose } from './replayArms';
@@ -165,6 +165,8 @@ const aFrame = () => new Promise<void>(go => {
 });
 /** Shown this much farther on (or back) at once, the film was sought through, not played. */
 const SEEK_SECONDS = 1;
+/** Slower than this (feet a second) legs that are only swung take no steps one would hear. */
+const STEPS_FROM = 0.5;
 /**
  * The sun's shadow map: its texels a side, and how far from the court's middle it reaches, in court spans: far enough
  * that the map's tall pieces round the court (its towers, which shade half the floor in the game's pictures) are in it.
@@ -267,6 +269,8 @@ export interface ReplayScene {
   shot(): CameraShot;
   /** Has the camera at a shot, whoever would move it, until the next; null lets go of it where it is, the free camera's to fly on. */
   film(shot: CameraShot | null): void;
+  /** How many times the feet of a player shown now have come down this life, as their legs are drawn; null while they stand, fly or are not there. */
+  steps(player: number): number | null;
   /** Draws on while its canvas is off the screen, or not: it is being recorded. */
   drawUnseen(on: boolean): void;
   /** Stands the player's own Spartan model in for their figure. False when it could not be shown. */
@@ -2106,6 +2110,13 @@ export const createReplayScene = async (
         // The flight goes on from here, looking as it looks
         flight?.aim(camera.getWorldDirection(aim).toArray());
       }
+    },
+    steps(player) {
+      const moment = shown?.[0].find(m => m.player.id === player);
+      if (!moment) return null;
+      const found = clipsFor(weaponClassOf(moment.weapon, moment.hasBall));
+      if (found) return mover.steps(moment, ...found);
+      return moment.height > 0 || moment.speed < STEPS_FROM ? null : Math.floor((moment.walked / strideFeet) * 2);
     },
     drawUnseen(on) {
       unseenToo = on;

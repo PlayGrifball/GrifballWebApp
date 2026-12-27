@@ -45,6 +45,16 @@ describe('playerMover', () => {
     expect(places.size).toBeLessThanOrEqual(3);
   });
 
+  it('counts the steps a runner takes, and none of who stands or flies', () => {
+    const stepsAt = (replay: ReturnType<typeof runs>, tick: number) => playerMover(replay, meters).steps(momentsAt(replay, tick).find(m => m.player.id === 0)!, 'hammer', set);
+    const replay = runs(20);
+    expect(stepsAt(replay, 700)).toBeNull();
+    const [before, after] = [stepsAt(replay, 1000)!, stepsAt(replay, 1060)!];
+    // 6 meters a second, 4.8 a stride of two
+    expect(after - before).toBeGreaterThanOrEqual(2);
+    expect(after - before).toBeLessThanOrEqual(3);
+  });
+
   it('lets a standing player\'s feet be, and tells the floor under one in the air', () => {
     expect(poseAt(runs(20), 700).change).toEqual({ turn: 0, pitch: 0, dip: 0, floor: -0, left: null, right: null });
   });

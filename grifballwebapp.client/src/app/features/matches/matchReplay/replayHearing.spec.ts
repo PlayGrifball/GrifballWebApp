@@ -13,7 +13,7 @@ describe('ReplayHearing', () => {
   let browser: ReturnType<typeof fakeContext>;
   let makes: jasmine.Spy;
   let sounds: jasmine.Spy;
-  const scene = { shot: () => ({ position: [0, 5, 10] as [number, number, number], target: [0, 5, 0] as [number, number, number] }) };
+  const scene = { shot: () => ({ position: [0, 5, 10] as [number, number, number], target: [0, 5, 0] as [number, number, number] }), steps: () => null };
 
   beforeEach(() => {
     localStorage.removeItem(THEATER_STORAGE_KEY);

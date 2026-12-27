@@ -427,6 +427,15 @@ describe('createReplayScene', () => {
     scene.dispose();
   });
 
+  it('tells the steps a player shown has taken, and none for who is not there', async () => {
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+    expect(scene.steps(0)).toBeNull();
+    // Ana has walked 6.7 feet, of a stride's 9; Bo stands
+    scene.show(momentsAt(replay, 1000), null, 1000);
+    expect([scene.steps(0), scene.steps(1), scene.steps(9)]).toEqual([1, null, null]);
+    scene.dispose();
+  });
+
   it('has the camera where a clip wants it, whoever else would move it, and lets go of it there', async () => {
     const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
     const flight = new ReplayFlight(false);

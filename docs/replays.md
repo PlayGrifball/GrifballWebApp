@@ -193,8 +193,8 @@ A match with a replay has a Replay section (`features/matches/matchReplay`) with
   refuses a refresh, leaves the kept file served and costs no error row (one warning a run). The render service's
   `crouch` variant of the clips is not used by the theater, so it is not kept.
 
-- **The sounds** (`GET objects/sounds`) are the game's own of the hammer and the sword: swings, lunges, the blast, a weapon drawn (a GLB
-  with no scene, about 450 KB: one MP3 of every recording, and in `extras.sounds` where each is in it), from the render service's
+- **The sounds** (`GET objects/sounds`) are the game's own: the hammer's and the sword's swings, lunges, blast and drawing, and the
+  thruster, footsteps, jumps, landings and a body's fall on the court's floor (a GLB with no scene, under 1 MB: one MP3 of every recording, and in `extras.sounds` where each is in it), from the render service's
   `GET /objects/sounds`, kept and served as the ball's model is. The browser asks for them only once the visitor turns the sound on (a button in the 3D
   and theater views, or M; off until then, and remembered), and plays each when the film says so (`replaySounds.ts`), from where it
   is made, as heard from the camera. A video recorded with the sound on has it too.
