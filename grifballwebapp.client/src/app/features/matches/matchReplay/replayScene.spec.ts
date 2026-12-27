@@ -755,6 +755,8 @@ describe('with the game\'s own clips', () => {
         scene.show(momentsAt(replay, tick), null);
         expect(part('b_pelvis').position.x).withContext(`tick ${tick}`).toBeCloseTo(5, 5);
       }
+      // A foot a second is a shift of weight to the clips, not a step
+      expect(scene.steps(0)).toBeNull();
       // A carrier's hands hold no weapon, whichever class's clips move them
       scene.show(momentsAt(replay, 1000), null);
       expect(inHands()).toEqual([]);

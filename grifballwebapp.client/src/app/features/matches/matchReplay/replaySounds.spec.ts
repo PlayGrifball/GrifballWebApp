@@ -101,6 +101,12 @@ describe('replaySounds', () => {
     const [x, , z] = toScene(replay, ana.x, ana.y, ana.z, true);
     expect(started[1].place).toEqual([x, z]);
     expect([listener.positionX.value, listener.forwardZ.value, listener.upY.value]).toEqual([1, -1, 1]);
+    // A body falls where it died, through the dead one's eyes too, though nobody is there any more
+    const falls = fakeContext(), dead = replaySounds(replay, { events: { bodyFall: [[[3, 0.4]]] } }, falls.browser, {} as AudioBuffer, {} as AudioNode);
+    dead.at(1230, 1, ears, 1, none);
+    dead.at(1240, 1, ears, 1, none);
+    const [fx, , fz] = toScene(replay, 5, 5, null, true);
+    expect(falls.started.map(s => [s.at, s.place])).toEqual([[3, [fx, fz]]]);
     // Through her own eyes they are at the ears
     sounds.at(695, 1, ears, 0, none);
     sounds.at(701, 1, ears, 0, none);
