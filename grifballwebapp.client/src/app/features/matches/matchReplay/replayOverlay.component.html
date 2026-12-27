@@ -29,6 +29,7 @@
       <button type="button" class="hud-btn ro-btn ro-btn--word" [attr.aria-expanded]="menu() === 'speed'" (click)="toggle('speed')">Speed {{playback.speed()}}×</button>
       <button type="button" class="hud-btn ro-btn ro-btn--word" [attr.aria-expanded]="menu() === 'camera'" [disabled]="flat()" (click)="toggle('camera')"><app-replay-icon name="camera" /> Camera</button>
       <button type="button" class="hud-btn ro-btn ro-btn--word" [attr.aria-expanded]="menu() === 'player'" (click)="toggle('player')">Players</button>
+      <button type="button" class="hud-btn ro-btn ro-btn--word" [attr.aria-expanded]="menu() === 'clip'" [disabled]="flat()" (click)="toggle('clip')"><app-replay-icon name="record" /> Clip</button>
       <span class="ro-gap"></span>
       <button type="button" class="hud-btn ro-btn" [attr.aria-expanded]="menu() === 'settings'" aria-label="Settings" (click)="toggle('settings')"><app-replay-icon name="settings" /></button>
       <button type="button" class="hud-btn ro-btn" aria-label="Keys and help" (click)="asked.emit('help')"><app-replay-icon name="help" /></button>
@@ -41,6 +42,7 @@
         @switch (open) {
           @case ('speed') { <app-replay-choices of="speed" /> }
           @case ('camera') { <app-replay-choices of="camera" /> }
+          @case ('clip') { <app-replay-clips /> }
           @case ('player') { <app-replay-roster /> }
           @case ('settings') {
             <app-replay-choices of="view" />

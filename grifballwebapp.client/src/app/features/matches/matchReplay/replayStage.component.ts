@@ -1,4 +1,5 @@
 import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, input, signal, untracked, viewChild } from '@angular/core';
+import { ReplayClips } from './replayClips';
 import { ReplayFlight, turnCaught, turnDragged } from './replayFlight';
 import { ReplayFullScreen } from './replayFullScreen';
 import { readPad } from './replayGamepad';
@@ -43,6 +44,7 @@ interface Held { startX: number, startY: number, x: number, y: number, flies: bo
 export class ReplayStageComponent {
   protected readonly playback = inject(ReplayPlayback);
   private readonly flight = inject(ReplayFlight);
+  private readonly clips = inject(ReplayClips);
   /** The whole player: the keys are its own while the focus is anywhere in it. */
   readonly area = input<HTMLElement>();
 
@@ -208,6 +210,8 @@ export class ReplayStageComponent {
     else if (command === 'fullScreen') this.toggleFullScreen();
     else if (command === 'help') this.help.update(shown => !shown);
     else if (command === 'interface') this.toggleInterface();
+    else if (command === 'point') this.clips.add();
+    else if (command === 'record') this.clips.toggleRecord();
     else this.playback.run(command);
   }
 
@@ -252,8 +256,8 @@ export class ReplayStageComponent {
     this.showFlight.set(true);
     clearTimeout(this.hinting);
     this.hinting = setTimeout(() => this.showFlight.set(false), hintFor);
-    if (!this.flewOff) this.catchMouse();
-    this.flewOff = false;
+    if (!this.flewOff && !this.playback.takenByClip) this.catchMouse();
+    this.flewOff = this.playback.takenByClip = false;
   }
 
   private land(): void {

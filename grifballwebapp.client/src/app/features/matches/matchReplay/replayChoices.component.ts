@@ -3,7 +3,7 @@ import { cameras } from './replayKeys';
 import { ReplayPlayback, replaySpeeds } from './replayPlayback';
 
 /** What there is to choose of the replay's view. */
-export type ReplayChoice = 'view' | 'camera' | 'speed' | 'court' | 'outlines' | 'shown' | 'events';
+export type ReplayChoice = 'view' | 'camera' | 'speed' | 'court' | 'outlines' | 'shown' | 'marks' | 'events';
 
 interface ChoiceOption { name: string, on: boolean, choose: () => void }
 
@@ -33,7 +33,7 @@ export class ReplayChoicesComponent {
 }
 
 const labels: Record<ReplayChoice, string> = {
-  view: 'View', camera: 'Camera', speed: 'Playback speed', court: 'Court', outlines: 'Outlines', shown: 'Shown on the court', events: 'Jump to',
+  view: 'View', camera: 'Camera', speed: 'Playback speed', court: 'Court', outlines: 'Outlines', shown: 'Shown on the court', marks: 'In the picture', events: 'Jump to',
 };
 
 const choices: Record<ReplayChoice, (playback: ReplayPlayback) => ChoiceOption[]> = {
@@ -43,5 +43,6 @@ const choices: Record<ReplayChoice, (playback: ReplayPlayback) => ChoiceOption[]
   court: playback => ([['real', 'Real map'], ['plain', 'Plain court']] as const).map(([map, name]) => ({ name, on: playback.map() === map, choose: () => playback.chooseMap(map) })),
   outlines: playback => ([[true, 'Outlines on'], [false, 'Outlines off']] as const).map(([on, name]) => ({ name, on: playback.outlines() === on, choose: () => playback.chooseOutlines(on) })),
   shown: ({ names, trails }) => ([['Names', names], ['Trails', trails]] as const).map(([name, shown]) => ({ name, on: shown(), choose: () => shown.set(!shown()) })),
+  marks: ({ names }) => [{ name: 'Names and rings', on: names(), choose: () => names.set(!names()) }],
   events: playback => ([['goals', 'Goals'], ['all', 'All events']] as const).map(([events, name]) => ({ name, on: playback.eventChoice() === events, choose: () => playback.chooseEvents(events) })),
 };

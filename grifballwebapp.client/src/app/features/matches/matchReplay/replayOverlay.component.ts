@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, model, output } from '@angular/core';
 import { ReplayChoicesComponent } from './replayChoices.component';
+import { ReplayClipsComponent } from './replayClips.component';
 import { ReplayFeedComponent } from './replayFeed.component';
 import { ReplayFlight } from './replayFlight';
 import { ReplayHintsComponent } from './replayHints.component';
@@ -12,7 +13,7 @@ import { ReplayTimelineComponent } from './replayTimeline.component';
 import { ReplayTransportComponent } from './replayTransport.component';
 
 /** The menus of the overlay's bar. */
-export type OverlayMenu = 'camera' | 'player' | 'speed' | 'settings';
+export type OverlayMenu = 'camera' | 'player' | 'speed' | 'clip' | 'settings';
 
 /**
  * What lies over the picture in full screen, as in a game's theater: the score and the kills at the top, which stay, and at
@@ -20,7 +21,7 @@ export type OverlayMenu = 'camera' | 'player' | 'speed' | 'settings';
  */
 @Component({
   selector: 'app-replay-overlay',
-  imports: [ReplayChoicesComponent, ReplayFeedComponent, ReplayHintsComponent, ReplayIconComponent, ReplayRosterComponent, ReplayScoreComponent, ReplayTimelineComponent, ReplayTransportComponent],
+  imports: [ReplayChoicesComponent, ReplayClipsComponent, ReplayFeedComponent, ReplayHintsComponent, ReplayIconComponent, ReplayRosterComponent, ReplayScoreComponent, ReplayTimelineComponent, ReplayTransportComponent],
   templateUrl: './replayOverlay.component.html',
   styleUrl: './replayOverlay.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

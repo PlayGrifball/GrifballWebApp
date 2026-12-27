@@ -1,0 +1,44 @@
+:host {
+  display: grid;
+  gap: 8px;
+}
+
+.rk,
+.rk-points {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.rk-title {
+  color: var(--hud-muted);
+  font-size: var(--hud-text-sm);
+}
+
+.rk-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+}
+
+.rk-dot {
+  color: var(--hud-red-text);
+}
+
+.rk-points {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rk-point {
+  display: inline-flex;
+}
+
+.rk-hint {
+  margin: 0;
+  color: var(--hud-muted);
+  font-size: var(--hud-text-sm);
+}
