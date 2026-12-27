@@ -230,9 +230,23 @@ export function gameScreenMirrors(THREE: Three, last: InstanceType<Three['WebGLR
   const none = pass('game-mirrors-none', 'void main() { gl_FragColor = vec4( 0.0 ); }', {});
   /** The last frame's way from the world to its picture; null before there is one. */
   let was: InstanceType<Three['Matrix4']> | null = null, size = '', frames = 0;
+  /** Whether `halved` has the last frame already, as it was before something was drawn over the court (take). */
+  let taken = false;
   const looks = new THREE.Group(), plane = new THREE.PlaneGeometry(2, 2);
   for (const material of [halving, rays, smearing, spread]) looks.add(new THREE.Mesh(plane, material));
+  const halve = (screen: MirrorPass['screen']) => {
+    halved.setSize(Math.max(1, Math.ceil(last.width / 2)), Math.max(1, Math.ceil(last.height / 2)));
+    screen(halving, halved);
+  };
   return {
+    /**
+     * The frame as it is now is what the next one mirrors: for a frame that has more drawn over the court (a player's own
+     * arms, a hand's length from the eye, which are nowhere near the floor that would show them).
+     */
+    take(screen: MirrorPass['screen']) {
+      halve(screen);
+      taken = true;
+    },
     /** Something with each of its passes' materials, for their shaders to be made before the first frame that has one before it. */
     looks,
     /** The mirrored light of what `camera` sees, into the materials' layer. */
@@ -252,10 +266,9 @@ export function gameScreenMirrors(THREE: Three, last: InstanceType<Three['WebGLR
         (to['pixels'].value as InstanceType<Three['Vector2']>).set(width, height);
         to['turn'].value = frames++ % 8;
         (spread.uniforms['half2'].value as InstanceType<Three['Vector2']>).set(across, down);
-        halved.setSize(across, down);
         small.setSize(across, down);
         smeared.setSize(across, down);
-        screen(halving, halved);
+        if (!taken) halve(screen);
         screen(rays, small);
         screen(smearing, smeared);
         screen(spread, target, layer);
@@ -263,6 +276,7 @@ export function gameScreenMirrors(THREE: Three, last: InstanceType<Three['WebGLR
         screen(none, target, layer);
         empty = now;
       }
+      taken = false;
       size = now;
       was = (was ?? new THREE.Matrix4()).multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     },

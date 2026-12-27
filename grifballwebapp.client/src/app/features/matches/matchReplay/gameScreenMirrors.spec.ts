@@ -66,6 +66,19 @@ describe('gameScreenMirrors', () => {
     mirrors.dispose();
   });
 
+  it('mirrors a frame as it was taken, without what was drawn over it after, and the one after that whole', () => {
+    const { last, drawn, mirrors, materials, frame, pass } = mirroring();
+    frame();
+
+    drawn.length = 0;
+    mirrors.take(pass.screen);
+    expect(drawn.map(d => d.name)).toEqual(['game-mirrors-halved']);
+    expect([(drawn[0].target as THREE.WebGLRenderTarget).width, (drawn[0].target as THREE.WebGLRenderTarget).height]).toEqual([401, 225]);
+    expect(materials.get('game-mirrors-halved')!.uniforms['frame'].value).toBe(last.texture);
+    expect(frame()).toEqual(['game-mirrors', 'game-mirrors-smeared', 'game-mirrors-spread']);
+    expect(frame()).toEqual(['game-mirrors-halved', 'game-mirrors', 'game-mirrors-smeared', 'game-mirrors-spread']);
+  });
+
   it('is not looked for from so high up that no floor could show any, and says so to the materials once', () => {
     const { camera, frame } = mirroring();
     expect(HIGHEST).toBeCloseTo(27.4, 1);

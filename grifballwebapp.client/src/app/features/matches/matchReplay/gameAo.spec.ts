@@ -201,7 +201,9 @@ describe('gameAo', () => {
   it('has what is mirrored on the screen worked out from its pictures for each frame, and none of it for a cubemap\'s face', () => {
     const { renderer, drawn } = fakeRenderer();
     const scene = new THREE.Scene(), ao = gameAo(THREE, renderer), camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.2, 500);
-    const mirrors = { draw: jasmine.createSpy('draw'), leave: jasmine.createSpy('leave'), looks: new THREE.Group(), dispose: jasmine.createSpy('dispose') };
+    // Nothing to take before they are looked for
+    ao.takeMirrored();
+    const mirrors = { take: jasmine.createSpy('take', () => renderer.setRenderTarget({} as never)).and.callThrough(), draw: jasmine.createSpy('draw'), leave: jasmine.createSpy('leave'), looks: new THREE.Group(), dispose: jasmine.createSpy('dispose') };
     ao.mirror(mirrors);
 
     ao.draw(scene, camera);
@@ -213,6 +215,11 @@ describe('gameAo', () => {
     ao.draw(scene, camera, 128);
     expect(mirrors.draw).toHaveBeenCalledTimes(1);
     expect(mirrors.leave).toHaveBeenCalledOnceWith(jasmine.objectContaining({ width: 128, target: read, layer: 2 }));
+    // A frame taken before more is drawn over it: what comes after is drawn where it would have been
+    const canvas = renderer.getRenderTarget();
+    ao.takeMirrored();
+    expect(mirrors.take).toHaveBeenCalledTimes(1);
+    expect(renderer.getRenderTarget()).toBe(canvas);
     ao.dispose();
     expect(mirrors.dispose).toHaveBeenCalledTimes(1);
   });
