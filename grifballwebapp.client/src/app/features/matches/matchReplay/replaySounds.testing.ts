@@ -23,8 +23,10 @@ export function fakeContext() {
   return { context, started, browser: context as unknown as AudioContext };
 }
 
+const SHEET = { sounds: { events: { hammerSwing: [[[0, 0.5]]] } } };
+
 /** A file of sounds as the render service makes it: a GLB with no scene. */
-export function soundsFile(extras: unknown = { sounds: { events: { hammerSwing: [[[0, 0.5]]] } } }, recording = [7, 8, 9, 10]): ArrayBuffer {
+export function soundsFile(extras: unknown = SHEET, recording = [7, 8, 9, 10]): ArrayBuffer {
   const json = new TextEncoder().encode(JSON.stringify({ asset: { version: '2.0' }, extras }));
   const padded = Math.ceil(json.length / 4) * 4;
   const file = new Uint8Array(28 + padded + recording.length).fill(0x20), view = new DataView(file.buffer);
