@@ -6,7 +6,7 @@ import { readReplay } from './replayFile';
 import { sampleReplayFile } from './replayFile.testing';
 
 const always = (value: number): GameFunction => ({ min: value, max: value, of: 'age' });
-const growing = (from: number, to: number): GameFunction => ({ min: from, max: to, of: 'age' });
+const growing = (from: number, to: number): GameFunction => ({ min: from, max: to, of: 'age', segments: [[1, 0, 0, 1, 0]] });
 const ids = { pattern: 1, distortion: 2, alpha: 3, palette: 4, streak: 5, streakAlpha: 6, ripple: 7 };
 const entry = {
   mesh: { positions: [0, 0, 0, 1, 0, 0, 0, 1, 0], normals: [0, 0, 1, 0, 0, 1, 0, 0, 1], uvs: [0, 0, 1, 0, 0, 1] },
