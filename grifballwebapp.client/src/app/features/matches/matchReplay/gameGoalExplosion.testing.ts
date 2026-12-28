@@ -20,6 +20,7 @@ export const model = {
   flash: { radius: 0.3, lifespan: 0.125, near: [0.25, 5], far: [120, 100], edge: [20, 10], size: growing(12, 15, 'camera'), scale: growing(0.1, 1), intensity: always(2), alpha: growing(1, 0), palette: growing(0, 1), repeat: 1.2, exposureAmount: 0.2, depthFade: 0.5, pictures: { base: '1', palette: '2' } },
   light: { from: 0.1, seconds: 2, intensity: growing(0.5, 0), range: growing(15, 0), begins: 0.1, share: 0.4, fade: [30, 60] },
   shake: { amount: 0.01, seconds: 1, distance: 10, byDistance: growing(1, 0), byTime: growing(1, 0), byAngle: always(1) },
+  screen: { seconds: 0.4, distance: 20, byDistance: growing(1, 0), byTime: growing(1, 0), byAngle: always(1), blur: 0.7, replace: 0.5 },
   wave: { radius: 0.3, lifespan: 0.175, near: [2, 3], far: [120, 100], edge: [20, 10], size: always(10), scale: growing(0.1, 1), alpha: growing(1, 0), repeat: 2, strength: 1, depthFade: 0.5, picture: '1', mask: '2' },
   flare: { from: 0.2, seconds: 2, far: [5, 12], brightness: { min: 0, max: 1, of: 'age', segments: [[0.05, 0, 0, 0, 1], [1e30, 0, 0, 0, 0]] }, rings: [{ picture: '1', radius: 6, axis: 0.5, intensity: 3, nearMiddle: true, modulation: 0.8, power: 5 }] },
   sparks: [shower],

@@ -188,6 +188,15 @@ describe('gameDisplay', () => {
     plain.dispose();
   });
 
+  it('turns the picture toward a color as far as it is told to', async () => {
+    const pass = gameDisplayPass(await import('three'), recording(), readGameDisplay({ display: testDisplay() })!);
+    expect(pass.material.uniforms['wash'].value.w).toBe(0);
+    pass.wash([0.6, 0.1, 0], 0.25);
+    expect(pass.material.uniforms['wash'].value.toArray()).toEqual([0.6, 0.1, 0, 0.25]);
+    expect(DISPLAY).toContain('wash.rgb, wash.a)');
+    pass.dispose();
+  });
+
   it('turns the table into floats the pass filters by hand (texel by texel, as the game\'s trilinear sampler), and lets go of all it made', async () => {
     const THREE = await import('three');
     const pass = gameDisplayPass(THREE, recording(), readGameDisplay({ display: testDisplay(2, 65535) })!);

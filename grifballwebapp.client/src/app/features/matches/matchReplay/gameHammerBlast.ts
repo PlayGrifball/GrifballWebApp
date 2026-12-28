@@ -18,7 +18,7 @@ type Triple = [number, number, number];
  * edge on; its light added to the scene; a quarter of the camera's exposure taken; soft against what stands close behind.
  * With it: streaks that fly out ahead (prt3 287235177), a ring that bends the picture behind it (prt3 -1632800235) and a blue light (gldf 715907552).
  * MEASURED (a Grifball film): it hits 36 ticks after the swing is recorded, in each of 248 kills by it. INFERRED: where it stands and
- * which way it bulges (forward, along the aim), how far the ring bends the picture, and how strong the light is beside the court's: it lights
+ * which way it bulges (forward, along the aim), and how strong the light is beside the court's: it lights
  * what is seen by its own color, not by which way it faces. Not drawn: the shimmer behind each wave, its small pieces and the kick to the camera.
  */
 export interface HammerBlast {
@@ -177,12 +177,13 @@ void main() {
 const RIPPLE_FRAGMENT = /* glsl */ `
 uniform sampler2D seen, ripple;
 uniform float bend, unitMeters;
+uniform vec2 lens;        // the projection's own two scales
 varying vec2 vUv;
 varying float vViewZ;
 ${SOFT_EDGE_GLSL}
 void main() {
-  vec2 push = (texture2D(ripple, vUv).rg * 2.0 - 1.0) * bend * softEdge(vViewZ) / max(-vViewZ / unitMeters, 0.1);
-  if (dot(push, push) < 1e-7) discard;
+  vec2 push = (texture2D(ripple, vUv).rg * 2.0 - 1.0) * bend * 0.5 * lens * softEdge(vViewZ) / max(-vViewZ / unitMeters, 0.1);
+  if (dot(push, push) < 1e-10) discard;
   gl_FragColor = vec4(texture2D(seen, clamp(gl_FragCoord.xy * gameBehindTexel - push * vec2(1.0, -1.0), 0.0, 1.0)).rgb, 1.0);
 }`;
 /** The light on the solid things round it: more of what is seen there. */
@@ -201,8 +202,9 @@ void main() {
   float near = clamp(1.0 - distance(at.xyz / at.w, middle) / radius, 0.0, 1.0);
   gl_FragColor = vec4(texture2D(seen, uv).rgb * color * near * near, 1.0);
 }`;
-/** INFERRED (chosen by eye): the ring's push on the picture for a full bend a unit away, and the light's strength beside the court's. */
-const BEND = 0.12;
+/** EXACT: the game keeps its bends in 64ths of a pixel (x the lens's length in pixels / the depth in units). */
+const BEND = 1 / 64;
+/** INFERRED (chosen by eye): the light's strength beside the court's. */
 const LIGHT_SHARE = 0.35;
 
 /** The streaks of every blast at once: thin sheets that lie along the way they fly. */
@@ -279,7 +281,7 @@ function overOf(THREE: Three, blast: HammerBlast, ripple: Texture, behind: Behin
     }));
     const ring = new THREE.Mesh(quad, new THREE.ShaderMaterial({
       name: 'hammer-ripple', vertexShader: OVER_VERTEX, fragmentShader: RIPPLE_FRAGMENT, defines: { FACING: '' }, depthTest: false, depthWrite: false,
-      uniforms: { ...behind, seen, ripple: { value: ripple }, bend: { value: 0 }, unitMeters: { value: unit }, softRange: { value: 0.25 * unit } },
+      uniforms: { ...behind, seen, ripple: { value: ripple }, bend: { value: 0 }, lens: { value: new THREE.Vector2(1, 1) }, unitMeters: { value: unit }, softRange: { value: 0.25 * unit } },
     }));
     lit.frustumCulled = ring.frustumCulled = false;
     ring.renderOrder = 1;
@@ -316,6 +318,8 @@ function overOf(THREE: Three, blast: HammerBlast, ripple: Texture, behind: Behin
     /** Draws it over the court; `so` is the picture so far. */
     draw(renderer: { autoClear: boolean, render(scene: unknown, camera: unknown): void }, camera: InstanceType<Three['Camera']>, so: Texture) {
       seen.value = so;
+      const { elements } = (camera as InstanceType<Three['PerspectiveCamera']>).projectionMatrix;
+      for (const { ring } of pairs) (ring.material.uniforms['lens'].value as InstanceType<Three['Vector2']>).set(elements[0], elements[5]);
       for (const { lit } of pairs) (lit.material.uniforms['middle'].value as InstanceType<Three['Vector3']>).copy(lit.position).applyMatrix4(camera.matrixWorldInverse);
       const clearing = renderer.autoClear;
       renderer.autoClear = false;

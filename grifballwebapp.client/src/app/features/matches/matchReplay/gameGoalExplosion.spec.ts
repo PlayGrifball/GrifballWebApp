@@ -118,6 +118,42 @@ describe('gameGoalExplosion', () => {
     explosions.dispose();
   });
 
+  it('blurs the picture toward where it is seen and turns it to its color, less the later, and the other way when it is behind', () => {
+    const explosions = built(), camera = new THREE.PerspectiveCamera(60, 2), renderer = { autoClear: true, render: jasmine.createSpy('render') }, so = new THREE.Texture();
+    camera.position.copy(eye);
+    camera.lookAt(0, 0.6, 0);
+    camera.updateMatrixWorld();
+    expect(explosions.wash(camera).share).toBe(0);
+    expect(explosions.blur.any()).toBeFalse();
+    explosions.show([now(0)], eye);
+
+    const { color, share } = explosions.wash(camera);
+    explosions.blur.draw(renderer, so);
+
+    const { material } = (renderer.render.calls.mostRecent().args[0] as THREE.Scene).getObjectByName('goal-blur') as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+    const { seen, blur, middle } = material.uniforms;
+    expect(color).toEqual([0.6, 0.3, 0.1]);
+    expect(share).toBeGreaterThan(0.3);
+    expect(blur.value).toBeCloseTo(share / 0.5 * 0.7);
+    expect(seen.value).toBe(so);
+    // The marker, in the middle of the picture (one pixel wide here)
+    expect((middle.value as THREE.Vector2).toArray().map(v => +v.toFixed(3))).toEqual([0.5, 0.5]);
+    explosions.show([now(0.2)], eye);
+    expect(explosions.wash(camera).share).toBeCloseTo(share / 2);
+    camera.rotateY(Math.PI);
+    camera.updateMatrixWorld();
+    explosions.wash(camera);
+    expect(blur.value).toBeLessThan(0);
+    explosions.show([now(0.4)], eye);
+    expect(explosions.wash(camera).share).toBe(0);
+    explosions.dispose();
+    const plain = built({ screen: undefined });
+    plain.show([now(0)], eye);
+    expect([plain.wash(camera).share, plain.blur.any()]).toEqual([0, false]);
+    plain.blur.draw({ autoClear: true, render: () => fail('nothing to draw') }, so);
+    plain.dispose();
+  });
+
   it('kicks the camera less the farther, later and more off its aim it is', () => {
     const explosions = built(), aim = new THREE.Vector3(0, 0, -1);
     expect(explosions.kick(eye, aim)).toEqual({ moves: 0, turns: 0 });

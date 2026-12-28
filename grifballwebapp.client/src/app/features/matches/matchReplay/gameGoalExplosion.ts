@@ -1,6 +1,6 @@
 import { GameFunction, gameFunction, hash, Inputs } from './gameBeams';
 import { BehindUniforms, SOFT_EDGE_GLSL } from './gameSoftEdges';
-import { GoalFlare, goalFlare, GoalLight, goalLight, GoalShake, GoalWave, goalWave, shakeOf } from './gameGoalAir';
+import { GoalFlare, goalFlare, GoalLight, goalLight, GoalScreen, goalScreen, GoalShake, GoalWave, goalWave, shakeOf } from './gameGoalAir';
 import { GoalSparks, sparkSize, SparkWorld, sparksOf } from './gameGoalSparks';
 
 type Three = typeof import('three');
@@ -20,7 +20,7 @@ type Triple = [number, number, number];
  * - Distance: how far the camera is, over the effect's scale and its range, sets sizes, and as the explosion begins how many particles there are.
  * - Order: the layers with the larger sort bias first. Fading: near the camera, far from it, seen edge on, and against what is solid.
  * With it: its light, wave, lens flare and kick to the camera (gameGoalAir.ts) and its sparks (gameGoalSparks.ts). Its scorch is not drawn: the game looks for a
- * place for it a unit along the way it faces (0.2 over the plate, across the court), where there is nothing. Not drawn: the orange wash and the blur over the whole picture.
+ * place for it a unit along the way it faces (0.2 over the plate, across the court), where there is nothing.
  */
 export interface GoalExplosion {
   unitMeters: number;
@@ -42,6 +42,7 @@ export interface GoalExplosion {
   flash: { radius: number, lifespan: number, near: Fade, far: Fade, edge: Fade, size: GameFunction, scale: GameFunction, intensity: GameFunction, alpha: GameFunction, palette: GameFunction, repeat: number, exposureAmount: number, depthFade: number, pictures: { base: string, palette: string } };
   light?: GoalLight;
   shake?: GoalShake;
+  screen?: GoalScreen;
   wave?: GoalWave;
   flare?: GoalFlare;
   sparks?: GoalSparks[];
@@ -402,6 +403,7 @@ export function gameGoalExplosion(THREE: Three, explosion: GoalExplosion, load: 
   const light = explosion.light ? goalLight(THREE, explosion.light, { ...look, perGameValue: view.perGameValue ?? 1 }) : null;
   const wave = explosion.wave ? goalWave(THREE, explosion.wave, look, { bends: picture(named(explosion.wave.picture), false, true), mask: picture(named(explosion.wave.mask), false, true) }, view.behind) : null;
   const flare = explosion.flare ? goalFlare(THREE, explosion.flare, look, id => picture(named(id), true, false), view.behind) : null;
+  const screen = explosion.screen ? goalScreen(THREE, explosion.screen, look, view.behind) : null;
   if (light) group.add(light.lamp);
   if (flare) group.add(flare.group);
   const showers = (explosion.sparks ?? []).map((sparks, index) => {
@@ -490,11 +492,19 @@ export function gameGoalExplosion(THREE: Three, explosion: GoalExplosion, load: 
       dome.scale.setScalar(gameFunction(flash.size, inputs) * gameFunction(flash.scale, inputs) * explosion.scale * unit);
     });
   };
+  const newest = () => {
+    const last = shown.at(-1);
+    return last && { since: last.since, at: [last.at[0], last.at[1] + explosion.marker * unit, last.at[2]] as Triple };
+  };
   return {
     group,
     seconds: explosion.seconds,
     /** What bends the picture as drawn so far: drawn over the court, when there is any. */
     over: { any: () => wave?.any() ?? false, draw: (...args: Parameters<NonNullable<typeof wave>['draw']>) => wave?.draw(...args) },
+    /** What blurs the whole picture as drawn so far, after `wash` has looked through the camera. */
+    blur: { any: () => screen?.any() ?? false, draw: (...args: Parameters<NonNullable<typeof screen>['draw']>) => screen?.draw(...args) },
+    /** How far (0 to 1) the finished picture goes toward which color, through this camera now. */
+    wash: (camera: InstanceType<Three['Camera']>) => ({ color: explosion.colors.primary, share: screen?.show(newest(), camera) ?? 0 }),
     /** The kick to a camera now, for one frame: how far it moves (the scene's meters) and turns (radians), each any way; 0 when there is none. */
     kick(eye: InstanceType<Three['Vector3']>, aim: InstanceType<Three['Vector3']>): { moves: number, turns: number } {
       const { shake } = explosion;
@@ -515,11 +525,11 @@ export function gameGoalExplosion(THREE: Three, explosion: GoalExplosion, load: 
       for (const seed of [...begun.keys()]) if (!current.some(now => now.seed === seed)) begun.delete(seed);
       shown = current;
       // The light, the wave, the glint and the sparks are the newest one's: a goal ends the round long before the next
-      const newest = current.at(-1), marker = newest && { since: newest.since, at: [newest.at[0], newest.at[1] + explosion.marker * unit, newest.at[2]] as Triple };
+      const last = current.at(-1), marker = newest();
       light?.show(marker, new THREE.Vector3(eye.x, eye.y, eye.z));
-      wave?.show(marker, newest?.camera ?? 0);
+      wave?.show(marker, last?.camera ?? 0);
       flare?.show(marker);
-      showSparks(newest, eye);
+      showSparks(last, eye);
       showParticles(current);
       showFlashes(current);
     },
@@ -535,6 +545,7 @@ export function gameGoalExplosion(THREE: Three, explosion: GoalExplosion, load: 
         material.dispose();
       }
       wave?.dispose();
+      screen?.dispose();
       flare?.dispose();
       light?.lamp.dispose();
       for (const dome of domes) dome.material.dispose();

@@ -1013,6 +1013,14 @@ export const createReplayScene = async (
     if (!goalExplosions || still || calm) return () => undefined;
     return kickCamera(THREE, camera, goalExplosions.kick(camera.position, camera.getWorldDirection(new THREE.Vector3())), kicks++);
   };
+  /** What a goal's explosion does to the picture so far: bends it, and (never for who asked for less motion) blurs it and turns it toward its color. */
+  const blowUp = (pass: GameDisplayPass, explosions: GoalExplosions) => {
+    if (explosions.over.any()) explosions.over.draw(renderer, camera, pass.seen());
+    if (calm) return;
+    const { color, share } = explosions.wash(camera);
+    if (explosions.blur.any()) explosions.blur.draw(renderer, pass.seen());
+    pass.wash(color, share);
+  };
   const frame = () => {
     if (making === courtTurn) {
       drawingScale.pause();
@@ -1038,7 +1046,7 @@ export const createReplayScene = async (
     view.see(camera, drawCourt);
     // Only while a hammer's blast is out: what it bends and lights is the picture so far
     if (display && hammerBlasts?.over.any()) hammerBlasts.over.draw(renderer, camera, display.seen());
-    if (display && goalExplosions?.over.any()) goalExplosions.over.draw(renderer, camera, display.seen());
+    if (display && goalExplosions) blowUp(display, goalExplosions);
     let armed = false;
     if (mode === 'first') {
       lightArms();
