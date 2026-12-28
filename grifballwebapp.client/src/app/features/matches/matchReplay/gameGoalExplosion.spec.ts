@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { behindUniforms } from './gameSoftEdges';
 import { kickCamera, shakeOf } from './gameGoalAir';
 import { bornSpark, GoalSparks, sparkSize, SPARK_STEP, sparksOf, stepSpark, swirl } from './gameGoalSparks';
-import { cameraInput, ExplosionSystem, gameGoalExplosion, GoalExplosion, particlesOf, readGoalExplosion } from './gameGoalExplosion';
+import { cameraInput, ExplosionSystem, gameGoalExplosion, GoalExplosion, particlesOf, readGoalExplosion, versionOf } from './gameGoalExplosion';
 import { always, growing, model, pictures, shower, system } from './gameGoalExplosion.testing';
 
 const environment = (over: Record<string, unknown> = {}, own: Record<string, string> = pictures) => ({ effects: { unitMeters: 3, models: { goalExplosion: { ...model, ...over } }, modelPictures: own } });
@@ -152,6 +152,25 @@ describe('gameGoalExplosion', () => {
     expect([plain.wash(camera).share, plain.blur.any()]).toEqual([0, false]);
     plain.blur.draw({ autoClear: true, render: () => fail('nothing to draw') }, so);
     plain.dispose();
+  });
+
+  it('plays the version for how far the camera is: less of it the farther', () => {
+    const versions = [0, 20, 40, 120];
+    expect([0, 19.9, 20, 45, 119, 120].map(units => versionOf({ versions }, units))).toEqual([0, 0, 1, 2, 2, -1]);
+    expect(versionOf({}, 500)).toBe(0);
+    const near = { ...system, name: 'near', versions: [0, 1] }, always = { ...system, name: 'always', versions: [0, 2] };
+    const seen = (units: number) => {
+      const explosions = built({ versions, systems: [near, always] }), far = new THREE.Vector3(0, 0, units * 3);
+      explosions.show([now(0.05)], far);
+      const count = (name: string) => (explosions.group.getObjectByName(name) as THREE.Mesh<THREE.InstancedBufferGeometry>).geometry.instanceCount;
+      const found = [count('goal-near') > 0, count('goal-always') > 0, explosions.group.getObjectByName('goal-flash')!.visible, explosions.over.any(), count('goal-sparks') > 0, explosions.kick(far, new THREE.Vector3(0, 0, -1)).turns > 0];
+      explosions.dispose();
+      return found;
+    };
+    expect(seen(10)).toEqual([true, true, true, true, true, true]);
+    expect(seen(25)).toEqual([true, true, true, true, false, false]);
+    expect(seen(50)).toEqual([false, true, false, false, false, false]);
+    expect(seen(130)).toEqual([false, false, false, false, false, false]);
   });
 
   it('kicks the camera less the farther, later and more off its aim it is', () => {

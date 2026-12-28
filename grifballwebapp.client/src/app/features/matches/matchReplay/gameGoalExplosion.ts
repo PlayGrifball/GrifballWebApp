@@ -31,6 +31,11 @@ export interface GoalExplosion {
   cameraRange: [number, number];
   /** Units a second, each second. */
   gravity: number;
+  /**
+   * Its versions by how far the camera is, in units (EXACT: the tag's lods): from which distance on each is played, and from the last on none is. The first
+   * is all of it; the farther ones are fewer layers, the flash and the wave without their light, sparks, glint, kick and tint, then a few layers alone.
+   */
+  versions?: number[];
   /** The marker's height over the plate (units), and the way the emitters face (the map's axes). */
   marker: number;
   along: Triple;
@@ -68,6 +73,8 @@ export interface ExplosionSystem {
   /** The black, white and middle its brightness is drawn apart by. */
   levels: [number, number, number] | null;
   color: 'primary' | 'secondary';
+  /** From which of the explosion's versions to which it is played; every one without. */
+  versions?: [number, number];
   blend: 'add' | 'over';
   exposureAmount: number;
   depthFade: number;
@@ -141,6 +148,15 @@ export function cameraInput(explosion: GoalExplosion, units: number): number {
   const [near, far] = explosion.cameraRange;
   return Math.min(1, Math.max(0, (units / explosion.effectScale - near) / (far - near)));
 }
+
+/** Which of its versions is seen from this far off, in units: 0 the whole one, and -1 for none. INFERRED: by the distance alone, at each moment (the tag has a time between its looks, 0.05 to 0.15 s). */
+export function versionOf({ versions }: Pick<GoalExplosion, 'versions'>, units: number): number {
+  if (!versions) return 0;
+  const version = versions.filter(from => units >= from).length - 1;
+  return version < versions.length - 1 ? version : -1;
+}
+/** Of its versions, the last with the flash and the wave. */
+const LAST_WITH_FLASH = 1;
 
 /**
  * A system's particles at a moment, the same ones each time the same explosion is watched. `born` and `camera`: how far the camera was as it began
@@ -433,7 +449,9 @@ export function gameGoalExplosion(THREE: Three, explosion: GoalExplosion, load: 
     const world: SparkWorld = { scale: explosion.scale, gravity: explosion.gravity, up: sparks.turned ? [0, 0, -1] : [1, 0, 0] };
     return { sparks, geometry, material, own, axes, world, index, flights: new Map<number, ReturnType<typeof sparksOf>>() };
   });
-  let shown: Explosion[] = [];
+  /** An explosion with how far the camera was as it began and is now, and which of its versions that shows. */
+  type Seen = Explosion & { born: number, version: number, camera: number };
+  let shown: Seen[] = [];
   /** How far the camera was as each explosion began: what sets how many particles it has. */
   const begun = new Map<number, number>();
   const showSparks = (now: Explosion | undefined, eye: { x: number, y: number, z: number }) => {
@@ -462,12 +480,11 @@ export function gameGoalExplosion(THREE: Three, explosion: GoalExplosion, load: 
       for (const attribute of Object.values(own)) attribute.needsUpdate = true;
     }
   };
-  /** An explosion with how far the camera was as it began and is now. */
-  type Seen = Explosion & { born: number, camera: number };
   const showParticles = (current: readonly Seen[]) => {
-    for (const [layer, { geometry, own }] of kinds.entries()) {
+    for (const [layer, { system, geometry, own }] of kinds.entries()) {
       let count = 0;
-      for (const now of current) for (const p of particlesOf(explosion, layer, now, now.born, now.camera)) {
+      const [first, last] = system.versions ?? [0, Infinity];
+      for (const now of current.filter(({ version }) => version >= first && version <= last)) for (const p of particlesOf(explosion, layer, now, now.born, now.camera)) {
         own.center.setXYZ(count, now.at[0] + p.at[0] * unit, now.at[1] + p.at[1] * unit, now.at[2] + p.at[2] * unit);
         own.going.setXYZ(count, ...p.going);
         own.shape.setXYZW(count, p.width * unit, p.height * unit, p.turn, mirrorsIn(p.mirror));
@@ -481,7 +498,7 @@ export function gameGoalExplosion(THREE: Three, explosion: GoalExplosion, load: 
   };
   const showFlashes = (current: readonly Seen[]) => {
     domes.forEach((dome, i) => {
-      const now = current.at(i), age = now ? now.since / flash.lifespan : 1;
+      const now = current.filter(({ version }) => version >= 0 && version <= LAST_WITH_FLASH).at(i), age = now ? now.since / flash.lifespan : 1;
       dome.visible = now !== undefined && age < 1;
       if (!now || age >= 1) return;
       const inputs: Inputs = { age, system: 0, random: 0, camera: now.camera }, { uniforms } = dome.material;
@@ -492,9 +509,10 @@ export function gameGoalExplosion(THREE: Three, explosion: GoalExplosion, load: 
       dome.scale.setScalar(gameFunction(flash.size, inputs) * gameFunction(flash.scale, inputs) * explosion.scale * unit);
     });
   };
-  const newest = () => {
+  /** The newest one's age and its marker's place, while it is seen in one of its versions up to this one. */
+  const newest = (upTo = 0) => {
     const last = shown.at(-1);
-    return last && { since: last.since, at: [last.at[0], last.at[1] + explosion.marker * unit, last.at[2]] as Triple };
+    return last && last.version >= 0 && last.version <= upTo ? { since: last.since, at: [last.at[0], last.at[1] + explosion.marker * unit, last.at[2]] as Triple } : undefined;
   };
   return {
     group,
@@ -508,7 +526,7 @@ export function gameGoalExplosion(THREE: Three, explosion: GoalExplosion, load: 
     /** The kick to a camera now, for one frame: how far it moves (the scene's meters) and turns (radians), each any way; 0 when there is none. */
     kick(eye: InstanceType<Three['Vector3']>, aim: InstanceType<Three['Vector3']>): { moves: number, turns: number } {
       const { shake } = explosion;
-      const strongest = !shake ? 0 : Math.max(0, ...shown.map(now => {
+      const strongest = !shake ? 0 : Math.max(0, ...shown.filter(now => now.version === 0).map(now => {
         const to = new THREE.Vector3(...now.at).sub(eye);
         return shakeOf(shake, explosion.scale, now.since, to.length() / unit, to.angleTo(aim));
       }));
@@ -518,18 +536,18 @@ export function gameGoalExplosion(THREE: Three, explosion: GoalExplosion, load: 
     /** Shows these and no other, seen from `eye` (the scene's meters). */
     show(explosions: readonly Explosion[], eye: { x: number, y: number, z: number }) {
       const current = explosions.slice(0, MOST).map(now => {
-        const camera = cameraInput(explosion, Math.hypot(eye.x - now.at[0], eye.y - now.at[1] - explosion.marker * unit, eye.z - now.at[2]) / unit);
+        const units = Math.hypot(eye.x - now.at[0], eye.y - now.at[1] - explosion.marker * unit, eye.z - now.at[2]) / unit, camera = cameraInput(explosion, units);
         if (!begun.has(now.seed)) begun.set(now.seed, camera);
-        return { ...now, camera, born: begun.get(now.seed) ?? camera };
+        return { ...now, camera, born: begun.get(now.seed) ?? camera, version: versionOf(explosion, units) };
       });
       for (const seed of [...begun.keys()]) if (!current.some(now => now.seed === seed)) begun.delete(seed);
       shown = current;
       // The light, the wave, the glint and the sparks are the newest one's: a goal ends the round long before the next
       const last = current.at(-1), marker = newest();
       light?.show(marker, new THREE.Vector3(eye.x, eye.y, eye.z));
-      wave?.show(marker, last?.camera ?? 0);
+      wave?.show(newest(LAST_WITH_FLASH), last?.camera ?? 0);
       flare?.show(marker);
-      showSparks(last, eye);
+      showSparks(marker && last, eye);
       showParticles(current);
       showFlashes(current);
     },
