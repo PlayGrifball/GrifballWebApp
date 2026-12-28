@@ -85,6 +85,26 @@ describe('gameGoalExplosion', () => {
     explosions.dispose();
   });
 
+  it('draws smoke over what is behind it, jets along their flight, and embers the marker\'s own way, without what a file leaves out', () => {
+    const smoke = { ...system, name: 'smoke', pictures: { base: '1', palette: null, flow: null }, levels: null, solidRed: true, blend: 'over' as const, color: 'secondary' as const, billboard: 'flight' as const, edge: [15, 20], mirrored: [true, true], count: always(12) };
+    const embers = { ...shower, name: 'embers', turned: false, near: null, cameraRange: [1, 15], starts: [0, 0, 1] };
+    const explosions = built({ systems: [smoke], sparks: [embers], light: undefined, wave: undefined, flare: undefined });
+    explosions.show([now(0.2)], eye);
+
+    const drawn = <T extends THREE.BufferGeometry = THREE.BufferGeometry>(name: string) => explosions.group.getObjectByName(name) as THREE.Mesh<T, THREE.ShaderMaterial>;
+    expect(drawn('goal-smoke').material.blending).toBe(THREE.NormalBlending);
+    expect(Object.keys(drawn('goal-smoke').material.defines!)).toEqual(['FLIGHT', 'EDGE', 'SOLID_RED']);
+    // Each mirrored its own way
+    expect(new Set((drawn('goal-smoke').geometry.getAttribute('shape').array as Float32Array).filter((_, i) => i % 4 === 3)).size).toBeGreaterThan(1);
+    // Over the time they have had, the embers have gone the way the explosion faces: the scene's +z
+    const embersNow = drawn('goal-embers').geometry.getAttribute('center').array as Float32Array;
+    const meant = [...embersNow].slice(0, 15).filter((_, i) => i % 3 === 2).reduce((sum, z) => sum + z / 5, 0);
+    expect(meant).toBeGreaterThan(5);
+    expect(explosions.over.any()).toBeFalse();
+    explosions.over.draw({ autoClear: true, render: () => fail('nothing to draw') }, new THREE.PerspectiveCamera(), new THREE.Texture());
+    explosions.dispose();
+  });
+
   it('draws the wave over the picture so far, with the camera\'s own lens', () => {
     const explosions = built(), camera = new THREE.PerspectiveCamera(60, 2), so = new THREE.Texture(), renderer = { autoClear: true, render: jasmine.createSpy('render') };
     explosions.show([now(0.05)], eye);

@@ -318,6 +318,9 @@ void main() {
 }`;
 const smooth = (x: number): number => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
 
+/** Mirrored across is 1, up is 2, as the shader takes them. */
+const mirrorsIn = ([across, up]: [number, number]): number => (across < 0 ? 1 : 0) + (up < 0 ? 2 : 0);
+
 /** How much of a spark is seen this far off, in units over the scale. */
 const sparkFade = ({ near, far }: GoalSparks, away: number): number => (near ? smooth((away - near[0]) / near[1]) : 1) * smooth((far[0] - away) / far[1]);
 
@@ -465,7 +468,7 @@ export function gameGoalExplosion(THREE: Three, explosion: GoalExplosion, load: 
       for (const now of current) for (const p of particlesOf(explosion, layer, now, now.born, now.camera)) {
         own.center.setXYZ(count, now.at[0] + p.at[0] * unit, now.at[1] + p.at[1] * unit, now.at[2] + p.at[2] * unit);
         own.going.setXYZ(count, ...p.going);
-        own.shape.setXYZW(count, p.width * unit, p.height * unit, p.turn, (p.mirror[0] < 0 ? 1 : 0) + (p.mirror[1] < 0 ? 2 : 0));
+        own.shape.setXYZW(count, p.width * unit, p.height * unit, p.turn, mirrorsIn(p.mirror));
         own.look.setXYZW(count, p.frame, p.palette, p.intensity, p.alpha);
         own.burnt.setX(count, p.burnt);
         count++;
