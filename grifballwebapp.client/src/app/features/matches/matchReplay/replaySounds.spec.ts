@@ -51,6 +51,18 @@ describe('replaySounds', () => {
       expect(heard(cuesOf(played([[0, 700, 800], [0, 850, 900], [1, 950, 1000], [3, 1050, 1100]], [], kills)))).toEqual([[801, 1, 'carrierKilled']]);
     });
 
+    it('sounds though its maker died in the same moment', () => {
+      const file = sampleReplayFile({ kills: [{ tick: 1101, victim: 0, killer: 1 }, { tick: 1100, victim: 1, killer: 0 }], score: { teams: [], rounds: [] } });
+      file.lives[1] = { player: 1, death: 1100, t: [600, 500], x: [100, 0], y: [100, 0] };
+      const replay = readReplay(file), { started, panners, browser } = fakeContext();
+      expect(heard(cuesOf(replay))).toEqual([[1101, 1, 'carrierKilled']]);
+      const sounds = replaySounds(replay, { events: { carrierKilled: [[[3, 0.1]]] } }, browser, {} as AudioBuffer, {} as AudioNode);
+      sounds.at(1095, 1, ears, null, none, none);
+      sounds.at(1103, 1, ears, null, none, none);
+      expect(started.map(s => s.at)).toEqual([3]);
+      expect(panners).toEqual([]);
+    });
+
     it('sounds as loud from anywhere, and each team hears its own', () => {
       const { started, panners, browser } = fakeContext();
       const two: SoundSheet = { events: { goalScored: [[[1, 0.1]]], goalConceded: [[[2, 0.1]]] } };

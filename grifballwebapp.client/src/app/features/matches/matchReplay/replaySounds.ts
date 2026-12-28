@@ -73,7 +73,7 @@ function modeCues(replay: Replay): Cue[] {
   ];
 }
 
-/** Every sound of the match that the film tells, in its order: those whose maker is alive as they play. (The footsteps and the fall of the dead come as they are drawn.) */
+/** Every sound of the match that the film tells, in its order: those whose maker is alive as they play, and the mode's own. (The footsteps and the fall of the dead come as they are drawn.) */
 export function cuesOf(replay: Replay): Cue[] {
   const cues: Cue[] = [];
   const add = (tick: number, player: number, sounds: readonly [string, number][] | undefined) => {
@@ -92,7 +92,7 @@ export function cuesOf(replay: Replay): Cue[] {
     for (const flight of flightsOf(life, METERS)) if (flight.to <= life.t[last]) add(flight.to, life.player, [['land', 0]]);
   }
   const lives = (cue: Cue) => replay.players.find(p => p.id === cue.player)?.lives.some(l => l.t[0] <= cue.tick && cue.tick <= (l.death ?? l.t[l.t.length - 1])) ?? false;
-  return [...cues, ...modeCues(replay)].filter(lives).sort((a, b) => a.tick - b.tick);
+  return [...cues.filter(lives), ...modeCues(replay)].sort((a, b) => a.tick - b.tick);
 }
 
 /** Those that play as the film goes from one tick to another: none when it went back, or jumped further than it plays between two frames. */
@@ -191,6 +191,8 @@ export function replaySounds(replay: Replay, sheet: SoundSheet, context: BaseAud
         const maker = moments.get(cue.player);
         if (cue.place) play(cue, cue.place, speed);
         else if (maker) play(cue, cue.player === within ? null : toScene(replay, maker.x, maker.y, maker.z, true), speed);
+        // (the mode's sound even when its maker is dead by now, only not from anywhere)
+        else if (cue.everywhere) play(cue, null, speed);
       }
     },
   };
