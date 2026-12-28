@@ -1033,6 +1033,7 @@ export const createReplayScene = async (
     drawn = now;
     card?.begin();
     moveCamera(seconds);
+    showGoals(true);
     const steady = kicked();
     clearView();
     view.next();
@@ -1259,6 +1260,12 @@ export const createReplayScene = async (
     return at ? [{ tick, at: toScene(replay, at.x, at.y, at.z, true) }] : [];
   });
   const explosionsAt = (seconds: number, lasts: number): Explosion[] => goals.map(({ tick, at }) => ({ seed: tick, since: seconds - tick / replay.tickRate, at })).filter(e => e.since >= 0 && e.since < lasts);
+  /** A goal's explosion is worked out as a frame is drawn, for where the camera is then (it may move while the match stands still); that there is none, as soon as there is. */
+  const showGoals = (drawing: boolean) => {
+    if (!goalExplosions) return;
+    const going = explosionsAt(shownAt, goalExplosions.seconds);
+    if (drawing === going.length > 0) goalExplosions.show(going, camera.position);
+  };
   let scores: readonly number[] = [];
   /** The largest side this device keeps a Spartan's pictures at (spartanTexture). */
   const spartanTextureHere = (): number => {
@@ -2190,7 +2197,7 @@ export const createReplayScene = async (
       }
       alive = new Set(now.keys());
       firstPersonPose = watchedPose(now);
-      goalExplosions?.show(explosionsAt(shownAt, goalExplosions.seconds), camera.position);
+      showGoals(false);
       hammerBlasts?.show(blastsAt(replay, shownAt * replay.tickRate, hammerBlasts.lifespan), at => toScene(replay, at.x, at.y, at.z, true));
       showBall(carrier, looseBall);
     },
