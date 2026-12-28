@@ -1,6 +1,6 @@
 import { hash } from './gameBeams';
 import { BLAST_AFTER } from './gameHammerBlast';
-import { momentsAt, Replay, weaponAt } from './replayFile';
+import { momentsAt, Replay, ReplayKill, weaponAt } from './replayFile';
 import { firstPersonClassOf } from './replayFirstPerson';
 import { flightsOf } from './replayMotion';
 import { toScene } from './replayScene';
@@ -64,6 +64,15 @@ export function goalsOf(replay: Replay): { tick: number, player: number }[] {
   return late > SCORED_WITHIN * replay.tickRate ? [] : scored.flatMap(({ tick, carry }) => (carry ? [{ tick: tick - late, player: carry.player }] : []));
 }
 
+/** What the mode itself plays: each goal, and each carrier killed with the ball in hand (where the killer stands, for all). */
+function modeCues(replay: Replay): Cue[] {
+  const dropped = ({ tick, victim }: ReplayKill) => replay.carries.some(c => c.player === victim && Math.abs(tick - c.to) <= DROPPED_WITHIN);
+  return [
+    ...goalsOf(replay).map(({ tick, player }) => ({ tick, player, sound: 'goalScored', others: 'goalConceded', everywhere: true })),
+    ...replay.kills.flatMap(kill => (kill.killer !== undefined && kill.killer !== kill.victim && dropped(kill) ? [{ tick: kill.tick, player: kill.killer, sound: 'carrierKilled', everywhere: true }] : [])),
+  ];
+}
+
 /** Every sound of the match that the film tells, in its order: those whose maker is alive as they play. (The footsteps and the fall of the dead come as they are drawn.) */
 export function cuesOf(replay: Replay): Cue[] {
   const cues: Cue[] = [];
@@ -82,14 +91,8 @@ export function cuesOf(replay: Replay): Cue[] {
     const last = life.t.length - 1;
     for (const flight of flightsOf(life, METERS)) if (flight.to <= life.t[last]) add(flight.to, life.player, [['land', 0]]);
   }
-  for (const { tick, player } of goalsOf(replay)) cues.push({ tick, player, sound: 'goalScored', others: 'goalConceded', everywhere: true });
-  // A dead carrier's ball: the mode plays it where the killer stands, for all
-  for (const { tick, victim, killer } of replay.kills) {
-    if (killer === undefined || killer === victim) continue;
-    if (replay.carries.some(c => c.player === victim && Math.abs(tick - c.to) <= DROPPED_WITHIN)) cues.push({ tick, player: killer, sound: 'carrierKilled', everywhere: true });
-  }
   const lives = (cue: Cue) => replay.players.find(p => p.id === cue.player)?.lives.some(l => l.t[0] <= cue.tick && cue.tick <= (l.death ?? l.t[l.t.length - 1])) ?? false;
-  return cues.filter(lives).sort((a, b) => a.tick - b.tick);
+  return [...cues, ...modeCues(replay)].filter(lives).sort((a, b) => a.tick - b.tick);
 }
 
 /** Those that play as the film goes from one tick to another: none when it went back, or jumped further than it plays between two frames. */
