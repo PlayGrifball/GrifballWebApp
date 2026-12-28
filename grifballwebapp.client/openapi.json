@@ -6713,98 +6713,6 @@
         }
       }
     },
-    "/matches/{matchID}": {
-      "get": {
-        "tags": [
-          "MatchDetails"
-        ],
-        "summary": "A Halo Infinite match by its Waypoint match ID, with every stat pulled for it; 404 for one not pulled.",
-        "operationId": "GetMatchDetails",
-        "parameters": [
-          {
-            "name": "matchID",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MatchDetailsDto"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/matches/{matchID}/replay": {
-      "get": {
-        "tags": [
-          "MatchDetails"
-        ],
-        "summary": "The replay decoded from the match's theater film: one JSON file the replay viewers draw from (who was where, and\nwhat happened; its fields are in the film-replay tool's README). 404 for a match without one. `v` names the\ndecode it is of (the match's `replay.decodedAt`), so the file can be kept for good.",
-        "operationId": "GetMatchReplay",
-        "parameters": [
-          {
-            "name": "matchID",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "v",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "string",
-                  "format": "binary"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/matches/{matchID}/blend": {
       "get": {
         "tags": [
@@ -7009,7 +6917,14 @@
             }
           },
           "416": {
-            "description": "Range Not Satisfiable"
+            "description": "Range Not Satisfiable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "503": {
             "description": "Service Unavailable",
@@ -7027,6 +6942,98 @@
             "Bearer": []
           }
         ]
+      }
+    },
+    "/matches/{matchID}": {
+      "get": {
+        "tags": [
+          "MatchDetails"
+        ],
+        "summary": "A Halo Infinite match by its Waypoint match ID, with every stat pulled for it; 404 for one not pulled.",
+        "operationId": "GetMatchDetails",
+        "parameters": [
+          {
+            "name": "matchID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchDetailsDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/matches/{matchID}/replay": {
+      "get": {
+        "tags": [
+          "MatchDetails"
+        ],
+        "summary": "The replay decoded from the match's theater film: one JSON file the replay viewers draw from (who was where, and\nwhat happened; its fields are in the film-replay tool's README). 404 for a match without one. `v` names the\ndecode it is of (the match's `replay.decodedAt`), so the file can be kept for good.",
+        "operationId": "GetMatchReplay",
+        "parameters": [
+          {
+            "name": "matchID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "v",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/maps/{mapAssetID}/{mapVersionID}/court-model": {
@@ -27442,6 +27449,9 @@
     },
     {
       "name": "Leaderboards"
+    },
+    {
+      "name": "MatchBlend"
     },
     {
       "name": "MatchDetails"
