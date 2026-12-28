@@ -1,15 +1,18 @@
-import { momentsAt, readReplay } from './replayFile';
+import { momentsAt, readReplay, ReplayFile } from './replayFile';
 import { sampleReplayFile } from './replayFile.testing';
 import { toScene } from './replayScene';
-import { Cue, cuesBetween, cuesOf, Ears, readSounds, recordingsOf, replaySounds, SoundSheet } from './replaySounds';
+import { Cue, cuesBetween, cuesOf, Ears, goalsOf, readSounds, recordingsOf, replaySounds, SoundSheet } from './replaySounds';
 import { fakeContext, soundsFile } from './replaySounds.testing';
 
 const replayOf = (weapon: string, melee: number[][]) => readReplay(sampleReplayFile({
-  weapons: [0, 1].map(player => ({ tick: 600, player, weapon })), actions: { jump: [], melee, thrust: [], sprint: [] },
+  weapons: [0, 1].map(player => ({ tick: 600, player, weapon })), actions: { jump: [], melee, thrust: [], sprint: [] }, score: { teams: [], rounds: [] },
 }));
 const heard = (cues: readonly Cue[]) => cues.map(c => [Math.round(c.tick), c.player, c.sound]);
 
 describe('replaySounds', () => {
+  const none = () => null;
+  const ears: Ears = { position: [1, 2, 3], forward: [0, 0, -1], up: [0, 1, 0] };
+
   it('has a hammer\'s swing and its blast, a sword\'s lunge and its hum, and each weapon drawn, when the game plays them', () => {
     expect(heard(cuesOf(replayOf('Gravity Hammer', [[700, 0]]))).filter(c => c[1] === 0)).toEqual([
       [600, 0, 'hammerDraw'], [620, 0, 'hammerReady'], [700, 0, 'hammerSwing'], [736, 0, 'hammerBlast']]);
@@ -22,8 +25,47 @@ describe('replaySounds', () => {
     expect(heard(cuesOf(replayOf('Gravity Hammer', [[1000, 0], [1190, 1]]))).slice(4)).toEqual([[1190, 1, 'hammerSwing']]);
   });
 
+  describe('of the mode', () => {
+    /** Ana (0) and Cy (3) against Bo (1), all alive all along. */
+    const played = (carries: number[][], teams: number[][], kills: ReplayFile['kills'] = []) => readReplay(sampleReplayFile({
+      players: [{ id: 0, xuid: '1', name: 'Ana', team: 0 }, { id: 1, xuid: '2', name: 'Bo', team: 1 }, { id: 3, xuid: '4', name: 'Cy', team: 0 }],
+      lives: [0, 1, 3].map(player => ({ player, t: [600, 1200], x: [player * 100, 0], y: [0, 0] })), kills, ball: { carries, loose: [] }, score: { teams, rounds: [] },
+    }));
+
+    it('has a goal when the ball goes in, not when the score tells of it', () => {
+      // Two carried in, 126 ticks before their points; between them one that Bo threw in, and one point taken back
+      const replay = played([[0, 700, 800], [1, 900, 950], [3, 1300, 1400]], [[926, 0, 1], [1200, 1, 1], [1250, 1, 0], [1526, 0, 2]]);
+      expect(goalsOf(replay)).toEqual([{ tick: 800, player: 0 }, { tick: 1074, player: 1 }, { tick: 1400, player: 3 }]);
+      expect(heard(cuesOf(replay))).toEqual([[800, 0, 'goalScored'], [1074, 1, 'goalScored'], [1400, 3, 'goalScored']]);
+    });
+
+    it('has none when no goal of the match tells how late its points are, or nobody had the ball', () => {
+      expect(goalsOf(played([[0, 700, 800]], [[1400, 0, 1]]))).toEqual([]);
+      expect(goalsOf(played([], [[1400, 0, 1]]))).toEqual([]);
+      expect(goalsOf(played([[0, 700, 800]], []))).toEqual([]);
+      expect(goalsOf(played([[0, 700, 800]], [[826, 0, 1], [900, 1, 1]]))).toEqual([{ tick: 800, player: 0 }]);
+    });
+
+    it('has a carrier killed with the ball in hand, by another', () => {
+      const kills = [{ tick: 801, victim: 0, killer: 1 }, { tick: 930, victim: 0, killer: 1 }, { tick: 1001, victim: 1, killer: 1 }, { tick: 1101, victim: 3 }];
+      expect(heard(cuesOf(played([[0, 700, 800], [0, 850, 900], [1, 950, 1000], [3, 1050, 1100]], [], kills)))).toEqual([[801, 1, 'carrierKilled']]);
+    });
+
+    it('sounds as loud from anywhere, and each team hears its own', () => {
+      const { started, panners, browser } = fakeContext();
+      const two: SoundSheet = { events: { goalScored: [[[1, 0.1]]], goalConceded: [[[2, 0.1]]] } };
+      const sounds = replaySounds(played([[0, 700, 800]], [[926, 0, 1]]), two, browser, {} as AudioBuffer, {} as AudioNode);
+      for (const within of [null, 3, 1, 0]) {
+        sounds.at(790, 1, ears, within, none, none);
+        sounds.at(805, 1, ears, within, none, none);
+      }
+      expect(started.map(s => s.at)).toEqual([1, 1, 2, 1]);
+      expect(panners.map(p => p.rolloffFactor)).toEqual([0, 0, 0]);
+    });
+  });
+
   it('has jumps, thrusts and landings', () => {
-    const file = sampleReplayFile({ weapons: [], actions: { jump: [[700, 0]], melee: [], thrust: [[800, 0]], sprint: [] } });
+    const file = sampleReplayFile({ weapons: [], actions: { jump: [[700, 0]], melee: [], thrust: [[800, 0]], sprint: [] }, score: { teams: [], rounds: [] } });
     // Up three and a half feet and down again, in 24 ticks
     file.lives[0] = { player: 0, t: [600, 100, 6, 6, 6, 6, 500], x: [0, 0, 0, 0, 0, 0, 0], y: [0, 0, 0, 0, 0, 0, 0], z: [9500, 0, 40, 30, -30, -40, 0] };
     const sounds = heard(cuesOf(readReplay(file))).filter(c => c[1] === 0);
@@ -59,9 +101,6 @@ describe('replaySounds', () => {
     expect(readSounds(new ArrayBuffer(64))).toBeNull();
     expect(readSounds(soundsFile().slice(0, 100))).toBeNull();
   });
-
-  const none = () => null;
-  const ears: Ears = { position: [1, 2, 3], forward: [0, 0, -1], up: [0, 1, 0] };
 
   it('has a step for each time a foot comes down, a walk\'s or a run\'s, and none for a leap in their count', () => {
     const { started, browser } = fakeContext();

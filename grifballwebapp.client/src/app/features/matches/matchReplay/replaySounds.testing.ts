@@ -1,6 +1,7 @@
 /** A browser's sound, as far as the replay uses it, and what was started on it. */
 export function fakeContext() {
   const started: { at: number, length: number, rate: number, place: number[] | null }[] = [];
+  const panners: { rolloffFactor: number }[] = [];
   const value = () => ({ value: 0 });
   const listener = { positionX: value(), positionY: value(), positionZ: value(), forwardX: value(), forwardY: value(), forwardZ: value(), upX: value(), upY: value(), upZ: value() };
   const does = (name: string) => jasmine.createSpy(name).and.resolveTo();
@@ -11,7 +12,11 @@ export function fakeContext() {
     listener, stream, destination: {}, resume: does('resume'), suspend: does('suspend'), close: does('close'),
     createGain: () => ({ gain: value(), connect }), createMediaStreamDestination: () => heard, createConstantSource: () => silence,
     decodeAudioData: jasmine.createSpy('decodeAudioData').and.resolveTo({}),
-    createPanner: () => ({ kind: 'panner', positionX: value(), positionY: value(), positionZ: value(), connect }),
+    createPanner: () => {
+      const panner = { kind: 'panner', positionX: value(), positionY: value(), positionZ: value(), rolloffFactor: 1, connect };
+      panners.push(panner);
+      return panner;
+    },
     createBufferSource: () => {
       const source = {
         playbackRate: value(), to: null as { kind?: string, positionX: { value: number }, positionZ: { value: number } } | null,
@@ -21,7 +26,7 @@ export function fakeContext() {
       return source;
     },
   };
-  return { context, heard, silence, started, browser: context as unknown as AudioContext };
+  return { context, heard, silence, started, panners, browser: context as unknown as AudioContext };
 }
 
 const SHEET = { sounds: { events: { hammerSwing: [[[0, 0.5]]] } } };
