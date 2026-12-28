@@ -355,7 +355,7 @@ replay on its page (`POST /api/matches/{id}/blend`, then `GET` for how far it is
 effects, the sounds and the light.
 
 - `MatchBlendJob` (on demand, one at a time) gathers what the match is made of into a tar on disk (`MatchBlendTar`: the replay, the map's
-  file, its court, the Spartans, the clips, the ball, the Thruster and the sounds, some 300 MB), hands it to the render service
+  file and its light probes, its court, the Spartans, the clips, the ball, the Thruster and the sounds, some 300 MB), hands it to the render service
   (`POST /matches` there) and follows it for some ten minutes. A player with no rendered Spartan, or whose render is from before there
   were first-person arms, stands in the file as a plain Mark VII.
 - The render service runs this repository's replay scene to record the movement, at a commit it pins (`GRIF_COMMIT` in its Dockerfile).

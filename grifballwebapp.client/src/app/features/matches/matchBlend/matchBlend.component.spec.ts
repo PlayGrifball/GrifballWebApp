@@ -85,7 +85,7 @@ describe('MatchBlendComponent', () => {
     jasmine.clock().tick(BLEND_POLL_MS);
     http.expectOne(URL).flush('x', { status: 401, statusText: 'Unauthorized' });
     jasmine.clock().tick(BLEND_POLL_MS * 2);
-    http.expectNone(URL);
+    expect(http.match(URL)).toEqual([]);
   });
 
   it('takes back a look that is on its way when the page goes', async () => {

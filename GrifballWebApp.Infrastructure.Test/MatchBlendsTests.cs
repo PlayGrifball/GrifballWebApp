@@ -96,7 +96,7 @@ public class MatchBlendTarTests : SqliteContextFixture
     }
 
     private MatchBlendTar NewTar() => new(Context, _courts, new SpartanFiles(Context), _clips, new MapFiles(Context, _halo, new FakeTimeProvider(Now), NullLogger<MapFiles>.Instance),
-        new InfiniteSpartanRenderClient(new HttpClient(_service, disposeHandler: false) { BaseAddress = new Uri("http://render.test/") }), Options.Create(new MatchFilmsOptions()), NullLogger<MatchBlendTar>.Instance);
+        new InfiniteSpartanRenderClient(new HttpClient(_service, disposeHandler: false) { BaseAddress = new Uri("http://render.test/") }), Options.Create(new MatchFilmsOptions()));
 
     private async Task<Dictionary<string, string>> Written(Guid matchID)
     {
@@ -156,15 +156,14 @@ public class MatchBlendTarTests : SqliteContextFixture
     }
 
     [Test]
-    public async Task WriteAsync_Should_GoWithoutThem_When_HaloGivesNoLightProbesOrAnOptionalFileIsMissing()
+    public async Task WriteAsync_Should_GoWithoutThem_When_AnOptionalFileIsMissing()
     {
         var match = await Seed();
-        _halo.DownloadLightProbesAsync(Asset, Version, Arg.Any<int>(), Arg.Any<CancellationToken>()).ThrowsAsync(new HttpRequestException("busy"));
         _clips.OpenAsync(SpartanClips.Sounds, Arg.Any<CancellationToken>()).Returns((CourtModelContent?)null);
 
         var files = await Written(match);
 
-        Assert.That(files.Keys, Has.No.Member("lightprobes.blob").And.No.Member("sounds.glb").And.Member("ball.glb"));
+        Assert.That(files.Keys, Has.No.Member("sounds.glb").And.Member("ball.glb"));
     }
 
     [Test]
@@ -180,6 +179,9 @@ public class MatchBlendTarTests : SqliteContextFixture
             Assert.That(() => Written(match), Throws.InvalidOperationException.With.Message.EqualTo("The match's map has no 3D court yet"));
             Assert.That(() => Written(Guid.NewGuid()), Throws.InvalidOperationException.With.Message.EqualTo("The match has no replay"));
         }
+
+        _halo.DownloadLightProbesAsync(Asset, Version, Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns((byte[]?)null);
+        Assert.That(() => Written(match), Throws.InvalidOperationException.With.Message.StartsWith("Halo has no baked light"));
     }
 
     [Test]

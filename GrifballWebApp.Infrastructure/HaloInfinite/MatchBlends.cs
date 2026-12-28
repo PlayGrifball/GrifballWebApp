@@ -132,8 +132,7 @@ public sealed class MatchBlendTar(
     ISpartanClipFiles clips,
     MapFiles maps,
     InfiniteSpartanRenderClient client,
-    IOptions<MatchFilmsOptions> options,
-    ILogger<MatchBlendTar> logger) : IMatchBlendTar
+    IOptions<MatchFilmsOptions> options) : IMatchBlendTar
 {
     private const string Full = "glb";
 
@@ -166,8 +165,9 @@ public sealed class MatchBlendTar(
         await using var tar = new TarWriter(into, TarEntryFormat.Pax, leaveOpen: true);
         await AddAsync(tar, "replay.json", replay, ct);
         await AddAsync(tar, "map.mvar", new MemoryStream(await maps.GetAsync(asset, version, options.Value.MaxMapBytes, ct)), ct);
-        if (await LightProbesAsync(asset, version, ct) is { } probes)
-            await AddAsync(tar, "lightprobes.blob", new MemoryStream(probes), ct);
+        // What is no part of the map, the Spartans first of all, is lit by its light probes alone
+        var probes = await maps.LightProbesAsync(asset, version, options.Value.MaxLightProbesBytes, ct) ?? throw new InvalidOperationException("Halo has no baked light of the match's map, which its Spartans are lit by");
+        await AddAsync(tar, "lightprobes.blob", new MemoryStream(probes), ct);
         if (!await AddAsync(tar, "court.glb", await courts.OpenAsync(asset, version, phone: false, ct), ct))
             throw new InvalidOperationException("The match's map has no 3D court yet");
         foreach (var (key, name, needed) in Shared())
@@ -217,20 +217,6 @@ public sealed class MatchBlendTar(
         var poses = size == SpartanRenderSource.FirstPersonSize ? null
             : ((await client.GetCatalogAsync(ct)).Poses ?? []).Where(p => p.Weapon is { } held && SpartanRenderSource.ExtraPoseWeapons.Contains(held)).Select(p => p.Stance).ToList();
         return await client.RenderAsync(new SpartanLoadout { Core = "Mark VII", Output = "glb", Size = size, Priority = SpartanPriority.Asked, ExtraPoses = poses }, TimeSpan.FromSeconds(5), ct);
-    }
-
-    /// <summary>The map's light probes, from Halo; null when it has none, or Halo does not give them: its file is then made without.</summary>
-    private async Task<byte[]?> LightProbesAsync(Guid asset, Guid version, CancellationToken ct)
-    {
-        try
-        {
-            return await maps.LightProbesAsync(asset, version, options.Value.MaxLightProbesBytes, ct);
-        }
-        catch (Exception e) when (e is InvalidOperationException or HttpRequestException or IOException || (e is OperationCanceledException && !ct.IsCancellationRequested))
-        {
-            logger.LogWarning("Could not fetch the light probes of map {AssetID} version {VersionID}: the match's Blender file is made without them: {Error}", asset, version, e.GetType().Name);
-            return null;
-        }
     }
 
     private static async Task<bool> AddAsync(TarWriter tar, string name, CourtModelContent? file, CancellationToken ct)
