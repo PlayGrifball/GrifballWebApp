@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { AppLog } from '@core/telemetry/appLog';
 import { DEFAULT_HUD_COLORS } from '@shared/charts/hudColors';
 import { testDisplay } from './gameDisplay.testing';
+import { model as explosionModel } from './gameGoalExplosion.testing';
 import { AMBIENT_PATCH, GAME_SKY_REACH } from './gameAmbient';
 import { AO_PATCH } from './gameAo';
 import { WATER_FIELDS, WATER_PATCH, WATER_PICTURES } from './gameWater';
@@ -2912,6 +2913,36 @@ describe('with the game\'s own clips', () => {
     const camera = draw(0).camera;
     flock.onBeforeRender(null as never, null as never, camera as never, null as never, null as never, null as never);
     expect([...(flock.geometry.getAttribute('center').array as Float32Array).slice(0, first.length)]).toEqual(first);
+  });
+
+  it('sets off the mode\'s explosion on the plate of the team that was scored on, and kicks the camera with it while the match plays', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    // Ana (team 0) carries it in at 800, and the score says so 24 ticks on
+    const scored = readReplay(sampleReplayFile({ ball: { carries: [[0, 700, 800]], loose: [] }, score: { teams: [[824, 0, 1]], rounds: [] } }));
+    const plates = { goals: [{ team: 0, x: -20, y: 0, z: scored.floor, radius: 5 }, { team: 1, x: 20, y: 0, z: scored.floor, radius: 5 }], ball: null, spawns: [] };
+    const scene = await createReplayScene(sized(), scored, plates, colors, none, log(), targets());
+    const look = { ...wholeLook, effects: { ...wholeLook.effects, models: { goalExplosion: explosionModel }, modelPictures: Object.fromEntries([1, 2, 3, 4, 5].map(id => [id, picture])) }, placedEffects: [] };
+    expect(await scene.court(withEnvironment(look))).toBeTrue();
+    const fire = () => (named('goal-fire') as Mesh).geometry as unknown as { instanceCount: number, getAttribute(name: string): { array: Float32Array } };
+    const showAt = (tick: number) => scene.show(momentsAt(scored, tick), null, tick);
+    showAt(790);
+    const { camera } = draw(0), still = camera.position.clone();
+    expect(fire().instanceCount).toBe(0);
+
+    showAt(803);
+    draw();
+
+    expect(fire().instanceCount).toBe(2);
+    expect(fire().getAttribute('center').array[0]).toBeCloseTo(toScene(scored, 20, 0, scored.floor)[0], 1);
+    // The kick is the frame's alone
+    expect(camera.position.distanceTo(still)).toBeLessThan(1e-6);
+
+    showAt(800 + 2 * scored.tickRate);
+
+    expect(fire().instanceCount).toBe(0);
+    scene.plainCourt();
+    expect(draw(0).scene.getObjectByName('goal-explosion')).toBeUndefined();
+    scene.dispose();
   });
 
   it('shows the sky dome\'s stars, the map\'s lights and its energy stream when the court\'s file has them, and takes them away with the court', async () => {

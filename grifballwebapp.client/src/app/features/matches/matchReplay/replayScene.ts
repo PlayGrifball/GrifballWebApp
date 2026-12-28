@@ -10,6 +10,7 @@ import { reverseDepth } from './gameDepth';
 import { DisplayRenderer, GAME_EXPOSURE_EV, GameDisplayPass, gameDisplayPass, readGameDisplay } from './gameDisplay';
 import { gameBeams, hash, readGameBeams } from './gameBeams';
 import { gameEffects, readGameEffects } from './gameEffects';
+import { kickCamera } from './gameGoalAir';
 import { Explosion, gameGoalExplosion, GoalExplosions, readGoalExplosion } from './gameGoalExplosion';
 import { blastsAt, gameHammerBlast, HammerBlasts, readHammerBlast } from './gameHammerBlast';
 import { cardTimer, gameScale } from './gameScale';
@@ -1010,17 +1011,7 @@ export const createReplayScene = async (
     const still = kickedAt === shownAt;
     kickedAt = shownAt;
     if (!goalExplosions || still || calm) return () => undefined;
-    const { moves, turns } = goalExplosions.kick(camera.position, camera.getWorldDirection(new THREE.Vector3()));
-    if (moves <= 0) return () => undefined;
-    const position = camera.position.clone(), turned = camera.quaternion.clone();
-    const anyWay = (k: number) => new THREE.Vector3().setFromSphericalCoords(1, Math.acos(2 * hash(kicks, k) - 1), 2 * Math.PI * hash(kicks, k + 1));
-    kicks++;
-    camera.position.addScaledVector(anyWay(0), moves);
-    camera.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(anyWay(2), turns));
-    return () => {
-      camera.position.copy(position);
-      camera.quaternion.copy(turned);
-    };
+    return kickCamera(THREE, camera, goalExplosions.kick(camera.position, camera.getWorldDirection(new THREE.Vector3())), kicks++);
   };
   const frame = () => {
     if (making === courtTurn) {

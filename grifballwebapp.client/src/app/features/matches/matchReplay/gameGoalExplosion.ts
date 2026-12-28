@@ -454,6 +454,36 @@ export function gameGoalExplosion(THREE: Three, explosion: GoalExplosion, load: 
       for (const attribute of Object.values(own)) attribute.needsUpdate = true;
     }
   };
+  /** An explosion with how far the camera was as it began and is now. */
+  type Seen = Explosion & { born: number, camera: number };
+  const showParticles = (current: readonly Seen[]) => {
+    for (const [layer, { geometry, own }] of kinds.entries()) {
+      let count = 0;
+      for (const now of current) for (const p of particlesOf(explosion, layer, now, now.born, now.camera)) {
+        own.center.setXYZ(count, now.at[0] + p.at[0] * unit, now.at[1] + p.at[1] * unit, now.at[2] + p.at[2] * unit);
+        own.going.setXYZ(count, ...p.going);
+        own.shape.setXYZW(count, p.width * unit, p.height * unit, p.turn, (p.mirror[0] < 0 ? 1 : 0) + (p.mirror[1] < 0 ? 2 : 0));
+        own.look.setXYZW(count, p.frame, p.palette, p.intensity, p.alpha);
+        own.burnt.setX(count, p.burnt);
+        count++;
+      }
+      geometry.instanceCount = count;
+      for (const attribute of Object.values(own)) attribute.needsUpdate = true;
+    }
+  };
+  const showFlashes = (current: readonly Seen[]) => {
+    domes.forEach((dome, i) => {
+      const now = current.at(i), age = now ? now.since / flash.lifespan : 1;
+      dome.visible = now !== undefined && age < 1;
+      if (!now || age >= 1) return;
+      const inputs: Inputs = { age, system: 0, random: 0, camera: now.camera }, { uniforms } = dome.material;
+      uniforms['aged'].value = gameFunction(flash.palette, inputs);
+      uniforms['strength'].value = gameFunction(flash.intensity, inputs);
+      uniforms['alpha'].value = gameFunction(flash.alpha, inputs);
+      dome.position.set(now.at[0], now.at[1] + explosion.marker * unit, now.at[2]);
+      dome.scale.setScalar(gameFunction(flash.size, inputs) * gameFunction(flash.scale, inputs) * explosion.scale * unit);
+    });
+  };
   return {
     group,
     seconds: explosion.seconds,
@@ -484,30 +514,8 @@ export function gameGoalExplosion(THREE: Three, explosion: GoalExplosion, load: 
       wave?.show(marker, newest?.camera ?? 0);
       flare?.show(marker);
       showSparks(newest, eye);
-      for (const [layer, { geometry, own }] of kinds.entries()) {
-        let count = 0;
-        for (const now of current) for (const p of particlesOf(explosion, layer, now, now.born, now.camera)) {
-          own.center.setXYZ(count, now.at[0] + p.at[0] * unit, now.at[1] + p.at[1] * unit, now.at[2] + p.at[2] * unit);
-          own.going.setXYZ(count, ...p.going);
-          own.shape.setXYZW(count, p.width * unit, p.height * unit, p.turn, (p.mirror[0] < 0 ? 1 : 0) + (p.mirror[1] < 0 ? 2 : 0));
-          own.look.setXYZW(count, p.frame, p.palette, p.intensity, p.alpha);
-          own.burnt.setX(count, p.burnt);
-          count++;
-        }
-        geometry.instanceCount = count;
-        for (const attribute of Object.values(own)) attribute.needsUpdate = true;
-      }
-      domes.forEach((dome, i) => {
-        const now = current.at(i), age = now ? now.since / flash.lifespan : 1;
-        dome.visible = now !== undefined && age < 1;
-        if (!now || age >= 1) return;
-        const inputs: Inputs = { age, system: 0, random: 0, camera: now.camera }, { uniforms } = dome.material;
-        uniforms['aged'].value = gameFunction(flash.palette, inputs);
-        uniforms['strength'].value = gameFunction(flash.intensity, inputs);
-        uniforms['alpha'].value = gameFunction(flash.alpha, inputs);
-        dome.position.set(now.at[0], now.at[1] + explosion.marker * unit, now.at[2]);
-        dome.scale.setScalar(gameFunction(flash.size, inputs) * gameFunction(flash.scale, inputs) * explosion.scale * unit);
-      });
+      showParticles(current);
+      showFlashes(current);
     },
     dispose() {
       quad.dispose();

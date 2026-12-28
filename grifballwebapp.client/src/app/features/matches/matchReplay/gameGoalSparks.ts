@@ -98,7 +98,8 @@ export function bornSpark(sparks: GoalSparks, seed: number, i: number, scale: nu
 /** Moves a spark on by one step. \`floor\`: how far down the ground is from where they start. */
 export function stepSpark(sparks: GoalSparks, spark: Spark, world: SparkWorld, floor: number): void {
   const { at, drift, going } = spark, dt = SPARK_STEP, { up, scale } = world, { noise } = sparks;
-  const age = (spark.since += dt) / spark.lifetime;
+  spark.since += dt;
+  const age = spark.since / spark.lifetime;
   if (Math.hypot(...at) <= noise.radius) {
     const push = swirl((drift[0] + noise.seed) * noise.scale, (drift[1] + noise.seed) * noise.scale, (drift[2] + noise.seed) * noise.scale);
     const strength = valueOf(noise.strength, age) * 42 * 0.5 * dt;

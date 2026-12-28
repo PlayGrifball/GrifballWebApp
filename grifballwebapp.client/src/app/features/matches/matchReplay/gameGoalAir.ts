@@ -1,5 +1,5 @@
 import type { Vector3 } from 'three';
-import { GameFunction, gameFunction } from './gameBeams';
+import { GameFunction, gameFunction, hash } from './gameBeams';
 import { rangeWithRoughness, SMALLEST_START, START_IN_DECAY, UNIT_METERS, withGameAttenuation } from './gameLights';
 import { BehindUniforms, SOFT_EDGE_GLSL } from './gameSoftEdges';
 import { DEPTH_GLSL } from './gameDepth';
@@ -53,6 +53,19 @@ export function shakeOf(shake: GoalShake, scale: number, since: number, units: n
 
 /** The game keeps its bends in 64ths of a pixel. */
 const BEND = 1 / 64;
+/** Kicks a camera for a frame, any way: moves it (the scene's meters) and turns it (radians). Gives what puts it back as it was. */
+export function kickCamera(THREE: Three, camera: InstanceType<Three['Object3D']>, { moves, turns }: { moves: number, turns: number }, nth: number): () => void {
+  if (moves <= 0) return () => undefined;
+  const position = camera.position.clone(), turned = camera.quaternion.clone();
+  const anyWay = (k: number) => new THREE.Vector3().setFromSphericalCoords(1, Math.acos(2 * hash(nth, k) - 1), 2 * Math.PI * hash(nth, k + 1));
+  camera.position.addScaledVector(anyWay(0), moves);
+  camera.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(anyWay(2), turns));
+  return () => {
+    camera.position.copy(position);
+    camera.quaternion.copy(turned);
+  };
+}
+
 const WAVE_VERTEX = /* glsl */ `
 uniform float scaled;
 uniform vec2 nearFade, farFade, edgeFade;
