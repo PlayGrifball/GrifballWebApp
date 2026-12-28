@@ -1,7 +1,9 @@
 using System.Formats.Tar;
 using System.IO.Compression;
 using System.Net;
+using System.Net.Http.Json;
 using System.Text;
+using System.Text.Json;
 using GrifballWebApp.Application.MatchDetails;
 using GrifballWebApp.Application.Spartan;
 using GrifballWebApp.Domain.Halo;
@@ -34,24 +36,26 @@ public class MatchBlendTarTests : SqliteContextFixture
     private readonly ISpartanClipFiles _clips = Substitute.For<ISpartanClipFiles>();
     private readonly RenderService _service = new();
 
-    /// <summary>The render service's plain Spartan, as its set and that set's files.</summary>
+    /// <summary>The render service's plain Spartan: each of its models a render of its own, done at once.</summary>
     private sealed class RenderService : HttpMessageHandler
     {
-        public List<string> Asked { get; } = [];
+        /// <summary>The loadouts asked for, as they were sent.</summary>
+        public List<JsonElement> Asked { get; } = [];
         public bool Fails { get; set; }
 
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var path = request.RequestUri!.AbsolutePath;
-            Asked.Add($"{request.Method} {path}");
-            var state = Fails ? "failed" : "done";
-            var items = string.Join(',', new[] { "glb", "glb-lite", "fp-arms", "stance-body" }.Select(n => $$"""{"name":"{{n}}","state":"{{state}}","output":"glb","url":"/spartans/{{n}}/file"}"""));
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = path == "/spartan-sets" ? new StringContent($$"""{"id":"plain","state":"{{state}}","items":[{{items}}]}""", Encoding.UTF8, "application/json")
-                    : new StringContent("plain " + path.Split('/')[2]),
-            });
+            if (path == "/catalog")
+                return Json("""{"cores":[],"coatings":[],"visors":[],"poses":[{"name":"Hammer","stance":7,"weapon":"Gravity Hammer"},{"name":"Sword","stance":8,"weapon":"Energy Sword"},{"name":"Rifle","stance":9,"weapon":"MA40"}]}""");
+            if (request.Method != HttpMethod.Post)
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("plain " + path.Split('/')[2]) };
+            var loadout = await request.Content!.ReadFromJsonAsync<JsonElement>(cancellationToken);
+            Asked.Add(loadout);
+            return Json($$"""{"id":"{{loadout.GetProperty("size").GetString()}}","state":"{{(Fails ? "failed" : "done")}}","output":"glb"}""");
         }
+
+        private static HttpResponseMessage Json(string json) => new(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
     }
 
     [TearDown]
@@ -132,8 +136,9 @@ public class MatchBlendTarTests : SqliteContextFixture
         using (Assert.EnterMultipleScope())
         {
             foreach (var id in new[] { 3, 5 })
-                Assert.That((files[$"full-{id}.glb"], files[$"lite-{id}.glb"], files[$"fp-{id}.glb"]), Is.EqualTo(("plain glb", "plain glb-lite", "plain fp-arms")));
-            Assert.That(_service.Asked.Count(a => a == "POST /spartan-sets"), Is.EqualTo(1), "one plain Spartan for them all");
+                Assert.That((files[$"full-{id}.glb"], files[$"lite-{id}.glb"], files[$"fp-{id}.glb"]), Is.EqualTo(("plain small", "plain lite", "plain fp")));
+            Assert.That(_service.Asked.Select(a => a.GetProperty("size").GetString()), Is.EqualTo(new[] { "small", "lite", "fp" }), "one plain Spartan for them all");
+            Assert.That(_service.Asked[0].GetProperty("extraPoses").EnumerateArray().Select(p => p.GetInt32()), Is.EqualTo(new[] { 7, 8 }), "with the hammer and the sword");
         }
     }
 
@@ -170,7 +175,7 @@ public class MatchBlendTarTests : SqliteContextFixture
         var match = await Seed();
         _service.Fails = true;
 
-        Assert.That(() => Written(match), Throws.InvalidOperationException.With.Message.Contains("could not make a Spartan"));
+        Assert.That(() => Written(match), Throws.TypeOf<SpartanRenderException>());
     }
 }
 

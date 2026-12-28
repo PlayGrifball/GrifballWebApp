@@ -124,10 +124,9 @@ public sealed class MatchBlendTar(
     IOptions<MatchFilmsOptions> options,
     ILogger<MatchBlendTar> logger) : IMatchBlendTar
 {
-    /// <summary>A player's files: what the site keeps each as, and what the match has it as.</summary>
-    private static readonly (string Kept, string Name)[] Models = [("glb", "full"), ("glb-lite", "lite"), (SpartanService.FirstPersonArms, "fp")];
-
-    private static readonly SpartanSetRequest StandIn = new() { Core = "Mark VII", Priority = SpartanPriority.Asked };
+    /// <summary>A player's files: what the site keeps each as, what the match has it as, and its size at the render service.</summary>
+    private static readonly (string Kept, string Name, string Size)[] Models =
+        [("glb", "full", "small"), ("glb-lite", "lite", SpartanLoadout.Lite), (SpartanService.FirstPersonArms, "fp", SpartanRenderSource.FirstPersonSize)];
 
     /// <summary>What every match has beside its own: the kept files' keys, their names, and whether a match can do without.</summary>
     private static IEnumerable<(string Key, string Name, bool Needed)> Shared() =>
@@ -185,7 +184,7 @@ public sealed class MatchBlendTar(
         {
             if (xuid is { } account && users.TryGetValue(account, out var user))
             {
-                foreach (var (kept, name) in Models)
+                foreach (var (kept, name, _) in Models)
                 {
                     await using var file = await spartans.OpenAsync(user, kept, ct) ?? throw new InvalidOperationException("A player's Spartan was being rendered again meanwhile: try once more");
                     await AddAsync(tar, $"{name}-{id}.glb", file.Content, ct);
@@ -193,20 +192,26 @@ public sealed class MatchBlendTar(
                 continue;
             }
             plain ??= await StandInAsync(ct);
-            foreach (var (kept, name) in Models)
+            foreach (var (kept, name, _) in Models)
                 await AddAsync(tar, $"{name}-{id}.glb", new MemoryStream(plain[kept]), ct);
         }
     }
 
-    /// <summary>A plain Spartan's files, from the render service (which keeps them once they are made).</summary>
+    /// <summary>A plain Spartan's files, from the render service (which keeps them once they are made), with the hammer and the sword as every rendered one has them.</summary>
     private async Task<Dictionary<string, byte[]>> StandInAsync(CancellationToken ct)
     {
-        var set = await client.WaitAsync(await client.SubmitSetAsync(StandIn, ct), cancellationToken: ct);
-        if (set.IsFailed)
-            throw new InvalidOperationException("The render service could not make a Spartan for the players who have none");
+        var poses = ((await client.GetCatalogAsync(ct)).Poses ?? []).Where(p => p.Weapon is { } held && SpartanRenderSource.ExtraPoseWeapons.Contains(held)).Select(p => p.Stance).ToList();
         var files = new Dictionary<string, byte[]>();
-        foreach (var item in set.Items.Where(i => Models.Any(m => m.Kept == i.Name)))
-            files[item.Name] = await client.GetFileAsync(item, ct);
+        foreach (var (kept, _, size) in Models)
+        {
+            var plain = new SpartanLoadout
+            {
+                Core = "Mark VII", Output = "glb", Size = size, Priority = SpartanPriority.Asked,
+                // (the arms hold no pose)
+                ExtraPoses = size == SpartanRenderSource.FirstPersonSize ? null : poses,
+            };
+            files[kept] = await client.RenderAsync(plain, TimeSpan.FromSeconds(5), ct);
+        }
         return files;
     }
 

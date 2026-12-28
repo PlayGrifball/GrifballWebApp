@@ -1,12 +1,11 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
-import { ToDatePipe } from '@shared/toDate.pipe';
 import { MatchBlendStore } from './matchBlend.store';
 
 /** The staff's "Get this match for Blender": has the whole match made into a Blender file, shows how far it is, and hands it over. */
 @Component({
   selector: 'app-match-blend',
-  imports: [DatePipe, ToDatePipe],
+  imports: [DatePipe],
   templateUrl: './matchBlend.component.html',
   styleUrl: './matchBlend.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

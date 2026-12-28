@@ -19,7 +19,7 @@
         @if (blend.ready) {
           <a class="hud-btn hud-btn--primary" [href]="file()" download>Download (about 700 MB)</a>
           <button class="hud-btn" type="button" (click)="make()">Make it again</button>
-          @if (blend.finishedAt) { <span class="mb__note">Made {{ blend.finishedAt | toDate | date:'medium' }}. Kept for a week.</span> }
+          @if (blend.finishedAt) { <span class="mb__note">Made {{ blend.finishedAt | date:'medium' }}. Kept for a week.</span> }
         } @else {
           <button class="hud-btn hud-btn--primary" type="button" (click)="make()">Get this match for Blender</button>
           <span class="mb__note">Takes about ten minutes.</span>
