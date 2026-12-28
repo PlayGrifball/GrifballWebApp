@@ -1,7 +1,8 @@
 import { momentsAt, readReplay, ReplayFile } from './replayFile';
 import { sampleReplayFile } from './replayFile.testing';
+import { goalsOf } from './replayGoals';
 import { toScene } from './replayScene';
-import { Cue, cuesBetween, cuesOf, Ears, goalsOf, readSounds, recordingsOf, replaySounds, SoundSheet } from './replaySounds';
+import { Cue, cuesBetween, cuesOf, Ears, readSounds, recordingsOf, replaySounds, SoundSheet } from './replaySounds';
 import { fakeContext, soundsFile } from './replaySounds.testing';
 
 const replayOf = (weapon: string, melee: number[][]) => readReplay(sampleReplayFile({
