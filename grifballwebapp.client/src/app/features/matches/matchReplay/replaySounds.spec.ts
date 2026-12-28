@@ -111,7 +111,7 @@ describe('replaySounds', () => {
     const sounds = replaySounds(replayOf('Gravity Hammer', []), { events: { bodyFall: [[[3, 0.4]]] } }, browser, {} as AudioBuffer, {} as AudioNode);
     const at = (tick: number, place: readonly [number, number, number] | null) => sounds.at(tick, 1, ears, 1, none, player => (player === 1 ? place : null));
     at(1200, null);
-    at(1230, null);
+    at(1250, null);
     expect(started).toEqual([]);
     at(1262, [4, 0.3, -2]);
     at(1264, [4, 0.2, -2]);
