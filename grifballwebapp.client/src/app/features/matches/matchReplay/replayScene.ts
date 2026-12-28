@@ -2170,7 +2170,7 @@ export const createReplayScene = async (
       }
       alive = new Set(now.keys());
       firstPersonPose = watchedPose(now);
-      goalExplosions?.show(explosionsAt(shownAt, goalExplosions.seconds));
+      goalExplosions?.show(explosionsAt(shownAt, goalExplosions.seconds), camera.position);
       hammerBlasts?.show(blastsAt(replay, shownAt * replay.tickRate, hammerBlasts.lifespan), at => toScene(replay, at.x, at.y, at.z, true));
       showBall(carrier, looseBall);
     },

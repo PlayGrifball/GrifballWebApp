@@ -10,26 +10,46 @@ type Triple = [number, number, number];
  * Forge object the map keeps far outside the court for it (labeled "user_mike"): the game's UNSC explosion, its largest, in the map's own two
  * colors and at its own scale. The render service writes it into the court file (environment.effects.models.goalExplosion).
  *
- * EXACT (effe 1192997229, its particles' tags and pixel shaders): every system's count, life, size, way, speed and fading; the fire's color, a
- * frame of its flipbook looked up in a palette that moves with the particle's age, times the map's color; what of it burns away. INFERRED: that the effect's own scale and the
- * map's multiply; that it stands up from the plate. Not drawn: the lens flare, the scorch on the plate, the wave that bends the picture, the sparks and the kick to the camera.
+ * EXACT (effe 1192997229, its particles' tags and shaders, and the program's own particle code):
+ * - Scale: the effect's 3 x the map's 1.5. A size is the tag's x the scale x its curve; a particle starts at the tag's place x the scale, and each
+ *   moment goes speed x time x the scale, its speed itself the tag's, slowed by its drag and lifted or pulled by its share of the game's gravity.
+ * - Way: the emitter's own turn on the object's marker, which is turned too, on the map's object, whose turn the mode keeps: across the court.
+ * - Numbers: a particle has eight random numbers, and each property says which of them it draws on. Layers that share a seed share them all.
+ * - Distance: how far the camera is, over the effect's scale and its range, sets sizes, and as the explosion begins how many particles there are.
+ * - Order: the layers with the larger sort bias first. Fading: near the camera, far from it, seen edge on, and against what is solid.
+ * Not drawn: the light it throws, the lens flare, the scorch on the plate, the wave that bends the picture, the sparks and the kick to the camera.
  */
 export interface GoalExplosion {
   unitMeters: number;
-  /** What its lengths and speeds are multiplied by. */
+  /** What its lengths are multiplied by, and what its particles move. */
   scale: number;
+  /** The effect's own part of the scale: the camera's distance is over it, then from the first to the second of the range (units). */
+  effectScale: number;
+  cameraRange: [number, number];
+  /** Units a second, each second. */
+  gravity: number;
+  /** The marker's height over the plate (units), and the way the emitters face (the map's axes). */
+  marker: number;
+  along: Triple;
   colors: { primary: Triple, secondary: Triple };
   /** How long it stands there, seconds. */
   seconds: number;
   systems: ExplosionSystem[];
   /** The dome of light it starts with: a ball of this radius. */
-  flash: { radius: number, lifespan: number, size: number, scale: GameFunction, intensity: GameFunction, alpha: GameFunction, palette: GameFunction, repeat: number, exposureAmount: number, depthFade: number, pictures: { base: string, palette: string } };
+  flash: { radius: number, lifespan: number, near: Fade, far: Fade, edge: Fade, size: GameFunction, scale: GameFunction, intensity: GameFunction, alpha: GameFunction, palette: GameFunction, repeat: number, exposureAmount: number, depthFade: number, pictures: { base: string, palette: string } };
 }
+
+/** Where a fade has come to nothing, and how much further it is whole: units over the scale, or degrees off edge on. */
+type Fade = [number, number];
+/** A property, and which of the particle's eight random numbers it draws on. */
+type Drawn = GameFunction & { by?: number };
 
 /** Particles of one kind: sprites that all leave at once. */
 export interface ExplosionSystem {
   name: string;
-  pictures: { base: string, palette: string | null };
+  /** `flow`: how what is in a frame moves to the next one's place. */
+  pictures: { base: string, palette: string | null, flow: string | null };
+  flowStrength: number;
   /** The flipbook's columns, rows and frames. */
   sheet: [number, number, number];
   /** Whether what is solid is told by the picture's red, not its alpha. */
@@ -42,28 +62,39 @@ export interface ExplosionSystem {
   depthFade: number;
   /** Those with more are drawn first. */
   sort: number;
+  /** Whether it shares its random numbers with the others that say so. */
+  synchronized: boolean;
   billboard: 'camera' | 'flight';
-  count: number;
-  /** The tube they start from, the cone they leave in (degrees) and how far up it starts. */
-  radius: number;
-  angle: number;
-  up: number;
+  /** Whether some are mirrored, across and up. */
+  mirrored: [boolean, boolean];
+  near: Fade;
+  far: Fade;
+  edge: Fade | null;
+  /** How far toward the camera it is drawn. */
+  toCamera: number;
+  count: Drawn;
+  /** No more than this. */
+  most: number | null;
+  /** The ring they start on, the angle off the emitter's way they leave at (degrees), and how far along that way the ring is. */
+  radius: Drawn;
+  angle: Drawn;
+  from: number;
   center: number;
-  gravity: number;
+  gravity: Drawn;
   drag: number;
-  lifespan: GameFunction;
-  speed: GameFunction;
-  size: GameFunction;
-  scale: GameFunction;
-  scaleX: GameFunction;
-  scaleY: GameFunction;
-  rotation: GameFunction;
-  intensity: GameFunction;
-  alpha: GameFunction;
+  lifespan: Drawn;
+  speed: Drawn;
+  size: Drawn;
+  scale: Drawn;
+  scaleX: Drawn;
+  scaleY: Drawn;
+  rotation: Drawn;
+  intensity: Drawn;
+  alpha: Drawn;
   /** What is less solid than this is gone. */
-  burnt: GameFunction;
-  frame: GameFunction;
-  palette: GameFunction;
+  burnt: Drawn;
+  frame: Drawn;
+  palette: Drawn;
 }
 
 const record = (v: unknown): Record<string, unknown> => (v !== null && typeof v === 'object' ? v as Record<string, unknown> : {});
@@ -75,70 +106,95 @@ export function readGoalExplosion(raw: unknown): GoalExplosion | null {
   const unitMeters = effects['unitMeters'];
   if (typeof unitMeters !== 'number' || !model.systems?.length || !model.flash || !model.colors || !model.scale || !model.seconds) return null;
   const picture = (id: string | null) => (id === null ? null : own[id] as string | undefined);
-  const systems = model.systems.map(system => ({ ...system, pictures: { base: picture(system.pictures.base), palette: picture(system.pictures.palette) } }));
+  const systems = model.systems.map(system => ({ ...system, pictures: { base: picture(system.pictures.base), palette: picture(system.pictures.palette), flow: picture(system.pictures.flow) } }));
   const flash = { ...model.flash, pictures: { base: picture(model.flash.pictures.base), palette: picture(model.flash.pictures.palette) } };
-  if ([...systems, flash].some(part => part.pictures.base === undefined || part.pictures.palette === undefined)) return null;
+  if ([...systems, flash].some(part => Object.values(part.pictures).includes(undefined))) return null;
   return { ...model as GoalExplosion, unitMeters, systems: systems as ExplosionSystem[], flash: flash as GoalExplosion['flash'] };
 }
 
 /** An explosion that shows at a moment: how old it is (seconds) and where it stands, in the scene's meters. */
 export interface Explosion { seed: number, since: number, at: Triple }
 
-/** The scene's own: half of what the simulation's gravity takes off a speed a second, in units (effects.py). */
-const FALLS = 3.2174 / 2;
-/** The emitter's place over the object's, in units. */
-const MARKER_UP = 0.2;
+/** One particle now: where it is from the plate (units, the scene's axes), the way it flies, and how it looks. */
+export interface Particle { at: Triple, going: Triple, width: number, height: number, turn: number, mirror: [number, number], frame: number, palette: number, intensity: number, alpha: number, burnt: number }
 
-/** One particle now: where it is from the explosion's foot (units, y up), the way it flies, and how it looks. */
-export interface Particle { at: Triple, going: Triple, width: number, height: number, turn: number, mirror: number, frame: number, palette: number, intensity: number, alpha: number, burnt: number }
+const plus = (a: Triple, b: Triple, by: number): Triple => [a[0] + b[0] * by, a[1] + b[1] * by, a[2] + b[2] * by];
+const cross = (a: Triple, b: Triple): Triple => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
-/** A system's particles at a moment, the same ones each time the same explosion is watched. */
-export function particlesOf(system: ExplosionSystem, now: Explosion, scale: number): Particle[] {
-  const out: Particle[] = [];
-  for (let i = 0; i < system.count; i++) {
-    const any = (k: number) => hash(now.seed, system.sort + 100, i, k);
-    const born: Inputs = { age: 0, system: 0, random: any(0) };
-    const lifespan = gameFunction(system.lifespan, born), age = now.since / lifespan;
+/** How far a camera is as the effect's properties have it: 0 up close to 1 at the end of its range. */
+export function cameraInput(explosion: GoalExplosion, units: number): number {
+  const [near, far] = explosion.cameraRange;
+  return Math.min(1, Math.max(0, (units / explosion.effectScale - near) / (far - near)));
+}
+
+/**
+ * A system's particles at a moment, the same ones each time the same explosion is watched. `born` and `camera`: how far the camera was as it began
+ * and is now (cameraInput). `layer`: the system's place among them.
+ */
+export function particlesOf(explosion: GoalExplosion, layer: number, now: Explosion, born: number, camera: number): Particle[] {
+  const system = explosion.systems[layer], { scale } = explosion, out: Particle[] = [];
+  // The map's axes to the scene's: its up is y
+  const along: Triple = [explosion.along[0], explosion.along[2], -explosion.along[1]], side = cross([0, 1, 0], along), up = cross(along, side);
+  const count = Math.min(Math.floor(gameFunction(system.count, { age: 0, system: 0, random: 0, camera: born }) + 1e-6), system.most ?? Infinity);
+  for (let i = 0; i < count; i++) {
+    const any = (k: number) => hash(now.seed, system.synchronized ? 0 : layer + 1, i, k);
+    const numbers = Array.from({ length: 8 }, (_, k) => any(k));
+    const value = (f: Drawn, age: number) => gameFunction(f, { age, system: 0, random: numbers[f.by ?? 0], camera });
+    const lifespan = Math.max(value(system.lifespan, 0), 0.01), age = now.since / lifespan;
     if (age >= 1) continue;
-    const of = (f: GameFunction, k: number) => gameFunction(f, { age, system: 0, random: any(k) });
-    const lean = system.angle * Math.PI / 180 * (system.angle < 90 ? Math.sqrt(any(1)) : 1), round = (i + any(2)) / system.count * 2 * Math.PI, start = any(3) * 2 * Math.PI;
-    const way: Triple = [Math.sin(lean) * Math.cos(round), Math.cos(lean), Math.sin(lean) * Math.sin(round)];
-    const slowed = system.drag > 0 ? (1 - Math.exp(-system.drag * now.since)) / system.drag : now.since;
-    const far = gameFunction(system.speed, { ...born, random: any(4) }) * slowed * scale;
-    const fallen = system.drag > 0 ? system.gravity * FALLS * (now.since - slowed) / system.drag : system.gravity * FALLS * now.since ** 2 / 2;
-    const size = of(system.size, 5) * of(system.scale, 6) * scale, tube = system.radius * scale;
+    const lean = value(system.angle, 0) * Math.PI / 180, round = any(8) * 2 * Math.PI, radius = value(system.radius, 0);
+    const outward = plus(plus([0, 0, 0], side, Math.sin(round)), up, Math.cos(round));
+    const speed = value(system.speed, 0), leaves = plus(plus([0, 0, 0], along, Math.cos(lean) * speed), outward, Math.sin(lean) * speed);
+    // Slowed by its drag, and pulled by its share of gravity (less than none: it rises)
+    const { drag } = system, t = now.since, kept = Math.exp(-drag * t), slowed = drag > 0 ? (1 - kept) / drag : t;
+    const pull = -value(system.gravity, 0) * explosion.gravity, pulled = drag > 0 ? (t - slowed) / drag : t * t / 2;
+    const start = plus(plus([0, explosion.marker, 0], along, system.from * scale), outward, radius * scale);
+    const at = plus(plus(start, leaves, slowed * scale), [0, 1, 0], pull * pulled * scale);
+    const size = value(system.size, age) * value(system.scale, age) * scale;
     out.push({
-      at: [Math.cos(start) * tube + way[0] * far, (system.up + MARKER_UP) * scale + way[1] * far - fallen, Math.sin(start) * tube + way[2] * far],
-      going: way, width: size * of(system.scaleX, 7), height: size * of(system.scaleY, 8), turn: of(system.rotation, 9), mirror: any(10) < 0.5 ? -1 : 1,
-      frame: of(system.frame, 11), palette: of(system.palette, 12), intensity: of(system.intensity, 13), alpha: of(system.alpha, 14), burnt: of(system.burnt, 15),
+      at, going: plus(plus([0, 0, 0], leaves, kept), [0, 1, 0], pull * slowed), width: size * value(system.scaleX, age), height: size * value(system.scaleY, age), turn: value(system.rotation, age),
+      mirror: [0, 1].map(k => (system.mirrored[k] && Math.floor(numbers[k] * 256) % 2 === 1 ? -1 : 1)) as [number, number],
+      frame: value(system.frame, age), palette: value(system.palette, age), intensity: value(system.intensity, age), alpha: value(system.alpha, age), burnt: value(system.burnt, age),
     });
   }
   return out;
 }
 
+/** The fades every layer has (its vertex shader's own): `depth` along the view, in units over the scale. */
+const FADES = /* glsl */ `
+uniform vec2 nearFade, farFade, edgeFade;   // where it is nothing, how much further it is whole
+float distanceFade(float depth) { return clamp((depth - nearFade.x) / nearFade.y, 0.0, 1.0) * clamp((farFade.x - depth) / farFade.y, 0.0, 1.0); }
+float edgeOn(vec3 normal, vec3 away) { return clamp((90.0 - edgeFade.x - degrees(acos(min(abs(dot(normalize(normal), normalize(away))), 1.0)))) / edgeFade.y, 0.0, 1.0); }`;
 const SPRITE_VERTEX = /* glsl */ `
 attribute vec3 center, going;
-attribute vec4 shape;     // half width, half height, turn (of a whole one), mirrored
+attribute vec4 shape;     // half width, half height, turn (of a whole one), mirrored: 1 across, 2 up
 attribute vec4 look;      // frame (0 to 1), palette, intensity, alpha
 attribute float burnt;
-uniform float lifted;
+uniform float lifted, toCamera, scaled;
 varying vec2 vUv;
 varying vec4 vLook;
 varying float vBurnt, vViewZ;
+${FADES}
 void main() {
   vec4 view = viewMatrix * vec4(center, 1.0);
+  view.xyz -= normalize(view.xyz) * toCamera;
+  float fade = distanceFade(abs(view.z) / scaled);
   vec2 corner = position.xy + vec2(0.0, lifted);
-  float a = shape.z * 6.28318530718;
   #ifdef FLIGHT
     vec3 along = normalize(mat3(viewMatrix) * going);
-    vec3 across = normalize(cross(along, normalize(-view.xyz)) + vec3(1e-6, 0.0, 0.0));
+    vec3 across = normalize(cross(along, view.xyz));
+    #ifdef EDGE
+      fade *= edgeOn(cross(along, across), view.xyz);
+    #endif
     view.xyz += along * corner.x * shape.x + across * corner.y * shape.y;
   #else
+    float a = shape.z * 6.28318530718;
     view.xy += mat2(cos(a), sin(a), -sin(a), cos(a)) * (corner * shape.xy);
   #endif
   gl_Position = projectionMatrix * view;
-  vUv = vec2(0.5 + position.x * 0.5 * shape.w, 0.5 - position.y * 0.5);
-  vLook = look;
+  vec2 mirror = vec2(mod(shape.w, 2.0) > 0.5 ? -1.0 : 1.0, shape.w > 1.5 ? -1.0 : 1.0);
+  vUv = 0.5 + vec2(position.x, -position.y) * 0.5 * mirror;
+  vLook = vec4(look.xyz, look.w * fade);
   vBurnt = burnt;
   vViewZ = view.z;
 }`;
@@ -155,19 +211,32 @@ uniform float exposed, exposureAmount;
 #ifdef PALETTE
 uniform sampler2D paletteMap;
 #endif
+#ifdef FLOW
+uniform sampler2D flowMap;
+uniform float flowStrength;
+#endif
 varying vec2 vUv;
 varying vec4 vLook;
 varying float vBurnt, vViewZ;
 ${SOFT_EDGE_GLSL}
 ${LEVELS}
-vec4 frameOf(float n) {
+vec2 cell(float n, vec2 uv) {
   float i = min(n, sheet.z - 1.0);
-  return texture2D(base, (vec2(mod(i, sheet.x), floor(i / sheet.x)) + clamp(vUv, 0.004, 0.996)) / sheet.xy);
+  return (vec2(mod(i, sheet.x), floor(i / sheet.x)) + clamp(uv, 0.004, 0.996)) / sheet.xy;
 }
+vec4 frameOf(float n, vec2 uv) { return texture2D(base, cell(n, uv)); }
+#ifdef FLOW
+vec2 flowOf(float n) { return (texture2D(flowMap, cell(n, vUv)).rg * 255.0 - 128.0) / 127.0 * flowStrength; }
+#endif
 float linear(float v) { return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4); }
 void main() {
   float at = fract(vLook.x) * sheet.z, first = floor(at);
-  vec4 one = frameOf(first), next = frameOf(first + 1.0);
+  #ifdef FLOW
+    // What this frame has moves on toward the next one's place, and what the next has comes from this one's
+    vec4 one = frameOf(first, vUv - flowOf(first) * (at - first)), next = frameOf(first + 1.0, vUv + flowOf(first + 1.0) * (1.0 - at + first));
+  #else
+    vec4 one = frameOf(first, vUv), next = frameOf(first + 1.0, vUv);
+  #endif
   float bright = mix(linear(one.r), linear(next.r), at - first);
   #ifdef SOLID_RED
     float solid = bright;
@@ -185,17 +254,17 @@ void main() {
     color *= level > 0.0 ? min(apart, 1.0) / level : 1.0;
   #endif
   // The camera's exposure comes later, over the whole picture: what of it this does not take is taken off here
-  gl_FragColor = vec4(color * tint * vLook.z * mix(1.0, exposed, exposureAmount) / exposed, clamp(drawnApart(solid * vLook.w, vBurnt, 1.0), 0.0, 1.0) * softEdge(vViewZ));
+  gl_FragColor = vec4(color * tint * vLook.z * mix(1.0, exposed, exposureAmount) / exposed, clamp(drawnApart(solid * vLook.w * softEdge(vViewZ), vBurnt, 1.0), 0.0, 1.0));
 }`;
 const FLASH_VERTEX = /* glsl */ `
+uniform float scaled;
 varying vec2 vUv;
-varying vec3 vFacing, vAway;
-varying float vViewZ;
+varying float vViewZ, vFade;
+${FADES}
 void main() {
   vUv = uv;
-  vec4 view = modelViewMatrix * vec4(position, 1.0);
-  vFacing = normalMatrix * normal;
-  vAway = -view.xyz;
+  vec4 view = modelViewMatrix * vec4(position, 1.0), middle = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+  vFade = distanceFade(abs(middle.z) / scaled) * edgeOn(normalMatrix * normal, middle.xyz);
   vViewZ = view.z;
   gl_Position = projectionMatrix * view;
 }`;
@@ -204,14 +273,11 @@ uniform sampler2D base, paletteMap;
 uniform vec3 tint;
 uniform float repeated, aged, strength, alpha, exposed, exposureAmount;
 varying vec2 vUv;
-varying vec3 vFacing, vAway;
-varying float vViewZ;
+varying float vViewZ, vFade;
 ${SOFT_EDGE_GLSL}
 void main() {
   vec3 color = texture2D(paletteMap, vec2(texture2D(base, vUv * repeated).r, aged)).rgb * tint * strength;
-  // Clear where it is seen edge on: from 10 degrees of it, gone at 20 more
-  float facing = abs(dot(normalize(vFacing), normalize(vAway)));
-  gl_FragColor = vec4(color * mix(1.0, exposed, exposureAmount) / exposed, clamp(alpha * smoothstep(0.17, 0.5, facing) * softEdge(vViewZ), 0.0, 1.0));
+  gl_FragColor = vec4(color * mix(1.0, exposed, exposureAmount) / exposed, clamp(alpha * vFade * softEdge(vViewZ), 0.0, 1.0));
 }`;
 
 /** The most explosions at once: one goal ends the round long before the next. */
@@ -234,9 +300,11 @@ export function gameGoalExplosion(THREE: Three, explosion: GoalExplosion, load: 
   };
   const quad = new THREE.PlaneGeometry(2, 2);
   const tinted = (color: Triple) => ({ value: new THREE.Vector3(...color) });
-  const shared = { ...view.behind, exposed: view.exposed };
+  const pair = (fade: Fade | null) => ({ value: new THREE.Vector2(...(fade ?? [0, 1])) }), scaled = explosion.scale * unit;
+  const shared = { ...view.behind, exposed: view.exposed, scaled: { value: scaled } };
+  const fades = (of: { near: Fade, far: Fade, edge: Fade | null }) => ({ nearFade: pair(of.near), farFade: pair(of.far), edgeFade: pair(of.edge) });
   const kinds = explosion.systems.map(system => {
-    const geometry = new THREE.InstancedBufferGeometry(), most = system.count * MOST;
+    const geometry = new THREE.InstancedBufferGeometry(), most = Math.min(Math.ceil(Math.max(system.count.min, system.count.max)), system.most ?? Infinity) * MOST;
     geometry.index = quad.index;
     geometry.setAttribute('position', quad.getAttribute('position'));
     geometry.instanceCount = 0;
@@ -251,13 +319,14 @@ export function gameGoalExplosion(THREE: Three, explosion: GoalExplosion, load: 
     const material = new THREE.ShaderMaterial({
       name: `goal-${system.name}`, vertexShader: SPRITE_VERTEX, fragmentShader: SPRITE_FRAGMENT, transparent: true, depthWrite: false, side: THREE.DoubleSide,
       defines: {
-        ...(system.billboard === 'flight' ? { FLIGHT: '' } : {}), ...(pictures.palette ? { PALETTE: '' } : {}), ...(system.solidRed ? { SOLID_RED: '' } : {}),
+        ...(system.billboard === 'flight' ? { FLIGHT: '' } : {}), ...(system.edge ? { EDGE: '' } : {}), ...(pictures.flow ? { FLOW: '' } : {}), ...(pictures.palette ? { PALETTE: '' } : {}), ...(system.solidRed ? { SOLID_RED: '' } : {}),
         ...(levels ? { LEVELS_BLACK: fixed(levels[0]), LEVELS_WHITE: fixed(levels[1]), LEVELS_MIDDLE: fixed(levels[2]) } : {}),
       },
       ...(system.blend === 'add' ? { blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneFactor } : {}),
       uniforms: {
         ...shared, base: { value: picture(pictures.base, false, false) }, ...(pictures.palette ? { paletteMap: { value: picture(pictures.palette, false, false) } } : {}),
-        sheet: { value: new THREE.Vector3(...system.sheet) }, tint: tinted(explosion.colors[system.color]), exposureAmount: { value: system.exposureAmount }, softRange: { value: system.depthFade * unit }, lifted: { value: system.center * 2 },
+        ...(pictures.flow ? { flowMap: { value: picture(pictures.flow, false, false) }, flowStrength: { value: system.flowStrength } } : {}),
+        ...fades(system), toCamera: { value: system.toCamera * scaled }, sheet: { value: new THREE.Vector3(...system.sheet) }, tint: tinted(explosion.colors[system.color]), exposureAmount: { value: system.exposureAmount }, softRange: { value: system.depthFade * scaled }, lifted: { value: system.center * 2 },
       },
     });
     const mesh = new THREE.Mesh(geometry, material);
@@ -274,7 +343,7 @@ export function gameGoalExplosion(THREE: Three, explosion: GoalExplosion, load: 
       blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneFactor,
       uniforms: {
         ...shared, base: { value: picture(flash.pictures.base, false, true) }, paletteMap: { value: picture(flash.pictures.palette, true, false) }, tint: tinted(explosion.colors.primary),
-        repeated: { value: flash.repeat }, exposureAmount: { value: flash.exposureAmount }, softRange: { value: flash.depthFade * unit }, aged: { value: 0 }, strength: { value: 0 }, alpha: { value: 0 },
+        repeated: { value: flash.repeat }, exposureAmount: { value: flash.exposureAmount }, softRange: { value: flash.depthFade * scaled }, ...fades(flash), aged: { value: 0 }, strength: { value: 0 }, alpha: { value: 0 },
       },
     }));
     dome.name = 'goal-flash';
@@ -283,18 +352,25 @@ export function gameGoalExplosion(THREE: Three, explosion: GoalExplosion, load: 
     group.add(dome);
     return dome;
   });
+  /** How far the camera was as each explosion began: what sets how many particles it has. */
+  const begun = new Map<number, number>();
   return {
     group,
     seconds: explosion.seconds,
-    /** Shows these and no other. */
-    show(explosions: readonly Explosion[]) {
-      const shown = explosions.slice(0, MOST);
-      for (const { system, geometry, own } of kinds) {
+    /** Shows these and no other, seen from `eye` (the scene's meters). */
+    show(explosions: readonly Explosion[], eye: { x: number, y: number, z: number }) {
+      const shown = explosions.slice(0, MOST).map(now => {
+        const camera = cameraInput(explosion, Math.hypot(eye.x - now.at[0], eye.y - now.at[1] - explosion.marker * unit, eye.z - now.at[2]) / unit);
+        if (!begun.has(now.seed)) begun.set(now.seed, camera);
+        return { ...now, camera, born: begun.get(now.seed) ?? camera };
+      });
+      for (const seed of [...begun.keys()]) if (!shown.some(now => now.seed === seed)) begun.delete(seed);
+      for (const [layer, { geometry, own }] of kinds.entries()) {
         let count = 0;
-        for (const now of shown) for (const p of particlesOf(system, now, explosion.scale)) {
+        for (const now of shown) for (const p of particlesOf(explosion, layer, now, now.born, now.camera)) {
           own.center.setXYZ(count, now.at[0] + p.at[0] * unit, now.at[1] + p.at[1] * unit, now.at[2] + p.at[2] * unit);
           own.going.setXYZ(count, ...p.going);
-          own.shape.setXYZW(count, p.width * unit, p.height * unit, p.turn, p.mirror);
+          own.shape.setXYZW(count, p.width * unit, p.height * unit, p.turn, (p.mirror[0] < 0 ? 1 : 0) + (p.mirror[1] < 0 ? 2 : 0));
           own.look.setXYZW(count, p.frame, p.palette, p.intensity, p.alpha);
           own.burnt.setX(count, p.burnt);
           count++;
@@ -306,12 +382,12 @@ export function gameGoalExplosion(THREE: Three, explosion: GoalExplosion, load: 
         const now = shown.at(i), age = now ? now.since / flash.lifespan : 1;
         dome.visible = now !== undefined && age < 1;
         if (!now || age >= 1) return;
-        const inputs: Inputs = { age, system: 0, random: 0 }, { uniforms } = dome.material;
+        const inputs: Inputs = { age, system: 0, random: 0, camera: now.camera }, { uniforms } = dome.material;
         uniforms['aged'].value = gameFunction(flash.palette, inputs);
         uniforms['strength'].value = gameFunction(flash.intensity, inputs);
         uniforms['alpha'].value = gameFunction(flash.alpha, inputs);
-        dome.position.set(now.at[0], now.at[1] + MARKER_UP * explosion.scale * unit, now.at[2]);
-        dome.scale.setScalar(flash.size * gameFunction(flash.scale, inputs) * explosion.scale * unit);
+        dome.position.set(now.at[0], now.at[1] + explosion.marker * unit, now.at[2]);
+        dome.scale.setScalar(gameFunction(flash.size, inputs) * gameFunction(flash.scale, inputs) * explosion.scale * unit);
       });
     },
     dispose() {

@@ -49,7 +49,7 @@ export type Segment = [number, number, number, number, number];
 export interface GameFunction {
   min: number;
   max: number;
-  of: 'age' | 'system' | 'random';
+  of: 'age' | 'system' | 'random' | 'camera';
   clamp?: boolean;
   segments?: Segment[];
   /** A ranged property: lerp(fB(x), fA(x), the particle's random number, or its age when `rangeOf` says so). */
@@ -58,8 +58,8 @@ export interface GameFunction {
   fA?: Segment[];
   fB?: Segment[];
 }
-/** What a property's input is at a moment: the particle's age 0..1, the system age 0..1, the particle's random number. */
-export interface Inputs { age: number, system: number, random: number }
+/** What a property's input is at a moment: the particle's age 0..1, the system age 0..1, the particle's random number, how far the camera is (0..1 of the effect's own range). */
+export interface Inputs { age: number, system: number, random: number, camera?: number }
 
 const saturate = (x: number): number => Math.min(1, Math.max(0, x));
 const segmentAt = (segments: Segment[], x: number): number => {
@@ -69,7 +69,7 @@ const segmentAt = (segments: Segment[], x: number): number => {
 
 /** A game property's value (the particle update shader's evaluator, ps -2016091880). */
 export function gameFunction(f: GameFunction, inputs: Inputs): number {
-  const input = { age: inputs.age, system: inputs.system, random: inputs.random }[f.of];
+  const input = { age: inputs.age, system: inputs.system, random: inputs.random, camera: inputs.camera ?? 0 }[f.of];
   const x = saturate(input);
   let v: number;
   if (f.ranged && f.fA && f.fB) {
