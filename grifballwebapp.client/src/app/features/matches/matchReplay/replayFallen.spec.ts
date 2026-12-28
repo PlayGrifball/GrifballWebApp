@@ -31,7 +31,9 @@ describe('fallenBodies', () => {
     const { model, group, who, bodies } = setUp();
     const stood = placeOf(model, 'b_head').y;
 
+    expect(bodies.down(1)).toBeNull();
     expect(bodies.show(1, who, death, 1201)).toBeTrue();
+    expect(bodies.down(1)).withContext('still up').toBeNull();
     expect(Math.abs(placeOf(model, 'b_head').y - stood)).toBeLessThan(0.15);
     expect(bodies.died(1)!.player).toBe(bo);
     bodies.show(1, who, death, 1440);
@@ -40,6 +42,8 @@ describe('fallenBodies', () => {
     expect(group.position.x).toBeGreaterThan(5 * meters + 3);
     expect(group.position.z).toBeLessThan(-5 * meters - 3);
     expect(placeOf(model, 'b_head').y).toBeLessThan(0.5);
+    const down = bodies.down(1)!, lies = placeOf(model, 'b_pelvis');
+    expect(Math.hypot(down[0] - lies.x, down[2] - lies.z)).toBeLessThan(1e-6);
 
     bodies.rise(1);
     expect(bodies.died(1)).toBeNull();

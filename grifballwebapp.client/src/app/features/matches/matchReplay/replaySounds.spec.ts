@@ -17,10 +17,9 @@ describe('replaySounds', () => {
       [600, 0, 'hammerDraw'], [624, 0, 'swordReady'], [700, 0, 'swordLunge'], [714, 0, 'swordHum']]);
   });
 
-  it('is silent for the ball, and for who died before it would play, whose body falls where they died', () => {
+  it('is silent for the ball, and for who died before it would play', () => {
     // Ana carries the ball from 900 to 1100, Bo dies at 1200
-    expect(heard(cuesOf(replayOf('Gravity Hammer', [[1000, 0], [1190, 1]]))).slice(4)).toEqual([[1190, 1, 'hammerSwing'], [1236, 1, 'bodyFall']]);
-    expect(cuesOf(replayOf('Gravity Hammer', [])).at(-1)!.place).toEqual({ x: 5, y: 5, z: null });
+    expect(heard(cuesOf(replayOf('Gravity Hammer', [[1000, 0], [1190, 1]]))).slice(4)).toEqual([[1190, 1, 'hammerSwing']]);
   });
 
   it('has jumps, thrusts and landings', () => {
@@ -69,7 +68,7 @@ describe('replaySounds', () => {
     const steps: SoundSheet = { events: { stepWalk: [[[1, 0.1]]], stepRun: [[[2, 0.1]]] } };
     const sounds = replaySounds(replayOf('Gravity Hammer', []), steps, browser, {} as AudioBuffer, {} as AudioNode);
     let taken: number | null = 4;
-    const at = (tick: number, now: number | null, speed = 1) => { taken = now; sounds.at(tick, speed, ears, null, player => (player === 0 ? taken : null)); };
+    const at = (tick: number, now: number | null, speed = 1) => { taken = now; sounds.at(tick, speed, ears, null, player => (player === 0 ? taken : null), none); };
     at(700, 4);
     at(702, 4);
     expect(started).toEqual([]);
@@ -88,12 +87,12 @@ describe('replaySounds', () => {
     const { context: { listener }, started, browser } = fakeContext();
     const replay = replayOf('Gravity Hammer', [[700, 0]]);
     const sounds = replaySounds(replay, sheet, browser, {} as AudioBuffer, {} as AudioNode);
-    sounds.at(701, 1, ears, null, none);
-    sounds.at(695, 1, ears, null, none);
-    sounds.at(701, 0, ears, null, none);
+    sounds.at(701, 1, ears, null, none, none);
+    sounds.at(695, 1, ears, null, none, none);
+    sounds.at(701, 0, ears, null, none, none);
     expect(started).toEqual([]);
-    sounds.at(695, 0.5, ears, null, none);
-    sounds.at(701, 0.5, ears, null, none);
+    sounds.at(695, 0.5, ears, null, none, none);
+    sounds.at(701, 0.5, ears, null, none, none);
 
     expect(started).toHaveSize(2);
     expect([started[1].at, started[1].length, started[1].rate]).toEqual([2, 0.3, 0.5]);
@@ -101,15 +100,25 @@ describe('replaySounds', () => {
     const [x, , z] = toScene(replay, ana.x, ana.y, ana.z, true);
     expect(started[1].place).toEqual([x, z]);
     expect([listener.positionX.value, listener.forwardZ.value, listener.upY.value]).toEqual([1, -1, 1]);
-    // A body falls where it died, through the dead one's eyes too, though nobody is there any more
-    const falls = fakeContext(), dead = replaySounds(replay, { events: { bodyFall: [[[3, 0.4]]] } }, falls.browser, {} as AudioBuffer, {} as AudioNode);
-    dead.at(1230, 1, ears, 1, none);
-    dead.at(1240, 1, ears, 1, none);
-    const [fx, , fz] = toScene(replay, 5, 5, null, true);
-    expect(falls.started.map(s => [s.at, s.place])).toEqual([[3, [fx, fz]]]);
     // Through her own eyes they are at the ears
-    sounds.at(695, 1, ears, 0, none);
-    sounds.at(701, 1, ears, 0, none);
+    sounds.at(695, 1, ears, 0, none, none);
+    sounds.at(701, 1, ears, 0, none, none);
     expect(started[3].place).toBeNull();
+  });
+
+  it('has a body fall as it comes down, where it does, through the dead one\'s eyes too, and once', () => {
+    const { started, browser } = fakeContext();
+    const sounds = replaySounds(replayOf('Gravity Hammer', []), { events: { bodyFall: [[[3, 0.4]]] } }, browser, {} as AudioBuffer, {} as AudioNode);
+    const at = (tick: number, place: readonly [number, number, number] | null) => sounds.at(tick, 1, ears, 1, none, player => (player === 1 ? place : null));
+    at(1200, null);
+    at(1230, null);
+    expect(started).toEqual([]);
+    at(1262, [4, 0.3, -2]);
+    at(1264, [4, 0.2, -2]);
+    expect(started.map(s => [s.at, s.place])).toEqual([[3, [4, -2]]]);
+    // Alive again, and jumped to where another body lies already
+    at(1500, null);
+    at(1800, [1, 0.2, 1]);
+    expect(started).toHaveSize(1);
   });
 });

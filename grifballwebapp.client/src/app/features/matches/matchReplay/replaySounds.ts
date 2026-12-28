@@ -25,8 +25,8 @@ export interface Cue {
   tick: number,
   player: number,
   sound: string,
-  /** Where it is made, in the film's feet, when its maker is no longer there to tell. */
-  place?: { x: number, y: number, z: number | null },
+  /** Where it is made, in the scene's meters, when its maker is no longer there to tell. */
+  place?: readonly [number, number, number],
 }
 
 const FRAME = 1 / 30;
@@ -34,13 +34,11 @@ const FRAME = 1 / 30;
 const DRAWN: Record<string, readonly [string, number][]> = { hammer: [['hammerDraw', 0], ['hammerReady', 10 * FRAME]], sword: [['hammerDraw', 0], ['swordReady', 12 * FRAME]] };
 const SWUNG: Record<string, readonly [string, number][]> = { hammer: [['hammerSwing', 0], ['hammerBlast', BLAST_AFTER]], sword: [['swordLunge', 0], ['swordHum', 7 * FRAME]] };
 
-/** Ours: the seconds from a death to the body's fall on the floor, about as long as it takes to go limp and down. */
-const FALLS_AFTER = 0.6;
 /** Slower than this (feet a second) one walks. */
 const WALKS_UNDER = 10;
 const METERS = 0.3048;
 
-/** Every sound of the match but the footsteps, in the film's order: those whose maker is alive as they play, and the fall of the dead. */
+/** Every sound of the match that the film tells, in its order: those whose maker is alive as they play. (The footsteps and the fall of the dead come as they are drawn.) */
 export function cuesOf(replay: Replay): Cue[] {
   const cues: Cue[] = [];
   const add = (tick: number, player: number, sounds: readonly [string, number][] | undefined) => {
@@ -54,14 +52,12 @@ export function cuesOf(replay: Replay): Cue[] {
   for (const drawn of replay.weapons) add(drawn.tick, drawn.player, DRAWN[firstPersonClassOf(drawn.weapon, false) ?? '']);
   for (const { tick, player } of replay.jumps) add(tick, player, [['jump', 0]]);
   for (const { tick, player } of replay.thrusts) add(tick, player, [['thrust', 0]]);
-  const falls: Cue[] = [];
   for (const life of replay.players.flatMap(player => player.lives)) {
     const last = life.t.length - 1;
     for (const flight of flightsOf(life, METERS)) if (flight.to <= life.t[last]) add(flight.to, life.player, [['land', 0]]);
-    if (life.death !== undefined) falls.push({ tick: life.death + FALLS_AFTER * replay.tickRate, player: life.player, sound: 'bodyFall', place: { x: life.x[last], y: life.y[last], z: life.z?.[last] ?? null } });
   }
   const lives = (cue: Cue) => replay.players.find(p => p.id === cue.player)?.lives.some(l => l.t[0] <= cue.tick && cue.tick <= (l.death ?? l.t[l.t.length - 1])) ?? false;
-  return [...cues.filter(lives), ...falls].sort((a, b) => a.tick - b.tick);
+  return cues.filter(lives).sort((a, b) => a.tick - b.tick);
 }
 
 /** Those that play as the film goes from one tick to another: none when it went back, or jumped further than it plays between two frames. */
@@ -107,6 +103,8 @@ export function replaySounds(replay: Replay, sheet: SoundSheet, context: BaseAud
   let last: number | null = null;
   /** How many steps each player had taken when last looked at. */
   const stepped = new Map<number, number | null>();
+  /** Whose body lay on the floor when last looked at. */
+  const lay = new Map<number, boolean>();
 
   const play = (cue: Cue, place: readonly [number, number, number] | null, rate: number) => {
     for (const [at, length] of recordingsOf(sheet, cue)) {
@@ -127,8 +125,8 @@ export function replaySounds(replay: Replay, sheet: SoundSheet, context: BaseAud
   };
 
   return {
-    /** The film is at `tick` now, playing at `speed` times its own (0: it does not play). `ears` are the camera's, `within` whose eyes it looks through, `steps` how many steps a player has taken by now (null: they take none). */
-    at(tick: number, speed: number, ears: Ears, within: number | null, steps: (player: number) => number | null) {
+    /** The film is at `tick` now, playing at `speed` times its own (0: it does not play). `ears` are the camera's, `within` whose eyes it looks through, `steps` how many steps a player has taken by now (null: they take none), `down` where the body of one who died has come down (null: it has not, or they live). */
+    at(tick: number, speed: number, ears: Ears, within: number | null, steps: (player: number) => number | null, down: (player: number) => readonly [number, number, number] | null) {
       const from = last, moments = new Map(momentsAt(replay, tick).map(m => [m.player.id, m]));
       last = tick;
       const feet = [...moments].flatMap(([player, moment]): Cue[] => {
@@ -137,16 +135,22 @@ export function replaySounds(replay: Replay, sheet: SoundSheet, context: BaseAud
         // (more at once is no walk: other clips, or another life)
         return before !== null && now !== null && now > before && now - before <= 2 ? [{ tick, player, sound: moment.speed < WALKS_UNDER ? 'stepWalk' : 'stepRun' }] : [];
       });
+      const fallen = replay.players.flatMap(({ id }): Cue[] => {
+        const place = down(id), fell = place && lay.get(id) === false;
+        lay.set(id, place !== null);
+        return fell ? [{ tick, player: id, sound: 'bodyFall', place }] : [];
+      });
       if (from === null || speed <= 0 || tick <= from || tick - from > MOST_BETWEEN * replay.tickRate) return;
-      const now = [...cuesBetween(cues, from, tick, MOST_BETWEEN * replay.tickRate), ...feet];
+      const now = [...cuesBetween(cues, from, tick, MOST_BETWEEN * replay.tickRate), ...feet, ...fallen];
       if (now.length === 0) return;
       const { listener } = context;
       [listener.positionX.value, listener.positionY.value, listener.positionZ.value] = ears.position;
       [listener.forwardX.value, listener.forwardY.value, listener.forwardZ.value] = ears.forward;
       [listener.upX.value, listener.upY.value, listener.upZ.value] = ears.up;
       for (const cue of now) {
-        const maker = cue.place ?? moments.get(cue.player);
-        if (maker) play(cue, cue.player === within && !cue.place ? null : toScene(replay, maker.x, maker.y, maker.z, true), speed);
+        const maker = moments.get(cue.player);
+        if (cue.place) play(cue, cue.place, speed);
+        else if (maker) play(cue, cue.player === within ? null : toScene(replay, maker.x, maker.y, maker.z, true), speed);
       }
     },
   };
