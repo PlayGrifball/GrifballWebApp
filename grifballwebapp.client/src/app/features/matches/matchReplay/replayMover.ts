@@ -78,6 +78,8 @@ function flightAt(track: MotionTrack, tick: number): Motion['air'] {
 /** Ticks before and after a moment that how they speed up is read over. */
 const gainsOver = 6;
 
+/** From this share of moving on, feet come down: less is a shift of weight. */
+const stepsFrom = 0.3;
 /** How long after a thrust began (ticks) the way it went is read from how they move. */
 const thrustTold = 6;
 
@@ -168,6 +170,12 @@ export function playerMover(replay: Replay, metersPerFoot: number) {
 
   return {
     trackOf,
+    /** How many times a player's feet have come down this life, by the clips their legs are posed with; null while they stand or are off the floor. */
+    steps(moment: PlayerMoment, weapon: WeaponClass, set: StrideSet): number | null {
+      const tick = moment.seconds * replay.tickRate, now = motionAt(trackOf(moment.life), tick, replay.tickRate);
+      if (now.moving < stepsFrom || (now.air?.weight ?? 0) > 0.5) return null;
+      return Math.floor(along(trackOf(moment.life), strideOf(moment.life, weapon, set), tick) * 2);
+    },
     /** How a player is posed, their model facing `yaw`, by a weapon class's clips (which may stand in for those of what they hold). `throws`: the ball's throw, when its clips have come. */
     pose(moment: PlayerMoment, yaw: number, weapon: WeaponClass, set: StrideSet, throws?: ClipFacts, setOf: SetOf = () => [weapon, set]): Posing {
       const { life, player } = moment;

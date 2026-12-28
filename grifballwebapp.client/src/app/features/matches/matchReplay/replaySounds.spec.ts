@@ -17,9 +17,18 @@ describe('replaySounds', () => {
       [600, 0, 'hammerDraw'], [624, 0, 'swordReady'], [700, 0, 'swordLunge'], [714, 0, 'swordHum']]);
   });
 
-  it('is silent for the ball, and for who died before it would play', () => {
+  it('is silent for the ball, and for who died before it would play, whose body falls where they died', () => {
     // Ana carries the ball from 900 to 1100, Bo dies at 1200
-    expect(heard(cuesOf(replayOf('Gravity Hammer', [[1000, 0], [1190, 1]]))).slice(4)).toEqual([[1190, 1, 'hammerSwing']]);
+    expect(heard(cuesOf(replayOf('Gravity Hammer', [[1000, 0], [1190, 1]]))).slice(4)).toEqual([[1190, 1, 'hammerSwing'], [1236, 1, 'bodyFall']]);
+    expect(cuesOf(replayOf('Gravity Hammer', [])).at(-1)!.place).toEqual({ x: 5, y: 5, z: null });
+  });
+
+  it('has jumps, thrusts and landings', () => {
+    const file = sampleReplayFile({ weapons: [], actions: { jump: [[700, 0]], melee: [], thrust: [[800, 0]], sprint: [] } });
+    // Up three and a half feet and down again, in 24 ticks
+    file.lives[0] = { player: 0, t: [600, 100, 6, 6, 6, 6, 500], x: [0, 0, 0, 0, 0, 0, 0], y: [0, 0, 0, 0, 0, 0, 0], z: [9500, 0, 40, 30, -30, -40, 0] };
+    const sounds = heard(cuesOf(readReplay(file))).filter(c => c[1] === 0);
+    expect(sounds).toEqual([[700, 0, 'jump'], [724, 0, 'land'], [800, 0, 'thrust']]);
   });
 
   it('plays what lies between two frames, and nothing for a step back or a jump', () => {
@@ -52,18 +61,39 @@ describe('replaySounds', () => {
     expect(readSounds(soundsFile().slice(0, 100))).toBeNull();
   });
 
+  const none = () => null;
   const ears: Ears = { position: [1, 2, 3], forward: [0, 0, -1], up: [0, 1, 0] };
+
+  it('has a step for each time a foot comes down, a walk\'s or a run\'s, and none for a leap in their count', () => {
+    const { started, browser } = fakeContext();
+    const steps: SoundSheet = { events: { stepWalk: [[[1, 0.1]]], stepRun: [[[2, 0.1]]] } };
+    const sounds = replaySounds(replayOf('Gravity Hammer', []), steps, browser, {} as AudioBuffer, {} as AudioNode);
+    let taken: number | null = 4;
+    const at = (tick: number, now: number | null, speed = 1) => { taken = now; sounds.at(tick, speed, ears, null, player => (player === 0 ? taken : null)); };
+    at(700, 4);
+    at(702, 4);
+    expect(started).toEqual([]);
+    // She walks a foot a second
+    at(704, 5);
+    expect(started.map(s => s.at)).toEqual([1]);
+    at(706, 40);
+    at(708, null);
+    at(710, 41);
+    at(712, 42, 0);
+    at(690, 43);
+    expect(started).toHaveSize(1);
+  });
 
   it('plays them while the film plays, from where their maker is, as fast as it plays', () => {
     const { context: { listener }, started, browser } = fakeContext();
     const replay = replayOf('Gravity Hammer', [[700, 0]]);
     const sounds = replaySounds(replay, sheet, browser, {} as AudioBuffer, {} as AudioNode);
-    sounds.at(701, 1, ears, null);
-    sounds.at(695, 1, ears, null);
-    sounds.at(701, 0, ears, null);
+    sounds.at(701, 1, ears, null, none);
+    sounds.at(695, 1, ears, null, none);
+    sounds.at(701, 0, ears, null, none);
     expect(started).toEqual([]);
-    sounds.at(695, 0.5, ears, null);
-    sounds.at(701, 0.5, ears, null);
+    sounds.at(695, 0.5, ears, null, none);
+    sounds.at(701, 0.5, ears, null, none);
 
     expect(started).toHaveSize(2);
     expect([started[1].at, started[1].length, started[1].rate]).toEqual([2, 0.3, 0.5]);
@@ -71,9 +101,15 @@ describe('replaySounds', () => {
     const [x, , z] = toScene(replay, ana.x, ana.y, ana.z, true);
     expect(started[1].place).toEqual([x, z]);
     expect([listener.positionX.value, listener.forwardZ.value, listener.upY.value]).toEqual([1, -1, 1]);
+    // A body falls where it died, through the dead one's eyes too, though nobody is there any more
+    const falls = fakeContext(), dead = replaySounds(replay, { events: { bodyFall: [[[3, 0.4]]] } }, falls.browser, {} as AudioBuffer, {} as AudioNode);
+    dead.at(1230, 1, ears, 1, none);
+    dead.at(1240, 1, ears, 1, none);
+    const [fx, , fz] = toScene(replay, 5, 5, null, true);
+    expect(falls.started.map(s => [s.at, s.place])).toEqual([[3, [fx, fz]]]);
     // Through her own eyes they are at the ears
-    sounds.at(695, 1, ears, 0);
-    sounds.at(701, 1, ears, 0);
+    sounds.at(695, 1, ears, 0, none);
+    sounds.at(701, 1, ears, 0, none);
     expect(started[3].place).toBeNull();
   });
 });

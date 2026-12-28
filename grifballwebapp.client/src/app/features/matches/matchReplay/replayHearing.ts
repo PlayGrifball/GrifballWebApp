@@ -8,7 +8,7 @@ import { Ears, readSounds, replaySounds, SoundSheet } from './replaySounds';
 export const AUDIO_CONTEXT = new InjectionToken<() => AudioContext>('AUDIO_CONTEXT', { providedIn: 'root', factory: () => () => new AudioContext() });
 
 /** How loud all of it is: the busiest moment of a match, heard through a player's eyes, stays within what a speaker can play. */
-const VOLUME = 0.6;
+const VOLUME = 0.55;
 /** The camera looks this straight up or down: what is up for its ears is then not the sky. */
 const STRAIGHT = 0.99;
 
@@ -33,7 +33,7 @@ export class ReplayHearing {
   private readonly makeContext = inject(AUDIO_CONTEXT);
 
   /** The 3D view, while there is one: its camera is where one listens from. */
-  readonly scene = signal<Pick<ReplayScene, 'shot'> | null>(null);
+  readonly scene = signal<Pick<ReplayScene, 'shot' | 'steps'> | null>(null);
   private readonly on = computed(() => this.playback.sound() && this.scene() !== null);
   /** The browser's sound once it was wanted: its volume, and what a recorded clip is given of it. */
   private readonly output = signal<{ context: AudioContext, volume: GainNode, heard: MediaStreamAudioDestinationNode } | null>(null);
@@ -62,7 +62,7 @@ export class ReplayHearing {
       if (!on || !sounds || !scene) return;
       untracked(() => {
         const { playing, scanning, speed, camera, selected } = this.playback;
-        sounds.at(tick, playing() && scanning() === 0 ? speed() : 0, earsOf(scene.shot()), camera() === 'first' ? selected() : null);
+        sounds.at(tick, playing() && scanning() === 0 ? speed() : 0, earsOf(scene.shot()), camera() === 'first' ? selected() : null, player => scene.steps(player));
       });
     });
     inject(DestroyRef).onDestroy(() => {
