@@ -1,6 +1,6 @@
 import { hash } from './gameBeams';
 import { BLAST_AFTER } from './gameHammerBlast';
-import { momentsAt, Replay, weaponAt } from './replayFile';
+import { momentsAt, Replay, ReplayKill, weaponAt } from './replayFile';
 import { firstPersonClassOf } from './replayFirstPerson';
 import { flightsOf } from './replayMotion';
 import { toScene } from './replayScene';
@@ -13,7 +13,9 @@ import { toScene } from './replayScene';
  *
  * EXACT (the game's first-person clips' own sound events): a swing's at its start, a lunge's hum 7 frames of 30 in, a weapon's own sound 10 and 12 frames
  * into drawing it; the blast's with the blast; a foot's, a jump's, a landing's and a body's are those the game has for the floor block the courts are
- * built of. OURS: how it fades with distance, and how long a body takes to hit the floor.
+ * built of; a goal's and a dead ball carrier's are what Grifball's own mode script plays (its Forge nodes, the same in every version of the mode
+ * the league has played), and those two are as loud wherever one is. OURS: how the others fade with distance, how long a body takes to hit the floor, and that a thrown goal
+ * sounds from who threw it.
  */
 export interface SoundSheet {
   /** Where each recording is in the file and how long it lasts, in seconds: by event, layer and variation. */
@@ -27,6 +29,10 @@ export interface Cue {
   sound: string,
   /** Where it is made, in the scene's meters, when its maker is no longer there to tell. */
   place?: readonly [number, number, number],
+  /** What whoever is not on its maker's team hears instead. */
+  others?: string,
+  /** As loud wherever one is: only the side it comes from tells where. */
+  everywhere?: boolean,
 }
 
 const FRAME = 1 / 30;
@@ -37,8 +43,37 @@ const SWUNG: Record<string, readonly [string, number][]> = { hammer: [['hammerSw
 /** Slower than this (feet a second) one walks. */
 const WALKS_UNDER = 10;
 const METERS = 0.3048;
+/** The mode adds a goal to the score this long after it at most, in seconds (its versions wait 0.3 or 2.1). */
+const SCORED_WITHIN = 2.5;
+/** A carrier's ball is let go of within this many ticks of the kill: any earlier, and they threw it before they died. */
+const DROPPED_WITHIN = 2;
 
-/** Every sound of the match that the film tells, in its order: those whose maker is alive as they play. (The footsteps and the fall of the dead come as they are drawn.) */
+/**
+ * Every goal: when the ball went in, and who had it last. The film has when the score changed, which the mode does a fixed time after the
+ * goal; in the goal it takes the ball from who carries it in, so how long that is shows wherever one was carried in (a thrown one left their hands earlier).
+ */
+export function goalsOf(replay: Replay): { tick: number, player: number }[] {
+  const team = new Map(replay.players.map(p => [p.id, p.team]));
+  const had = new Map<number, number>();
+  const scored = replay.scores.filter(s => {
+    const before = had.get(s.team) ?? 0;
+    had.set(s.team, s.score);
+    return s.score > before;
+  }).map(s => ({ tick: s.tick, carry: replay.carries.filter(c => c.to <= s.tick && team.get(c.player) === s.team).at(-1) }));
+  const late = Math.min(...scored.map(s => s.tick - (s.carry?.to ?? -Infinity)));
+  return late > SCORED_WITHIN * replay.tickRate ? [] : scored.flatMap(({ tick, carry }) => (carry ? [{ tick: tick - late, player: carry.player }] : []));
+}
+
+/** What the mode itself plays: each goal, and each carrier killed with the ball in hand (where the killer stands, for all). */
+function modeCues(replay: Replay): Cue[] {
+  const dropped = ({ tick, victim }: ReplayKill) => replay.carries.some(c => c.player === victim && Math.abs(tick - c.to) <= DROPPED_WITHIN);
+  return [
+    ...goalsOf(replay).map(({ tick, player }) => ({ tick, player, sound: 'goalScored', others: 'goalConceded', everywhere: true })),
+    ...replay.kills.flatMap(kill => (kill.killer !== undefined && kill.killer !== kill.victim && dropped(kill) ? [{ tick: kill.tick, player: kill.killer, sound: 'carrierKilled', everywhere: true }] : [])),
+  ];
+}
+
+/** Every sound of the match that the film tells, in its order: those whose maker is alive as they play, and the mode's own. (The footsteps and the fall of the dead come as they are drawn.) */
 export function cuesOf(replay: Replay): Cue[] {
   const cues: Cue[] = [];
   const add = (tick: number, player: number, sounds: readonly [string, number][] | undefined) => {
@@ -57,7 +92,7 @@ export function cuesOf(replay: Replay): Cue[] {
     for (const flight of flightsOf(life, METERS)) if (flight.to <= life.t[last]) add(flight.to, life.player, [['land', 0]]);
   }
   const lives = (cue: Cue) => replay.players.find(p => p.id === cue.player)?.lives.some(l => l.t[0] <= cue.tick && cue.tick <= (l.death ?? l.t[l.t.length - 1])) ?? false;
-  return cues.filter(lives).sort((a, b) => a.tick - b.tick);
+  return [...cues.filter(lives), ...modeCues(replay)].sort((a, b) => a.tick - b.tick);
 }
 
 /** Those that play as the film goes from one tick to another: none when it went back, or jumped further than it plays between two frames. */
@@ -106,6 +141,10 @@ export function replaySounds(replay: Replay, sheet: SoundSheet, context: BaseAud
   /** Whose body lay on the floor when last looked at. */
   const lay = new Map<number, boolean>();
 
+  const teamOf = (player: number) => replay.players.find(p => p.id === player)?.team;
+  /** A cue as whoever is watched hears it: with no one watched, as its maker's team does. */
+  const heardBy = (cue: Cue, within: number | null): Cue => (cue.others !== undefined && within !== null && teamOf(within) !== teamOf(cue.player) ? { ...cue, sound: cue.others } : cue);
+
   const play = (cue: Cue, place: readonly [number, number, number] | null, rate: number) => {
     for (const [at, length] of recordingsOf(sheet, cue)) {
       const source = context.createBufferSource();
@@ -116,7 +155,7 @@ export function replaySounds(replay: Replay, sheet: SoundSheet, context: BaseAud
         from.panningModel = 'equalpower';
         from.distanceModel = 'inverse';
         from.refDistance = NEAR;
-        from.rolloffFactor = FADES;
+        from.rolloffFactor = cue.everywhere ? 0 : FADES;
         [from.positionX.value, from.positionY.value, from.positionZ.value] = place;
         source.connect(from).connect(out);
       } else source.connect(out);
@@ -147,10 +186,13 @@ export function replaySounds(replay: Replay, sheet: SoundSheet, context: BaseAud
       [listener.positionX.value, listener.positionY.value, listener.positionZ.value] = ears.position;
       [listener.forwardX.value, listener.forwardY.value, listener.forwardZ.value] = ears.forward;
       [listener.upX.value, listener.upY.value, listener.upZ.value] = ears.up;
-      for (const cue of now) {
+      for (const made of now) {
+        const cue = heardBy(made, within);
         const maker = moments.get(cue.player);
         if (cue.place) play(cue, cue.place, speed);
         else if (maker) play(cue, cue.player === within ? null : toScene(replay, maker.x, maker.y, maker.z, true), speed);
+        // (the mode's sound even when its maker is dead by now, only not from anywhere)
+        else if (cue.everywhere) play(cue, null, speed);
       }
     },
   };
