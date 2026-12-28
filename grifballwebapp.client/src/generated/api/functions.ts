@@ -283,6 +283,12 @@ export type { GetPlayerRank$Params as GetPlayerRank$Params } from './fn/leaderbo
 export { getPlayerRank as getPlayerRank } from './fn/leaderboards/get-player-rank';
 export type { SearchPlayers$Params as SearchPlayers$Params } from './fn/leaderboards/search-players';
 export { searchPlayers as searchPlayers } from './fn/leaderboards/search-players';
+export type { GetMatchBlend$Params as GetMatchBlend$Params } from './fn/match-blend/get-match-blend';
+export { getMatchBlend as getMatchBlend } from './fn/match-blend/get-match-blend';
+export type { MakeMatchBlend$Params as MakeMatchBlend$Params } from './fn/match-blend/make-match-blend';
+export { makeMatchBlend as makeMatchBlend } from './fn/match-blend/make-match-blend';
+export type { DownloadMatchBlend$Params as DownloadMatchBlend$Params } from './fn/match-blend/download-match-blend';
+export { downloadMatchBlend as downloadMatchBlend } from './fn/match-blend/download-match-blend';
 export type { GetMatchDetails$Params as GetMatchDetails$Params } from './fn/match-details/get-match-details';
 export { getMatchDetails as getMatchDetails } from './fn/match-details/get-match-details';
 export type { GetMatchReplay$Params as GetMatchReplay$Params } from './fn/match-details/get-match-replay';

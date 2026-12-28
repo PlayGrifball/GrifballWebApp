@@ -183,6 +183,15 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddTransient<SpartanClipsSource>();
         services.AddScoped<Application.MatchDetails.ISpartanClipFiles, SpartanClipFiles>();
         services.AddSingleton<Application.MatchDetails.ISpartanClipsNudge, SpartanClipsNudge>();
+        // Whole matches as Blender files, made at the same render service from what the site keeps of them (MatchBlendJob, queued from a
+        // match's page). Sending one, or its file, takes minutes
+        services.AddHttpClient<IMatchBlendRenderer, HttpMatchBlendRenderer>(client =>
+        {
+            HttpCourtRenderer.Configure(client, configuration);
+            client.Timeout = TimeSpan.FromMinutes(15);
+        }).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { ConnectTimeout = TimeSpan.FromSeconds(5) });
+        services.AddTransient<IMatchBlendTar, MatchBlendTar>();
+        services.AddScoped<Application.MatchDetails.IMatchBlends, MatchBlends>();
         // The names and pictures of Halo's armor and coatings, for the Spartan editor (HaloItemSource, run by the item job below)
         services.AddOptions<HaloItemOptions>().Bind(configuration.GetSection("HaloItems"));
         services.AddSingleton<HaloItemState>();
@@ -219,6 +228,7 @@ public static class InfrastructureServiceCollectionExtensions
             // Started from a page, with an input (OnDemandJobs)
             jobs.AddOnDemand<SeasonMatchPullJob>("season-match-pull", SeasonMatchPullJob.Description);
             jobs.AddOnDemand<XboxAccountPullJob>("xbox-account-pull", XboxAccountPullJob.Description);
+            jobs.AddOnDemand<MatchBlendJob>("match-blend", MatchBlendJob.Description);
             jobs.AddOnDemand<ScheduleRecommendationJob>("schedule-recommendation", ScheduleRecommendationJob.Description);
             jobs.AddOnDemand<DatabaseBackupJob>("database-backup", DatabaseBackupJob.Description);
             jobs.AddOnDemand<DatabaseExportJob>("database-export", DatabaseExportJob.Description);

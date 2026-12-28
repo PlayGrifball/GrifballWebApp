@@ -47,20 +47,33 @@ public class OnDemandJobs
         return await Status<TJob>(name, ct);
     }
 
+    /// <summary>How many of a thing's last runs are looked through for one that succeeded.</summary>
+    private const int LookedThrough = 20;
+
+    /// <summary>The last run that succeeded (within the history kept, a week), whatever ran since: for a job whose run made something that is still there.</summary>
+    public async Task<OnDemandRunDto?> LastSucceeded<TJob>(string name, CancellationToken ct = default) where TJob : IJob
+    {
+        var scheduler = await _schedulers.GetScheduler(ct);
+        var history = await _history.QueryExecutions(new ExecutionHistoryQuery { SchedulerName = scheduler.SchedulerName, Trigger = TriggerKeyOf<TJob>(name), Take = LookedThrough }, ct);
+        return history.Items.FirstOrDefault(run => run.EffectiveResult == JobRunResult.Succeeded) is { } made ? Describe(made) : null;
+    }
+
+    private static OnDemandRunDto Describe(ExecutionHistoryEntry run) => new()
+    {
+        FiredAt = run.FiredAtUtc.UtcDateTime,
+        DurationMs = run.Duration.TotalMilliseconds,
+        Result = run.EffectiveResult.DisplayName(),
+        Error = run.ExceptionMessage ?? (run.EffectiveResult == JobRunResult.Failed ? run.Summary : null),
+        Summary = run.Summary,
+        MetricsJson = run.MetricsJson,
+    };
+
     public async Task<OnDemandJobStatusDto> Status<TJob>(string name, CancellationToken ct = default) where TJob : IJob
     {
         var scheduler = await _schedulers.GetScheduler(ct);
         var key = TriggerKeyOf<TJob>(name);
         var history = await _history.QueryExecutions(new ExecutionHistoryQuery { SchedulerName = scheduler.SchedulerName, Trigger = key, Take = 1 }, ct);
-        var last = history.Items is [{ } run, ..] ? new OnDemandRunDto
-        {
-            FiredAt = run.FiredAtUtc.UtcDateTime,
-            DurationMs = run.Duration.TotalMilliseconds,
-            Result = run.EffectiveResult.DisplayName(),
-            Error = run.ExceptionMessage ?? (run.EffectiveResult == JobRunResult.Failed ? run.Summary : null),
-            Summary = run.Summary,
-            MetricsJson = run.MetricsJson,
-        } : null;
+        var last = history.Items is [{ } run, ..] ? Describe(run) : null;
 
         // Its firing, once it executes
         var running = (await scheduler.QueryFireInstances(new FireInstanceQuery

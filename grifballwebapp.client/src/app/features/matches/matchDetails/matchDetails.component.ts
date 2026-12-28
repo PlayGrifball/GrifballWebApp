@@ -11,6 +11,8 @@ import { ChartComponent } from '@shared/charts/chart.component';
 import { describeSides, headToHeadOption, matchSideStats } from '../matchCharts';
 import { SourceButtonComponent } from '@shared/sourceButton/sourceButton.component';
 import { MatchReplayComponent } from '../matchReplay/matchReplay.component';
+import { MatchBlendComponent } from '../matchBlend/matchBlend.component';
+import { AccountService } from '@core/auth/account.service';
 
 /** A team's name on the page: its season team's, or Infinite's side when the game was not reported. */
 export function teamName(team: MatchDetailsTeamDto): string {
@@ -50,7 +52,7 @@ export function describeMatch(match: MatchDetailsDto): PageDescription {
  */
 @Component({
   selector: 'app-match-details',
-  imports: [ProfilePictureComponent, RouterModule, DatePipe, DecimalPipe, ToDatePipe, SkeletonComponent, SourceButtonComponent, ChartComponent, MatchReplayComponent],
+  imports: [ProfilePictureComponent, RouterModule, DatePipe, DecimalPipe, ToDatePipe, SkeletonComponent, SourceButtonComponent, ChartComponent, MatchReplayComponent, MatchBlendComponent],
   templateUrl: './matchDetails.component.html',
   styleUrl: './matchDetails.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -58,12 +60,16 @@ export function describeMatch(match: MatchDetailsDto): PageDescription {
 })
 export class MatchDetailsComponent {
   private readonly store = inject(MatchDetailsStore);
+  private readonly account = inject(AccountService);
 
   /** The Waypoint match ID (the route's :matchID). */
   readonly matchID = input.required<string>();
 
   readonly details = this.store.details;
   readonly state = this.store.state;
+
+  /** Commissioners and sysadmins may have the match made into a Blender file. */
+  readonly isStaff = computed(() => this.account.isEventOrganizer() || this.account.isSysAdmin());
 
   /** The two sides for the scoreboard, in team ID order: the first team on the left (blue in the game), the second on the right (red). */
   readonly sides = computed(() => this.details()?.teams ?? []);

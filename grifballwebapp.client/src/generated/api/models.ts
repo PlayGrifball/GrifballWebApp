@@ -128,6 +128,7 @@ export type { LowPriorityPlayerDto } from './models/low-priority-player-dto';
 export type { LowPriorityResultDto } from './models/low-priority-result-dto';
 export type { ManualGamePlayerRequestDto } from './models/manual-game-player-request-dto';
 export type { ManualGameRequestDto } from './models/manual-game-request-dto';
+export type { MatchBlendDto } from './models/match-blend-dto';
 export type { MatchDetailsDto } from './models/match-details-dto';
 export type { MatchDetailsMedalDto } from './models/match-details-medal-dto';
 export type { MatchDetailsPlayerDto } from './models/match-details-player-dto';

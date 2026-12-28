@@ -6,6 +6,8 @@ import { describeMatch, MatchDetailsComponent, teamName } from './matchDetails.c
 import { formatSeconds, fromApiTimeSpan, MatchDetailsTeamDto, parseMatchDetails } from './matchDetailsDto';
 import type { MatchDetailsDto as ApiMatchDetailsDto, MatchDetailsPlayerDto as ApiMatchDetailsPlayerDto } from '@api/models';
 import { stubSourceButton } from '@shared/testing/stubSourceButton';
+import { signal } from '@angular/core';
+import { AccountService } from '@core/auth/account.service';
 
 const MATCH_ID = '0f8fad5b-d9cb-469f-a165-70867728950e';
 const URL = '/api/matches/' + MATCH_ID;
@@ -101,11 +103,14 @@ describe('MatchDetailsComponent', () => {
   let httpMock: HttpTestingController;
   let el: HTMLElement;
 
+  const commissioner = signal(false);
+
   beforeEach(async () => {
+    commissioner.set(false);
     stubSourceButton(MatchDetailsComponent);
     await TestBed.configureTestingModule({
       imports: [MatchDetailsComponent],
-      providers: [provideHttpClient(withXhr()), provideHttpClientTesting(), provideRouter([])],
+      providers: [provideHttpClient(withXhr()), provideHttpClientTesting(), provideRouter([]), { provide: AccountService, useValue: { isEventOrganizer: commissioner, isSysAdmin: signal(false) } }],
     }).compileComponents();
 
     fixture = TestBed.createComponent(MatchDetailsComponent);
@@ -116,6 +121,19 @@ describe('MatchDetailsComponent', () => {
   });
 
   afterEach(() => httpMock.verify());
+
+  it('offers the staff alone a match with a replay as a Blender file', async () => {
+    const replay = { format: 1, decodedAt: '2026-12-01T00:00:00Z', court: null, mapAssetID: null, mapVersionID: null, hasCourtModel: false, map: null };
+    httpMock.expectOne(URL).flush(apiMatch({ replay }));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(el.querySelector('app-match-blend')).toBeNull();
+
+    commissioner.set(true);
+    fixture.detectChanges();
+    expect(el.querySelector('app-match-blend')).not.toBeNull();
+    httpMock.expectOne(`${URL}/blend`).flush({ state: 'Idle', progress: null, progressMessage: null, ready: false, finishedAt: null, error: null });
+  });
 
   it('says it is loading until the match arrives', () => {
     httpMock.expectOne(URL);

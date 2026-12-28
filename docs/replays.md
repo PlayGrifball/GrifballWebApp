@@ -346,3 +346,18 @@ the film alone (scrubbing and pausing re-pose at once; nothing keeps time of its
 - **Not there yet**: a player whose render has no `fp-arms` (renders made before them) is looked through as before. Until
   a class's clips come, another class's `hold` stands in; with none, the arms stand as loaded. The arms of the last four
   players looked through are kept.
+
+## A match as a Blender file
+
+Commissioners and sysadmins can have a match with a replay made into a Blender file (`.blend`): "Get this match for Blender" under the
+replay on its page (`POST /api/matches/{id}/blend`, then `GET` for how far it is and `GET …/blend/file` for the file, which takes a
+`Range`). It holds the map, every player's Spartan on a control rig moving as in the replay, their first-person arms, the ball, the
+effects, the sounds and the light.
+
+- `MatchBlendJob` (on demand, one at a time) gathers what the match is made of into a tar on disk (`MatchBlendTar`: the replay, the map's
+  file and its light probes, its court, the Spartans, the clips, the ball, the Thruster and the sounds, some 300 MB), hands it to the render service
+  (`POST /matches` there) and follows it for some ten minutes. A player with no rendered Spartan, or whose render is from before there
+  were first-person arms, stands in the file as a plain Mark VII.
+- The render service runs this repository's replay scene to record the movement, at a commit it pins (`GRIF_COMMIT` in its Dockerfile).
+  A change of how the replay moves the Spartans reaches the files once that pin is moved.
+- The file stays at the render service for a week, as the job's run does here; nothing of it is in the database.

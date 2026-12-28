@@ -27,6 +27,9 @@ public static class JobsServiceCollectionExtensions
     /// <summary>The execution group of the Database Backup page's backup and export: one at a time, as each copy holds a table's rows in memory.</summary>
     public const string DatabaseBackups = "database-backups";
 
+    /// <summary>The execution group of the matches' Blender files: one at a time, as each is hundreds of megabytes on the way to the render service.</summary>
+    public const string MatchBlends = "match-blends";
+
     public static IServiceCollection AddJobs(this IServiceCollection services, IConfiguration configuration, Action<RecurringJobs> recurring)
     {
         var jobs = new RecurringJobs();
@@ -57,7 +60,8 @@ public static class JobsServiceCollectionExtensions
             // Across every pod sharing the store, not each: with several workers, still one at a time
             q.UseExecutionLimits(limits => limits
                 .ForGroup(HaloMatchPulls, 1, ExecutionLimitScope.Cluster)
-                .ForGroup(DatabaseBackups, 1, ExecutionLimitScope.Cluster));
+                .ForGroup(DatabaseBackups, 1, ExecutionLimitScope.Cluster)
+                .ForGroup(MatchBlends, 1, ExecutionLimitScope.Cluster));
             q.UsePersistentStore(store =>
             {
                 if (provider == DatabaseProvider.Postgres)
