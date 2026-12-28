@@ -19,7 +19,7 @@ export interface Felt { seconds: number, distance: number, byDistance: GameFunct
 export interface GoalScreen extends Felt { blur: number, replace: number }
 /** The dome that bends the picture (prt3 -977981258). EXACT: a bend moves the picture by itself x the lens's length in pixels / the depth (units) / 64. */
 export interface GoalWave { radius: number, lifespan: number, near: Fade, far: Fade, edge: Fade, size: GameFunction, scale: GameFunction, alpha: GameFunction, repeat: number, strength: number, depthFade: number, picture: string, mask: string }
-/** The glint in the lens (lens 1018824038). EXACT: its rings' sizes, places, brightness and fading. INFERRED: how a ring's brightest part goes white (its tint power). */
+/** The glint in the lens (lens 1018824038). EXACT: its rings' sizes, places, brightness and fading, and how a ring's brightest part goes white (shbc -287893011). */
 export interface GoalFlare { from: number, seconds: number, far: Fade, brightness: GameFunction, rings: { picture: string, radius: number, axis: number, intensity: number, nearMiddle: boolean, modulation: number, power: number }[] }
 
 /** One explosion as these see it: its age and its marker's place, the scene's meters. */
@@ -245,7 +245,7 @@ varying vec2 vUv;
 varying float vBright;
 void main() {
   vec3 color = texture2D(ring, vUv).rgb;
-  gl_FragColor = vec4(color * mix(tint, vec3(1.0), modulation * pow(color.g, power)) * bright * vBright, 1.0);
+  gl_FragColor = vec4((color * tint + (1.0 - modulation) * pow(color.g, power)) * bright * vBright, 1.0);
 }`;
 
 /** The rings a lens shows of the flash, each turned from the middle of the picture. */
