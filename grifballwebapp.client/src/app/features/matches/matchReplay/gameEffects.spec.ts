@@ -66,23 +66,23 @@ describe('particlesOf', () => {
     expect(particlesOf(steam(), 10, 4.1667, game)).toEqual(live);
   });
 
-  it('moves them up the effect at their speed, pulled down by half the multiplier of the gravity, slowed by drag', () => {
+  it('moves them up the effect at their speed, pulled down by the multiplier of the gravity, slowed by drag', () => {
     const [still] = particlesOf(steam(), 1, 4.1667, game).filter(p => Math.abs(p.seconds - 1) < 1e-9);
-    // 1 unit/s up for 1 s, minus 0.5 x 0.2 x 4.1667 x 1^2 / 2 down
-    expect(still.at[0]).toBeCloseTo(1 - 0.5 * 0.2 * 4.1667 / 2, 6);
+    // 1 unit/s up for 1 s, minus 0.2 x 4.1667 x 1^2 / 2 down
+    expect(still.at[0]).toBeCloseTo(1 - 0.2 * 4.1667 / 2, 6);
 
     const dragged = { ...steam(), drag: flat(2), gravity: 0 };
     const [slowed] = particlesOf(dragged, 1, 4.1667, game).filter(p => Math.abs(p.seconds - 1) < 1e-9);
     expect(slowed.at[0]).toBeCloseTo((1 - Math.exp(-2)) / 2, 6);
   });
 
-  it('starts them in the effect\'s FX scale but moves them in the game\'s units', () => {
+  it('starts and moves them in the effect\'s FX scale', () => {
     const still = { ...steam(), gravity: 0, emitters: [{ shape: 'plane' as const, axis: [0, 1, 1] as [number, number, number], angle: 0, offset: [[0, 0, 2], [0, 0, 2]] as [[number, number, number], [number, number, number]], rate: 2 }] };
     const [one] = particlesOf(still, 1, GAME_GRAVITY, game, 1).filter(p => Math.abs(p.seconds - 1) < 1e-9);
     const [three] = particlesOf(still, 1, GAME_GRAVITY, game, 3).filter(p => Math.abs(p.seconds - 1) < 1e-9);
-    // Offset 2 across, three times as far; the 1 unit up it moved, the same
+    // Offset 2 across, three times as far; the 1 unit up it moved, too
     expect(three.at[2]).toBeCloseTo(one.at[2] * 3, 6);
-    expect(three.at[0]).toBeCloseTo(one.at[0], 6);
+    expect(three.at[0]).toBeCloseTo(one.at[0] * 3, 6);
   });
 
   it('starts a plane emitter\'s particles across its plane, between its offsets, and none from an emitter with no rate', () => {

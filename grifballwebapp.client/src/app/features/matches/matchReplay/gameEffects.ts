@@ -73,7 +73,7 @@ export interface EffectSystem {
   emitters: EffectEmitter[];
   lifespan: GameFunction;
   speed: GameFunction;
-  /** The gravity multiplier: the simulation pulls down by 0.5 x it x the game's gravity. */
+  /** The gravity multiplier: the simulation pulls down by it x the game's gravity. */
   gravity: number;
   drag: GameFunction;
   /** The push on a particle, in the game's own axes (z up; units/s²): from `a` towards `b`, and past it, by the wander function (`wander`). */
@@ -236,10 +236,9 @@ export type GameAxesIn = readonly [Triple, Triple, Triple];
 /**
  * The particles alive at `seconds` (pure: the same moment gives the same particles): each emitter's particles are born
  * at its rate, each living its own lifespan, leaving in the emitter's cone at its start speed, slowed by drag
- * (v(t) = v0 e^-kt) and pulled down by 0.5 x the gravity multiplier
- * x the game's gravity (the particle simulation's step). The effect's FX scale (`shapeScale`) scales where they start,
- * not how they move (INFERRED: the particle shaders scale initial sizes and emission-shape offsets by the instance's
- * scale, not speeds, gravity or lifetimes). A push (`acceleration`) is added in the game's own axes, given in the effect's
+ * (v(t) = v0 e^-kt) and pulled down by the gravity multiplier x the game's gravity. The effect's FX scale (`shapeScale`) scales where
+ * they start and how far they move, not how long they live (EXACT: the update shader adds dt (-drag v - multiplier x gravity) to the
+ * velocity, and dt x the scale x the velocity to the place). A push (`acceleration`) is added in the game's own axes, given in the effect's
  * frame by `game` (EXACT: the update shader adds it to the velocity as it stands, beside the gravity along z), and drag is left
  * out of it (no effect has both). INFERRED: the flipbook runs `animationRate` of its frames a second. An effect that
  * plays in bursts plays them by `seed`: another seed, other birds.
@@ -247,7 +246,7 @@ export type GameAxesIn = readonly [Triple, Triple, Triple];
 export function particlesOf(system: EffectSystem, seconds: number, gravity: number, game: GameAxesIn, shapeScale = 1, bursting = 0): Particle[] {
   const out: Particle[] = [];
   const longest = Math.max(system.lifespan.min, system.lifespan.max);
-  const pull = 0.5 * system.gravity * gravity;
+  const pull = system.gravity * gravity;
   system.emitters.forEach((emitter, e) => {
     for (const { born, seed } of birthsOf(system, emitter, e, seconds, longest, bursting)) {
       const lifespan = value(system.lifespan, 1, 0, seed, 1);
@@ -263,7 +262,7 @@ export function particlesOf(system: EffectSystem, seconds: number, gravity: numb
       const glide = k > 1e-6 ? (1 - Math.exp(-k * alive)) / k : alive;
       const fall = k > 1e-6 ? (alive / k - (1 - Math.exp(-k * alive)) / (k * k)) : alive * alive / 2;
       const [speeded, moved] = system.acceleration ? pushOf(system.acceleration, alive, lifespan, random(seed, 13), game) : [NONE, NONE];
-      const at = [0, 1, 2].map(i => start[i] + way[i] * v0 * glide - game[2][i] * pull * fall + moved[i]) as Triple;
+      const at = [0, 1, 2].map(i => start[i] + shapeScale * (way[i] * v0 * glide - game[2][i] * pull * fall + moved[i])) as Triple;
       // How fast it still goes: what drag left of its start, and what the push and the fall gave it since
       const going = system.billboard === 'velocity' ? { way: [0, 1, 2].map(i => way[i] * v0 * Math.exp(-k * alive) - game[2][i] * pull * glide + speeded[i]) as Triple } : {};
       out.push({ at, age: alive / lifespan, seconds: alive, seed, emitter: e, ...going });
