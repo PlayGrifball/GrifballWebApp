@@ -49,8 +49,9 @@ const comesOff = ['thruster'];
  * (919 of 919), and it is taken away one to six ticks later (235 of 240 in one of them): none lies on the floor.
  */
 const goneAfter = 0.1;
-/** Lower than this over the floor (meters), a body's hips have come down: standing they are 1.1 up, lying 0.2. */
+/** Lower than this over the floor (meters), a body's hips have come down: standing they are 1.1 up, lying 0.2. A body that has lies until they are higher than the second again: it bounces a little. */
 const downUnder = 0.4;
+const upOver = 0.8;
 /** The most falls kept: a round's worth of deaths. */
 const keptMost = 32;
 /** The ticks between the two poses a dying player's speed is read from: the film's own. */
@@ -67,7 +68,7 @@ const pitFrom = 1;
 export function fallenBodies(THREE: Three, replay: Replay, metersPerFoot: number, pose: (id: number, moment: PlayerMoment) => void, calm: boolean, library: () => DeathLibrary | null = () => null) {
   const falls = new Map<string, Laid | null>();
   /** Who lies now, by which fall, and how their clips held the model before it. */
-  const lying = new Map<number, { who: Faller, laid: Laid, before: HeldPose[], loose: Object3D[] }>();
+  const lying = new Map<number, { who: Faller, laid: Laid, before: HeldPose[], loose: Object3D[], down: boolean }>();
   const hips = new THREE.Vector3();
   const { minX, minY, maxX, maxY } = replay.bounds;
   const walls = [minX * metersPerFoot - wallsBeyond, -maxY * metersPerFoot - wallsBeyond, maxX * metersPerFoot + wallsBeyond, -minY * metersPerFoot + wallsBeyond] as const;
@@ -134,7 +135,7 @@ export function fallenBodies(THREE: Three, replay: Replay, metersPerFoot: number
         // The clips' own pose is put back when they live again, for the mixer writes only what its clips change
         asPosed(who.body);
         const before = heldPose(who.model, who.weapons);
-        lying.set(id, { who, laid, before, loose: comesOff.flatMap(name => who.model!.getObjectByName(name) ?? []) });
+        lying.set(id, { who, laid, before, loose: comesOff.flatMap(name => who.model!.getObjectByName(name) ?? []), down: false });
         holdPose(laid.held);
       }
       const seconds = (tick - death.tick) / replay.tickRate;
@@ -151,11 +152,11 @@ export function fallenBodies(THREE: Three, replay: Replay, metersPerFoot: number
     rise,
     /** Where the body of a player who died lately has come down, in the scene; null while it still falls, and for the living. */
     down(id: number): readonly [number, number, number] | null {
-      const who = lying.get(id)?.who;
-      const pelvis = who?.model?.getObjectByName('b_pelvis');
-      if (!pelvis) return null;
-      pelvis.getWorldPosition(hips);
-      return hips.y - who!.group.position.y < downUnder ? [hips.x, hips.y, hips.z] : null;
+      const body = lying.get(id), pelvis = body?.who.model?.getObjectByName('b_pelvis');
+      if (!body || !pelvis) return null;
+      const high = pelvis.getWorldPosition(hips).y - body.who.group.position.y;
+      body.down = high < (body.down ? upOver : downUnder);
+      return body.down ? [hips.x, hips.y, hips.z] : null;
     },
     /** How a player who lies was as they died. */
     died: (id: number): PlayerMoment | null => lying.get(id)?.laid.moment ?? null,
