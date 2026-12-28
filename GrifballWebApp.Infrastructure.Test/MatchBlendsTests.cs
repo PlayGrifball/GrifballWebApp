@@ -63,7 +63,7 @@ public class MatchBlendTarTests : SqliteContextFixture
 
     private static CourtModelContent File(string content) => new(new MemoryStream(Encoding.UTF8.GetBytes(content)), () => ValueTask.CompletedTask);
 
-    private async Task<Guid> Seed(string replay = Replay, Guid? map = null)
+    private async Task<Guid> Seed(string replay = Replay, bool withMap = true)
     {
         var match = Match.Seed(Guid.NewGuid(), startTime: Now, endTime: Now.AddMinutes(10), duration: TimeSpan.FromMinutes(10));
         Context.Matches.Add(match);
@@ -71,7 +71,7 @@ public class MatchBlendTarTests : SqliteContextFixture
         using var packed = new MemoryStream();
         await using (var brotli = new BrotliStream(packed, CompressionLevel.Fastest, leaveOpen: true))
             await brotli.WriteAsync(Encoding.UTF8.GetBytes(replay));
-        film.Decode(Now, "film-replay", 1, packed.ToArray(), replay.Length, map ?? Asset, Version);
+        film.Decode(Now, "film-replay", 1, packed.ToArray(), replay.Length, withMap ? Asset : null, withMap ? Version : null);
         Context.MatchFilms.Add(film);
         // The first player has every file; the second's render was made before there were arms; the third's without a stance, so without a light model
         await AddSpartan(2535400000000001, "glb", "glb-lite", "fp-arms");
@@ -182,6 +182,14 @@ public class MatchBlendTarTests : SqliteContextFixture
 
         _halo.DownloadLightProbesAsync(Asset, Version, Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns((byte[]?)null);
         Assert.That(() => Written(match), Throws.InvalidOperationException.With.Message.StartsWith("Halo has no baked light"));
+    }
+
+    [Test]
+    public async Task WriteAsync_Should_SaySo_When_TheReplayNamesNoMap()
+    {
+        var match = await Seed(withMap: false);
+
+        Assert.That(() => Written(match), Throws.InvalidOperationException.With.Message.EqualTo("The match's replay names no map"));
     }
 
     [Test]
@@ -393,6 +401,8 @@ public class MatchBlendJobUnitTests
         var failed = await RunAsync();
         _renderer.GetAsync("render-1", Arg.Any<CancellationToken>()).Returns(new MatchBlendAnswer(MatchBlendState.Unknown));
         var forgotten = await RunAsync();
+        _renderer.GetAsync("render-1", Arg.Any<CancellationToken>()).Returns(new MatchBlendAnswer(MatchBlendState.Failed));
+        var unsaid = await RunAsync();
         _tar.WriteAsync(MatchID, Arg.Any<Stream>(), Arg.Any<CancellationToken>()).ThrowsAsync(new InvalidOperationException("The match's map has no 3D court yet"));
         var missing = await RunAsync();
         _tar.WriteAsync(MatchID, Arg.Any<Stream>(), Arg.Any<CancellationToken>()).ThrowsAsync(new IOException("a path nobody should see"));
@@ -404,6 +414,7 @@ public class MatchBlendJobUnitTests
         {
             Assert.That((failed.Result, failed.Summary), Is.EqualTo((JobRunResult.Failed, "The map could not be read.")));
             Assert.That(forgotten.Summary, Does.Contain("try once more"));
+            Assert.That(unsaid.Summary, Is.EqualTo("The render service could not make the file"));
             Assert.That(missing.Summary, Is.EqualTo("The match's map has no 3D court yet"));
             Assert.That(broken.Summary, Is.EqualTo("The render service did not answer"));
             Assert.That(other.Summary, Is.EqualTo("Something went wrong"));
