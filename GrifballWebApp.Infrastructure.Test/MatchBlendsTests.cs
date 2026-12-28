@@ -94,13 +94,13 @@ public class MatchBlendTarTests : SqliteContextFixture
         Context.UserSpartanFiles.AddRange(files.Select(f => new UserSpartanFile { UserId = user.Id, Name = f, ContentType = "model/gltf-binary", Content = Encoding.UTF8.GetBytes($"{xuid} {f}") }));
     }
 
-    private MatchBlendTar Match() => new(Context, _courts, new SpartanFiles(Context), _clips, new MapFiles(Context, _halo, new FakeTimeProvider(Now), NullLogger<MapFiles>.Instance),
+    private MatchBlendTar NewTar() => new(Context, _courts, new SpartanFiles(Context), _clips, new MapFiles(Context, _halo, new FakeTimeProvider(Now), NullLogger<MapFiles>.Instance),
         new InfiniteSpartanRenderClient(new HttpClient(_service, disposeHandler: false) { BaseAddress = new Uri("http://render.test/") }), Options.Create(new MatchFilmsOptions()), NullLogger<MatchBlendTar>.Instance);
 
     private async Task<Dictionary<string, string>> Written(Guid matchID)
     {
         using var tar = new MemoryStream();
-        await Match().WriteAsync(matchID, tar, CancellationToken.None);
+        await NewTar().WriteAsync(matchID, tar, CancellationToken.None);
         tar.Position = 0;
         var files = new Dictionary<string, string>();
         await using var reader = new TarReader(tar);
@@ -137,8 +137,8 @@ public class MatchBlendTarTests : SqliteContextFixture
         {
             foreach (var id in new[] { 3, 5 })
                 Assert.That((files[$"full-{id}.glb"], files[$"lite-{id}.glb"], files[$"fp-{id}.glb"]), Is.EqualTo(("plain small", "plain lite", "plain fp")));
-            Assert.That(_service.Asked.Select(a => a.GetProperty("size").GetString()), Is.EqualTo(new[] { "small", "lite", "fp" }), "one plain Spartan for them all");
-            Assert.That(_service.Asked[0].GetProperty("extraPoses").EnumerateArray().Select(p => p.GetInt32()), Is.EqualTo(new[] { 7, 8 }), "with the hammer and the sword");
+            Assert.That(string.Join(' ', _service.Asked.Select(a => a.GetProperty("size").GetString())), Is.EqualTo("small lite fp"), "one plain Spartan for them all");
+            Assert.That(_service.Asked[0].GetProperty("extraPoses").GetRawText(), Is.EqualTo("[7,8]"), "with the hammer and the sword");
         }
     }
 
@@ -323,7 +323,7 @@ public class MatchBlendJobUnitTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(sent, Is.EqualTo(new[] { "a tar", "a tar" }));
+            Assert.That(string.Join(" | ", sent), Is.EqualTo("a tar | a tar"));
             Assert.That(report.Result, Is.EqualTo(JobRunResult.Succeeded));
             Assert.That(report.Metrics![MatchBlends.RenderMetric], Is.EqualTo("render-1"));
         }
