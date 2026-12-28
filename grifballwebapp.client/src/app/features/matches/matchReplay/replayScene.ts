@@ -271,6 +271,8 @@ export interface ReplayScene {
   film(shot: CameraShot | null): void;
   /** How many times the feet of a player shown now have come down this life, as their legs are drawn; null while they stand, fly or are not there. */
   steps(player: number): number | null;
+  /** Where the body of a player who died lately has come down to the floor, in the scene's meters; null while it still falls, and for the living. */
+  down(player: number): readonly [number, number, number] | null;
   /** Draws on while its canvas is off the screen, or not: it is being recorded. */
   drawUnseen(on: boolean): void;
   /** Stands the player's own Spartan model in for their figure. False when it could not be shown. */
@@ -2118,6 +2120,7 @@ export const createReplayScene = async (
       if (found) return mover.steps(moment, ...found);
       return moment.height > 0 || moment.speed < STEPS_FROM ? null : Math.floor((moment.walked / strideFeet) * 2);
     },
+    down: player => fallen.down(player),
     drawUnseen(on) {
       unseenToo = on;
       if (!disposed) draw();

@@ -433,6 +433,7 @@ describe('createReplayScene', () => {
     // Ana has walked 6.7 feet, of a stride's 9; Bo stands
     scene.show(momentsAt(replay, 1000), null, 1000);
     expect([scene.steps(0), scene.steps(1), scene.steps(9)]).toEqual([1, null, null]);
+    expect(scene.down(0)).withContext('alive').toBeNull();
     scene.dispose();
   });
 
