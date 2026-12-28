@@ -207,7 +207,7 @@ export function gameDisplayPass(THREE: Three, renderer: DisplayRenderer, setting
     vertexShader: VERTEX, fragmentShader: DISPLAY, depthTest: false, depthWrite: false,
     uniforms: {
       scene: { value: target.texture }, lut: { value: lut }, exposure: exposed, bloom: { value: glow?.texture ?? null },
-      t0: { value: settings.shoulder[0] }, t1: { value: settings.shoulder[1] }, paperWhite: { value: settings.paperWhite }, lutScale: { value: lutScale(size) }, wash: { value: new THREE.Vector4() },
+      t0: { value: settings.shoulder[0] }, t1: { value: settings.shoulder[1] }, paperWhite: { value: settings.paperWhite }, lutScale: { value: lutScale(size) }, wash: { value: new THREE.Vector4(0, 0, 0, 0) },
     },
   });
   const composite = temporal ? new THREE.ShaderMaterial({
