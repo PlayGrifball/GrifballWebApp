@@ -77,6 +77,9 @@
             } @placeholder {
               <app-skeleton label="the replay" shape="block" height="420px" />
             }
+            @if (isStaff()) {
+              <app-match-blend [matchID]="match.matchID" />
+            }
           </section>
         }
 

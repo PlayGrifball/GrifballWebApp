@@ -289,6 +289,12 @@ export type { GetMatchReplay$Params as GetMatchReplay$Params } from './fn/match-
 export { getMatchReplay as getMatchReplay } from './fn/match-details/get-match-replay';
 export type { GetMapCourtModel$Params as GetMapCourtModel$Params } from './fn/match-details/get-map-court-model';
 export { getMapCourtModel as getMapCourtModel } from './fn/match-details/get-map-court-model';
+export type { GetMatchBlend$Params as GetMatchBlend$Params } from './fn/match-blend/get-match-blend';
+export { getMatchBlend as getMatchBlend } from './fn/match-blend/get-match-blend';
+export type { MakeMatchBlend$Params as MakeMatchBlend$Params } from './fn/match-blend/make-match-blend';
+export { makeMatchBlend as makeMatchBlend } from './fn/match-blend/make-match-blend';
+export type { DownloadMatchBlend$Params as DownloadMatchBlend$Params } from './fn/match-blend/download-match-blend';
+export { downloadMatchBlend as downloadMatchBlend } from './fn/match-blend/download-match-blend';
 export type { CreateSeasonMatches$Params as CreateSeasonMatches$Params } from './fn/match-planner/create-season-matches';
 export { createSeasonMatches as createSeasonMatches } from './fn/match-planner/create-season-matches';
 export type { GetUnscheduledMatches$Params as GetUnscheduledMatches$Params } from './fn/match-planner/get-unscheduled-matches';

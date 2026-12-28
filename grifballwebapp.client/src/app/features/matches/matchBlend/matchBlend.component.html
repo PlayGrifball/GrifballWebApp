@@ -1,0 +1,30 @@
+@let blend = status();
+<section class="mb hud-well" aria-labelledby="mb-title">
+  <h3 id="mb-title" class="hud-kicker">Blender file</h3>
+  @if (failed()) {
+    <p class="hud-empty hud-empty--error" role="alert">Could not see whether there is a Blender file of this match.</p>
+  } @else if (blend) {
+    <p class="mb__what">The whole match to work with in Blender 5: the map, everyone's Spartan on a rig, the sounds and the light. Staff only.</p>
+    @if (making()) {
+      <div class="mb__progress" role="status">
+        <span>{{ blend.progressMessage ?? 'Waiting to start…' }}</span>
+        <progress max="100" [value]="blend.progress ?? 0" aria-label="Blender file progress"></progress>
+        <span class="mb__note">You can leave this page: the file is made all the same.</span>
+      </div>
+    } @else {
+      @if (blend.error) {
+        <p class="hud-empty hud-empty--error" role="alert">The last file could not be made: {{ blend.error }}</p>
+      }
+      <div class="mb__actions">
+        @if (blend.ready) {
+          <a class="hud-btn hud-btn--primary" [href]="file()" download>Download (about 700 MB)</a>
+          <button class="hud-btn" type="button" (click)="make()">Make it again</button>
+          @if (blend.finishedAt) { <span class="mb__note">Made {{ blend.finishedAt | toDate | date:'medium' }}. Kept for a week.</span> }
+        } @else {
+          <button class="hud-btn hud-btn--primary" type="button" (click)="make()">Get this match for Blender</button>
+          <span class="mb__note">Takes about ten minutes.</span>
+        }
+      </div>
+    }
+  }
+</section>

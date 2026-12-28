@@ -1,0 +1,30 @@
+.mb {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.mb__what {
+  margin: 0;
+}
+
+.mb__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.mb__progress {
+  display: grid;
+  gap: 6px;
+
+  progress {
+    width: 100%;
+  }
+}
+
+.mb__note {
+  opacity: 0.75;
+  font-size: 0.9em;
+}

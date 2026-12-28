@@ -6805,6 +6805,217 @@
         }
       }
     },
+    "/matches/{matchID}/blend": {
+      "get": {
+        "tags": [
+          "MatchBlend"
+        ],
+        "summary": "Where the match's Blender file is: queued, being made, or idle, and whether there is one to download. Commissioners and sysadmins only.",
+        "operationId": "GetMatchBlend",
+        "parameters": [
+          {
+            "name": "matchID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchBlendDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "MatchBlend"
+        ],
+        "summary": "Queues making the match's Blender file (again, when there is one): a 202 with where it is. Commissioners and sysadmins only. A normal\n            staff write (it only makes a file at the render service), so a token may call it too.",
+        "operationId": "MakeMatchBlend",
+        "parameters": [
+          {
+            "name": "matchID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchBlendDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/matches/{matchID}/blend/file": {
+      "get": {
+        "tags": [
+          "MatchBlend"
+        ],
+        "summary": "The match's Blender file, as the render service keeps it for some days; with a Range header, that part of it (a download that broke off\n            goes on where it was). 404 when there is none (any more). Commissioners and sysadmins only.",
+        "operationId": "DownloadMatchBlend",
+        "parameters": [
+          {
+            "name": "matchID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/x-blender": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "206": {
+            "description": "Partial Content",
+            "content": {
+              "application/x-blender": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
     "/maps/{mapAssetID}/{mapVersionID}/court-model": {
       "get": {
         "tags": [
@@ -18836,6 +19047,53 @@
         },
         "additionalProperties": false,
         "description": "A game of a season match's series entered by hand by a commissioner (M:GrifballWebApp.Application.SeasonMatchPage.SeasonMatchService.AddManualGame(System.Int32,GrifballWebApp.Application.SeasonMatchPage.ManualGameRequestDto,System.Threading.CancellationToken)):\nwhen the stat bot or Halo Infinite's stats have no record of it, or the game is not Halo Infinite at all (MCC, a newer\nHalo). The winner is the side with the higher score."
+      },
+      "MatchBlendDto": {
+        "required": [
+          "error",
+          "finishedAt",
+          "progress",
+          "progressMessage",
+          "ready",
+          "state"
+        ],
+        "type": "object",
+        "properties": {
+          "state": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OnDemandJobState"
+              }
+            ]
+          },
+          "progress": {
+            "type": "integer",
+            "description": "While it is made: how far it got (0 to 100) and what is being done.",
+            "format": "int32",
+            "nullable": true
+          },
+          "progressMessage": {
+            "type": "string",
+            "nullable": true
+          },
+          "ready": {
+            "type": "boolean",
+            "description": "A file is there to download (it is kept for some days)."
+          },
+          "finishedAt": {
+            "type": "string",
+            "description": "When the last one was made, or could not be.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "error": {
+            "type": "string",
+            "description": "Why the last one could not be made.",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "Where a match's Blender file is: queued, being made, or idle; and whether there is one to download."
       },
       "MatchDetailsDto": {
         "required": [
