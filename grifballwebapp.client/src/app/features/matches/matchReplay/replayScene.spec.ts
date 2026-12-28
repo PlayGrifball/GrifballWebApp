@@ -2923,7 +2923,8 @@ describe('with the game\'s own clips', () => {
     const scene = await createReplayScene(sized(), scored, plates, colors, none, log(), targets());
     const look = { ...wholeLook, effects: { ...wholeLook.effects, models: { goalExplosion: explosionModel }, modelPictures: Object.fromEntries([1, 2, 3, 4, 5].map(id => [id, picture])) }, placedEffects: [] };
     expect(await scene.court(withEnvironment(look))).toBeTrue();
-    const fire = () => (named('goal-fire') as Mesh).geometry as unknown as { instanceCount: number, getAttribute(name: string): { array: Float32Array } };
+    const stood = named('real-court').parent!;
+    const fire = () => (stood.getObjectByName('goal-fire') as Mesh).geometry as unknown as { instanceCount: number, getAttribute(name: string): { array: Float32Array } };
     const showAt = (tick: number) => scene.show(momentsAt(scored, tick), null, tick);
     showAt(790);
     const { camera } = draw(0), still = camera.position.clone();
@@ -2941,7 +2942,7 @@ describe('with the game\'s own clips', () => {
 
     expect(fire().instanceCount).toBe(0);
     scene.plainCourt();
-    expect(draw(0).scene.getObjectByName('goal-explosion')).toBeUndefined();
+    expect(stood.getObjectByName('goal-explosion')).toBeUndefined();
     scene.dispose();
   });
 

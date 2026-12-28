@@ -318,6 +318,9 @@ void main() {
 }`;
 const smooth = (x: number): number => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
 
+/** How much of a spark is seen this far off, in units over the scale. */
+const sparkFade = ({ near, far }: GoalSparks, away: number): number => (near ? smooth((away - near[0]) / near[1]) : 1) * smooth((far[0] - away) / far[1]);
+
 /** The most explosions at once: one goal ends the round long before the next. */
 const MOST = 2;
 
@@ -447,7 +450,7 @@ export function gameGoalExplosion(THREE: Three, explosion: GoalExplosion, load: 
         const [width, height] = sparkSize(sparks, spark, camera);
         own.center.setXYZ(count, ...middle);
         own.going.setXYZ(count, ...place(spark.going, 1, [0, 0, 0]));
-        own.look.setXYZ(count, width * unit, height * unit, (sparks.near ? smooth((away - sparks.near[0]) / sparks.near[1]) : 1) * smooth((sparks.far[0] - away) / sparks.far[1]));
+        own.look.setXYZ(count, width * unit, height * unit, sparkFade(sparks, away));
         count++;
       }
       geometry.instanceCount = count;
