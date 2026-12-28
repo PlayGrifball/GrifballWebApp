@@ -1004,6 +1004,24 @@ export const createReplayScene = async (
     lightArms();
     firstPerson.draw(renderer, camera);
   };
+  let kickedAt = -1, kicks = 0;
+  /** Kicks the camera for this frame, as a goal's explosion does while the match plays (never for who asked for less motion). Gives what puts it back. */
+  const kicked = (): (() => void) => {
+    const still = kickedAt === shownAt;
+    kickedAt = shownAt;
+    if (!goalExplosions || still || calm) return () => undefined;
+    const { moves, turns } = goalExplosions.kick(camera.position, camera.getWorldDirection(new THREE.Vector3()));
+    if (moves <= 0) return () => undefined;
+    const position = camera.position.clone(), turned = camera.quaternion.clone();
+    const anyWay = (k: number) => new THREE.Vector3().setFromSphericalCoords(1, Math.acos(2 * hash(kicks, k) - 1), 2 * Math.PI * hash(kicks, k + 1));
+    kicks++;
+    camera.position.addScaledVector(anyWay(0), moves);
+    camera.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(anyWay(2), turns));
+    return () => {
+      camera.position.copy(position);
+      camera.quaternion.copy(turned);
+    };
+  };
   const frame = () => {
     if (making === courtTurn) {
       drawingScale.pause();
@@ -1016,6 +1034,7 @@ export const createReplayScene = async (
     drawn = now;
     card?.begin();
     moveCamera(seconds);
+    const steady = kicked();
     clearView();
     view.next();
     crowd?.look();
@@ -1028,6 +1047,7 @@ export const createReplayScene = async (
     view.see(camera, drawCourt);
     // Only while a hammer's blast is out: what it bends and lights is the picture so far
     if (display && hammerBlasts?.over.any()) hammerBlasts.over.draw(renderer, camera, display.seen());
+    if (display && goalExplosions?.over.any()) goalExplosions.over.draw(renderer, camera, display.seen());
     let armed = false;
     if (mode === 'first') {
       lightArms();
@@ -1046,6 +1066,7 @@ export const createReplayScene = async (
     card?.end();
     if (preparing > 0 || loading > 0) drawingScale.pause();
     drawingScale.frame(now, performance.now() - now);
+    steady();
   };
   const resizer = new ResizeObserver(resize);
   resizer.observe(canvas);
@@ -1737,7 +1758,7 @@ export const createReplayScene = async (
   const armGoals = (environment: unknown, load: (url: string) => InstanceType<Three['Texture']>, exposed: { value: number }): (() => void) => {
     const explosion = readGoalExplosion(environment);
     if (!explosion) return () => undefined;
-    const explosions = gameGoalExplosion(THREE, explosion, load, { behind, exposed });
+    const explosions = gameGoalExplosion(THREE, explosion, load, { behind, exposed, perGameValue: GAME_LIGHT_SCALE });
     goalExplosions = explosions;
     scene.add(explosions.group);
     return () => {

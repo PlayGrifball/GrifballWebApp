@@ -1,5 +1,7 @@
 import { GameFunction, gameFunction, hash, Inputs } from './gameBeams';
 import { BehindUniforms, SOFT_EDGE_GLSL } from './gameSoftEdges';
+import { GoalFlare, goalFlare, GoalLight, goalLight, GoalShake, GoalWave, goalWave, shakeOf } from './gameGoalAir';
+import { GoalSparks, sparkSize, SparkWorld, sparksOf } from './gameGoalSparks';
 
 type Three = typeof import('three');
 type Texture = InstanceType<Three['Texture']>;
@@ -17,7 +19,8 @@ type Triple = [number, number, number];
  * - Numbers: a particle has eight random numbers, and each property says which of them it draws on. Layers that share a seed share them all.
  * - Distance: how far the camera is, over the effect's scale and its range, sets sizes, and as the explosion begins how many particles there are.
  * - Order: the layers with the larger sort bias first. Fading: near the camera, far from it, seen edge on, and against what is solid.
- * Not drawn: the light it throws, the lens flare, the scorch on the plate, the wave that bends the picture, the sparks and the kick to the camera.
+ * With it: its light, wave, lens flare and kick to the camera (gameGoalAir.ts) and its sparks (gameGoalSparks.ts). Its scorch is not drawn: the game looks for a
+ * place for it a unit along the way it faces (0.2 over the plate, across the court), where there is nothing. Not drawn: the orange wash and the blur over the whole picture.
  */
 export interface GoalExplosion {
   unitMeters: number;
@@ -37,6 +40,13 @@ export interface GoalExplosion {
   systems: ExplosionSystem[];
   /** The dome of light it starts with: a ball of this radius. */
   flash: { radius: number, lifespan: number, near: Fade, far: Fade, edge: Fade, size: GameFunction, scale: GameFunction, intensity: GameFunction, alpha: GameFunction, palette: GameFunction, repeat: number, exposureAmount: number, depthFade: number, pictures: { base: string, palette: string } };
+  light?: GoalLight;
+  shake?: GoalShake;
+  wave?: GoalWave;
+  flare?: GoalFlare;
+  sparks?: GoalSparks[];
+  /** The pictures these name, by id. */
+  pictures?: Record<string, string>;
 }
 
 /** Where a fade has come to nothing, and how much further it is whole: units over the scale, or degrees off edge on. */
@@ -109,7 +119,11 @@ export function readGoalExplosion(raw: unknown): GoalExplosion | null {
   const systems = model.systems.map(system => ({ ...system, pictures: { base: picture(system.pictures.base), palette: picture(system.pictures.palette), flow: picture(system.pictures.flow) } }));
   const flash = { ...model.flash, pictures: { base: picture(model.flash.pictures.base), palette: picture(model.flash.pictures.palette) } };
   if ([...systems, flash].some(part => Object.values(part.pictures).includes(undefined))) return null;
-  return { ...model as GoalExplosion, unitMeters, systems: systems as ExplosionSystem[], flash: flash as GoalExplosion['flash'] };
+  // What else it does goes without what the file lacks a picture of
+  const all = (ids: string[]) => ids.every(id => typeof own[id] === 'string');
+  const { wave, flare, sparks } = model;
+  return { ...model as GoalExplosion, pictures: own as Record<string, string>, wave: wave && all([wave.picture, wave.mask]) ? wave : undefined, flare: flare && all(flare.rings.map(ring => ring.picture)) ? flare : undefined,
+    sparks: sparks?.filter(each => all([each.pictures.base, each.pictures.alpha])), unitMeters, systems: systems as ExplosionSystem[], flash: flash as GoalExplosion['flash'] };
 }
 
 /** An explosion that shows at a moment: how old it is (seconds) and where it stands, in the scene's meters. */
@@ -280,11 +294,35 @@ void main() {
   gl_FragColor = vec4(color * mix(1.0, exposed, exposureAmount) / exposed, clamp(alpha * vFade * softEdge(vViewZ), 0.0, 1.0));
 }`;
 
+/** A spark: a sheet between its way and across it, by how level the camera looks at it (the game's own mix). */
+const SPARK_VERTEX = /* glsl */ `
+attribute vec3 center, going;
+attribute vec3 look;      // width, height, alpha
+varying vec2 vUv;
+varying float vAlpha;
+void main() {
+  vec3 seen = normalize(center - cameraPosition), way = normalize(going + vec3(0.0, 1e-9, 0.0)), aside = cross(way, seen);
+  vec3 right = mix(way, aside, seen.y), up = mix(aside, way, seen.y);
+  gl_Position = projectionMatrix * viewMatrix * vec4(center + right * position.x * 0.5 * look.x + up * position.y * 0.5 * look.y, 1.0);
+  vUv = vec2(0.5 + position.x * 0.5, 0.5 - position.y * 0.5);
+  vAlpha = look.z;
+}`;
+const SPARK_FRAGMENT = /* glsl */ `
+uniform sampler2D base, alphaMap;
+uniform vec3 tint;
+uniform float exposed, exposureAmount;
+varying vec2 vUv;
+varying float vAlpha;
+void main() {
+  gl_FragColor = vec4(texture2D(base, vUv).rgb * tint * mix(1.0, exposed, exposureAmount) / exposed, clamp(texture2D(alphaMap, vUv).r * vAlpha, 0.0, 1.0));
+}`;
+const smooth = (x: number): number => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
+
 /** The most explosions at once: one goal ends the round long before the next. */
 const MOST = 2;
 
 /** Draws the explosions it is told of (show). `view` is what stands behind them and the camera's exposure. */
-export function gameGoalExplosion(THREE: Three, explosion: GoalExplosion, load: (url: string) => Texture, view: { behind: BehindUniforms, exposed: { value: number } }) {
+export function gameGoalExplosion(THREE: Three, explosion: GoalExplosion, load: (url: string) => Texture, view: { behind: BehindUniforms, exposed: { value: number }, perGameValue?: number }) {
   const group = new THREE.Group(), unit = explosion.unitMeters;
   group.name = 'goal-explosion';
   const loaded = new Map<string, Texture>();
@@ -352,22 +390,103 @@ export function gameGoalExplosion(THREE: Three, explosion: GoalExplosion, load: 
     group.add(dome);
     return dome;
   });
+  // The map's axes to the scene's, and the marker's own: it stands forward up
+  const along: Triple = [explosion.along[0], explosion.along[2], -explosion.along[1]], left = cross(along, [0, 1, 0]);
+  const look = { scale: explosion.scale, unit, color: explosion.colors.primary, along }, named = (id: string) => (explosion.pictures ?? {})[id];
+  const light = explosion.light ? goalLight(THREE, explosion.light, { ...look, perGameValue: view.perGameValue ?? 1 }) : null;
+  const wave = explosion.wave ? goalWave(THREE, explosion.wave, look, { bends: picture(named(explosion.wave.picture), false, true), mask: picture(named(explosion.wave.mask), false, true) }, view.behind) : null;
+  const flare = explosion.flare ? goalFlare(THREE, explosion.flare, look, id => picture(named(id), true, false), view.behind) : null;
+  if (light) group.add(light.lamp);
+  if (flare) group.add(flare.group);
+  const showers = (explosion.sparks ?? []).map((sparks, index) => {
+    const geometry = new THREE.InstancedBufferGeometry();
+    geometry.index = quad.index;
+    geometry.setAttribute('position', quad.getAttribute('position'));
+    geometry.instanceCount = 0;
+    const attribute = (name: string, size: number) => {
+      const made = new THREE.InstancedBufferAttribute(new Float32Array(sparks.most * size), size);
+      made.setUsage(THREE.DynamicDrawUsage);
+      geometry.setAttribute(name, made);
+      return made;
+    };
+    const own = { center: attribute('center', 3), going: attribute('going', 3), look: attribute('look', 3) };
+    const material = new THREE.ShaderMaterial({
+      name: `goal-${sparks.name}`, vertexShader: SPARK_VERTEX, fragmentShader: SPARK_FRAGMENT, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneFactor,
+      uniforms: { exposed: view.exposed, exposureAmount: { value: sparks.exposureAmount }, base: { value: picture(named(sparks.pictures.base), true, false) }, alphaMap: { value: picture(named(sparks.pictures.alpha), false, false) }, tint: { value: new THREE.Vector3(...explosion.colors.primary).multiplyScalar(sparks.intensity) } },
+    });
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.name = material.name;
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 20;
+    group.add(mesh);
+    // Their own axes in the scene's
+    const axes: Triple[] = sparks.turned ? [along, left, [0, -1, 0]] : [[0, 1, 0], left, along];
+    const world: SparkWorld = { scale: explosion.scale, gravity: explosion.gravity, up: sparks.turned ? [0, 0, -1] : [1, 0, 0] };
+    return { sparks, geometry, material, own, axes, world, index, flights: new Map<number, ReturnType<typeof sparksOf>>() };
+  });
+  let shown: Explosion[] = [];
   /** How far the camera was as each explosion began: what sets how many particles it has. */
   const begun = new Map<number, number>();
+  const showSparks = (now: Explosion | undefined, eye: { x: number, y: number, z: number }) => {
+    for (const { sparks, geometry, own, axes, world, index, flights } of showers) {
+      geometry.instanceCount = 0;
+      if (!now) {
+        flights.clear();
+        continue;
+      }
+      const flight = flights.get(now.seed) ?? sparksOf(sparks, now.seed + index, world, explosion.marker);
+      flights.set(now.seed, flight);
+      const marker: Triple = [now.at[0], now.at[1] + explosion.marker * unit, now.at[2]];
+      const [near, far] = sparks.cameraRange ?? [0, 1], distance = Math.hypot(eye.x - marker[0], eye.y - marker[1], eye.z - marker[2]) / unit;
+      const camera = Math.min(1, Math.max(0, (distance / explosion.effectScale - near) / (far - near)));
+      let count = 0;
+      for (const spark of flight(now.since)) {
+        const place = (v: Triple, by: number, from: Triple) => axes.reduce<Triple>((sum, axis, i) => plus(sum, axis, v[i] * by), from);
+        const middle = place(spark.at, unit, marker), away = Math.hypot(eye.x - middle[0], eye.y - middle[1], eye.z - middle[2]) / unit / explosion.scale;
+        const [width, height] = sparkSize(sparks, spark, camera);
+        own.center.setXYZ(count, ...middle);
+        own.going.setXYZ(count, ...place(spark.going, 1, [0, 0, 0]));
+        own.look.setXYZ(count, width * unit, height * unit, (sparks.near ? smooth((away - sparks.near[0]) / sparks.near[1]) : 1) * smooth((sparks.far[0] - away) / sparks.far[1]));
+        count++;
+      }
+      geometry.instanceCount = count;
+      for (const attribute of Object.values(own)) attribute.needsUpdate = true;
+    }
+  };
   return {
     group,
     seconds: explosion.seconds,
+    /** What bends the picture as drawn so far: drawn over the court, when there is any. */
+    over: { any: () => wave?.any() ?? false, draw: (...args: Parameters<NonNullable<typeof wave>['draw']>) => wave?.draw(...args) },
+    /** The kick to a camera now, for one frame: how far it moves (the scene's meters) and turns (radians), each any way; 0 when there is none. */
+    kick(eye: InstanceType<Three['Vector3']>, aim: InstanceType<Three['Vector3']>): { moves: number, turns: number } {
+      const { shake } = explosion;
+      const strongest = !shake ? 0 : Math.max(0, ...shown.map(now => {
+        const to = new THREE.Vector3(...now.at).sub(eye);
+        return shakeOf(shake, explosion.scale, now.since, to.length() / unit, to.angleTo(aim));
+      }));
+      const amount = strongest * (shake?.amount ?? 0);
+      return { moves: amount * unit, turns: amount };
+    },
     /** Shows these and no other, seen from `eye` (the scene's meters). */
     show(explosions: readonly Explosion[], eye: { x: number, y: number, z: number }) {
-      const shown = explosions.slice(0, MOST).map(now => {
+      const current = explosions.slice(0, MOST).map(now => {
         const camera = cameraInput(explosion, Math.hypot(eye.x - now.at[0], eye.y - now.at[1] - explosion.marker * unit, eye.z - now.at[2]) / unit);
         if (!begun.has(now.seed)) begun.set(now.seed, camera);
         return { ...now, camera, born: begun.get(now.seed) ?? camera };
       });
-      for (const seed of [...begun.keys()]) if (!shown.some(now => now.seed === seed)) begun.delete(seed);
+      for (const seed of [...begun.keys()]) if (!current.some(now => now.seed === seed)) begun.delete(seed);
+      shown = current;
+      // The light, the wave, the glint and the sparks are the newest one's: a goal ends the round long before the next
+      const newest = current.at(-1), marker = newest && { since: newest.since, at: [newest.at[0], newest.at[1] + explosion.marker * unit, newest.at[2]] as Triple };
+      light?.show(marker, new THREE.Vector3(eye.x, eye.y, eye.z));
+      wave?.show(marker, newest?.camera ?? 0);
+      flare?.show(marker);
+      showSparks(newest, eye);
       for (const [layer, { geometry, own }] of kinds.entries()) {
         let count = 0;
-        for (const now of shown) for (const p of particlesOf(explosion, layer, now, now.born, now.camera)) {
+        for (const now of current) for (const p of particlesOf(explosion, layer, now, now.born, now.camera)) {
           own.center.setXYZ(count, now.at[0] + p.at[0] * unit, now.at[1] + p.at[1] * unit, now.at[2] + p.at[2] * unit);
           own.going.setXYZ(count, ...p.going);
           own.shape.setXYZW(count, p.width * unit, p.height * unit, p.turn, (p.mirror[0] < 0 ? 1 : 0) + (p.mirror[1] < 0 ? 2 : 0));
@@ -379,7 +498,7 @@ export function gameGoalExplosion(THREE: Three, explosion: GoalExplosion, load: 
         for (const attribute of Object.values(own)) attribute.needsUpdate = true;
       }
       domes.forEach((dome, i) => {
-        const now = shown.at(i), age = now ? now.since / flash.lifespan : 1;
+        const now = current.at(i), age = now ? now.since / flash.lifespan : 1;
         dome.visible = now !== undefined && age < 1;
         if (!now || age >= 1) return;
         const inputs: Inputs = { age, system: 0, random: 0, camera: now.camera }, { uniforms } = dome.material;
@@ -397,6 +516,13 @@ export function gameGoalExplosion(THREE: Three, explosion: GoalExplosion, load: 
         geometry.dispose();
         material.dispose();
       }
+      for (const { geometry, material } of showers) {
+        geometry.dispose();
+        material.dispose();
+      }
+      wave?.dispose();
+      flare?.dispose();
+      light?.lamp.dispose();
       for (const dome of domes) dome.material.dispose();
       for (const texture of loaded.values()) texture.dispose();
     },

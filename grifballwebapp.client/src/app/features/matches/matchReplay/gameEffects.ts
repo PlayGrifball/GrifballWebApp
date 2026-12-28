@@ -119,8 +119,8 @@ export interface GameEffects {
   placed: PlacedEffect[];
 }
 
-/** INFERRED: the gravity the particle simulation's multiplier scales, when the file gives none: real gravity, 9.80665 m/s² in units of 3.048 m. */
-export const GAME_GRAVITY = 3.2174;
+/** EXACT (the program's own world gravity): what the particle simulation's multiplier scales, units a second each second, when the file gives none. */
+export const GAME_GRAVITY = 4.1712594;
 
 const record = (v: unknown): Record<string, unknown> => (v !== null && typeof v === 'object' ? v as Record<string, unknown> : {});
 const triple = (v: unknown): v is Triple => Array.isArray(v) && v.length === 3 && v.every(n => typeof n === 'number' && Number.isFinite(n));
