@@ -9,6 +9,7 @@ using GrifballWebApp.Application.MatchDetails;
 using GrifballWebApp.Application.Spartan;
 using GrifballWebApp.Domain.Halo;
 using GrifballWebApp.Infrastructure.Jobs;
+using GrifballWebApp.Infrastructure.Spartan;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
