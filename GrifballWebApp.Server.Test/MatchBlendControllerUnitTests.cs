@@ -154,5 +154,10 @@ public class MatchBlendControllerUnitTests : SqliteGrifballContextFixture
             Assert.That((await blends.OpenAsync(match.MatchID, "bytes=2-", "\"r0\""))!.Range, Is.Null, "another file since: the whole");
             Assert.That((await blends.OpenAsync(match.MatchID, null, null))!.ETag, Is.EqualTo("\"r1\""));
         }
+
+        renderer.GetAsync("r1", Arg.Any<CancellationToken>()).Returns<MatchBlendAnswer>(_ => throw new HttpRequestException("down"));
+        Assert.That((await blends.StatusAsync(match.MatchID))!.Ready, Is.True, "nobody said that it is gone: the download says how it is");
+        renderer.GetAsync("r1", Arg.Any<CancellationToken>()).Returns(new MatchBlendAnswer(MatchBlendState.Unknown));
+        Assert.That((await blends.StatusAsync(match.MatchID))!.Ready, Is.False);
     }
 }

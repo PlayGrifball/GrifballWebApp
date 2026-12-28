@@ -50,8 +50,9 @@ export class MatchBlendStore {
   /** Looks again shortly, while the file is being made. */
   private follow(): void {
     clearTimeout(this.timer);
-    if ((this.status()?.state ?? 'Idle') !== 'Idle')
-      this.timer = setTimeout(() => this.look(), BLEND_POLL_MS);
+    const matchID = this.matchID.value();
+    if (matchID && (this.status()?.state ?? 'Idle') !== 'Idle')
+      this.timer = setTimeout(() => this.look(matchID), BLEND_POLL_MS);
   }
 
   /** Has the file made (again, when there is one). */
@@ -73,10 +74,7 @@ export class MatchBlendStore {
     });
   }
 
-  private look(): void {
-    const matchID = this.matchID.value();
-    if (!matchID)
-      return;
+  private look(matchID: string): void {
     this.api.getMatchBlend({ matchID }).pipe(takeUntilDestroyed(this.destroyed)).subscribe({
       next: status => this.followed.set({ matchID, status }),
       // One look without an answer is no end: it is looked at again, unless the server said no (signed out, no longer staff)

@@ -397,6 +397,8 @@ public class MatchBlendJobUnitTests
         var missing = await RunAsync();
         _tar.WriteAsync(MatchID, Arg.Any<Stream>(), Arg.Any<CancellationToken>()).ThrowsAsync(new IOException("a path nobody should see"));
         var broken = await RunAsync();
+        _tar.WriteAsync(MatchID, Arg.Any<Stream>(), Arg.Any<CancellationToken>()).ThrowsAsync(new NotSupportedException("a type nobody should see"));
+        var other = await RunAsync();
 
         using (Assert.EnterMultipleScope())
         {
@@ -404,6 +406,19 @@ public class MatchBlendJobUnitTests
             Assert.That(forgotten.Summary, Does.Contain("try once more"));
             Assert.That(missing.Summary, Is.EqualTo("The match's map has no 3D court yet"));
             Assert.That(broken.Summary, Is.EqualTo("The render service did not answer"));
+            Assert.That(other.Summary, Is.EqualTo("Something went wrong"));
         }
+    }
+
+    [Test]
+    public async Task AMatchThatIsNeverMade_IsGivenUpOn()
+    {
+        _renderer.SubmitAsync(Arg.Any<Stream>(), Arg.Any<CancellationToken>()).Returns("render-1");
+        _renderer.GetAsync("render-1", Arg.Any<CancellationToken>()).Returns(new MatchBlendAnswer(MatchBlendState.Pending));
+
+        var report = await RunAsync();
+
+        Assert.That((report.Result, report.Summary), Is.EqualTo((JobRunResult.Failed, "It took too long")));
+        _run.Received().ReportProgress(95, Arg.Any<string>());
     }
 }

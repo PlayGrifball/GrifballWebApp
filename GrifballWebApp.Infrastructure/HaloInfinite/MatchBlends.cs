@@ -265,8 +265,8 @@ public sealed class MatchBlendJob(IMatchBlendTar match, IMatchBlendRenderer rend
 
     public async ValueTask Execute(IJobExecutionContext context, MatchBlendRequest input, CancellationToken cancellationToken = default)
     {
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        limit.CancelAfter(Longest);
+        using var longest = new CancellationTokenSource(Longest, time);
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, longest.Token);
         try
         {
             context.ReportProgress(0, "Gathering the match, its map and its Spartans");
@@ -294,8 +294,8 @@ public sealed class MatchBlendJob(IMatchBlendTar match, IMatchBlendRenderer rend
     {
         ReadyFolder();
         // On disk, not in memory: some 300 MB, sent again as it is while the render service is busy
-        await using var tar = new FileStream(Path.Combine(TemporaryFolder, $"{Guid.NewGuid():N}.tar"), FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 81920,
-            FileOptions.Asynchronous | FileOptions.DeleteOnClose);
+        var path = Path.Combine(TemporaryFolder, $"{Guid.NewGuid():N}.tar");
+        await using var tar = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete, 81920, FileOptions.Asynchronous | FileOptions.DeleteOnClose);
         var written = false;
         for (var unanswered = 0; ;)
         {
@@ -305,11 +305,13 @@ public sealed class MatchBlendJob(IMatchBlendTar match, IMatchBlendRenderer rend
                 {
                     tar.SetLength(0);
                     await match.WriteAsync(matchID, tar, ct);
+                    await tar.FlushAsync(ct);
                     written = true;
                     sending();
                 }
-                tar.Position = 0;
-                if (await renderer.SubmitAsync(new Unclosed(tar), ct) is { } id)
+                // (read anew each time: a request lets go of what it sent)
+                await using var body = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 81920, FileOptions.Asynchronous);
+                if (await renderer.SubmitAsync(body, ct) is { } id)
                     return id;
                 unanswered = 0;
             }
@@ -332,15 +334,8 @@ public sealed class MatchBlendJob(IMatchBlendTar match, IMatchBlendRenderer rend
     private void ReadyFolder()
     {
         var old = time.GetUtcNow().UtcDateTime - Longest;
-        try
-        {
-            foreach (var left in Directory.CreateDirectory(TemporaryFolder).EnumerateFiles("*.tar").Where(f => f.LastWriteTimeUtc < old))
-                left.Delete();
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            logger.LogWarning("Could not ready the folder the matches go in: {Error}", e.GetType().Name);
-        }
+        foreach (var left in Directory.CreateDirectory(TemporaryFolder).EnumerateFiles("*.tar").Where(f => f.LastWriteTimeUtc < old))
+            left.Delete();
     }
 
     private async Task FollowAsync(string id, Action<int, string> report, CancellationToken ct)
@@ -371,22 +366,6 @@ public sealed class MatchBlendJob(IMatchBlendTar match, IMatchBlendRenderer rend
         {
             return new MatchBlendAnswer(MatchBlendState.Pending);
         }
-    }
-
-    /// <summary>The tar as a request's body, which lets go of what it sent: the file is sent again when it was not taken.</summary>
-    private sealed class Unclosed(Stream file) : Stream
-    {
-        public override bool CanRead => true;
-        public override bool CanSeek => true;
-        public override bool CanWrite => false;
-        public override long Length => file.Length;
-        public override long Position { get => file.Position; set => file.Position = value; }
-        public override int Read(byte[] buffer, int offset, int count) => file.Read(buffer, offset, count);
-        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) => file.ReadAsync(buffer, cancellationToken);
-        public override long Seek(long offset, SeekOrigin origin) => file.Seek(offset, origin);
-        public override void Flush() => file.Flush();
-        public override void SetLength(long value) => throw new NotSupportedException();
-        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 }
 
