@@ -73,9 +73,10 @@ public class MatchBlendTarTests : SqliteContextFixture
             await brotli.WriteAsync(Encoding.UTF8.GetBytes(replay));
         film.Decode(Now, "film-replay", 1, packed.ToArray(), replay.Length, map ?? Asset, Version);
         Context.MatchFilms.Add(film);
-        // The first player has every file; the second's render was made before there were arms
+        // The first player has every file; the second's render was made before there were arms; the third's without a stance, so without a light model
         await AddSpartan(2535400000000001, "glb", "glb-lite", "fp-arms");
         await AddSpartan(2535400000000002, "glb", "glb-lite");
+        await AddSpartan(2535400000000003, "glb", "fp-arms");
         await Context.SaveChangesAsync();
         _halo.DownloadMapAsync(Asset, Version, Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns("the map"u8.ToArray());
         _halo.DownloadLightProbesAsync(Asset, Version, Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns("the probes"u8.ToArray());
@@ -139,6 +140,18 @@ public class MatchBlendTarTests : SqliteContextFixture
                 Assert.That((files[$"full-{id}.glb"], files[$"lite-{id}.glb"], files[$"fp-{id}.glb"]), Is.EqualTo(("plain small", "plain lite", "plain fp")));
             Assert.That(string.Join(' ', _service.Asked.Select(a => a.GetProperty("size").GetString())), Is.EqualTo("small lite fp"), "one plain Spartan for them all");
             Assert.That(_service.Asked[0].GetProperty("extraPoses").GetRawText(), Is.EqualTo("[7,8]"), "with the hammer and the sword");
+        }
+    }
+
+    [Test]
+    public async Task WriteAsync_Should_TakeAPlainLightModel_When_TheSpartanWasRenderedWithoutAStance()
+    {
+        var files = await Written(await Seed("""{"players":[{"id":1,"xuid":"2535400000000003"}]}"""));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((files["full-1.glb"], files["lite-1.glb"], files["fp-1.glb"]), Is.EqualTo(("2535400000000003 glb", "plain lite", "2535400000000003 fp-arms")));
+            Assert.That(_service.Asked, Has.Count.EqualTo(1), "only the light model: the player is seen as their own Spartan");
         }
     }
 
@@ -261,6 +274,21 @@ public class HttpMatchBlendRendererUnitTests
     }
 
     [Test]
+    public async Task OpenAsync_Should_SayHowLongTheFileIs_When_ThePartIsPastItsEnd()
+    {
+        var service = new Service(_ =>
+        {
+            var none = new HttpResponseMessage(HttpStatusCode.RequestedRangeNotSatisfiable) { Content = new ByteArrayContent([]) };
+            none.Content.Headers.ContentRange = new System.Net.Http.Headers.ContentRangeHeaderValue(100);
+            return none;
+        });
+
+        await using var past = await Renderer(service).OpenAsync("abc", "bytes=100-", CancellationToken.None);
+
+        Assert.That((past!.OutOfRange, past.Range), Is.EqualTo((true, "bytes */100")));
+    }
+
+    [Test]
     public async Task OpenAsync_Should_GiveTheWhole_When_NoRangeIsNamed_AndNothing_When_ItIsGone()
     {
         await using var whole = await Renderer(new Service(request => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(request.Headers.Range is null ? "whole" : "part") }))
@@ -289,11 +317,19 @@ public class MatchBlendJobUnitTests
     private readonly IMatchBlendRenderer _renderer = Substitute.For<IMatchBlendRenderer>();
     private readonly IJobExecutionContext _run = Substitute.For<IJobExecutionContext>();
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 12, 28, 8, 0, 0, TimeSpan.Zero));
+    private readonly string _folder = Path.Combine(Path.GetTempPath(), $"grif-match-test-{Guid.NewGuid():N}");
+
+    [TearDown]
+    public void TearDown()
+    {
+        if (Directory.Exists(_folder))
+            Directory.Delete(_folder, recursive: true);
+    }
 
     /// <summary>Runs the job, its waits passing as they come.</summary>
     private async Task<JobRunReport> RunAsync()
     {
-        var job = new MatchBlendJob(_tar, _renderer, _time, NullLogger<MatchBlendJob>.Instance).Execute(_run, new MatchBlendRequest(MatchID)).AsTask();
+        var job = new MatchBlendJob(_tar, _renderer, _time, NullLogger<MatchBlendJob>.Instance) { TemporaryFolder = _folder }.Execute(_run, new MatchBlendRequest(MatchID)).AsTask();
         while (!job.IsCompleted)
         {
             _time.Advance(MatchBlendJob.LookEvery);
@@ -314,7 +350,8 @@ public class MatchBlendJobUnitTests
             await using var body = call.Arg<Stream>();
             using var text = new StreamReader(body);
             sent.Add(await text.ReadToEndAsync());
-            return sent.Count < 2 ? null : "render-1";
+            // Busy, then restarting in the middle of it, then there
+            return sent.Count switch { 1 => null, 2 => throw new HttpRequestException("the connection was reset"), _ => "render-1" };
         });
         _renderer.GetAsync("render-1", Arg.Any<CancellationToken>()).Returns(
             _ => new MatchBlendAnswer(MatchBlendState.Pending), _ => throw new HttpRequestException("restarting"), _ => new MatchBlendAnswer(MatchBlendState.Done));
@@ -323,10 +360,27 @@ public class MatchBlendJobUnitTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(string.Join(" | ", sent), Is.EqualTo("a tar | a tar"));
+            Assert.That(string.Join(" | ", sent), Is.EqualTo("a tar | a tar | a tar"));
+            await _tar.Received(1).WriteAsync(MatchID, Arg.Any<Stream>(), Arg.Any<CancellationToken>());
+            Assert.That(Directory.EnumerateFiles(_folder), Is.Empty);
             Assert.That(report.Result, Is.EqualTo(JobRunResult.Succeeded));
             Assert.That(report.Metrics![MatchBlends.RenderMetric], Is.EqualTo("render-1"));
         }
+    }
+
+    [Test]
+    public async Task AMatchLeftOnTheWay_ByAProcessThatWasKilled_GoesBeforeTheNext()
+    {
+        Directory.CreateDirectory(_folder);
+        var left = Path.Combine(_folder, "left.tar");
+        await File.WriteAllTextAsync(left, "300 MB");
+        File.SetLastWriteTimeUtc(left, _time.GetUtcNow().UtcDateTime - MatchBlendJob.Longest - TimeSpan.FromMinutes(1));
+        _renderer.SubmitAsync(Arg.Any<Stream>(), Arg.Any<CancellationToken>()).Returns("render-1");
+        _renderer.GetAsync("render-1", Arg.Any<CancellationToken>()).Returns(new MatchBlendAnswer(MatchBlendState.Done));
+
+        await RunAsync();
+
+        Assert.That(File.Exists(left), Is.False);
     }
 
     [Test]

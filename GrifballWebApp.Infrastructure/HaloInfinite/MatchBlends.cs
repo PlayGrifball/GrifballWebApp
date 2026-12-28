@@ -46,6 +46,9 @@ public interface IMatchBlendRenderer
 
 public sealed class HttpMatchBlendRenderer(HttpClient http) : IMatchBlendRenderer
 {
+    /// <summary>How long one look may take: a page waits for it. (A match on its way there, or its file, takes minutes.)</summary>
+    public static readonly TimeSpan LookFor = TimeSpan.FromSeconds(10);
+
     private sealed record Answer(string? Id, string? State, string? Error);
 
     public async Task<string?> SubmitAsync(Stream tar, CancellationToken ct)
@@ -65,11 +68,13 @@ public sealed class HttpMatchBlendRenderer(HttpClient http) : IMatchBlendRendere
 
     public async Task<MatchBlendAnswer> GetAsync(string renderID, CancellationToken ct)
     {
-        using var response = await http.GetAsync($"matches/{Uri.EscapeDataString(renderID)}", ct);
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(LookFor);
+        using var response = await http.GetAsync($"matches/{Uri.EscapeDataString(renderID)}", limit.Token);
         if (response.StatusCode == HttpStatusCode.NotFound)
             return new MatchBlendAnswer(MatchBlendState.Unknown);
         response.EnsureSuccessStatusCode();
-        var answer = await response.Content.ReadFromJsonAsync<Answer>(ct);
+        var answer = await response.Content.ReadFromJsonAsync<Answer>(limit.Token);
         return answer?.State switch
         {
             "done" => new MatchBlendAnswer(MatchBlendState.Done),
@@ -86,11 +91,16 @@ public sealed class HttpMatchBlendRenderer(HttpClient http) : IMatchBlendRendere
         if (RangeHeaderValue.TryParse(range, out var part))
             request.Headers.Range = part;
         var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        if (response.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable)
+        {
+            var length = response.Content.Headers.ContentRange?.ToString();
+            response.Dispose();
+            return new MatchBlendContent(new CourtModelContent(Stream.Null, () => ValueTask.CompletedTask), 0, length) { OutOfRange = true };
+        }
         if (!response.IsSuccessStatusCode)
         {
             response.Dispose();
-            return response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.RequestedRangeNotSatisfiable ? null
-                : throw new HttpRequestException("The render service did not give the match's file", null, response.StatusCode);
+            return response.StatusCode is HttpStatusCode.NotFound ? null : throw new HttpRequestException("The render service did not give the match's file", null, response.StatusCode);
         }
         var body = await response.Content.ReadAsStreamAsync(ct);
         var content = new CourtModelContent(body, () =>
@@ -125,9 +135,11 @@ public sealed class MatchBlendTar(
     IOptions<MatchFilmsOptions> options,
     ILogger<MatchBlendTar> logger) : IMatchBlendTar
 {
+    private const string Full = "glb";
+
     /// <summary>A player's files: what the site keeps each as, what the match has it as, and its size at the render service.</summary>
     private static readonly (string Kept, string Name, string Size)[] Models =
-        [("glb", "full", "small"), ("glb-lite", "lite", SpartanLoadout.Lite), (SpartanService.FirstPersonArms, "fp", SpartanRenderSource.FirstPersonSize)];
+        [(Full, "full", "small"), ("glb-lite", "lite", SpartanLoadout.Lite), (SpartanService.FirstPersonArms, "fp", SpartanRenderSource.FirstPersonSize)];
 
     /// <summary>What every match has beside its own: the kept files' keys, their names, and whether a match can do without.</summary>
     private static IEnumerable<(string Key, string Name, bool Needed)> Shared() =>
@@ -176,44 +188,35 @@ public sealed class MatchBlendTar(
     private async Task AddPlayersAsync(TarWriter tar, List<(int Id, long? Xuid)> players, CancellationToken ct)
     {
         var accounts = players.Select(p => p.Xuid).OfType<long>().ToList();
-        var names = Models.Select(m => m.Kept).ToList();
-        // Only those with every file: a model rendered before there were arms is stood in for whole, not in part
+        // Only those with a model and arms: a Spartan rendered before there were arms is stood in for whole, not in part
+        string[] needed = [Full, SpartanService.FirstPersonArms];
         var users = await context.Users.AsNoTracking().Where(u => u.XboxUserID != null && accounts.Contains(u.XboxUserID.Value)).Select(u => new { u.Id, Xuid = u.XboxUserID!.Value })
-            .Where(u => context.UserSpartanFiles.Count(f => f.UserId == u.Id && names.Contains(f.Name)) == names.Count).ToDictionaryAsync(u => u.Xuid, u => u.Id, ct);
-        Dictionary<string, byte[]>? plain = null;
+            .Where(u => context.UserSpartanFiles.Count(f => f.UserId == u.Id && needed.Contains(f.Name)) == needed.Length).ToDictionaryAsync(u => u.Xuid, u => u.Id, ct);
+        var plain = new Dictionary<string, byte[]>();
         foreach (var (id, xuid) in players)
         {
-            if (xuid is { } account && users.TryGetValue(account, out var user))
+            int? user = xuid is { } account && users.TryGetValue(account, out var known) ? known : null;
+            foreach (var (kept, name, size) in Models)
             {
-                foreach (var (kept, name, _) in Models)
-                {
-                    await using var file = await spartans.OpenAsync(user, kept, ct) ?? throw new InvalidOperationException("A player's Spartan was being rendered again meanwhile: try once more");
-                    await AddAsync(tar, $"{name}-{id}.glb", file.Content, ct);
-                }
-                continue;
+                await using var file = user is { } own ? await spartans.OpenAsync(own, kept, ct) : null;
+                if (file is null && !plain.ContainsKey(kept))
+                    plain[kept] = await PlainAsync(size, ct);
+                await AddAsync(tar, $"{name}-{id}.glb", file?.Content ?? new MemoryStream(plain[kept]), ct);
             }
-            plain ??= await StandInAsync(ct);
-            foreach (var (kept, name, _) in Models)
-                await AddAsync(tar, $"{name}-{id}.glb", new MemoryStream(plain[kept]), ct);
         }
     }
 
-    /// <summary>A plain Spartan's files, from the render service (which keeps them once they are made), with the hammer and the sword as every rendered one has them.</summary>
-    private async Task<Dictionary<string, byte[]>> StandInAsync(CancellationToken ct)
+    /// <summary>
+    /// A plain Spartan's model, from the render service (which keeps it once it is made), with the hammer and the sword as every rendered one has them: for a
+    /// player who has none. Also the light one alone, for a Spartan rendered without a stance, which has none: only its skeleton and how it holds its
+    /// weapons are read, which are everyone's alike, and the player is seen as their own full model.
+    /// </summary>
+    private async Task<byte[]> PlainAsync(string size, CancellationToken ct)
     {
-        var poses = ((await client.GetCatalogAsync(ct)).Poses ?? []).Where(p => p.Weapon is { } held && SpartanRenderSource.ExtraPoseWeapons.Contains(held)).Select(p => p.Stance).ToList();
-        var files = new Dictionary<string, byte[]>();
-        foreach (var (kept, _, size) in Models)
-        {
-            var plain = new SpartanLoadout
-            {
-                Core = "Mark VII", Output = "glb", Size = size, Priority = SpartanPriority.Asked,
-                // (the arms hold no pose)
-                ExtraPoses = size == SpartanRenderSource.FirstPersonSize ? null : poses,
-            };
-            files[kept] = await client.RenderAsync(plain, TimeSpan.FromSeconds(5), ct);
-        }
-        return files;
+        // (the arms hold no pose)
+        var poses = size == SpartanRenderSource.FirstPersonSize ? null
+            : ((await client.GetCatalogAsync(ct)).Poses ?? []).Where(p => p.Weapon is { } held && SpartanRenderSource.ExtraPoseWeapons.Contains(held)).Select(p => p.Stance).ToList();
+        return await client.RenderAsync(new SpartanLoadout { Core = "Mark VII", Output = "glb", Size = size, Priority = SpartanPriority.Asked, ExtraPoses = poses }, TimeSpan.FromSeconds(5), ct);
     }
 
     /// <summary>The map's light probes, from Halo; null when it has none, or Halo does not give them: its file is then made without.</summary>
@@ -269,6 +272,10 @@ public sealed class MatchBlendJob(IMatchBlendTar match, IMatchBlendRenderer rend
     /// <summary>How long making one takes, about: for how far it got.</summary>
     private static readonly TimeSpan Usual = TimeSpan.FromMinutes(12);
     public static readonly TimeSpan LookEvery = TimeSpan.FromSeconds(10);
+    /// <summary>The wait before a match is handed over again: the render service was busy, or did not answer.</summary>
+    public static readonly TimeSpan HandOverEvery = TimeSpan.FromMinutes(1);
+    /// <summary>How many times in a row the render service may not answer: it is then down, not only starting again.</summary>
+    public const int MostUnanswered = 10;
 
     public async ValueTask Execute(IJobExecutionContext context, MatchBlendRequest input, CancellationToken cancellationToken = default)
     {
@@ -299,17 +306,54 @@ public sealed class MatchBlendJob(IMatchBlendTar match, IMatchBlendRenderer rend
 
     private async Task<string> HandOverAsync(Guid matchID, Action sending, CancellationToken ct)
     {
+        ReadyFolder();
         // On disk, not in memory: some 300 MB, sent again as it is while the render service is busy
-        await using var tar = new FileStream(Path.Combine(Path.GetTempPath(), $"grif-match-{Guid.NewGuid():N}.tar"), FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 81920,
+        await using var tar = new FileStream(Path.Combine(TemporaryFolder, $"{Guid.NewGuid():N}.tar"), FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 81920,
             FileOptions.Asynchronous | FileOptions.DeleteOnClose);
-        await match.WriteAsync(matchID, tar, ct);
-        sending();
-        while (true)
+        var written = false;
+        for (var unanswered = 0; ;)
         {
-            tar.Position = 0;
-            if (await renderer.SubmitAsync(new Unclosed(tar), ct) is { } id)
-                return id;
-            await Task.Delay(TimeSpan.FromMinutes(1), time, ct);
+            try
+            {
+                if (!written)
+                {
+                    tar.SetLength(0);
+                    await match.WriteAsync(matchID, tar, ct);
+                    written = true;
+                    sending();
+                }
+                tar.Position = 0;
+                if (await renderer.SubmitAsync(new Unclosed(tar), ct) is { } id)
+                    return id;
+                unanswered = 0;
+            }
+            catch (Exception e) when (MayPass(e, ct) && ++unanswered < MostUnanswered)
+            {
+                logger.LogWarning("The render service did not take match {MatchID}, which is handed over again: {Error}", matchID, e.GetType().Name);
+            }
+            await Task.Delay(HandOverEvery, time, ct);
+        }
+    }
+
+    /// <summary>Whether a failure is the render service's for a moment (it starts again, or is busy), not the match's.</summary>
+    private static bool MayPass(Exception e, CancellationToken ct) => e is HttpRequestException or IOException or SpartanRenderException { StatusCode: HttpStatusCode.ServiceUnavailable or HttpStatusCode.TooManyRequests }
+        || (e is OperationCanceledException && !ct.IsCancellationRequested);
+
+    /// <summary>Where a match is on its way to the render service.</summary>
+    public string TemporaryFolder { get; init; } = Path.Combine(Path.GetTempPath(), "grif-matches");
+
+    /// <summary>Makes the folder, and deletes what a process that was killed on the way left there (a container's /tmp outlives it).</summary>
+    private void ReadyFolder()
+    {
+        var old = time.GetUtcNow().UtcDateTime - Longest;
+        try
+        {
+            foreach (var left in Directory.CreateDirectory(TemporaryFolder).EnumerateFiles("*.tar").Where(f => f.LastWriteTimeUtc < old))
+                left.Delete();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning("Could not ready the folder the matches go in: {Error}", e.GetType().Name);
         }
     }
 
@@ -370,28 +414,40 @@ public sealed class MatchBlends(OnDemandJobs jobs, IMatchBlendRenderer renderer,
 
     public async Task<MatchBlendDto?> QueueAsync(Guid matchID, int? requestedByUserID, CancellationToken ct = default)
         => !await HasReplayAsync(matchID, ct) ? null
-            : await DescribeAsync(await jobs.Enqueue<MatchBlendJob, MatchBlendRequest>(MatchBlendJob.RunName(matchID), new MatchBlendRequest(matchID, requestedByUserID),
+            : await DescribeAsync(matchID, await jobs.Enqueue<MatchBlendJob, MatchBlendRequest>(MatchBlendJob.RunName(matchID), new MatchBlendRequest(matchID, requestedByUserID),
                 $"Match {matchID}", JobsServiceCollectionExtensions.MatchBlends, ct), ct);
 
     public async Task<MatchBlendDto?> StatusAsync(Guid matchID, CancellationToken ct = default)
-        => await HasReplayAsync(matchID, ct) ? await DescribeAsync(await jobs.Status<MatchBlendJob>(MatchBlendJob.RunName(matchID), ct), ct) : null;
+        => await HasReplayAsync(matchID, ct) ? await DescribeAsync(matchID, await jobs.Status<MatchBlendJob>(MatchBlendJob.RunName(matchID), ct), ct) : null;
 
-    public async Task<MatchBlendContent?> OpenAsync(Guid matchID, string? range, CancellationToken ct = default)
-        => RenderOf(await jobs.Status<MatchBlendJob>(MatchBlendJob.RunName(matchID), ct)) is { } id ? await renderer.OpenAsync(id, range, ct) : null;
-
-    /// <summary>The file the last run made, by its ID at the render service.</summary>
-    private static string? RenderOf(OnDemandJobStatusDto status) => status.LastRun is { Result: JobRunResultNames.Succeeded } run
-        ? DatabaseBackup.BackupRuns.Text(DatabaseBackup.BackupRuns.ParseMetrics(run.MetricsJson), RenderMetric) : null;
-
-    private async Task<MatchBlendDto> DescribeAsync(OnDemandJobStatusDto status, CancellationToken ct) => new()
+    public async Task<MatchBlendContent?> OpenAsync(Guid matchID, string? range, string? ifRange, CancellationToken ct = default)
     {
-        State = status.State,
-        Progress = status.Progress,
-        ProgressMessage = status.ProgressMessage,
-        Ready = RenderOf(status) is { } id && await IsThereAsync(id, ct),
-        FinishedAt = status.LastRun is { } last ? last.FiredAt.AddMilliseconds(last.DurationMs) : null,
-        Error = status.LastRun?.Error,
-    };
+        if (RenderOf(await jobs.LastSucceeded<MatchBlendJob>(MatchBlendJob.RunName(matchID), ct)) is not { } id)
+            return null;
+        var tag = $"\"{id}\"";
+        // A part of another file than the one there now would not fit what the caller has: the whole of this one
+        var part = string.IsNullOrEmpty(ifRange) || ifRange == tag ? range : null;
+        return await renderer.OpenAsync(id, part, ct) is { } file ? file with { ETag = tag } : null;
+    }
+
+    /// <summary>The file a run made, by its ID at the render service.</summary>
+    private static string? RenderOf(OnDemandRunDto? run) => run is null ? null : DatabaseBackup.BackupRuns.Text(DatabaseBackup.BackupRuns.ParseMetrics(run.MetricsJson), RenderMetric);
+
+    /// <summary>The file is the last one that was made: one that could not be made again since leaves it there, and says why.</summary>
+    private async Task<MatchBlendDto> DescribeAsync(Guid matchID, OnDemandJobStatusDto status, CancellationToken ct)
+    {
+        var made = await jobs.LastSucceeded<MatchBlendJob>(MatchBlendJob.RunName(matchID), ct);
+        var shown = made ?? status.LastRun;
+        return new MatchBlendDto
+        {
+            State = status.State,
+            Progress = status.Progress,
+            ProgressMessage = status.ProgressMessage,
+            Ready = RenderOf(made) is { } id && await IsThereAsync(id, ct),
+            FinishedAt = shown?.FiredAt.AddMilliseconds(shown.DurationMs),
+            Error = status.LastRun?.Error,
+        };
+    }
 
     /// <summary>Whether the render service still keeps the file; taken to when it does not answer (the download then says so).</summary>
     private async Task<bool> IsThereAsync(string id, CancellationToken ct)

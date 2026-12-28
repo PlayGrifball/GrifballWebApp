@@ -79,6 +79,26 @@ describe('MatchBlendComponent', () => {
     expect(button('Get this match for Blender')).toBeTruthy();
   });
 
+  it('looks no more once the server says no, or the page is gone', async () => {
+    http.expectOne(URL).flush(blend({ state: 'Running' }));
+    await settle();
+    jasmine.clock().tick(BLEND_POLL_MS);
+    http.expectOne(URL).flush('x', { status: 401, statusText: 'Unauthorized' });
+    jasmine.clock().tick(BLEND_POLL_MS * 2);
+    http.expectNone(URL);
+  });
+
+  it('takes back a look that is on its way when the page goes', async () => {
+    http.expectOne(URL).flush(blend({ state: 'Running' }));
+    await settle();
+    jasmine.clock().tick(BLEND_POLL_MS);
+    const look = http.expectOne(URL);
+    fixture.destroy();
+    expect(look.cancelled).toBeTrue();
+    jasmine.clock().tick(BLEND_POLL_MS * 2);
+    http.expectNone(URL);
+  });
+
   it('says when it could not be asked for, and when it cannot be seen whether there is one', async () => {
     spyOn(console, 'error');
     http.expectOne(URL).flush(blend());

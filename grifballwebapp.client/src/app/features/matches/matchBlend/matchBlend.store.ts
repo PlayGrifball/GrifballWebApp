@@ -1,5 +1,6 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { computed, DestroyRef, effect, inject, Injectable, signal } from '@angular/core';
-import { rxResource } from '@angular/core/rxjs-interop';
+import { rxResource, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import type { MatchBlendDto } from '@api/models';
 import { MatchBlendService } from '@api/services/match-blend.service';
@@ -17,6 +18,7 @@ export class MatchBlendStore {
   private readonly api = inject(MatchBlendService);
   private readonly log = inject(AppLog);
   private readonly snackBar = inject(MatSnackBar);
+  private readonly destroyed = inject(DestroyRef);
   private timer: ReturnType<typeof setTimeout> | undefined;
 
   /** The match: the component's input. */
@@ -40,7 +42,7 @@ export class MatchBlendStore {
   readonly making = computed(() => this.asking() || (this.status()?.state ?? 'Idle') !== 'Idle');
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => clearTimeout(this.timer));
+    this.destroyed.onDestroy(() => clearTimeout(this.timer));
     // Also a file that was being made before the page came
     effect(() => this.follow());
   }
@@ -75,10 +77,13 @@ export class MatchBlendStore {
     const matchID = this.matchID.value();
     if (!matchID)
       return;
-    this.api.getMatchBlend({ matchID }).subscribe({
+    this.api.getMatchBlend({ matchID }).pipe(takeUntilDestroyed(this.destroyed)).subscribe({
       next: status => this.followed.set({ matchID, status }),
-      // One look without an answer is no end: it is looked at again
-      error: () => this.follow(),
+      // One look without an answer is no end: it is looked at again, unless the server said no (signed out, no longer staff)
+      error: (error: HttpErrorResponse) => {
+        if (error.status === 0 || error.status >= 500)
+          this.follow();
+      },
     });
   }
 }

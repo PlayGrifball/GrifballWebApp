@@ -41,12 +41,30 @@ public class MatchBlendController(IMatchBlends blends) : ControllerBase
     [HttpGet("matches/{matchID:guid}/blend/file", Name = "DownloadMatchBlend")]
     [ProducesResponseType<FileResult>(StatusCodes.Status200OK, "application/x-blender")]
     [ProducesResponseType<FileResult>(StatusCodes.Status206PartialContent, "application/x-blender")]
+    [ProducesResponseType(StatusCodes.Status416RangeNotSatisfiable)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable, ProblemJson)]
     public async Task<IActionResult> Download([FromRoute] Guid matchID, CancellationToken ct)
     {
-        if (await blends.OpenAsync(matchID, Request.Headers.Range, ct) is not { } file)
+        MatchBlendContent? file;
+        try
+        {
+            file = await blends.OpenAsync(matchID, Request.Headers.Range, Request.Headers.IfRange, ct);
+        }
+        catch (Exception e) when (e is HttpRequestException || (e is OperationCanceledException && !ct.IsCancellationRequested))
+        {
+            return Problem("The render service, which keeps the file, does not answer: try again in a few minutes", statusCode: StatusCodes.Status503ServiceUnavailable);
+        }
+        if (file is null)
             return this.NotFoundProblem("There is no Blender file of that match any more: make it again");
         Response.RegisterForDisposeAsync(file);
         Response.Headers.AcceptRanges = "bytes";
+        // A browser goes on with a download that broke off only when it can tell that the file is still the same
+        Response.Headers.ETag = file.ETag;
+        if (file.OutOfRange)
+        {
+            Response.Headers.ContentRange = file.Range;
+            return StatusCode(StatusCodes.Status416RangeNotSatisfiable);
+        }
         Response.Headers.CacheControl = "private, no-store";
         Response.ContentLength = file.Length;
         if (file.Range is { } range)

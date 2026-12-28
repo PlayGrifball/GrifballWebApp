@@ -23,6 +23,11 @@ public sealed class MatchBlendDto
 /// <param name="Range">Which part of the whole it is, as a Content-Range header says it; null for the whole.</param>
 public sealed record MatchBlendContent(CourtModelContent Content, long? Length, string? Range) : IAsyncDisposable
 {
+    /// <summary>The part asked for lies past the file's end (<see cref="Range"/> says how long the file is): there is nothing of it to send.</summary>
+    public bool OutOfRange { get; init; }
+    /// <summary>Names the file made, as an ETag header does: a download that broke off goes on only in the same one.</summary>
+    public string? ETag { get; init; }
+
     public ValueTask DisposeAsync() => Content.DisposeAsync();
 }
 
@@ -39,5 +44,10 @@ public interface IMatchBlends
     Task<MatchBlendDto?> StatusAsync(Guid matchID, CancellationToken ct = default);
 
     /// <summary>The match's file, or the part of it a Range header (<paramref name="range"/>) names; null when there is none (any more).</summary>
-    Task<MatchBlendContent?> OpenAsync(Guid matchID, string? range, CancellationToken ct = default);
+    /// <param name="matchID">The match.</param>
+    /// <param name="range">The request's Range header; null or empty for the whole.</param>
+    /// <param name="ifRange">Its If-Range header: the file the part is to be of (<see cref="MatchBlendContent.ETag"/>); the whole is given when it is another now.</param>
+    /// <param name="ct">Stops the asking.</param>
+    /// <exception cref="HttpRequestException">The render service, which keeps the file, does not answer.</exception>
+    Task<MatchBlendContent?> OpenAsync(Guid matchID, string? range, string? ifRange, CancellationToken ct = default);
 }

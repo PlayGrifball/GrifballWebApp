@@ -189,7 +189,7 @@ public static class InfrastructureServiceCollectionExtensions
         {
             HttpCourtRenderer.Configure(client, configuration);
             client.Timeout = TimeSpan.FromMinutes(15);
-        });
+        }).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { ConnectTimeout = TimeSpan.FromSeconds(5) });
         services.AddTransient<IMatchBlendTar, MatchBlendTar>();
         services.AddScoped<Application.MatchDetails.IMatchBlends, MatchBlends>();
         // The names and pictures of Halo's armor and coatings, for the Spartan editor (HaloItemSource, run by the item job below)
