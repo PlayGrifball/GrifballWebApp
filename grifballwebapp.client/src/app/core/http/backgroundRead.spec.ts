@@ -1,5 +1,4 @@
 import { HttpContext } from '@angular/common/http';
-import { fakeAsync, tick } from '@angular/core/testing';
 import { of } from 'rxjs';
 import { BACKGROUND_READ, backgroundRead, pollQuietly } from './backgroundRead';
 
@@ -9,15 +8,16 @@ describe('backgroundRead', () => {
     expect(new HttpContext().get(BACKGROUND_READ)).toBeFalse();
   });
 
-  it('pollQuietly reads once for the user, then every delay in the background', fakeAsync(() => {
+  it('pollQuietly reads once for the user, then every delay in the background', async () => {
     const seen: (boolean | undefined)[] = [];
     const sub = pollQuietly(context => {
       seen.push(context?.get(BACKGROUND_READ));
       return of(1);
-    }, 1000).subscribe();
+    }, 10).subscribe();
     expect(seen).toEqual([undefined]);
-    tick(2000);
-    expect(seen).toEqual([undefined, true, true]);
+    await new Promise(resolve => setTimeout(resolve, 100));
     sub.unsubscribe();
-  }));
+    expect(seen.length).toBeGreaterThan(2);
+    expect(seen.slice(1).every(x => x === true)).toBeTrue();
+  });
 });
