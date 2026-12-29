@@ -218,7 +218,7 @@ export class VodService extends BaseService {
   static readonly GetVodLinkSeasonsPath = '/vods/link-seasons';
 
   /**
-   * The seasons with VODs still waiting to be linked. Sysadmins only.
+   * The seasons with VODs still waiting to be linked. Commissioners and sysadmins only.
    *
    *
    *
@@ -233,7 +233,7 @@ export class VodService extends BaseService {
   }
 
   /**
-   * The seasons with VODs still waiting to be linked. Sysadmins only.
+   * The seasons with VODs still waiting to be linked. Commissioners and sysadmins only.
    *
    *
    *
@@ -253,7 +253,7 @@ export class VodService extends BaseService {
   static readonly GetVodLinkOptionsPath = '/seasons/{seasonID}/vod-link-options';
 
   /**
-   * What a season's unresolved VOD can be linked to (its matches, teams and players). Sysadmins only.
+   * What a season's unresolved VOD can be linked to (its matches, teams and players). Commissioners and sysadmins only.
    *
    *
    *
@@ -268,7 +268,7 @@ export class VodService extends BaseService {
   }
 
   /**
-   * What a season's unresolved VOD can be linked to (its matches, teams and players). Sysadmins only.
+   * What a season's unresolved VOD can be linked to (its matches, teams and players). Commissioners and sysadmins only.
    *
    *
    *
@@ -288,7 +288,7 @@ export class VodService extends BaseService {
   static readonly LinkVodPath = '/vods/{vodID}/link';
 
   /**
-   * Links a VOD to a match, season, team or player. Sysadmins only.
+   * Links a VOD to a match, season, team or player. Commissioners and sysadmins only.
    *
    *
    *
@@ -303,7 +303,7 @@ export class VodService extends BaseService {
   }
 
   /**
-   * Links a VOD to a match, season, team or player. Sysadmins only.
+   * Links a VOD to a match, season, team or player. Commissioners and sysadmins only.
    *
    *
    *

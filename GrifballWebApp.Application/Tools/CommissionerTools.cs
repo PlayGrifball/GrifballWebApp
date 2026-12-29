@@ -74,9 +74,9 @@ public class CommissionerTools
     }
 
     [Description("Reports a recorded Halo game as one of a season match's games, as the match page does (get_season_match lists the possible "
-        + "games). Replacing one of its games: that game's series game ID. Commissioners.")]
+        + "games). Replacing one of its games: that game's series game ID. Commissioners and sysadmins.")]
     [ToolReachesHalo]
-    [ToolRoles(SiteRoles.Commissioner)]
+    [ToolRoles(SiteRoles.Commissioner, SiteRoles.Sysadmin)]
     public async Task<string> ReportSeasonMatchGame(
         [Description("The season match's ID.")] int seasonMatchID,
         [Description("The Halo game's match ID, a GUID.")] Guid matchID,
@@ -88,8 +88,8 @@ public class CommissionerTools
         return "Reported.";
     }
 
-    [Description("Forfeits a season match, as the match page does: home, away or both forfeit. Commissioners.")]
-    [ToolRoles(SiteRoles.Commissioner)]
+    [Description("Forfeits a season match, as the match page does: home, away or both forfeit. Commissioners and sysadmins.")]
+    [ToolRoles(SiteRoles.Commissioner, SiteRoles.Sysadmin)]
     public async Task<string> ForfeitSeasonMatch(
         [Description("The season match's ID.")] int seasonMatchID,
         [Description("Who forfeits: home, away or both.")] string side,
@@ -107,8 +107,8 @@ public class CommissionerTools
         return $"Forfeited ({side.Trim().ToLowerInvariant()}).";
     }
 
-    [Description("Undoes a season match's result (its reported games or forfeit), as the match page does. Commissioners.")]
-    [ToolRoles(SiteRoles.Commissioner)]
+    [Description("Undoes a season match's result (its reported games or forfeit), as the match page does. Commissioners and sysadmins.")]
+    [ToolRoles(SiteRoles.Commissioner, SiteRoles.Sysadmin)]
     public async Task<string> UndoSeasonMatchResult([Description("The season match's ID.")] int seasonMatchID, CancellationToken ct = default)
     {
         _caller.RequireRolesOf();
@@ -116,8 +116,8 @@ public class CommissionerTools
         return "The result is undone.";
     }
 
-    [Description("Schedules a season match at a time, in UTC, as the schedule page does. Commissioners.")]
-    [ToolRoles(SiteRoles.Commissioner)]
+    [Description("Schedules a season match at a time, in UTC, as the schedule page does. Commissioners and sysadmins.")]
+    [ToolRoles(SiteRoles.Commissioner, SiteRoles.Sysadmin)]
     public async Task<string> SetSeasonMatchTime(
         [Description("The season match's ID.")] int seasonMatchID,
         [Description("When it's played, in UTC (2026-11-20T20:00:00Z).")] DateTime time,
@@ -132,8 +132,8 @@ public class CommissionerTools
     }
 
     [Description("Makes a season's matches from its teams (each team's home matches against the others), as the season setup does. Refused "
-        + "once any match of it is played: it replaces the matches. Commissioners.")]
-    [ToolRoles(SiteRoles.Commissioner)]
+        + "once any match of it is played: it replaces the matches. Commissioners and sysadmins.")]
+    [ToolRoles(SiteRoles.Commissioner, SiteRoles.Sysadmin)]
     public async Task<string> GenerateSeasonMatches(
         [Description("Home matches per team, at least 1.")] int homeMatchesPerTeam,
         [Description("Games per match (best of), at least 1.")] int bestOf,
@@ -148,8 +148,8 @@ public class CommissionerTools
     }
 
     [Description("Makes a season's playoff bracket, as the bracket setup does: single or double elimination. Refused once any of it is played. "
-        + "Seed it next (seed_season_bracket). Commissioners.")]
-    [ToolRoles(SiteRoles.Commissioner)]
+        + "Seed it next (seed_season_bracket). Commissioners and sysadmins.")]
+    [ToolRoles(SiteRoles.Commissioner, SiteRoles.Sysadmin)]
     public async Task<string> CreateSeasonBracket(
         [Description("How many teams play in it.")] int participants,
         [Description("Double elimination (a losers' bracket) rather than single.")] bool doubleElimination,
@@ -166,8 +166,8 @@ public class CommissionerTools
         return "The bracket is made.";
     }
 
-    [Description("Seeds a season's bracket by its standings, as the bracket page does. Commissioners.")]
-    [ToolRoles(SiteRoles.Commissioner)]
+    [Description("Seeds a season's bracket by its standings, as the bracket page does. Commissioners and sysadmins.")]
+    [ToolRoles(SiteRoles.Commissioner, SiteRoles.Sysadmin)]
     public async Task<string> SeedSeasonBracket(
         [Description("The season's ID; left out, the running season, else the one that ended last.")] int? seasonID = null,
         CancellationToken ct = default)
@@ -178,8 +178,8 @@ public class CommissionerTools
     }
 
     [Description("Locks or unlocks a season's draft captains, as the draft page does: locked, they can't be changed and the draft can run. "
-        + "Commissioners.")]
-    [ToolRoles(SiteRoles.Commissioner)]
+        + "Commissioners and sysadmins.")]
+    [ToolRoles(SiteRoles.Commissioner, SiteRoles.Sysadmin)]
     public async Task<string> SetCaptainsLocked(
         [Description("True to lock, false to unlock.")] bool locked,
         [Description("The season's ID; left out, the next to start, else the running one.")] int? seasonID = null,

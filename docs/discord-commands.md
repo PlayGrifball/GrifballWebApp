@@ -10,8 +10,8 @@ command's subcommands. The handlers are in `GrifballWebApp.Server/Commands`.
   gamertag.
 - **Personal commands** run as the site account linked to the caller's Discord account. A caller with no account, or no
   gamertag, gets the Verify Gamertag button (the bot's link to proving it on the site): the same flow as the queue's (`DiscordCaller`).
-- **Staff commands** need the role the site's endpoint names, held by that linked account. Some are the commissioner's
-  alone, as on the site. The bot makes no permission checks of its own. A Discord role grants nothing; only the site's
+- **Staff commands** need the role the site's endpoint names, held by that linked account: commissioners and
+  sysadmins, or sysadmins alone, as on the site. The bot makes no permission checks of its own. A Discord role grants nothing; only the site's
   Identity roles count.
 - Replies about the caller, and every `/admin` reply, are ephemeral: only the caller sees them, so staff commands work in
   any channel.
@@ -83,8 +83,8 @@ test sends every registered command and fails one whose first answer isn't a def
 | Command | Role |
 |---|---|
 | `/admin dashboard\|overdue`, `/reschedule pending\|decide` | Commissioner or Sysadmin. `dashboard` is the site's Commissioner Dashboard for a `season`: its stage and counts, what waits for staff, and what the season still needs, each linked to its page |
-| `/admin match report\|forfeit\|undo\|time` | Commissioner |
-| `/admin season generate`, `/admin bracket create\|seed`, `/admin draft lock\|unlock` | Commissioner. Generate and create name their season and are refused once a match is played (on the site too): they replace the matches |
+| `/admin match report\|forfeit\|undo\|time` | Commissioner or Sysadmin |
+| `/admin season generate`, `/admin bracket create\|seed`, `/admin draft lock\|unlock` | Commissioner or Sysadmin. Generate and create name their season and are refused once a match is played (on the site too): they replace the matches |
 | `/admin schedule show\|run\|apply` | Commissioner or Sysadmin |
 | `/admin lowpriority set\|list` | Commissioner or Sysadmin. `set` puts a player on Late League low priority for 1 to 50 games (0 takes them off it): the queue matches them only after every player who isn't, each game they play counts one off, and going on it from none forfeits a game (a loss, MMR and streak as one played). Changing the games left forfeits nothing more. The site's Late League page has the same, for staff |
 | `/admin lateleague end\|cancel\|swap\|queue-add\|queue-remove\|queue-clear` | Commissioner or Sysadmin. `match` lists the active matches ("#12: A, B vs C, D"). `end` ends an active match with a `winner` (Home or Away): decided by staff, it counts as a game played, won and lost, with no box score, and moves its players' MMR as a vote-decided match does. `cancel` calls it off, and with `requeue` puts its players still in it back at the front of the queue (those banned excepted). `swap` moves two players of the match, `player` and `other`, to each other's side (both in it, on opposite sides). `queue-add` adds a player by the rules of joining (a gamertag, not in a match, not queued, not banned); `queue-remove` takes one off; `queue-clear` takes everyone off. Each holds the queue's lock, so none races the matchmaking tick. The site's Late League page has the same, for staff |

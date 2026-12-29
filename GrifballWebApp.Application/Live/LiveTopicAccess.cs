@@ -9,15 +9,18 @@ namespace GrifballWebApp.Application.Live;
 /// <summary>
 /// Who may watch a topic (<see cref="LiveTopics"/>): what they may see. A season's topics, and its matches' and teams', only for one
 /// they may see (one not announced yet: staff alone, #435), so a change never tells the public a hidden season exists; the
-/// staff's topics only for staff. A topic not spelled as the app spells it is no topic. The rest carry no data that isn't
+/// staff's topics only for staff, and the sysadmins' among them only for sysadmins. A topic not spelled as the app spells it is no topic. The rest carry no data that isn't
 /// public (a notice, or the queue's size; the home page's events are built per viewer), so they are anyone's.
 /// </summary>
 public class LiveTopicAccess(SeasonVisibility visibility, IApplicationDbContext context)
 {
     private static readonly HashSet<string> Public = [LiveTopics.Seasons, LiveTopics.LateLeague, LiveTopics.LateLeagueEvents, LiveTopics.Queue];
 
-    private static readonly HashSet<string> Staff = [LiveTopics.StaffUsers, LiveTopics.StaffClaims, LiveTopics.StaffMerges,
-        LiveTopics.StaffImports, LiveTopics.StaffVods, LiveTopics.StaffReschedules, LiveTopics.StaffStatFlags];
+    /// <summary>The users' too: the commissioners' Late League low priority list is of users.</summary>
+    private static readonly HashSet<string> Staff = [LiveTopics.StaffUsers, LiveTopics.StaffVods, LiveTopics.StaffReschedules, LiveTopics.StaffStatFlags];
+
+    /// <summary>What only the sysadmins' pages show.</summary>
+    private static readonly HashSet<string> Sysadmins = [LiveTopics.StaffClaims, LiveTopics.StaffMerges, LiveTopics.StaffImports];
 
     /// <summary>Whether a user with <paramref name="roles"/> (none: signed out) may watch <paramref name="topic"/>.</summary>
     public virtual async Task<bool> MayWatch(string topic, IReadOnlyCollection<string> roles, CancellationToken ct = default)
@@ -28,6 +31,8 @@ public class LiveTopicAccess(SeasonVisibility visibility, IApplicationDbContext 
             return true;
         if (Staff.Contains(topic))
             return SiteRoles.IsInAnyRole(roles, SiteRoles.Staff);
+        if (Sysadmins.Contains(topic))
+            return roles.Contains(SiteRoles.Sysadmin);
 
         var viewer = SeasonVisibility.For(roles);
         var (kind, key) = LiveTopics.Split(topic);

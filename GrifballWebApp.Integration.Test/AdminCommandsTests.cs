@@ -141,13 +141,19 @@ public class AdminCommandsTests
     }
 
     [Test]
-    public async Task MatchActions_Should_BeTheCommissionersAlone()
+    public async Task MatchActions_Should_BeTheStaffsAlone()
     {
+        var player = As(await _context.AddUser("player", gamertag: "PlayerGT", discordName: "player"));
         var sysadmin = As(await Sysadmin());
 
+        await _handler.Forfeit(player.Context, "1", ForfeitSide.Home);
         await _handler.Forfeit(sysadmin.Context, "1", ForfeitSide.Home);
 
-        Assert.That(sysadmin.Content(), Is.EqualTo(DiscordCaller.MissingRole(DiscordCaller.Roles.CommissionerOnly)));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(player.Content(), Is.EqualTo(DiscordCaller.MissingRole(DiscordCaller.Roles.Staff)));
+            Assert.That(sysadmin.Content(), Is.EqualTo(CommandLookups.NoSuchMatch), "a sysadmin may: there is just no such match");
+        }
     }
 
     [Test]
@@ -655,7 +661,7 @@ public class AdminCommandsTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(bracket.Message().Content, Is.EqualTo(DiscordCaller.MissingRole(DiscordCaller.Roles.CommissionerOnly)));
+            Assert.That(bracket.Message().Content, Is.EqualTo(DiscordCaller.MissingRole(DiscordCaller.Roles.Staff)));
             Assert.That(decide.Message().Content, Is.EqualTo(DiscordCaller.MissingRole(DiscordCaller.Roles.Staff)));
             Assert.That(pause.Message().Content, Is.EqualTo(DiscordCaller.MissingRole(DiscordCaller.Roles.SysadminOnly)));
         }

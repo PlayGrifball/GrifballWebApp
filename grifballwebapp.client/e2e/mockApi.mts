@@ -1119,7 +1119,7 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
                 ],
               },
             }),
-    // Linking a VOD from the review list (the historical import page): the seasons, and the Summer Smash's teams and matches
+    // Linking a VOD from the review list (/vod-review): the seasons, and the Summer Smash's teams and matches
     '/api/vods/link-seasons': answer('getVodLinkSeasons', [12, 11, 5].map(seasonID => ({ seasonID, seasonName: seasonID === 5 ? 'Summer League 2010' : seasonNames[seasonID] }))),
     '/api/seasons/11/vod-link-options': answer('getVodLinkOptions', {
               teams: teams.slice(0, 4).map(([teamID, teamName]) => ({ teamID: teamID + 20, teamName })),

@@ -2,7 +2,6 @@ import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { HistoricalSeasonReviewDto, HistoricalSourceDto } from '@api/models';
-import { VodReviewComponent } from './vodReview/vodReview.component';
 import { ProvenanceComponent } from './provenance/provenance.component';
 import { HistoricalImportStore } from './historicalImport.store';
 import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
@@ -45,7 +44,7 @@ const REVIEW_LABELS: Record<string, string> = { Preview: 'Would remove', NeedsRe
  */
 @Component({
   selector: 'app-historical-import',
-  imports: [RouterLink, DatePipe, VodReviewComponent, ProvenanceComponent, SkeletonComponent],
+  imports: [RouterLink, DatePipe, ProvenanceComponent, SkeletonComponent],
   templateUrl: './historicalImport.component.html',
   styleUrl: './historicalImport.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

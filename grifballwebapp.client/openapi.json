@@ -10103,7 +10103,7 @@
         "tags": [
           "SeasonMatch"
         ],
-        "summary": "Forfeits the match for the home team. Commissioners only.",
+        "summary": "Forfeits the match for the home team. Commissioners and sysadmins only.",
         "operationId": "HomeForfeit",
         "parameters": [
           {
@@ -10163,7 +10163,7 @@
         "tags": [
           "SeasonMatch"
         ],
-        "summary": "Forfeits the match for the away team. Commissioners only.",
+        "summary": "Forfeits the match for the away team. Commissioners and sysadmins only.",
         "operationId": "AwayForfeit",
         "parameters": [
           {
@@ -10223,7 +10223,7 @@
         "tags": [
           "SeasonMatch"
         ],
-        "summary": "Forfeits the match for both teams. Commissioners only.",
+        "summary": "Forfeits the match for both teams. Commissioners and sysadmins only.",
         "operationId": "DoubleForfeit",
         "parameters": [
           {
@@ -10283,7 +10283,7 @@
         "tags": [
           "SeasonMatch"
         ],
-        "summary": "Undoes a match's recorded result (a forfeit or a finished series), leaving it to be decided again. Commissioners only.",
+        "summary": "Undoes a match's recorded result (a forfeit or a finished series), leaving it to be decided again. Commissioners and sysadmins only.",
         "operationId": "UndoResult",
         "parameters": [
           {
@@ -10425,7 +10425,7 @@
         "tags": [
           "SeasonMatch"
         ],
-        "summary": "Edits a game entered by hand. Commissioners only.",
+        "summary": "Edits a game entered by hand. Commissioners and sysadmins only.",
         "operationId": "EditManualGame",
         "parameters": [
           {
@@ -10508,7 +10508,7 @@
         "tags": [
           "SeasonMatch"
         ],
-        "summary": "Removes a game from the series. Commissioners only.",
+        "summary": "Removes a game from the series. Commissioners and sysadmins only.",
         "operationId": "RemoveGame",
         "parameters": [
           {
@@ -13917,7 +13917,7 @@
         "tags": [
           "Vod"
         ],
-        "summary": "The seasons with VODs still waiting to be linked. Sysadmins only.",
+        "summary": "The seasons with VODs still waiting to be linked. Commissioners and sysadmins only.",
         "operationId": "GetVodLinkSeasons",
         "responses": {
           "200": {
@@ -13946,7 +13946,7 @@
         "tags": [
           "Vod"
         ],
-        "summary": "What a season's unresolved VOD can be linked to (its matches, teams and players). Sysadmins only.",
+        "summary": "What a season's unresolved VOD can be linked to (its matches, teams and players). Commissioners and sysadmins only.",
         "operationId": "GetVodLinkOptions",
         "parameters": [
           {
@@ -13993,7 +13993,7 @@
         "tags": [
           "Vod"
         ],
-        "summary": "Links a VOD to a match, season, team or player. Sysadmins only.",
+        "summary": "Links a VOD to a match, season, team or player. Commissioners and sysadmins only.",
         "operationId": "LinkVod",
         "parameters": [
           {

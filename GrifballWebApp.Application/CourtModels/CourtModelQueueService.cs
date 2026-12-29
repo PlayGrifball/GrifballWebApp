@@ -34,7 +34,7 @@ public class CourtModelNotFoundException(Guid mapAssetID, Guid mapVersionID)
     : Exception($"No replay with a court was played on map {mapAssetID} version {mapVersionID}");
 
 /// <summary>
-/// The staff's court models page (commissioners and sysadmins: the controller's role check): the film job's queue as it
+/// The staff's court models page (sysadmins: the controller's role check): the film job's queue as it
 /// stands, and putting a map's version at its front (<see cref="MapCourtModelPriority"/>).
 /// </summary>
 public class CourtModelQueueService

@@ -26,7 +26,7 @@ export const PUBLIC = [
 export const VISITOR = ['/profile/117', '/login', '/register', '/reset-password?token=e2e-reset-token'];
 // The commissioners' and admins' pages (a visitor is sent home from them)
 export const SIGNED_IN = [
-  '/profile/999', '/seasonManager', '/seasonEdit/0', '/seasonEdit/12', '/seasonAvailability/12', '/commissioner-dashboard', '/audit-log', '/stat-flags', '/court-models',
+  '/profile/999', '/seasonManager', '/seasonEdit/0', '/seasonEdit/12', '/seasonAvailability/12', '/commissioner-dashboard', '/audit-log', '/stat-flags', '/court-models', '/vod-review',
   '/excel', '/excel/1xGrifballAutumnBrawl2026/Week%203', '/sysadmin', '/infiniteclient', '/usermanagement', '/usermanagement/createuser',
   '/usermanagement/edituser/2', '/usermanagement/mergeuser', '/usermanagement/mergeuser/2', '/usermanagement/mergeuser/2/3',
   '/usermanagement/claims', '/usermanagement/merges', '/usermanagement/pastgamertags', '/usermanagement/pastgamertags?xboxUserID=2535400000000117',
@@ -1105,7 +1105,7 @@ export const OVERLAYS: Overlay[] = [
     close: null,
   },
   {
-    name: 'historical import, linking a VOD', role: 'admin', path: '/sysadmin/historicalimport', sheet: 'historical-import',
+    name: 'VOD review, linking a VOD', role: 'admin', path: '/vod-review', sheet: 'historical-import',
     parts: [HEADING, '.vr-editor'],
     setup: async page => {
       await page.getByRole('button', { name: /^Link AGLA Playoffs/ }).click();

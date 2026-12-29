@@ -54,6 +54,7 @@ export const serverRoutes: ServerRoute[] = [
     'stat-flags',
     'audit-log',
     'court-models',
+    'vod-review',
     'reschedule-request/:seasonMatchID',
   ].map((path): ServerRoute => ({ path, renderMode: RenderMode.Server })),
   // Anything else is the not-found page

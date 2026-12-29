@@ -499,7 +499,7 @@ public class AdminCommandsHandlerActionsUnitTests : SqliteGrifballContextFixture
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(player.Message().Content, Is.EqualTo(DiscordCaller.MissingRole(DiscordCaller.Roles.CommissionerOnly)));
+            Assert.That(player.Message().Content, Is.EqualTo(DiscordCaller.MissingRole(DiscordCaller.Roles.Staff)));
             Assert.That(rejecting.Message().Content, Is.EqualTo(DiscordCaller.MissingRole(DiscordCaller.Roles.SysadminOnly)));
             Assert.That(unknown.Message().Content, Is.EqualTo(CommandLookups.NoSuchMatch));
         }

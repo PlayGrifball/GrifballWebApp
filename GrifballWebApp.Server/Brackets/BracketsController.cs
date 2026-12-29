@@ -18,7 +18,7 @@ public class BracketsController : ControllerBase
     }
 
     /// <summary>Makes the season's bracket for this many teams, single or double elimination, best of this many.</summary>
-    [Authorize(Roles = "Commissioner")]
+    [Authorize(Roles = "Commissioner,Sysadmin")]
     [AllowAccessToken]
     [HttpPost("seasons/{seasonID:int}/bracket", Name = "CreateBracket")]
     [ProducesResponseType(StatusCodes.Status201Created)]
@@ -55,7 +55,7 @@ public class BracketsController : ControllerBase
     }
 
     /// <summary>Seeds the bracket by the season's standings.</summary>
-    [Authorize(Roles = "Commissioner")]
+    [Authorize(Roles = "Commissioner,Sysadmin")]
     [AllowAccessToken]
     [HttpPost("seasons/{seasonID:int}/bracket/seeds/default", Name = "SetSeeds")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
@@ -68,7 +68,7 @@ public class BracketsController : ControllerBase
     }
 
     /// <summary>Seeds the bracket in the organizer's order.</summary>
-    [Authorize(Roles = "Commissioner")]
+    [Authorize(Roles = "Commissioner,Sysadmin")]
     [AllowAccessToken]
     [HttpPost("seasons/{seasonID:int}/bracket/seeds", Name = "SetCustomSeeds")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]

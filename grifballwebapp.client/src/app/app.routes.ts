@@ -330,6 +330,13 @@ export const APP_ROUTES: Routes = [
     data: COMMISSIONER_AREA
   },
   {
+    path: 'vod-review',
+    loadComponent: () => import('./features/league/vodReview/vodReview.component').then(m => m.VodReviewComponent),
+    title: 'VOD Review',
+    canActivate: [isStaffGuard],
+    data: COMMISSIONER_AREA
+  },
+  {
     path: 'court-models',
     loadComponent: () => import('./features/admin/courtModels/courtModels.component').then(m => m.CourtModelsComponent),
     title: 'Court Models',

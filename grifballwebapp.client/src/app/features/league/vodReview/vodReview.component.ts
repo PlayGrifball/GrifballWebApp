@@ -16,8 +16,8 @@ export function suggestion(vod: VodReviewDto): string | null {
 }
 
 /**
- * The VODs the matcher wasn't sure of (sysadmins, on the historical import page): accept its suggestion, link one to a
- * season, its match and teams, or dismiss it for good. The refresh that finds them is the import's own.
+ * The VODs the matcher wasn't sure of (commissioners and sysadmins): accept its suggestion, link one to a
+ * season, its match and teams, or dismiss it for good. The historical import's refresh finds them.
  */
 @Component({
   selector: 'app-vod-review',

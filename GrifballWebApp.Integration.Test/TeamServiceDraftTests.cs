@@ -412,7 +412,7 @@ public class TeamServiceDraftTests
             _service.AddPlayerToTeam(new AddPlayerToTeamRequestDto { SeasonID = season.SeasonID, CaptainID = capA.Id, PersonID = p.Id }, rando.Id));
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(ex!.Message, Is.EqualTo("You cannot make picks on behalf of another captain unless you are the commissioner"));
+            Assert.That(ex!.Message, Is.EqualTo("You cannot make picks on behalf of another captain unless you are a commissioner or sysadmin"));
             Assert.That(await TeamPlayersOf(teamA.TeamID), Has.Count.EqualTo(1));
         }
     }

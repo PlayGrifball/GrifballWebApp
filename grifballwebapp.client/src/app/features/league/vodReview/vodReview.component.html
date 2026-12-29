@@ -1,5 +1,10 @@
+<div class="hud-page">
+<div class="hud-page-head">
+  <span class="hud-kicker">&gt; Commissioner tools</span>
+  <h1 id="vr-heading" class="hud-title hud-title--md">VODs to review</h1>
+</div>
+
 <section class="vr" aria-labelledby="vr-heading">
-  <h2 id="vr-heading" class="vr-heading">VODs to review</h2>
   <p class="vr-note">Videos of the YouTube channel, found by each refresh, that the matcher wasn't sure of. A linked VOD shows on its season, match and team pages; a dismissed one never comes back.</p>
   @if (failed()) {
     <p class="hud-empty hud-empty--error" role="alert">The VODs couldn't be loaded.</p>
@@ -65,3 +70,4 @@
     </ul>
   }
 </section>
+</div>

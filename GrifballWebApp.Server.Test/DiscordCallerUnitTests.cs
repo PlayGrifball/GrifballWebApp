@@ -63,12 +63,12 @@ public class DiscordCallerUnitTests : SqliteGrifballContextFixture
         await AddUser(31337, "Grifter1", DiscordCaller.Roles.Player);
         var discord = new CommandContextRecorder(discordUserId: 31337);
 
-        var result = await Caller().Require(discord.Context, DiscordCaller.Roles.CommissionerOnly);
+        var result = await Caller().Require(discord.Context, DiscordCaller.Roles.Staff);
 
         using (Assert.EnterMultipleScope())
         {
             Assert.That(result, Is.Null);
-            Assert.That(discord.Content(), Is.EqualTo(DiscordCaller.MissingRole(DiscordCaller.Roles.CommissionerOnly)));
+            Assert.That(discord.Content(), Is.EqualTo(DiscordCaller.MissingRole(DiscordCaller.Roles.Staff)));
         }
     }
 

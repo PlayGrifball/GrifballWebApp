@@ -62,7 +62,6 @@ public class GrifToolsTests
     private static readonly string[] PlayerRole = ["Player"];
     private static readonly string[] Pullers = ["Player", "Commissioner", "Sysadmin"];
     private static readonly string[] Staff = ["Commissioner", "Sysadmin"];
-    private static readonly string[] CommissionerOnly = ["Commissioner"];
     private static readonly string[] SysadminOnly = ["Sysadmin"];
     private static readonly string[] StaffReachingHalo = ["pull_halo_game", "refresh_medals", "report_season_match_game", "set_user_gamertag"];
 
@@ -607,7 +606,7 @@ public class GrifToolsTests
             Assert.That(GrifTools.RolesByName["pull_xbox_account_games"], Is.EquivalentTo(Pullers));
             Assert.That(GrifTools.RolesByName["get_commissioner_dashboard"], Is.EquivalentTo(Staff));
             Assert.That(GrifTools.RolesByName["decide_reschedule"], Is.EquivalentTo(Staff));
-            Assert.That(GrifTools.RolesByName["forfeit_season_match"], Is.EquivalentTo(CommissionerOnly));
+            Assert.That(GrifTools.RolesByName["forfeit_season_match"], Is.EquivalentTo(Staff));
             Assert.That(GrifTools.RolesByName["decide_gamertag_claim"], Is.EquivalentTo(SysadminOnly));
             Assert.That(GrifTools.RolesByName["list_pending_gamertag_claims"], Is.EquivalentTo(SysadminOnly));
             Assert.That(GrifTools.RolesByName["list_duplicate_users"], Is.EquivalentTo(SysadminOnly));

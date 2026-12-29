@@ -44,6 +44,9 @@ import { ExcelComponent } from './features/admin/excel/excel.component';
 import { CommissionerDashboardComponent } from './features/league/commissionerDashboard/commissionerDashboard.component';
 import { StatFlagsComponent } from './features/league/statFlags/statFlags.component';
 import { AuditLogComponent } from './features/admin/auditLog/auditLog.component';
+import { isStaffGuard } from './core/auth/isStaff.guard';
+import { isSysAdminGuard } from './core/auth/isSysAdmin.guard';
+import { VodReviewComponent } from './features/league/vodReview/vodReview.component';
 import { CourtModelsComponent } from './features/admin/courtModels/courtModels.component';
 import { RescheduleRequestComponent } from './features/league/rescheduleRequest/rescheduleRequest.component';
 import { NotFoundComponent } from './core/layout/notFound/notFound.component';
@@ -293,6 +296,7 @@ describe('APP_ROUTES lazy loading', () => {
     'stat-flags': StatFlagsComponent,
     'audit-log': AuditLogComponent,
     'court-models': CourtModelsComponent,
+    'vod-review': VodReviewComponent,
     'reschedule-request/:seasonMatchID': RescheduleRequestComponent,
     '**': NotFoundComponent,
   };
@@ -310,6 +314,14 @@ describe('APP_ROUTES lazy loading', () => {
     });
   }
 
+  it("puts court models in the sysadmins' area and VOD review in the commissioners', guarded alike", () => {
+    const route = (path: string) => APP_ROUTES.find(r => r.path === path)!;
+    expect(route('court-models').canActivate).toEqual([isSysAdminGuard]);
+    expect(route('court-models').data).toEqual({ staffArea: 'sysadmin' });
+    expect(route('vod-review').canActivate).toEqual([isStaffGuard]);
+    expect(route('vod-review').data).toEqual({ staffArea: 'commissioner' });
+  });
+
   it('guards every admin and organizer page', () => {
     const guarded = APP_ROUTES.filter(r => r.canActivate?.length).map(r => r.path);
     expect(guarded).toEqual(jasmine.arrayWithExactContents([
@@ -319,7 +331,7 @@ describe('APP_ROUTES lazy loading', () => {
       'usermanagement/edituser/:userID', 'usermanagement/mergeuser',
       'usermanagement/mergeuser/:fromInput', 'usermanagement/mergeuser/:fromInput/:toInput', 'usermanagement/claims',
       'usermanagement/merges', 'usermanagement/pastgamertags', 'excel', 'excel/:inputSpreadsheetId/:inputSheetName', 'commissioner-dashboard',
-      'stat-flags', 'audit-log', 'court-models', 'late-league/events/new', 'late-league/events/:eventID/edit', 'blog/new', 'blog/:blogPostID/edit',
+      'stat-flags', 'audit-log', 'court-models', 'vod-review', 'late-league/events/new', 'late-league/events/:eventID/edit', 'blog/new', 'blog/:blogPostID/edit',
     ]));
   });
 });

@@ -6,8 +6,8 @@ using GrifballWebApp.Server.Mcp;
 namespace GrifballWebApp.Server.Historical.Vods;
 
 /// <summary>
-/// The league's VODs: anyone sees those linked to a match, season, team or player; sysadmins decide the ones the matcher
-/// wasn't sure of (the historical import page). Finding them is the worker's (the historical refresh), not a request's.
+/// The league's VODs: anyone sees those linked to a match, season, team or player; commissioners and sysadmins decide the ones the matcher
+/// wasn't sure of (the VOD review page). Finding them is the worker's (the historical refresh), not a request's.
 /// </summary>
 [ApiController]
 public class VodController : ControllerBase
@@ -46,32 +46,32 @@ public class VodController : ControllerBase
     /// <summary>The VODs waiting for a decision, with the matcher's suggestion.</summary>
     [HttpGet("vods/review", Name = "GetVodReview")]
     [ProducesResponseType<List<VodReviewDto>>(StatusCodes.Status200OK)]
-    [Authorize(Roles = "Sysadmin")]
+    [Authorize(Roles = "Commissioner,Sysadmin")]
     [AllowAccessToken]
     public Task<List<VodReviewDto>> Review(CancellationToken ct) => _vods.Review(ct);
 
-    /// <summary>The seasons with VODs still waiting to be linked. Sysadmins only.</summary>
+    /// <summary>The seasons with VODs still waiting to be linked. Commissioners and sysadmins only.</summary>
     [HttpGet("vods/link-seasons", Name = "GetVodLinkSeasons")]
     [ProducesResponseType<List<VodLinkSeasonDto>>(StatusCodes.Status200OK)]
-    [Authorize(Roles = "Sysadmin")]
+    [Authorize(Roles = "Commissioner,Sysadmin")]
     [AllowAccessToken]
     public Task<List<VodLinkSeasonDto>> LinkSeasons(CancellationToken ct) => _vods.LinkSeasons(ct);
 
-    /// <summary>What a season's unresolved VOD can be linked to (its matches, teams and players). Sysadmins only.</summary>
+    /// <summary>What a season's unresolved VOD can be linked to (its matches, teams and players). Commissioners and sysadmins only.</summary>
     [HttpGet("seasons/{seasonID:int}/vod-link-options", Name = "GetVodLinkOptions")]
     [ProducesResponseType<VodLinkOptionsDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
-    [Authorize(Roles = "Sysadmin")]
+    [Authorize(Roles = "Commissioner,Sysadmin")]
     [AllowAccessToken]
     public async Task<ActionResult<VodLinkOptionsDto>> LinkOptions([FromRoute] int seasonID, CancellationToken ct)
         => await _vods.LinkOptions(seasonID, ct) is { } options ? options : this.NotFoundProblem("There is no such season");
 
-    /// <summary>Links a VOD to a match, season, team or player. Sysadmins only.</summary>
+    /// <summary>Links a VOD to a match, season, team or player. Commissioners and sysadmins only.</summary>
     [HttpPost("vods/{vodID:int}/link", Name = "LinkVod")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
-    [Authorize(Roles = "Sysadmin")]
+    [Authorize(Roles = "Commissioner,Sysadmin")]
     [AllowAccessToken]
     public async Task<IActionResult> Link([FromRoute] int vodID, [FromBody] LinkVodRequest request, CancellationToken ct)
     {
@@ -89,7 +89,7 @@ public class VodController : ControllerBase
     [HttpPost("vods/{vodID:int}/dismiss", Name = "DismissVod")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
-    [Authorize(Roles = "Sysadmin")]
+    [Authorize(Roles = "Commissioner,Sysadmin")]
     [AllowAccessToken]
     public async Task<IActionResult> Dismiss([FromRoute] int vodID, CancellationToken ct)
         => await _vods.Dismiss(vodID, ct) ? NoContent() : this.NotFoundProblem("There is no such VOD");

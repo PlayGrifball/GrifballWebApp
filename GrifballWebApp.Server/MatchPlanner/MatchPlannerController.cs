@@ -17,7 +17,7 @@ public class MatchPlannerController : ControllerBase
     }
 
     /// <summary>Makes the season's regular matches: each team plays the others this many times at home, best of this many.</summary>
-    [Authorize(Roles = "Commissioner")]
+    [Authorize(Roles = "Commissioner,Sysadmin")]
     [AllowAccessToken]
     [HttpPost("seasons/{seasonID:int}/matches/generate", Name = "CreateSeasonMatches")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
@@ -63,7 +63,7 @@ public class MatchPlannerController : ControllerBase
     }
 
     /// <summary>Sets a match's time (null: unscheduled again).</summary>
-    [Authorize(Roles = "Commissioner")]
+    [Authorize(Roles = "Commissioner,Sysadmin")]
     [AllowAccessToken]
     [HttpPost("season-matches/{seasonMatchID:int}/time", Name = "UpdateMatchTime")]
     [ProducesResponseType<List<GrifballWebApp.Application.Scheduling.ScheduleConflict>>(StatusCodes.Status200OK)]
