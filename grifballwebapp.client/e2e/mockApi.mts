@@ -102,9 +102,10 @@ function roster(teamID: number): TeamDto {
     teamName: name, season: seasonInfo(12, { hasEnded: false }), wins: 7 - teamID, losses: teamID - 1, tbd: 2, recordFromSource: false, titles: [],
     players: [
       { teamPlayerID: teamID * 10, userID: teamID * 10, gamertag: captain, draftCaptainOrder: teamID, draftRound: null, isCaptain: true, region: null, joinedAt: '2026-09-02T00:00:00Z', joinedBy: 'Drafted' },
-      ...[0, 1, 2].map(i => ({ teamPlayerID: teamID * 10 + i + 1, userID: teamID * 10 + i + 1, gamertag: base[(teamID + i) % 8], draftCaptainOrder: null, draftRound: i + 1, isCaptain: false, region: null, joinedAt: '2026-09-02T00:00:00Z', joinedBy: 'Drafted' as const })),
-      // One added since the draft, in place of one who left
-      ...(teamID === 1 ? [{ teamPlayerID: 19, userID: 119, gamertag: 'Mongoose Max', draftCaptainOrder: null, draftRound: null, isCaptain: false, region: null, joinedAt: '2026-10-12T19:00:00Z', joinedBy: 'AddedByStaff' as const }] : []),
+      ...[0, 1, 2].map(i => ({ teamPlayerID: teamID * 10 + i + 1, userID: teamID * 10 + i + 1, gamertag: base[(teamID + i) % 8], draftCaptainOrder: null, isCaptain: false, region: null,
+        // Red Rampage's last player joined since the draft, in place of one who left
+        ...(teamID === 1 && i === 2 ? { draftRound: null, joinedAt: '2026-10-12T19:00:00Z', joinedBy: 'AddedByStaff' as const }
+          : { draftRound: i + 1, joinedAt: '2026-09-02T00:00:00Z', joinedBy: 'Drafted' as const }) })),
     ],
     formerPlayers: teamID === 1 ? [
       { userID: 120, gamertag: 'Ghost Gary', joinedAt: '2026-09-02T00:00:00Z', leftAt: '2026-10-11T18:30:00Z', traded: false },
@@ -298,7 +299,7 @@ const offeredTrade = trade(4, [2, 'Warthog Wes'], [1, 'Banshee Bri'], { canAnswe
 // and a match past its time.
 // Red Rampage's roster changes since the draft, as staff see them (its page, and the dashboard)
 const rosterChanges: RosterChangeDto[] = [
-  { teamID: 1, teamName: 'Red Rampage', userID: 119, gamertag: 'Mongoose Max', at: '2026-10-12T19:00:00Z', joinedBy: 'AddedByStaff', leftBecause: null },
+  { teamID: 1, teamName: 'Red Rampage', userID: 13, gamertag: 'Needler Nan', at: '2026-10-12T19:00:00Z', joinedBy: 'AddedByStaff', leftBecause: null },
   { teamID: 1, teamName: 'Red Rampage', userID: 120, gamertag: 'Ghost Gary', at: '2026-10-11T18:30:00Z', joinedBy: null, leftBecause: 'QuitSeasonEarly' },
 ];
 
@@ -575,7 +576,7 @@ const manualGame = {
 
 /** A season played in the app, as GetSeasonSummary answers. */
 const summary = (seasonID: number): SeasonSummaryDto => ({
-  ...seasonInfo(seasonID, { hasEnded: seasonID === 11 }), teamCount: 6, signupCount: 10, matchCount: 12, bracketMatchCount: 7, playerStatCount: 0, champions: [], awards: [],
+  ...seasonInfo(seasonID, { hasEnded: seasonID === 11 }), teamCount: 6, signupCount: 10, matchCount: 12, bracketMatchCount: 7, scheduledBracketMatchCount: 1, playerStatCount: 0, champions: [], awards: [],
 });
 
 // Season 5 was backfilled from the historical archive: teams, rosters, stats and a title, but no signups, schedule or matches
@@ -947,7 +948,7 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
     ...Object.fromEntries(Object.keys(seasonNames).map(id => [`/api/seasons/${id}/summary`, answer('getSeasonSummary', summary(Number(id)))])),
     '/api/seasons/5/summary': answer('getSeasonSummary', {
               ...historicalSeason, teamCount: 3, signupCount: 0,
-              matchCount: 0, bracketMatchCount: 0, playerStatCount: historicalStats.length,
+              matchCount: 0, bracketMatchCount: 0, scheduledBracketMatchCount: 0, playerStatCount: historicalStats.length,
               champions: [{ tier: 'Pro', teamID: 41, teamName: 'Relentless', roster: [
                 { userID: 501, gamertag: 'Legendary', isCaptain: true }, { userID: 502, gamertag: 'Old Timer', isCaptain: false }] }],
               awards: [],

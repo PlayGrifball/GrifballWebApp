@@ -1,5 +1,6 @@
 using GrifballWebApp.Application.EventOrganizer;
 using GrifballWebApp.Application.MatchPlanner;
+using GrifballWebApp.Application.Seasons;
 using GrifballWebApp.Application.Test.TestDoubles;
 using GrifballWebApp.Domain.League;
 using GrifballWebApp.Domain.Players;
@@ -219,10 +220,10 @@ internal sealed class MatchPlannerServiceUnitTests : ApplicationDbContextTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(scheduled.HomeTeam, Is.EqualTo("A"));
-            Assert.That(scheduled.AwayTeam, Is.EqualTo(MatchPlannerService.UnknownTeam));
+            Assert.That(scheduled.AwayTeam, Is.EqualTo(MissingTeam.Unknown));
             Assert.That(scheduled.AwayCaptain, Is.Empty);
-            Assert.That(unscheduled.HomeTeam, Is.EqualTo(MatchPlannerService.UnknownTeam));
-            Assert.That(unscheduled.AwayTeam, Is.EqualTo(MatchPlannerService.UnknownTeam));
+            Assert.That(unscheduled.HomeTeam, Is.EqualTo(MissingTeam.Unknown));
+            Assert.That(unscheduled.AwayTeam, Is.EqualTo(MissingTeam.Unknown));
         }
     }
 

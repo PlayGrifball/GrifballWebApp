@@ -11,6 +11,7 @@ export interface DeploymentHistoryDto {
 
   /**
    * The tiers of the titles the team won (Pro, Open, ...), A to Z; empty unless GrifballWebApp.Application.Profile.DeploymentHistoryDto.Finish is Champion.
+   *             Of a team the player left, only the titles they hold themselves.
    */
   championshipTiers: Array<string>;
 

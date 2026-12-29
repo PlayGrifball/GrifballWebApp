@@ -9,7 +9,7 @@ import { RosterLeave } from '../models/roster-leave';
 export interface RemoveRosterPlayerRequestDto {
 
   /**
-   * Why a player left a team's roster (GrifballWebApp.Domain.League.FormerTeamPlayer.LeftBecause). Saved as its number.
+   * Why they leave: QuitSeasonEarly, Banned or RemovedByStaff (a trade has its own way).
    */
   reason: RosterLeave;
   userID: number;

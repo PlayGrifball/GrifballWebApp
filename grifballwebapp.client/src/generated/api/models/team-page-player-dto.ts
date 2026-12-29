@@ -18,7 +18,7 @@ export interface TeamPagePlayerDto {
   joinedAt: string | null;
 
   /**
-   * How a player joined a team's roster (GrifballWebApp.Domain.League.TeamPlayer.JoinedBy). Saved as its number.
+   * How the player joined; null: not known.
    */
   joinedBy: RosterJoin | null;
 

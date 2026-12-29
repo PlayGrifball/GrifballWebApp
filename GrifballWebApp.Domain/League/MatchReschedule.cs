@@ -63,7 +63,8 @@ public class MatchReschedule : AuditableEntity
     public int SeasonMatchID { get; private set; }
     public SeasonMatch SeasonMatch { get; private set; } = null!;
 
-    /// <summary>The match's time when the request was made.</summary>
+    /// <summary>The time the match is moved from: its time when the request was made, and once approved the one it had then
+    /// (staff may have changed it while the request waited).</summary>
     public DateTime? OriginalScheduledTime { get; private set; }
 
     /// <summary>The time asked for; the match's on approval.</summary>
@@ -139,8 +140,12 @@ public class MatchReschedule : AuditableEntity
         ApprovedByUserID = commissionerUserID;
         ProcessedAt = decidedAt;
         CommissionerNotes = notes;
-        if (approved && NewScheduledTime is { } time)
-            SeasonMatch.ScheduleAt(time);
+        if (approved)
+        {
+            OriginalScheduledTime = SeasonMatch.ScheduledTime;
+            if (NewScheduledTime is { } time)
+                SeasonMatch.ScheduleAt(time);
+        }
         Raise(new RescheduleChanged(this));
         return approved ? RescheduleDecision.Approved : RescheduleDecision.Rejected;
     }
