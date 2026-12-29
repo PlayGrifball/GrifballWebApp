@@ -125,10 +125,10 @@ public class SignupButtonHandler
     }
 
     /// <summary>The signup form: the player's own (the signup modal) and staff's for a player (<c>/admin signup</c>) share its fields and timeslot boxes.</summary>
-    public static ModalProperties BuildModal(string customId, string title, SignupResponseDto? signup, IEnumerable<TimeslotDto> timeslots)
+    public static ModalProperties BuildModal(string modalId, string title, SignupResponseDto? signup, IEnumerable<TimeslotDto> timeslots)
     {
         var teamName = signup?.TeamName;
-        var modal = new ModalProperties(customId, title)
+        var modal = new ModalProperties(modalId, title)
         {
             new LabelProperties("Team name (if you captain)", new TextInputProperties(TeamNameInput, TextInputStyle.Short)
             {
