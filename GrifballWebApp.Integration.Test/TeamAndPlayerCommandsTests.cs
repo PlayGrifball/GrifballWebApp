@@ -16,6 +16,7 @@ using GrifballWebApp.Domain.League;
 using GrifballWebApp.Infrastructure;
 using GrifballWebApp.Server;
 using GrifballWebApp.Server.Commands;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -257,5 +258,30 @@ public class TeamAndPlayerCommandsTests
         await _teams.Matches(discord.Context, _team.TeamID.ToString());
 
         Assert.That(discord.Embed().Description, Does.Contain("[vs TBD]"));
+    }
+
+    [Test]
+    public async Task TeamMatches_Should_ShowABye_WithoutAScore()
+    {
+        _context.SeasonMatches.Add(SeasonMatch.Seed(_season.SeasonID, _team.TeamID, null).WonOnBye(SeasonMatchSide.Away));
+        await _context.SaveChangesAsync();
+        var discord = new CommandContextRecorder();
+
+        await _teams.Matches(discord.Context, _team.TeamID.ToString());
+
+        Assert.That(discord.Embed().Description, Does.Contain("[vs BYE]").And.Contain(" · Won").And.Not.Contain("Won -"));
+    }
+
+    [Test]
+    public async Task TeamMatches_Should_ShowAnOpponentAnImportedSeasonLacks_AsUnknown()
+    {
+        _context.SeasonMatches.Add(SeasonMatch.Seed(_season.SeasonID, _team.TeamID, null));
+        await _context.SaveChangesAsync();
+        await _context.Seasons.Where(s => s.SeasonID == _season.SeasonID).ExecuteUpdateAsync(s => s.SetProperty(x => x.HistoricalSourceID, "archive"));
+        var discord = new CommandContextRecorder();
+
+        await _teams.Matches(discord.Context, _team.TeamID.ToString());
+
+        Assert.That(discord.Embed().Description, Does.Contain("[vs Unknown team]"));
     }
 }
