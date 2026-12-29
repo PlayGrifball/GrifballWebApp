@@ -5,6 +5,7 @@ import { ReplayPlayback } from './replayPlayback';
 import type { ReplayCourt } from './replayFile';
 import type { ReplayScene } from './replayScene';
 import { replayMusic } from './replayMusic';
+import { Recordings } from './replayRecordings';
 import { Ears, readSounds, replaySounds, SoundSheet } from './replaySounds';
 
 /** The browser's sound, made when it is first wanted. */
@@ -22,7 +23,7 @@ const VOLUME = 1.6;
 const LOUDEST = -9;
 const HOLDS = 20;
 const MADE_UP = 10 ** (-LOUDEST * (1 - 1 / HOLDS) * 0.6 / 20);
-/** A phone keeps the recordings, six minutes of them, at half as many samples a second: 36 MB instead of 72. */
+/** A phone keeps the recordings at half as many samples a second. */
 const PHONE_RATE = 24000;
 /** The camera looks this straight up or down: what is up for its ears is then not the sky. */
 const STRAIGHT = 0.99;
@@ -55,14 +56,14 @@ export class ReplayHearing {
   private readonly on = computed(() => this.playback.sound() && this.scene() !== null);
   /** The browser's sound once it was wanted: where the sounds go, and what a recorded clip is given of it. */
   private readonly output = signal<{ context: AudioContext, out: { world: GainNode, voice: GainNode }, heard: MediaStreamAudioDestinationNode } | null>(null);
-  private readonly recordings = signal<{ sheet: SoundSheet, buffer: AudioBuffer } | null>(null);
+  private readonly recordings = signal<{ sheet: SoundSheet, recordings: Recordings } | null>(null);
   /** What plays the music, where it is, and how many seconds of it there are. */
   private readonly piece = signal<{ element: HTMLAudioElement, url: string, seconds: number } | null>(null);
   private loading = false;
 
   private readonly sounds = computed(() => {
     const [replay, output, recordings] = [this.playback.replay(), this.output(), this.recordings()];
-    return replay && output && recordings ? replaySounds(replay, recordings.sheet, output.context, recordings.buffer, output.out, this.court()) : null;
+    return replay && output && recordings ? replaySounds(replay, recordings.sheet, output.context, recordings.recordings, output.out, this.court()) : null;
   });
 
   private readonly music = computed(() => {
@@ -152,8 +153,10 @@ export class ReplayHearing {
         context.createMediaElementSource(element).connect(out.voice);
         this.piece.set({ element, url, seconds: read.music.seconds });
       }
-      if (read) this.recordings.set({ sheet: read.sheet, buffer: await (onPhone() ? new OfflineAudioContext(1, 1, PHONE_RATE) : context).decodeAudioData(read.recording) });
-      else this.playback.say('The sounds are not here yet');
+      if (read) {
+        const unpacks = onPhone() ? new OfflineAudioContext(1, 1, PHONE_RATE) : context;
+        this.recordings.set({ sheet: read.sheet, recordings: new Recordings(read.file, read.pieces, piece => unpacks.decodeAudioData(piece)) });
+      } else this.playback.say('The sounds are not here yet');
     } catch {
       this.playback.say('The sounds could not be read');
     } finally {

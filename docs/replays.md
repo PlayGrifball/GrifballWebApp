@@ -194,7 +194,7 @@ A match with a replay has a Replay section (`features/matches/matchReplay`) with
   `crouch` variant of the clips is not used by the theater, so it is not kept.
 
 - **The sounds** (`GET objects/sounds`) are the game's own: the hammer's and the sword's swings, lunges, blast and drawing, the
-  thruster, footsteps, jumps, landings and a body's fall on the court's floor, a goal and its explosion, and the announcer (a GLB with no scene, 9.5 MB: one MP3 of every recording and one of the music, and in `extras.sounds` where each is in it and how the game plays it: how loud, how late, how it fades with distance), from the render service's
+  thruster, footsteps, jumps, landings and a body's fall on the court's floor, a goal and its explosion, and the announcer (a GLB with no scene, 9.7 MB: an MP3 of every recording, one behind the other, and one of the music, and in `extras.sounds` where each is in it and how the game plays it: how loud, how late, how it fades with distance), from the render service's
   `GET /objects/sounds`, kept and served as the ball's model is. The browser asks for them only once the visitor turns the sound on (a button in the 3D
   and theater views, or M; off until then, and remembered), and plays each when the film says so (`replaySounds.ts`), from where it
   is made, as heard from the camera. The announcer (`replayAnnouncer.ts`) says what Grifball's mode has him say of the ball and the score, to the team or the player
