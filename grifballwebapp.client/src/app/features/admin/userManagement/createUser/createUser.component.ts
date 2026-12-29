@@ -6,10 +6,14 @@ import { MatInputModule } from '@angular/material/input';
 import { ErrorMessageComponent } from '@shared/validation/errorMessage.component';
 import { CreateUserDto } from './createUserDto';
 import { CreateUserStore } from './createUser.store';
+import { UserManagementTabsComponent } from '../userManagementTabs/userManagementTabs.component';
+import { RouterLink } from '@angular/router';
 
 @Component({
     selector: 'app-create-user',
     imports: [
+        UserManagementTabsComponent,
+        RouterLink,
         FormsModule,
         MatInputModule,
         MatFormFieldModule,

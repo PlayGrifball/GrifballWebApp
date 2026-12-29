@@ -298,15 +298,13 @@ export const APP_ROUTES: Routes = [
     path: 'excel',
     loadComponent: () => import('./features/admin/excel/excel.component').then(m => m.ExcelComponent),
     title: 'Excel Exporter',
-    canActivate: [isStaffGuard],
-    data: COMMISSIONER_AREA
+    canActivate: [isStaffGuard]
   },
   {
     path: 'excel/:inputSpreadsheetId/:inputSheetName',
     loadComponent: () => import('./features/admin/excel/excel.component').then(m => m.ExcelComponent),
     title: 'Excel Exporter',
-    canActivate: [isStaffGuard],
-    data: COMMISSIONER_AREA
+    canActivate: [isStaffGuard]
   },
   {
     path: 'commissioner-dashboard',

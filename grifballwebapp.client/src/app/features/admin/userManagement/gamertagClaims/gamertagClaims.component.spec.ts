@@ -359,10 +359,12 @@ describe('GamertagClaimsComponent: user claims and possible duplicates', () => {
     expect(el().querySelector('tbody tr')!.textContent).toContain('Rejected: That was Bob');
   });
 
-  it('links to the merges page', async () => {
+  it('links to the other user management pages, and back to the users', async () => {
     http.expectOne(r => r.url === claimsUrl).flush([]);
     await settle();
-    expect(el().querySelector('.claims-links a')!.getAttribute('href')).toBe('/usermanagement/merges');
+    const tabs = Array.from(el().querySelectorAll('app-user-management-tabs a')).map(a => a.getAttribute('href'));
+    expect(tabs).toContain('/usermanagement');
+    expect(tabs).toContain('/usermanagement/merges');
   });
 
   const pair = {

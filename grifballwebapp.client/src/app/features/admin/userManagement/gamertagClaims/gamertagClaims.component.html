@@ -3,8 +3,9 @@
     <a class="hud-kicker" routerLink="/usermanagement">&gt; User management</a>
     <h1 class="hud-title hud-title--md">Gamertag Claims</h1>
   </div>
+
+  <app-user-management-tabs />
   <p class="hud-lede">Players from the historical archive, claimed as a user's Xbox account or by a user. Approving one gives the user that player's history.</p>
-  <p class="claims-links"><a routerLink="/usermanagement/merges">Merges (audit trail and undo)</a></p>
 
   <div class="claims-xuid hud-panel hud-panel--soft">
     <button type="button" class="hud-btn claims-btn" [disabled]="lookingUp()" (click)="lookUpXuids()">Look up XUIDs</button>

@@ -11,10 +11,12 @@ import { ToDatePipe } from '@shared/toDate.pipe';
 import { Column, Filter, TableComponent } from '@shared/table/table.component';
 import { SearchBoxComponent } from '@shared/searchBox/searchBox.component';
 import { UserManagementStore } from './userManagement.store';
+import { UserManagementTabsComponent } from './userManagementTabs/userManagementTabs.component';
 
 @Component({
     selector: 'app-user-management',
     imports: [
+        UserManagementTabsComponent,
         RouterModule,
         MatButtonModule,
         MatIconModule,

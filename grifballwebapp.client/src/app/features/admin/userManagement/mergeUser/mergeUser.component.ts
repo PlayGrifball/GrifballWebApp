@@ -7,10 +7,14 @@ import { MatButton } from '@angular/material/button';
 import type { MergeRequest } from '@api/models';
 import { MergeUserStore } from './mergeUser.store';
 import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
+import { UserManagementTabsComponent } from '../userManagementTabs/userManagementTabs.component';
+import { RouterLink } from '@angular/router';
 
 @Component({
   selector: 'app-merge-user',
   imports: [
+    UserManagementTabsComponent,
+    RouterLink,
     SearchBoxComponent,
     UserDetailComponent,
     MatSlideToggleModule,

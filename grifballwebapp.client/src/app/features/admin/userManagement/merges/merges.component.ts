@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 import type { UserMergeDto } from '@api/models';
 import { MergesStore } from './merges.store';
 import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
+import { UserManagementTabsComponent } from '../userManagementTabs/userManagementTabs.component';
 
 /** How each trigger reads in the list. */
 const TRIGGER_LABELS: Record<string, string> = {
@@ -26,7 +27,7 @@ const TRIGGER_LABELS: Record<string, string> = {
  */
 @Component({
   selector: 'app-merges',
-  imports: [RouterLink, DatePipe, SkeletonComponent],
+  imports: [UserManagementTabsComponent, RouterLink, DatePipe, SkeletonComponent],
   templateUrl: './merges.component.html',
   styleUrl: './merges.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

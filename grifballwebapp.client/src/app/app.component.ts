@@ -106,6 +106,8 @@ export class AppComponent implements OnDestroy, OnInit, AfterViewInit {
     // The staff's two areas, whose own menus have the rest (StaffNavComponent)
     { title: "Commissioner", path: "/commissioner-dashboard", show: computed(() => this.isStaff()) },
     { title: "SysAdmin", path: "/sysadmin", show: computed(() => this.accountService.isSysAdmin()) },
+    // On its own, in neither area
+    { title: "Excel Exporter", path: "/excel", show: computed(() => this.isStaff()) },
   ]);
 
   // Recomputed whenever the links change (e.g. "Current Season" arriving) or the toolbar is resized.

@@ -1,8 +1,10 @@
 <div class="hud-page hud-page--narrow">
   <div class="hud-page-head">
-    <span class="hud-kicker">&gt; User management</span>
+    <a class="hud-kicker" routerLink="/usermanagement">&gt; User management</a>
     <h1 class="hud-title hud-title--md">Create User</h1>
   </div>
+
+  <app-user-management-tabs />
 
   <form class="hud-panel hud-form-group cu-form" #form="ngForm" (ngSubmit)="onSubmit()" aria-labelledby="cu-title">
     <h2 id="cu-title" class="hud-kicker">New user</h2>
