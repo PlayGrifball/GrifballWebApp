@@ -89,6 +89,7 @@ function describeChampions(champions: SeasonSummaryDto['champions']): string | n
 })
 export class SeasonComponent implements OnInit {
   private readonly store = inject(SeasonStore);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private stopFollowing: (() => void) | null = null;
 
   /** The ?tab= query parameter. */
@@ -179,7 +180,7 @@ export class SeasonComponent implements OnInit {
   }
 
   /**
-   * Scrolls to the section, then again whenever the page's height changes (the sections above it fill in after the
+   * Scrolls to the section, then again whenever the page's size changes (the sections above it fill in after the
    * first scroll and push it down), until the reader scrolls, presses a key or touches the page, or a few seconds pass.
    */
   private scrollToAndFollow(section: HTMLElement): void {
@@ -196,7 +197,8 @@ export class SeasonComponent implements OnInit {
         section.scrollIntoView({ behavior: 'auto', block: 'start' });
       started = true;
     });
-    observer.observe(document.body);
+    // The page itself: it grows with its content (the body does not: the page scrolls inside the side nav's content)
+    observer.observe(this.host);
     const readerActed = ['wheel', 'touchstart', 'keydown', 'pointerdown'];
     const stop = () => {
       observer.disconnect();
