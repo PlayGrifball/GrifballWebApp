@@ -90,6 +90,8 @@ describe('JobsStore', () => {
     first.flush('x', { status: 500, statusText: 'Server Error' });
     await settle();
     jasmine.clock().tick(JOBS_POLL_MS);
+    // The jobs are polled on the same clock
+    http.expectOne('/api/jobs').flush(overview);
     const retry = runs();
     expect(retry.request.context.get(BACKGROUND_READ)).toBeTrue();
     retry.flush([]);
