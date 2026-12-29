@@ -164,8 +164,10 @@ Don't log and then throw: the thrown error is reported. Only `main.ts` uses `con
 no injector to ask. Lint (`no-console`) holds the rest of `src` to it. `shared` can't import `core`, so a shared component that has something to report hands it to its
 caller.
 
-## The staff area
+## The staff's areas
 
-A staff page's route has `data: STAFF_AREA` (`app.routes.ts`): the app then shows the staff's menu (`StaffNavComponent`,
-`core/layout/staffNav`) beside it, or above it as a button on a narrow screen. The header has one link to it, "Staff", which
-opens the Commissioner Dashboard. A new staff page gets that data, its guard, and a link in the menu.
+The staff have two areas, apart: **Commissioner** (running the league, for commissioners and sysadmins) and **SysAdmin**
+(running the site and its users, for sysadmins alone). A page is in one by its route's data (`COMMISSIONER_AREA` or
+`SYSADMIN_AREA`, `app.routes.ts`): the app then shows that area's menu (`StaffNavComponent`, `core/layout/staffNav`) beside
+it, or above it as a button where the screen is narrower than 1500px. The header has one link to each. A new staff page
+gets that data, its guard, and a link in its area's menu.

@@ -13,7 +13,7 @@ import { ThemingService } from './core/layout/theming.service';
 import { ThemePersistence } from './core/layout/themePersistence.service';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
-import { StaffNavComponent } from './core/layout/staffNav/staffNav.component';
+import { StaffArea, StaffNavComponent } from './core/layout/staffNav/staffNav.component';
 import { SiteFooterComponent } from './core/layout/siteFooter/siteFooter.component';
 import { AppLog } from '@core/telemetry/appLog';
 import { FlipyapComponent } from './features/chat/flipyap/flipyap.component';
@@ -77,17 +77,17 @@ export class AppComponent implements OnDestroy, OnInit, AfterViewInit {
 
   private readonly isStaff = computed(() => this.accountService.isEventOrganizer() || this.accountService.isSysAdmin());
   private readonly router = inject(Router);
-  /** The page shown is one of the staff area's (its route's data): the staff's menu goes beside it. */
-  private readonly onStaffPage = toSignal(this.router.events.pipe(
+  /** The staff area the page shown is in (its route's data), if any: that area's menu goes beside it. */
+  private readonly pageArea = toSignal(this.router.events.pipe(
     filter(event => event instanceof NavigationEnd),
     startWith(null),
     map(() => {
       let route = this.router.routerState.snapshot.root;
       while (route.firstChild)
         route = route.firstChild;
-      return route.data['staffArea'] === true;
-    })), { initialValue: false });
-  readonly inStaffArea = computed(() => this.onStaffPage() && this.isStaff());
+      return route.data['staffArea'] as StaffArea | undefined;
+    })));
+  readonly staffArea = computed(() => this.isStaff() ? this.pageArea() : undefined);
 
   readonly navLinks = signal<SideBarDto[]>([
     { title: "Home", path: "", show: computed(() => true) },
@@ -95,8 +95,9 @@ export class AppComponent implements OnDestroy, OnInit, AfterViewInit {
     { title: "Leaderboards", path: "/leaderboards", show: computed(() => true) },
     { title: "Late League", path: "/late-league", show: computed(() => true) },
     { title: "Blog", path: "/blog", show: computed(() => true) },
-    // The staff area, whose own menu has the rest (StaffNavComponent)
-    { title: "Staff", path: "/commissioner-dashboard", show: computed(() => this.isStaff()) },
+    // The staff's two areas, whose own menus have the rest (StaffNavComponent)
+    { title: "Commissioner", path: "/commissioner-dashboard", show: computed(() => this.isStaff()) },
+    { title: "SysAdmin", path: "/sysadmin", show: computed(() => this.accountService.isSysAdmin()) },
   ]);
 
   // Recomputed whenever the links change (e.g. "Current Season" arriving) or the toolbar is resized.

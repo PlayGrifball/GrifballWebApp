@@ -18,6 +18,7 @@ describe('SysAdminComponent', () => {
   it('links to each sysadmin tool', () => {
     const links = [...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLAnchorElement>('a.hud-card')];
     expect(links.map(a => [a.querySelector('.hud-card__title')?.textContent, a.getAttribute('href')])).toEqual([
+      ['User Management', '/usermanagement'],
       ['Historical Import', '/sysadmin/historicalimport'],
       ['Jobs', '/sysadmin/jobs'],
       ['Court Models', '/court-models'],

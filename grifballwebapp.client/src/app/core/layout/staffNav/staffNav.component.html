@@ -1,11 +1,11 @@
-<nav class="staff-nav" aria-label="Staff">
+<nav class="staff-nav" [attr.aria-label]="menu().title">
   <button type="button" class="staff-nav__toggle" aria-controls="staff-nav-links" [attr.aria-expanded]="open()" (click)="open.set(!open())">
-    Staff menu
+    {{menu().title}} menu
   </button>
   <ul id="staff-nav-links" class="staff-nav__links" [class.staff-nav__links--open]="open()">
-    @for (link of links(); track link.path) {
+    @for (link of menu().links; track link.path) {
       <li>
-        <a class="staff-nav__link" [routerLink]="link.path" routerLinkActive="staff-nav__link--active" ariaCurrentWhenActive="page" (click)="open.set(false)">
+        <a class="staff-nav__link" [routerLink]="link.path" routerLinkActive="staff-nav__link--active" [routerLinkActiveOptions]="{ exact: link.path === '/sysadmin' }" ariaCurrentWhenActive="page" (click)="open.set(false)">
           {{link.title}}
         </a>
       </li>

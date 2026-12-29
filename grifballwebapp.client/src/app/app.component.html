@@ -45,9 +45,9 @@
     </mat-sidenav>
 
     <mat-sidenav-content class="app-content">
-      <main id="main" tabindex="-1" [class.main--staff]="inStaffArea()">
-        @if (inStaffArea()) {
-          <app-staff-nav />
+      <main id="main" tabindex="-1" [class.main--staff]="staffArea() !== undefined">
+        @if (staffArea(); as area) {
+          <app-staff-nav [area]="area" />
         }
         <router-outlet />
       </main>

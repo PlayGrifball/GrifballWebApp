@@ -1,28 +1,29 @@
-import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { AccountService } from '../../auth/account.service';
 import { StaffNavComponent } from './staffNav.component';
 
 describe('StaffNavComponent', () => {
-  const isSysAdmin = signal(false);
   let fixture: ComponentFixture<StaffNavComponent>;
   const el = () => fixture.nativeElement as HTMLElement;
   const titles = () => Array.from(el().querySelectorAll('a')).map(a => a.textContent!.trim());
 
   beforeEach(() => {
-    isSysAdmin.set(false);
-    TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: AccountService, useValue: { isSysAdmin } }] });
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
     fixture = TestBed.createComponent(StaffNavComponent);
+    fixture.componentRef.setInput('area', 'commissioner');
     fixture.detectChanges();
   });
 
-  it("lists the staff's pages, a sysadmin's only to them", () => {
+  it("lists the commissioners' pages, and none of the sysadmins'", () => {
     expect(titles()).toEqual(['Dashboard', 'Seasons', 'Late League', 'Stat Flags', 'Audit Log', 'Court Models', 'Excel Exporter']);
+    expect(el().querySelector('nav')!.getAttribute('aria-label')).toBe('Commissioner');
+  });
 
-    isSysAdmin.set(true);
+  it("lists the sysadmins' pages on theirs, user management among them", () => {
+    fixture.componentRef.setInput('area', 'sysadmin');
     fixture.detectChanges();
-    expect(titles().slice(-2)).toEqual(['User Management', 'SysAdmin']);
+    expect(titles()).toEqual(['Overview', 'User Management', 'Historical Import', 'Jobs', 'Telemetry', 'Infinite Client', 'Database Backup']);
+    expect(el().querySelector('button')!.textContent).toContain('SysAdmin menu');
   });
 
   it('opens and closes with its button, and closes once a page is picked', () => {

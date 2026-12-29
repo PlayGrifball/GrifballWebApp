@@ -284,30 +284,29 @@ describe('AppComponent behavior', () => {
     expect(current?.show()).toBeTrue();
   });
 
-  it('shows the Staff link to commissioners and sysadmins alone', () => {
-    const show = (title: string) => component.navLinks().find(n => n.title === title)!.show();
+  it("shows each staff area's link to those it is for", () => {
+    const shownAreas = () => component.navLinks().filter(n => n.show()).map(n => n.title).filter(t => t === 'Commissioner' || t === 'SysAdmin');
     account.isEventOrganizer.set(false);
-    expect(show('Home')).toBeTrue();
-    expect(show('Staff')).toBeFalse();
+    expect(shownAreas()).toEqual([]);
 
-    account.isSysAdmin.set(true);
-    expect(show('Staff')).toBeTrue();
-
-    account.isSysAdmin.set(false);
     account.isEventOrganizer.set(true);
-    expect(show('Staff')).toBeTrue();
+    expect(shownAreas()).toEqual(['Commissioner']);
+
+    account.isEventOrganizer.set(false);
+    account.isSysAdmin.set(true);
+    expect(shownAreas()).toEqual(['Commissioner', 'SysAdmin']);
   });
 
   it("puts the staff's menu beside a staff page, for staff", async () => {
     const router = TestBed.inject(Router);
     router.resetConfig([
-      { path: 'staff', component: BlankPageComponent, data: { staffArea: true } },
+      { path: 'staff', component: BlankPageComponent, data: { staffArea: 'sysadmin' } },
       { path: 'other', component: BlankPageComponent },
     ]);
     const menu = () => (fixture.nativeElement as HTMLElement).querySelector('app-staff-nav');
     await router.navigateByUrl('/staff');
     fixture.detectChanges();
-    expect(menu()).not.toBeNull();
+    expect(menu()!.textContent).toContain('User Management');
 
     account.isEventOrganizer.set(false);
     fixture.detectChanges();

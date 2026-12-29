@@ -1,28 +1,43 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
-import { AccountService } from '../../auth/account.service';
+
+/** The staff's two areas, apart: running the league, and running the site. A route's data says which its page is in. */
+export type StaffArea = 'commissioner' | 'sysadmin';
 
 interface StaffLink {
   title: string;
   path: string;
-  /** A sysadmin's page: a commissioner isn't shown it. */
-  sysadmin?: true;
 }
 
-/** The staff's pages, in the menu beside each of them. A season's own pages (signups, draft, schedule) are linked from the dashboard. */
-const LINKS: readonly StaffLink[] = [
-  { title: 'Dashboard', path: '/commissioner-dashboard' },
-  { title: 'Seasons', path: '/seasonManager' },
-  { title: 'Late League', path: '/late-league' },
-  { title: 'Stat Flags', path: '/stat-flags' },
-  { title: 'Audit Log', path: '/audit-log' },
-  { title: 'Court Models', path: '/court-models' },
-  { title: 'Excel Exporter', path: '/excel' },
-  { title: 'User Management', path: '/usermanagement', sysadmin: true },
-  { title: 'SysAdmin', path: '/sysadmin', sysadmin: true },
-];
+/** Each area's name and pages. A season's own pages (signups, draft, schedule) are linked from the Commissioner Dashboard. */
+const AREAS: Record<StaffArea, { title: string; links: readonly StaffLink[] }> = {
+  commissioner: {
+    title: 'Commissioner',
+    links: [
+      { title: 'Dashboard', path: '/commissioner-dashboard' },
+      { title: 'Seasons', path: '/seasonManager' },
+      { title: 'Late League', path: '/late-league' },
+      { title: 'Stat Flags', path: '/stat-flags' },
+      { title: 'Audit Log', path: '/audit-log' },
+      { title: 'Court Models', path: '/court-models' },
+      { title: 'Excel Exporter', path: '/excel' },
+    ],
+  },
+  sysadmin: {
+    title: 'SysAdmin',
+    links: [
+      { title: 'Overview', path: '/sysadmin' },
+      { title: 'User Management', path: '/usermanagement' },
+      { title: 'Historical Import', path: '/sysadmin/historicalimport' },
+      { title: 'Jobs', path: '/sysadmin/jobs' },
+      { title: 'Telemetry', path: '/sysadmin/telemetry' },
+      { title: 'Infinite Client', path: '/infiniteclient' },
+      { title: 'Database Backup', path: '/sysadmin/databasebackup' },
+    ],
+  },
+};
 
-/** The staff area's menu: a column beside the page, or on a narrow screen a button that opens it above. */
+/** A staff area's menu: a column beside the page, or on a narrow screen a button that opens it above. */
 @Component({
   selector: 'app-staff-nav',
   imports: [RouterLink, RouterLinkActive],
@@ -31,9 +46,8 @@ const LINKS: readonly StaffLink[] = [
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class StaffNavComponent {
-  private readonly account = inject(AccountService);
-
-  readonly links = computed(() => LINKS.filter(link => !link.sysadmin || this.account.isSysAdmin()));
+  readonly area = input.required<StaffArea>();
+  readonly menu = computed(() => AREAS[this.area()]);
   /** Opened, where it is a button. */
   readonly open = signal(false);
 }

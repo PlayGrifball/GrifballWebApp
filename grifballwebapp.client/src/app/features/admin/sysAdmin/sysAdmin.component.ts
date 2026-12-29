@@ -8,7 +8,7 @@ export interface SysAdminTool {
   description: string;
 }
 
-/** Sysadmin: the site's own running (imports, jobs, telemetry, the Halo client, backups), apart from its users. */
+/** Sysadmin: the site's users, and its own running (imports, jobs, telemetry, the Halo client, backups). */
 @Component({
   selector: 'app-sys-admin',
   imports: [RouterLink],
@@ -17,6 +17,7 @@ export interface SysAdminTool {
 })
 export class SysAdminComponent {
   readonly tools: readonly SysAdminTool[] = [
+    { title: 'User Management', path: '/usermanagement', description: "Accounts and roles, gamertag claims, past gamertags and merges." },
     { title: 'Historical Import', path: '/sysadmin/historicalimport', description: 'Import past seasons from the historical archive.' },
     { title: 'Jobs', path: '/sysadmin/jobs', description: 'The recurring jobs: when they run, their state and their runs.' },
     { title: 'Court Models', path: '/court-models', description: "The replays' 3D courts: where each stands, and which is rendered next." },
