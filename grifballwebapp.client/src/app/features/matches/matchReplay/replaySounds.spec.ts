@@ -141,8 +141,8 @@ describe('replaySounds', () => {
     const cue: Cue = { tick: 700, player: 0, sound: 'hammerSwing' };
     const [first, second, ...more] = recordingsOf(sheet, cue);
     expect(more).toEqual([]);
-    expect(sheet.events['hammerSwing'][0]).toContain([first.at, first.length]);
-    expect(second).toEqual({ at: 2, length: 0.3, layer: sheet.mix['hammerSwing'][1] });
+    expect(sheet.events['hammerSwing'][0]).toContain([first.at, first.seconds]);
+    expect(second).toEqual({ at: 2, seconds: 0.3, layer: sheet.mix['hammerSwing'][1] });
     expect(recordingsOf(sheet, cue)).toEqual([first, second]);
     expect(recordingsOf(sheet, { ...cue, sound: 'empty' })).toEqual([]);
     expect(recordingsOf(sheet, { ...cue, sound: 'unheard of' })).toEqual([]);

@@ -95,11 +95,11 @@ export function cuesBetween<T extends { tick: number }>(cues: readonly T[], from
 }
 
 /** Which recording of each of an event's layers plays for a cue, and how: from where in the file, how long (seconds), and the game's own way with the layer. */
-export function recordingsOf(sheet: SoundSheet, cue: Pick<Cue, 'tick' | 'player' | 'sound'>): { at: number, length: number, layer: Layer }[] {
+export function recordingsOf(sheet: SoundSheet, cue: Pick<Cue, 'tick' | 'player' | 'sound'>): { at: number, seconds: number, layer: Layer }[] {
   return (sheet.events[cue.sound] ?? []).flatMap((recordings, i) => {
     if (recordings.length === 0) return [];
-    const [at, length] = recordings[Math.floor(hash(Math.round(cue.tick), cue.player, i) * recordings.length)];
-    return [{ at, length, layer: sheet.mix[cue.sound]?.[i] ?? { db: 0 } }];
+    const [at, seconds] = recordings[Math.floor(hash(Math.round(cue.tick), cue.player, i) * recordings.length)];
+    return [{ at, seconds, layer: sheet.mix[cue.sound]?.[i] ?? { db: 0 } }];
   });
 }
 
@@ -157,7 +157,7 @@ export function replaySounds(replay: Replay, sheet: SoundSheet, context: BaseAud
   const heardBy = (cue: Cue, watched: number | null): Cue => (cue.others !== undefined && watched !== null && teamOf(watched) !== teamOf(cue.player) ? { ...cue, sound: cue.others } : cue);
 
   /** Plays a recording this loud from `when` on, by the browser's sound's clock; `place` is only the side it comes from. */
-  const start = ({ at, length }: { at: number, length: number }, loud: number, rate: number, when: number, place: readonly [number, number, number] | null, to: AudioNode) => {
+  const start = ({ at, seconds }: { at: number, seconds: number }, loud: number, rate: number, when: number, place: readonly [number, number, number] | null, to: AudioNode) => {
     const source = context.createBufferSource();
     source.buffer = recordings;
     source.playbackRate.value = rate;
@@ -171,7 +171,7 @@ export function replaySounds(replay: Replay, sheet: SoundSheet, context: BaseAud
       source.connect(from).connect(volume);
     } else source.connect(volume);
     volume.connect(to);
-    source.start(when, at, length);
+    source.start(when, at, seconds);
   };
   const play = (cue: Cue, place: readonly [number, number, number] | null, rate: number, ears: Ears) => {
     const meters = place ? Math.hypot(...place.map((v, i) => v - ears.position[i])) : 0;
@@ -182,7 +182,7 @@ export function replaySounds(replay: Replay, sheet: SoundSheet, context: BaseAud
   };
   const say = (tick: number, sound: string, rate: number) => {
     for (const recording of recordingsOf(sheet, { tick, player: 0, sound })) {
-      const when = announcer.asks(context.currentTime, recording.length / rate);
+      const when = announcer.asks(context.currentTime, recording.seconds / rate);
       if (when !== null) start(recording, loudness(recording.layer, 0), rate, when, null, out.voice);
     }
   };
