@@ -36,6 +36,10 @@ export interface SeasonDashboardDto {
   seasonID: number;
   seasonName: string;
   signupCount: number;
+
+  /**
+   * Where a season is: its phase, with a running season's playoffs told apart from its regular matches.
+   */
   stage: SeasonStage;
   teamCount: number;
 

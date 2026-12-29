@@ -34,11 +34,11 @@ main {
 }
 
 /* A staff page: the staff's menu above it, or beside it where there is room (staffNav.component.scss, the same width).
-   The page is the outlet's sibling, so the grid's second item. */
-@media (min-width: 1200px) {
+   Below 1500px the pages' tables need the whole width. The page is the outlet's sibling, so the grid's second item. */
+@media (min-width: 1500px) {
   .main--staff {
     display: grid;
-    grid-template-columns: 220px minmax(0, 1fr);
+    grid-template-columns: 248px minmax(0, 1fr);
     align-items: start;
   }
 

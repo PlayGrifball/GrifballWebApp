@@ -42,8 +42,8 @@
   color: var(--hud-heading);
 }
 
-// Beside the page: the same width as app.component.css gives its column
-@media (min-width: 1200px) {
+// Beside the page: the same screen width as app.component.css gives its column
+@media (min-width: 1500px) {
   :host {
     position: sticky;
     top: 0;

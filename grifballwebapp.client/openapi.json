@@ -23210,7 +23210,8 @@
               {
                 "$ref": "#/components/schemas/SeasonStage"
               }
-            ]
+            ],
+            "description": "Where a season is: its phase, with a running season's playoffs told apart from its regular matches."
           },
           "nextLabel": {
             "type": "string",

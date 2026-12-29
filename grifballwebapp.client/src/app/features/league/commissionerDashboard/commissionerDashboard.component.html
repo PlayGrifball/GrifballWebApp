@@ -288,14 +288,12 @@
       <ul>
         @for (action of data.recentActions; track action.staffActionID) {
         <li class="cd-row cd-recent">
-          <span>
-            <strong>{{ action.action }}</strong> ·
-            @if (action.link) {
-            <a class="hud-text-link" [routerLink]="toUrl(action.link)">{{ action.summary }}</a>
-            } @else {
-            {{ action.summary }}
-            }
-          </span>
+          <strong>{{ action.action }}</strong>
+          @if (action.link) {
+          <a class="hud-text-link cd-recent__summary" [routerLink]="toUrl(action.link)">{{ action.summary }}</a>
+          } @else {
+          <span class="cd-recent__summary">{{ action.summary }}</span>
+          }
           <span class="hud-muted">{{ action.actorName ?? 'User ' + action.actorUserID }} · {{ formatDateTime(action.occurredAt) }}</span>
         </li>
         }

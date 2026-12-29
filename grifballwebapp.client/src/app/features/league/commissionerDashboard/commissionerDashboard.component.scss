@@ -170,9 +170,14 @@ a.cd-row:hover { color: var(--hud-heading); }
 .cd-check .mat-icon { flex: none; }
 .cd-check--done .mat-icon { color: var(--hud-accent); }
 
-.cd-recent {
-  flex-wrap: wrap;
-  justify-content: space-between;
+.cd-recent { flex-wrap: wrap; }
+
+// The names on the left, who and when at the end; a link is a full tap target
+.cd-recent__summary {
+  display: inline-flex;
+  align-items: center;
+  flex: 1 1 200px;
+  min-height: 44px;
 }
 
 .cd-all {

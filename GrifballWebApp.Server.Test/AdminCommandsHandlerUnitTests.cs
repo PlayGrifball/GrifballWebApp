@@ -237,13 +237,17 @@ public class AdminCommandsHandlerUnitTests : SqliteGrifballContextFixture
     }
 
     [Test]
-    public async Task Dashboard_ShowsNothingPendingOrOverdue_ForAnEmptyDatabase()
+    public async Task Dashboard_ShowsNoSeason_AndNothingWaiting_ForAnEmptyDatabase()
     {
         var discord = await AuthorizedCaller(DiscordCaller.Roles.Commissioner);
 
         await DeepHandler().Dashboard(discord.Context);
 
-        Assert.That(discord.Embed().Description, Is.EqualTo("0 pending reschedules · 0 overdue matches · 0 over 3 days"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(discord.Embed().Description, Is.EqualTo("No season yet."));
+            Assert.That(discord.Embed().Fields!.Single().Value, Is.EqualTo("Nothing is waiting for you."));
+        }
     }
 
     [Test]
