@@ -119,6 +119,11 @@ export class SeasonComponent implements OnInit {
   readonly seasonName = this.store.seasonName;
   /** What the season is and has: its header, champions, and which sections have nothing to show. */
   readonly summary = this.store.summary;
+  /** When open voting closes, as the page shows it. */
+  readonly votingCloses = computed(() => {
+    const closes = this.summary()?.awardVotingClosesAt;
+    return closes ? (pageDate(fromRequiredApiDate(closes)) ?? '') : '';
+  });
   /** A backfilled or ended season without any matches: the schedule and this week say so. */
   readonly noMatches = computed(() => missing(this.summary(), s => s.matchCount));
   readonly noBracket = computed(() => missing(this.summary(), s => s.bracketMatchCount));

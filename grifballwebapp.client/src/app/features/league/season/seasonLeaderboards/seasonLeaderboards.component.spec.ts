@@ -16,7 +16,7 @@ function summaryDto(id: number, changes: Partial<SeasonSummaryDto> = {}): Season
     bracketMatchCount: 3,
     playerStatCount: 15,
     champions: [],
-    awards: [],
+    awards: [], awardVotingOpen: false, awardVotingClosesAt: null,
     ...changes,
   };
 }

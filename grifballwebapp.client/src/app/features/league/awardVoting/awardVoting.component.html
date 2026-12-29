@@ -1,0 +1,47 @@
+<div class="hud-page hud-page--narrow">
+  <div class="hud-page-head">
+    <a class="hud-kicker" [routerLink]="['/season', seasonID()]">&gt; Season</a>
+    <h1 class="hud-title hud-title--md">Vote on the awards</h1>
+  </div>
+
+  @if (firstLoad()) {
+    <app-skeleton label="the ballot" [count]="3" />
+  } @else if (signedOut()) {
+    <p class="hud-empty">Sign in to vote. <a class="hud-text-link" routerLink="/login">Sign in</a></p>
+  } @else if (failed()) {
+    <p class="hud-empty hud-empty--error">The ballot could not be loaded.</p>
+  } @else if (voting(); as v) {
+    @if (!isOpen()) {
+      <p class="hud-empty">{{v.stage === 'Closed' ? 'Voting on this season\'s awards is closed.' : 'Voting on this season\'s awards has not opened.'}}</p>
+    } @else {
+      <p class="hud-lede">Choose a winner for each award; your vote counts once an award, and you can change it until voting closes
+        {{v.closesAt | date: 'MMM d, h:mm a'}}. Nobody sees who you chose, and no one sees a count before the winners are announced.</p>
+      @if (!v.canVote) {
+        <p class="hud-muted" role="status">Only the season's players, those on a team's roster, vote. You can look at the ballot, not cast a vote.</p>
+      }
+
+      <label class="vote-filter">
+        Find a player
+        <input type="text" [value]="filter()" (input)="setFilter($event)" />
+      </label>
+
+      @for (award of v.awards; track award.name) {
+        <fieldset class="hud-panel vote-award" [disabled]="!v.canVote || saving() === award.name">
+          <legend class="hud-kicker">{{award.name}} · {{award.candidates === 'Player' ? 'a player' : 'a team'}}</legend>
+          <ul class="vote-options">
+            @for (option of optionsOf(award); track option.userID ?? 'team' + option.teamID) {
+              <li>
+                <label class="vote-option">
+                  <input type="radio" [name]="award.name" [checked]="isChosen(award, option)" (change)="choose(award, option)" />
+                  <span>{{option.name}}@if (option.userID != null && option.teamName) { <span class="hud-muted"> ({{option.teamName}})</span>}</span>
+                </label>
+              </li>
+            } @empty {
+              <li class="hud-muted">Nobody matches.</li>
+            }
+          </ul>
+        </fieldset>
+      }
+    }
+  }
+</div>

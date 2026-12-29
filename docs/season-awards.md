@@ -37,6 +37,26 @@ from `SeasonStatsService`. An award's name is never made up: it is the most used
 other seasons, that names the stat (its words are in the metric's list, without "one game", "team", "record" or "career"). A stat
 no past award names has no suggestion. Staff decide: a suggestion only starts the form.
 
-## Not built
+## Voting
 
-Whether captains or players vote on some awards is undecided (#885); nothing here votes.
+The season's players vote on its awards: the main way to decide them. Staff give by hand what a vote can't decide (a stat record) and for corrections.
+
+- **Set up.** Staff put awards to the vote (`SeasonAwardBallot`: a name, and whether a player or a team can win it), then open voting with a closing time
+  they may change while it is open (`Season.SetUpVoting`, `OpenVoting`, `ChangeVotingClose`). They may close it early (`CloseVoting`); otherwise the
+  `award-voting` job closes it at the closing time (`CloseVotingIfDue`).
+- **Who votes.** A player on a team's roster of the season, captains included; free agents, substitutes and those who only signed up don't. One vote an
+  award (`SeasonAwardVote`, unique per ballot and voter), changeable until voting closes. The season checks it (`Season.CastVote`, against the roll the service
+  reads: `VotingRoll`), and the unique index backs it. Candidates are the season's rostered players, or its teams.
+- **The count.** When voting closes, whoever has the most votes wins each award; those tied all win. The winners are drafts, published as any award staff gave.
+- **What nobody sees.** No count while voting is open, to staff either, and never who voted for whom: no API, Discord reply, tool or audit entry
+  carries a vote or a count, and casting a vote raises no domain event. A player sees only their own choices.
+- **Where.** Staff: the voting section of the awards editor, `/api/seasons/{id}/awards/voting`, the agents' `set_up_award_voting`, `remove_award_from_voting`,
+  `open_award_voting`, `change_award_voting_close`, `close_award_voting` and `get_season_award_voting`. Players: `/season/{id}/vote` (linked from the
+  season page while voting is open), `/vote show|cast`, and the tools `get_award_voting` and `cast_award_vote`. Opening voting posts in the events channel
+  with a button that opens the ballot.
+- **Audit log.** "Award voting set up / opened / closing time changed / closed" by staff.
+- **Dashboard.** An ended season is asked for "Awards set up for voting, or given"; open voting shows when it closes; drafts waiting show "Awards published".
+
+Defaults taken where the owner has not decided: voting for yourself or a teammate is allowed; a tie gives the award to every tied candidate; a vote
+counts only while its voter and its candidate are still on a roster at the count (a player who left a team neither votes nor wins); a user merge
+moves a voter's vote (the kept user's stays when both voted) and the votes for the merged user.

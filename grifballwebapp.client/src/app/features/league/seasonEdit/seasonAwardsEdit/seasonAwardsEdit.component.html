@@ -5,6 +5,69 @@
   </div>
   <p class="hud-lede">Prepare a season's awards as drafts only staff see, then publish them to the season's page and the winners' profiles.</p>
 
+  <section class="hud-panel hud-form-group" aria-labelledby="awards-voting">
+    <h2 id="awards-voting" class="hud-kicker">Voting by the season's players</h2>
+    <p class="hud-muted">The players on the season's rosters, captains too, vote once an award until voting closes. The most votes win, those tied all win,
+      and the winners become drafts below for you to publish. Nobody sees a count while voting is open, nor who voted for whom.</p>
+
+    @if (voting(); as v) {
+      @if (v.awards.length) {
+        <ul class="awards-list">
+          @for (a of v.awards; track a.name) {
+            <li class="awards-item">
+              <strong class="awards-item__name">{{a.name}}</strong>
+              <span class="hud-muted"> · {{a.candidates === 'Player' ? 'a player wins it' : 'a team wins it'}}</span>
+              @if (v.stage === 'NotOpened') {
+                <button type="button" class="hud-btn" [disabled]="busy()" (click)="removeVote(a.name)" [attr.aria-label]="'Take ' + a.name + ' off the ballot'">Remove</button>
+              }
+            </li>
+          }
+        </ul>
+      } @else {
+        <p class="hud-empty">No award is put to the vote yet.</p>
+      }
+
+      @switch (v.stage) {
+        @case ('NotOpened') {
+          <form class="awards-vote-form" (submit)="setUpVote($event)">
+            <label class="awards-field">
+              Award to vote on
+              <input type="text" [formControl]="voteName" [maxlength]="nameMax" />
+            </label>
+            <mat-radio-group class="awards-field" aria-label="Who can win the award" [value]="voteKind()" (change)="setVoteKind($event.value)">
+              <mat-radio-button value="Player">A player wins it</mat-radio-button>
+              <mat-radio-button value="Team">A team wins it</mat-radio-button>
+            </mat-radio-group>
+            <button type="submit" class="hud-btn" [disabled]="busy() || voteName.invalid">Put to the vote</button>
+          </form>
+        }
+        @case ('Open') {
+          <p role="status">Voting is open until {{v.closesAt | date: 'MMM d, y, h:mm a'}}.</p>
+        }
+        @default {
+          <p role="status">Voting closed {{v.closesAt | date: 'MMM d, y, h:mm a'}}: its winners are below as drafts, for you to publish.</p>
+        }
+      }
+
+      @if (v.stage !== 'Closed' && (v.awards.length || v.stage === 'Open')) {
+        <div class="awards-vote-form">
+          <label class="awards-field">
+            {{v.stage === 'Open' ? 'Closes at' : 'Voting closes at'}}
+            <input type="datetime-local" [formControl]="closes" />
+          </label>
+          <div class="hud-actions">
+            @if (v.stage === 'NotOpened') {
+              <button type="button" class="hud-btn hud-btn--primary" [disabled]="busy() || closes.invalid || !v.awards.length" (click)="openVoting()">Open voting</button>
+            } @else {
+              <button type="button" class="hud-btn" [disabled]="busy() || closes.invalid" (click)="changeVotingClose()">Change the closing time</button>
+              <button type="button" class="hud-btn" [disabled]="busy()" (click)="closeVoting()">Close voting now</button>
+            }
+          </div>
+        </div>
+      }
+    }
+  </section>
+
   <section class="hud-panel hud-form-group" aria-labelledby="awards-given">
     <div class="awards-head">
       <h2 id="awards-given" class="hud-kicker">Awards · {{given().length}}</h2>

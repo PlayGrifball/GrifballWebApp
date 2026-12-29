@@ -2,8 +2,9 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import type { QuickSearchPlayerDto, SeasonAwardRequestDto, SeasonAwardsChangedDto } from '@api/models';
+import type { AwardCandidates, QuickSearchPlayerDto, SeasonAwardRequestDto, SeasonAwardsChangedDto } from '@api/models';
 import { SearchService } from '@api/services/search.service';
+import { SeasonAwardVotingService } from '@api/services/season-award-voting.service';
 import { SeasonAwardsService } from '@api/services/season-awards.service';
 import { SeasonService } from '@api/services/season.service';
 import { liveReload } from '@core/live/liveReload';
@@ -26,6 +27,7 @@ export const MAX_CANDIDATES = 5;
 @Injectable()
 export class SeasonAwardsEditStore {
   private readonly api = inject(SeasonAwardsService);
+  private readonly voting = inject(SeasonAwardVotingService);
   private readonly seasons = inject(SeasonService);
   private readonly search = inject(SearchService);
   private readonly snackbar = inject(MatSnackBar);
@@ -43,6 +45,13 @@ export class SeasonAwardsEditStore {
   readonly firstLoad = this.awardsLoad.firstLoad;
   /** They could not be read. */
   readonly failed = this.awardsLoad.failed;
+
+  private readonly votingLoad = resourceView(rxResource({
+    params: () => this.seasonID.value(),
+    stream: ({ params: seasonID }) => this.voting.getSeasonAwardVoting({ seasonID }),
+  }), null);
+  /** The award voting as staff set it up: its awards, its stage and its closing time. Never a count. */
+  readonly votingState = this.votingLoad.value;
 
   private readonly suggestionsLoad = resourceView(rxResource({
     params: () => this.seasonID.value(),
@@ -71,6 +80,7 @@ export class SeasonAwardsEditStore {
     liveReload(() => this.seasonID.value() ? [LiveTopics.staffAwards] : [], () => {
       this.awardsLoad.reload();
       this.suggestionsLoad.reload();
+      this.votingLoad.reload();
     });
   }
 
@@ -123,6 +133,29 @@ export class SeasonAwardsEditStore {
       (result: SeasonAwardsChangedDto) => result.names.length === 0 ? 'No published award was left to take back' : `Back to drafts: ${result.names.join(', ')}`);
   }
 
+  /** Puts an award to the players' vote. */
+  setUpVote(name: string, candidates: AwardCandidates, done?: () => void): void {
+    this.run(this.voting.setUpSeasonAwardVote({ seasonID: this.seasonID.value()!, body: { name, candidates } }), `Put ${name} to the vote`, done);
+  }
+
+  removeVote(name: string): void {
+    this.run(this.voting.removeSeasonAwardVote({ seasonID: this.seasonID.value()!, name }), `Took ${name} off the ballot`);
+  }
+
+  /** Opens voting until <closesAt> (an ISO time). */
+  openVoting(closesAt: string): void {
+    this.run(this.voting.openSeasonAwardVoting({ seasonID: this.seasonID.value()!, body: { closesAt } }), 'Voting is open');
+  }
+
+  changeVotingClose(closesAt: string): void {
+    this.run(this.voting.changeSeasonAwardVotingClose({ seasonID: this.seasonID.value()!, body: { closesAt } }), 'The closing time is changed');
+  }
+
+  /** Closes voting now and counts it: the winners are drafts. */
+  closeVoting(): void {
+    this.run(this.voting.closeSeasonAwardVoting({ seasonID: this.seasonID.value()! }), 'Voting is closed: the winners are drafts');
+  }
+
   private run<T>(call: Observable<T>, said: string, done?: () => void, saidOf?: (result: T) => string): void {
     this._busy.set(true);
     call.subscribe({
@@ -132,6 +165,7 @@ export class SeasonAwardsEditStore {
         done?.();
         this.awardsLoad.reload();
         this.suggestionsLoad.reload();
+        this.votingLoad.reload();
       },
       error: (err: HttpErrorResponse) => {
         this._busy.set(false);

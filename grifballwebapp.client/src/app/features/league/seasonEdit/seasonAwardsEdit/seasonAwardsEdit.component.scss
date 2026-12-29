@@ -82,3 +82,10 @@
     > .awards-winner-row__name, > .awards-winner-row__value { grid-column: 1 / -1; }
   }
 }
+
+.awards-vote-form {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+  max-width: 420px;
+}

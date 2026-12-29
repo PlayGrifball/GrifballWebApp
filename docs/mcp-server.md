@@ -121,6 +121,10 @@ done by someone (a schedule applied, a job paused) is the token's user name (`To
 | `create_season_bracket` | Commissioner, Sysadmin | Makes the playoff bracket (refused once it's played) |
 | `get_season_awards`, `suggest_season_awards` | Commissioner, Sysadmin | A season's awards as staff see them (drafts too), and what its leaders could be given under past award names |
 | `give_season_award`, `change_season_award`, `remove_season_award`, `publish_season_awards`, `withdraw_season_awards` | Commissioner, Sysadmin | Give, change and remove a season's awards (drafts only staff see), and publish them or take them back |
+| `get_season_award_voting` | Commissioner, Sysadmin | A season's award voting as staff set it up (its awards, stage and closing time), never a count |
+| `set_up_award_voting`, `remove_award_from_voting`, `open_award_voting`, `change_award_voting_close`, `close_award_voting` | Commissioner, Sysadmin | Put awards to the players' vote, open it with a closing time, change that time, close it and count it (the winners become drafts) |
+| `get_award_voting` | Player, Commissioner, Sysadmin | The awards open to the caller's vote and their own choices (private chats only: theirs alone) |
+| `cast_award_vote` | Player, Commissioner, Sysadmin | The caller's vote on an award, or their changed vote; only players on a roster of the season vote |
 | `seed_season_bracket` | Commissioner, Sysadmin | Seeds the bracket by the standings |
 | `set_captains_locked` | Commissioner, Sysadmin | Locks or unlocks the draft's captains |
 | `decide_gamertag_claim` | Sysadmin | Approves or rejects a gamertag claim |

@@ -1,7 +1,7 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import type { StaffSeasonAwardDto } from '@api/models';
+import type { AwardVotingDto, StaffSeasonAwardDto } from '@api/models';
 import { SeasonAwardsEditComponent, swap } from './seasonAwardsEdit.component';
 import { SeasonAwardsEditStore } from './seasonAwardsEdit.store';
 
@@ -21,12 +21,16 @@ describe('SeasonAwardsEditComponent', () => {
   const button = (label: string) => el().querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
   const text = (button: string) => Array.from(el().querySelectorAll('button')).find(b => b.textContent!.trim() === button)!;
 
+  const votes = signal<AwardVotingDto | null>({ stage: 'NotOpened', openedAt: null, closesAt: null, awards: [{ name: 'Rookie', candidates: 'Team' }] });
+
   beforeEach(() => {
-    store = jasmine.createSpyObj<SeasonAwardsEditStore>('SeasonAwardsEditStore', ['give', 'change', 'remove', 'arrange', 'publish', 'withdraw', 'find', 'clearCandidates'], {
+    votes.set({ stage: 'NotOpened', openedAt: null, closesAt: null, awards: [{ name: 'Rookie', candidates: 'Team' }] });
+    store = jasmine.createSpyObj<SeasonAwardsEditStore>('SeasonAwardsEditStore', ['give', 'change', 'remove', 'arrange', 'publish', 'withdraw', 'find', 'clearCandidates', 'setUpVote', 'removeVote', 'openVoting', 'changeVotingClose', 'closeVoting'], {
       seasonID: { use: () => undefined, value: signal(12) } as never,
       awards: signal(awards), firstLoad: signal(false), failed: signal(false), suggestions: signal([
         { name: 'Most Kills', basis: 'Kills: 134', winners: [winner('Sisum', 10, 4, 'Blue', '134')] },
       ]),
+      votingState: votes,
       teams: signal([{ teamID: 3, teamName: 'Red' }]) as never, busy: signal(false), candidates: signal([]),
     });
     TestBed.configureTestingModule({ providers: [provideRouter([])] });
@@ -38,7 +42,7 @@ describe('SeasonAwardsEditComponent', () => {
 
   it("lists the awards staff gave with their state, and the archive's apart", () => {
     const names = Array.from(el().querySelectorAll('.awards-item__name')).map(n => n.textContent!.trim());
-    expect(names).toEqual(['MVP', 'Best Duo', 'Most Kills', 'Finals MVP']);
+    expect(names).toEqual(['Rookie', 'MVP', 'Best Duo', 'Most Kills', 'Finals MVP']);
     expect(Array.from(el().querySelectorAll('.awards-pill')).map(p => p.textContent!.trim())).toEqual(['Published', 'Draft']);
     expect(el().textContent).toContain('Only the historical import changes these.');
   });
@@ -63,8 +67,8 @@ describe('SeasonAwardsEditComponent', () => {
   it('starts from a suggestion and gives it as the form says', () => {
     button('Start the award Most Kills from this').click();
     fixture.detectChanges();
-    expect(el().querySelector<HTMLInputElement>('input[type=text]')!.value).toBe('Most Kills');
-    el().querySelector('form')!.dispatchEvent(new Event('submit'));
+    expect(el().querySelector<HTMLInputElement>('form[aria-labelledby=award-form-title] input[type=text]')!.value).toBe('Most Kills');
+    el().querySelector('form[aria-labelledby=award-form-title]')!.dispatchEvent(new Event('submit'));
     expect(store.give).toHaveBeenCalledWith({ name: 'Most Kills', winners: [{ userID: 10, teamID: 4, value: '134' }] }, jasmine.any(Function));
   });
 
@@ -74,7 +78,7 @@ describe('SeasonAwardsEditComponent', () => {
     button('Remove Bri').click();
     fixture.componentInstance.addTeam(3);
     fixture.detectChanges();
-    el().querySelector('form')!.dispatchEvent(new Event('submit'));
+    el().querySelector('form[aria-labelledby=award-form-title]')!.dispatchEvent(new Event('submit'));
     expect(store.change).toHaveBeenCalledWith('Best Duo', { name: 'Best Duo', winners: [{ userID: 9, teamID: null, value: '#1' }, { userID: null, teamID: 3, value: null }] }, jasmine.any(Function));
   });
 
@@ -83,7 +87,40 @@ describe('SeasonAwardsEditComponent', () => {
     fixture.detectChanges();
     fixture.componentInstance.name.setValue('Rookie');
     fixture.detectChanges();
-    expect(el().querySelector<HTMLButtonElement>('button[type=submit]')!.disabled).toBeTrue();
+    expect(el().querySelector<HTMLButtonElement>('form[aria-labelledby=award-form-title] button[type=submit]')!.disabled).toBeTrue();
+  });
+
+  it('lists the awards put to the vote first, and takes one off before voting opens', () => {
+    expect(el().querySelector('.awards-item__name')!.textContent).toBe('Rookie');
+    expect(el().textContent).toContain('a team wins it');
+    button('Take Rookie off the ballot').click();
+    expect(store.removeVote).toHaveBeenCalledWith('Rookie');
+  });
+
+  it('opens voting with a closing time, and then moves it or closes voting now', () => {
+    const closes = el().querySelector<HTMLInputElement>('input[type=datetime-local]')!;
+    expect(text('Open voting').disabled).toBeTrue();
+    fixture.componentInstance.closes.setValue('2026-12-31T20:00');
+    fixture.detectChanges();
+    text('Open voting').click();
+    expect(store.openVoting).toHaveBeenCalledWith(new Date('2026-12-31T20:00').toISOString());
+    expect(closes).not.toBeNull();
+
+    votes.set({ stage: 'Open', openedAt: '2026-12-20T00:00:00Z', closesAt: '2026-12-31T20:00:00Z', awards: [{ name: 'Rookie', candidates: 'Team' }] });
+    fixture.detectChanges();
+    expect(el().textContent).toContain('Voting is open until');
+    expect(el().querySelector('button[aria-label="Take Rookie off the ballot"]')).toBeNull();
+    text('Change the closing time').click();
+    expect(store.changeVotingClose).toHaveBeenCalled();
+    text('Close voting now').click();
+    expect(store.closeVoting).toHaveBeenCalled();
+  });
+
+  it('puts a new award to the vote, a player\'s or a team\'s', () => {
+    fixture.componentInstance.voteName.setValue('Best Duo');
+    fixture.componentInstance.setVoteKind('Team');
+    el().querySelector<HTMLFormElement>('form.awards-vote-form')!.dispatchEvent(new Event('submit'));
+    expect(store.setUpVote).toHaveBeenCalledWith('Best Duo', 'Team', jasmine.any(Function));
   });
 
   it('swaps two places of a list, and leaves it as it is for one outside it', () => {

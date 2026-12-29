@@ -30,6 +30,11 @@ export const APP_ROUTES: Routes = [
     title: 'Signup Form'
   },
   {
+    path: 'season/:seasonID/vote',
+    loadComponent: () => import('./features/league/awardVoting/awardVoting.component').then(m => m.AwardVotingComponent),
+    title: 'Vote on the Awards'
+  },
+  {
     path: 'season/:seasonID/teams',
     loadComponent: () => import('./features/league/season/seasonTeams/seasonTeams.component').then(m => m.SeasonTeamsComponent),
     title: 'Teams'

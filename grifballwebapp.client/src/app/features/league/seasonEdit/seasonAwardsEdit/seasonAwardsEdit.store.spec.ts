@@ -30,6 +30,7 @@ describe('SeasonAwardsEditStore', () => {
     http.expectOne('/api/seasons/12/awards/staff').flush([{ name: 'MVP', isPublished: false, givenByStaff: true, winners: [] }]);
     http.expectOne('/api/seasons/12/awards/suggestions').flush([{ name: 'Most Kills', basis: 'Kills: 9', winners: [] }]);
     http.expectOne('/api/seasons/12/teams').flush([{ teamID: 3, teamName: 'Red' }]);
+    http.expectOne('/api/seasons/12/awards/voting').flush({ stage: 'NotOpened', openedAt: null, closesAt: null, awards: [{ name: 'MVP', candidates: 'Player' }] });
     await settle();
   }
 
@@ -42,6 +43,7 @@ describe('SeasonAwardsEditStore', () => {
     expect(store.awards().map(a => a.name)).toEqual(['MVP']);
     expect(store.suggestions().map(s => s.name)).toEqual(['Most Kills']);
     expect(store.teams().map(t => t.teamID)).toEqual([3]);
+    expect(store.votingState()!.awards.map(a => a.name)).toEqual(['MVP']);
   });
 
   /** The awards and the suggestions are read again after a change. */
@@ -50,6 +52,7 @@ describe('SeasonAwardsEditStore', () => {
     await Promise.resolve();
     http.expectOne('/api/seasons/12/awards/staff').flush([]);
     http.expectOne('/api/seasons/12/awards/suggestions').flush([]);
+    http.expectOne('/api/seasons/12/awards/voting').flush({ stage: 'NotOpened', openedAt: null, closesAt: null, awards: [] });
   }
 
   it('gives an award, says so, and reads the awards again', async () => {
@@ -118,5 +121,36 @@ describe('SeasonAwardsEditStore', () => {
     expect(store.candidates().map(c => c.userID)).toEqual([1]);
     store.clearCandidates();
     expect(store.candidates()).toEqual([]);
+  });
+
+  it('sets up, opens, moves the closing time of and closes the voting, and says so', async () => {
+    await load();
+    store.setUpVote('Rookie', 'Team');
+    const setUp = http.expectOne({ method: 'POST', url: '/api/seasons/12/awards/voting/awards' });
+    expect(setUp.request.body).toEqual({ name: 'Rookie', candidates: 'Team' });
+    setUp.flush(null, { status: 204, statusText: 'No Content' });
+    expect(snackBar.open).toHaveBeenCalledWith('Put Rookie to the vote');
+    await reloaded();
+
+    store.openVoting('2026-12-31T20:00:00.000Z');
+    const open = http.expectOne({ method: 'POST', url: '/api/seasons/12/awards/voting/open' });
+    expect(open.request.body).toEqual({ closesAt: '2026-12-31T20:00:00.000Z' });
+    open.flush(null, { status: 204, statusText: 'No Content' });
+    await reloaded();
+
+    store.changeVotingClose('2027-01-02T20:00:00.000Z');
+    http.expectOne({ method: 'PUT', url: '/api/seasons/12/awards/voting/closes' }).flush(null, { status: 204, statusText: 'No Content' });
+    await reloaded();
+
+    store.closeVoting();
+    http.expectOne({ method: 'POST', url: '/api/seasons/12/awards/voting/close' }).flush(null, { status: 204, statusText: 'No Content' });
+    expect(snackBar.open).toHaveBeenCalledWith('Voting is closed: the winners are drafts');
+    await reloaded();
+
+    store.removeVote('MVP');
+    const remove = http.expectOne(r => r.method === 'DELETE' && r.url === '/api/seasons/12/awards/voting/awards');
+    expect(remove.request.params.get('name')).toBe('MVP');
+    remove.flush(null, { status: 204, statusText: 'No Content' });
+    await reloaded();
   });
 });

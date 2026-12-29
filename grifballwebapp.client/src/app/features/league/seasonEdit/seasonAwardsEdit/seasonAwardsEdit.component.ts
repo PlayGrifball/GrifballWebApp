@@ -1,9 +1,11 @@
+import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
 import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatRadioModule } from '@angular/material/radio';
 import { MatSelectModule } from '@angular/material/select';
 import { RouterLink } from '@angular/router';
-import type { QuickSearchPlayerDto, SeasonAwardWinnerDto, StaffSeasonAwardDto, SuggestedSeasonAwardDto } from '@api/models';
+import type { AwardCandidates, QuickSearchPlayerDto, SeasonAwardWinnerDto, StaffSeasonAwardDto, SuggestedSeasonAwardDto } from '@api/models';
 import { SearchBoxComponent } from '@shared/searchBox/searchBox.component';
 import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
 import { SeasonAwardsEditStore } from './seasonAwardsEdit.store';
@@ -39,7 +41,7 @@ export function rowOf(winner: SeasonAwardWinnerDto): WinnerRow {
   selector: 'app-season-awards-edit',
   templateUrl: './seasonAwardsEdit.component.html',
   styleUrl: './seasonAwardsEdit.component.scss',
-  imports: [ReactiveFormsModule, MatFormFieldModule, MatSelectModule, RouterLink, SearchBoxComponent, SkeletonComponent],
+  imports: [DatePipe, ReactiveFormsModule, MatFormFieldModule, MatRadioModule, MatSelectModule, RouterLink, SearchBoxComponent, SkeletonComponent],
   providers: [SeasonAwardsEditStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -54,6 +56,13 @@ export class SeasonAwardsEditComponent {
   readonly suggestions = this.store.suggestions;
   readonly teams = this.store.teams;
   readonly busy = this.store.busy;
+  /** The players' voting as staff set it up (never a count). */
+  readonly voting = this.store.votingState;
+  /** The award to put to the vote, and who can win it. */
+  readonly voteName = new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(NAME_MAX)] });
+  readonly voteKind = signal<AwardCandidates>('Player');
+  /** When voting closes, as a datetime-local input has it (the staff member's own time). */
+  readonly closes = new FormControl('', { nonNullable: true, validators: [Validators.required] });
   readonly candidates = this.store.candidates;
 
   readonly nameMax = NAME_MAX;
@@ -80,6 +89,37 @@ export class SeasonAwardsEditComponent {
 
   /** The form can be saved: a name and a winner. */
   readonly canSave = computed(() => this.winners().length > 0 && !this.busy());
+
+  setVoteKind(kind: AwardCandidates): void {
+    this.voteKind.set(kind);
+  }
+
+  /** Puts the award typed to the vote. */
+  setUpVote(event: Event): void {
+    event.preventDefault();
+    if (this.voteName.invalid)
+      return;
+    this.store.setUpVote(this.voteName.value.trim(), this.voteKind(), () => this.voteName.reset(''));
+  }
+
+  removeVote(name: string): void {
+    this.store.removeVote(name);
+  }
+
+  /** Opens voting until the time given, or changes when open voting closes. */
+  openVoting(): void {
+    if (this.closes.valid)
+      this.store.openVoting(new Date(this.closes.value).toISOString());
+  }
+
+  changeVotingClose(): void {
+    if (this.closes.valid)
+      this.store.changeVotingClose(new Date(this.closes.value).toISOString());
+  }
+
+  closeVoting(): void {
+    this.store.closeVoting();
+  }
 
   newAward(): void {
     this.open(null, '', []);

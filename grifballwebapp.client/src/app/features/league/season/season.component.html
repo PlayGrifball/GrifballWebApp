@@ -130,6 +130,12 @@
       </div>
       <app-standings-race [seasonID]="shownSeasonID()" />
       }
+      @if (summary()?.awardVotingOpen) {
+        <p class="hud-panel season-voting" role="status">
+          Voting on this season's awards is open until {{votingCloses()}}.
+          <a class="hud-text-link" [routerLink]="['/season', shownSeasonID(), 'vote']">Vote on the awards</a>
+        </p>
+      }
       @if (summary()?.awards?.length) {
         <app-season-awards [awards]="summary()!.awards" [seasonID]="shownSeasonID()" />
       }

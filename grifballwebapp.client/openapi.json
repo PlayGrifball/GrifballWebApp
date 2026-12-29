@@ -15163,6 +15163,617 @@
           }
         ]
       }
+    },
+    "/seasons/{seasonID}/awards/voting": {
+      "get": {
+        "tags": [
+          "SeasonAwardVoting"
+        ],
+        "summary": "The season's award voting as staff set it up: its awards, where it is and when it closes. Commissioners and sysadmins only.",
+        "operationId": "GetSeasonAwardVoting",
+        "parameters": [
+          {
+            "name": "seasonID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AwardVotingDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/seasons/{seasonID}/awards/voting/awards": {
+      "post": {
+        "tags": [
+          "SeasonAwardVoting"
+        ],
+        "summary": "Puts an award to the vote: a name, and whether a player or a team can win it. Before voting opens. Commissioners and sysadmins only.",
+        "operationId": "SetUpSeasonAwardVote",
+        "parameters": [
+          {
+            "name": "seasonID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/SetUpAwardVoteRequestDto"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "SeasonAwardVoting"
+        ],
+        "summary": "Takes an award off the ballot, before voting opens. Commissioners and sysadmins only.",
+        "operationId": "RemoveSeasonAwardVote",
+        "parameters": [
+          {
+            "name": "seasonID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": true,
+            "description": "The award's name.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/seasons/{seasonID}/awards/voting/open": {
+      "post": {
+        "tags": [
+          "SeasonAwardVoting"
+        ],
+        "summary": "Opens voting on the awards set up, until a closing time (UTC). Commissioners and sysadmins only.",
+        "operationId": "OpenSeasonAwardVoting",
+        "parameters": [
+          {
+            "name": "seasonID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/AwardVotingCloseRequestDto"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/seasons/{seasonID}/awards/voting/closes": {
+      "put": {
+        "tags": [
+          "SeasonAwardVoting"
+        ],
+        "summary": "Changes when open voting closes. Commissioners and sysadmins only.",
+        "operationId": "ChangeSeasonAwardVotingClose",
+        "parameters": [
+          {
+            "name": "seasonID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/AwardVotingCloseRequestDto"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/seasons/{seasonID}/awards/voting/close": {
+      "post": {
+        "tags": [
+          "SeasonAwardVoting"
+        ],
+        "summary": "Closes open voting now and counts it: the winners are drafts, for staff to publish. Commissioners and sysadmins only.",
+        "operationId": "CloseSeasonAwardVoting",
+        "parameters": [
+          {
+            "name": "seasonID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/seasons/{seasonID}/voting/mine": {
+      "get": {
+        "tags": [
+          "SeasonAwardVoting"
+        ],
+        "summary": "The voting as the signed-in player sees it: whether it is open and they may vote, and while it is open its awards, who they may choose and their own choices.",
+        "operationId": "GetMyAwardVoting",
+        "parameters": [
+          {
+            "name": "seasonID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyAwardVotingDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "SeasonAwardVoting"
+        ],
+        "summary": "The signed-in player's vote on an award, or their changed vote; only the season's players (on a team's roster) vote, once an award.",
+        "operationId": "CastAwardVote",
+        "parameters": [
+          {
+            "name": "seasonID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/CastAwardVoteRequestDto"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -25120,6 +25731,8 @@
       },
       "SeasonSummaryDto": {
         "required": [
+          "awardVotingClosesAt",
+          "awardVotingOpen",
           "awards",
           "bracketMatchCount",
           "champions",
@@ -25260,6 +25873,16 @@
               "$ref": "#/components/schemas/SeasonAwardDto"
             },
             "description": "The season's awards (its MVP, named awards, records), in its source's order."
+          },
+          "awardVotingOpen": {
+            "type": "boolean",
+            "description": "The season's players are voting on awards now (#885): the page links to the ballot."
+          },
+          "awardVotingClosesAt": {
+            "type": "string",
+            "description": "When open voting closes; null when it isn't open.",
+            "format": "date-time",
+            "nullable": true
           }
         },
         "additionalProperties": false,
@@ -28613,6 +29236,228 @@
         },
         "additionalProperties": false,
         "description": "A season's award a player won, for their profile."
+      },
+      "AwardCandidates": {
+        "enum": [
+          "Player",
+          "Team"
+        ],
+        "type": "string",
+        "description": "Who an award voted on may go to: the season's players, or its teams."
+      },
+      "AwardVotingStage": {
+        "enum": [
+          "NotOpened",
+          "Open",
+          "Closed"
+        ],
+        "type": "string",
+        "description": "Where a season's award voting is: not opened, open until staff or the closing time end it, or closed (its results are drafts)."
+      },
+      "AwardBallotDto": {
+        "required": [
+          "name",
+          "candidates"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "candidates": {
+            "$ref": "#/components/schemas/AwardCandidates"
+          }
+        },
+        "additionalProperties": false,
+        "description": "An award the players vote on."
+      },
+      "AwardVotingDto": {
+        "required": [
+          "stage",
+          "openedAt",
+          "closesAt",
+          "awards"
+        ],
+        "type": "object",
+        "properties": {
+          "stage": {
+            "$ref": "#/components/schemas/AwardVotingStage"
+          },
+          "openedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "closesAt": {
+            "type": "string",
+            "description": "When voting closes by itself; null before it opens.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "awards": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AwardBallotDto"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "description": "A season's award voting as staff set it up. Never a count."
+      },
+      "SetUpAwardVoteRequestDto": {
+        "required": [
+          "name",
+          "candidates"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "candidates": {
+            "$ref": "#/components/schemas/AwardCandidates"
+          }
+        },
+        "additionalProperties": false,
+        "description": "An award to put to the vote."
+      },
+      "AwardVotingCloseRequestDto": {
+        "required": [
+          "closesAt"
+        ],
+        "type": "object",
+        "properties": {
+          "closesAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false,
+        "description": "When voting closes, in UTC."
+      },
+      "AwardCandidateDto": {
+        "required": [
+          "userID",
+          "teamID",
+          "name",
+          "teamName"
+        ],
+        "type": "object",
+        "properties": {
+          "userID": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true,
+            "description": "The player; null for a team."
+          },
+          "teamID": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true,
+            "description": "The team: a team candidate itself, or a player's."
+          },
+          "name": {
+            "type": "string"
+          },
+          "teamName": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "A player or a team a voter may choose."
+      },
+      "MyAwardBallotDto": {
+        "required": [
+          "name",
+          "candidates",
+          "options",
+          "myUserID",
+          "myTeamID"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "candidates": {
+            "$ref": "#/components/schemas/AwardCandidates"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AwardCandidateDto"
+            }
+          },
+          "myUserID": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "myTeamID": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "An open award as its voter sees it: who they may choose, and who they chose (theirs alone)."
+      },
+      "MyAwardVotingDto": {
+        "required": [
+          "stage",
+          "closesAt",
+          "canVote",
+          "awards"
+        ],
+        "type": "object",
+        "properties": {
+          "stage": {
+            "$ref": "#/components/schemas/AwardVotingStage"
+          },
+          "closesAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "canVote": {
+            "type": "boolean",
+            "description": "They are on a team's roster of the season (captains too)."
+          },
+          "awards": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MyAwardBallotDto"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "description": "A season's voting as one of its viewers sees it."
+      },
+      "CastAwardVoteRequestDto": {
+        "required": [
+          "award",
+          "userID",
+          "teamID"
+        ],
+        "type": "object",
+        "properties": {
+          "award": {
+            "type": "string"
+          },
+          "userID": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "teamID": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "A vote: the award, and the player or the team chosen."
       }
     },
     "securitySchemes": {
@@ -28797,6 +29642,9 @@
     },
     {
       "name": "SeasonAwards"
+    },
+    {
+      "name": "SeasonAwardVoting"
     }
   ]
 }
