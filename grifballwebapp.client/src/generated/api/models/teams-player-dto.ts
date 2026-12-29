@@ -11,4 +11,5 @@ export interface TeamsPlayerDto {
    */
   region: string | null;
   round: number | null;
+  winningBid?: number | null;
 }

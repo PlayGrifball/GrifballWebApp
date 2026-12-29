@@ -17,4 +17,5 @@ export interface TeamPagePlayerDto {
   region: string | null;
   teamPlayerID: number;
   userID: number;
+  winningBid?: number | null;
 }

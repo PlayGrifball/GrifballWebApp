@@ -78,6 +78,12 @@ public sealed class PlayerValueDto
     public int? Value { get; init; }
 }
 
+/// <summary>The player whose highest bid is taken away.</summary>
+public sealed class RemoveBidDto
+{
+    public required int PersonID { get; init; }
+}
+
 /// <summary>A bid, by the captain asking, or by staff for <see cref="CaptainID"/>.</summary>
 public sealed class PlaceBidDto
 {

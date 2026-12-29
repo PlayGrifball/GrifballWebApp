@@ -10,4 +10,5 @@ export interface SeasonTeamMemberDto {
   region: string | null;
   teamPlayerID: number;
   userID: number;
+  winningBid?: number | null;
 }

@@ -25,7 +25,7 @@ public class BidDraftController(BidDraftService bids) : ControllerBase
     /// <summary>Chooses how the season is drafted (until its draft starts) and sets a bid draft's rules (while the captains are unlocked).</summary>
     [Authorize(Roles = "Commissioner,Sysadmin")]
     [AllowAccessToken]
-    [HttpPut("seasons/{seasonID:int}/draft/settings", Name = "SetDraftSettings")]
+    [HttpPost("seasons/{seasonID:int}/draft/settings", Name = "SetDraftSettings")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized, "application/problem+json")]
@@ -47,7 +47,7 @@ public class BidDraftController(BidDraftService bids) : ControllerBase
     /// <summary>Sets what players are worth: a captain's value comes out of their money, any other player's is the lowest bid on them.</summary>
     [Authorize(Roles = "Commissioner,Sysadmin")]
     [AllowAccessToken]
-    [HttpPut("seasons/{seasonID:int}/draft/values", Name = "SetPlayerValues")]
+    [HttpPost("seasons/{seasonID:int}/draft/values", Name = "SetPlayerValues")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized, "application/problem+json")]
@@ -76,28 +76,42 @@ public class BidDraftController(BidDraftService bids) : ControllerBase
     /// <summary>Takes the highest bid on a player away: no bid on them then.</summary>
     [Authorize(Roles = "Commissioner,Sysadmin")]
     [AllowAccessToken]
-    [HttpDelete("seasons/{seasonID:int}/draft/bids/{personID:int}", Name = "RemoveBid")]
+    [HttpPost("seasons/{seasonID:int}/draft/bids/remove", Name = "RemoveBid")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized, "application/problem+json")]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden, "application/problem+json")]
-    public async Task<IActionResult> RemoveBid([FromRoute] int seasonID, [FromRoute] int personID, CancellationToken ct)
+    public async Task<IActionResult> RemoveBid([FromRoute] int seasonID, [FromBody] RemoveBidDto dto, CancellationToken ct)
     {
-        await bids.RemoveBidAsync(seasonID, personID, ct);
+        await bids.RemoveBidAsync(seasonID, dto.PersonID, ct);
         return NoContent();
     }
 
-    /// <summary>Ends the bidding (the captains pick the players left in turn), or opens it again.</summary>
+    /// <summary>Ends the bidding: the captains pick the players left in turn. Refused while a bid is open.</summary>
     [Authorize(Roles = "Commissioner,Sysadmin")]
     [AllowAccessToken]
-    [HttpPut("seasons/{seasonID:int}/draft/bidding-ended", Name = "SetBiddingEnded")]
+    [HttpPost("seasons/{seasonID:int}/draft/bidding/end", Name = "EndBidding")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized, "application/problem+json")]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden, "application/problem+json")]
-    public async Task<IActionResult> SetBiddingEnded([FromRoute] int seasonID, [FromBody] bool ended, CancellationToken ct)
+    public async Task<IActionResult> EndBidding([FromRoute] int seasonID, CancellationToken ct)
     {
-        await bids.EndBiddingAsync(seasonID, ended, ct);
+        await bids.EndBiddingAsync(seasonID, ended: true, ct);
+        return NoContent();
+    }
+
+    /// <summary>Opens the bidding again after it was ended.</summary>
+    [Authorize(Roles = "Commissioner,Sysadmin")]
+    [AllowAccessToken]
+    [HttpPost("seasons/{seasonID:int}/draft/bidding/reopen", Name = "ReopenBidding")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden, "application/problem+json")]
+    public async Task<IActionResult> ReopenBidding([FromRoute] int seasonID, CancellationToken ct)
+    {
+        await bids.EndBiddingAsync(seasonID, ended: false, ct);
         return NoContent();
     }
 }

@@ -11,7 +11,8 @@ namespace GrifballWebApp.Application.Live;
 
 /// <summary>A season's draft as its page shows it: what its reads give (the teams, the player pool, the lock, and a bid draft's
 /// bids and money; null for a season drafted in turns).</summary>
-public sealed record DraftLiveDto(int SeasonID, List<TeamResponseDto> Teams, List<PlayerDto> Pool, bool CaptainsLocked, BidDraftDto? Bids = null);
+public sealed record DraftLiveDto(int SeasonID, List<TeamResponseDto> Teams, List<PlayerDto> Pool, bool CaptainsLocked,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] BidDraftDto? Bids = null);
 
 /// <summary>
 /// A season's page as it shows it: its summary (header, champions, awards), standings, scheduled and unscheduled matches
