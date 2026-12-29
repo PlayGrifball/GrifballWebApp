@@ -9,7 +9,8 @@
 #
 # SKIP_IF_DOWN=true (the backup CronJobs of an onDemand database, grif.skipIfDownEnv): a server that never took a
 # connection in WAIT_SECONDS - stopped, with no room on its node to start, say - ends the script successfully, saying so.
-# One that answers and isn't well still fails it.
+# One that answers and isn't well still fails it, and so does Sablier not answering ($sablier, the template's poke): nothing
+# asked the server to start then.
 #
 # wait_hook runs on every try (onDemand: the template's Sablier poke) and may set wait_note, added to that line.
 
@@ -57,11 +58,11 @@ still_waiting() {
     lasting_since=""
   fi
   if [ "$now" -ge "$wait_end" ]; then
-    if [ "${2:-}" = down ] && [ "${SKIP_IF_DOWN:-}" = true ]; then
+    if [ "${2:-}" = down ] && [ "${SKIP_IF_DOWN:-}" = true ] && [ "${sablier:-answering}" = answering ]; then
       echo "Skipped: not started after $(( (now - wait_start) / 60 ))m: $1"
       exit 0
     fi
-    echo "Giving up after $(( (now - wait_start) / 60 ))m: $1"
+    echo "Giving up after $(( (now - wait_start) / 60 ))m: $1$wait_note"
     exit 1
   fi
   wait_hook

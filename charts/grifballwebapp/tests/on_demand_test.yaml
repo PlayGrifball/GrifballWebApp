@@ -684,6 +684,8 @@ tests:
       # The whole wait and 5 minutes for the deletes: a shorter deadline fails the Job before it can skip.
       - equal: { path: spec.jobTemplate.spec.activeDeadlineSeconds, value: 1200 }
         template: templates/backup-retention.yaml
+      - equal: { path: spec.jobTemplate.spec.activeDeadlineSeconds, value: 4500 }
+        template: templates/backup-scheduled.yaml
       - notContains: { path: "spec.template.spec.initContainers[0].env", content: { name: SKIP_IF_DOWN }, any: true }
         template: templates/migrations-job.yaml
 
@@ -758,3 +760,15 @@ tests:
       - notExists: { path: 'metadata.labels["sablier.group"]' }
         template: templates/mssql.yaml
         documentSelector: { path: kind, value: Deployment }
+
+  - it: keeps PostgreSQL's retention at 10 minutes, as it only deletes files and waits for no server
+    set:
+      onDemand.enabled: true
+      mssql.enabled: false
+      database.provider: postgres
+      postgres.enabled: true
+      migrations: { databaseWaitSeconds: 900, backup: { retention: { enabled: true } } }
+    template: templates/backup-retention.yaml
+    asserts:
+      - equal: { path: spec.jobTemplate.spec.activeDeadlineSeconds, value: 600 }
+      - notContains: { path: "spec.jobTemplate.spec.template.spec.containers[0].env", content: { name: SKIP_IF_DOWN }, any: true }

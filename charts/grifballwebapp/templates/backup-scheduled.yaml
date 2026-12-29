@@ -30,7 +30,8 @@ spec:
   jobTemplate:
     spec:
       backoffLimit: 1
-      activeDeadlineSeconds: 3600
+      # The wait for the database, then an hour for the backup.
+      activeDeadlineSeconds: {{ add (int $m.databaseWaitSeconds) 3600 }}
       template:
         metadata:
           labels:
