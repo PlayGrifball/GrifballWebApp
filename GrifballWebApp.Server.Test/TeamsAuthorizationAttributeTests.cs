@@ -9,14 +9,14 @@ public class TeamsAuthorizationAttributeTests
     private static string? Roles(Type type, string method) =>
         ControllerTestHelpers.ActionAuthorize(type, method)?.Roles;
 
-    [TestCase(nameof(TeamsController.AddCaptain), "Commissioner")]
-    [TestCase(nameof(TeamsController.ResortCaptain), "Commissioner")]
-    [TestCase(nameof(TeamsController.RemoveCaptain), "Commissioner")]
-    [TestCase(nameof(TeamsController.RemovePlayerFromTeam), "Commissioner")]
-    [TestCase(nameof(TeamsController.MovePlayerToTeam), "Commissioner")]
-    [TestCase(nameof(TeamsController.LockCaptains), "Commissioner")]
-    [TestCase(nameof(TeamsController.UnlockCaptains), "Commissioner")]
-    [TestCase(nameof(TeamsController.AddPlayerToTeam), "Commissioner,Player")]
+    [TestCase(nameof(TeamsController.AddCaptain), "Commissioner,Sysadmin")]
+    [TestCase(nameof(TeamsController.ResortCaptain), "Commissioner,Sysadmin")]
+    [TestCase(nameof(TeamsController.RemoveCaptain), "Commissioner,Sysadmin")]
+    [TestCase(nameof(TeamsController.RemovePlayerFromTeam), "Commissioner,Sysadmin")]
+    [TestCase(nameof(TeamsController.MovePlayerToTeam), "Commissioner,Sysadmin")]
+    [TestCase(nameof(TeamsController.LockCaptains), "Commissioner,Sysadmin")]
+    [TestCase(nameof(TeamsController.UnlockCaptains), "Commissioner,Sysadmin")]
+    [TestCase(nameof(TeamsController.AddPlayerToTeam), "Commissioner,Sysadmin,Player")]
     [TestCase(nameof(TeamsController.GetTeams), null)]
     [TestCase(nameof(TeamsController.GetPlayerPool), null)]
     [TestCase(nameof(TeamsController.AreCaptainsLocked), null)]

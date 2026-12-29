@@ -113,14 +113,14 @@ done by someone (a schedule applied, a job paused) is the token's user name (`To
 | `list_duplicate_users` | Sysadmin | Possible duplicate users, as the claims page lists them |
 | `list_user_merges` | Sysadmin | The merges of users, newest first, with their IDs |
 | `decide_reschedule` | Commissioner, Sysadmin | Approves or rejects a reschedule request |
-| `report_season_match_game` | Commissioner | Reports a Halo game as one of a season match's games |
-| `forfeit_season_match` | Commissioner | Home, away or both forfeit |
-| `undo_season_match_result` | Commissioner | Undoes a match's result |
-| `set_season_match_time` | Commissioner | Schedules a match, in UTC |
-| `generate_season_matches` | Commissioner | Makes a season's matches (refused once one is played) |
-| `create_season_bracket` | Commissioner | Makes the playoff bracket (refused once it's played) |
-| `seed_season_bracket` | Commissioner | Seeds the bracket by the standings |
-| `set_captains_locked` | Commissioner | Locks or unlocks the draft's captains |
+| `report_season_match_game` | Commissioner, Sysadmin | Reports a Halo game as one of a season match's games |
+| `forfeit_season_match` | Commissioner, Sysadmin | Home, away or both forfeit |
+| `undo_season_match_result` | Commissioner, Sysadmin | Undoes a match's result |
+| `set_season_match_time` | Commissioner, Sysadmin | Schedules a match, in UTC |
+| `generate_season_matches` | Commissioner, Sysadmin | Makes a season's matches (refused once one is played) |
+| `create_season_bracket` | Commissioner, Sysadmin | Makes the playoff bracket (refused once it's played) |
+| `seed_season_bracket` | Commissioner, Sysadmin | Seeds the bracket by the standings |
+| `set_captains_locked` | Commissioner, Sysadmin | Locks or unlocks the draft's captains |
 | `decide_gamertag_claim` | Sysadmin | Approves or rejects a gamertag claim |
 | `reopen_gamertag_claim` | Sysadmin | Takes a claim's rejection back: it's pending again |
 | `set_user_gamertag` | Sysadmin | Sets a user's gamertag by site user ID or Discord ID, with the rules a verification follows (a player proves theirs: `/verify`). A Discord user with no account gets one made (give `discordUsername`), or takes over the account signed in with their Discord or a placeholder linked to them |

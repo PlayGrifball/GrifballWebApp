@@ -43,7 +43,6 @@ public class DiscordCaller
 
         public static readonly string[] Anyone = [];
         public static readonly IReadOnlyList<string> Staff = SiteRoles.Staff;
-        public static readonly string[] CommissionerOnly = [Commissioner];
         public static readonly string[] SysadminOnly = [Sysadmin];
         public static readonly string[] PlayerOrSysadmin = [Player, Sysadmin];
     }

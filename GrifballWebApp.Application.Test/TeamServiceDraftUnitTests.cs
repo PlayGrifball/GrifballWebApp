@@ -166,6 +166,24 @@ internal sealed class TeamServiceDraftUnitTests : ApplicationDbContextTests
     }
 
     [Test]
+    public async Task AddPlayerToTeam_ByASysadmin_PlacesAPlayer_AsACommissionerMay()
+    {
+        await SeedSeasonUser(1, "alice");
+        await SeedSeasonUser(2, "bob");
+        await SeedSeasonUser(3, "admin");
+        Context.Add(SeasonSignup.Seed(SeasonID, 1));
+        Context.Add(SeasonSignup.Seed(SeasonID, 2));
+        var sysadmin = await Context.Roles.SingleAsync(r => r.Name == "Sysadmin");
+        Context.UserRoles.Add(new GrifballWebApp.Domain.Players.UserRole { UserId = 3, RoleId = sysadmin.Id });
+        await Context.SaveChangesAsync();
+        await _service.AddCaptain(new CaptainPlacementDto { SeasonID = SeasonID, PersonID = 1, OrderNumber = 1 }, resortOnly: false);
+
+        await _service.AddPlayerToTeam(new AddPlayerToTeamRequestDto { SeasonID = SeasonID, PersonID = 2, CaptainID = 1 }, requestorId: 3);
+
+        Assert.That((await Context.Teams.WithRoster().SingleAsync()).TeamPlayers.Select(tp => tp.UserID), Does.Contain(2));
+    }
+
+    [Test]
     public async Task AddPlayerToTeam_ByNonCaptainNonCommissioner_Throws()
     {
         await SeedSeasonUser(1, "alice");

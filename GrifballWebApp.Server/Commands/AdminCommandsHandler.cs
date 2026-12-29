@@ -288,7 +288,7 @@ public class AdminCommandsHandler
             await OpenReportModal(context, match, replaces);
             return;
         }
-        if (await Staff(context, DiscordCaller.Roles.CommissionerOnly) is null || await _lookups.SeasonMatchFor(context, match, SeasonViewer.Staff) is not int id)
+        if (await Staff(context, DiscordCaller.Roles.Staff) is null || await _lookups.SeasonMatchFor(context, match, SeasonViewer.Staff) is not int id)
             return;
         if (!Guid.TryParse(gameID.Trim(), out var matchID) || matchID == Guid.Empty)
         {
@@ -304,7 +304,7 @@ public class AdminCommandsHandler
     /// </summary>
     private async Task<int?> MatchBeforeResponding(IDiscordInteractionContext context, string match)
     {
-        return await _caller.RequireBeforeResponding(context, DiscordCaller.Roles.CommissionerOnly) is null
+        return await _caller.RequireBeforeResponding(context, DiscordCaller.Roles.Staff) is null
             ? null
             : await _lookups.SeasonMatchBeforeResponding(context, match, SeasonViewer.Staff);
     }
@@ -354,7 +354,7 @@ public class AdminCommandsHandler
 
     public async Task Forfeit(IDiscordInteractionContext context, string match, ForfeitSide side)
     {
-        if (await Staff(context, DiscordCaller.Roles.CommissionerOnly) is null || await _lookups.SeasonMatchFor(context, match, SeasonViewer.Staff) is not int id)
+        if (await Staff(context, DiscordCaller.Roles.Staff) is null || await _lookups.SeasonMatchFor(context, match, SeasonViewer.Staff) is not int id)
             return;
         await Act(context, () => side switch
         {
@@ -366,7 +366,7 @@ public class AdminCommandsHandler
 
     public async Task UndoResult(IDiscordInteractionContext context, string match)
     {
-        if (await Staff(context, DiscordCaller.Roles.CommissionerOnly) is null || await _lookups.SeasonMatchFor(context, match, SeasonViewer.Staff) is not int id)
+        if (await Staff(context, DiscordCaller.Roles.Staff) is null || await _lookups.SeasonMatchFor(context, match, SeasonViewer.Staff) is not int id)
             return;
         await Act(context, () => _seasonMatches.UndoResult(id), "The result is undone.");
     }
@@ -379,7 +379,7 @@ public class AdminCommandsHandler
             await OpenTimeModal(context, match);
             return;
         }
-        if (await Staff(context, DiscordCaller.Roles.CommissionerOnly) is null || await _lookups.SeasonMatchFor(context, match, SeasonViewer.Staff) is not int id)
+        if (await Staff(context, DiscordCaller.Roles.Staff) is null || await _lookups.SeasonMatchFor(context, match, SeasonViewer.Staff) is not int id)
             return;
         if (!CommandLookups.TryParseUtc(time, out var when))
         {
@@ -423,7 +423,7 @@ public class AdminCommandsHandler
 
     public async Task GenerateMatches(IDiscordInteractionContext context, string? season, int homeMatchesPerTeam, int bestOf)
     {
-        if (await Staff(context, DiscordCaller.Roles.CommissionerOnly) is null || await _lookups.SeasonFor(context, season, SeasonPurpose.Active, SeasonViewer.Staff) is not int id)
+        if (await Staff(context, DiscordCaller.Roles.Staff) is null || await _lookups.SeasonFor(context, season, SeasonPurpose.Active, SeasonViewer.Staff) is not int id)
             return;
         if (homeMatchesPerTeam <= 0 || bestOf <= 0)
         {
@@ -442,7 +442,7 @@ public class AdminCommandsHandler
             await OpenBracketModal(context, season, participants, bestOf);
             return;
         }
-        if (await Staff(context, DiscordCaller.Roles.CommissionerOnly) is null || await _lookups.SeasonFor(context, season, SeasonPurpose.Active, SeasonViewer.Staff) is not int id)
+        if (await Staff(context, DiscordCaller.Roles.Staff) is null || await _lookups.SeasonFor(context, season, SeasonPurpose.Active, SeasonViewer.Staff) is not int id)
             return;
         if (participants <= 0)
         {
@@ -456,7 +456,7 @@ public class AdminCommandsHandler
     /// <summary>The bracket modal: the season is looked up first (a name may hold the custom ID's separator), and travels as its ID.</summary>
     private async Task OpenBracketModal(IDiscordInteractionContext context, string? season, int participants, int bestOf)
     {
-        if (await _caller.RequireBeforeResponding(context, DiscordCaller.Roles.CommissionerOnly) is null)
+        if (await _caller.RequireBeforeResponding(context, DiscordCaller.Roles.Staff) is null)
             return;
         if (await _lookups.Season(season, SeasonPurpose.Active, SeasonViewer.Staff) is not int id)
         {
@@ -481,7 +481,7 @@ public class AdminCommandsHandler
 
     public async Task SeedBracket(IDiscordInteractionContext context, string? season)
     {
-        if (await Staff(context, DiscordCaller.Roles.CommissionerOnly) is null || await _lookups.SeasonFor(context, season, SeasonPurpose.Current, SeasonViewer.Staff) is not int id)
+        if (await Staff(context, DiscordCaller.Roles.Staff) is null || await _lookups.SeasonFor(context, season, SeasonPurpose.Current, SeasonViewer.Staff) is not int id)
             return;
         await _brackets.SetSeeds(id);
         await context.Reply("The bracket is seeded by the standings.");
@@ -489,7 +489,7 @@ public class AdminCommandsHandler
 
     public async Task LockCaptains(IDiscordInteractionContext context, string? season, bool @lock)
     {
-        if (await Staff(context, DiscordCaller.Roles.CommissionerOnly) is null || await _lookups.SeasonFor(context, season, SeasonPurpose.Upcoming, SeasonViewer.Staff) is not int id)
+        if (await Staff(context, DiscordCaller.Roles.Staff) is null || await _lookups.SeasonFor(context, season, SeasonPurpose.Upcoming, SeasonViewer.Staff) is not int id)
             return;
         await _teams.LockCaptains(id, @lock);
         await context.Reply(@lock ? "The captains are locked." : "The captains are unlocked.");

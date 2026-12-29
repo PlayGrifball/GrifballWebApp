@@ -24,7 +24,7 @@ public sealed record DraftDrag(bool IsTeam, int PersonID, int? OverCaptainID, bo
 public sealed record DraftDragSeen(int SeasonID, string ConnectionID, string Name, DraftDrag Drag);
 
 /// <summary>
-/// Whose drags the draft board shows the others: those who could make the move. A commissioner, any; the captain on deck,
+/// Whose drags the draft board shows the others: those who could make the move. A commissioner or sysadmin, any; the captain on deck,
 /// once the captains are locked, their pick: a player signed up and on no team, over their own team or none.
 /// </summary>
 public class DraftDragAccess(TeamService teams, IApplicationDbContext context)
@@ -32,7 +32,7 @@ public class DraftDragAccess(TeamService teams, IApplicationDbContext context)
     /// <summary>The name to show <paramref name="drag"/> by; null for one that isn't shown.</summary>
     public virtual async Task<string?> Dragger(int seasonID, int userID, IReadOnlyCollection<string> roles, DraftDrag drag, CancellationToken ct = default)
     {
-        if (!roles.Contains(SiteRoles.Commissioner) && !await IsPicking(seasonID, userID, roles, drag, ct))
+        if (!SiteRoles.IsInAnyRole(roles, SiteRoles.Staff) && !await IsPicking(seasonID, userID, roles, drag, ct))
             return null;
         return await context.Users.AsNoTracking()
             .Where(u => u.Id == userID)

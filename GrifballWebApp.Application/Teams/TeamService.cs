@@ -1,4 +1,5 @@
-﻿using GrifballWebApp.Application.Database;
+﻿using GrifballWebApp.Application.Identity;
+using GrifballWebApp.Application.Database;
 using GrifballWebApp.Domain.League;
 using GrifballWebApp.Domain.Players;
 using GrifballWebApp.Domain.Shared;
@@ -212,13 +213,13 @@ public class TeamService
             throw new TeamServiceException($"that menu is from an earlier pick: it is {await CaptainName(current, ct)}'s turn now, so pick from the latest on-deck message.");
 
         // Need check that player is captain and is their turn
-        var isCommissioner = await _context.Users
+        var isStaff = await _context.Users
             .Where(u => u.Id == requestorId)
-            .Where(u => u.UserRoles.Any(r => r.Role.Name == "Commissioner"))
+            .Where(u => u.UserRoles.Any(r => SiteRoles.Staff.Contains(r.Role.Name!)))
             .AnyAsync(ct);
 
         // Make sure it is valid for this person to be making this request
-        if (isCommissioner is false)
+        if (isStaff is false)
         {
             var isCaptain = team.IsCaptainedBy(requestorId);
 
@@ -227,7 +228,7 @@ public class TeamService
                 throw new TeamServiceException("You cannot make picks on behalf of another captain unless you are the commissioner");
             }
 
-            // Captains pick once the draft order is set; a commissioner may place a player any time.
+            // Captains pick once the draft order is set; a commissioner or sysadmin may place a player any time.
             if (await AreCaptainsLocked(dto.SeasonID, ct) is false)
                 throw new TeamServiceException("The draft has not started: the captains are not locked yet");
 

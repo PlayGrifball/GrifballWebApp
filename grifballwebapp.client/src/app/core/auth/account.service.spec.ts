@@ -79,6 +79,12 @@ describe('AccountService', () => {
       expect(service.displayName()).toBe('Commish');
     });
 
+    it('lets a sysadmin do everything a commissioner may', async () => {
+      const service = signedInAs({ ...player, isSysAdmin: true });
+      await firstValueFrom(service.whenKnown());
+      expect(service.isEventOrganizer()).toBeTrue();
+    });
+
     it('is a visitor when the API answers 204 No Content', async () => {
       const service = signedInAs(null);
 

@@ -4,15 +4,11 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { provideRouter } from '@angular/router';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { Component } from '@angular/core';
-import { VodReviewComponent } from './vodReview/vodReview.component';
 import { ProvenanceComponent } from './provenance/provenance.component';
 import { HistoricalImportComponent, interval, removalText, size } from './historicalImport.component';
 import { isActive, JOB_POLL_MS } from './historicalImport.store';
 import type { HistoricalImportJobDto, HistoricalImportJobSummaryDto, HistoricalImportReport, HistoricalImportScheduleDto, HistoricalSourceDto } from '@api/models';
 
-/** The VOD review (tested on its own): here only where it sits, without its requests. */
-@Component({ selector: 'app-vod-review', template: '' })
-class StubVodReview {}
 @Component({ selector: 'app-provenance', template: '' })
 class StubProvenance {}
 
@@ -57,7 +53,7 @@ describe('HistoricalImportComponent', () => {
     TestBed.configureTestingModule({
       providers: [provideHttpClient(withXhr()), provideHttpClientTesting(), provideRouter([]), { provide: MatSnackBar, useValue: snackBar }],
     });
-    TestBed.overrideComponent(HistoricalImportComponent, { remove: { imports: [VodReviewComponent, ProvenanceComponent] }, add: { imports: [StubVodReview, StubProvenance] } });
+    TestBed.overrideComponent(HistoricalImportComponent, { remove: { imports: [ProvenanceComponent] }, add: { imports: [StubProvenance] } });
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(HistoricalImportComponent);
     fixture.detectChanges();
@@ -108,7 +104,6 @@ describe('HistoricalImportComponent', () => {
     expect(text(jobRows[1])).toContain('1 to decide');
     expect(text(el().querySelector('.hi-schedule'))).toContain('Every 1 day');
     expect(button('Pause schedule')).toBeTruthy();
-    expect(el().querySelector('app-vod-review')).withContext('The VOD review list, between the jobs and the sources').not.toBeNull();
   });
 
   it('says when nothing could be loaded, or there are no jobs', async () => {

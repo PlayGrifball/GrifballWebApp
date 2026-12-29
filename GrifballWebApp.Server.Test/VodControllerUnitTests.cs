@@ -24,10 +24,10 @@ public class VodControllerUnitTests
     [TestCase(nameof(VodController.ForSeasonMatch), false)]
     [TestCase(nameof(VodController.ForTeam), false)]
     [TestCase(nameof(VodController.ForPlayer), false)]
-    public void OnlyTheReview_IsForSysadmins(string action, bool sysadmin)
+    public void OnlyTheReview_IsForStaff(string action, bool staff)
     {
         var authorize = typeof(VodController).GetMethod(action)!.GetCustomAttribute<AuthorizeAttribute>();
-        Assert.That(authorize?.Roles, sysadmin ? (NUnit.Framework.Constraints.IResolveConstraint)Is.EqualTo("Sysadmin") : Is.Null);
+        Assert.That(authorize?.Roles, staff ? (NUnit.Framework.Constraints.IResolveConstraint)Is.EqualTo("Commissioner,Sysadmin") : Is.Null);
     }
 }
 

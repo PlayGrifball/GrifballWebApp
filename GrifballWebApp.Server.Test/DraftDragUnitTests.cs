@@ -66,6 +66,15 @@ public class DraftDragUnitTests : SqliteGrifballContextFixture
     private int Shown => _others.ReceivedCalls().Count(c => c.GetMethodInfo().Name == nameof(ILiveHubClient.DraftDragged));
 
     [Test]
+    public async Task ASysadminsDrag_IsShownToo()
+    {
+        var (season, _, pick) = await Draft(locked: false);
+        var sysadmin = await AddUser(98, "Admin");
+
+        Assert.That(await new DraftDragAccess(Teams(), Db).Dragger(season.SeasonID, sysadmin.Id, [SiteRoles.Sysadmin], pick), Is.EqualTo("Admin"));
+    }
+
+    [Test]
     public async Task ACommissionersDrag_IsShownToTheOthersOnThatDraft_UnderTheirShownName()
     {
         var season = await AddSeason("Drafting");

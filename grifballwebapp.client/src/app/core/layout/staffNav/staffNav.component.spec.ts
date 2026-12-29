@@ -15,14 +15,14 @@ describe('StaffNavComponent', () => {
   });
 
   it("lists the commissioners' pages, and none of the sysadmins'", () => {
-    expect(titles()).toEqual(['Dashboard', 'Seasons', 'Late League', 'Stat Flags', 'Audit Log', 'Court Models', 'Excel Exporter']);
+    expect(titles()).toEqual(['Dashboard', 'Seasons', 'Late League', 'Stat Flags', 'VOD Review', 'Audit Log', 'Excel Exporter']);
     expect(el().querySelector('nav')!.getAttribute('aria-label')).toBe('Commissioner');
   });
 
   it("lists the sysadmins' pages on theirs, user management among them", () => {
     fixture.componentRef.setInput('area', 'sysadmin');
     fixture.detectChanges();
-    expect(titles()).toEqual(['Overview', 'User Management', 'Historical Import', 'Jobs', 'Telemetry', 'Infinite Client', 'Database Backup']);
+    expect(titles()).toEqual(['Overview', 'User Management', 'Historical Import', 'Jobs', 'Court Models', 'Telemetry', 'Infinite Client', 'Database Backup']);
     expect(el().querySelector('button')!.textContent).toContain('SysAdmin menu');
   });
 

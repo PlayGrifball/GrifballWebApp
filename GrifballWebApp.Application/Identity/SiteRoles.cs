@@ -18,7 +18,10 @@ public static class SiteRoles
     /// <summary>Who may pull games from Halo for a page (a season match's): any player, as staff may.</summary>
     public const string Pullers = Player + "," + Commissioner + "," + Sysadmin;
 
-    /// <summary>The league's staff: who run seasons and see one not announced yet (#435).</summary>
+    /// <summary>
+    /// The league's staff: who run seasons and see one not announced yet (#435). A sysadmin may do everything a commissioner
+    /// may, so nothing is a commissioner's alone: an action is for <see cref="Staff"/>, or for <see cref="Sysadmin"/>.
+    /// </summary>
     public static readonly IReadOnlyList<string> Staff = [Commissioner, Sysadmin];
 
     /// <summary>Whether <paramref name="held"/> has one of <paramref name="roles"/>; with none named, anyone does.</summary>

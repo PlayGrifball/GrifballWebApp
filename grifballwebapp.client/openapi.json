@@ -10071,7 +10071,7 @@
         "tags": [
           "SeasonMatch"
         ],
-        "summary": "Forfeits the match for the home team. Commissioners only.",
+        "summary": "Forfeits the match for the home team. Commissioners and sysadmins only.",
         "operationId": "HomeForfeit",
         "parameters": [
           {
@@ -10131,7 +10131,7 @@
         "tags": [
           "SeasonMatch"
         ],
-        "summary": "Forfeits the match for the away team. Commissioners only.",
+        "summary": "Forfeits the match for the away team. Commissioners and sysadmins only.",
         "operationId": "AwayForfeit",
         "parameters": [
           {
@@ -10191,7 +10191,7 @@
         "tags": [
           "SeasonMatch"
         ],
-        "summary": "Forfeits the match for both teams. Commissioners only.",
+        "summary": "Forfeits the match for both teams. Commissioners and sysadmins only.",
         "operationId": "DoubleForfeit",
         "parameters": [
           {
@@ -10251,7 +10251,7 @@
         "tags": [
           "SeasonMatch"
         ],
-        "summary": "Undoes a match's recorded result (a forfeit or a finished series), leaving it to be decided again. Commissioners only.",
+        "summary": "Undoes a match's recorded result (a forfeit or a finished series), leaving it to be decided again. Commissioners and sysadmins only.",
         "operationId": "UndoResult",
         "parameters": [
           {
@@ -10393,7 +10393,7 @@
         "tags": [
           "SeasonMatch"
         ],
-        "summary": "Edits a game entered by hand. Commissioners only.",
+        "summary": "Edits a game entered by hand. Commissioners and sysadmins only.",
         "operationId": "EditManualGame",
         "parameters": [
           {
@@ -10476,7 +10476,7 @@
         "tags": [
           "SeasonMatch"
         ],
-        "summary": "Removes a game from the series. Commissioners only.",
+        "summary": "Removes a game from the series. Commissioners and sysadmins only.",
         "operationId": "RemoveGame",
         "parameters": [
           {
@@ -11372,7 +11372,7 @@
         "tags": [
           "StaffCourtModels"
         ],
-        "summary": "Every map version replays were played on with where its court model stands, in the order the film job\n            renders them. Commissioners and sysadmins only.",
+        "summary": "Every map version replays were played on with where its court model stands, in the order the film job\n            renders them. Sysadmins only.",
         "operationId": "GetCourtModelQueue",
         "responses": {
           "200": {
@@ -11421,7 +11421,7 @@
         "tags": [
           "StaffCourtModels"
         ],
-        "summary": "Puts a map version at the very front of the queue, ahead of the ones asked for before. 404 when no replay\n            was played on it, 409 when it is being rendered or already finished. Commissioners and sysadmins only. A normal\n            staff write (it only orders the film job's own work), so a token may call it too.",
+        "summary": "Puts a map version at the very front of the queue, ahead of the ones asked for before. 404 when no replay\n            was played on it, 409 when it is being rendered or already finished. Sysadmins only. A normal\n            staff write (it only orders the film job's own work), so a token may call it too.",
         "operationId": "RenderCourtModelNext",
         "parameters": [
           {
@@ -11500,7 +11500,7 @@
         "tags": [
           "StaffCourtModels"
         ],
-        "summary": "Has a finished court model made once more, at the very front of the queue; the one it has is served until\n            the new one is done. 404 when no replay was played on the map version, 409 when its model is not finished.\n            Commissioners and sysadmins only. A normal staff write, so a token may call it too.",
+        "summary": "Has a finished court model made once more, at the very front of the queue; the one it has is served until\n            the new one is done. 404 when no replay was played on the map version, 409 when its model is not finished.\n            Sysadmins only. A normal staff write, so a token may call it too.",
         "operationId": "RenderCourtModelAgain",
         "parameters": [
           {
@@ -11579,7 +11579,7 @@
         "tags": [
           "StaffCourtModels"
         ],
-        "summary": "Takes back the staff's ask for a map version: it waits its own turn again (a finished one is not made\n            again). Nothing to do when it was not asked for. Commissioners and sysadmins only. A normal staff write, so a\n            token may call it too.",
+        "summary": "Takes back the staff's ask for a map version: it waits its own turn again (a finished one is not made\n            again). Nothing to do when it was not asked for. Sysadmins only. A normal staff write, so a\n            token may call it too.",
         "operationId": "CancelCourtModelRenderNext",
         "parameters": [
           {
@@ -13853,7 +13853,7 @@
         "tags": [
           "Vod"
         ],
-        "summary": "The seasons with VODs still waiting to be linked. Sysadmins only.",
+        "summary": "The seasons with VODs still waiting to be linked. Commissioners and sysadmins only.",
         "operationId": "GetVodLinkSeasons",
         "responses": {
           "200": {
@@ -13882,7 +13882,7 @@
         "tags": [
           "Vod"
         ],
-        "summary": "What a season's unresolved VOD can be linked to (its matches, teams and players). Sysadmins only.",
+        "summary": "What a season's unresolved VOD can be linked to (its matches, teams and players). Commissioners and sysadmins only.",
         "operationId": "GetVodLinkOptions",
         "parameters": [
           {
@@ -13929,7 +13929,7 @@
         "tags": [
           "Vod"
         ],
-        "summary": "Links a VOD to a match, season, team or player. Sysadmins only.",
+        "summary": "Links a VOD to a match, season, team or player. Commissioners and sysadmins only.",
         "operationId": "LinkVod",
         "parameters": [
           {

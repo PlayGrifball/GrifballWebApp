@@ -50,9 +50,10 @@ export class AccountService {
 
   readonly isLoggedIn = computed(() => !!this.user());
   readonly isSysAdmin = computed(() => this.user()?.isSysAdmin ?? false);
-  readonly isEventOrganizer = computed(() => this.user()?.isCommissioner ?? false);
+  /** May run the league: a commissioner, or a sysadmin, who may do everything a commissioner may. */
+  readonly isEventOrganizer = computed(() => (this.user()?.isCommissioner ?? false) || this.isSysAdmin());
   /** Writes the blog: the Writer role, and the league's staff. */
-  readonly isBlogWriter = computed(() => (this.user()?.isWriter ?? false) || this.isEventOrganizer() || this.isSysAdmin());
+  readonly isBlogWriter = computed(() => (this.user()?.isWriter ?? false) || this.isEventOrganizer());
   readonly isPlayer = computed(() => this.user()?.isPlayer ?? false);
   readonly personID = computed(() => this.user()?.userID ?? null);
   readonly displayName = computed(() => this.user()?.displayName ?? null);

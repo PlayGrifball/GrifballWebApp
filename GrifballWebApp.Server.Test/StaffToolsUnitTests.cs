@@ -103,7 +103,7 @@ public class StaffToolsUnitTests : SqliteGrifballContextFixture
             await Assert.ThrowsAsync<ToolException>(() => Staff(Player).GetCommissionerDashboard()),
             await Assert.ThrowsAsync<ToolException>(() => Staff(Commissioner).ListPendingGamertagClaims()),
             await Assert.ThrowsAsync<ToolException>(() => Commissioners(Player).DecideReschedule(1, true)),
-            await Assert.ThrowsAsync<ToolException>(() => Commissioners(Sysadmin).ForfeitSeasonMatch(match, "home")),
+            await Assert.ThrowsAsync<ToolException>(() => Commissioners(Player).ForfeitSeasonMatch(match, "home")),
             await Assert.ThrowsAsync<ToolException>(() => Sysadmins(Commissioner).RefreshMedals()),
         };
 
@@ -155,6 +155,10 @@ public class StaffToolsUnitTests : SqliteGrifballContextFixture
             Assert.That(undone, Is.EqualTo("The result is undone."), "it had a result to undo");
         }
     }
+
+    [Test]
+    public async Task ASysadmin_MayDoWhatACommissionerMay()
+        => Assert.That(await Commissioners(Sysadmin).ForfeitSeasonMatch(await AMatch(), "home"), Is.EqualTo("Forfeited (home)."));
 
     [Test]
     public async Task TheCommissionersTools_RefuseWhatTheyCantDo()

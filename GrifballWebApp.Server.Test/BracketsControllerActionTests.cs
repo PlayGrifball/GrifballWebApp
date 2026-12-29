@@ -106,9 +106,9 @@ public class BracketsControllerActionTests
         await _service.Received(1).SetSeeds(9, null, cts.Token);
     }
 
-    [TestCase(nameof(BracketsController.CreateBracket), "Commissioner")]
-    [TestCase(nameof(BracketsController.SetSeeds), "Commissioner")]
-    [TestCase(nameof(BracketsController.SetCustomSeeds), "Commissioner")]
+    [TestCase(nameof(BracketsController.CreateBracket), "Commissioner,Sysadmin")]
+    [TestCase(nameof(BracketsController.SetSeeds), "Commissioner,Sysadmin")]
+    [TestCase(nameof(BracketsController.SetCustomSeeds), "Commissioner,Sysadmin")]
     [TestCase(nameof(BracketsController.GetBracket), null)]
     [TestCase(nameof(BracketsController.GetViewerData), null)]
     public void Actions_HaveExpectedAuthorization(string action, string? roles)

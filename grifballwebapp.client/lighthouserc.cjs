@@ -93,6 +93,7 @@ const signedInPages = [
   '/seasonEdit/12',
   '/seasonAvailability/12',
   '/commissioner-dashboard',
+  '/vod-review',
   '/excel',
   '/excel/1xGrifballAutumnBrawl2026/Week%203',
   '/sysadmin',

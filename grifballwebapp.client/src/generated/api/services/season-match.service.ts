@@ -118,7 +118,7 @@ export class SeasonMatchService extends BaseService {
   static readonly HomeForfeitPath = '/season-matches/{seasonMatchID}/forfeit/home';
 
   /**
-   * Forfeits the match for the home team. Commissioners only.
+   * Forfeits the match for the home team. Commissioners and sysadmins only.
    *
    *
    *
@@ -133,7 +133,7 @@ export class SeasonMatchService extends BaseService {
   }
 
   /**
-   * Forfeits the match for the home team. Commissioners only.
+   * Forfeits the match for the home team. Commissioners and sysadmins only.
    *
    *
    *
@@ -153,7 +153,7 @@ export class SeasonMatchService extends BaseService {
   static readonly AwayForfeitPath = '/season-matches/{seasonMatchID}/forfeit/away';
 
   /**
-   * Forfeits the match for the away team. Commissioners only.
+   * Forfeits the match for the away team. Commissioners and sysadmins only.
    *
    *
    *
@@ -168,7 +168,7 @@ export class SeasonMatchService extends BaseService {
   }
 
   /**
-   * Forfeits the match for the away team. Commissioners only.
+   * Forfeits the match for the away team. Commissioners and sysadmins only.
    *
    *
    *
@@ -188,7 +188,7 @@ export class SeasonMatchService extends BaseService {
   static readonly DoubleForfeitPath = '/season-matches/{seasonMatchID}/forfeit/double';
 
   /**
-   * Forfeits the match for both teams. Commissioners only.
+   * Forfeits the match for both teams. Commissioners and sysadmins only.
    *
    *
    *
@@ -203,7 +203,7 @@ export class SeasonMatchService extends BaseService {
   }
 
   /**
-   * Forfeits the match for both teams. Commissioners only.
+   * Forfeits the match for both teams. Commissioners and sysadmins only.
    *
    *
    *
@@ -223,7 +223,7 @@ export class SeasonMatchService extends BaseService {
   static readonly UndoResultPath = '/season-matches/{seasonMatchID}/result/undo';
 
   /**
-   * Undoes a match's recorded result (a forfeit or a finished series), leaving it to be decided again. Commissioners only.
+   * Undoes a match's recorded result (a forfeit or a finished series), leaving it to be decided again. Commissioners and sysadmins only.
    *
    *
    *
@@ -238,7 +238,7 @@ export class SeasonMatchService extends BaseService {
   }
 
   /**
-   * Undoes a match's recorded result (a forfeit or a finished series), leaving it to be decided again. Commissioners only.
+   * Undoes a match's recorded result (a forfeit or a finished series), leaving it to be decided again. Commissioners and sysadmins only.
    *
    *
    *
@@ -293,7 +293,7 @@ export class SeasonMatchService extends BaseService {
   static readonly EditManualGamePath = '/season-matches/{seasonMatchID}/manual-games/{recordedGameID}';
 
   /**
-   * Edits a game entered by hand. Commissioners only.
+   * Edits a game entered by hand. Commissioners and sysadmins only.
    *
    *
    *
@@ -308,7 +308,7 @@ export class SeasonMatchService extends BaseService {
   }
 
   /**
-   * Edits a game entered by hand. Commissioners only.
+   * Edits a game entered by hand. Commissioners and sysadmins only.
    *
    *
    *
@@ -328,7 +328,7 @@ export class SeasonMatchService extends BaseService {
   static readonly RemoveGamePath = '/season-matches/{seasonMatchID}/games/{seriesGameID}/remove';
 
   /**
-   * Removes a game from the series. Commissioners only.
+   * Removes a game from the series. Commissioners and sysadmins only.
    *
    *
    *
@@ -343,7 +343,7 @@ export class SeasonMatchService extends BaseService {
   }
 
   /**
-   * Removes a game from the series. Commissioners only.
+   * Removes a game from the series. Commissioners and sysadmins only.
    *
    *
    *

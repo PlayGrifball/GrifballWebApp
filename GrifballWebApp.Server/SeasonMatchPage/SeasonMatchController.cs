@@ -38,7 +38,7 @@ public class SeasonMatchController : ControllerBase
     }
 
     /// <summary>Reports a Halo Infinite match as a game of the series (replacing one, when given).</summary>
-    [Authorize(Roles = "Commissioner")]
+    [Authorize(Roles = "Commissioner,Sysadmin")]
     [AllowAccessToken]
     [HttpPost("season-matches/{seasonMatchID:int}/games/{matchID:guid}/report", Name = "ReportMatch")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
@@ -53,8 +53,8 @@ public class SeasonMatchController : ControllerBase
         return await Run(() => _seasonMatchService.ReportMatch(seasonMatchID, matchID, replaces, ct));
     }
 
-    /// <summary>Forfeits the match for the home team. Commissioners only.</summary>
-    [Authorize(Roles = "Commissioner")]
+    /// <summary>Forfeits the match for the home team. Commissioners and sysadmins only.</summary>
+    [Authorize(Roles = "Commissioner,Sysadmin")]
     [AllowAccessToken]
     [HttpPost("season-matches/{seasonMatchID:int}/forfeit/home", Name = "HomeForfeit")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
@@ -66,8 +66,8 @@ public class SeasonMatchController : ControllerBase
         return Run(() => _seasonMatchService.HomeForfeit(seasonMatchID, ct));
     }
 
-    /// <summary>Forfeits the match for the away team. Commissioners only.</summary>
-    [Authorize(Roles = "Commissioner")]
+    /// <summary>Forfeits the match for the away team. Commissioners and sysadmins only.</summary>
+    [Authorize(Roles = "Commissioner,Sysadmin")]
     [AllowAccessToken]
     [HttpPost("season-matches/{seasonMatchID:int}/forfeit/away", Name = "AwayForfeit")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
@@ -79,8 +79,8 @@ public class SeasonMatchController : ControllerBase
         return Run(() => _seasonMatchService.AwayForfeit(seasonMatchID, ct));
     }
 
-    /// <summary>Forfeits the match for both teams. Commissioners only.</summary>
-    [Authorize(Roles = "Commissioner")]
+    /// <summary>Forfeits the match for both teams. Commissioners and sysadmins only.</summary>
+    [Authorize(Roles = "Commissioner,Sysadmin")]
     [AllowAccessToken]
     [HttpPost("season-matches/{seasonMatchID:int}/forfeit/double", Name = "DoubleForfeit")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
@@ -92,8 +92,8 @@ public class SeasonMatchController : ControllerBase
         return Run(() => _seasonMatchService.DoubleForfeit(seasonMatchID, ct));
     }
 
-    /// <summary>Undoes a match's recorded result (a forfeit or a finished series), leaving it to be decided again. Commissioners only.</summary>
-    [Authorize(Roles = "Commissioner")]
+    /// <summary>Undoes a match's recorded result (a forfeit or a finished series), leaving it to be decided again. Commissioners and sysadmins only.</summary>
+    [Authorize(Roles = "Commissioner,Sysadmin")]
     [AllowAccessToken]
     [HttpPost("season-matches/{seasonMatchID:int}/result/undo", Name = "UndoResult")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
@@ -106,7 +106,7 @@ public class SeasonMatchController : ControllerBase
     }
 
     /// <summary>Adds a game entered by hand to the series: a 201 with its recorded game's ID, at the match's page.</summary>
-    [Authorize(Roles = "Commissioner")]
+    [Authorize(Roles = "Commissioner,Sysadmin")]
     [AllowAccessToken]
     [HttpPost("season-matches/{seasonMatchID:int}/manual-games", Name = "AddManualGame")]
     [ProducesResponseType<int>(StatusCodes.Status201Created)]
@@ -126,8 +126,8 @@ public class SeasonMatchController : ControllerBase
         }
     }
 
-    /// <summary>Edits a game entered by hand. Commissioners only.</summary>
-    [Authorize(Roles = "Commissioner")]
+    /// <summary>Edits a game entered by hand. Commissioners and sysadmins only.</summary>
+    [Authorize(Roles = "Commissioner,Sysadmin")]
     [AllowAccessToken]
     [HttpPost("season-matches/{seasonMatchID:int}/manual-games/{recordedGameID:int}", Name = "EditManualGame")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
@@ -139,8 +139,8 @@ public class SeasonMatchController : ControllerBase
         return Run(() => _seasonMatchService.EditManualGame(seasonMatchID, recordedGameID, dto, ct));
     }
 
-    /// <summary>Removes a game from the series. Commissioners only.</summary>
-    [Authorize(Roles = "Commissioner")]
+    /// <summary>Removes a game from the series. Commissioners and sysadmins only.</summary>
+    [Authorize(Roles = "Commissioner,Sysadmin")]
     [AllowAccessToken]
     [HttpPost("season-matches/{seasonMatchID:int}/games/{seriesGameID:int}/remove", Name = "RemoveGame")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]

@@ -16,7 +16,7 @@ public class StaffCourtModelsControllerUnitTests
 {
     [Test]
     public void Controller_RequiresCommissionerOrSysadmin()
-        => Assert.That(ControllerTestHelpers.ClassAuthorize(typeof(StaffCourtModelsController))!.Roles, Is.EqualTo("Commissioner,Sysadmin"));
+        => Assert.That(ControllerTestHelpers.ClassAuthorize(typeof(StaffCourtModelsController))!.Roles, Is.EqualTo("Sysadmin"));
 
     [TestCase(nameof(StaffCourtModelsController.List))]
     [TestCase(nameof(StaffCourtModelsController.RenderNext))]
