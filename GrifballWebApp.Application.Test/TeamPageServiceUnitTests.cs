@@ -90,6 +90,26 @@ internal sealed class TeamPageServiceUnitTests : ApplicationDbContextTests
         }
     }
 
+    [Test]
+    public async Task GetMatchesAsync_TellsPlayoffsFromTheRegularSeason_AndCountsTheApprovedMoves_HomeAndAway()
+    {
+        await SeedTeams();
+        Context.Users.Add(User.Seed(userName: "asker", id: 1));
+        var playoffAway = SeasonMatch.Seed(SeasonID, RivalID, TeamID, bestOf: 3, scheduledTime: Day1.AddDays(9),
+            bracketMatch: MatchBracketInfo.Seeded(Bracket.Winner, roundNumber: 1, matchNumber: 1, homeSeed: 1, awaySeed: 2));
+        var regularHome = SeasonMatch.Between(SeasonID, TeamID, RivalID, bestOf: 3, scheduledTime: Day1);
+        Context.SeasonMatches.AddRange(playoffAway, regularHome);
+        await Context.SaveChangesAsync();
+        MatchReschedule.Request(playoffAway, Day1.AddDays(10), "busy", 1, Day1).Reschedule!.Decide(true, 1, null, Day1);
+        MatchReschedule.Request(regularHome, Day1.AddDays(1), "busy", 1, Day1).Reschedule!.Decide(false, 1, null, Day1);
+        await Context.SaveChangesAsync();
+
+        var matches = await _service.GetMatchesAsync(TeamID);
+
+        Assert.That(matches.Select(m => (m.SeasonMatchID, m.Playoffs, m.TimesRescheduled)),
+            Is.EqualTo(new[] { (regularHome.SeasonMatchID, false, 0), (playoffAway.SeasonMatchID, true, 1) }));
+    }
+
     /// <summary>Team 10's roster: user 1 its set captain (gamertag Chief, West North America), user 4 a draft captain
     /// (gamertag Alpha), user 2 a round 1 pick with only a Discord name, user 3 a round 2 pick with only a display name.</summary>
     private async Task SeedRoster()

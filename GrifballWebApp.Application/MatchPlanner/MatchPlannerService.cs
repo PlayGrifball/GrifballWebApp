@@ -107,6 +107,47 @@ public class MatchPlannerService
     }
 
     /// <summary>
+    /// The season's calendar: every match with a time, the playoffs' too (unlike <see cref="GetScheduledMatches"/>), and the
+    /// season's own dates. Empty for a season that isn't there.
+    /// </summary>
+    public async Task<SeasonCalendarDto> GetSeasonCalendar(int seasonID, CancellationToken ct = default)
+    {
+        var dates = await _grifballContext.Seasons.AsNoTracking()
+            .Where(s => s.SeasonID == seasonID && s.HistoricalSourceID == null)
+            .Select(s => new SeasonCalendarDatesDto
+            {
+                SignupsOpen = s.SignupsOpen,
+                SignupsClose = s.SignupsClose,
+                DraftStart = s.DraftStart,
+                SeasonStart = s.SeasonStart,
+                SeasonEnd = s.SeasonEnd,
+            })
+            .FirstOrDefaultAsync(ct);
+        var matches = await _grifballContext.SeasonMatches.AsNoTracking()
+            .Where(m => m.SeasonID == seasonID && m.ScheduledTime != null)
+            .Where(m => m.HomeTeamResult != SeasonMatchResult.Bye && m.AwayTeamResult != SeasonMatchResult.Bye)
+            .OrderBy(m => m.ScheduledTime)
+            .ThenBy(m => m.SeasonMatchID)
+            .Select(m => new CalendarMatchDto
+            {
+                SeasonMatchID = m.SeasonMatchID,
+                Time = m.ScheduledTime!.Value,
+                Playoffs = m.BracketMatch != null,
+                HomeTeamID = m.HomeTeamID,
+                HomeTeamName = m.HomeTeam!.TeamName,
+                HomeScore = m.HomeTeamScore,
+                HomeResult = m.HomeTeamResult,
+                AwayTeamID = m.AwayTeamID,
+                AwayTeamName = m.AwayTeam!.TeamName,
+                AwayScore = m.AwayTeamScore,
+                AwayResult = m.AwayTeamResult,
+                TimesRescheduled = m.Reschedules.AsQueryable().Count(MatchReschedule.MovedItsMatch),
+            })
+            .ToListAsync(ct);
+        return new SeasonCalendarDto { Dates = dates, Matches = matches };
+    }
+
+    /// <summary>
     /// What the app calls a captain elsewhere (TeamService): gamertag, else Discord name, display name or user name. A captain
     /// without an Xbox account used to make the whole list fail.
     /// </summary>
