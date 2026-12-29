@@ -410,6 +410,11 @@ internal sealed class LiveUpdatesUnitTests : ApplicationDbContextTests
         yield return Case(new PlayerSeasonStatsChanged(PlayerSeasonStat.Seed(totals, seasonID: 5, userID: 7)), "season:5 player:7");
         yield return Case(new PlayerSeasonStatsChanged(PlayerSeasonStat.Seed(totals, seasonID: 5, userID: 7, teamID: 3)), "season:5 player:7 team:3", "PlayerSeasonStatsChanged of a team");
         yield return Case(new SchedulingRulesChanged(SeasonSchedulingRules.Defaults(5)), "season:5");
+        yield return Case(new BidDraftRulesChanged(BidDraft.Of(5)), "draft:5");
+        yield return Case(new PlayerValueChanged(BidDraft.Of(5), 7, 50), "draft:5");
+        yield return Case(new BidPlaced(BidDraft.Of(5), Team.Seed("Reds", 5, 3), 7, 50, 1), "draft:5");
+        yield return Case(new BidRemoved(BidDraft.Of(5), 7), "draft:5");
+        yield return Case(new BiddingEndedChanged(BidDraft.Of(5)), "draft:5");
         yield return Case(new ScheduleRecommendationChanged(ScheduleRecommendation.Propose(5, null, 0.5, 1, [])), "season:5");
 
         // Late League

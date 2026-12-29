@@ -209,6 +209,7 @@ public class DiscordModulesRoutingUnitTests : SqliteGrifballContextFixture
             .AddSingleton(new MatchmakingButtonHandler(membership, Substitute.For<IServiceScopeFactory>(), Db, null!, null!, new RecordingLogger<MatchmakingButtonHandler>()))
             .AddSingleton(new SignupButtonHandler(Db, signups, urls))
             .AddSingleton(new MatchmakingStringMenuHandler(Db, null!, null!))
+            .AddSingleton(new BidDraftCommandsHandler(caller, lookups, new GrifballWebApp.Application.Draft.BidDraftService(Db, new GrifballWebApp.Infrastructure.ContextDatabaseLocks(Db), _time), urls))
             .AddSingleton(new DraftStringMenuHandler(Db, teams, new RecordingLogger<DraftStringMenuHandler>()))
             .BuildServiceProvider();
         return _services;
@@ -282,6 +283,13 @@ public class DiscordModulesRoutingUnitTests : SqliteGrifballContextFixture
     [TestCase("admin bracket seed", "season=Winter", "The bracket is seeded by the standings.")]
     [TestCase("admin draft lock", "season=Winter", "The captains are locked.")]
     [TestCase("admin draft unlock", "season=Winter", "The captains are unlocked.")]
+    [TestCase("admin draft settings", "season=Winter|type=1|money=500", "The season is drafted by bids: 500 for each captain less their own value, bids from 10, raises from 10, 4 players a team, 60 seconds a bid, 1 more to pick of the players left.")]
+    [TestCase("admin draft value", "player=Staffer|value=10|season=Winter", "This season isn't drafted by bids.")]
+    [TestCase("admin draft remove-bid", "player=Staffer|season=Winter", "This season isn't drafted by bids.")]
+    [TestCase("admin draft end-bidding", "season=Winter", "!This season isn't drafted by bids")]
+    [TestCase("admin draft reopen-bidding", "season=Winter", "!This season isn't drafted by bids")]
+    [TestCase("draft board", "season=Winter", "This season isn't drafted by bids.")]
+    [TestCase("draft bid", "player=Staffer|amount=10|captain=Staffer|season=Winter", "This season isn't drafted by bids.")]
     [TestCase("admin schedule show", "season=Winter", "Schedule (queued)")]
     [TestCase("admin schedule run", "season=Winter", "The recommendation is queued. See it with /admin schedule show.")]
     [TestCase("admin schedule apply", "recommendation=999", "That recommendation doesn't exist or was applied already.")]
@@ -386,6 +394,7 @@ public class DiscordModulesRoutingUnitTests : SqliteGrifballContextFixture
     [TestCase("join_queue", "You are already in the Late League queue!")]
     [TestCase("leave_queue", "You are not in the Late League queue.")]
     [TestCase("voteforwinner:999:Home", "Match does not exist or it is no longer active")]
+    [TestCase("draftbid:{season}:{caller}", "The bidding on this player is over.")]
     [TestCase("signup:{season}", "You have signed up for the season. Remember you can do more things like set your availability [here](https://grif.test/login?followUp=/season/{season}/signupForm)")]
     public async Task AButton_ReachesItsHandlerMethod_WithItsArguments(string customId, string expected)
     {
@@ -399,6 +408,7 @@ public class DiscordModulesRoutingUnitTests : SqliteGrifballContextFixture
     }
 
     [TestCase("votetokick:999", "This match does not exist")]
+    [TestCase("draftbid:{season}:0", "The bidding on this player is over.")]
     [TestCase("draftpick:{season}:{caller}:0", "Hey <@909090>, This player has not signed up")]
     public async Task AStringMenu_ReachesItsHandlerMethod_WithItsArguments(string customId, string expected)
     {

@@ -1,0 +1,124 @@
+import { provideHttpClient, withXhr } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { MatSnackBar } from '@angular/material/snack-bar';
+import type { BidDraftDto, DraftLiveDto } from '@api/models';
+import { LiveService, type LiveMessage } from '@core/live/live.service';
+import { BidDraftStore } from './bidDraft.store';
+import { bidDraft } from './testBidDraft';
+
+describe('BidDraftStore', () => {
+  let store: BidDraftStore;
+  let http: HttpTestingController;
+  let snackBar: jasmine.SpyObj<MatSnackBar>;
+  let watched: { topics: readonly string[], listener: (message: LiveMessage) => void }[];
+
+  beforeEach(() => {
+    watched = [];
+    snackBar = jasmine.createSpyObj<MatSnackBar>('MatSnackBar', ['open']);
+    TestBed.configureTestingModule({
+      providers: [
+        BidDraftStore,
+        provideHttpClient(withXhr()),
+        provideHttpClientTesting(),
+        { provide: MatSnackBar, useValue: snackBar },
+        { provide: LiveService, useValue: { watch: (topics: readonly string[], listener: (message: LiveMessage) => void) => {
+          watched.push({ topics, listener });
+          return () => undefined;
+        } } },
+      ],
+    });
+    store = TestBed.inject(BidDraftStore);
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => http.verify());
+
+  /** Season 5's board, loaded. */
+  function open(board: BidDraftDto | null = bidDraft()): void {
+    store.open(5);
+    TestBed.tick();
+    http.expectOne('/api/seasons/5/draft/bids').flush(board, board ? {} : { status: 204, statusText: 'No Content' });
+  }
+
+  it("loads the season's bid draft, and each team's money", () => {
+    open();
+
+    expect(store.board()!.seasonID).toBe(5);
+    expect(store.teams().get(1)!.left).toBe(500);
+    expect(store.bidding()).toBeTrue();
+  });
+
+  it('has nothing for a season drafted in turns, nor before a season is known', () => {
+    expect(store.board()).toBeNull();
+    store.open(0);
+    open(null);
+
+    expect(store.board()).toBeNull();
+    expect(store.bidding()).toBeFalse();
+  });
+
+  it('shows the board pushed with a change, over a load still on its way', () => {
+    store.open(5);
+    TestBed.tick();
+    const loading = http.expectOne('/api/seasons/5/draft/bids');
+    expect(watched.map(w => w.topics)).toEqual([['draft:5']]);
+
+    const draft: DraftLiveDto = { seasonID: 5, teams: [], pool: [], captainsLocked: true, bids: bidDraft({ stage: 'PickingTheRest' }) };
+    watched[0].listener({ topic: 'draft:5', data: draft });
+    watched[0].listener({ topic: 'draft:5', data: { ...draft, seasonID: 6, bids: bidDraft({ stage: 'Over' }) } });
+    loading.flush(bidDraft());
+
+    expect(store.board()!.stage).toBe('PickingTheRest');
+  });
+
+  it("counts by the server's clock", () => {
+    open(bidDraft({ now: new Date(Date.now() + 60_000).toISOString() }));
+
+    expect(store.clockAhead()).toBeGreaterThan(55_000);
+  });
+
+  it("sends a bid, a bid taken away, values, and the bidding's end", () => {
+    open();
+    const saved = jasmine.createSpy('saved');
+
+    store.bid(11, 120, 1);
+    store.removeBid(11);
+    store.setValues([{ personID: 11, value: 50 }], saved);
+    store.endBidding(true);
+    store.endBidding(false);
+
+    const sent = (url: string) => {
+      const request = http.expectOne(`/api/seasons/5/draft/${url}`);
+      expect(request.request.method).toBe('POST');
+      request.flush(null, { status: 204, statusText: 'No Content' });
+      return request.request.body as unknown;
+    };
+    expect(sent('bids')).toEqual({ personID: 11, amount: 120, captainID: 1 });
+    expect(sent('bids/remove')).toEqual({ personID: 11 });
+    expect(sent('values')).toEqual([{ personID: 11, value: 50 }]);
+    expect(saved).toHaveBeenCalledTimes(1);
+    sent('bidding/end');
+    sent('bidding/reopen');
+  });
+
+  it('says why a bid is refused, and loads the board again', () => {
+    open();
+
+    store.bid(11, 5, 1);
+    http.expectOne('/api/seasons/5/draft/bids').flush({ title: 'Request refused', detail: 'The lowest bid on this player is 110 now' }, { status: 400, statusText: 'Bad Request' });
+
+    expect(snackBar.open).toHaveBeenCalledWith('Bid not made: The lowest bid on this player is 110 now', 'Close');
+    http.expectOne('/api/seasons/5/draft/bids').flush(bidDraft({ stage: 'Over' }));
+    expect(store.board()!.stage).toBe('Over');
+  });
+
+  it('keeps the board shown when a load fails', () => {
+    open();
+    store.bid(11, 5, 1);
+    http.expectOne('/api/seasons/5/draft/bids').flush(null, { status: 500, statusText: 'Error' });
+    http.expectOne('/api/seasons/5/draft/bids').flush(null, { status: 500, statusText: 'Error' });
+
+    expect(store.board()).not.toBeNull();
+  });
+});

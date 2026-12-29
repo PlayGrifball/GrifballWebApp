@@ -27,7 +27,7 @@ agents' tools use too):
 | Purpose | Commands | Season |
 |---|---|---|
 | Current | `/season info\|standings\|schedule\|stats\|grades\|bracket`, `/admin bracket seed` | The running one, else the one that ended last, else the next to start |
-| Upcoming | `/season signups\|draft`, `/signup`, `/availability show`, `/admin draft` | The next to start, else the running one, else the one that ended last |
+| Upcoming | `/season signups\|draft`, `/draft`, `/signup`, `/availability show`, `/admin draft` | The next to start, else the running one, else the one that ended last |
 | Active | `/admin schedule show\|run`, `/admin dashboard` | The running one, else the next to start, else the one that ended last |
 
 **A season not announced yet** (it hasn't started and its `PublicAt` hasn't passed) is a commissioner's and sysadmin's
@@ -50,6 +50,7 @@ test sends every registered command and fails one whose first answer isn't a def
 | Command | What it shows |
 |---|---|
 | `/season list\|info\|standings\|schedule\|stats\|grades\|signups\|bracket\|draft` | A season's pages; with no season named, the one its purpose means (see above) |
+| `/draft board` | A bid draft's captains with their money, and its open bids ([Bid drafts](bid-drafts.md)); with no season named, the next to start |
 | `/team info\|roster\|history\|matches\|vods` | A team's page |
 | `/player profile\|stats\|commendations\|history\|vods` | A player's profile; with no player named, the caller's own (needs their gamertag) |
 | `/matches` | An Xbox account's recent Halo matches as the site saved them (the agents' `get_recent_games`); with no gamertag, the caller's own. It pulls nothing from Halo: `/player pull` does |
@@ -73,6 +74,7 @@ test sends every registered command and fails one whose first answer isn't a def
 | `/me claim\|claims` | Profile: claim a past gamertag, your claims |
 | `/me logins` | A link to the profile page: linking a sign-in runs in a browser |
 | `/signup` | The signup form. With nothing to change given, it opens the signup modal: team name, captain, draft help and the times you can play (up to 30; more on the form). With options given, those change and the rest keeps its value (times included). Player or Sysadmin |
+| `/draft bid` | A bid on a player of a bid draft, for the caller's own team; staff may name the `captain` it is for. The draft channel's player menus and each bid's Bid button ask how much in a form, for the caller's own team |
 | `/reschedule request` | The reschedule request form. The service decides who may (a player on either team, or a commissioner). `match` lists your own open matches (both teams set, no result): a commissioner's own first, then every other. `new_time` offers the match's best times (`/reschedule suggest`'s). With no `reason`, a modal asks for it and the time, the time starting as the one typed, else the best one |
 | `/reschedule suggest` | The best times for a match from its season's timeslots, each with how many of each team's players can play and its warnings. The agents' `suggest_match_times` |
 | `/match pull` | A season match page's Pull buttons: queues the pull of its players' recent games from Halo (back to the season's start, when asked; left out, a modal asks with a checkbox). The agents' `pull_season_match_games`. Player, Commissioner or Sysadmin |
@@ -85,6 +87,7 @@ test sends every registered command and fails one whose first answer isn't a def
 | `/admin dashboard\|overdue`, `/reschedule pending\|decide` | Commissioner or Sysadmin. `dashboard` is the site's Commissioner Dashboard for a `season`: its stage and counts, what waits for staff, and what the season still needs, each linked to its page |
 | `/admin match report\|forfeit\|undo\|time` | Commissioner or Sysadmin |
 | `/admin season generate`, `/admin bracket create\|seed`, `/admin draft lock\|unlock` | Commissioner or Sysadmin. Generate and create name their season and are refused once a match is played (on the site too): they replace the matches |
+| `/admin draft settings\|value\|remove-bid\|end-bidding\|reopen-bidding` | Commissioner or Sysadmin. `settings` sets how the season is drafted and a bid draft's rules (what is left out stays), `value` what a player or captain is worth, `remove-bid` takes the highest bid on a player away, and the last two end the bidding or open it again |
 | `/admin schedule show\|run\|apply` | Commissioner or Sysadmin |
 | `/admin lowpriority set\|list` | Commissioner or Sysadmin. `set` puts a player on Late League low priority for 1 to 50 games (0 takes them off it): the queue matches them only after every player who isn't, each game they play counts one off, and going on it from none forfeits a game (a loss, MMR and streak as one played). Changing the games left forfeits nothing more. The site's Late League page has the same, for staff |
 | `/admin lateleague end\|cancel\|swap\|queue-add\|queue-remove\|queue-clear` | Commissioner or Sysadmin. `match` lists the active matches ("#12: A, B vs C, D"). `end` ends an active match with a `winner` (Home or Away): decided by staff, it counts as a game played, won and lost, with no box score, and moves its players' MMR as a vote-decided match does. `cancel` calls it off, and with `requeue` puts its players still in it back at the front of the queue (those banned excepted). `swap` moves two players of the match, `player` and `other`, to each other's side (both in it, on opposite sides). `queue-add` adds a player by the rules of joining (a gamertag, not in a match, not queued, not banned); `queue-remove` takes one off; `queue-clear` takes everyone off. Each holds the queue's lock, so none races the matchmaking tick. The site's Late League page has the same, for staff |

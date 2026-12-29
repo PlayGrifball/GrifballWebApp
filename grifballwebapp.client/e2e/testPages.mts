@@ -12,7 +12,7 @@ export const SITE = `http://localhost:${process.env.E2E_PORT ?? 4300}`;
 // for signing in, which a signed-in user has no use for.
 export const PUBLIC = [
   '/', '/season/12', '/season/12?tab=schedule', '/season/12?tab=bracket', '/season/12/signups',
-  '/season/13/signupForm', '/season/13/draft', '/season/12/teams', '/season/12/team/1', '/season/12/playergrades', '/seasonmatch/31',
+  '/season/13/signupForm', '/season/13/draft', '/season/14/draft', '/season/12/teams', '/season/12/team/1', '/season/12/playergrades', '/seasonmatch/31',
   '/match/0f8fad5b-d9cb-469f-a165-70867728950e',
   // A Waypoint match the site has no record of (a link to it from elsewhere): its "not found"
   '/match/00000000-0000-0000-0000-000000000000',
@@ -26,7 +26,7 @@ export const PUBLIC = [
 export const VISITOR = ['/profile/117', '/login', '/register', '/reset-password?token=e2e-reset-token'];
 // The commissioners' and admins' pages (a visitor is sent home from them)
 export const SIGNED_IN = [
-  '/profile/999', '/seasonManager', '/seasonEdit/0', '/seasonEdit/12', '/seasonAvailability/12', '/commissioner-dashboard', '/audit-log', '/stat-flags', '/court-models', '/vod-review',
+  '/profile/999', '/seasonManager', '/seasonEdit/0', '/seasonEdit/12', '/seasonAvailability/12', '/season/15/draft', '/commissioner-dashboard', '/audit-log', '/stat-flags', '/court-models', '/vod-review',
   '/excel', '/excel/1xGrifballAutumnBrawl2026/Week%203', '/sysadmin', '/infiniteclient', '/usermanagement', '/usermanagement/createuser',
   '/usermanagement/edituser/2', '/usermanagement/mergeuser', '/usermanagement/mergeuser/2', '/usermanagement/mergeuser/2/3',
   '/usermanagement/claims', '/usermanagement/merges', '/usermanagement/pastgamertags', '/usermanagement/pastgamertags?xboxUserID=2535400000000117',

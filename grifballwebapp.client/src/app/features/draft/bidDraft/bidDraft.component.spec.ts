@@ -1,0 +1,146 @@
+import { signal } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import type { BidDraftDto } from '@api/models';
+import { AccountService } from '@core/auth/account.service';
+import { chooseOption } from '@shared/testing/matSelect';
+import { BidDraftComponent, timeLeft } from './bidDraft.component';
+import { BidDraftStore } from './bidDraft.store';
+import { bidDraft } from './testBidDraft';
+
+describe('BidDraftComponent', () => {
+  let fixture: ComponentFixture<BidDraftComponent>;
+  let store: { teams: () => Map<number, unknown>, clockAhead: () => number, bid: jasmine.Spy, removeBid: jasmine.Spy, setValues: jasmine.Spy };
+
+  /** The bid draft as `personID` sees it, staff or not. */
+  function render(board: BidDraftDto, personID: number | null, staff = false): void {
+    store = {
+      teams: () => new Map(board.teams.map(t => [t.teamID, t])),
+      clockAhead: () => 0,
+      bid: jasmine.createSpy('bid'),
+      removeBid: jasmine.createSpy('removeBid'),
+      setValues: jasmine.createSpy('setValues').and.callFake((_values: unknown, saved: () => void) => saved()),
+    };
+    TestBed.configureTestingModule({
+      imports: [BidDraftComponent],
+      providers: [
+        provideRouter([]),
+        { provide: BidDraftStore, useValue: store },
+        { provide: AccountService, useValue: { isEventOrganizer: signal(staff), personID: signal(personID) } },
+      ],
+    });
+    fixture = TestBed.createComponent(BidDraftComponent);
+    fixture.componentRef.setInput('board', board);
+    fixture.detectChanges();
+  }
+
+  const el = () => fixture.nativeElement as HTMLElement;
+  const text = (element: Element | null) => element!.textContent!.replace(/\s+/g, ' ').trim();
+  const row = (name: string) => Array.from(el().querySelectorAll('.player')).find(r => text(r).startsWith(name))!;
+  const click = (label: string) => {
+    el().querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!.click();
+    fixture.detectChanges();
+  };
+  const type = (label: string, value: string, event: string) => {
+    const input = el().querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
+    input.value = value;
+    input.dispatchEvent(new Event(event));
+    fixture.detectChanges();
+  };
+
+  it('shows a visitor the bids, with nothing to do', () => {
+    render(bidDraft(), null);
+
+    expect(text(row('Ace'))).toMatch(/^Ace 100 Reds 0:4[23]$/);
+    expect(text(row('Bee'))).toBe('Bee No bid yet');
+    expect(text(row('Cid'))).toBe('Cid Value 595 No bid yet');
+    expect(el().querySelectorAll('button, input')).toHaveSize(0);
+    expect(row('Cap')).toBeUndefined();
+  });
+
+  it("lets a captain bid with their money, the lowest bid unless they type another", () => {
+    render(bidDraft(), 2);
+
+    expect(text(el().querySelector('.money'))).toBe('Blues: 600 left of 600, 3 places to fill, next bid 580 at most');
+    click('Bid on Ace');
+    type('Your bid on Bee', '75', 'change');
+    click('Bid on Bee');
+    type('Your bid on Bee', '', 'change');
+    click('Bid on Bee');
+
+    expect(store.bid.calls.allArgs()).toEqual([[11, 110, 2], [12, 75, 2], [12, 10, 2]]);
+    expect(text(row('Cid'))).toContain('Not enough money');
+    expect(el().querySelector('mat-select')).toBeNull();
+  });
+
+  it('has nothing to bid with on a player the captain leads, or with no place left', () => {
+    render(bidDraft(), 1);
+    expect(text(row('Ace'))).toContain('Highest bid');
+    expect(row('Ace').classList).toContain('mine');
+
+    TestBed.resetTestingModule();
+    const board = bidDraft();
+    render({ ...board, teams: [board.teams[0], { ...board.teams[1], placesLeft: 0 }] }, 2);
+    expect(text(row('Bee'))).toContain('No place left');
+  });
+
+  it('lets staff bid for the captain they choose, and take a bid away', () => {
+    render(bidDraft(), 99, true);
+    click("Take the bid on Ace away");
+    expect(el().querySelector('input')).toBeNull();
+
+    chooseOption(fixture, el().querySelector('mat-select')!, 'Blues');
+    click('Bid on Bee');
+    fixture.componentInstance.bid(fixture.componentInstance.players()[2]);
+
+    expect(store.removeBid).toHaveBeenCalledOnceWith(11);
+    expect(store.bid).toHaveBeenCalledOnceWith(12, 10, 2);
+  });
+
+  it('says a paused bid is paused, and one whose time is up so', () => {
+    const board = bidDraft();
+    const [ace, bee] = board.players;
+    render({ ...board, players: [{ ...ace, endsAt: null }, { ...bee, highestBid: 20, teamID: 2, endsAt: new Date(Date.now() - 1000).toISOString() }] }, null);
+
+    expect(text(row('Ace'))).toContain('Paused');
+    expect(text(row('Bee'))).toContain('Time is up');
+  });
+
+  it('counts down each second', () => {
+    jasmine.clock().install();
+    jasmine.clock().mockDate(new Date('2026-12-29T20:00:00Z'));
+    try {
+      const board = bidDraft();
+      render({ ...board, players: [{ ...board.players[0], endsAt: '2026-12-29T20:01:05Z' }] }, null);
+      expect(text(row('Ace'))).toContain('1:05');
+      jasmine.clock().tick(1000);
+      fixture.detectChanges();
+      expect(text(row('Ace'))).toContain('1:04');
+    } finally {
+      jasmine.clock().uninstall();
+    }
+  });
+
+  it('lets staff set the values before the draft starts, the changed ones saved', () => {
+    render(bidDraft({ stage: 'Waiting' }), 99, true);
+    const save = () => Array.from(el().querySelectorAll('button')).find(b => text(b) === 'Save Values')!;
+    expect(save().disabled).toBeTrue();
+
+    type('Value of Cap', '', 'input');
+    type('Value of Ace', '80', 'input');
+    save().click();
+    fixture.detectChanges();
+
+    expect(store.setValues.calls.first().args[0]).toEqual([{ personID: 1, value: null }, { personID: 11, value: 80 }]);
+    expect(save().disabled).toBeTrue();
+  });
+
+  it('shows no one else the values to set', () => {
+    render(bidDraft({ stage: 'Waiting' }), 2);
+    expect(text(el())).toBe('');
+  });
+
+  it('writes the time left in minutes and seconds, and hours when it takes them', () => {
+    expect([0, 999, 65_000, 3_725_000, -5].map(timeLeft)).toEqual(['0:00', '0:01', '1:05', '1:02:05', '0:00']);
+  });
+});

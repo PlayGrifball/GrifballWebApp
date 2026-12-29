@@ -1,0 +1,283 @@
+using DiscordInterfaces;
+using GrifballWebApp.Application.Draft;
+using GrifballWebApp.Application.Seasons;
+using GrifballWebApp.Application.Stats;
+using GrifballWebApp.Application.Teams;
+using GrifballWebApp.Application.Tools;
+using GrifballWebApp.Application.XboxAccounts;
+using GrifballWebApp.Domain.League;
+using GrifballWebApp.Domain.Players;
+using GrifballWebApp.Infrastructure;
+using GrifballWebApp.Infrastructure.Discord;
+using GrifballWebApp.Server.Commands;
+using GrifballWebApp.Server.Teams;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using NetCord.Rest;
+using NSubstitute;
+
+namespace GrifballWebApp.Server.Test;
+
+/// <summary>The bid draft from Discord, the site's endpoints and the agents' tools, all on the real service over a temp-file SQLite database.</summary>
+[TestFixture]
+[FixtureLifeCycle(LifeCycle.InstancePerTestCase)]
+[Parallelizable(ParallelScope.All)]
+public class BidDraftCommandsHandlerUnitTests : SqliteGrifballContextFixture
+{
+    private const ulong StaffID = 1, CapAID = 2, CapBID = 3;
+    private const string Winter = "Winter";
+    private static readonly string[] AceAndBee = ["Ace", "Bee", "CapA", "CapB"];
+    private static readonly string[] CaptainsOnly = ["CapA", "CapB"];
+
+    private Season _season = null!;
+    private User _staff = null!, _capA = null!, _capB = null!, _ace = null!;
+
+    private SeasonVisibility Visibility() => new(Db);
+    private SeasonService Seasons() => new(Db, new SeasonStatsService(Db), Visibility());
+    private BidDraftService Bids() => new(Db, new ContextDatabaseLocks(Db));
+    private TeamService Teams() => new(Db, new ContextDatabaseLocks(Db));
+    private BidDraftCommandsHandler Handler() => new(new DiscordCaller(Db), new CommandLookups(Db, Seasons(), new XboxAccountService(Db), Visibility()), Bids(), Urls());
+
+    /// <summary>The Winter season, to start, with captains CapA and CapB and players Ace and Bee; a bid draft unless told otherwise.</summary>
+    private async Task Seed(bool byBids = true, bool locked = true)
+    {
+        var now = DateTime.UtcNow;
+        _season = Season.Seed(seasonName: Winter).WithDates(signupsOpen: now.AddDays(-9), signupsClose: now.AddDays(-2), draftStart: now.AddDays(-1),
+            seasonStart: now.AddDays(5), seasonEnd: now.AddDays(60), publicAt: now.AddDays(-10));
+        Db.Seasons.Add(_season);
+        _staff = await AddUser(StaffID, "Staffer", "Commissioner");
+        _capA = await AddUser(CapAID, "CapA", "Player");
+        _capB = await AddUser(CapBID, "CapB", "Player");
+        _ace = await AddUser(4, "Ace", "Player");
+        var bee = await AddUser(5, "Bee", "Player");
+        foreach (var user in new[] { _capA, _capB, _ace, bee })
+            Db.SeasonSignups.Add(SeasonSignup.Seed(_season.SeasonID, user.Id));
+        await Db.SaveChangesAsync();
+        if (byBids)
+            await Bids().SetSettingsAsync(_season.SeasonID, new DraftSettingsDto { DraftType = DraftType.Bid });
+        await Teams().AddCaptain(new CaptainPlacementDto { SeasonID = _season.SeasonID, PersonID = _capA.Id, OrderNumber = 1 }, resortOnly: false);
+        await Teams().AddCaptain(new CaptainPlacementDto { SeasonID = _season.SeasonID, PersonID = _capB.Id, OrderNumber = 2 }, resortOnly: false);
+        if (locked)
+            await Teams().LockCaptains(_season.SeasonID, @lock: true);
+    }
+
+    private static async Task<CommandContextRecorder> Ran(ulong discordUserID, Func<CommandContextRecorder, Task> command)
+    {
+        var caller = new CommandContextRecorder(discordUserID);
+        await command(caller);
+        return caller;
+    }
+
+    [Test]
+    public async Task Bid_IsTheCallers_AndStaffsForTheCaptainNamed()
+    {
+        await Seed();
+
+        var own = await Ran(CapAID, c => Handler().Bid(c.Context, "Ace", 100, null, Winter));
+        var forB = await Ran(StaffID, c => Handler().Bid(c.Context, $"id:{_ace.Id}", 150, "CapB", Winter));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(own.DeferredPublicly(), Is.False);
+            Assert.That(own.Content(), Is.EqualTo("CapA's Team has the highest bid now: 100."));
+            Assert.That(forB.Content(), Is.EqualTo("CapB's Team has the highest bid now: 150."));
+        }
+    }
+
+    [Test]
+    public async Task Bid_OnNoOne_OrForNoCaptain_SaysSo()
+    {
+        await Seed();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((await Ran(CapAID, c => Handler().Bid(c.Context, "Nobody", 100, null, Winter))).Content(), Is.EqualTo(BidDraftCommandsHandler.NoSuchPlayer));
+            Assert.That((await Ran(CapAID, c => Handler().Bid(c.Context, "id:x", 100, null, Winter))).Content(), Is.EqualTo(BidDraftCommandsHandler.NoSuchPlayer));
+            Assert.That((await Ran(StaffID, c => Handler().Bid(c.Context, "Ace", 100, "Cap", Winter))).Content(), Is.EqualTo(BidDraftCommandsHandler.NoSuchCaptain), "Two have it");
+            Assert.That((await Ran(CapAID, c => Handler().Bid(c.Context, "Ace", 100, null, "Nowhere"))).Content(), Is.EqualTo(CommandLookups.NoSuchSeason));
+        }
+    }
+
+    [Test]
+    public async Task ASnakeSeason_HasNoBoardToShow()
+    {
+        await Seed(byBids: false);
+
+        var shown = await Ran(CapAID, c => Handler().Board(c.Context, Winter));
+
+        Assert.That(shown.Content(), Is.EqualTo("This season isn't drafted by bids."));
+    }
+
+    [Test]
+    public async Task Board_ShowsTheCaptainsMoney_AndTheOpenBids()
+    {
+        await Seed();
+        await Ran(CapAID, c => Handler().Bid(c.Context, "Ace", 100, null, Winter));
+
+        var embed = (await Ran(CapBID, c => Handler().Board(c.Context, Winter))).Embed();
+        var fields = embed.Fields!.ToDictionary(f => f.Name!, f => f.Value!);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(embed.Description, Is.EqualTo("The players are up for bids."));
+            Assert.That(fields["Captains"], Is.EqualTo("CapB's Team · 600 left of 600 · 3 places\nCapA's Team · 500 left of 600 · 2 places"));
+            Assert.That(fields["Open bids"], Does.StartWith("Ace · 100 by CapA's Team · won <t:"));
+        }
+    }
+
+    [Test]
+    public async Task TheBidForm_AsksHowMuch_AndBids()
+    {
+        await Seed();
+        var opened = await Ran(CapAID, c => Handler().OpenBidForm(c.Context, _season.SeasonID, _ace.Id));
+        var gone = await Ran(CapAID, c => Handler().OpenBidForm(c.Context, _season.SeasonID, _capB.Id));
+        var modal = Substitute.For<IDiscordModalInteractionContext>();
+        modal.Interaction.User.Id.Returns(CapAID);
+        modal.Components.Returns([]);
+
+        await Handler().SaveBid(modal, _season.SeasonID, _ace.Id);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(opened.Modal().CustomId, Is.EqualTo(DiscordModalsContants.DraftBidWithParams(_season.SeasonID, _ace.Id)));
+            Assert.That(opened.Modal().Title, Is.EqualTo("Bid on Ace"));
+            Assert.That(gone.Message().Content, Is.EqualTo("The bidding on this player is over."));
+            Assert.That((await Bids().BoardAsync(_season.SeasonID))!.Players.Single(p => p.PersonID == _ace.Id).HighestBid, Is.Null, "Nothing typed is no bid");
+        }
+    }
+
+    [Test]
+    public async Task Staff_SetTheSettingsAndValues_TakeABidAway_AndEndTheBidding()
+    {
+        await Seed(byBids: false, locked: false);
+        var settings = await Ran(StaffID, c => Handler().Settings(c.Context, Winter, new DraftSettingsChange(DraftType.Bid, Money: 400, ExtraPicks: 0)));
+        var value = await Ran(StaffID, c => Handler().SetValue(c.Context, Winter, "CapA", 120));
+        var none = await Ran(StaffID, c => Handler().SetValue(c.Context, Winter, "CapA", null));
+        var unknown = await Ran(StaffID, c => Handler().SetValue(c.Context, Winter, "Nobody", 1));
+        await Teams().LockCaptains(_season.SeasonID, @lock: true);
+        await Ran(CapAID, c => Handler().Bid(c.Context, "Ace", 100, null, Winter));
+        var removed = await Ran(StaffID, c => Handler().RemoveBid(c.Context, Winter, "Ace"));
+        var noOne = await Ran(StaffID, c => Handler().RemoveBid(c.Context, Winter, "Nobody"));
+        var ended = await Ran(StaffID, c => Handler().EndBidding(c.Context, Winter, ended: true));
+        var board = await Ran(CapBID, c => Handler().Board(c.Context, Winter));
+        var reopened = await Ran(StaffID, c => Handler().EndBidding(c.Context, Winter, ended: false));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(settings.Content(), Does.StartWith("The season is drafted by bids: 400 for each captain less their own value, bids from 10"));
+            Assert.That(value.Content(), Is.EqualTo("CapA is worth 120."));
+            Assert.That(none.Content(), Is.EqualTo("CapA has no value now."));
+            Assert.That(unknown.Content(), Is.EqualTo(BidDraftCommandsHandler.NoSuchPlayer));
+            Assert.That(removed.Content(), Is.EqualTo("The bid on Ace is taken away."));
+            Assert.That(noOne.Content(), Is.EqualTo(BidDraftCommandsHandler.NoSuchPlayer));
+            Assert.That(ended.Content(), Is.EqualTo("The bidding is over."));
+            Assert.That(board.Embed().Description, Is.EqualTo("The bidding is over: CapA's Team is on deck to pick a player left over."));
+            Assert.That(reopened.Content(), Is.EqualTo("The bidding is open again."));
+        }
+    }
+
+    [Test]
+    public async Task Staff_CanGoBackToSnake_BeforeTheDraft_AndACaptainCannot()
+    {
+        await Seed(locked: false);
+
+        var refused = await Ran(CapAID, c => Handler().Settings(c.Context, Winter, new DraftSettingsChange(DraftType.Snake)));
+        var snake = await Ran(StaffID, c => Handler().Settings(c.Context, Winter, new DraftSettingsChange(DraftType.Snake)));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(refused.Content(), Does.StartWith("Only a"));
+            Assert.That(snake.Content(), Is.EqualTo("The season is drafted in turns (snake)."));
+        }
+    }
+
+    [Test]
+    public async Task Choices_AreTheNextDraftsPlayers_AndItsCaptains()
+    {
+        await Seed();
+        await Ran(CapAID, c => Handler().Bid(c.Context, "Ace", 100, null, Winter));
+
+        var players = await Handler().Choices("", CapAID, captains: false);
+        var captains = await Handler().Choices("cap", CapAID, captains: true);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(players.Select(p => p.Name.Split(" · ")[0]), Is.EqualTo(AceAndBee));
+            Assert.That(players[0].Name, Is.EqualTo("Ace · 100"));
+            Assert.That(captains.Select(p => p.Name), Is.EqualTo(CaptainsOnly));
+        }
+    }
+
+    private BidDraftController Controller(User? user)
+    {
+        var controller = new BidDraftController(Bids());
+        controller.WithUser(user?.Id.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        return controller;
+    }
+
+    [Test]
+    public async Task TheEndpoints_RunTheDraft()
+    {
+        await Seed(byBids: false, locked: false);
+        var id = _season.SeasonID;
+        var staff = Controller(_staff);
+        var snake = await staff.GetBidDraft(id, CancellationToken.None);
+        await staff.SetDraftSettings(id, new DraftSettingsDto { DraftType = DraftType.Bid }, CancellationToken.None);
+        await staff.SetPlayerValues(id, [new PlayerValueDto { PersonID = _capA.Id, Value = 100 }], CancellationToken.None);
+        await Teams().LockCaptains(id, @lock: true);
+        await Controller(_capA).PlaceBid(id, new PlaceBidDto { PersonID = _ace.Id, Amount = 50 }, CancellationToken.None);
+        var signedOut = (ObjectResult)await Controller(null).PlaceBid(id, new PlaceBidDto { PersonID = _ace.Id, Amount = 60 }, CancellationToken.None);
+        var board = (BidDraftDto)((OkObjectResult)await staff.GetBidDraft(id, CancellationToken.None)).Value!;
+        await staff.RemoveBid(id, new RemoveBidDto { PersonID = _ace.Id }, CancellationToken.None);
+        await staff.EndBidding(id, CancellationToken.None);
+        var ended = (BidDraftDto)((OkObjectResult)await staff.GetBidDraft(id, CancellationToken.None)).Value!;
+        await staff.ReopenBidding(id, CancellationToken.None);
+        var settings = (DraftSettingsDto)((OkObjectResult)await staff.GetDraftSettings(id, CancellationToken.None)).Value!;
+        var missing = (ObjectResult)await staff.GetDraftSettings(777, CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(snake, Is.InstanceOf<NoContentResult>());
+            Assert.That(signedOut.StatusCode, Is.EqualTo(StatusCodes.Status401Unauthorized));
+            Assert.That(board.Players.Single(p => p.PersonID == _ace.Id).HighestBid, Is.EqualTo(50));
+            Assert.That(board.Teams.Single(t => t.CaptainID == _capA.Id).Left, Is.EqualTo(450));
+            Assert.That(ended.Stage, Is.EqualTo(BidDraftStage.PickingTheRest));
+            Assert.That(settings.DraftType, Is.EqualTo(DraftType.Bid));
+            Assert.That(missing.StatusCode, Is.EqualTo(StatusCodes.Status404NotFound));
+        }
+    }
+
+    private BidDraftActionTools Tools(User user, params string[] roles) => new(new ToolCaller(user.Id, roles), Seasons(), Visibility(), Bids());
+
+    [Test]
+    public async Task TheTools_RunTheDraft_EachForItsRoles()
+    {
+        await Seed(byBids: false, locked: false);
+        var id = _season.SeasonID;
+        var staff = Tools(_staff, "Commissioner");
+        var reader = new BidDraftTools(ToolCaller.Anonymous, Seasons(), Visibility(), Bids());
+        var snake = await Assert.ThrowsAsync<ToolException>(() => reader.GetBidDraft(id));
+        var settings = await staff.SetDraftSettings(byBids: true, budget: 500, seasonID: id);
+        var value = await staff.SetPlayerValue(_capA.Id, 100, id);
+        var noValue = await staff.SetPlayerValue(_capB.Id, null, id);
+        await Teams().LockCaptains(id, @lock: true);
+        var bid = await Tools(_capA, "Player").PlaceBid(_ace.Id, 50, seasonID: id);
+        var board = await reader.GetBidDraft(id);
+        var refused = await Assert.ThrowsAsync<ToolException>(() => Tools(_capA, "Player").RemoveBid(_ace.Id, id));
+        var removed = await staff.RemoveBid(_ace.Id, id);
+        var ended = await staff.SetBiddingEnded(true, id);
+        var open = await staff.SetBiddingEnded(false, id);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(snake!.Message, Is.EqualTo("This season isn't drafted by bids."));
+            Assert.That((settings.DraftType, settings.Budget, settings.TeamSize), Is.EqualTo((DraftType.Bid, 500, 4)));
+            Assert.That(value, Is.EqualTo("The player is worth 100."));
+            Assert.That(noValue, Is.EqualTo("The player has no value now."));
+            Assert.That(bid, Is.EqualTo("CapA's Team has the highest bid now: 50."));
+            Assert.That(board.Teams.Single(t => t.CaptainID == _capA.Id).Left, Is.EqualTo(350));
+            Assert.That(refused!.Message, Does.StartWith("Only a"));
+            Assert.That((removed, ended, open), Is.EqualTo(("The bid is taken away.", "The bidding is over.", "The bidding is open again.")));
+        }
+    }
+}

@@ -7,12 +7,14 @@ import { SeasonEditComponent } from './seasonEdit.component';
 import { EventOrganizerService } from '@api/services/event-organizer.service';
 import { SeasonSettingsApiService } from '../api/seasonSettingsApi.service';
 import { SeasonSettings } from '../api/seasonSettings';
+import { BidDraftService } from '@api/services/bid-draft.service';
 
 describe('SeasonEditComponent', () => {
   let fixture: ComponentFixture<SeasonEditComponent>;
   let component: SeasonEditComponent;
   let eventOrganizer: jasmine.SpyObj<EventOrganizerService>;
   let api: jasmine.SpyObj<SeasonSettingsApiService>;
+  let drafts: jasmine.SpyObj<BidDraftService>;
 
   const t = DateTime.fromISO('2026-05-01T19:00:00');
   const season = (overrides: Partial<SeasonSettings> = {}): SeasonSettings => Object.assign(new SeasonSettings(), {
@@ -29,9 +31,14 @@ describe('SeasonEditComponent', () => {
     api.getSeason.and.returnValue(of(season()));
     api.getSeasons.and.returnValue(of([season({ seasonID: 3, seasonName: 'Season 3' }), season()]));
 
+    drafts = jasmine.createSpyObj<BidDraftService>('BidDraftService', ['getDraftSettings', 'setDraftSettings']);
+    drafts.getDraftSettings.and.returnValue(of({ draftType: 'Snake', budget: 600, teamSize: 4, minimumBid: 10, minimumRaise: 10, bidSeconds: 60, extraPicks: 1 }));
+    drafts.setDraftSettings.and.returnValue(of(undefined));
+
     await TestBed.configureTestingModule({
       imports: [SeasonEditComponent],
       providers: [
+        { provide: BidDraftService, useValue: drafts },
         provideRouter([]),
         provideLuxonDatetimeAdapter(),
         { provide: EventOrganizerService, useValue: eventOrganizer },
@@ -367,5 +374,18 @@ describe('SeasonEditComponent', () => {
 
     component.onSubmit();
     expect(api.upsertSeason).toHaveBeenCalledWith(jasmine.objectContaining({ copyFromSeasonID: 7 }));
+  });
+
+  it("saves the season's draft once the season is saved, when it was changed", async () => {
+    api.upsertSeason.and.returnValue(of(4));
+    await render();
+    saveButton().click();
+    expect(drafts.setDraftSettings).not.toHaveBeenCalled();
+
+    await pick('draftType', 'Bid: the captains bid on the players');
+    await render();
+    saveButton().click();
+
+    expect(drafts.setDraftSettings).toHaveBeenCalledOnceWith({ seasonID: 4, body: jasmine.objectContaining({ draftType: 'Bid', budget: 600 }) });
   });
 });
