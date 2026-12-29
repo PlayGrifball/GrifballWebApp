@@ -17,6 +17,7 @@ describe('Recordings', () => {
     expect(recordings.ready(1)).toBeNull();
     recordings.ask(1);
     recordings.ask(9);
+    expect(recordings.seconds()).toBe(0);
     await settle();
     expect(recordings.ready(1)).toEqual({ duration: 1, bytes: [2, 3] } as unknown as AudioBuffer);
     expect(recordings.ready(9)).toBeNull();
