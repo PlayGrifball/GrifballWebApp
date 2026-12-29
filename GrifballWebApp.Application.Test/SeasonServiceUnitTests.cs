@@ -113,6 +113,24 @@ internal sealed class SeasonServiceUnitTests : ApplicationDbContextTests
     }
 
     [Test]
+    public async Task GetSeasonSummary_CountsTheBracketMatchesWithATime_ButNoBye()
+    {
+        Context.Seasons.Add(Season.Seed(seasonName: "S1", seasonID: 1));
+        Context.Teams.Add(Team.Seed(teamName: "Home", seasonID: 1, teamID: 10));
+        var time = new DateTime(2026, 3, 2, 1, 0, 0, DateTimeKind.Utc);
+        SeasonMatch Slot(int number, DateTime? at) => SeasonMatch.Seed(1, 10, null, bestOf: 3, scheduledTime: at,
+            bracketMatch: MatchBracketInfo.Seeded(Bracket.Winner, roundNumber: 1, matchNumber: number, homeSeed: number * 2 - 1, awaySeed: number * 2));
+        var bye = Slot(3, time);
+        bye.PlaceBye(SeasonMatchSide.Away);
+        Context.SeasonMatches.AddRange(Slot(1, time), Slot(2, null), bye);
+        await Context.SaveChangesAsync();
+
+        var summary = await _service.GetSeasonSummary(1);
+
+        Assert.That((summary!.MatchCount, summary.BracketMatchCount, summary.ScheduledBracketMatchCount), Is.EqualTo((0, 3, 1)));
+    }
+
+    [Test]
     public async Task GetSeasonSummary_GivesTheSeasonsAwards_EachWithItsWinners_InTheSourcesOrder()
     {
         var season = Season.Seed(seasonName: "S1", seasonID: 1, historicalSourceID: "wb/Stats");

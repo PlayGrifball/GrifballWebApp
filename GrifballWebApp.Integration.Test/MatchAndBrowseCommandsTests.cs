@@ -286,6 +286,43 @@ public class MatchAndBrowseCommandsTests
         }
     }
 
+    [TestCase(SeasonMatchSide.Away, "Reds vs BYE")]
+    [TestCase(SeasonMatchSide.Home, "BYE vs Reds")]
+    public async Task MatchInfo_Should_SayWhoAdvancedWithABye(SeasonMatchSide byeSide, string title)
+    {
+        var season = await _context.AddSeason("Byes");
+        var reds = Team.Seed("Reds", seasonID: season.SeasonID);
+        _context.Teams.Add(reds);
+        await _context.SaveChangesAsync();
+        var home = byeSide is SeasonMatchSide.Away;
+        var match = SeasonMatch.Seed(season.SeasonID, home ? reds.TeamID : null, home ? null : reds.TeamID).WonOnBye(byeSide);
+        _context.SeasonMatches.Add(match);
+        await _context.SaveChangesAsync();
+
+        await _matches.Info(_discord.Context, match.SeasonMatchID.ToString());
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(_discord.Embed().Title, Is.EqualTo(title));
+            Assert.That(_discord.Embed().Fields!.Single(f => f.Name == "Result").Value, Is.EqualTo("Reds advanced with a BYE"));
+        }
+    }
+
+    [Test]
+    public async Task MatchInfo_Should_ShowTeamsAnImportedMatchLacks_AsUnknown()
+    {
+        var season = Season.Seed(seasonName: "Archive", historicalSourceID: "archive");
+        _context.Seasons.Add(season);
+        await _context.SaveChangesAsync();
+        var match = SeasonMatch.Seed(season.SeasonID, null, null);
+        _context.SeasonMatches.Add(match);
+        await _context.SaveChangesAsync();
+
+        await _matches.Info(_discord.Context, match.SeasonMatchID.ToString());
+
+        Assert.That(_discord.Embed().Title, Is.EqualTo("Unknown team vs Unknown team"));
+    }
+
     [Test]
     public async Task MatchInfoAndGame_Should_ShowAMatchWithoutTeams_AndAnUnreportedGame()
     {

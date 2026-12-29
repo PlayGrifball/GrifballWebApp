@@ -22,7 +22,7 @@ import { TeamStore } from './team.store';
 import { AccountService } from '@core/auth/account.service';
 import { TeamAvailabilityComponent } from './teamAvailability/teamAvailability.component';
 import { MatchCalendarComponent } from '../matchCalendar/matchCalendar.component';
-import { missingTeam } from '../matchCalendar/calendarMonth';
+import { missingTeam } from '@shared/missingTeam';
 import { teamCalendarMatches } from './teamCalendar';
 import { SourceButtonComponent } from '@shared/sourceButton/sourceButton.component';
 import { TeamSpartansComponent } from '../../../players';
@@ -97,12 +97,13 @@ export class TeamComponent {
   readonly matchesFirstLoad = this.store.matchesFirstLoad;
   readonly matchesFailed = this.store.matchesFailed;
   readonly matchCount = computed(() => this.matches().length);
-  /** The team's season was imported from the historical archive. */
-  readonly archived = computed(() => this.team()?.season.isHistorical ?? false);
-  /** What the matches call an opponent there is no team for. */
-  readonly missingOpponent = computed(() => missingTeam(this.archived()));
-  /** The matches with a time, on the team's calendar: not shown without any. */
-  readonly calendarMatches = computed(() => teamCalendarMatches(this.matches(), this.archived()));
+  /** The team's season was imported from the historical archive; so taken too when the team can't be read, which promises
+   * nothing still to come. */
+  readonly archived = computed(() => this.team()?.season.isHistorical ?? true);
+  /** What the matches call an opponent there is no team for: nothing until the team, which says, is in. */
+  readonly missingOpponent = computed(() => this.teamFirstLoad() ? '' : missingTeam(this.archived()));
+  /** The matches with a time, on the team's calendar: not shown without any, nor until the team is in. */
+  readonly calendarMatches = computed(() => this.teamFirstLoad() ? [] : teamCalendarMatches(this.matches(), this.archived()));
   /** No matches, and none to come: the team's season was backfilled or is over. */
   readonly noMatches = computed(() => {
     const team = this.team();

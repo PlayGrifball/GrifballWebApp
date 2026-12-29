@@ -591,6 +591,31 @@ public class LiveHubUnitTests : SqliteGrifballContextFixture
         }
     }
 
+    [TestCase(null, "Reds vs TBD (Season 5)")]
+    [TestCase("archive", "Reds vs Unknown team (Season 5)")]
+    public async Task Subject_NamesAMissingTeam_ToCome_OrUnknownInAnImportedSeason(string? sourceID, string subject)
+    {
+        var season = Season.Seed(seasonName: "Season 5", historicalSourceID: sourceID);
+        Db.Seasons.Add(season);
+        await Db.SaveChangesAsync();
+        var match = SeasonMatch.Seed(season.SeasonID, (await AddTeam(season, "Reds")).TeamID, null);
+        Db.SeasonMatches.Add(match);
+        await Db.SaveChangesAsync();
+
+        Assert.That(await new PresencePages(new SeasonVisibility(Db), Db).Subject($"/seasonmatch/{match.SeasonMatchID}"), Is.EqualTo(subject));
+    }
+
+    [Test]
+    public async Task Subject_NamesABye()
+    {
+        var season = await AddSeason("Season 5");
+        var match = SeasonMatch.Seed(season.SeasonID, (await AddTeam(season, "Reds")).TeamID, null).WonOnBye(SeasonMatchSide.Away);
+        Db.SeasonMatches.Add(match);
+        await Db.SaveChangesAsync();
+
+        Assert.That(await new PresencePages(new SeasonVisibility(Db), Db).Subject($"/seasonmatch/{match.SeasonMatchID}"), Is.EqualTo("Reds vs BYE (Season 5)"));
+    }
+
     [Test]
     public async Task Subject_NamesNothingOfAHiddenSeason()
     {

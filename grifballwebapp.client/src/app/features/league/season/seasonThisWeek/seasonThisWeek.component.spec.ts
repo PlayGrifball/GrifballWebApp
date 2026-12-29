@@ -39,6 +39,12 @@ describe('pickThisWeek', () => {
     expect(picked.map(p => p.match.seasonMatchID)).toEqual([2, 3, 4]);
   });
 
+  it("waits for no result of an imported season's matches", () => {
+    const matches = [match(1, '2026-02-01T20:00:00'), match(2, '2026-02-02T20:00:00', true)];
+    expect(pickThisWeek(matches, now).map(p => p.status)).toEqual(['awaiting', 'final']);
+    expect(pickThisWeek(matches, now, true).map(p => p.status)).toEqual(['final', 'final']);
+  });
+
   it('shows nothing without matches', () => {
     expect(pickThisWeek([], now)).toEqual([]);
   });

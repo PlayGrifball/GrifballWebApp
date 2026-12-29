@@ -4,8 +4,10 @@ using GrifballWebApp.Application;
 using GrifballWebApp.Application.Extensions;
 using GrifballWebApp.Application.MatchDetails;
 using GrifballWebApp.Application.SeasonMatchPage;
+using GrifballWebApp.Application.Seasons;
 using NetCord.Rest;
 using DiscordInterfaces;
+using GrifballWebApp.Domain.League;
 using GrifballWebApp.Infrastructure.Discord;
 using GrifballWebApp.Server.Extensions;
 
@@ -91,8 +93,8 @@ public class MatchCommandsHandler
             return;
         var page = (await _seasonMatches.GetSeasonMatchPage(id))!;
 
-        var home = page.HomeTeamName ?? "TBD";
-        var away = page.AwayTeamName ?? "TBD";
+        var home = page.HomeTeamName ?? MissingSide(page, page.HomeTeamResult);
+        var away = page.AwayTeamName ?? MissingSide(page, page.AwayTeamResult);
         var embed = CommandReplies.Embed($"{home} vs {away}", _urls.SeasonMatch(id));
         var games = page.ReportedGames
             .OrderBy(x => x.MatchNumber)
@@ -106,13 +108,36 @@ public class MatchCommandsHandler
             new EmbedFieldProperties().WithName("When").WithValue(page.ScheduledTime?.DiscordTimeEmbed() ?? "Not scheduled").WithInline(true),
             new EmbedFieldProperties().WithName("Best of").WithValue(page.BestOf.ToString()).WithInline(true),
             new EmbedFieldProperties().WithName("Result")
-                .WithValue(page.HomeTeamResult is SeasonMatchResultDto.TBD
-                    ? "To be played"
-                    : $"{home} {page.HomeTeamScore?.ToString() ?? page.HomeTeamResult.ToString()} - {page.AwayTeamScore?.ToString() ?? page.AwayTeamResult.ToString()} {away}")
+                .WithValue(ResultText(page, home, away))
                 .WithInline(false),
             new EmbedFieldProperties().WithName("Games").WithValue(CommandReplies.FieldLines(games, "None reported yet.")).WithInline(false),
         ];
         await context.Reply(embed);
+    }
+
+    /// <summary>What a side of the match without a team is called.</summary>
+    private static string MissingSide(SeasonMatchPageDto page, SeasonMatchResultDto result)
+        => MissingTeam.Name(page.IsImported, result is SeasonMatchResultDto.Bye ? SeasonMatchResult.Bye : null);
+
+    /// <summary>The match's result in words: a BYE's winner, each side's score (its result, without one), or that it is still
+    /// to be played; an imported match nobody decided shows its score if it has one, else says none was recorded.</summary>
+    internal static string ResultText(SeasonMatchPageDto page, string home, string away)
+    {
+        if (page.DecidedBy is SeasonMatchDecisionDto.Bye)
+        {
+            if (page.HomeTeamResult is SeasonMatchResultDto.Bye && page.AwayTeamResult is SeasonMatchResultDto.Bye)
+                return MissingTeam.Bye;
+            // Only a side that won advanced: a BYE facing a team still to come decides nothing yet
+            if (page.HomeTeamResult is SeasonMatchResultDto.Won)
+                return $"{home} advanced with a BYE";
+            return page.AwayTeamResult is SeasonMatchResultDto.Won ? $"{away} advanced with a BYE" : "To be played";
+        }
+        var hasScore = page.HomeTeamScore is not null || page.AwayTeamScore is not null;
+        if (page.DecidedBy is null && page.IsImported && !hasScore)
+            return "No result recorded";
+        if (page.DecidedBy is null && !page.IsImported && (page.HomeTeamResult is SeasonMatchResultDto.TBD || page.AwayTeamResult is SeasonMatchResultDto.TBD))
+            return "To be played";
+        return $"{home} {page.HomeTeamScore?.ToString() ?? page.HomeTeamResult.ToString()} - {page.AwayTeamScore?.ToString() ?? page.AwayTeamResult.ToString()} {away}";
     }
 
     public async Task Game(IDiscordInteractionContext context, string matchID)
