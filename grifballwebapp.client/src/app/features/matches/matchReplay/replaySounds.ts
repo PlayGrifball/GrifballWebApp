@@ -6,6 +6,7 @@ import { Announcer, heardLines, linesOf } from './replayAnnouncer';
 import { carriersKilled, explosionsOf, goalsOf } from './replayGoals';
 import { openGlb } from './replayGlb';
 import { flightsOf } from './replayMotion';
+import type { Recordings } from './replayRecordings';
 import { toScene } from './replayScene';
 
 /**
@@ -21,7 +22,7 @@ import { toScene } from './replayScene';
  * a body takes to hit the floor, that a thrown goal sounds from who threw it, and how loud all of it is together (replayHearing.ts).
  */
 export interface SoundSheet {
-  /** Where each recording is in the file and how long it lasts, in seconds: by event, layer and variation. */
+  /** Each recording, by its number in the file, and how long it lasts, in seconds: by event, layer and variation. */
   events: Record<string, [number, number][][]>;
   /** How the game plays each of an event's layers, in their order. */
   mix: Record<string, Layer[]>;
@@ -95,12 +96,12 @@ export function cuesBetween<T extends { tick: number }>(cues: readonly T[], from
   return to <= from || to - from > most ? [] : cues.filter(cue => cue.tick > from && cue.tick <= to);
 }
 
-/** Which recording of each of an event's layers plays for a cue, and how: from where in the file, how long (seconds), and the game's own way with the layer. */
-export function recordingsOf(sheet: SoundSheet, cue: Pick<Cue, 'tick' | 'player' | 'sound'>): { at: number, seconds: number, layer: Layer }[] {
+/** Which recording of each of an event's layers plays for a cue (its number in the file), how long (seconds), and the game's own way with the layer. */
+export function recordingsOf(sheet: SoundSheet, cue: Pick<Cue, 'tick' | 'player' | 'sound'>): { recording: number, seconds: number, layer: Layer }[] {
   return (sheet.events[cue.sound] ?? []).flatMap((recordings, i) => {
     if (recordings.length === 0) return [];
-    const [at, seconds] = recordings[Math.floor(hash(Math.round(cue.tick), cue.player, i) * recordings.length)];
-    return [{ at, seconds, layer: sheet.mix[cue.sound]?.[i] ?? { db: 0 } }];
+    const [recording, seconds] = recordings[Math.floor(hash(Math.round(cue.tick), cue.player, i) * recordings.length)];
+    return [{ recording, seconds, layer: sheet.mix[cue.sound]?.[i] ?? { db: 0 } }];
   });
 }
 
@@ -119,29 +120,31 @@ export interface Ears { position: readonly [number, number, number], forward: re
 
 /** The longest the film moves between two frames at which it still sounds, in seconds of the film: a jump is silent. */
 const MOST_BETWEEN = 0.5;
+/** What plays within so many seconds of the film is unpacked by then, at up to four times its speed. */
+const AHEAD = 3;
 /** Quieter than this nobody hears it. */
 const HEARD = 0.001;
 
-/** What a file of sounds holds: where each is, the recording they are all in, and, when it has any, the music and how many seconds of it. */
-export interface SoundFile { sheet: SoundSheet, recording: ArrayBuffer, music: { recording: ArrayBuffer, seconds: number } | null }
+/** What a file of sounds holds: what plays when, every recording one behind the other, where each is (from, bytes), and, when it has any, the music and how many seconds of it. */
+export interface SoundFile { sheet: SoundSheet, file: ArrayBuffer, pieces: [number, number][], music: { recording: ArrayBuffer, seconds: number } | null }
 
 /** Where in a GLB's binary chunk a part of it is. */
 interface View { byteOffset?: number, byteLength: number }
 
-/** Reads the render service's file: a GLB with no scene, whose first part is the recording, whose second, if any, is the music, and whose `extras.sounds` is the sheet. Null for anything else. */
+/** Reads the render service's file: a GLB with no scene, whose first part has the recordings, whose second, if any, is the music, and whose `extras.sounds` is the sheet. Null for anything else. */
 export function readSounds(file: ArrayBuffer): SoundFile | null {
-  const read = openGlb<{ bufferViews?: View[], extras?: { sounds?: Partial<SoundSheet> & { music?: { seconds: number } } } }>(file);
-  const { events, mix, music } = read?.json.extras?.sounds ?? {};
-  if (!read || !events || !mix || !read.json.bufferViews) return null;
-  const [recording, piece] = read.json.bufferViews.map(({ byteOffset = 0, byteLength }) => read.binary.slice(byteOffset, byteOffset + byteLength));
-  return { sheet: { events, mix }, recording, music: music && piece ? { recording: piece, seconds: music.seconds } : null };
+  const read = openGlb<{ bufferViews?: View[], extras?: { sounds?: Partial<SoundSheet> & { recordings?: [number, number][], music?: { seconds: number } } } }>(file);
+  const { events, mix, recordings, music } = read?.json.extras?.sounds ?? {};
+  if (!read || !events || !mix || !recordings || !read.json.bufferViews) return null;
+  const [all, piece] = read.json.bufferViews.map(({ byteOffset = 0, byteLength }) => read.binary.slice(byteOffset, byteOffset + byteLength));
+  return { sheet: { events, mix }, file: all, pieces: recordings, music: music && piece ? { recording: piece, seconds: music.seconds } : null };
 }
 
 /** Where the sounds go: those of the world, and what the announcer says. */
 export interface Out { world: AudioNode, voice: AudioNode }
 
-/** Plays a match's sounds in a browser's sound (`context`), from its `recordings`, into `out`; `court` says where its goals are. */
-export function replaySounds(replay: Replay, sheet: SoundSheet, context: BaseAudioContext, recordings: AudioBuffer, out: Out, court: ReplayCourt | null = null) {
+/** Plays a match's sounds in a browser's sound (`context`), from its `recordings` (each asked for a little before it plays), into `out`; `court` says where its goals are. */
+export function replaySounds(replay: Replay, sheet: SoundSheet, context: BaseAudioContext, recordings: Pick<Recordings, 'ask' | 'ready'>, out: Out, court: ReplayCourt | null = null) {
   const cues = cuesOf(replay, court);
   const lines = linesOf(replay);
   const announcer = new Announcer();
@@ -156,9 +159,11 @@ export function replaySounds(replay: Replay, sheet: SoundSheet, context: BaseAud
   const heardBy = (cue: Cue, watched: number | null): Cue => (cue.others !== undefined && watched !== null && teamOf(watched) !== teamOf(cue.player) ? { ...cue, sound: cue.others } : cue);
 
   /** Plays a recording this loud from `when` on, by the browser's sound's clock; `place` is only the side it comes from. */
-  const start = ({ at, seconds }: { at: number, seconds: number }, loud: number, rate: number, when: number, place: readonly [number, number, number] | null, to: AudioNode) => {
+  const start = ({ recording, seconds }: { recording: number, seconds: number }, loud: number, rate: number, when: number, place: readonly [number, number, number] | null, to: AudioNode) => {
+    const buffer = recordings.ready(recording);
+    if (!buffer) return;
     const source = context.createBufferSource();
-    source.buffer = recordings;
+    source.buffer = buffer;
     source.playbackRate.value = rate;
     const volume = context.createGain();
     volume.gain.value = loud;
@@ -170,7 +175,7 @@ export function replaySounds(replay: Replay, sheet: SoundSheet, context: BaseAud
       source.connect(from).connect(volume);
     } else source.connect(volume);
     volume.connect(to);
-    source.start(when, at, seconds);
+    source.start(when, 0, seconds);
   };
   const play = (cue: Cue, place: readonly [number, number, number] | null, rate: number, ears: Ears) => {
     const meters = place ? Math.hypot(...place.map((v, i) => v - ears.position[i])) : 0;
@@ -186,11 +191,26 @@ export function replaySounds(replay: Replay, sheet: SoundSheet, context: BaseAud
     }
   };
 
+  /** The steps and falls come as they are drawn, not known before: theirs are always asked for. */
+  const unforeseen = ['stepWalk', 'stepRun', 'bodyFall'].flatMap(sound => (sheet.events[sound] ?? []).flat().map(([recording]) => recording));
+  let beat: number | null = null;
+  /** Asks for what plays within the next seconds of the film: twice in each of its seconds is enough. */
+  const askAhead = (tick: number) => {
+    const now = Math.floor(tick / replay.tickRate * 2);
+    if (now === beat) return;
+    beat = now;
+    const soon = <T extends { tick: number }>(all: readonly T[]) => cuesBetween(all, tick - 1, tick + AHEAD * replay.tickRate, Infinity);
+    const heard = [...soon(cues).flatMap(cue => (cue.others === undefined ? [cue] : [cue, { ...cue, sound: cue.others }])), ...soon(lines).map(line => ({ ...line, player: 0 }))];
+    for (const recording of unforeseen) recordings.ask(recording);
+    for (const cue of heard) for (const { recording } of recordingsOf(sheet, cue)) recordings.ask(recording);
+  };
+
   return {
     /** The film is at `tick` now, playing at `speed` times its own (0: it does not play). `ears` are the camera's, `within` whose eyes it looks through, `watched` whom it is with, `steps` how many steps a player has taken by now (null: they take none), `down` where the body of one who died has come down (null: it has not, or they live). */
     at(tick: number, speed: number, ears: Ears, { within, watched }: { within: number | null, watched: number | null }, steps: (player: number) => number | null, down: (player: number) => readonly [number, number, number] | null) {
       const from = last, moments = new Map(momentsAt(replay, tick).map(m => [m.player.id, m]));
       last = tick;
+      askAhead(tick);
       const feet = [...moments].flatMap(([player, moment]): Cue[] => {
         const [before, now] = [stepped.get(player) ?? null, steps(player)];
         stepped.set(player, now);

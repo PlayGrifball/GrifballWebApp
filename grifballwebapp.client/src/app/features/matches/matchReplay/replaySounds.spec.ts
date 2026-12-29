@@ -3,7 +3,7 @@ import { sampleReplayFile } from './replayFile.testing';
 import { goalsOf } from './replayGoals';
 import { toScene } from './replayScene';
 import { Cue, cuesBetween, cuesOf, Ears, loudness, readSounds, recordingsOf, replaySounds, SoundSheet } from './replaySounds';
-import { fakeContext, soundsFile } from './replaySounds.testing';
+import { fakeContext, fakeRecordings, soundsFile } from './replaySounds.testing';
 
 const replayOf = (weapon: string, melee: number[][]) => readReplay(sampleReplayFile({
   weapons: [0, 1].map(player => ({ tick: 600, player, weapon })), actions: { jump: [], melee, thrust: [], sprint: [] }, score: { teams: [], rounds: [] },
@@ -60,7 +60,7 @@ describe('replaySounds', () => {
       file.lives[1] = { player: 1, death: 1100, t: [600, 500], x: [100, 0], y: [100, 0] };
       const replay = readReplay(file), { started, panners, browser } = fakeContext();
       expect(heard(cuesOf(replay))).toEqual([[1101, 1, 'carrierKilled']]);
-      const sounds = replaySounds(replay, { events: { carrierKilled: [[[3, 0.1]]] }, mix: {} }, browser, {} as AudioBuffer, out);
+      const sounds = replaySounds(replay, { events: { carrierKilled: [[[3, 0.1]]] }, mix: {} }, browser, fakeRecordings(), out);
       sounds.at(1095, 1, ears, nobody, none, none);
       sounds.at(1103, 1, ears, nobody, none, none);
       expect(started.map(s => s.at)).toEqual([3]);
@@ -70,7 +70,7 @@ describe('replaySounds', () => {
     it('sounds as loud from anywhere, and each team hears its own', () => {
       const { started, panners, browser } = fakeContext();
       const two: SoundSheet = { events: { goalScored: [[[1, 0.1]]], goalConceded: [[[2, 0.1]]] }, mix: {} };
-      const sounds = replaySounds(played([[0, 700, 800]], [[926, 0, 1]]), two, browser, {} as AudioBuffer, out);
+      const sounds = replaySounds(played([[0, 700, 800]], [[926, 0, 1]]), two, browser, fakeRecordings(), out);
       for (const within of [null, 3, 1, 0]) {
         sounds.at(790, 1, ears, { within, watched: within }, none, none);
         sounds.at(805, 1, ears, { within, watched: within }, none, none);
@@ -99,11 +99,27 @@ describe('replaySounds', () => {
     const { started, browser } = fakeContext();
     const boom: SoundSheet = { events: { goalExplosion: [[[1, 5]], [[2, 5]]] }, mix: { goalExplosion: [{ db: 0, far: [[0, 0], [10, 0], [20, 1]] }, { db: 0, far: [[0, 1], [10, 0]] }] } };
     const court = { goals: [{ team: 0, x: -100, y: 0, z: 475, radius: 5 }, { team: 1, x: 100, y: 0, z: 475, radius: 5 }], ball: null, spawns: [] };
-    const sounds = replaySounds(readReplay(sampleReplayFile()), boom, browser, {} as AudioBuffer, out, court);
+    const sounds = replaySounds(readReplay(sampleReplayFile()), boom, browser, fakeRecordings(), out, court);
     sounds.at(1095, 1, ears, nobody, none, none);
     sounds.at(1101, 1, ears, nobody, none, none);
     expect(started.map(s => [s.at, s.loud])).toEqual([[1, 1]]);
     expect(started[0].place![0]).toBeCloseTo(30.48, 6);
+  });
+
+  it('asks for what plays soon, for either team, and for every step, and is silent for one not unpacked yet', () => {
+    const { started, browser } = fakeContext(), recordings = { ask: jasmine.createSpy('ask'), ready: jasmine.createSpy('ready').and.returnValue(null) };
+    const all: SoundSheet = { events: { stepRun: [[[7, 1], [8, 1]]], goalScored: [[[1, 1]]], goalConceded: [[[2, 1]]], sayGoal: [[[3, 1]]], hammerSwing: [[[4, 1]]] }, mix: {} };
+    const sounds = replaySounds(readReplay(sampleReplayFile({ weapons: [], actions: { jump: [], melee: [[1500, 0]], thrust: [], sprint: [] } })), all, browser, recordings, out);
+    const asked = () => { const numbers = recordings.ask.calls.allArgs().flat(); recordings.ask.calls.reset(); return numbers.sort((a, b) => a - b); };
+    sounds.at(700, 0, ears, nobody, none, none);
+    expect(asked()).toEqual([7, 8]);
+    sounds.at(701, 0, ears, nobody, none, none);
+    expect(asked()).toEqual([]);
+    sounds.at(1090, 1, ears, nobody, none, none);
+    expect(asked()).toEqual([1, 2, 3, 7, 8]);
+    sounds.at(1102, 1, ears, nobody, none, none);
+    expect(recordings.ready).toHaveBeenCalledWith(1);
+    expect(started).toEqual([]);
   });
 
   it('has the announcer say one thing at a time, to whom it concerns', () => {
@@ -111,7 +127,7 @@ describe('replaySounds', () => {
     const spoken = (at: number): [number, number][][] => [[[at, 1.5]]];
     const said: SoundSheet = { events: { sayGoal: spoken(1), medal0: spoken(2), sayEnemyScored: spoken(3), medal1: spoken(4), medal2: spoken(5) }, mix: { sayGoal: [{ db: 0 }] } };
     const file = sampleReplayFile({ medals: [[1101, 0, 0], [1102, 0, 1], [1103, 0, 2]] });
-    const sounds = replaySounds(readReplay(file), said, browser, {} as AudioBuffer, out);
+    const sounds = replaySounds(readReplay(file), said, browser, fakeRecordings(), out);
     const goal = (watched: number | null) => {
       started.length = 0;
       context.currentTime += 100;
@@ -141,8 +157,8 @@ describe('replaySounds', () => {
     const cue: Cue = { tick: 700, player: 0, sound: 'hammerSwing' };
     const [first, second, ...more] = recordingsOf(sheet, cue);
     expect(more).toEqual([]);
-    expect(sheet.events['hammerSwing'][0]).toContain([first.at, first.seconds]);
-    expect(second).toEqual({ at: 2, seconds: 0.3, layer: sheet.mix['hammerSwing'][1] });
+    expect(sheet.events['hammerSwing'][0]).toContain([first.recording, first.seconds]);
+    expect(second).toEqual({ recording: 2, seconds: 0.3, layer: sheet.mix['hammerSwing'][1] });
     expect(recordingsOf(sheet, cue)).toEqual([first, second]);
     expect(recordingsOf(sheet, { ...cue, sound: 'empty' })).toEqual([]);
     expect(recordingsOf(sheet, { ...cue, sound: 'unheard of' })).toEqual([]);
@@ -151,13 +167,15 @@ describe('replaySounds', () => {
   it('reads the render service\'s file, and nothing from another', () => {
     const read = readSounds(soundsFile())!;
     expect(read.sheet).toEqual({ events: { hammerSwing: [[[0, 0.5]]] }, mix: { hammerSwing: [{ db: 0 }] } });
-    expect([...new Uint8Array(read.recording)]).toEqual([7, 8, 9, 10]);
+    expect([...new Uint8Array(read.file)]).toEqual([7, 8, 9, 10]);
+    expect(read.pieces).toEqual([[0, 4]]);
     expect(read.music).toBeNull();
-    const both = readSounds(soundsFile({ sounds: { events: {}, mix: {}, music: { seconds: 2 } } }, [7, 8, 9, 10, 5, 6, 0, 0], [{ byteLength: 4 }, { byteOffset: 4, byteLength: 2 }]))!;
-    expect([...new Uint8Array(both.recording)]).toEqual([7, 8, 9, 10]);
+    const both = readSounds(soundsFile({ sounds: { events: {}, mix: {}, recordings: [], music: { seconds: 2 } } }, [7, 8, 9, 10, 5, 6, 0, 0], [{ byteLength: 4 }, { byteOffset: 4, byteLength: 2 }]))!;
+    expect([...new Uint8Array(both.file)]).toEqual([7, 8, 9, 10]);
     expect([[...new Uint8Array(both.music!.recording)], both.music!.seconds]).toEqual([[5, 6], 2]);
     expect(readSounds(soundsFile({}))).toBeNull();
     expect(readSounds(soundsFile({ sounds: { events: {} } }))).toBeNull();
+    expect(readSounds(soundsFile({ sounds: { events: {}, mix: {} } }))).toBeNull();
     expect(readSounds(new ArrayBuffer(8))).toBeNull();
     expect(readSounds(new ArrayBuffer(64))).toBeNull();
     expect(readSounds(soundsFile().slice(0, 100))).toBeNull();
@@ -166,7 +184,7 @@ describe('replaySounds', () => {
   it('has a step for each time a foot comes down, a walk\'s or a run\'s, and none for a leap in their count', () => {
     const { started, browser } = fakeContext();
     const steps: SoundSheet = { events: { stepWalk: [[[1, 0.1]]], stepRun: [[[2, 0.1]]] }, mix: {} };
-    const sounds = replaySounds(replayOf('Gravity Hammer', []), steps, browser, {} as AudioBuffer, out);
+    const sounds = replaySounds(replayOf('Gravity Hammer', []), steps, browser, fakeRecordings(), out);
     let taken: number | null = 4;
     const at = (tick: number, now: number | null, speed = 1) => { taken = now; sounds.at(tick, speed, ears, nobody, player => (player === 0 ? taken : null), none); };
     at(700, 4);
@@ -186,7 +204,7 @@ describe('replaySounds', () => {
   it('plays them while the film plays, from where their maker is, as fast as it plays', () => {
     const { context: { listener }, started, browser } = fakeContext();
     const replay = replayOf('Gravity Hammer', [[700, 0]]);
-    const sounds = replaySounds(replay, sheet, browser, {} as AudioBuffer, out);
+    const sounds = replaySounds(replay, sheet, browser, fakeRecordings(), out);
     sounds.at(701, 1, ears, nobody, none, none);
     sounds.at(695, 1, ears, nobody, none, none);
     sounds.at(701, 0, ears, nobody, none, none);
@@ -211,7 +229,7 @@ describe('replaySounds', () => {
 
   it('has a body fall as it comes down, where it does, through the dead one\'s eyes too, and once', () => {
     const { started, browser } = fakeContext();
-    const sounds = replaySounds(replayOf('Gravity Hammer', []), { events: { bodyFall: [[[3, 0.4]]] }, mix: {} }, browser, {} as AudioBuffer, out);
+    const sounds = replaySounds(replayOf('Gravity Hammer', []), { events: { bodyFall: [[[3, 0.4]]] }, mix: {} }, browser, fakeRecordings(), out);
     const at = (tick: number, place: readonly [number, number, number] | null) => sounds.at(tick, 1, ears, { within: 1, watched: 1 }, none, player => (player === 1 ? place : null));
     at(1200, null);
     at(1250, null);

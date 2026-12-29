@@ -68,6 +68,8 @@ describe('ReplayHearing', () => {
     expect(hearing.stream()).toBe(browser.context.stream);
     swing();
     expect(browser.started).toEqual([]);
+    // (asked for as the film stood there, and unpacked since)
+    await settle();
     playback.playing.set(true);
     swing();
     expect(browser.started.map(s => [s.length, s.rate, s.place === null])).toEqual([[0.5, 1, false]]);
@@ -135,7 +137,7 @@ describe('ReplayHearing', () => {
 
   it('has the music when the file has it, silent as long as none is due, and lets go of it with the page', async () => {
     const [made, gone] = [spyOn(URL, 'createObjectURL').and.returnValue('blob:music'), spyOn(URL, 'revokeObjectURL')];
-    const both = { sounds: { events: { hammerSwing: [[[0, 0.5]]] }, mix: {}, music: { seconds: 3 } } };
+    const both = { sounds: { events: { hammerSwing: [[[0, 0.5]]] }, mix: {}, recordings: [[0, 4]], music: { seconds: 3 } } };
     sounds.and.callFake(async () => new Blob([soundsFile(both, [7, 8, 9, 10, 5, 6, 0, 0], [{ byteLength: 4 }, { byteOffset: 4, byteLength: 2 }])]));
     hearing.scene.set(scene);
     playback.run('sound');
@@ -156,8 +158,7 @@ describe('ReplayHearing', () => {
     await until(() => playback.says() === 'The sounds are not here yet');
     playback.run('sound');
     await settle();
-    sounds.and.callFake(async () => new Blob([soundsFile()]));
-    browser.context.decodeAudioData.and.rejectWith(new Error('no such sound'));
+    sounds.and.resolveTo({ arrayBuffer: () => Promise.reject(new Error('gone')) } as unknown as Blob);
     playback.run('sound');
     await until(() => playback.says() === 'The sounds could not be read');
     expect(hearing.stream()).toBeNull();

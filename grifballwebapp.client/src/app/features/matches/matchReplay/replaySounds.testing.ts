@@ -1,4 +1,7 @@
-/** A browser's sound, as far as the replay uses it, and what was started on it. */
+/** Recordings that are all unpacked already, each known by its number. */
+export const fakeRecordings = () => ({ ask: jasmine.createSpy('ask'), ready: (number: number) => ({ number }) as unknown as AudioBuffer });
+
+/** A browser's sound, as far as the replay uses it, and what was started on it (`at`: the recording's number). */
 export function fakeContext() {
   const started: { at: number, length: number, rate: number, place: number[] | null, when: number, loud: number | undefined }[] = [];
   const panners: { rolloffFactor: number }[] = [];
@@ -19,7 +22,7 @@ export function fakeContext() {
     },
     createDynamicsCompressor: () => ({ threshold: value(), knee: value(), ratio: value(), attack: value(), connect }), createMediaStreamDestination: () => heard, createConstantSource: () => silence,
     createMediaElementSource: jasmine.createSpy('createMediaElementSource').and.returnValue({ connect }),
-    decodeAudioData: jasmine.createSpy('decodeAudioData').and.resolveTo({}),
+    decodeAudioData: jasmine.createSpy('decodeAudioData').and.resolveTo({ duration: 0.5, number: 0 }),
     createPanner: () => {
       const panner = { kind: 'panner', positionX: value(), positionY: value(), positionZ: value(), rolloffFactor: 1, connect };
       panners.push(panner);
@@ -27,9 +30,9 @@ export function fakeContext() {
     },
     createBufferSource: () => {
       const source = {
-        playbackRate: value(), to: null as { kind?: string, positionX: { value: number }, positionZ: { value: number } } | null,
+        playbackRate: value(), buffer: null as { number: number } | null, to: null as { kind?: string, positionX: { value: number }, positionZ: { value: number } } | null,
         connect(to: never) { source.to = to; return to; },
-        start(when: number, at: number, length: number) { started.push({ at, length, when, loud: gains.at(-1)?.gain.value, rate: source.playbackRate.value, place: source.to?.kind === 'panner' ? [source.to.positionX.value, source.to.positionZ.value] : null }); },
+        start(when: number, _: number, length: number) { started.push({ at: source.buffer!.number, length, when, loud: gains.at(-1)?.gain.value, rate: source.playbackRate.value, place: source.to?.kind === 'panner' ? [source.to.positionX.value, source.to.positionZ.value] : null }); },
       };
       return source;
     },
@@ -37,7 +40,7 @@ export function fakeContext() {
   return { context, heard, silence, started, panners, gains, browser: context as unknown as AudioContext };
 }
 
-const SHEET = { sounds: { events: { hammerSwing: [[[0, 0.5]]] }, mix: { hammerSwing: [{ db: 0 }] } } };
+const SHEET = { sounds: { events: { hammerSwing: [[[0, 0.5]]] }, mix: { hammerSwing: [{ db: 0 }] }, recordings: [[0, 4]] } };
 
 /** A file of sounds as the render service makes it: a GLB with no scene. */
 export function soundsFile(extras: unknown = SHEET, recording = [7, 8, 9, 10], bufferViews: unknown = [{ byteLength: 4 }]): ArrayBuffer {
