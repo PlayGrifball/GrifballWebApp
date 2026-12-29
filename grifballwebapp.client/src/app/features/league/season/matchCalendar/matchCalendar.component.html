@@ -42,7 +42,7 @@
         <span class="cal-match__tags">
           @if (match.playoffs) { <span class="cal-tag cal-tag--playoffs">Playoffs</span> }
           @if (match.forfeit) { <span class="cal-tag cal-tag--forfeit">Forfeit</span> }
-          @if (match.timesRescheduled > 0) { <span class="cal-tag">Rescheduled@if (match.timesRescheduled > 1) {&nbsp;{{match.timesRescheduled}}×}</span> }
+          @if (match.timesRescheduled > 0) { <span class="cal-tag">Rescheduled@if (match.timesRescheduled > 1) { {{match.timesRescheduled}}×}</span> }
         </span>
         }
       </a>
