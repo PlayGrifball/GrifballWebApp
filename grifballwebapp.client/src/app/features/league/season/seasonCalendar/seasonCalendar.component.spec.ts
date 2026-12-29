@@ -110,6 +110,7 @@ describe('seasonCalendarMatch', () => {
     const names = (archived: boolean) => seasonCalendarMatch(match(1, { awayTeamID: null, awayTeamName: null }), archived).sides.map(s => s.name);
     expect(names(false)).toEqual(['Red Team', 'TBD']);
     expect(names(true)).toEqual(['Red Team', 'Unknown team']);
+    expect(seasonCalendarMatch(match(1, { homeTeamID: null, homeTeamName: null }), true).sides.map(s => s.name)).toEqual(['Unknown team', 'Blue Team']);
   });
 
   it('says a forfeit', () => {
