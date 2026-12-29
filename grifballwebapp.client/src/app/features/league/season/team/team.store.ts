@@ -22,6 +22,8 @@ export interface MatchDto
   otherTeamName: string | null,
   otherScore: number | null,
   otherResult: 'Won' | 'Loss' | 'Forfeit' | 'Bye' | null,
+  playoffs: boolean,
+  timesRescheduled: number,
 }
 
 /** A team match as the API sends it (scheduledTime as an ISO string or null), with a real DateTime. */

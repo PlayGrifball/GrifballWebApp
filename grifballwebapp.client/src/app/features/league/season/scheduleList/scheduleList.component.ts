@@ -21,7 +21,11 @@ import { ToDatePipe } from '@shared/toDate.pipe';
 import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
 import { CalendarSubscribeComponent } from '@shared/calendarSubscribe/calendarSubscribe.component';
 import { provideDatePickers } from '@shared/datePickers';
+import { SeasonCalendarComponent } from '../seasonCalendar/seasonCalendar.component';
 import { conflictText, ScheduleListStore } from './scheduleList.store';
+
+/** The schedule on a month's calendar, or as a list of its weeks (where organizers set the times). */
+export type ScheduleView = 'calendar' | 'list';
 
 @Component({
     selector: 'app-schedule-list',
@@ -43,6 +47,7 @@ import { conflictText, ScheduleListStore } from './scheduleList.store';
         DecimalPipe,
         CalendarSubscribeComponent,
         SkeletonComponent,
+        SeasonCalendarComponent,
     ],
     providers: [provideDatePickers(), ScheduleListStore],
     changeDetection: ChangeDetectionStrategy.OnPush
@@ -62,6 +67,8 @@ export class ScheduleListComponent {
   readonly calendarPath = computed(() => `seasons/${this.seasonID()}/calendar.ics`);
   readonly unscheduledMatches = this.store.unscheduledMatches;
   readonly scheduledMatches = this.store.scheduledMatches;
+  readonly views: readonly { view: ScheduleView, name: string }[] = [{ view: 'calendar', name: 'Calendar' }, { view: 'list', name: 'List' }];
+  readonly view = signal<ScheduleView>('calendar');
   readonly isEditing = signal(false);
   /** Both lists have loaded (or failed to): shown together. */
   readonly loaded = this.store.loaded;
@@ -105,7 +112,11 @@ export class ScheduleListComponent {
 
   toggleEdit(): void {
     this.isEditing.update(editing => !editing);
-    if (this.isEditing() && this.accountService.isEventOrganizer())
+    if (!this.isEditing())
+      return;
+    // The times are set in the list
+    this.view.set('list');
+    if (this.accountService.isEventOrganizer())
       this.loadRecommendation();
   }
 

@@ -16,6 +16,7 @@ import { StubVodListComponent } from '@shared/vodList/vodList.stub';
 import { AccountService } from '@core/auth/account.service';
 import { TeamAvailabilityComponent } from './teamAvailability/teamAvailability.component';
 import { CalendarSubscribeComponent } from '@shared/calendarSubscribe/calendarSubscribe.component';
+import { MatchCalendarComponent } from '../matchCalendar/matchCalendar.component';
 import { stubSourceButton } from '@shared/testing/stubSourceButton';
 import { TeamSpartansComponent } from '../../../players';
 import { stat } from '../seasonCharts/seasonStat.stub';
@@ -63,6 +64,8 @@ describe('TeamComponent', () => {
     otherTeamName: 'Blue Team',
     otherScore: 1,
     otherResult: 'Loss',
+    playoffs: false,
+    timesRescheduled: 0,
     ...overrides,
   });
 
@@ -246,6 +249,21 @@ describe('TeamComponent', () => {
 
     expect(rows()[0].slice(0, 3)).toEqual(['BYE', 'N/A', 'Won']);
     expect(urls).toEqual(['/seasonmatch/5']);
+  });
+
+  it("puts the team's matches with a time on its calendar, and has none without any", async () => {
+    const calendar = () => fixture.debugElement.query(By.directive(MatchCalendarComponent))?.componentInstance as MatchCalendarComponent | undefined;
+    await load(team, [match({ seasonMatchID: 1 }), match({ seasonMatchID: 2, scheduledTime: null })]);
+    expect(calendar()!.of()).toBe(7);
+    expect(calendar()!.matches().map(m => m.seasonMatchID)).toEqual([1]);
+
+    fixture.componentRef.setInput('teamID', 8);
+    fixture.detectChanges();
+    http.expectOne('/api/teams/8').flush(team);
+    http.expectOne('/api/teams/8/matches').flush([match({ scheduledTime: null })]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(calendar()).toBeUndefined();
   });
 
   it('links to the opposing team and the match page', async () => {

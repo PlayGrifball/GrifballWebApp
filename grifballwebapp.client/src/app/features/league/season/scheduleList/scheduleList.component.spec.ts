@@ -16,6 +16,7 @@ import { CreateRegularMatchesDialogComponent } from './createRegularMatchesDialo
 import { Subject } from 'rxjs';
 import type { OnDemandJobStatusDto, ScheduleRecommendationDto, ScheduleRecommendationPageDto } from '@api/models';
 import { CalendarSubscribeComponent } from '@shared/calendarSubscribe/calendarSubscribe.component';
+import { SeasonCalendarComponent } from '../seasonCalendar/seasonCalendar.component';
 
 describe('ScheduleListComponent', () => {
   let component: ScheduleListComponent;
@@ -74,6 +75,8 @@ describe('ScheduleListComponent behavior', () => {
     fixture = TestBed.createComponent(ScheduleListComponent);
     component = fixture.componentInstance;
     fixture.componentRef.setInput('seasonID', 4);
+    // The calendar has its own spec: these are of the list
+    component.view.set('list');
   });
 
   afterEach(() => http.verify());
@@ -168,6 +171,40 @@ describe('ScheduleListComponent behavior', () => {
     expect(text()).toContain('Home Team9 vs Away Team9');
     const struck = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('span.strike')).map(s => s.textContent);
     expect(struck).toEqual(['Home Team9 vs Away Team9']);
+  });
+
+  describe('views', () => {
+    const pressed = () => Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('.hud-tab[aria-pressed="true"]')).map(b => b.textContent);
+    const calendar = () => fixture.debugElement.query(By.directive(SeasonCalendarComponent))?.componentInstance as SeasonCalendarComponent | undefined;
+
+    it('opens on the calendar, with the matches without a time under it, and has the weeks as a list', () => {
+      component.view.set('calendar');
+      load([unscheduled(9)], [scheduled(1, '2026-01-07T19:00:00Z')]);
+      http.expectOne('/api/seasons/4/matches/calendar').flush({ dates: null, matches: [] });
+      expect(pressed()).toEqual(['Calendar']);
+      expect(calendar()!.seasonID()).toBe(4);
+      expect(text()).not.toContain('Week 1');
+      expect(text()).toContain('Home Team9 vs Away Team9');
+
+      button('List')!.click();
+      fixture.detectChanges();
+      expect(pressed()).toEqual(['List']);
+      expect(calendar()).toBeUndefined();
+      expect(text()).toContain('Week 1');
+    });
+
+    it('goes to the list, where the times are set, when an organizer edits', () => {
+      isEventOrganizer.set(true);
+      component.view.set('calendar');
+      load([], [scheduled(1, '2026-01-07T19:00:00Z')]);
+      http.expectOne('/api/seasons/4/matches/calendar').flush({ dates: null, matches: [] });
+
+      button('Show Edit')!.click();
+      http.expectOne('/api/seasons/4/schedule-recommendation').flush(noRecommendation);
+      fixture.detectChanges();
+      expect(pressed()).toEqual(['List']);
+      expect((fixture.nativeElement as HTMLElement).querySelectorAll('form')).toHaveSize(1);
+    });
   });
 
   it('hides the organizer controls from other users', () => {

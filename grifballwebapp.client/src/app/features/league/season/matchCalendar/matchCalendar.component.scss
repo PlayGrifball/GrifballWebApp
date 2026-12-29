@@ -1,0 +1,211 @@
+// A month grid where there is room for seven columns of team names, a list of the days with something on them where there
+// isn't (a phone): the calendar's own width decides, not the window's.
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  container-type: inline-size;
+}
+
+.cal-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 24px;
+}
+
+.cal-head__month {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.cal-head__step {
+  min-height: 48px;
+  min-width: 48px;
+  padding: 0 16px;
+}
+
+.cal-head__title {
+  margin: 0;
+  // The longest month's, where it fits between the buttons, so the one after it stays where it is
+  min-width: min(9em, 100cqi - 128px);
+  text-align: center;
+  font-size: var(--hud-text-body);
+}
+
+.cal-head__zone { font-size: var(--hud-text-sm); }
+
+.cal__weekdays { display: none; }
+
+.cal__days {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cal-day {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--hud-hairline);
+  background: var(--hud-well);
+
+  &[data-empty='true'] { display: none; }
+  &[data-today='true'] { border-color: var(--hud-accent); }
+}
+
+.cal-day__date {
+  font-family: var(--hud-font-mono);
+  font-size: var(--hud-text-sm);
+  color: var(--hud-muted);
+
+  [data-today='true'] > & { color: var(--hud-accent); }
+}
+
+.cal-day__number { display: none; }
+
+.cal-note {
+  padding: 4px 10px;
+  border-left: 3px solid var(--hud-gold);
+  background: var(--hud-gold-tint);
+  color: var(--hud-gold);
+  font-size: var(--hud-text-xs);
+  font-weight: 600;
+}
+
+.cal-match {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px solid var(--hud-border);
+  border-left: 3px solid var(--hud-accent);
+  background: var(--hud-panel-soft);
+
+  &:hover { border-color: var(--hud-accent); background: var(--hud-panel); }
+  &[data-state='awaiting'] { border-left-color: var(--hud-gold); }
+
+  &[data-state='final'] {
+    border-color: var(--hud-hairline);
+    border-left-color: var(--hud-border);
+
+    &:hover { border-color: var(--hud-accent); }
+  }
+}
+
+.cal-match__time {
+  font-family: var(--hud-font-mono);
+  font-size: var(--hud-text-xs);
+  color: var(--hud-accent);
+
+  [data-state='awaiting'] > & { color: var(--hud-gold); }
+  [data-state='final'] > & { color: var(--hud-muted); }
+}
+
+.cal-match__side {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: var(--hud-text-sm);
+  line-height: 1.25;
+  font-weight: 600;
+  color: var(--hud-text);
+
+  [data-state='final'] > & { color: var(--hud-muted); }
+  [data-state='final'] > &[data-won='true'] { color: var(--hud-heading); font-weight: 700; }
+}
+
+.cal-match__team { min-width: 0; overflow-wrap: anywhere; }
+.cal-match__score { font-variant-numeric: tabular-nums; }
+
+.cal-match__outcome {
+  font-size: var(--hud-text-xs);
+  font-weight: 600;
+  color: var(--hud-muted-2);
+}
+
+.cal-match__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.cal-tag {
+  padding: 1px 6px;
+  border: 1px solid var(--hud-border);
+  font-family: var(--hud-font-mono);
+  font-size: 13px;
+  color: var(--hud-muted-2);
+}
+
+.cal-tag--playoffs { border-color: var(--hud-gold); color: var(--hud-gold); }
+.cal-tag--forfeit { border-color: var(--hud-red); color: var(--hud-red-text); }
+
+@container (min-width: 760px) {
+  .cal {
+    border: 1px solid var(--hud-hairline);
+    background: var(--hud-well);
+  }
+
+  .cal__weekdays,
+  .cal__days {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 0;
+  }
+
+  .cal__weekday {
+    padding: 10px 4px;
+    text-align: center;
+    font-family: var(--hud-font-mono);
+    font-size: var(--hud-text-xs);
+    color: var(--hud-muted);
+  }
+
+  .cal-day,
+  .cal-day[data-empty='true'] {
+    display: flex;
+    gap: 6px;
+    min-height: 104px;
+    padding: 6px;
+    border: 0;
+    border-top: 1px solid var(--hud-hairline);
+    background: transparent;
+
+    &:not(:nth-child(7n)) { border-right: 1px solid var(--hud-hairline); }
+  }
+
+  .cal-day[data-outside='true'] {
+    background: var(--hud-bg);
+
+    .cal-day__number { opacity: 0.5; }
+  }
+
+  .cal-day[data-today='true'] {
+    background: var(--hud-accent-tint);
+    box-shadow: inset 0 2px 0 var(--hud-accent);
+  }
+
+  .cal-day__date { text-align: right; }
+  .cal-day__number { display: inline; }
+
+  // Read by screen readers alone: the grid shows the number
+  .cal-day__name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

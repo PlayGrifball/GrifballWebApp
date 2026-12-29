@@ -881,6 +881,18 @@ export const OVERLAYS: Overlay[] = [
       return listbox;
     },
   },
+  // The season's schedule as a list of weeks, not on the calendar
+  {
+    name: 'schedule, list', role: 'player', path: '/season/12?tab=schedule', sheet: 'season-schedule',
+    parts: [HEADING, TABS, '.sched-week'],
+    setup: async page => {
+      await page.getByRole('button', { name: 'List', exact: true }).click();
+      const week = page.getByRole('region', { name: 'Week 1' });
+      await expect(week).toContainText('Red Rampage');
+      return week;
+    },
+    close: null,
+  },
   // The season's schedule, as a commissioner edits it: its time pickers, the recommended times (and applying them,
   // waiting for its Confirm) and the Create Regular Season Matches dialog
   {
