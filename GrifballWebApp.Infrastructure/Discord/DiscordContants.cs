@@ -36,6 +36,17 @@ public class DiscordButtonContants
         return $"{RescheduleReject}:{request}";
     }
 
+    public const string TradeAccept = "tradeaccept";
+    public const string TradeDecline = "tradedecline";
+    public const string TradeWithdraw = "tradewithdraw";
+    public const string TradeApprove = "tradeapprove";
+    public const string TradeReject = "tradereject";
+    /// <summary>One of the trade buttons above, for trade <paramref name="tradeId"/>.</summary>
+    public static string TradeWithParams(string button, int tradeId)
+    {
+        return $"{button}:{tradeId}";
+    }
+
     public const string ClaimApprove = "claimapprove";
     public static string ClaimApproveWithParams(int claim)
     {
@@ -144,6 +155,12 @@ public class DiscordModalsContants
     public static string RescheduleDecideWithParams(int request)
     {
         return $"{RescheduleDecide}:{request}";
+    }
+
+    public const string TradeReject = "trade_reject";
+    public static string TradeRejectWithParams(int trade)
+    {
+        return $"{TradeReject}:{trade}";
     }
 
     public const string ChatFormAnswers = "chatform_answers";

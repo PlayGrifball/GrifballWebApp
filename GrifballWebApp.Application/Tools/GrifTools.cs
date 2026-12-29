@@ -78,7 +78,7 @@ public enum ToolEffect
     /// <summary>Queues a pull from Halo, a background job that saves the games it finds: adds data, never changes or deletes any.</summary>
     QueuesHaloPull,
     /// <summary>
-    /// Changes the league's data as staff's pages do (a result, a schedule, a bracket, a claim, a job): commissioners' and sysadmins'
+    /// Changes the league's data as staff's pages do (a result, a schedule, a bracket, a claim, a job), or a captain's own (a trade): commissioners', sysadmins' and captains'
     /// actions, which an MCP client asks the user about before it calls them.
     /// </summary>
     ChangesData,
@@ -112,13 +112,13 @@ public static class GrifTools
 {
     /// <summary>The classes of the tools that only read: open to anyone on the site, but staff's (<see cref="StaffTools"/>), each for its roles.</summary>
     public static readonly Type[] ReadOnly =
-        [typeof(SeasonTools), typeof(TeamTools), typeof(PlayerTools), typeof(MatchTools), typeof(BrowseTools), typeof(LinkTools), typeof(ImageTools), typeof(ClockTools), typeof(HaloTools), typeof(SlashCommandTools), typeof(ButtonTools), typeof(FormTools), typeof(PersonalTools), typeof(StaffTools)];
+        [typeof(SeasonTools), typeof(TeamTools), typeof(PlayerTools), typeof(MatchTools), typeof(BrowseTools), typeof(LinkTools), typeof(ImageTools), typeof(ClockTools), typeof(HaloTools), typeof(SlashCommandTools), typeof(ButtonTools), typeof(FormTools), typeof(PersonalTools), typeof(TradeTools), typeof(StaffTools)];
 
     /// <summary>The classes of the tools that queue a pull from Halo (<see cref="ToolEffect.QueuesHaloPull"/>).</summary>
     public static readonly Type[] QueuingHaloPulls = [typeof(HaloPullTools)];
 
-    /// <summary>The classes of staff's tools that change the league's data (<see cref="ToolEffect.ChangesData"/>), each tool for its roles.</summary>
-    public static readonly Type[] ChangingData = [typeof(CommissionerTools), typeof(SysadminTools)];
+    /// <summary>The classes of the tools that change the league's data (<see cref="ToolEffect.ChangesData"/>), each tool for its roles: staff's, and a captain's own.</summary>
+    public static readonly Type[] ChangingData = [typeof(CommissionerTools), typeof(SysadminTools), typeof(CaptainTools)];
 
     /// <summary>Every tool class, with what its tools do.</summary>
     public static IEnumerable<(Type Type, ToolEffect Effect)> All
@@ -160,14 +160,14 @@ public static class GrifTools
     ];
 
     /// <summary>
-    /// The classes of staff's tools, each tool for its roles: the ones that read a dashboard, a claim or a job, and every class of the ones
+    /// The classes of the tools kept out of a public chat, each tool for its roles: the ones that read a dashboard, a claim or a job, and every class of the ones
     /// that change data (<see cref="ChangingData"/>), so a new one is never left out of <see cref="PrivateChat"/>.
     /// </summary>
     public static readonly Type[] Staff = [typeof(StaffTools), .. ChangingData];
 
     /// <summary>
     /// The tools a chat gets in private (the site's, a Discord DM): <see cref="Chat"/>'s, <see cref="PrivateOnly"/>'s, and staff's (<see cref="Staff"/>). Its replies are
-    /// the caller's alone, so staff get their own tools there, as the MCP server gives them, each for its roles: a player gets none of them.
+    /// the caller's alone, so staff get their own tools there, as the MCP server gives them, each for its roles: a player gets only a captain's (<see cref="CaptainTools"/>).
     /// </summary>
     public static readonly string[] PrivateChat = [.. Chat, .. PrivateOnly, .. Staff.SelectMany(Methods).Select(Name)];
 

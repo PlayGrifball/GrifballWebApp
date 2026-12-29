@@ -158,6 +158,7 @@ public static class ApplicationServiceCollectionExtensions
         services.AddTransient<IUserMergeService, UserMergeService>();
         services.AddScoped<IDiscordAccountLinkService, DiscordAccountLinkService>();
         services.AddTransient<RescheduleService>();
+        services.AddTransient<Trades.TradeService>();
         // The domain events' handlers here (the live updates), run once their save is committed. The pages are told through
         // ILiveUpdates: the web host's hub, else nobody; who may watch what is LiveTopicAccess's call
         services.TryAddSingleton<Live.ILiveUpdates, Live.NoLiveUpdates>();

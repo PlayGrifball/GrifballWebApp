@@ -70,6 +70,9 @@ public static class LiveChanges
 
         RescheduleRequested e => All(T.SeasonMatch(e.Reschedule.SeasonMatchID), T.StaffReschedules),
         RescheduleChanged e => All(T.SeasonMatch(e.Reschedule.SeasonMatchID), T.StaffReschedules),
+        // Its trades; the teams' pages hear of an approved one from their rosters
+        TradeOffered e => All(T.Trades(e.Trade.SeasonID), T.StaffTrades),
+        TradeChanged e => All(T.Trades(e.Trade.SeasonID), T.StaffTrades),
         VodChanged e => OfVod(e.Vod),
         PlayerSeasonStatsChanged e => All(T.Season(e.Stat.SeasonID), T.Player(e.Stat.UserID)).Concat(e.Stat.TeamID is int statTeamID ? All(T.Team(statTeamID)) : []),
         SchedulingRulesChanged e => All(T.Season(e.Rules.SeasonID)),

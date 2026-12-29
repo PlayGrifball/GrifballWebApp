@@ -354,6 +354,7 @@ public class Program
         services.AddTransient<PersonalCommandsHandler>();
         services.AddTransient<RescheduleSuggestions>();
         services.AddTransient<AdminCommandsHandler>();
+        services.AddTransient<TradeCommandsHandler>();
         services.AddTransient<LowPriorityCommandsHandler>();
         services.AddTransient<LateLeagueStaffCommandsHandler>();
         services.AddTransient<IExternalLoginService, ExternalLoginService>();

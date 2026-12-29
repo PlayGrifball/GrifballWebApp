@@ -151,6 +151,8 @@ backend:
       # QueueChannel: "0"
       # EventsChannel: "0"
       # ReschedulesChannel: "0"
+      # Where trades are offered, answered and decided (none: in ReschedulesChannel).
+      # TradesChannel: "0"
       # LogChannel: "0"
       # Optional: where a newly published blog post is announced (none: nothing is).
       # BlogChannel: "0"
