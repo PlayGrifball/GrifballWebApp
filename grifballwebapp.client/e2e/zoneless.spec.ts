@@ -31,7 +31,8 @@ const stageDefaults = { balanceByes: false, groupCount: 1, manualOrdering: [], m
 /** A team of a season match's page (TeamDto), its one player its captain. */
 const team = (teamID: number, teamName: string, gamertag: string): TeamDto => ({
   teamName, season: winter, wins: 0, losses: 0, tbd: 1, recordFromSource: false, titles: [],
-  players: [{ teamPlayerID: teamID * 10, userID: teamID * 10, gamertag, draftCaptainOrder: 1, draftRound: null, isCaptain: true, region: null }],
+  players: [{ teamPlayerID: teamID * 10, userID: teamID * 10, gamertag, draftCaptainOrder: 1, draftRound: null, isCaptain: true, region: null, joinedAt: null, joinedBy: null }],
+  formerPlayers: [],
 });
 /** One side of a Waypoint game the match page offers to report (PossibleTeamDto). */
 const possibleTeam = (teamID: number, score: number, gamertag: string): PossibleTeamDto =>

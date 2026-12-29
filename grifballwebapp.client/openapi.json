@@ -14540,6 +14540,285 @@
           }
         }
       }
+    },
+    "/teams/{teamID}/roster/changes": {
+      "get": {
+        "tags": [
+          "Roster"
+        ],
+        "summary": "The team's roster changes after the draft, the latest first: who joined and how, who left and why.",
+        "operationId": "GetRosterChanges",
+        "parameters": [
+          {
+            "name": "teamID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RosterChangeDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/teams/{teamID}/roster": {
+      "post": {
+        "tags": [
+          "Roster"
+        ],
+        "summary": "Puts a player on the team. Refused for one on a team of the season already.",
+        "operationId": "AddRosterPlayer",
+        "parameters": [
+          {
+            "name": "teamID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/RosterPlayerRequestDto"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/teams/{teamID}/roster/remove": {
+      "post": {
+        "tags": [
+          "Roster"
+        ],
+        "summary": "Takes a player off the team, keeping when and why; their games for it stay its. Refused for the captain.",
+        "operationId": "RemoveRosterPlayer",
+        "parameters": [
+          {
+            "name": "teamID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/RemoveRosterPlayerRequestDto"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/teams/{teamID}/roster/captain": {
+      "post": {
+        "tags": [
+          "Roster"
+        ],
+        "summary": "Makes another of the team's players its captain; the captain before stays on the team.",
+        "operationId": "ChangeTeamCaptain",
+        "parameters": [
+          {
+            "name": "teamID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/RosterPlayerRequestDto"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -16300,6 +16579,7 @@
           "championshipTiers",
           "finish",
           "isCaptain",
+          "leftAt",
           "losses",
           "recordFromSource",
           "season",
@@ -16355,6 +16635,12 @@
               "type": "string"
             },
             "description": "The tiers of the titles the team won (Pro, Open, ...), A to Z; empty unless GrifballWebApp.Application.Profile.DeploymentHistoryDto.Finish is Champion."
+          },
+          "leftAt": {
+            "type": "string",
+            "description": "When the player left the team (UTC), for one they are no longer on: how far it went after says nothing of them.",
+            "format": "date-time",
+            "nullable": true
           }
         },
         "additionalProperties": false,
@@ -23396,8 +23682,10 @@
           "matchCount",
           "nextAt",
           "nextLabel",
+          "rosterChanges",
           "seasonID",
           "seasonName",
+          "shortTeams",
           "signupCount",
           "stage",
           "teamCount",
@@ -23460,6 +23748,20 @@
               "$ref": "#/components/schemas/SeasonCheckDto"
             },
             "description": "What the stage needs, in the order it is done; empty for a season from the archive."
+          },
+          "rosterChanges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RosterChangeDto"
+            },
+            "description": "The season's latest roster changes after the draft, the latest first."
+          },
+          "shortTeams": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShortTeamDto"
+            },
+            "description": "Once the season has started: the teams with fewer players than most of its teams have."
           }
         },
         "additionalProperties": false,
@@ -26223,6 +26525,7 @@
       },
       "TeamDto": {
         "required": [
+          "formerPlayers",
           "losses",
           "players",
           "recordFromSource",
@@ -26273,6 +26576,13 @@
             "items": {
               "$ref": "#/components/schemas/TeamPagePlayerDto"
             }
+          },
+          "formerPlayers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FormerPlayerDto"
+            },
+            "description": "The players no longer on it, the last to leave first: one line for each time on the team."
           }
         },
         "additionalProperties": false
@@ -26508,6 +26818,8 @@
           "draftRound",
           "gamertag",
           "isCaptain",
+          "joinedAt",
+          "joinedBy",
           "region",
           "teamPlayerID",
           "userID"
@@ -26542,6 +26854,21 @@
           "region": {
             "type": "string",
             "description": "Where the player plays from.",
+            "nullable": true
+          },
+          "joinedAt": {
+            "type": "string",
+            "description": "When the player joined (UTC); null: not known.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "joinedBy": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RosterJoin"
+              }
+            ],
+            "description": "How a player joined a team's roster (GrifballWebApp.Domain.League.TeamPlayer.JoinedBy). Saved as its number.",
             "nullable": true
           }
         },
@@ -27803,6 +28130,179 @@
           }
         },
         "additionalProperties": false
+      },
+      "RosterJoin": {
+        "enum": [
+          "Drafted",
+          "Traded",
+          "AddedByStaff"
+        ],
+        "type": "string",
+        "description": "How a player joined a team's roster (GrifballWebApp.Domain.League.TeamPlayer.JoinedBy). Saved as its number."
+      },
+      "RosterLeave": {
+        "enum": [
+          "Traded",
+          "QuitSeasonEarly",
+          "Banned",
+          "RemovedByStaff"
+        ],
+        "type": "string",
+        "description": "Why a player left a team's roster (GrifballWebApp.Domain.League.FormerTeamPlayer.LeftBecause). Saved as its number."
+      },
+      "FormerPlayerDto": {
+        "required": [
+          "gamertag",
+          "joinedAt",
+          "leftAt",
+          "traded",
+          "userID"
+        ],
+        "type": "object",
+        "properties": {
+          "userID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "gamertag": {
+            "type": "string"
+          },
+          "joinedAt": {
+            "type": "string",
+            "description": "When the player joined (UTC); null: not known.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "leftAt": {
+            "type": "string",
+            "description": "When the player left (UTC).",
+            "format": "date-time"
+          },
+          "traded": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false,
+        "description": "A time a player was on the team, now over."
+      },
+      "RosterChangeDto": {
+        "required": [
+          "at",
+          "gamertag",
+          "joinedBy",
+          "leftBecause",
+          "teamID",
+          "teamName",
+          "userID"
+        ],
+        "type": "object",
+        "properties": {
+          "teamID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "teamName": {
+            "type": "string"
+          },
+          "userID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "gamertag": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "description": "When (UTC).",
+            "format": "date-time"
+          },
+          "joinedBy": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RosterJoin"
+              }
+            ],
+            "description": "How a player joined a team's roster (GrifballWebApp.Domain.League.TeamPlayer.JoinedBy). Saved as its number.",
+            "nullable": true
+          },
+          "leftBecause": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RosterLeave"
+              }
+            ],
+            "description": "Why a player left a team's roster (GrifballWebApp.Domain.League.FormerTeamPlayer.LeftBecause). Saved as its number.",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "A player joining a team after the draft, or leaving it."
+      },
+      "ShortTeamDto": {
+        "required": [
+          "missing",
+          "playerCount",
+          "teamID",
+          "teamName"
+        ],
+        "type": "object",
+        "properties": {
+          "teamID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "teamName": {
+            "type": "string"
+          },
+          "playerCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "missing": {
+            "type": "integer",
+            "description": "How many fewer players than most of the season's teams.",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false,
+        "description": "A team short of players."
+      },
+      "RosterPlayerRequestDto": {
+        "required": [
+          "userID"
+        ],
+        "type": "object",
+        "properties": {
+          "userID": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false,
+        "description": "A player to add to a team's roster, or to make its captain."
+      },
+      "RemoveRosterPlayerRequestDto": {
+        "required": [
+          "reason",
+          "userID"
+        ],
+        "type": "object",
+        "properties": {
+          "userID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "reason": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RosterLeave"
+              }
+            ],
+            "description": "Why a player left a team's roster (GrifballWebApp.Domain.League.FormerTeamPlayer.LeftBecause). Saved as its number."
+          }
+        },
+        "additionalProperties": false,
+        "description": "A player to take off a team's roster."
       }
     },
     "securitySchemes": {
@@ -27920,6 +28420,9 @@
       "name": "Reschedule"
     },
     {
+      "name": "Roster"
+    },
+    {
       "name": "Scheduler"
     },
     {
@@ -27965,10 +28468,10 @@
       "name": "Team"
     },
     {
-      "name": "Teams"
+      "name": "TeamStandings"
     },
     {
-      "name": "TeamStandings"
+      "name": "Teams"
     },
     {
       "name": "Telemetry"
