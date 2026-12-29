@@ -1,14 +1,25 @@
 import { computed, DestroyRef, effect, inject, Injectable, InjectionToken, signal, untracked } from '@angular/core';
+import { onPhone } from '../../players';
 import { MatchReplayStore } from './matchReplay.store';
 import { ReplayPlayback } from './replayPlayback';
+import type { ReplayCourt } from './replayFile';
 import type { ReplayScene } from './replayScene';
 import { Ears, readSounds, replaySounds, SoundSheet } from './replaySounds';
 
 /** The browser's sound, made when it is first wanted. */
 export const AUDIO_CONTEXT = new InjectionToken<() => AudioContext>('AUDIO_CONTEXT', { providedIn: 'root', factory: () => () => new AudioContext() });
 
-/** How loud all of it is: the busiest moment of a match, heard through a player's eyes, stays within what a speaker can play. */
-const VOLUME = 0.55;
+/** How loud all of it is, OURS as what follows: the announcer comes out about half as loud as a speaker can play. */
+const VOLUME = 1.6;
+/**
+ * A goal's explosion is by the game's own numbers fourteen times as loud as the announcer: the game holds its loudest back, and so does this, from
+ * so many decibels below full on. The browser makes up for what that takes, by `MADE_UP` (its own formula), which is taken off again.
+ */
+const LOUDEST = -9;
+const HOLDS = 20;
+const MADE_UP = 10 ** (-LOUDEST * (1 - 1 / HOLDS) * 0.6 / 20);
+/** A phone keeps the recordings, six minutes of them, at half as many samples a second: 36 MB instead of 72. */
+const PHONE_RATE = 24000;
 /** The camera looks this straight up or down: what is up for its ears is then not the sky. */
 const STRAIGHT = 0.99;
 
@@ -34,15 +45,17 @@ export class ReplayHearing {
 
   /** The 3D view, while there is one: its camera is where one listens from. */
   readonly scene = signal<Pick<ReplayScene, 'shot' | 'steps' | 'down'> | null>(null);
+  /** Where the court's goals are, when that is known. */
+  readonly court = signal<ReplayCourt | null>(null);
   private readonly on = computed(() => this.playback.sound() && this.scene() !== null);
-  /** The browser's sound once it was wanted: its volume, and what a recorded clip is given of it. */
-  private readonly output = signal<{ context: AudioContext, volume: GainNode, heard: MediaStreamAudioDestinationNode } | null>(null);
+  /** The browser's sound once it was wanted: where the sounds go, and what a recorded clip is given of it. */
+  private readonly output = signal<{ context: AudioContext, out: { world: GainNode, voice: GainNode }, heard: MediaStreamAudioDestinationNode } | null>(null);
   private readonly recordings = signal<{ sheet: SoundSheet, buffer: AudioBuffer } | null>(null);
   private loading = false;
 
   private readonly sounds = computed(() => {
     const [replay, output, recordings] = [this.playback.replay(), this.output(), this.recordings()];
-    return replay && output && recordings ? replaySounds(replay, recordings.sheet, output.context, recordings.buffer, output.volume) : null;
+    return replay && output && recordings ? replaySounds(replay, recordings.sheet, output.context, recordings.buffer, output.out, this.court()) : null;
   });
 
   constructor() {
@@ -62,7 +75,7 @@ export class ReplayHearing {
       if (!on || !sounds || !scene) return;
       untracked(() => {
         const { playing, scanning, speed, camera, selected } = this.playback;
-        sounds.at(tick, playing() && scanning() === 0 ? speed() : 0, earsOf(scene.shot()), camera() === 'first' ? selected() : null, player => scene.steps(player), player => scene.down(player));
+        sounds.at(tick, playing() && scanning() === 0 ? speed() : 0, earsOf(scene.shot()), { within: camera() === 'first' ? selected() : null, watched: selected() }, player => scene.steps(player), player => scene.down(player));
       });
     });
     inject(DestroyRef).onDestroy(() => {
@@ -82,18 +95,25 @@ export class ReplayHearing {
     if (!output) {
       try {
         const context = this.makeContext();
-        output = { context, volume: context.createGain(), heard: context.createMediaStreamDestination() };
+        output = { context, out: { world: context.createGain(), voice: context.createGain() }, heard: context.createMediaStreamDestination() };
       } catch {
         this.playback.say('This browser plays no sound here');
         return;
       }
-      output.volume.gain.value = VOLUME;
-      output.volume.connect(output.context.destination);
-      output.volume.connect(output.heard);
+      const { context, out: { world, voice }, heard } = output;
+      const held = context.createDynamicsCompressor(), less = context.createGain();
+      [held.threshold.value, held.knee.value, held.ratio.value, held.attack.value] = [LOUDEST, 0, HOLDS, 0.001];
+      world.connect(held).connect(less);
+      less.gain.value = 1 / MADE_UP;
+      for (const loud of [world, voice]) loud.gain.value = VOLUME;
+      for (const last of [less, voice]) {
+        last.connect(context.destination);
+        last.connect(heard);
+      }
       // Silence, always: with nothing playing the browser gives a recording no sound at all, and all that comes later in it comes too early
-      const silence = output.context.createConstantSource();
+      const silence = context.createConstantSource();
       silence.offset.value = 0;
-      silence.connect(output.heard);
+      silence.connect(heard);
       silence.start();
       this.output.set(output);
     }
@@ -107,7 +127,7 @@ export class ReplayHearing {
     try {
       const file = await (await this.store.sounds())?.arrayBuffer();
       const read = file ? readSounds(file) : null;
-      if (read) this.recordings.set({ sheet: read.sheet, buffer: await context.decodeAudioData(read.recording) });
+      if (read) this.recordings.set({ sheet: read.sheet, buffer: await (onPhone() ? new OfflineAudioContext(1, 1, PHONE_RATE) : context).decodeAudioData(read.recording) });
       else this.playback.say('The sounds are not here yet');
     } catch {
       this.playback.say('The sounds could not be read');

@@ -22,6 +22,8 @@ export interface ReplayFile {
   weapons: { tick: number, player: number, weapon?: string }[],
   ball: { carries: number[][], loose: { from: number, to?: number, at: number[] }[] },
   score: { teams: number[][], rounds: number[] },
+  /** [tick, player, medal], the medal by its place in the game's own list; not in a file an older decoder wrote. */
+  medals?: number[][],
 }
 
 export interface ReplayFilePlayer {
@@ -119,6 +121,8 @@ export interface Replay {
   /** Each jump and each thrust, the same way. */
   jumps: ReplayAction[],
   thrusts: ReplayAction[],
+  /** Each medal earned, in tick order: which, by its place in the game's own list (0 is Double Kill). Empty when the file tells of none. */
+  medals: (ReplayAction & { medal: number })[],
   /** Whether its weapons are Grifball's (isGrifball): then whoever lives and has not the ball holds the hammer or the sword, always. */
   grifball: boolean,
   /** The weapon each player has out, from a tick on (null: empty hands), in tick order. */
@@ -339,6 +343,7 @@ export function readReplay(file: ReplayFile): Replay {
     swings: actions(file.actions.melee),
     jumps: actions(file.actions.jump),
     thrusts: actions(file.actions.thrust),
+    medals: (file.medals ?? []).map(([tick, player, medal]) => ({ tick, player, medal })).sort((a, b) => a.tick - b.tick),
     grifball,
     weapons: file.weapons.map(w => ({ tick: w.tick, player: w.player, weapon: grifball && !isGrifballs(w.weapon) ? hammer : w.weapon ?? null })).sort((a, b) => a.tick - b.tick),
     scores: file.score.teams.map(([tick, team, score]) => ({ tick, team, score })).sort((a, b) => a.tick - b.tick),

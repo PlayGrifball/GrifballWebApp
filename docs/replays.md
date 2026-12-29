@@ -193,11 +193,12 @@ A match with a replay has a Replay section (`features/matches/matchReplay`) with
   refuses a refresh, leaves the kept file served and costs no error row (one warning a run). The render service's
   `crouch` variant of the clips is not used by the theater, so it is not kept.
 
-- **The sounds** (`GET objects/sounds`) are the game's own: the hammer's and the sword's swings, lunges, blast and drawing, and the
-  thruster, footsteps, jumps, landings and a body's fall on the court's floor (a GLB with no scene, under 1 MB: one MP3 of every recording, and in `extras.sounds` where each is in it), from the render service's
+- **The sounds** (`GET objects/sounds`) are the game's own: the hammer's and the sword's swings, lunges, blast and drawing, the
+  thruster, footsteps, jumps, landings and a body's fall on the court's floor, a goal and its explosion, and the announcer (a GLB with no scene, 4.5 MB: one MP3 of every recording, and in `extras.sounds` where each is in it and how the game plays it: how loud, how late, how it fades with distance), from the render service's
   `GET /objects/sounds`, kept and served as the ball's model is. The browser asks for them only once the visitor turns the sound on (a button in the 3D
   and theater views, or M; off until then, and remembered), and plays each when the film says so (`replaySounds.ts`), from where it
-  is made, as heard from the camera. A video recorded with the sound on has it too.
+  is made, as heard from the camera. The announcer (`replayAnnouncer.ts`) says what Grifball's mode has him say of the ball and the score, to the team or the player
+  it has him say it to, and the medals of the player one watches (everyone's while one watches nobody), one line after another. A video recorded with the sound on has it too.
 - **The ball's model** (`GET objects/ball`) is the game's own ball (a GLB of about 165 KB: the scene's node `ball`, about 0.30 m
   across, centered on its origin), made by the render service's `GET /objects/ball`. It is kept and served exactly as the
   clips are, in the same two tables under the key `ball-model` (it is no weapon class: `spartan-animations/ball` is the

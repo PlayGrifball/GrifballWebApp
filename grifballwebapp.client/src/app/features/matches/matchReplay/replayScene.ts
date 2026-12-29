@@ -54,10 +54,10 @@ import { gameDiffuseUniforms, withGameDiffuse, withGameDiffuseChunk } from './ga
 import { BAKED_CUBEMAP_HEIGHT, GameBakedUniforms, gameBakedUniforms, withGameBakedMirrors } from './gameBakedMirrors';
 import { GAME_VOLUME_FOG, gameVolumeUniforms, GameReflectionVolume, GameVolumeUniforms, readGameReflectionVolumes, showVolume, VOLUME_AFTER_FRAMES, volumeInScene, withGameReflectionVolume, withTheCourtAlone } from './gameReflectionVolume';
 import { applyEnergySwords, applyHardLights, BladeView, exposeLightBeams, applyInfiniteCoatings, boundsOf, hardLightSort, joinCoatedParts, keepInView, onPhone, releaseDecodedPictures, releaseModel, SceneGraphicsFactory, sharedPictures, sharedTextures, sharpenTextures, shrinkTextures, textureMegabytes, webglGraphics } from '../../players';
-import { momentsAt, PlayerMoment, Replay, ReplayCourt, ReplayPlayer } from './replayFile';
+import { PlayerMoment, Replay, ReplayCourt, ReplayPlayer } from './replayFile';
 import { teamColor } from './replayCourt';
 import { Gait, gaitAt, strideFeet } from './replayGait';
-import { goalsOf } from './replayGoals';
+import { explosionsOf } from './replayGoals';
 import { CameraShot, chaseShot, eyeFieldOfView, eyeHeight, eyeShot, Triple } from './replayCamera';
 import type { ReplayFlight } from './replayFlight';
 import { createFirstPersonArms, FirstPersonPose } from './replayArms';
@@ -1252,13 +1252,9 @@ export const createReplayScene = async (
   let scoreboard: ScoreboardView | null = null;
   /** The hammers' blasts, when the court's file has what the game draws them with. */
   let hammerBlasts: HammerBlasts | null = null;
-  /** What the goals set off, when the court's file has it: each on the plate of the team that did not score, or where who scored stood when the court's plates are not known. */
+  /** What the goals set off, when the court's file has it. */
   let goalExplosions: GoalExplosions | null = null;
-  const goals = goalsOf(replay).flatMap(({ tick, player }) => {
-    const team = replay.players.find(p => p.id === player)?.team;
-    const at = court?.goals.find(g => g.team !== team) ?? momentsAt(replay, tick).find(m => m.player.id === player);
-    return at ? [{ tick, at: toScene(replay, at.x, at.y, at.z, true) }] : [];
-  });
+  const goals = explosionsOf(replay, court).map(({ tick, at }) => ({ tick, at: toScene(replay, at.x, at.y, at.z, true) }));
   const explosionsAt = (seconds: number, lasts: number): Explosion[] => goals.map(({ tick, at }) => ({ seed: tick, since: seconds - tick / replay.tickRate, at })).filter(e => e.since >= 0 && e.since < lasts);
   /** A goal's explosion is worked out as a frame is drawn, for where the camera is then (it may move while the match stands still); that there is none, as soon as there is. */
   const showGoals = (drawing: boolean) => {
