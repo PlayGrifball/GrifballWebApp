@@ -14,6 +14,21 @@ public class TeamDto
     public required int Losses { get; set; }
     public required int TBD { get; set; }
     public required PlayerDto[] Players { get; set; }
+    /// <summary>The players no longer on it, the last to leave first: one line for each time on the team.</summary>
+    public FormerPlayerDto[] FormerPlayers { get; set; } = [];
+}
+
+/// <summary>A time a player was on the team, now over. Why they left is staff's to know, unless they were traded
+/// (Teams.RosterChangeDto has it).</summary>
+public class FormerPlayerDto
+{
+    public required int UserID { get; set; }
+    public required string Gamertag { get; set; }
+    /// <summary>When the player joined (UTC); null: not known.</summary>
+    public DateTime? JoinedAt { get; set; }
+    /// <summary>When the player left (UTC).</summary>
+    public required DateTime LeftAt { get; set; }
+    public bool Traded { get; set; }
 }
 
 public class PlayerDto
@@ -27,6 +42,10 @@ public class PlayerDto
     public bool IsCaptain { get; set; }
     /// <summary>Where the player plays from.</summary>
     public string? Region { get; set; }
+    /// <summary>When the player joined (UTC); null: not known.</summary>
+    public DateTime? JoinedAt { get; set; }
+    /// <summary>How the player joined; null: not known.</summary>
+    public RosterJoin? JoinedBy { get; set; }
 }
 
 public class MatchDto

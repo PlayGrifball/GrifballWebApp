@@ -189,6 +189,7 @@ public class DiscordModulesRoutingUnitTests : SqliteGrifballContextFixture
             .AddSingleton(new HelpCommandsHandler(SlashCommands, urls))
             .AddSingleton(admin)
             .AddSingleton(new LowPriorityCommandsHandler(caller, lookups, new GrifballWebApp.Application.Matchmaking.LowPriorityService(Db, new GrifballWebApp.Infrastructure.ContextDatabaseLocks(Db), MsOptions.Create(new GrifballWebApp.Application.Discord.DiscordOptions()))))
+            .AddSingleton(new RosterCommandsHandler(caller, lookups, new RosterService(Db, new GrifballWebApp.Infrastructure.ContextDatabaseLocks(Db), _time)))
             .AddSingleton(new LateLeagueStaffCommandsHandler(caller, lookups,
                 new GrifballWebApp.Application.Matchmaking.LateLeagueStaffService(Db, new GrifballWebApp.Infrastructure.ContextDatabaseLocks(Db), new QueueRepository(Db), MsOptions.Create(new GrifballWebApp.Application.Discord.DiscordOptions()), _time),
                 new GrifballWebApp.Application.Matchmaking.PlayerStrikeService(Db, new GrifballWebApp.Infrastructure.ContextDatabaseLocks(Db), _time), new GrifballWebApp.Application.Matchmaking.MmrAdjustmentService(Db, new GrifballWebApp.Infrastructure.ContextDatabaseLocks(Db), _time)))
@@ -282,6 +283,9 @@ public class DiscordModulesRoutingUnitTests : SqliteGrifballContextFixture
     [TestCase("admin bracket seed", "season=Winter", "The bracket is seeded by the standings.")]
     [TestCase("admin draft lock", "season=Winter", "The captains are locked.")]
     [TestCase("admin draft unlock", "season=Winter", "The captains are unlocked.")]
+    [TestCase("admin roster add", "team=Grifs|player=Staffer", "!The season hasn't started: change its teams on the draft board")]
+    [TestCase("admin roster remove", "team=Nobody's|player=Staffer|reason=0", RosterCommandsHandler.NoSuchTeam)]
+    [TestCase("admin roster captain", "team=Grifs|player=Nobody", RosterCommandsHandler.NoSuchPlayer)]
     [TestCase("admin schedule show", "season=Winter", "Schedule (queued)")]
     [TestCase("admin schedule run", "season=Winter", "The recommendation is queued. See it with /admin schedule show.")]
     [TestCase("admin schedule apply", "recommendation=999", "That recommendation doesn't exist or was applied already.")]

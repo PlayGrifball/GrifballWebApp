@@ -141,10 +141,10 @@ public partial class SeasonMatchService
     public Task<bool> Exists(int seasonMatchID, CancellationToken ct = default)
         => _context.SeasonMatches.AnyAsync(x => x.SeasonMatchID == seasonMatchID, ct);
 
-    /// <summary>The Xbox accounts of both teams' players (those who have one): whose recent games a pull looks through.</summary>
+    /// <summary>The Xbox accounts of both teams' players, those who left too (those who have one): whose recent games a pull looks through.</summary>
     public async Task<List<long>> PlayerXboxIDs(int seasonMatchID, CancellationToken ct = default)
     {
-        var rosters = await SeriesRosters.LoadAsync(_context, seasonMatchID, ct);
+        var rosters = (await SeriesPlayers.LoadAsync(_context, seasonMatchID, ct)).Ever;
         return rosters.Home.Union(rosters.Away).ToList();
     }
 
@@ -183,10 +183,10 @@ public partial class SeasonMatchService
     /// </summary>
     public async Task<List<PossibleMatchDto>> GetPossibleMatches(int seasonMatchID, CancellationToken ct = default)
     {
-        var rosters = await SeriesRosters.LoadAsync(_context, seasonMatchID, ct);
-        // Lists, for the query's IN
-        var homeTeamIDs = rosters.Home.ToList();
-        var awayTeamIDs = rosters.Away.ToList();
+        var players = await SeriesPlayers.LoadAsync(_context, seasonMatchID, ct);
+        // Everyone who was on them: which of them were on the roster then is told game by game. Lists, for the query's IN
+        var homeTeamIDs = players.Ever.Home.ToList();
+        var awayTeamIDs = players.Ever.Away.ToList();
 
         if (homeTeamIDs.Count == 0 || awayTeamIDs.Count == 0)
             return Enumerable.Empty<PossibleMatchDto>().ToList();
@@ -220,6 +220,7 @@ public partial class SeasonMatchService
         var possibleMatches = new List<PossibleMatchDto>();
         foreach (Match match in matches)
         {
+            var rosters = players.At(match.StartTime);
             var teamsDto = GetTeams(match, rosters);
 
             if (teamsDto is null)
@@ -275,6 +276,9 @@ public partial class SeasonMatchService
                 .ThenInclude(x => x.User.XboxUser)
             .Include(sm => sm.AwayTeam!.TeamPlayers)
                 .ThenInclude(x => x.User.XboxUser)
+            // Who left either team since: a game they played for it can still be entered
+            .Include(sm => sm.HomeTeam!.FormerPlayers)
+            .Include(sm => sm.AwayTeam!.FormerPlayers)
             .Include(sm => sm.SeriesGames)
                 .ThenInclude(g => g.Match)
                     .ThenInclude(m => m!.MatchTeams)
@@ -401,6 +405,8 @@ public partial class SeasonMatchService
         public int SeriesGameID { get; init; }
         public int GameNumber { get; init; }
         public Guid? MatchID { get; init; }
+        /// <summary>When a Waypoint game was played, for the rosters then.</summary>
+        public DateTime? StartTime { get; init; }
         public int? RecordedGameID { get; init; }
         /// <summary>A recorded game entered by hand (RecordedGameQueries.DeleteManualForAsync).</summary>
         public bool IsManual { get; init; }
@@ -418,6 +424,7 @@ public partial class SeasonMatchService
     {
         SeriesGameID = sg.SeriesGameID,
         GameNumber = sg.GameNumber,
+        StartTime = sg.Match != null ? sg.Match.StartTime : null,
         MatchID = sg.MatchID,
         RecordedGameID = sg.RecordedGameID,
         IsManual = sg.RecordedGame != null && sg.RecordedGame.Apply(RecordedGame.Manual),
@@ -457,10 +464,10 @@ public partial class SeasonMatchService
             foreach (var team in game.InfiniteTeams.Concat(game.RecordedTeams))
                 team.Players = lines[(game.MatchID, game.RecordedGameID, (int?)team.InGameTeam)].ToList();
 
-        var rosters = await SeriesRosters.LoadAsync(_context, homeTeamID, awayTeamID, ct);
+        var players = await SeriesPlayers.LoadAsync(_context, homeTeamID, awayTeamID, ct);
         var sides = games
             .Select(g => g.InfiniteTeams.Count >= 2
-                ? InfiniteSides(g.InfiniteTeams, rosters)
+                ? InfiniteSides(g.InfiniteTeams, players.At(g.StartTime))
                 : RecordedSides(g.RecordedTeams, homeTeamID, awayTeamID))
             .ToList();
 
@@ -578,7 +585,7 @@ public partial class SeasonMatchService
     /// <summary>
     /// A Waypoint game's teams as the season match's sides, when its players match the rosters exactly: each team has
     /// players of one roster only, and the two teams of different rosters. Which is home is <see cref="SeriesSides"/>'
-    /// call. Null otherwise: not a game between the two teams, or (a game reported before) one whose rosters changed.
+    /// call. Null otherwise: not a game between the two teams.
     /// </summary>
     private static TeamsDto? GetTeams(Match match, SeriesRosters rosters)
     {

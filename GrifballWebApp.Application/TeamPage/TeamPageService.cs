@@ -1,6 +1,7 @@
 using GrifballWebApp.Application.Database;
 using GrifballWebApp.Domain.League;
 using Microsoft.EntityFrameworkCore;
+using GrifballWebApp.Application.Extensions;
 using GrifballWebApp.Application.Seasons;
 using GrifballWebApp.Application.TeamStandings;
 
@@ -33,6 +34,14 @@ public class TeamPageService
                 TBD = x.HomeMatches.AsQueryable().Count(SeasonMatch.Undecided) + x.AwayMatches.AsQueryable().Count(SeasonMatch.Undecided),
                 Titles = x.PlayerChampionships.Select(c => c.Tier).Distinct().ToArray(),
                 Players = x.TeamPlayers.AsQueryable().Select(RosterPlayer.Of).ToList(),
+                FormerPlayers = x.FormerPlayers.Select(p => new FormerPlayerDto
+                {
+                    UserID = p.UserID,
+                    Gamertag = UserNames.Pick(p.User.XboxUser!.Gamertag, p.User.DiscordUser!.DiscordUsername, p.User.DisplayName, p.User.UserName),
+                    JoinedAt = p.JoinedAt,
+                    LeftAt = p.LeftAt,
+                    Traded = p.LeftBecause == RosterLeave.Traded,
+                }).ToList(),
             })
             .AsSplitQuery()
             .FirstOrDefaultAsync(ct);
@@ -51,6 +60,7 @@ public class TeamPageService
             TBD = team.TBD,
             Titles = team.Titles,
             Players = RosterPlayer.ToPlayers(team.Players),
+            FormerPlayers = [.. team.FormerPlayers.OrderByDescending(p => p.LeftAt).ThenBy(p => p.Gamertag)],
         };
     }
 
