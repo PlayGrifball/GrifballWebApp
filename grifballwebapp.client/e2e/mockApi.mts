@@ -102,9 +102,10 @@ function roster(teamID: number): TeamDto {
     teamName: name, season: seasonInfo(12, { hasEnded: false }), wins: 7 - teamID, losses: teamID - 1, tbd: 2, recordFromSource: false, titles: [],
     players: [
       { teamPlayerID: teamID * 10, userID: teamID * 10, gamertag: captain, draftCaptainOrder: teamID, draftRound: null, isCaptain: true, region: null, joinedAt: '2026-09-02T00:00:00Z', joinedBy: 'Drafted' },
-      ...[0, 1, 2].map(i => ({ teamPlayerID: teamID * 10 + i + 1, userID: teamID * 10 + i + 1, gamertag: base[(teamID + i) % 8], draftCaptainOrder: null, draftRound: i + 1, isCaptain: false, region: null, joinedAt: '2026-09-02T00:00:00Z', joinedBy: 'Drafted' as const })),
-      // One added since the draft, in place of one who left
-      ...(teamID === 1 ? [{ teamPlayerID: 19, userID: 119, gamertag: 'Mongoose Max', draftCaptainOrder: null, draftRound: null, isCaptain: false, region: null, joinedAt: '2026-10-12T19:00:00Z', joinedBy: 'AddedByStaff' as const }] : []),
+      ...[0, 1, 2].map(i => ({ teamPlayerID: teamID * 10 + i + 1, userID: teamID * 10 + i + 1, gamertag: base[(teamID + i) % 8], draftCaptainOrder: null, isCaptain: false, region: null,
+        // Red Rampage's last player joined since the draft, in place of one who left
+        ...(teamID === 1 && i === 2 ? { draftRound: null, joinedAt: '2026-10-12T19:00:00Z', joinedBy: 'AddedByStaff' as const }
+          : { draftRound: i + 1, joinedAt: '2026-09-02T00:00:00Z', joinedBy: 'Drafted' as const }) })),
     ],
     formerPlayers: teamID === 1 ? [
       { userID: 120, gamertag: 'Ghost Gary', joinedAt: '2026-09-02T00:00:00Z', leftAt: '2026-10-11T18:30:00Z', traded: false },
@@ -283,7 +284,7 @@ const draftPool = ['Warthog Wes', 'Needler Nan', 'Spartan Sam', 'Elite Eli', 'Gr
 // and a match past its time.
 // Red Rampage's roster changes since the draft, as staff see them (its page, and the dashboard)
 const rosterChanges: RosterChangeDto[] = [
-  { teamID: 1, teamName: 'Red Rampage', userID: 119, gamertag: 'Mongoose Max', at: '2026-10-12T19:00:00Z', joinedBy: 'AddedByStaff', leftBecause: null },
+  { teamID: 1, teamName: 'Red Rampage', userID: 13, gamertag: 'Needler Nan', at: '2026-10-12T19:00:00Z', joinedBy: 'AddedByStaff', leftBecause: null },
   { teamID: 1, teamName: 'Red Rampage', userID: 120, gamertag: 'Ghost Gary', at: '2026-10-11T18:30:00Z', joinedBy: null, leftBecause: 'QuitSeasonEarly' },
 ];
 
