@@ -15,19 +15,33 @@ describe('ExternalSignInComponent', () => {
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(ExternalSignInComponent);
     component = fixture.componentInstance;
-    fixture.componentRef.setInput('heading', 'Register through:');
   });
 
   const providers = (...names: string[]) =>
     http.expectOne('/api/external-logins/providers').flush(names.map(name => ({ name, displayName: name })));
 
-  it('shows the heading and the Discord sign-in', async () => {
+  it('says one button signs in or makes the account, above the buttons, and names only Discord when Xbox is not offered', async () => {
     fixture.detectChanges();
     providers('Discord');
     await fixture.whenStable();
 
-    expect(fixture.nativeElement.querySelector('h2').textContent).toContain('Register through:');
-    expect(fixture.nativeElement.querySelector('.login-discord').getAttribute('href')).toBe('/api/identity/external-login');
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('h2')?.textContent).toBe('Continue with Discord');
+    expect(el.querySelector('.external-note')?.textContent).toContain('No need to register first');
+    expect(el.querySelector('.external-note')?.textContent).toContain('makes your account the first time');
+    const discord = el.querySelector('.login-discord') as HTMLElement;
+    expect(discord.textContent).toBe('Continue with Discord');
+    expect(discord.getAttribute('href')).toBe('/api/identity/external-login');
+    expect(el.querySelector('.external-note')?.compareDocumentPosition(discord)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it('names Xbox too, with its own button, when the server offers it', async () => {
+    fixture.detectChanges();
+    providers('Discord', 'Xbox');
+    await fixture.whenStable();
+
+    expect(fixture.nativeElement.querySelector('h2').textContent).toBe('Continue with Discord or Xbox');
+    expect(fixture.nativeElement.querySelector('.login-xbox').textContent).toBe('Continue with Xbox');
   });
 
   for (const [names, offered] of [[['Discord', 'Xbox'], true], [['Discord'], false]] as const) {
@@ -80,7 +94,6 @@ describe('ExternalSignInComponent', () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), { provide: PLATFORM_ID, useValue: 'server' }] });
     const serverFixture = TestBed.createComponent(ExternalSignInComponent);
-    serverFixture.componentRef.setInput('heading', 'x');
     serverFixture.detectChanges();
 
     expect(TestBed.inject(HttpTestingController).match('/api/external-logins/providers')).toEqual([]);

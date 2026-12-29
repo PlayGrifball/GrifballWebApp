@@ -23,3 +23,15 @@
   flex: 1 1 260px;
   align-items: flex-start;
 }
+
+.login-register {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+/* On a phone the providers come before the form; beside it on a wide screen */
+@media (max-width: 799px) {
+  .login-side { order: -1; flex-basis: 100%; }
+}

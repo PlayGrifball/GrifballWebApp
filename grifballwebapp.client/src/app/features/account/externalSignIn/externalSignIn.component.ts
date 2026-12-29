@@ -17,8 +17,6 @@ export class ExternalSignInComponent implements OnInit {
   private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
   private readonly externalLogins = inject(ExternalLoginsService);
 
-  /** The section's heading. */
-  readonly heading = input.required<string>();
   /** A path on this site to come back to once signed in. */
   readonly followUp = input<string>();
   /** Why an Xbox sign-in failed, as the server's code for it (the browser comes back to Login from Microsoft). */
@@ -27,6 +25,8 @@ export class ExternalSignInComponent implements OnInit {
   /** The server offers "Sign in with Xbox" (it has a Microsoft app for it). */
   readonly xboxOffered = signal(false);
 
+  /** Names only the providers the server offers. */
+  readonly heading = computed(() => this.xboxOffered() ? 'Continue with Discord or Xbox' : 'Continue with Discord');
   readonly xboxErrorText = computed(() => xboxErrorText(this.xboxError()));
   readonly discordUrl = computed(() => externalSignInUrl(this.followUp()));
   readonly xboxUrl = computed(() => externalSignInUrl(this.followUp(), 'Xbox'));

@@ -5,6 +5,8 @@
   <h1 id="register-title" class="hud-title hud-title--md">Register</h1>
 </div>
 
+<h2 class="hud-h2">Or use a username and password</h2>
+
 <form class="example-form" #registerForm="ngForm" (ngSubmit)="onSubmit()"
       matchFields [field1]="registerForm.controls['password']" [field2]="registerForm.controls['confirmPassword']">
   <mat-form-field appearance="outline" class="example-full-width">
@@ -44,7 +46,7 @@
 
 <div class="space"></div>
 
-<p>Already registered?</p>
+<p>Already have a username and password?</p>
 <button mat-flat-button color="primary" [routerLink]="['/login']" [queryParams]="loginQuery()">
   Login
 </button>
@@ -52,7 +54,6 @@
 </section>
 
 <aside class="register-side hud-section">
-  <app-external-sign-in heading="Register through:" [followUp]="followUp()" />
-  <p class="register-note">No account yet? Signing in with one of these makes one for you.</p>
+  <app-external-sign-in [followUp]="followUp()" />
 </aside>
 </div>

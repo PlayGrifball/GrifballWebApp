@@ -49,7 +49,8 @@ describe('RegisterComponent', () => {
     await fixture.whenStable();
 
     const side = fixture.nativeElement.querySelector('.register-side');
-    expect(side.querySelector('h2').textContent).toContain('Register through');
+    expect(side.querySelector('h2').textContent).toContain('Continue with Discord');
+    expect(side.querySelector('.external-note').textContent).toContain('No need to register first');
     expect(side.querySelector('.login-discord').getAttribute('href')).toBe('/api/identity/external-login?followUp=%2Fseason%2F3');
   });
 

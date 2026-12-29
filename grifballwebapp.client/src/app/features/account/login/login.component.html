@@ -6,6 +6,8 @@
       <h1 id="login-title" class="hud-title hud-title--md">Login</h1>
     </div>
 
+    <h2 class="hud-h2">Or use a username and password</h2>
+
     <form class="app-form" #loginForm="ngForm" (ngSubmit)="onSubmit()">
       <mat-form-field appearance="outline" class="app-full-width">
         <mat-label>Username</mat-label>
@@ -27,6 +29,11 @@
       </button>
     </form>
 
+    <div class="login-register">
+      <h2 class="hud-h2">No username and password yet?</h2>
+      <a class="hud-btn" [routerLink]="['/register']" [queryParams]="registerQuery()">Register</a>
+    </div>
+
     @if (accountService.isLoggedIn()) {
     <button class="hud-btn" (click)="accountService.logout()">
       Logout
@@ -35,10 +42,7 @@
   </section>
 
   <aside class="login-side hud-section">
-    <app-external-sign-in heading="External Login Providers:" [followUp]="followUp()" [xboxError]="xboxError()" />
-
-    <h2 class="hud-h2">Not registered?</h2>
-    <a class="hud-btn" [routerLink]="['/register']" [queryParams]="registerQuery()">Register</a>
+    <app-external-sign-in [followUp]="followUp()" [xboxError]="xboxError()" />
   </aside>
 
 </div>

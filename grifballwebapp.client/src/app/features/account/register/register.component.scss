@@ -32,4 +32,7 @@
   align-items: flex-start;
 }
 
-.register-note { margin: 0; }
+/* On a phone the providers come before the form; beside it on a wide screen */
+@media (max-width: 799px) {
+  .register-side { order: -1; flex-basis: 100%; }
+}
