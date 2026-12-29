@@ -95,6 +95,10 @@ public class UserMergeService : IUserMergeService
         if (options.TransferSignups)
             await TransferSignups(mergeToId, mergeFromId, ct);
 
+        // What the source is worth in a bid draft, and an open bid on them: always, as their foreign key is restricted
+        foreach (var draft in await _context.BidDrafts.Include(d => d.Players).Where(d => d.Players.Any(p => p.UserID == mergeFromId)).ToListAsync(ct))
+            draft.MergePlayer(mergeFromId, mergeToId);
+
         // Matchmaking history and reschedule requests always move: deleting the source would otherwise take its
         // matched players (and their votes) with it, or fail on the reschedules' restricted foreign keys.
         await TransferMatchmaking(mergeTo, mergeFrom, ct);
@@ -452,10 +456,6 @@ public class UserMergeService : IUserMergeService
             else
                 signup.MoveToUser(mergeToId);
         }
-
-        // What they are worth in a bid draft, and an open bid on them, go with the signup
-        foreach (var draft in await _context.BidDrafts.Include(d => d.Players).Where(d => d.Players.Any(p => p.UserID == mergeFromId)).ToListAsync(ct))
-            draft.MergePlayer(mergeFromId, mergeToId);
     }
 
     /// <summary>

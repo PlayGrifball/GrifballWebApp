@@ -354,6 +354,26 @@ internal sealed class UserMergeServiceUnitTests : ApplicationDbContextTests
         Assert.That(updated!.UserID, Is.EqualTo(to.Id));
     }
 
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task Merge_MovesThePlayersValueInABidDraft_WithTheirSignupOrNot(bool transferSignups)
+    {
+        var (to, from) = await TwoUsers();
+        var season = Season.Seed(seasonName: "Bids").WithDates(seasonStart: DateTime.UtcNow, seasonEnd: DateTime.UtcNow.AddDays(30));
+        Context.Seasons.Add(season);
+        await Context.SaveChangesAsync();
+        var draft = BidDraft.Of(season.SeasonID);
+        draft.SetValue(from.Id, 120);
+        Context.BidDrafts.Add(draft);
+        await Context.SaveChangesAsync();
+
+        await _service.Merge(to.Id, from.Id, new MergeOptions { TransferSignups = transferSignups });
+
+        Context.ChangeTracker.Clear();
+        var merged = await Context.BidDrafts.Include(d => d.Players).SingleAsync();
+        Assert.That(merged.Players.Select(p => (p.UserID, p.Value)), Is.EqualTo(new List<(int, int?)> { (to.Id, 120) }));
+    }
+
     [Test]
     public async Task Signups_ForTheSameSeason_KeepTheTargets()
     {

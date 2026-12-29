@@ -1,6 +1,9 @@
 using GrifballWebApp.Application.Commissioner;
 using GrifballWebApp.Application.Database;
 using GrifballWebApp.Application.Draft;
+using GrifballWebApp.Application.EventOrganizer;
+using GrifballWebApp.Application.Live;
+using GrifballWebApp.Application.Seasons;
 using GrifballWebApp.Application.Teams;
 using GrifballWebApp.Application.Test.TestDoubles;
 using GrifballWebApp.Domain.League;
@@ -292,6 +295,68 @@ internal sealed class BidDraftServiceUnitTests : ApplicationDbContextTests
         }));
 
         Assert.That(refused, Is.EqualTo("That team can't afford this player, bought for 300"));
+    }
+
+    [Test]
+    public async Task CopyingAnotherSeasonsTeams_TakesTheOpenBidsOfThoseReplaced()
+    {
+        var now = _time.GetUtcNow().UtcDateTime;
+        (await Context.Seasons.SingleAsync()).ScheduleSeeded(now.AddDays(-20), now.AddDays(-1), now, now.AddDays(5), now.AddDays(60));
+        Context.Seasons.Add(Season.Seed(seasonName: "S2", seasonID: 2));
+        await StartDraft();
+        await Bid(CapA, P1, 100);
+        await _teams.LockCaptains(SeasonID, @lock: false);
+        Context.ChangeTracker.Clear();
+        var organizer = new EventOrganizerService(Context, _time);
+        var season = (await organizer.GetSeason(SeasonID))!;
+        season.PublicAt = now.AddDays(-30);
+        season.CopyFromSeasonID = 2;
+        season.CopyTeams = true;
+
+        await organizer.UpsertSeason(season);
+
+        var board = await Board();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(board.Teams, Is.Empty);
+            Assert.That(board.Players.Select(p => p.HighestBid), Is.All.Null);
+        }
+    }
+
+    [Test]
+    public async Task TheLiveDraft_ComesWithItsBids_ASnakesWithout()
+    {
+        var snake = await _teams.GetBidDraft(SeasonID);
+        await StartDraft();
+        await Bid(CapA, P1, 100);
+
+        var pushed = (DraftLiveDto)(await new LiveSnapshots(_teams, null!, null!, null!, null!, null!, null!, null!).For(LiveTopics.Draft(SeasonID), SeasonViewer.Public))!;
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(snake, Is.Null);
+            Assert.That(pushed.Bids!.Players.Single(p => p.PersonID == P1).HighestBid, Is.EqualTo(100));
+        }
+    }
+
+    [Test]
+    public async Task SellDue_ToATeamWhosePlayerIsOnAnotherByThen_TakesTheBidAway()
+    {
+        await StartDraft();
+        await Bid(CapA, P1, 100);
+        // Put on the other team past the service (which refuses a player with a bid on them)
+        (await Context.Teams.Include(t => t.TeamPlayers).Include(t => t.Captain).SingleAsync(t => t.Captain.UserID == CapB)).Draft(P1);
+        await Context.SaveChangesAsync();
+        _time.Advance(TimeSpan.FromMinutes(5));
+
+        var sold = await _service.SellDueAsync();
+
+        Context.ChangeTracker.Clear();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(sold, Is.Zero);
+            Assert.That((await Context.BidDrafts.Include(d => d.Players).SingleAsync()).Players, Is.Empty);
+        }
     }
 
     [Test]
