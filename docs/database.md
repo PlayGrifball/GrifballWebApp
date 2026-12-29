@@ -150,7 +150,7 @@ erDiagram
 
 ### Event
 
-Leagues, seasons, teams, matches and brackets, signups and availability, reschedules, VODs, and the historical archive and gamertag claims (30 tables).
+Leagues, seasons, teams, matches and brackets, signups and availability, reschedules, trades, VODs, and the historical archive and gamertag claims (31 tables).
 
 ```mermaid
 erDiagram
@@ -286,6 +286,17 @@ erDiagram
         int CaptainID FK
         int SeasonID FK
     }
+    Trades {
+        int TradeID PK
+        int AnsweredByUserID FK
+        int DecidedByUserID FK
+        int OfferedByUserID FK
+        int OtherPlayerUserID FK
+        int OtherTeamID FK
+        int PlayerUserID FK
+        int SeasonID FK
+        int TeamID FK
+    }
     VodTeams {
         int VodID PK, FK
         int TeamID PK, FK
@@ -342,6 +353,7 @@ erDiagram
     Seasons ||--o{ SeasonMatches : "SeasonID"
     Seasons ||--o{ SeasonSignups : "SeasonID"
     Seasons ||--o{ Teams : "SeasonID"
+    Seasons ||--o{ Trades : "SeasonID"
     Seasons ||--o| SeasonSchedulingRules : "SeasonID"
     TeamPlayers |o--o| Teams : "CaptainID"
     Teams |o--o{ GamertagClaims : "TeamID"
@@ -353,17 +365,24 @@ erDiagram
     Teams ||--o{ PlayerChampionships : "TeamID"
     Teams ||--o{ TeamAvailability : "TeamID"
     Teams ||--o{ TeamPlayers : "TeamID"
+    Teams ||--o{ Trades : "OtherTeamID"
+    Teams ||--o{ Trades : "TeamID"
     Teams ||--o{ VodTeams : "TeamID"
     Users |o--o{ GamertagClaims : "ClaimantUserID"
     Users |o--o{ GamertagClaims : "PlaceholderUserID"
     Users |o--o{ MatchReschedules : "ApprovedByUserID"
     Users |o--o{ SeasonAwards : "UserID"
+    Users |o--o{ Trades : "AnsweredByUserID"
+    Users |o--o{ Trades : "DecidedByUserID"
     Users ||--o{ FormerTeamPlayers : "UserID"
     Users ||--o{ MatchReschedules : "RequestedByUserID"
     Users ||--o{ PlayerChampionships : "UserID"
     Users ||--o{ PlayerSeasonStats : "UserID"
     Users ||--o{ SeasonSignups : "UserID"
     Users ||--o{ TeamPlayers : "UserID"
+    Users ||--o{ Trades : "OfferedByUserID"
+    Users ||--o{ Trades : "OtherPlayerUserID"
+    Users ||--o{ Trades : "PlayerUserID"
     Vods ||--o{ VodTeams : "VodID"
     XboxUsers |o--o{ GamertagClaims : "XboxUserID"
 ```

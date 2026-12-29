@@ -95,7 +95,7 @@ server (`GrifballWebApp.Seeder`, `GrifballWebApp.Convert`) sit outside the layer
 
 | Context | What it holds |
 | --- | --- |
-| `League` | Seasons, teams, season matches and series, brackets, signups, availability, reschedules, championships, VODs |
+| `League` | Seasons, teams, season matches and series, brackets, signups, availability, reschedules, trades, championships, VODs |
 | `LateLeague` | Late League matchmaking: the queue, matched matches and their votes, matchmaking seasons and stats |
 | `Archive` | The historical archive: its sources and imports, recorded games, gamertag claims |
 | `Players` | Users, roles, Discord and Xbox users, user merges |
@@ -142,7 +142,7 @@ refuses raises nothing. An aggregate about to be removed says so first (`Team.Di
     it commits, in the context's own scope, so a handler reads the change as saved and what it adds (an outbox message)
     commits with it, or not at all. A plain save whose events have such handlers gets a transaction of its own. A
     handler's failure fails the change. The Discord posts are these: the draft's (`DraftDiscordPosts`: a pick, a pick
-    taken back or moved, the captains locked) and Late League's (`LateLeagueDiscordPosts`: a match made, decided with
+    taken back or moved, the captains locked), the trades' (`TradeDiscordPosts`) and Late League's (`LateLeagueDiscordPosts`: a match made, decided with
     its players' MMR, called off).
   - **After it** (`IDomainEventHandler<TEvent>`, or of `IDomainEvent` for every event): once the save or its
     transaction is committed, nothing for a rolled back one or a failed save, in a scope of their own; a handler's

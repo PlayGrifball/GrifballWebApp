@@ -73,6 +73,8 @@ the channel, so it uses the public view whoever asks (`ToolCaller.InPublic`, #43
 | `get_team_matches` | A team's matches and results |
 | `get_team_history` | A franchise's seasons, records and titles |
 | `get_team_vods` | Videos of a team's matches |
+| `list_season_trades` | A season's approved trades; its offers too, to the two teams' captains and staff |
+| `get_team_trades` | A team's trades, and for its captain the players to offer and ask for |
 | `get_player` | A player's profile and career stats |
 | `get_player_commendations` | A player's medals |
 | `get_player_history` | A player's teams by season |
@@ -112,7 +114,12 @@ done by someone (a schedule applied, a job paused) is the token's user name (`To
 | `list_pending_gamertag_claims` | Sysadmin | The claims waiting for a decision, of one kind or every kind, with the user approving each would merge it into |
 | `list_duplicate_users` | Sysadmin | Possible duplicate users, as the claims page lists them |
 | `list_user_merges` | Sysadmin | The merges of users, newest first, with their IDs |
+| `list_waiting_trades` | Commissioner, Sysadmin | The trades both captains agreed to, waiting for a decision |
 | `decide_reschedule` | Commissioner, Sysadmin | Approves or rejects a reschedule request |
+| `decide_trade` | Commissioner, Sysadmin | Approves a trade both captains agreed to, and both players change teams, or rejects it |
+| `offer_trade` | Player, Commissioner, Sysadmin | A team's captain offers one of their players for another team's |
+| `answer_trade` | Player, Commissioner, Sysadmin | The other captain accepts or declines it |
+| `withdraw_trade` | Player, Commissioner, Sysadmin | The offering captain takes it back, until it is decided |
 | `report_season_match_game` | Commissioner, Sysadmin | Reports a Halo game as one of a season match's games |
 | `forfeit_season_match` | Commissioner, Sysadmin | Home, away or both forfeit |
 | `undo_season_match_result` | Commissioner, Sysadmin | Undoes a match's result |
