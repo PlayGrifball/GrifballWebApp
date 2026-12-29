@@ -1,6 +1,8 @@
 using GrifballWebApp.Application.Brackets;
+using GrifballWebApp.Application.Calendar;
 using GrifballWebApp.Application.Championships;
 using GrifballWebApp.Application.HaloInfinite;
+using GrifballWebApp.Application.Historical.Vods;
 using GrifballWebApp.Application.MatchDetails;
 using GrifballWebApp.Application.Profile;
 using GrifballWebApp.Application.Queries;
@@ -16,6 +18,7 @@ using GrifballWebApp.Domain.Players;
 using GrifballWebApp.Domain.Shared;
 using GrifballWebApp.Infrastructure;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
 
@@ -311,6 +314,32 @@ public class RosterHistoryTests
             Assert.That(changes.Select(c => (c.Gamertag, c.LeftBecause)), Is.EqualTo(new[] { ($"GT{Mover}", (RosterLeave?)RosterLeave.QuitSeasonEarly) }));
             Assert.That(history.OrderBy(h => h.TeamID).Select(h => (h.TeamID, h.LeftAt is not null)), Is.EqualTo(new[] { (Home, true), (Away, false) }));
             Assert.That(franchise.Players, Is.EqualTo(4), "One who left played for it too");
+        }
+    }
+
+    [Test]
+    public async Task ThePlayersCalendarAndVods_AreOfTheTimeTheyWereOnTheTeam()
+    {
+        var userID = await UserOf(Mover);
+        await _rosters.RemoveAsync(Home, userID, RosterLeave.QuitSeasonEarly);
+        var before = SeasonMatch.Seed(_seeded.Season.SeasonID, Home, Away, scheduledTime: Now.AddHours(-3));
+        var after = SeasonMatch.Seed(_seeded.Season.SeasonID, Home, Away, scheduledTime: Now.AddHours(3));
+        _context.SeasonMatches.AddRange(before, after);
+        _context.Vods.AddRange(
+            Vod.Seed("theirs", "Theirs", Now.AddHours(-2), VodMatchStatus.Auto, _seeded.Season.SeasonID, teamIDs: [Home]),
+            Vod.Seed("later", "Later", Now.AddHours(2), VodMatchStatus.Auto, _seeded.Season.SeasonID, teamIDs: [Home]));
+        await _context.SaveChangesAsync();
+        _context.ChangeTracker.Clear();
+
+        var calendar = await new MatchCalendarService(_context, new SeasonVisibility(_context)).PlayerAsync(userID, "https://grif.test");
+        var vods = await new VodService(_context, null!, Options.Create(new YouTubeOptions()), null!).ForPlayer(userID);
+        var played = await SeasonRefDto.PlayedByAsync(_context, [userID], CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(calendar, Does.Contain(MatchCalendarService.Uid(before.SeasonMatchID)).And.Not.Contain(MatchCalendarService.Uid(after.SeasonMatchID)));
+            Assert.That(vods.Select(v => v.YouTubeVideoID), Is.EqualTo(new List<string> { "theirs" }));
+            Assert.That(played[userID].Select(s => s.SeasonID), Is.EqualTo(new List<int> { _seeded.Season.SeasonID }));
         }
     }
 
