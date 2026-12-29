@@ -1032,6 +1032,12 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
     '/api/seasons/13/signups/mine/timeslots': answer('getTimeslots', timeslots),
     '/api/seasons/12/signups': answer('getSignups', players.map((personName, i) => ({ seasonID: 12, userID: i, personName, timestamp: `2026-10-2${i}T18:0${i}:00Z`,
               teamName: i % 3 === 0 ? `${personName}'s Crew` : null, willCaptain: i % 3 === 0, requiresAssistanceDrafting: i === 3, region: null, timeslots: [] }))),
+    // Staff's form for a player's signup (the Signups page): a signup as it is, or a blank one for a player with none yet
+    ...Object.fromEntries([...players.keys(), 117].map(userID => [`/api/seasons/12/signups/${userID}`, answer('getSignupForStaff', {
+      seasonID: 12, userID, personName: userID === 117 ? 'MasterChief117' : players[userID], timestamp: userID === 117 ? '2026-10-29T18:00:00Z' : `2026-10-2${userID}T18:0${userID}:00Z`,
+      teamName: userID !== 117 && userID % 3 === 0 ? `${players[userID]}'s Crew` : null, willCaptain: userID !== 117 && userID % 3 === 0, requiresAssistanceDrafting: userID === 3, region: null,
+      timeslots: timeslots.map(t => ({ ...t, isChecked: userID !== 117 && t.isChecked })),
+    })])),
     '/api/seasons/12/grades': answer('getGrades', { totals: [], perMinutes: [], letters: players.slice(0, 5).map((p, i) => grades(i, p)) }),
     '/api/seasons/settings': answer('getSeasons', [12, 13, 11].map(season)),
     '/api/seasons/12/settings': answer('getSeason', season(12)),

@@ -959,6 +959,65 @@ export const OVERLAYS: Overlay[] = [
       return dialog;
     },
   },
+  // The season's Signups page as staff see it: adding, correcting and withdrawing a signup (and a withdrawal the server refuses)
+  {
+    name: 'signups, staff controls', role: 'admin', path: '/season/12/signups', sheet: 'season-signups',
+    parts: [HEADING, TABS],
+    setup: async page => {
+      await expect(page.getByRole('button', { name: 'Add a signup' })).toBeVisible();
+      const table = page.locator('.hud-table-wrap');
+      await expect(table.getByRole('button', { name: 'Correct the signup of Plasma Pete' })).toBeVisible();
+      return table;
+    },
+    close: null,
+  },
+  {
+    name: 'signups, add a signup dialog', role: 'admin', path: '/season/12/signups', sheet: 'season-signups',
+    setup: async page => {
+      await page.getByRole('button', { name: 'Add a signup' }).click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByRole('textbox', { name: 'Player' }).fill('Master');
+      await dialog.getByRole('button', { name: /MasterChief117/ }).first().click();
+      await expect(dialog).toContainText('Willing to captain');
+      return dialog;
+    },
+  },
+  {
+    name: 'signups, correct a signup dialog', role: 'admin', path: '/season/12/signups', sheet: 'season-signups',
+    setup: async page => {
+      await page.getByRole('button', { name: 'Correct the signup of MasterChief117' }).click();
+      const dialog = page.getByRole('dialog');
+      await expect(dialog).toContainText('Willing to captain');
+      return dialog;
+    },
+  },
+  {
+    name: 'signups, withdraw confirmation', role: 'admin', path: '/season/12/signups', sheet: 'season-signups',
+    parts: [HEADING, TABS],
+    setup: async page => {
+      await page.getByRole('button', { name: 'Withdraw the signup of Plasma Pete' }).click();
+      const confirm = page.getByRole('button', { name: 'Yes, withdraw' });
+      await expect(confirm).toBeVisible();
+      return page.locator('.hud-table-wrap');
+    },
+    close: null,
+  },
+  {
+    name: 'signups, withdrawal refused', role: 'admin', path: '/season/12/signups', sheet: 'season-signups',
+    parts: [HEADING, TABS],
+    setup: async page => {
+      await page.route('**/api/seasons/12/signups/1', route => route.request().method() === 'DELETE'
+        ? route.fulfill({ status: 409, contentType: 'application/problem+json', body: JSON.stringify({ title: 'Conflict', status: 409,
+          detail: "That player is on one of the season's teams: take them off the roster first, then withdraw their signup." }) })
+        : route.fallback());
+      await page.getByRole('button', { name: 'Withdraw the signup of Plasma Pete' }).click();
+      await page.getByRole('button', { name: 'Yes, withdraw' }).click();
+      const refusal = page.getByRole('alert').filter({ hasText: 'take them off the roster first' });
+      await expect(refusal).toBeVisible();
+      return refusal;
+    },
+    close: null,
+  },
   {
     name: 'seeds dialog', role: 'admin', path: '/season/12?tab=bracket', sheet: 'season-bracket',
     setup: async page => {
