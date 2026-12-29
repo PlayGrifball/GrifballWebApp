@@ -251,6 +251,21 @@ describe('TeamComponent', () => {
     expect(urls).toEqual(['/seasonmatch/5']);
   });
 
+  it("names an opponent there is no team for, without a team link: to come, or unknown in an imported season", async () => {
+    const waiting = match({ score: null, result: null, otherTeamID: null, otherTeamName: null, otherScore: null, otherResult: null });
+    await load(team, [waiting]);
+    expect(rows()[0][0]).toBe('TBD');
+    expect(el().querySelector('table a[href*="/team/"]')).toBeNull();
+
+    fixture.componentRef.setInput('teamID', 8);
+    fixture.detectChanges();
+    http.expectOne('/api/teams/8').flush({ ...team, season: seasonInfo(1, { isHistorical: true }) });
+    http.expectOne('/api/teams/8/matches').flush([waiting]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(rows()[0][0]).toBe('Unknown team');
+  });
+
   it("puts the team's matches with a time on its calendar, and has none without any", async () => {
     const calendar = () => fixture.debugElement.query(By.directive(MatchCalendarComponent))?.componentInstance as MatchCalendarComponent | undefined;
     await load(team, [match({ seasonMatchID: 1 }), match({ seasonMatchID: 2, scheduledTime: null })]);

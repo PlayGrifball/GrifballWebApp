@@ -45,6 +45,11 @@ export interface CalendarRange {
 
 const DAYS_IN_WEEK = 7;
 
+/** What a side without a team is called: one still to come, or in an imported season (over) one its source didn't tell. */
+export function missingTeam(archived: boolean): string {
+  return archived ? 'Unknown team' : 'TBD';
+}
+
 /** Whether a side forfeited. */
 export function isForfeit(...results: (SeasonMatchResult | null)[]): boolean {
   return results.includes('Forfeit');
