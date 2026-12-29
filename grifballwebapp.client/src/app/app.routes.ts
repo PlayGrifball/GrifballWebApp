@@ -1,5 +1,4 @@
 import { Routes } from '@angular/router';
-import { isEventOrganizerGuard } from './core/auth/isEventOrganizer.guard';
 import { isBlogWriterGuard } from './core/auth/isBlogWriter.guard';
 import type { StaffArea } from './core/layout/staffNav/staffNav.component';
 import { isStaffGuard } from './core/auth/isStaff.guard';
@@ -103,7 +102,7 @@ export const APP_ROUTES: Routes = [
     path: 'seasonAvailability/:seasonID',
     loadComponent: () => import('./features/league/seasonEdit/seasonAvailability/seasonAvailability.component').then(m => m.SeasonAvailabilityComponent),
     title: 'Season Availability',
-    canActivate: [isEventOrganizerGuard],
+    canActivate: [isStaffGuard],
     data: COMMISSIONER_AREA
   },
   {

@@ -123,7 +123,7 @@ public class AdminCommandsHandler
     /// <summary>The site's dashboard: the season's stage and counts, what waits for staff, and what the season still needs, each with its page.</summary>
     public async Task Dashboard(IDiscordInteractionContext context, string? season = null)
     {
-        if (await Staff(context, DiscordCaller.Roles.Staff) is not { } caller)
+        if (await Staff(context, DiscordCaller.Roles.Staff) is null)
             return;
         int? seasonID = null;
         if (season is not null)
@@ -133,7 +133,7 @@ public class AdminCommandsHandler
                 return;
         }
 
-        var dashboard = await _dashboard.GetAsync(seasonID, caller.IsInAnyRole(DiscordCaller.Roles.SysadminOnly));
+        var dashboard = await _dashboard.GetAsync(seasonID);
         var shown = dashboard.Season;
         var embed = CommandReplies.Embed("Commissioner dashboard",
             _urls.Page(shown is null ? "commissioner-dashboard" : $"commissioner-dashboard?seasonID={shown.SeasonID}"), shown is null ? "No season yet." : SeasonLine(shown));

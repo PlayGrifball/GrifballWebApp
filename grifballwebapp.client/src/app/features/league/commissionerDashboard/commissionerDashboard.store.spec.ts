@@ -34,6 +34,22 @@ describe('CommissionerDashboardStore', () => {
     expect(store.dashboardData()).toEqual(data);
   });
 
+  it('clears the season shown for another, and keeps it when asked for itself', () => {
+    const shown = { season: { seasonID: 1 } } as unknown as CommissionerDashboardDto;
+    store.show(undefined);
+    http.expectOne('/api/commissioner-dashboard').flush(shown);
+
+    store.show(1);
+    expect(store.loading()).toBeFalse();
+    expect(store.dashboardData()).toEqual(shown);
+    http.expectOne('/api/commissioner-dashboard?seasonID=1').flush(shown);
+
+    store.show(2);
+    expect(store.loading()).toBeTrue();
+    expect(store.dashboardData()).toBeNull();
+    http.expectOne('/api/commissioner-dashboard?seasonID=2').flush(data);
+  });
+
   it('drops the answer of a season no longer asked for', () => {
     store.show(1);
     const first = http.expectOne('/api/commissioner-dashboard?seasonID=1');

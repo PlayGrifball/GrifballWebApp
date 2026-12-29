@@ -1,7 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using GrifballWebApp.Application.Commissioner;
-using GrifballWebApp.Application.Identity;
 using GrifballWebApp.Application.Reschedule;
 using GrifballWebApp.Server.Mcp;
 
@@ -32,7 +31,7 @@ public class CommissionerDashboardController : ControllerBase
     [HttpGet("commissioner-dashboard", Name = "GetDashboardData")]
     [ProducesResponseType<CommissionerDashboardDto>(StatusCodes.Status200OK)]
     public Task<CommissionerDashboardDto> GetDashboardData([FromQuery] int? seasonID, CancellationToken ct)
-        => _dashboard.GetAsync(seasonID, User.IsInRole(SiteRoles.Sysadmin), ct);
+        => _dashboard.GetAsync(seasonID, ct);
 
     /// <summary>Matches overdue for rescheduling. Commissioners and sysadmins only.</summary>
     [HttpGet("season-matches/overdue", Name = "GetOverdueMatches")]

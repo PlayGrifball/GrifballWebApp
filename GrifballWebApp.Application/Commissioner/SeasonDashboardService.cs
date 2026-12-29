@@ -148,7 +148,7 @@ public class SeasonDashboardService
             [
                 await EveryoneOnATeam(id, ct),
                 Check("Matches created", matches.Exists(m => !m.InBracket), $"/season/{id}?tab=schedule"),
-                EveryMatchHasATime(id, matches),
+                .. EveryMatchHasATime(id, matches),
                 // Asked for only once it is due: when the regular matches are played
                 .. matches.Count > 0 && matches.TrueForAll(m => m.Decided)
                     ? new[] { Check("Playoff bracket created", false, $"/season/{id}?tab=bracket") } : [],
@@ -156,7 +156,7 @@ public class SeasonDashboardService
             SeasonStage.Playoffs =>
             [
                 None("Bracket seeded", matches.Count(m => m.AwaitsSeed), "not seeded", $"/season/{id}?tab=bracket"),
-                EveryMatchHasATime(id, matches),
+                .. EveryMatchHasATime(id, matches),
             ],
             _ =>
             [
@@ -174,9 +174,14 @@ public class SeasonDashboardService
         return None("Everyone who signed up is on a team", without, "without a team", $"/season/{seasonID}/draft");
     }
 
-    /// <summary>Every match that can be played: a bracket match still waiting for a team needs no time yet.</summary>
-    private static SeasonCheckDto EveryMatchHasATime(int seasonID, List<MatchState> matches)
-        => None("Every match has a time", matches.Count(m => m.HasBothTeams && !m.Decided && !m.HasTime), "without a time", $"/season/{seasonID}?tab=schedule");
+    /// <summary>
+    /// Every match that can be played: a bracket match still waiting for a team needs no time yet. Not asked for while there is
+    /// none, so a season with no schedule isn't told its times are done.
+    /// </summary>
+    private static SeasonCheckDto[] EveryMatchHasATime(int seasonID, List<MatchState> matches)
+        => matches.Exists(m => m.HasBothTeams)
+            ? [None("Every match has a time", matches.Count(m => m.HasBothTeams && !m.Decided && !m.HasTime), "without a time", $"/season/{seasonID}?tab=schedule")]
+            : [];
 
     private static SeasonCheckDto Check(string title, bool done, string link, string? detail = null)
         => new() { Title = title, Done = done, Detail = done ? null : detail, Link = link };

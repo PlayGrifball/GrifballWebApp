@@ -60,7 +60,7 @@ public class StaffTools
         _caller.RequireRolesOf();
         if (seasonID is int id && !await _visibility.CanSeeSeason(id, _caller.Viewer, ct))
             throw new ToolException($"There is no season {id}: list_seasons has their IDs.");
-        return await _dashboard.GetAsync(seasonID, _caller.IsInAnyRole([SiteRoles.Sysadmin]), ct);
+        return await _dashboard.GetAsync(seasonID, ct);
     }
 
     [Description("The possible duplicate users, as the claims page lists them: a placeholder (a gamertag from the archive) and another user (signed up, or a placeholder) "

@@ -427,7 +427,7 @@
         "tags": [
           "Availability"
         ],
-        "summary": "Replaces a season's offered timeslots. Commissioners only.",
+        "summary": "Replaces a season's offered timeslots. Commissioners and sysadmins only.",
         "operationId": "UpdateSeasonAvailability",
         "parameters": [
           {

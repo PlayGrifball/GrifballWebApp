@@ -18,7 +18,7 @@ import { PasswordResetComponent } from './features/account/passwordReset/passwor
 import { SeasonManagerComponent } from './features/league/seasonManager/seasonManager.component';
 import { SeasonEditComponent } from './features/league/seasonEdit/seasonEdit.component';
 import { SeasonAvailabilityComponent } from './features/league/seasonEdit/seasonAvailability/seasonAvailability.component';
-import { SysAdminComponent } from './features/admin/sysAdmin/sysAdmin.component';
+import { SYSADMIN_TOOLS, SysAdminComponent } from './features/admin/sysAdmin/sysAdmin.component';
 import { InfiniteClientComponent } from './features/admin/sysAdmin/infiniteClient/infiniteClient.component';
 import { DatabaseBackupComponent } from './features/admin/sysAdmin/databaseBackup/databaseBackup.component';
 import { UserManagementComponent } from './features/admin/userManagement/userManagement.component';
@@ -101,7 +101,7 @@ describe('APP_ROUTES', () => {
   });
 
   it('has a guarded route for every card of the SysAdmin page', () => {
-    for (const tool of new SysAdminComponent().tools) {
+    for (const tool of SYSADMIN_TOOLS) {
       const route = APP_ROUTES.find(r => '/' + r.path === tool.path);
       expect(route).withContext(tool.path).toBeDefined();
       expect(route?.canActivate?.length).withContext(tool.path).toBe(1);

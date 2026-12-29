@@ -160,7 +160,7 @@ internal sealed class SeasonDashboardServiceUnitTests : ApplicationDbContextTest
         using (Assert.EnterMultipleScope())
         {
             Assert.That(before!.Stage, Is.EqualTo(SeasonStage.RegularSeason));
-            Assert.That(Checks(before)[1], Is.EqualTo(("Matches created", false, (string?)null)));
+            Assert.That(Checks(before)[^1], Is.EqualTo(("Matches created", false, (string?)null)), "no times asked for before there are matches");
             Assert.That(Checks(played)[^1], Is.EqualTo(("Playoff bracket created", false, (string?)null)));
             Assert.That(Checks(untimed)[^1], Is.EqualTo(("Every match has a time", false, (string?)"1 without a time")));
             Assert.That((untimed!.DecidedMatchCount, untimed.MatchCount), Is.EqualTo((1, 2)));
@@ -178,7 +178,7 @@ internal sealed class SeasonDashboardServiceUnitTests : ApplicationDbContextTest
         using (Assert.EnterMultipleScope())
         {
             Assert.That(season!.Stage, Is.EqualTo(SeasonStage.Playoffs));
-            Assert.That(Checks(season), Is.EqualTo(new[] { ("Bracket seeded", false, (string?)"1 not seeded"), ("Every match has a time", true, null) }));
+            Assert.That(Checks(season), Is.EqualTo(new[] { ("Bracket seeded", false, (string?)"1 not seeded") }));
         }
     }
 

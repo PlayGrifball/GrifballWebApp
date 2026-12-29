@@ -1,4 +1,5 @@
 import { Component, PLATFORM_ID, input } from '@angular/core';
+import { Location } from '@angular/common';
 import { MediaMatcher } from '@angular/cdk/layout';
 import { of, Subject } from 'rxjs';
 import { ToolbarComponent } from './core/layout/toolbar/toolbar.component';
@@ -295,6 +296,14 @@ describe('AppComponent behavior', () => {
     account.isEventOrganizer.set(false);
     account.isSysAdmin.set(true);
     expect(shownAreas()).toEqual(['Commissioner', 'SysAdmin']);
+  });
+
+  it("has the staff's menu from the first render, as the server's page does", () => {
+    TestBed.inject(Router).resetConfig([{ path: 'staff/:id', component: BlankPageComponent, data: { staffArea: 'sysadmin' } }]);
+    spyOn(TestBed.inject(Location), 'path').and.returnValue('/staff/3?tab=x');
+    const first = TestBed.createComponent(AppComponent);
+    expect(first.componentInstance.staffArea()).toBe('sysadmin');
+    first.destroy();
   });
 
   it("puts the staff's menu beside a staff page, for staff", async () => {

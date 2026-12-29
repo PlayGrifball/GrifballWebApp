@@ -75,7 +75,7 @@
         <h2 class="hud-label" id="cd-attention-title">Needs attention, all seasons</h2>
         @if (data.attention.length > 0) {
         <ul>
-          @for (item of data.attention; track item.title) {
+          @for (item of data.attention; track item.link + item.title) {
           <li>
             <a class="cd-row cd-attention" [routerLink]="toUrl(item.link)" (click)="showLists(item.link)">
               <span>{{ item.title }}</span>

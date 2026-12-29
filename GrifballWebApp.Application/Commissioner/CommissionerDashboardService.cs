@@ -1,18 +1,14 @@
 using GrifballWebApp.Application.Audit;
-using GrifballWebApp.Application.Database;
 using GrifballWebApp.Application.Dtos;
 using GrifballWebApp.Application.EventOrganizer;
 using GrifballWebApp.Application.Reschedule;
 using GrifballWebApp.Application.StatFlags;
-using GrifballWebApp.Domain.Archive;
-using Microsoft.EntityFrameworkCore;
 
 namespace GrifballWebApp.Application.Commissioner;
 
 /// <summary>
 /// The commissioner dashboard (#880): one season's stage and checklist, what waits for staff in every season (reschedules,
-/// overdue matches, seasons that won't be public by their signups, stat flags, and gamertag claims for a sysadmin), and
-/// staff's latest changes. The site's dashboard, /admin dashboard and the agents' get_commissioner_dashboard all read it.
+/// overdue matches, seasons that won't be public by their signups, stat flags), and staff's latest changes. The site's dashboard, /admin dashboard and the agents' get_commissioner_dashboard all read it.
 /// </summary>
 public class CommissionerDashboardService
 {
@@ -27,32 +23,24 @@ public class CommissionerDashboardService
     private readonly StaffStatFlagService _statFlags;
     private readonly SeasonDashboardService _season;
     private readonly StaffActionService _actions;
-    private readonly IApplicationDbContext _context;
 
     public CommissionerDashboardService(RescheduleService reschedules, EventOrganizerService seasons, StaffStatFlagService statFlags,
-        SeasonDashboardService season, StaffActionService actions, IApplicationDbContext context)
+        SeasonDashboardService season, StaffActionService actions)
     {
         _reschedules = reschedules;
         _seasons = seasons;
         _statFlags = statFlags;
         _season = season;
         _actions = actions;
-        _context = context;
     }
 
-    /// <summary>
-    /// The dashboard, on <paramref name="seasonID"/> (<see cref="SeasonDashboardService.GetAsync"/> has the default).
-    /// <paramref name="isSysadmin"/>: with what only a sysadmin can deal with.
-    /// </summary>
-    public async Task<CommissionerDashboardDto> GetAsync(int? seasonID = null, bool isSysadmin = false, CancellationToken ct = default)
+    /// <summary>The dashboard, on <paramref name="seasonID"/> (<see cref="SeasonDashboardService.GetAsync"/> has the default).</summary>
+    public async Task<CommissionerDashboardDto> GetAsync(int? seasonID = null, CancellationToken ct = default)
     {
         var pendingReschedules = await _reschedules.GetPendingReschedulesAsync(ct);
         var overdueMatches = await _reschedules.GetOverdueMatchesAsync(ct);
         var notPublic = await _seasons.GetSeasonsNotPublicBySignups(ct);
         var openStatFlags = await _statFlags.OpenFlagCountAsync(ct);
-        var pendingClaims = isSysadmin
-            ? await _context.GamertagClaims.CountAsync(c => c.Status == GamertagClaimStatus.Pending, ct)
-            : 0;
         var summary = new DashboardSummaryDto
         {
             PendingRescheduleCount = pendingReschedules.Count,
@@ -62,11 +50,15 @@ public class CommissionerDashboardService
             OpenStatFlagCount = openStatFlags,
         };
         var season = await _season.GetAsync(seasonID, ct);
+        var seasons = await _season.ListAsync(ct);
+        // One of the archive's, asked for by its ID: it isn't among those to pick from, but the picker shows what is on the page
+        if (season is not null && !seasons.Exists(s => s.SeasonID == season.SeasonID))
+            seasons.Add(new DashboardSeasonDto { SeasonID = season.SeasonID, SeasonName = season.SeasonName });
         return new CommissionerDashboardDto
         {
-            Seasons = await _season.ListAsync(ct),
+            Seasons = seasons,
             Season = season,
-            Attention = Attention(summary, notPublic, pendingClaims, season?.SeasonID),
+            Attention = Attention(summary, notPublic, season?.SeasonID),
             PendingReschedules = pendingReschedules,
             OverdueMatches = overdueMatches,
             SeasonsNotPublicBySignups = notPublic,
@@ -76,7 +68,7 @@ public class CommissionerDashboardService
     }
 
     /// <summary>What waits for staff, the most urgent first.</summary>
-    private static List<AttentionItemDto> Attention(DashboardSummaryDto summary, List<SeasonNotPublicBySignupsDto> notPublic, int pendingClaims, int? seasonID)
+    private static List<AttentionItemDto> Attention(DashboardSummaryDto summary, List<SeasonNotPublicBySignupsDto> notPublic, int? seasonID)
     {
         // The dashboard's own lists, on the season shown
         string OnDashboard(string list) => seasonID is int id ? $"/commissioner-dashboard?seasonID={id}&list={list}" : $"/commissioner-dashboard?list={list}";
@@ -97,7 +89,6 @@ public class CommissionerDashboardService
         Add(summary.PendingRescheduleCount, AttentionSeverity.Normal, "reschedule to decide", "reschedules to decide", OnDashboard("reschedules"));
         Add(summary.OverdueMatchCount - summary.CriticalOverdueCount, AttentionSeverity.Normal, "match overdue", "matches overdue", OnDashboard("overdue"));
         Add(summary.OpenStatFlagCount, AttentionSeverity.Normal, "stat flag to check", "stat flags to check", "/stat-flags");
-        Add(pendingClaims, AttentionSeverity.Normal, "gamertag claim to decide", "gamertag claims to decide", "/usermanagement/claims");
         return items;
     }
 }

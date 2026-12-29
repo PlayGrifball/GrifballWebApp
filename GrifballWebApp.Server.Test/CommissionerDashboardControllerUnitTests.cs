@@ -29,11 +29,11 @@ public class CommissionerDashboardControllerUnitTests
 [Parallelizable(ParallelScope.All)]
 public class CommissionerDashboardControllerDatabaseUnitTests : SqliteGrifballContextFixture
 {
-    private CommissionerDashboardController Controller(params string[] roles)
+    private CommissionerDashboardController Controller()
     {
         var reschedules = new RescheduleService(Db, Substitute.For<IOutbox>());
         return new CommissionerDashboardController(new GrifballWebApp.Application.Commissioner.CommissionerDashboardService(reschedules, new GrifballWebApp.Application.EventOrganizer.EventOrganizerService(Db),
-            new GrifballWebApp.Application.StatFlags.StaffStatFlagService(Db), new GrifballWebApp.Application.Commissioner.SeasonDashboardService(Db), new GrifballWebApp.Application.Audit.StaffActionService(Db), Db), reschedules).WithUser("1", roles: roles);
+            new GrifballWebApp.Application.StatFlags.StaffStatFlagService(Db), new GrifballWebApp.Application.Commissioner.SeasonDashboardService(Db), new GrifballWebApp.Application.Audit.StaffActionService(Db)), reschedules);
     }
 
     [Test]
@@ -52,18 +52,28 @@ public class CommissionerDashboardControllerDatabaseUnitTests : SqliteGrifballCo
         }
     }
 
-    [TestCase("Commissioner", false)]
-    [TestCase("Sysadmin", true)]
-    public async Task GetDashboardData_ListsPendingGamertagClaims_ForASysadminAlone(string role, bool listed)
+    [Test]
+    public async Task GetDashboardData_ListsTheArchivesSeasonItShows()
     {
-        var claimant = await AddUser(discordUserId: 5, gamertag: "Claimant");
-        Db.GamertagClaims.Add(GrifballWebApp.Domain.Archive.GamertagClaim.ClaimedByUser(claimant.Id, "Old Timer", "OLDTIMER"));
+        var archived = GrifballWebApp.Domain.League.Season.Seed(seasonName: "Archived", historicalSourceID: "book/sheet");
+        Db.Seasons.Add(archived);
         await Db.SaveChangesAsync();
+        await AddSeason("Ours");
 
-        var data = await Controller(role).GetDashboardData(null, CancellationToken.None);
+        var data = await Controller().GetDashboardData(archived.SeasonID, CancellationToken.None);
 
-        Assert.That(data.Attention.Select(a => (a.Title, a.Link)),
-            Is.EqualTo(listed ? new[] { ("1 gamertag claim to decide", "/usermanagement/claims") } : []));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(data.Season!.SeasonName, Is.EqualTo("Archived"));
+            Assert.That(data.Seasons.Select(s => s.SeasonID), Does.Contain(archived.SeasonID));
+        }
+    }
+
+    [Test]
+    public void OfferedTimeslots_AreSetByCommissionersAndSysadmins()
+    {
+        Assert.That(ControllerTestHelpers.ActionAuthorize(typeof(GrifballWebApp.Server.Availability.AvailabilityController), "UpdateSeasonAvailability")!.Roles,
+            Is.EqualTo("Commissioner,Sysadmin"), "the dashboard's checklist sends both there");
     }
 
     [Test]

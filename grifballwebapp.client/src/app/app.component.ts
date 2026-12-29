@@ -1,5 +1,5 @@
 import { AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, OnDestroy, OnInit, PLATFORM_ID, afterRenderEffect, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
-import { isPlatformBrowser } from '@angular/common';
+import { isPlatformBrowser, Location } from '@angular/common';
 import { ToolbarComponent } from './core/layout/toolbar/toolbar.component';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
@@ -78,10 +78,18 @@ export class AppComponent implements OnDestroy, OnInit, AfterViewInit {
   private readonly isStaff = computed(() => this.accountService.isEventOrganizer() || this.accountService.isSysAdmin());
   private readonly router = inject(Router);
   /** The staff area the page shown is in (its route's data), if any: that area's menu goes beside it. */
+  private readonly location = inject(Location);
   private readonly pageArea = toSignal(this.router.events.pipe(
     filter(event => event instanceof NavigationEnd),
     startWith(null),
-    map(() => {
+    map(event => {
+      // Before the first navigation is done there is no route yet, but the server's page has the menu already: go by the
+      // address, or taking that page over (hydration) would drop the menu and draw it again. The first part of a staff
+      // page's address is its area's alone.
+      if (event === null) {
+        const first = this.location.path().split(/[/?]/)[1];
+        return this.router.config.find(r => r.path?.split('/')[0] === first)?.data?.['staffArea'] as StaffArea | undefined;
+      }
       let route = this.router.routerState.snapshot.root;
       while (route.firstChild)
         route = route.firstChild;

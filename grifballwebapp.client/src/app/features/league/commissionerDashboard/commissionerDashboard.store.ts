@@ -31,15 +31,17 @@ export class CommissionerDashboardStore {
     // Whatever changes a list or the season's checklist: the dashboard again, in place
     liveReload(() => {
       const season = this.shownSeasonID();
-      return [LiveTopics.staffReschedules, LiveTopics.seasons, LiveTopics.staffStatFlags, LiveTopics.staffClaims,
+      return [LiveTopics.staffReschedules, LiveTopics.seasons, LiveTopics.staffStatFlags,
         ...(season ? [LiveTopics.season(season), LiveTopics.draft(season), LiveTopics.signups(season)] : [])];
     }, () => this.load());
     inject(DestroyRef).onDestroy(() => this.request?.unsubscribe());
   }
 
-  /** Shows another season (undefined: the default one). */
+  /** Shows another season (undefined: the default one). The one shown makes way for it at once, so its name is never over the other's data. */
   show(seasonID: number | undefined): void {
     this.seasonID = seasonID;
+    if (seasonID !== this.shownSeasonID())
+      this._dashboardData.set(null);
     this.load();
   }
 

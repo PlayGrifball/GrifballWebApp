@@ -266,7 +266,6 @@ const commissionerDashboard: CommissionerDashboardDto = {
   attention: [
     { severity: 'Normal', title: '2 reschedules to decide', link: '/commissioner-dashboard?seasonID=12&list=reschedules' },
     { severity: 'Normal', title: '1 match overdue', link: '/commissioner-dashboard?seasonID=12&list=overdue' },
-    { severity: 'Normal', title: '4 gamertag claims to decide', link: '/usermanagement/claims' },
   ],
   recentActions: [
     { staffActionID: 2, occurredAt: '2026-10-29T16:20:00Z', actorUserID: 999, actorName: 'Commander Grif', action: 'Match scheduled', summary: 'Red Rampage vs Blue Bombers', link: '/seasonmatch/34' },
