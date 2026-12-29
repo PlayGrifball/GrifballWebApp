@@ -28,7 +28,7 @@ public class SeasonAndAvailabilityControllerUnitTests
         var t = typeof(AvailabilityController);
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(ControllerTestHelpers.ActionAuthorize(t, nameof(AvailabilityController.UpdateSeasonAvailability))!.Roles, Is.EqualTo("Commissioner"));
+            Assert.That(ControllerTestHelpers.ActionAuthorize(t, nameof(AvailabilityController.UpdateSeasonAvailability))!.Roles, Is.EqualTo("Commissioner,Sysadmin"));
             Assert.That(ControllerTestHelpers.ActionAuthorize(t, nameof(AvailabilityController.GetSeasonAvailability)), Is.Null);
         }
     }
