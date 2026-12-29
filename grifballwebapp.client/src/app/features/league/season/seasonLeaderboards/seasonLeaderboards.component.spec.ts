@@ -331,4 +331,19 @@ describe('SeasonLeaderboardsComponent', () => {
     fixture.detectChanges();
     expect(Array.from(goalsCard.querySelectorAll('.lb-row')).map(r => r.querySelector('.lb-row__player')!.textContent!.trim())).toEqual(['Traded']);
   });
+
+  it("leaves out the players with no value of a card's stat, and keeps the ones under 5 GP unranked", () => {
+    seasons.getSeasonPlayerStats.and.returnValue(of([
+      stat(1, 'Puncher', { punches: 9, swordKills: 1, gamesPlayed: 8 }),
+      stat(2, 'Short', { punches: 4, swordKills: 1, gamesPlayed: 2 }),
+      stat(3, 'NoPunches', { gamesPlayed: 8 }),
+    ]));
+    fixture.detectChanges();
+
+    const players = (metric: string) => Array.from(el().querySelectorAll(`section[aria-labelledby="lb-card-${metric}"] .lb-row`))
+      .map(r => [r.querySelector('.lb-row__player')!.textContent!.trim(), r.classList.contains('lb-row--unranked')]);
+    expect(players('punches')).toEqual([['Puncher', false], ['Short', false]]);
+    // A rate stat: the player under 5 GP stays, unranked
+    expect(players('goalsPerGame')).toEqual([['NoPunches', false], ['Puncher', false], ['Short', true]]);
+  });
 });

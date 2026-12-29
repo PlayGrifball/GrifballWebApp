@@ -146,7 +146,8 @@ export class SeasonLeaderboardsComponent {
 
     return this.metrics()
       .map(metric => {
-        const ranked = rankSeasonStats(rows, metric.id, 'desc');
+        // Players with no value of the stat are left out (they did not record it); under 5 GP on a rate stat stays, unranked
+        const ranked = rankSeasonStats(rows, metric.id, 'desc').filter(r => metric.value(r.row) != null);
         const filtered = query
           ? ranked.filter(r => matchesStatQuery(r.row, query)
               || (teamsByUser.get(r.row.userID)?.some(t => t.teamName?.toLowerCase().includes(query)) ?? false))
