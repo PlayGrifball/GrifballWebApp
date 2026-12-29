@@ -968,6 +968,16 @@ export const OVERLAYS: Overlay[] = [
       return dialog;
     },
   },
+  // A captain offers a trade from their team's page: the other teams' players to ask for
+  {
+    name: 'trade offer, the player to ask for', role: 'player', path: '/season/12/team/1', sheet: 'team',
+    setup: async page => {
+      await page.getByRole('combobox', { name: 'For', exact: true }).click();
+      const options = page.getByRole('listbox');
+      await expect(options).toContainText('Blue Bombers');
+      return options;
+    },
+  },
   // The commissioner dashboard: its Overdue Matches tab (it opens on Pending Reschedules), processing a reschedule,
   // and the tooltip of its Discord thread button
   {

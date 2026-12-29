@@ -1022,6 +1022,8 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
     '/api/matches/0f8fad5b-d9cb-469f-a165-70867728950e': answer('getMatchDetails', matchDetails()),
     '/api/matches/0f8fad5b-d9cb-469f-a165-70867728950e/replay': answer('getMatchReplay', matchReplay()),
     ...Object.fromEntries(teams.map(([id]) => [`/api/teams/${id}`, answer('team', roster(id))])),
+    // The mock player captains team 1: its trades come first on their page
+    ...(role === 'player' ? { '/api/teams/1': answer('team', { ...roster(1), players: roster(1).players.map(p => p.isCaptain ? { ...p, userID: META.player.userID } : p) }) } : {}),
     // Signed in, the mock users captain team 1 as far as its trades go: an offer to answer, and the form to make one
     ...Object.fromEntries(teams.map(([id]) => [`/api/teams/${id}/trades`, answer('getTeamTrades', id === 1 && role !== 'anon'
       ? { isCaptain: true, whyClosed: null, trades: [offeredTrade, madeTrade], teams: teams.map(([teamID, teamName]) => ({ teamID, teamName,
