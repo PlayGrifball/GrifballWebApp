@@ -62,6 +62,7 @@ public class SpartanAnimationsTests
     [TestCase("shared", "/spartan-animations/shared")]
     [TestCase("thruster-model", "/objects/thruster")]
     [TestCase("sounds", "/objects/sounds")]
+    [TestCase("medals", "/objects/medals")]
     [TestCase("fp-hammer", "/first-person-animations/hammer")]
     [TestCase("fp-sword", "/first-person-animations/sword")]
     [TestCase("fp-ball", "/first-person-animations/ball")]

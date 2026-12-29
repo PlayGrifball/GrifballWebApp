@@ -82,6 +82,17 @@ public class SpartanAnimationsController(ISpartanClipFiles clips, ISpartanClipsN
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable, "application/problem+json")]
     public Task<IActionResult> GetReplaySounds(CancellationToken ct) => ServeAsync(SpartanClips.Sounds, ct);
 
+    /// <summary>
+    /// The game's own pictures of its medals (a GLB with no scene: one WebP of all of them, and in <c>extras.medals</c> each one's name and
+    /// place in it), which a replay shows over the picture as the watched player earns them. Kept and served as the ball model is; 503
+    /// only while none has ever been kept.
+    /// </summary>
+    [AllowAnonymous]
+    [HttpGet("objects/medals", Name = "GetReplayMedals")]
+    [ProducesResponseType<FileResult>(StatusCodes.Status200OK, SpartanClipsFile.ContentType)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable, "application/problem+json")]
+    public Task<IActionResult> GetReplayMedals(CancellationToken ct) => ServeAsync(SpartanClips.Medals, ct);
+
     private async Task<IActionResult> ServeAsync(string weaponClass, CancellationToken ct)
     {
         if (await clips.VersionAsync(weaponClass, ct) is not { } version)
