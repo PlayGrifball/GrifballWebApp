@@ -152,13 +152,14 @@ public class AdminCommandsHandler
             fields.Add(new() { Name = "Still to do", Value = CommandReplies.FieldLines(left, "Everything this stage needs is done.") });
         }
         if (shown is { RosterChanges.Count: > 0 })
-            fields.Add(new() { Name = "Roster changes", Value = CommandReplies.FieldLines([.. shown.RosterChanges.Select(c => RosterLine(c, shown.SeasonID))], "None yet.") });
+            fields.Add(new() { Name = "Roster changes", Value = CommandReplies.FieldLines([.. shown.RosterChanges.Select(c => RosterLine(c, shown.SeasonID, _urls))], "None yet.") });
         await context.Reply(embed.WithFields(fields));
     }
 
-    private string RosterLine(RosterChangeDto change, int seasonID)
+    /// <summary>A roster change in a line, its team linked.</summary>
+    internal static string RosterLine(RosterChangeDto change, int seasonID, UrlService urls)
     {
-        var team = change.TeamName.LinkMarkdown(_urls.Team(seasonID, change.TeamID));
+        var team = change.TeamName.LinkMarkdown(urls.Team(seasonID, change.TeamID));
         return $"{change.Gamertag} " + change.LeftBecause switch
         {
             null when change.JoinedBy is Domain.League.RosterJoin.Traded => $"traded to {team}",

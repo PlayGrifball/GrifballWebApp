@@ -24,6 +24,8 @@ import { missingTeam } from '../matchCalendar/calendarMonth';
 import { teamCalendarMatches } from './teamCalendar';
 import { SourceButtonComponent } from '@shared/sourceButton/sourceButton.component';
 import { TeamSpartansComponent } from '../../../players';
+import { pageNow } from '@shared/pageNow';
+import { RosterStaffComponent } from './rosterStaff/rosterStaff.component';
 
 /** The team as search results and link previews show it: its name and season, record, titles and roster. */
 export function describeTeam(team: TeamDto): PageDescription {
@@ -62,6 +64,7 @@ export function describeTeam(team: TeamDto): PageDescription {
         SourceButtonComponent,
         TeamSpartansComponent,
         MatchCalendarComponent,
+        RosterStaffComponent,
     ],
     templateUrl: './team.component.html',
     styleUrl: './team.component.scss',
@@ -116,7 +119,18 @@ export class TeamComponent {
     const me = this.account.personID();
     return me !== null && (this.team()?.players.some(p => p.userID === me && p.isCaptain) ?? false);
   });
+  private readonly now = pageNow();
+  /** Staff change the roster here once the season has started; before, on the draft board. Never the archive's. */
+  readonly canChangeRoster = computed(() => {
+    const season = this.team()?.season;
+    return this.account.isEventOrganizer() && !!season && !season.isHistorical && Date.parse(season.start) <= this.now();
+  });
   displayedColumns: string[] = ['otherTeam', 'score', 'result', 'scheduledTime', 'matchPage'];
+
+  /** The roster was changed here: the team again. */
+  reload(): void {
+    this.store.reload();
+  }
 
   constructor() {
     this.store.teamID.use(this.teamID);

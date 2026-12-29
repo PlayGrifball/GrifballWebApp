@@ -1,4 +1,5 @@
 using GrifballWebApp.Application.Database;
+using GrifballWebApp.Application.Queries;
 using GrifballWebApp.Domain.Archive;
 using GrifballWebApp.Domain.League;
 using Microsoft.EntityFrameworkCore;

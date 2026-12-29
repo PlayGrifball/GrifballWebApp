@@ -23,6 +23,11 @@ export interface DeploymentHistoryDto {
    * The player captained the team.
    */
   isCaptain: boolean;
+
+  /**
+   * When the player left the team (UTC), for one they are no longer on: how far it went after says nothing of them.
+   */
+  leftAt: string | null;
   losses: number;
 
   /**

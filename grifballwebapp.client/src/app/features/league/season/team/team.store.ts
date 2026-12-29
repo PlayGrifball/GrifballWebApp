@@ -93,7 +93,7 @@ export class TeamStore {
   }
 
   /** Reads the team and its matches again, in place: what is shown stays until the answers come. */
-  private reload(): void {
+  reload(): void {
     this.loadedTeam.reload();
     this.loadedMatches.reload();
   }

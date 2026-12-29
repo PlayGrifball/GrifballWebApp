@@ -20,6 +20,7 @@ import { CalendarSubscribeComponent } from '@shared/calendarSubscribe/calendarSu
 import { MatchCalendarComponent } from '../matchCalendar/matchCalendar.component';
 import { stubSourceButton } from '@shared/testing/stubSourceButton';
 import { TeamSpartansComponent } from '../../../players';
+import { RosterStaffComponent } from './rosterStaff/rosterStaff.component';
 import { stat } from '../seasonCharts/seasonStat.stub';
 
 /** The season's player stats table (tested on its own): here only what the team page gives it and reads back. */
@@ -48,7 +49,7 @@ describe('TeamComponent', () => {
   let fixture: ComponentFixture<TeamComponent>;
   let component: TeamComponent;
   let http: HttpTestingController;
-  const account = { isLoggedIn: signal(false), personID: signal<number | null>(null) };
+  const account = { isLoggedIn: signal(false), isEventOrganizer: signal(false), personID: signal<number | null>(null) };
 
   const team: TeamDto = {
     teamName: 'Red Team',
@@ -57,9 +58,9 @@ describe('TeamComponent', () => {
     losses: 1,
     tbd: 2,
     players: [
-      { teamPlayerID: 1, userID: 10, gamertag: 'Captain Grif', draftCaptainOrder: 1, draftRound: null, isCaptain: false, region: null },
-      { teamPlayerID: 2, userID: 11, gamertag: 'Simmons', draftCaptainOrder: null, draftRound: 2, isCaptain: false, region: null },
-    ], recordFromSource: false, titles: []
+      { teamPlayerID: 1, userID: 10, gamertag: 'Captain Grif', draftCaptainOrder: 1, draftRound: null, isCaptain: false, region: null, joinedAt: null, joinedBy: null },
+      { teamPlayerID: 2, userID: 11, gamertag: 'Simmons', draftCaptainOrder: null, draftRound: 2, isCaptain: false, region: null, joinedAt: null, joinedBy: null },
+    ], formerPlayers: [], recordFromSource: false, titles: []
   };
 
   const match = (overrides: Partial<MatchDto>): MatchDto => ({
@@ -80,6 +81,7 @@ describe('TeamComponent', () => {
   beforeEach(async () => {
     account.isLoggedIn.set(false);
     account.personID.set(null);
+    account.isEventOrganizer.set(false);
     stubSourceButton(TeamComponent);
     await TestBed.configureTestingModule({
       imports: [TeamComponent],
@@ -130,7 +132,7 @@ describe('TeamComponent', () => {
     .map(r => Array.from(r.querySelectorAll('td')).map(td => td.textContent!.trim()));
 
   it("stands the team's Spartans in 3D for a Halo Infinite season, a draft captain as a captain", async () => {
-    await load({ ...team, players: [...team.players, { teamPlayerID: 3, userID: 0, gamertag: 'No account', draftCaptainOrder: null, draftRound: 3, isCaptain: false, region: null }] }, []);
+    await load({ ...team, players: [...team.players, { teamPlayerID: 3, userID: 0, gamertag: 'No account', draftCaptainOrder: null, draftRound: 3, isCaptain: false, region: null, joinedAt: null, joinedBy: null }] }, []);
     const [row] = await fixture.getDeferBlocks();
     await row.render(DeferBlockState.Complete);
     fixture.detectChanges();
@@ -231,14 +233,47 @@ describe('TeamComponent', () => {
   });
 
   it('shows a player without a gamertag (no Xbox account linked) without breaking the page', async () => {
-    await load({ ...team, players: [{ teamPlayerID: 3, userID: 12, gamertag: null!, draftCaptainOrder: null, draftRound: 1, isCaptain: false, region: null }] }, []);
+    await load({ ...team, players: [{ teamPlayerID: 3, userID: 12, gamertag: null!, draftCaptainOrder: null, draftRound: 1, isCaptain: false, region: null, joinedAt: null, joinedBy: null }] }, []);
     const roster = Array.from(el().querySelectorAll('.team-player')).map(p => Array.from(p.children).map(c => c.textContent!.trim()).join(' '));
     expect(roster).toEqual(['? Unknown Spartan R1']);
   });
 
   it("shows a player's region on the roster", async () => {
-    await load({ ...team, players: [{ teamPlayerID: 3, userID: 12, gamertag: 'Sarge', draftCaptainOrder: null, draftRound: 1, isCaptain: false, region: 'East North America' }] }, []);
+    await load({ ...team, players: [{ teamPlayerID: 3, userID: 12, gamertag: 'Sarge', draftCaptainOrder: null, draftRound: 1, isCaptain: false, region: 'East North America', joinedAt: null, joinedBy: null }] }, []);
     expect(el().querySelector('.team-player__region')!.textContent!.trim()).toBe('East North America');
+  });
+
+  it('shows who left the team, when, and who joined it since the draft', async () => {
+    await load({ ...team,
+      players: [{ teamPlayerID: 3, userID: 12, gamertag: 'Sarge', draftCaptainOrder: null, draftRound: null, isCaptain: false, region: null, joinedAt: '2026-02-03T12:00:00Z', joinedBy: 'AddedByStaff' },
+        { teamPlayerID: 4, userID: 13, gamertag: 'Donut', draftCaptainOrder: null, draftRound: null, isCaptain: false, region: null, joinedAt: '2026-02-04T12:00:00Z', joinedBy: 'Traded' }],
+      formerPlayers: [
+        { userID: 14, gamertag: 'Tucker', joinedAt: null, leftAt: '2026-02-02T12:00:00Z', traded: false },
+        { userID: 15, gamertag: 'Caboose', joinedAt: null, leftAt: '2026-02-01T12:00:00Z', traded: true },
+      ] }, []);
+
+    expect(Array.from(el().querySelectorAll('.team-player')).map(p => p.lastElementChild!.textContent!.trim())).toEqual(['Joined Feb 3', 'Traded Feb 4']);
+    expect(Array.from(el().querySelectorAll('.team-former-list li')).map(li => Array.from(li.children).map(c => c.textContent!.trim())))
+      .toEqual([['Tucker', 'Left Feb 2, 2026'], ['Caboose', 'Traded Feb 1, 2026']]);
+  });
+
+  it('lets staff change the roster once the season has started, and reads the team again when they did', async () => {
+    const staff = () => fixture.debugElement.query(By.directive(RosterStaffComponent))?.componentInstance as RosterStaffComponent | undefined;
+    await load(team, []);
+    expect(staff()).toBeUndefined();
+
+    account.isEventOrganizer.set(true);
+    fixture.detectChanges();
+    http.expectOne('/api/teams/7/roster/changes').flush([]);
+    expect(staff()!.players()).toEqual(team.players);
+
+    staff()!.changed.emit();
+    await new Promise(resolve => setTimeout(resolve));
+    http.expectOne('/api/teams/7').flush({ ...team, season: { ...team.season, start: '2999-01-01T00:00:00Z' } });
+    http.expectOne('/api/teams/7/matches').flush([]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(staff()).withContext('before it starts: the draft board').toBeUndefined();
   });
 
   it('hides the remaining-matches line when none are left', async () => {
@@ -376,10 +411,10 @@ describe('TeamComponent', () => {
     const url = 'https://docs.google.com/spreadsheets/d/x';
     const historical: TeamDto = {
       teamName: 'Relentless', wins: 9, losses: 1, tbd: 0, season: seasonInfo(2, { isHistorical: true, historicalSourceUrl: url }),
-      recordFromSource: true, titles: ['Pro'],
+      recordFromSource: true, titles: ['Pro'], formerPlayers: [],
       players: [
-        { teamPlayerID: 5, userID: 30, gamertag: 'Captain R', draftCaptainOrder: null, draftRound: null, isCaptain: true, region: null },
-        { teamPlayerID: 6, userID: 31, gamertag: 'Runner', draftCaptainOrder: null, draftRound: null, isCaptain: false, region: null },
+        { teamPlayerID: 5, userID: 30, gamertag: 'Captain R', draftCaptainOrder: null, draftRound: null, isCaptain: true, region: null, joinedAt: null, joinedBy: null },
+        { teamPlayerID: 6, userID: 31, gamertag: 'Runner', draftCaptainOrder: null, draftRound: null, isCaptain: false, region: null, joinedAt: null, joinedBy: null },
       ],
     };
 

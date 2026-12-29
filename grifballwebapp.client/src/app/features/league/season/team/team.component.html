@@ -71,8 +71,24 @@
                         <span class="hud-label hud-label--gold">Captain</span>
                     } @else if (player.draftRound != null) {
                         <span class="hud-label">R{{player.draftRound}}</span>
+                    } @else if (player.joinedAt && player.joinedBy) {
+                        <span class="hud-label">{{player.joinedBy === 'Traded' ? 'Traded' : 'Joined'}} {{player.joinedAt | date: 'MMM d'}}</span>
                     }
                 </div>
+            }
+            @if (team()?.formerPlayers?.length) {
+                <h3 class="hud-label team-former">Former players</h3>
+                <ul class="team-former-list">
+                    @for (player of team()!.formerPlayers; track $index) {
+                        <li>
+                            <a [routerLink]="['/profile', player.userID]" class="team-player__name hud-text-link">{{player.gamertag}}</a>
+                            <span class="hud-muted">{{player.traded ? 'Traded' : 'Left'}} {{player.leftAt | date: 'mediumDate'}}</span>
+                        </li>
+                    }
+                </ul>
+            }
+            @if (canChangeRoster()) {
+                <app-roster-staff [teamID]="teamID()" [seasonID]="seasonID()" [teamName]="team()!.teamName" [players]="team()!.players" (changed)="reload()" />
             }
             @if (signedIn() && team() && !team()!.season.isHistorical && !team()!.season.hasEnded) {
                 <app-team-availability [teamID]="teamID()" />

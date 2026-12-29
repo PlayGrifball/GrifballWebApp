@@ -173,6 +173,10 @@ a.cd-row:hover { color: var(--hud-heading); }
 
 .cd-recent { flex-wrap: wrap; }
 
+// A player and what they did, then the team: a link is a full tap target
+.cd-roster-change { flex: 1 1 200px; }
+.cd-roster-team { display: inline-flex; align-items: center; min-height: 44px; }
+
 // The names on the left, who and when at the end; a link is a full tap target
 .cd-recent__summary {
   display: inline-flex;

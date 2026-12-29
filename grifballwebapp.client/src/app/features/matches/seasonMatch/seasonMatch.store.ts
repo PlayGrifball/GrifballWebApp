@@ -3,7 +3,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { computed, DestroyRef, effect, inject, Injectable, PLATFORM_ID, signal, WritableSignal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { map, Observable, Subscription, switchMap, takeWhile, timer } from 'rxjs';
-import type { OnDemandJobStatusDto, PossibleMatchDto, TeamPagePlayerDto } from '@api/models';
+import type { OnDemandJobStatusDto, PossibleMatchDto, TeamDto, TeamPagePlayerDto } from '@api/models';
 import { SeasonMatchService } from '@api/services/season-match.service';
 import { TeamService } from '@api/services/team.service';
 import { nullWhenNotFound } from '@core/http/nullWhenNotFound';
@@ -43,10 +43,13 @@ export class SeasonMatchStore {
   private readonly homeTeamID = computed(() => this.seasonMatch()?.homeTeamID ?? null);
   private readonly awayTeamID = computed(() => this.seasonMatch()?.awayTeamID ?? null);
   /** Each side's players, from its team page (null while loading). Reloading the match page does not reload them. */
-  private readonly homeLoaded = signal<Roster>({ teamID: null, players: [] });
-  private readonly awayLoaded = signal<Roster>({ teamID: null, players: [] });
+  private readonly homeLoaded = signal<Roster>({ teamID: null, players: [], former: [] });
+  private readonly awayLoaded = signal<Roster>({ teamID: null, players: [], former: [] });
   readonly homeRoster = computed(() => this.homeLoaded().players ?? []);
   readonly awayRoster = computed(() => this.awayLoaded().players ?? []);
+  /** Each side's players and those who left it since: who may be entered in a game by hand. */
+  readonly homeEverOn = computed(() => [...this.homeRoster(), ...this.homeLoaded().former]);
+  readonly awayEverOn = computed(() => [...this.awayRoster(), ...this.awayLoaded().former]);
   /** The match and both rosters are in: the page is shown then, in one go, so the rosters do not
    * push the score and the rest down as they arrive. */
   private readonly rostersIn = computed(() => this.pageLoaded()
@@ -113,7 +116,7 @@ export class SeasonMatchStore {
   }
 
   private loadRoster(teamID: number | null, roster: WritableSignal<Roster>): void {
-    roster.set({ teamID, players: teamID === null ? [] : null });
+    roster.set({ teamID, players: teamID === null ? [] : null, former: [] });
     if (teamID === null) {
       this.noteIfIn();
       return;
@@ -121,11 +124,11 @@ export class SeasonMatchStore {
     this.teamService.team({ teamID }).pipe(nullWhenNotFound())
       .subscribe({
         next: team => {
-          roster.set({ teamID, players: team?.players ?? [] });
+          roster.set({ teamID, players: team?.players ?? [], former: formerPlayers(team) });
           this.noteIfIn();
         },
         error: () => {
-          roster.set({ teamID, players: [] });
+          roster.set({ teamID, players: [], former: [] });
           this.noteIfIn();
         },
       });
@@ -226,6 +229,20 @@ export class SeasonMatchStore {
 interface Roster {
   teamID: number | null,
   players: TeamPagePlayerDto[] | null,
+  former: TeamPagePlayerDto[],
+}
+
+/** The players who left the team, each once, as its roster has its players: those back on it aren't among them. */
+function formerPlayers(team: TeamDto | null): TeamPagePlayerDto[] {
+  const seen = new Set(team?.players.map(p => p.userID));
+  const former: TeamPagePlayerDto[] = [];
+  for (const p of team?.formerPlayers ?? []) {
+    if (seen.has(p.userID))
+      continue;
+    seen.add(p.userID);
+    former.push({ teamPlayerID: 0, userID: p.userID, gamertag: `${p.gamertag} (left the team)`, draftCaptainOrder: null, draftRound: null, isCaptain: false, region: null, joinedAt: p.joinedAt, joinedBy: null });
+  }
+  return former;
 }
 
 /** The roster of this team has arrived. */

@@ -984,6 +984,25 @@ export const OVERLAYS: Overlay[] = [
     close: null,
   },
   {
+    name: 'change roster dialog', role: 'admin', path: '/season/12/team/1', sheet: 'season-team',
+    setup: async page => {
+      await page.getByRole('button', { name: 'Change roster' }).click();
+      const dialog = page.getByRole('dialog');
+      await expect(dialog.getByRole('radio', { name: 'Add a player' })).toBeChecked();
+      return dialog;
+    },
+  },
+  {
+    name: 'change roster dialog, taking a player off', role: 'admin', path: '/season/12/team/1', sheet: 'season-team',
+    setup: async page => {
+      await page.getByRole('button', { name: 'Change roster' }).click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByRole('radio', { name: 'Take a player off' }).check();
+      await expect(dialog.getByRole('combobox', { name: 'Why they leave' })).toBeVisible();
+      return dialog;
+    },
+  },
+  {
     name: 'process reschedule dialog', role: 'admin', path: '/commissioner-dashboard', sheet: 'commissioner-dashboard',
     setup: async page => {
       await page.getByRole('button', { name: 'Process' }).click();

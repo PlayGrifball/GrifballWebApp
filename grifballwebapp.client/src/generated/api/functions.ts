@@ -585,3 +585,11 @@ export type { GetUserProfilePicture$Params as GetUserProfilePicture$Params } fro
 export { getUserProfilePicture as getUserProfilePicture } from './fn/xbox-accounts/get-user-profile-picture';
 export type { GetUserSpartanHeadshot$Params as GetUserSpartanHeadshot$Params } from './fn/xbox-accounts/get-user-spartan-headshot';
 export { getUserSpartanHeadshot as getUserSpartanHeadshot } from './fn/xbox-accounts/get-user-spartan-headshot';
+export type { GetRosterChanges$Params as GetRosterChanges$Params } from './fn/roster/get-roster-changes';
+export { getRosterChanges as getRosterChanges } from './fn/roster/get-roster-changes';
+export type { AddRosterPlayer$Params as AddRosterPlayer$Params } from './fn/roster/add-roster-player';
+export { addRosterPlayer as addRosterPlayer } from './fn/roster/add-roster-player';
+export type { RemoveRosterPlayer$Params as RemoveRosterPlayer$Params } from './fn/roster/remove-roster-player';
+export { removeRosterPlayer as removeRosterPlayer } from './fn/roster/remove-roster-player';
+export type { ChangeTeamCaptain$Params as ChangeTeamCaptain$Params } from './fn/roster/change-team-captain';
+export { changeTeamCaptain as changeTeamCaptain } from './fn/roster/change-team-captain';
