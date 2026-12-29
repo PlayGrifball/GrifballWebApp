@@ -644,6 +644,16 @@ public class Season : AuditableEntity
     /// <summary>The season hasn't ended by <paramref name="now"/>: running, or still to come.</summary>
     public static Expression<Func<Season, bool>> NotEndedAt(DateTime now) => s => now < s.SeasonEnd;
 
+    /// <summary>
+    /// The seasons whose matches have come to the playoffs, for queries: there is a bracket, and no regular match is left to
+    /// play or one of the bracket's has a result (a BYE is no match). A running one of them is in its playoffs.
+    /// </summary>
+    public static readonly Expression<Func<Season, bool>> ReachedPlayoffs = s =>
+        s.SeasonMatches.Any(m => m.BracketMatch != null && m.HomeTeamResult != SeasonMatchResult.Bye && m.AwayTeamResult != SeasonMatchResult.Bye)
+        && (!s.SeasonMatches.Any(m => m.BracketMatch == null && m.HomeTeamResult == null && m.AwayTeamResult == null)
+            || s.SeasonMatches.Any(m => m.BracketMatch != null && (m.HomeTeamResult != null || m.AwayTeamResult != null)
+                && m.HomeTeamResult != SeasonMatchResult.Bye && m.AwayTeamResult != SeasonMatchResult.Bye));
+
     /// <summary>Announced by <paramref name="now"/>: its <see cref="PublicAt"/> has passed.</summary>
     public static Expression<Func<Season, bool>> AnnouncedAt(DateTime now) => s => s.PublicAt != null && s.PublicAt <= now;
 
