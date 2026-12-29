@@ -14,6 +14,9 @@ A sysadmin gives the **Writer** role on the user's edit page (Roles), like the o
 
 ## The editor
 
+The editor and the way a document is drawn are not the blog's alone: a season's rules are written with the same editor and drawn the same way
+([season rules](season-rules.md)). Their code is in `shared/richText` on the client and `RichTextContent` in the Domain's `Shared` folder.
+
 Text, bold, italic, links, headings (1 to 3), bulleted and numbered lists, text sizes and fonts from a fixed list, images,
 YouTube and Twitch videos, and cards of the site's pages. Images are picked, pasted or dropped; a video or a card is
 added from its address (a YouTube or Twitch link; `/season/12`, `/season/12/team/5`, `/profile/7` or `/seasonmatch/31`).
@@ -24,10 +27,10 @@ after.
 
 ## How a post is kept
 
-A post's content is a JSON document (what TipTap writes), never HTML. `BlogContent.Clean` (the Domain) keeps only the
+A post's content is a JSON document (what TipTap writes), never HTML. `RichTextContent.Clean` (the Domain's shared kernel) keeps only the
 nodes, marks, sizes and fonts listed there and drops the rest; the page draws the document element by element, so there is
 nothing to inject. Links must be web addresses or paths on this site. A video is kept as its provider and ID only
-(`BlogEmbeds`): the page makes the player's address (`youtube-nocookie.com`, `player.twitch.tv`) from them, so only those
+(`RichTextEmbeds`): the page makes the player's address (`youtube-nocookie.com`, `player.twitch.tv`) from them, so only those
 players can be on a page. A card is a kind (season, team, player, match) and a number.
 
 Images are kept in the database (`Blog.BlogImages`; PNG, JPEG, GIF or WebP, 5 MB, typed by their bytes, never SVG), with

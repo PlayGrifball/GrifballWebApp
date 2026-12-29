@@ -36,3 +36,14 @@ ul, ol {
 }
 
 li p { margin: 0; }
+
+.anchor {
+  margin-left: 0.4em;
+  font-size: 0.7em;
+  opacity: 0.5;
+  text-decoration: none;
+
+  &:hover, &:focus-visible { opacity: 1; }
+}
+
+h2, h3, h4 { scroll-margin-top: 1rem; }

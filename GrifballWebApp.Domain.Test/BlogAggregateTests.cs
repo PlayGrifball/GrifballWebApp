@@ -49,7 +49,7 @@ public class BlogAggregateTests
             Assert.That(() => post.Edit(" ", Content), Throws.TypeOf<BlogRuleException>());
             Assert.That(() => post.Edit(null, Content), Throws.TypeOf<BlogRuleException>());
             Assert.That(() => post.Edit(new string('a', BlogPost.TitleMaxLength + 1), Content), Throws.TypeOf<BlogRuleException>());
-            Assert.That(() => post.Edit("Other", "nonsense"), Throws.TypeOf<BlogRuleException>());
+            Assert.That(() => post.Edit("Other", "nonsense"), Throws.TypeOf<RichTextRuleException>());
             Assert.That(post.Title, Is.EqualTo("News"));
         }
     }

@@ -32,7 +32,7 @@ internal static class ContextCrossings
         },
         ["Blog"] = new()
         {
-            ["Shared"] = ["AggregateRootAttribute", "AuditableEntity"],
+            ["Shared"] = ["AggregateRootAttribute", "AuditableEntity", "RichTextContent"],
         },
         ["Halo"] = new()
         {
@@ -57,7 +57,7 @@ internal static class ContextCrossings
             ["Players"] = ["User"],
             ["Shared"] = ["AggregateAccessAttribute", "AggregatePartAttribute", "AggregateRootAttribute",
                 "AuditableEntity", "AvailabilityOption", "GameVersion", "IDomainEvent", "League", "ModelRules", "PlayerStatTotals",
-                "RaisesDomainEvents", "StatSheetTotals"],
+                "RaisesDomainEvents", "RichTextContent", "StatSheetTotals"],
         },
         ["Players"] = new()
         {

@@ -15,6 +15,8 @@ public class SeasonSummaryDto : SeasonInfoDto
     public int MatchCount { get; set; }
     public int BracketMatchCount { get; set; }
     public int PlayerStatCount { get; set; }
+    /// <summary>Whether the season has published rules: its rules tab shows.</summary>
+    public bool HasRules { get; set; }
     public List<SeasonChampionDto> Champions { get; set; } = [];
     /// <summary>The season's awards (its MVP, named awards, records), in its source's order.</summary>
     public List<SeasonAwardDto> Awards { get; set; } = [];

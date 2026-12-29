@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { EmbedProvider } from '../richText';
-import { BlogEmbedComponent, playerUrl, watchUrl } from './blogEmbed.component';
+import { RichTextEmbedComponent, playerUrl, watchUrl } from './richTextEmbed.component';
 
 describe('playerUrl', () => {
   it("makes each provider's player address from its ID", () => {
@@ -26,11 +26,11 @@ describe('watchUrl', () => {
   });
 });
 
-describe('BlogEmbedComponent', () => {
-  let fixture: ComponentFixture<BlogEmbedComponent>;
+describe('RichTextEmbedComponent', () => {
+  let fixture: ComponentFixture<RichTextEmbedComponent>;
 
   async function show(provider: EmbedProvider, id: string): Promise<HTMLElement> {
-    fixture = TestBed.createComponent(BlogEmbedComponent);
+    fixture = TestBed.createComponent(RichTextEmbedComponent);
     fixture.componentRef.setInput('provider', provider);
     fixture.componentRef.setInput('id', id);
     // Out of sight, so the lazy player isn't fetched in a test

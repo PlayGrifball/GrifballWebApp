@@ -35,6 +35,24 @@ internal static class StaffActionDescriptions
     public static StaffActionEntry Of(CaptainsLockChanged e) => ForSeason("Captains lock changed", e.Season,
         $"{SeasonName(e.Season)}: captains {(e.Season.CaptainsLocked ? "locked" : "unlocked")}");
     public static StaffActionEntry Of(SeasonCopiedFrom e) => ForSeason("Season copied from", e.Season, SeasonName(e.Season));
+    // Its rules text's changes: the summary is the season by its ID (the event carries the rules, not the season), the link its rules page
+    public static StaffActionEntry Of(SeasonRulesChanged e) => new(
+        e.Change switch
+        {
+            SeasonRulesChange.Published => "Season rules published",
+            SeasonRulesChange.Unpublished => "Season rules unpublished",
+            SeasonRulesChange.CopiedFrom => "Season rules copied",
+            _ => "Season rules written",
+        },
+        $"seasonrules:{e.Rules.SeasonID}",
+        e.Change switch
+        {
+            SeasonRulesChange.Published => $"Season {e.Rules.SeasonID}: rules published",
+            SeasonRulesChange.Unpublished => $"Season {e.Rules.SeasonID}: rules taken back to a draft",
+            SeasonRulesChange.CopiedFrom => $"Season {e.Rules.SeasonID}: rules copied from season {e.FromSeasonID}",
+            _ => $"Season {e.Rules.SeasonID}: rules written",
+        },
+        $"/season/{e.Rules.SeasonID}/rules");
 
     public static StaffActionEntry Of(TeamFormed e) => ForTeam("Team formed", e.Team, TeamName(e.Team));
     public static StaffActionEntry Of(TeamRenamed e) => ForTeam("Team renamed", e.Team, $"Now {TeamName(e.Team)}");

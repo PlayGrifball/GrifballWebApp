@@ -4,10 +4,10 @@
       <img [src]="block.src" [alt]="block.alt" loading="lazy" decoding="async"> <!-- //NOSONAR: an upload of unknown size, not a static asset -->
     }
     @case ('embed') {
-      <app-blog-embed [provider]="block.provider" [id]="block.id" />
+      <app-rich-text-embed [provider]="block.provider" [attr.id]="block.id" />
     }
     @case ('card') {
-      <app-blog-card [kind]="block.card" [id]="block.id" />
+      <app-rich-text-card [kind]="block.card" [attr.id]="block.id" />
     }
     @case ('list') {
       @if (block.ordered) {
@@ -26,9 +26,9 @@
     }
     @default {
       @switch (block.tag) {
-        @case ('h2') { <h2><ng-container *ngTemplateOutlet="runs; context: { $implicit: block.runs }" /></h2> }
-        @case ('h3') { <h3><ng-container *ngTemplateOutlet="runs; context: { $implicit: block.runs }" /></h3> }
-        @case ('h4') { <h4><ng-container *ngTemplateOutlet="runs; context: { $implicit: block.runs }" /></h4> }
+        @case ('h2') { <h2 [attr.id]="block.id"><ng-container *ngTemplateOutlet="runs; context: { $implicit: block.runs }" />@if (block.id) {<ng-container *ngTemplateOutlet="anchor; context: { $implicit: block.id }" />}</h2> }
+        @case ('h3') { <h3 [attr.id]="block.id"><ng-container *ngTemplateOutlet="runs; context: { $implicit: block.runs }" />@if (block.id) {<ng-container *ngTemplateOutlet="anchor; context: { $implicit: block.id }" />}</h3> }
+        @case ('h4') { <h4 [attr.id]="block.id"><ng-container *ngTemplateOutlet="runs; context: { $implicit: block.runs }" />@if (block.id) {<ng-container *ngTemplateOutlet="anchor; context: { $implicit: block.id }" />}</h4> }
         @default { <p><ng-container *ngTemplateOutlet="runs; context: { $implicit: block.runs }" /></p> }
       }
     }
@@ -52,3 +52,6 @@
 
 <!-- On one line: a line break between these tags would show as a space in the middle of a word -->
 <ng-template #text let-run><span [class.bold]="run.bold" [class.italic]="run.italic" [style.font-size]="run.fontSize" [style.font-family]="run.fontFamily">{{ run.text }}</span></ng-template>
+
+<!-- A heading's own link, for pointing at that part of the page -->
+<ng-template #anchor let-id><a class="anchor" [href]="'#' + id" aria-label="Link to this heading">#</a></ng-template>

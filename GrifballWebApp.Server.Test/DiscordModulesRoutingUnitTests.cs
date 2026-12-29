@@ -198,6 +198,7 @@ public class DiscordModulesRoutingUnitTests : SqliteGrifballContextFixture
             .AddSingleton(suggestions)
             .AddSingleton(new BrowseCommandsHandler(leaderboards, new MatchmakingStatsService(Db), new HomeEventsService(new GrifballWebApp.Application.Seasons.SeasonVisibility(Db, _time), _time), new QuickSearchService(Db, new GrifballWebApp.Application.Seasons.SeasonVisibility(Db, _time)), lookups, urls))
             .AddSingleton(new LateLeagueEventCommandsHandler(new LateLeagueEventService(Db, _time), urls))
+            .AddSingleton(new SeasonRulesCommandsHandler(caller, lookups, seasons, new GrifballWebApp.Application.Rules.SeasonRulesService(Db, _time), urls))
             .AddSingleton(new SeasonCommandsHandler(lookups, seasons, new TeamStandingsService(Db), new MatchPlannerService(Db), new GradesService(Db), signups, brackets, urls))
             .AddSingleton(new PlayerCommandsHandler(lookups, caller, new ProfileStatsService(Db, stats, new MatchmakingStatsService(Db)), new ProfileCommendationsService(Db),
                 new DeploymentHistoryService(Db, _time), vods, urls, null!))
@@ -336,6 +337,9 @@ public class DiscordModulesRoutingUnitTests : SqliteGrifballContextFixture
     [TestCase("season signups", "season=Winter", "Winter signups: 0")]
     [TestCase("season bracket", "season=Winter", "Winter bracket")]
     [TestCase("season draft", "season=Winter", "Winter draft")]
+    [TestCase("season rules", "season=Winter", "Winter rules")]
+    [TestCase("admin rules publish", "season=Winter", "!This season has no rules yet: write them first.")]
+    [TestCase("admin rules unpublish", "season=Winter", "!This season has no rules yet: write them first.")]
     [TestCase("player profile", "player=Staffer", "Staffer")]
     [TestCase("player stats", "player=Staffer", "Staffer stats")]
     [TestCase("player commendations", "player=Staffer", "Staffer commendations")]

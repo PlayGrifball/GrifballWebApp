@@ -3,17 +3,17 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { SiteCardKind } from '../richText';
-import { BlogCardComponent } from './blogCard.component';
+import { RichTextCardComponent } from './richTextCard.component';
 
-describe('BlogCardComponent', () => {
-  let fixture: ComponentFixture<BlogCardComponent>;
+describe('RichTextCardComponent', () => {
+  let fixture: ComponentFixture<RichTextCardComponent>;
   let http: HttpTestingController;
   const element = () => fixture.nativeElement as HTMLElement;
   const link = () => element().querySelector('a')!;
 
   function show(kind: SiteCardKind, id: number): void {
     TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])] });
-    fixture = TestBed.createComponent(BlogCardComponent);
+    fixture = TestBed.createComponent(RichTextCardComponent);
     fixture.componentRef.setInput('kind', kind);
     fixture.componentRef.setInput('id', id);
     http = TestBed.inject(HttpTestingController);

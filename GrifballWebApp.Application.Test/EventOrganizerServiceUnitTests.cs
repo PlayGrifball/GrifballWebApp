@@ -287,6 +287,62 @@ internal sealed class EventOrganizerServiceUnitTests : ApplicationDbContextTests
         }
     }
 
+    private const string RulesText = """{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Test text"}]}]}""";
+
+    [Test]
+    public async Task UpsertSeason_CopyRulesFromAnotherSeason_StartsADraftOfItsOwn()
+    {
+        var sourceId = await _service.UpsertSeason(NewSeasonDto("Source"));
+        Context.SeasonRules.Add(SeasonRules.Draft(sourceId, RulesText));
+        await Context.SaveChangesAsync();
+
+        var newDto = NewSeasonDto("Target");
+        newDto.CopyFromSeasonID = sourceId;
+        newDto.CopyRules = true;
+        var targetId = await _service.UpsertSeason(newDto);
+
+        Context.ChangeTracker.Clear();
+        var copied = await Context.SeasonRules.SingleAsync(r => r.SeasonID == targetId);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((copied.Content, copied.IsPublished), Is.EqualTo((RulesText, false)));
+            Assert.That(await Context.SeasonRules.CountAsync(), Is.EqualTo(2), "The source keeps its own");
+        }
+    }
+
+    [Test]
+    public async Task UpsertSeason_CopyRulesFromASeasonWithNone_IsRefused_AndSavesNothing()
+    {
+        var sourceId = await _service.UpsertSeason(NewSeasonDto("Source"));
+        var newDto = NewSeasonDto("Target");
+        newDto.CopyFromSeasonID = sourceId;
+        newDto.CopyRules = true;
+
+        var ex = await Assert.ThrowsAsync<SeasonRefusedException>(() => _service.UpsertSeason(newDto));
+
+        Context.ChangeTracker.Clear();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ex!.Message, Is.EqualTo(Rules.SeasonRulesService.NoRulesToCopy));
+            Assert.That(await Context.Seasons.AnyAsync(s => s.SeasonName == "Target"), Is.False);
+        }
+    }
+
+    [Test]
+    public async Task UpsertSeason_CopyRulesNotTicked_CopiesNoRules()
+    {
+        var sourceId = await _service.UpsertSeason(NewSeasonDto("Source"));
+        Context.SeasonRules.Add(SeasonRules.Draft(sourceId, RulesText));
+        await Context.SaveChangesAsync();
+        var newDto = NewSeasonDto("Target");
+        newDto.CopyFromSeasonID = sourceId;
+        newDto.CopyAvailability = true;
+
+        await _service.UpsertSeason(newDto);
+
+        Assert.That(await Context.SeasonRules.CountAsync(), Is.EqualTo(1));
+    }
+
     [Test]
     public async Task GetGameVersions_ReturnsSeededVersions()
     {

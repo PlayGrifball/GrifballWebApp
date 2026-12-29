@@ -1,0 +1,162 @@
+using GrifballWebApp.Application;
+using GrifballWebApp.Application.Rules;
+using GrifballWebApp.Application.Seasons;
+using GrifballWebApp.Application.Stats;
+using GrifballWebApp.Application.Tools;
+using GrifballWebApp.Domain.League;
+using GrifballWebApp.Server.Commands;
+using Microsoft.Extensions.Time.Testing;
+
+namespace GrifballWebApp.Server.Test;
+
+/// <summary>A season's rules for the agents' tools (get_season_rules, publish_season_rules) and for Discord's cut of a long text.</summary>
+[TestFixture]
+[FixtureLifeCycle(LifeCycle.InstancePerTestCase)]
+[Parallelizable(ParallelScope.All)]
+public class SeasonRulesToolsAndCommandsUnitTests : SqliteGrifballContextFixture
+{
+    private const string Rules = """{"type":"doc","content":[{"type":"heading","attrs":{"level":1},"content":[{"type":"text","text":"Part one"}]},{"type":"paragraph","content":[{"type":"text","text":"Test text"}]}]}""";
+    private static readonly string[] Staff = ["Commissioner", "Sysadmin"];
+    private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 11, 14, 12, 0, 0, TimeSpan.Zero));
+    private readonly UrlService _urls = new("https://grif.test");
+
+    private SeasonService Seasons() => new(Db, new SeasonStatsService(Db), new SeasonVisibility(Db, _time), _time);
+
+    private SeasonRulesService RulesService() => new(Db, _time);
+
+    private SeasonRulesTools Tools(ToolCaller? caller = null) => new(caller ?? ToolCaller.Anonymous, Seasons(), new SeasonVisibility(Db, _time), RulesService(), _urls);
+
+    private async Task<Season> AddSeason(string name, bool announced = true)
+    {
+        // One not announced is all ahead of now: a season that has started is public whatever its date
+        var start = _time.GetUtcNow().UtcDateTime.AddDays(announced ? -100 : 100);
+        var season = Season.Seed(seasonName: name).WithDates(publicAt: announced ? start : start.AddDays(50), signupsOpen: start, signupsClose: start.AddDays(10),
+            draftStart: start.AddDays(15), seasonStart: start.AddDays(30), seasonEnd: start.AddDays(80));
+        Db.Seasons.Add(season);
+        await Db.SaveChangesAsync();
+        return season;
+    }
+
+    [Test]
+    public async Task GetSeasonRules_ShowsThePublishedText_AsMarkdown_WithTheLinkToThePage()
+    {
+        var season = await AddSeason("Winter");
+        await RulesService().WriteAsync(season.SeasonID, Rules);
+        await RulesService().PublishAsync(season.SeasonID, true);
+
+        var rules = await Tools().GetSeasonRules(season.SeasonID);
+        var relative = await Tools(new ToolCaller(null, []) { RelativeLinks = true }).GetSeasonRules();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((rules.SeasonName, rules.IsPublished, rules.Note), Is.EqualTo(("Winter", true, (string?)null)));
+            Assert.That(rules.Text, Is.EqualTo("# Part one\n\nTest text"));
+            Assert.That(rules.Link, Is.EqualTo($"https://grif.test/season/{season.SeasonID}/rules"));
+            Assert.That(relative.Link, Is.EqualTo($"/season/{season.SeasonID}/rules"), "The site's own chat gets paths");
+        }
+    }
+
+    [Test]
+    public async Task GetSeasonRules_SaysSoWhenThereAreNone_OrOnlyADraft_ExceptToStaff()
+    {
+        var season = await AddSeason("Winter");
+        var none = await Tools().GetSeasonRules(season.SeasonID);
+        await RulesService().WriteAsync(season.SeasonID, Rules);
+
+        var draftForAnyone = await Tools().GetSeasonRules(season.SeasonID);
+        var draftForStaff = await Tools(new ToolCaller(5, Staff)).GetSeasonRules(season.SeasonID);
+        var draftInPublic = await Tools(new ToolCaller(5, Staff) { InPublic = true }).GetSeasonRules(season.SeasonID);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((none.Text, none.Note), Is.EqualTo(((string?)null, SeasonRulesTools.NoRulesYet)));
+            Assert.That((draftForAnyone.Text, draftForAnyone.Note), Is.EqualTo(((string?)null, SeasonRulesTools.NoRulesYet)), "Rules in draft are staff's alone");
+            Assert.That((draftForStaff.Text, draftForStaff.IsPublished, draftForStaff.Note), Is.EqualTo(("# Part one\n\nTest text", false, (string?)SeasonRulesTools.DraftNote)));
+            Assert.That(draftInPublic.Text, Is.Null, "A reply the channel reads is the public's, whoever asks");
+        }
+    }
+
+    [Test]
+    public async Task GetSeasonRules_WithNoSeasonNamed_MeansTheCurrentOne_AndASeasonNotAnnouncedIsNoSeasonToThePublic()
+    {
+        var season = await AddSeason("Winter");
+        var hidden = await AddSeason("Hidden", announced: false);
+        await RulesService().WriteAsync(season.SeasonID, Rules);
+        await RulesService().PublishAsync(season.SeasonID, true);
+
+        var current = await Tools().GetSeasonRules();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(current.SeasonID, Is.EqualTo(season.SeasonID), "The hidden season is none to the public");
+            Assert.That(() => Tools().GetSeasonRules(hidden.SeasonID), Throws.TypeOf<ToolException>());
+            Assert.That(() => Tools().GetSeasonRules(season.SeasonID + 99), Throws.TypeOf<ToolException>());
+            Assert.That((await Tools(new ToolCaller(5, Staff)).GetSeasonRules(hidden.SeasonID)).SeasonName, Is.EqualTo("Hidden"));
+        }
+    }
+
+    [Test]
+    public async Task PublishSeasonRules_PublishesAndTakesBack_ForStaff_AndRefusesWhatTheSiteRefuses()
+    {
+        var season = await AddSeason("Winter");
+        CommissionerTools StaffTools(ToolCaller caller) => new(caller, Seasons(), new SeasonVisibility(Db, _time), null!, null!, null!, null!, null!, null!, null!, RulesService());
+        var none = Assert.ThrowsAsync<ToolException>(() => StaffTools(new ToolCaller(5, Staff)).PublishSeasonRules(seasonID: season.SeasonID));
+        await RulesService().WriteAsync(season.SeasonID, Rules);
+
+        var published = await StaffTools(new ToolCaller(5, Staff)).PublishSeasonRules(seasonID: season.SeasonID);
+        var publishedNow = (await RulesService().GetAsync(season.SeasonID, staff: false)).IsPublished;
+        var back = await StaffTools(new ToolCaller(5, Staff)).PublishSeasonRules(publish: false, seasonID: season.SeasonID);
+        var asPlayer = Assert.ThrowsAsync<ToolException>(() => StaffTools(new ToolCaller(6, ["Player"])).PublishSeasonRules(seasonID: season.SeasonID));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(none.Message, Is.EqualTo("This season has no rules yet: write them first."));
+            Assert.That((published, publishedNow), Is.EqualTo(("The rules are published.", true)));
+            Assert.That(back, Does.Contain("draft again"));
+            Assert.That(asPlayer.Message, Does.Contain("Commissioner"));
+            Assert.That((await RulesService().GetAsync(season.SeasonID, staff: false)).IsPublished, Is.False);
+        }
+    }
+
+    [Test]
+    public void TheTools_AreForTheirRoles_AndAreOnTheChatsShortList()
+    {
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(GrifTools.RolesByName["get_season_rules"], Is.Empty, "The rules page is open to everyone");
+            Assert.That(GrifTools.RolesByName["publish_season_rules"], Is.EquivalentTo(Staff));
+            Assert.That(GrifTools.IsReadOnlyTool("get_season_rules"), Is.True);
+            Assert.That(GrifTools.IsReadOnlyTool("publish_season_rules"), Is.False, "A read-only token can't publish");
+            Assert.That(GrifTools.Chat, Does.Contain("get_season_rules"));
+            Assert.That(GrifTools.Chat, Does.Not.Contain("publish_season_rules"), "Staff's tools are for private chats");
+        }
+    }
+
+    [Test]
+    public void Shown_CutsALongTextAtAParagraph_WithALinkToTheRest()
+    {
+        var paragraph = new string('a', 1000);
+        var text = string.Join("\n\n", Enumerable.Repeat(paragraph, 5));
+
+        var shown = SeasonRulesCommandsHandler.Shown(text, "https://grif.test/season/1/rules");
+        var uncut = SeasonRulesCommandsHandler.Shown(paragraph, "https://grif.test/season/1/rules");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(shown, Does.EndWith("\n\n…\n[Read all of the rules](https://grif.test/season/1/rules)"));
+            Assert.That(shown.Split("\n\n").Take(3), Is.All.EqualTo(paragraph), "Whole paragraphs");
+            Assert.That(shown.Length, Is.LessThan(4096));
+            Assert.That(uncut, Is.EqualTo(paragraph));
+        }
+    }
+
+    [Test]
+    public void Shown_CutsATextWithNoParagraphs_AtTheLimit_NeverInsideAnEmoji()
+    {
+        var text = new string('a', SeasonRulesCommandsHandler.ShownLimit - 1) + "🔨" + new string('b', 100);
+
+        var shown = SeasonRulesCommandsHandler.Shown(text, "https://grif.test/season/1/rules");
+
+        Assert.That(shown, Does.StartWith(new string('a', SeasonRulesCommandsHandler.ShownLimit - 1) + "\n\n…"));
+    }
+}

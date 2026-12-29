@@ -109,6 +109,12 @@ public class EventOrganizerService
             await CopyFrom(season, dto, copyFromID, ct);
 
         await _context.SaveChangesAsync(ct);
+        // After the save: a new season has its ID only then, and the rules are its own row
+        if (dto is { CopyRules: true, CopyFromSeasonID: int rulesFromID })
+        {
+            await new Rules.SeasonRulesService(_context, _time).CopyIntoAsync(season.SeasonID, rulesFromID, ct);
+            await _context.SaveChangesAsync(ct);
+        }
         await transaction.CommitAsync(ct);
         return season.SeasonID;
     }

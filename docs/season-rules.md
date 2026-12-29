@@ -1,0 +1,49 @@
+# Season rules
+
+Each season has the rules it is played under: a rich text page staff write on the site, publish, and can start from another
+season's. They are not [the scheduling rules](database.md) (the numbers a match's time is checked against).
+
+## Who does what
+
+| Who | Can |
+|---|---|
+| Anyone | Read a published season's rules at `/season/:seasonID/rules` (a tab of the season's pages once it has published rules, and a link in the site's footer to the current season's), `/season rules` on Discord, `get_season_rules` for agents |
+| Commissioners and sysadmins (`SiteRoles.Staff`) | Also read a draft; write, publish and unpublish at `/seasonRulesEdit/:seasonID` (Commissioner area, linked from the season editor and the dashboard), `/admin rules publish\|unpublish` on Discord, `publish_season_rules` for agents; copy another season's rules |
+
+The text itself comes from the league: the site has none of its own, and ships none, not even as example data.
+
+## How it is kept
+
+- `SeasonRules` (Domain, League context; table `Event.SeasonRules`, with its row history) is one row a season: the document
+  and when it was published (null: a draft only staff see). A season with no row has no rules. It cascades with its season.
+- The document is the blog's: a TipTap JSON document that `RichTextContent.Clean` (the Domain's shared kernel) cleans, never
+  HTML. The client draws it element by element (`shared/richText`), so there is nothing to inject. Images are the blog's
+  uploads (`/api/blog/images/{guid}`); the `blog-image-cleanup` job keeps the ones a season's rules hold.
+- Rules are **a copy**, never shared: `SeasonRules.CopyOf` / `CopyFrom` take the text as an unpublished draft, so editing next
+  season's never changes an old season's. The season editor's "Copy from another season" has a *Rules* choice
+  (`SeasonDto.CopyRules`), and the rules editor has its own "Start from another season's rules".
+- Editing published rules changes them for everyone at once; unpublishing makes them a draft again.
+- Headings on the page have an address of their own (`#rules-of-play`) and a link, so a part of the rules can be linked to.
+  The page is rendered by the server like every other.
+
+## API
+
+| Endpoint | Who | |
+|---|---|---|
+| `GET /api/seasons/{seasonID}/rules` | anyone | The published rules; staff get a draft too. No rules to show: 200 with no content |
+| `POST /api/seasons/{seasonID}/rules` | staff | Saves the text (a new draft, or over the rules there) |
+| `POST /api/seasons/{seasonID}/rules/publish`, `/unpublish` | staff | |
+| `POST /api/seasons/{seasonID}/rules/copy` | staff | `{ fromSeasonID }`: a draft copy of that season's rules |
+
+`GET /api/seasons/{id}/summary` has `hasRules` (published), which shows the rules tab.
+
+## The rest of the site
+
+- **Staff audit log:** `SeasonRulesChanged` (written, published, unpublished, copied) is kept, linking to the rules page
+  ([staff audit log](staff-audit-log.md)).
+- **Live updates:** the event updates the season's topic, so the tab and the page change by themselves.
+- **Dashboard:** the season's checklist asks for "Rules published" from the time signups open until the playoffs end (not
+  before, and not for a season that has ended or is the archive's).
+- **Discord:** `/season rules` shows the published text as an embed; a text over about 3000 characters is cut at a paragraph
+  with a link to all of it. `/admin rules publish|unpublish` are staff's.
+- **Agents:** `get_season_rules` (open to everyone) and `publish_season_rules` (staff), see [MCP server](mcp-server.md).

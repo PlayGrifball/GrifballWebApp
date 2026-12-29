@@ -1,19 +1,19 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { SITE_CARD_LABELS, SiteCardKind } from '../richText';
-import { BlogCardStore } from './blogCard.store';
+import { RichTextCardStore } from './richTextCard.store';
 
 /** A season, team, player or season match of the site, as a card that links to its page. */
 @Component({
-  selector: 'app-blog-card',
+  selector: 'app-rich-text-card',
   imports: [RouterLink],
-  templateUrl: './blogCard.component.html',
-  styleUrl: './blogCard.component.scss',
+  templateUrl: './richTextCard.component.html',
+  styleUrl: './richTextCard.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  providers: [BlogCardStore],
+  providers: [RichTextCardStore],
 })
-export class BlogCardComponent {
-  private readonly store = inject(BlogCardStore);
+export class RichTextCardComponent {
+  private readonly store = inject(RichTextCardStore);
 
   readonly kind = input.required<SiteCardKind>();
   readonly id = input.required<number>();

@@ -28,4 +28,6 @@ public class SeasonDto
     public bool CopyAvailability { get; set; }
     public bool CopySignups { get; set; }
     public bool CopyTeams { get; set; }
+    /// <summary>Also start the season's rules text from <see cref="CopyFromSeasonID"/>'s: a copy as an unpublished draft, in place of any it has.</summary>
+    public bool CopyRules { get; set; }
 }

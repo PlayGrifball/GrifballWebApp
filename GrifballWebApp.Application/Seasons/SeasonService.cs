@@ -92,6 +92,7 @@ public class SeasonService
         summary.Champions = (await GetChampions([seasonID], ct)).GetValueOrDefault(seasonID) ?? [];
         summary.Awards = await GetAwards(seasonID, ct);
         summary.PlayerStatCount = (await _stats.GetAsync(seasonID: seasonID, ct: ct)).Count;
+        summary.HasRules = await _context.SeasonRules.AsNoTracking().AnyAsync(r => r.SeasonID == seasonID && r.PublishedAt != null, ct);
         return summary;
     }
 

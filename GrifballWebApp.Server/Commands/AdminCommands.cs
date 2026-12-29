@@ -84,6 +84,25 @@ public class AdminCommands : ApplicationCommandModule<ApplicationCommandContext>
             => _handler.GenerateMatches(Context.ToDiscordContext(), season, homeMatchesPerTeam, bestOf);
     }
 
+    [SubSlashCommand("rules", "A season's rules (write them on the site)")]
+    public class Rules : ApplicationCommandModule<ApplicationCommandContext>
+    {
+        private readonly SeasonRulesCommandsHandler _handler;
+
+        public Rules(SeasonRulesCommandsHandler handler)
+        {
+            _handler = handler;
+        }
+
+        [SubSlashCommand("publish", "Show the season's rules to everyone")]
+        public Task Publish([SlashCommandParameter(Description = UpcomingSeasonDescription, AutocompleteProviderType = typeof(StaffSeasonAutocomplete))] string? season = null)
+            => _handler.Publish(Context.ToDiscordContext(), season, publish: true);
+
+        [SubSlashCommand("unpublish", "Take the season's rules back to a draft only staff see")]
+        public Task Unpublish([SlashCommandParameter(Description = UpcomingSeasonDescription, AutocompleteProviderType = typeof(StaffSeasonAutocomplete))] string? season = null)
+            => _handler.Publish(Context.ToDiscordContext(), season, publish: false);
+    }
+
     [SubSlashCommand("bracket", "Playoff brackets")]
     public class Bracket : ApplicationCommandModule<ApplicationCommandContext>
     {

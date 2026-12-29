@@ -19,7 +19,7 @@ export interface CardInfo {
 
 /** The page a card is of, read for its name. One per card (the component provides it). */
 @Injectable()
-export class BlogCardStore {
+export class RichTextCardStore {
   private readonly seasons = inject(SeasonService);
   private readonly teams = inject(TeamService);
   private readonly profiles = inject(ProfileService);

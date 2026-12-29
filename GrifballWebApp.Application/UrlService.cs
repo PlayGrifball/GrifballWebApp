@@ -53,6 +53,12 @@ public class UrlService
         return $"{_baseUrl}/season/{seasonId}";
     }
 
+    /// <summary>A season's rules page.</summary>
+    public string SeasonRules(int seasonId)
+    {
+        return $"{_baseUrl}/season/{seasonId}/rules";
+    }
+
     public string Grades(int seasonId)
     {
         return $"{_baseUrl}/season/{seasonId}/playergrades";

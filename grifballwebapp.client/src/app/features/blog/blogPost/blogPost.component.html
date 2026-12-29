@@ -27,7 +27,7 @@
       </div>
     }
     <article>
-      <app-blog-content [content]="p.content" />
+      <app-rich-text-content [content]="p.content" />
     </article>
     @if (p.publishedAt) {
       <app-blog-comments [blogPostID]="p.blogPostID" />

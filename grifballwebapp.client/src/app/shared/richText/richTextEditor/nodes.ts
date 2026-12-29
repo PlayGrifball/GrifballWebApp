@@ -3,7 +3,7 @@ import { EMBED_LABELS, EmbedProvider, isEmbedId, SITE_CARD_LABELS, SiteCardKind 
 
 /**
  * A video of a post (YouTube or Twitch) as a box in the editor: the player is the page's, made from the provider and the
- * ID alone (BlogEmbeds).
+ * ID alone (RichTextEmbeds).
  */
 export const Embed = Node.create({
   name: 'embed',

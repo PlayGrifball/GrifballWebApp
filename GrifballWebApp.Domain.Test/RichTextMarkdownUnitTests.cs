@@ -1,0 +1,66 @@
+using GrifballWebApp.Domain.Shared;
+
+namespace GrifballWebApp.Domain.Test;
+
+/// <summary>A rich text document as Markdown (<see cref="RichTextMarkdown"/>), for Discord and the agents' tools.</summary>
+[TestFixture]
+[Parallelizable(ParallelScope.All)]
+public class RichTextMarkdownUnitTests
+{
+    private static string Doc(string blocks) => $$"""{"type":"doc","content":[{{blocks}}]}""";
+
+    private static string Paragraph(string runs) => $$"""{"type":"paragraph","content":[{{runs}}]}""";
+
+    private static string Text(string text, string marks = "")
+        => "{\"type\":\"text\",\"text\":\"" + text + "\"" + (marks.Length > 0 ? ",\"marks\":[" + marks + "]" : "") + "}";
+
+    [Test]
+    public void Headings_Paragraphs_AndLists_KeepTheirShape()
+    {
+        var content = Doc($$"""
+            {"type":"heading","attrs":{"level":1},"content":[{{Text("Part one")}}]},
+            {{Paragraph(Text("First") + ",{\"type\":\"hardBreak\"}," + Text("second"))}},
+            {"type":"bulletList","content":[{"type":"listItem","content":[{{Paragraph(Text("a"))}}]},{"type":"listItem","content":[{{Paragraph(Text("b"))}}]}]},
+            {"type":"orderedList","content":[{"type":"listItem","content":[{{Paragraph(Text("x"))}}]},{"type":"listItem","content":[{{Paragraph(Text("y"))}}]}]},
+            {"type":"heading","attrs":{"level":3},"content":[{{Text("Deeper")}}]}
+            """);
+
+        Assert.That(RichTextMarkdown.From(content), Is.EqualTo("# Part one\n\nFirst\nsecond\n\n- a\n- b\n\n1. x\n2. y\n\n### Deeper"));
+    }
+
+    [Test]
+    public void Marks_AreBoldItalicAndLinks_WithASitePathMadeAnAddress()
+    {
+        var content = Doc(Paragraph(
+            Text("Bold ", "{\"type\":\"bold\"}") + "," + Text("it", "{\"type\":\"italic\"}") + "," + Text(" site", "{\"type\":\"link\",\"attrs\":{\"href\":\"/seasons\"}}")
+            + "," + Text(" out", "{\"type\":\"link\",\"attrs\":{\"href\":\"https://example.com/a\"}}") + "," + Text(" sized", "{\"type\":\"textStyle\",\"attrs\":{\"fontSize\":\"2rem\"}}")));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(RichTextMarkdown.From(content, "https://grif.test/"), Is.EqualTo("**Bold** *it* [site](https://grif.test/seasons) [out](https://example.com/a) sized"));
+            Assert.That(RichTextMarkdown.From(content), Does.Contain("[site](/seasons)"));
+        }
+    }
+
+    [Test]
+    public void TheWritersOwnMarkdownCharacters_AreShownAsWritten()
+        => Assert.That(RichTextMarkdown.From(Doc(Paragraph(Text("2 * 3 [x] # _y_")))), Is.EqualTo(@"2 \* 3 \[x\] \# \_y\_"));
+
+    [Test]
+    public void ImagesVideosAndCards_AreALineSayingSo()
+    {
+        var content = Doc("""
+            {"type":"image","attrs":{"src":"/api/blog/images/0b6f3c1e-8a53-4a57-9d0d-2f4b7a1c9e10","alt":"A chart"}},
+            {"type":"image","attrs":{"src":"/api/blog/images/0b6f3c1e-8a53-4a57-9d0d-2f4b7a1c9e10","alt":""}},
+            {"type":"embed","attrs":{"provider":"youtube","id":"dQw4w9WgXcQ"}},
+            {"type":"siteCard","attrs":{"kind":"season","id":12}},
+            {"type":"siteCard","attrs":{"kind":"team","id":3}}
+            """);
+
+        Assert.That(RichTextMarkdown.From(content, "https://grif.test"), Is.EqualTo("[Image: A chart]\n\n[Image]\n\n[Video]\n\n[Season 12](https://grif.test/season/12)\n\n[team 3]"));
+    }
+
+    [Test]
+    public void ABlankParagraph_IsLeftOut()
+        => Assert.That(RichTextMarkdown.From(Doc(Paragraph(Text("One")) + ",{\"type\":\"paragraph\"}," + Paragraph(Text("Two")))), Is.EqualTo("One\n\nTwo"));
+}

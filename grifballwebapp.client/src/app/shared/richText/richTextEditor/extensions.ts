@@ -37,7 +37,7 @@ function offeredOnly(extension: Extension, attribute: 'fontSize' | 'fontFamily',
   });
 }
 
-/** What a post can hold, and nothing more: pasted content keeps only this (the server's BlogContent). */
+/** What a post can hold, and nothing more: pasted content keeps only this (the server's RichTextContent). */
 export function richTextExtensions(): Extensions {
   return [
     Document, Paragraph, Text, HardBreak, Bold, Italic,

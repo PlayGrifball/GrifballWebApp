@@ -2,16 +2,16 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ApplicationRef, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { BlogCardStore } from './blogCard.store';
+import { RichTextCardStore } from './richTextCard.store';
 
-describe('BlogCardStore', () => {
-  let store: BlogCardStore;
+describe('RichTextCardStore', () => {
+  let store: RichTextCardStore;
   let http: HttpTestingController;
   let app: ApplicationRef;
 
   beforeEach(() => {
-    TestBed.configureTestingModule({ providers: [BlogCardStore, provideHttpClient(), provideHttpClientTesting()] });
-    store = TestBed.inject(BlogCardStore);
+    TestBed.configureTestingModule({ providers: [RichTextCardStore, provideHttpClient(), provideHttpClientTesting()] });
+    store = TestBed.inject(RichTextCardStore);
     http = TestBed.inject(HttpTestingController);
     app = TestBed.inject(ApplicationRef);
   });

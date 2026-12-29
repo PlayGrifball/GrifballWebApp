@@ -46,6 +46,8 @@ export class RichTextEditorComponent {
   readonly content = input('');
   /** Uploads an image and answers where it is read from. */
   readonly upload = input.required<(image: File) => Observable<string>>();
+  /** What the text box is called to a screen reader. */
+  readonly label = input('Post text');
   /** The document as JSON, after each change. */
   readonly contentChange = output<string>();
 
@@ -84,7 +86,7 @@ export class RichTextEditorComponent {
       // The editor's styles are the component's: none added to the page
       injectCSS: false,
       editorProps: {
-        attributes: { role: 'textbox', 'aria-multiline': 'true', 'aria-label': 'Post text' },
+        attributes: { role: 'textbox', 'aria-multiline': 'true', 'aria-label': this.label() },
         // A document's selection comes with a picture of itself: its text is what is pasted
         handlePaste: (_view, event) => !event.clipboardData?.getData('text/plain') && this.takeFiles(event.clipboardData?.files),
         // What is dragged within the text is moved by the editor, though a browser offers a dragged image as a file too

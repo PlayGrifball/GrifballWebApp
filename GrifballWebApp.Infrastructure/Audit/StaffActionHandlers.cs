@@ -10,11 +10,11 @@ namespace GrifballWebApp.Infrastructure.Audit;
 // The staff audit log's writers: a before-commit handler for each domain event the log keeps, by what it is about. Each hands
 // its event's description (StaffActionDescriptions) to the StaffActionLog, which writes it when a staff member made the change.
 
-/// <summary>The log's seasons: made, edited, announced, scheduled, their awards, champions, timeslots, captains' lock and copies.</summary>
+/// <summary>The log's seasons: made, edited, announced, scheduled, their awards, champions, timeslots, captains' lock, copies and rules text.</summary>
 public sealed class SeasonStaffActions(StaffActionLog log)
     : IBeforeCommitHandler<SeasonCreated>, IBeforeCommitHandler<SeasonEdited>, IBeforeCommitHandler<SeasonAnnounced>,
         IBeforeCommitHandler<SeasonScheduled>, IBeforeCommitHandler<SeasonAwardsChanged>, IBeforeCommitHandler<SeasonChampionsChanged>,
-        IBeforeCommitHandler<SeasonTimeslotsChanged>, IBeforeCommitHandler<CaptainsLockChanged>, IBeforeCommitHandler<SeasonCopiedFrom>
+        IBeforeCommitHandler<SeasonTimeslotsChanged>, IBeforeCommitHandler<CaptainsLockChanged>, IBeforeCommitHandler<SeasonCopiedFrom>, IBeforeCommitHandler<SeasonRulesChanged>
 {
     public Task Handle(SeasonCreated domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
     public Task Handle(SeasonEdited domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
@@ -25,6 +25,7 @@ public sealed class SeasonStaffActions(StaffActionLog log)
     public Task Handle(SeasonTimeslotsChanged domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
     public Task Handle(CaptainsLockChanged domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
     public Task Handle(SeasonCopiedFrom domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
+    public Task Handle(SeasonRulesChanged domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
 }
 
 /// <summary>The log's season matches: made, scheduled, given teams, decided, reopened, their result changed, canceled, and their reschedules.</summary>

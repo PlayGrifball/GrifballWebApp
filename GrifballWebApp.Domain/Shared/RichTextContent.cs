@@ -4,15 +4,15 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
-namespace GrifballWebApp.Domain.Blog;
+namespace GrifballWebApp.Domain.Shared;
 
 /// <summary>
 /// A post's rich text, as the editor (TipTap) writes it: a JSON document of paragraphs, headings, lists, images, video embeds
-/// (<see cref="BlogEmbeds"/>) and cards of the site's pages (<see cref="SiteCardKinds"/>), the text of them with line breaks
+/// (<see cref="RichTextEmbeds"/>) and cards of the site's pages (<see cref="SiteCardKinds"/>), the text of them with line breaks
 /// and marked bold, italic, a link, a size or a font. Never HTML: the pages draw it element by element, and
 /// <see cref="Clean"/> keeps only what is listed here.
 /// </summary>
-public static partial class BlogContent
+public static partial class RichTextContent
 {
     /// <summary>The longest a document can be, in characters.</summary>
     public const int MaxLength = 200_000;
@@ -46,7 +46,7 @@ public static partial class BlogContent
 
     /// <summary>
     /// The document with only what a post may hold: an attribute or mark value not listed is dropped. Refuses
-    /// (<see cref="BlogRuleException"/>) what isn't a document, one with no text or image, a node of another kind, an image
+    /// (<see cref="RichTextRuleException"/>) what isn't a document, one with no text or image, a node of another kind, an image
     /// from elsewhere, and one longer than <see cref="MaxLength"/>.
     /// </summary>
     public static string Clean(string? content)
@@ -119,7 +119,7 @@ public static partial class BlogContent
                 return Image(block);
             case "embed":
                 shows = true;
-                return BlogEmbeds.Clean(block);
+                return RichTextEmbeds.Clean(block);
             case "siteCard":
                 shows = true;
                 return SiteCard(block);
@@ -307,10 +307,10 @@ public static partial class BlogContent
     {
         var source = Attribute(image, "src");
         if (source is null || !ImageSource().IsMatch(source))
-            throw new BlogRuleException("An image has to be uploaded: one from another site can't be used.");
+            throw new RichTextRuleException("An image has to be uploaded: one from another site can't be used.");
         var alt = Attribute(image, "alt")?.Trim() ?? string.Empty;
         if (alt.Length > MaxAttributeLength)
-            throw new BlogRuleException(string.Create(CultureInfo.InvariantCulture, $"An image's description is {MaxAttributeLength} characters at most."));
+            throw new RichTextRuleException(string.Create(CultureInfo.InvariantCulture, $"An image's description is {MaxAttributeLength} characters at most."));
         return new JsonObject { ["type"] = "image", ["attrs"] = new JsonObject { ["src"] = source, ["alt"] = alt } };
     }
 
@@ -331,7 +331,10 @@ public static partial class BlogContent
         return content.ValueKind == JsonValueKind.Array ? [.. content.EnumerateArray()] : throw Invalid();
     }
 
-    private static BlogRuleException Empty() => new("A post needs some text or an image.");
-    private static BlogRuleException Invalid() => new("The post's content couldn't be read.");
-    private static BlogRuleException TooLong() => new("The post is too long.");
+    private static RichTextRuleException Empty() => new("The text needs some words or an image.");
+    private static RichTextRuleException Invalid() => new("The text couldn't be read.");
+    private static RichTextRuleException TooLong() => new("The text is too long.");
 }
+
+/// <summary>A rich text document its rules refuse (<see cref="RichTextContent.Clean"/>); the message is written for the writer.</summary>
+public class RichTextRuleException(string message) : Exception(message);

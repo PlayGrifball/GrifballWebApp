@@ -1,4 +1,4 @@
-/** A post's rich text, as the editor writes it and the server keeps it (BlogContent): paragraphs and images. */
+/** A post's rich text, as the editor writes it and the server keeps it (RichTextContent): paragraphs and images. */
 export interface RichTextDocument {
   type: 'doc';
   content: RichTextBlock[];
@@ -29,7 +29,7 @@ export interface RichTextOption {
   value: string;
 }
 
-/** The text sizes a writer can pick: the server's list (BlogContent.FontSizes). */
+/** The text sizes a writer can pick: the server's list (RichTextContent.FontSizes). */
 export const FONT_SIZES: readonly RichTextOption[] = [
   { label: 'Small', value: '0.8rem' },
   { label: 'Large', value: '1.25rem' },
@@ -38,7 +38,7 @@ export const FONT_SIZES: readonly RichTextOption[] = [
   { label: 'Huge', value: '3rem' },
 ];
 
-/** The fonts a writer can pick: the server's list (BlogContent.FontFamilies). */
+/** The fonts a writer can pick: the server's list (RichTextContent.FontFamilies). */
 export const FONT_FAMILIES: readonly RichTextOption[] = [
   { label: 'Rajdhani', value: 'Rajdhani, sans-serif' },
   { label: 'Share Tech Mono', value: "'Share Tech Mono', monospace" },
@@ -52,7 +52,7 @@ export const FONT_FAMILIES: readonly RichTextOption[] = [
 export const IMAGE_TYPES: readonly string[] = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
-/** The headings a writer can pick (BlogContent.MaxHeadingLevel). */
+/** The headings a writer can pick (RichTextContent.MaxHeadingLevel). */
 export const HEADING_LEVELS = [1, 2, 3] as const;
 
 /** What each kind of card is called. */
@@ -67,7 +67,7 @@ const EMBED_ID: Record<EmbedProvider, RegExp> = {
   twitchChannel: /^\w{3,25}$/,
 };
 
-/** Whether `id` is one `provider` gives (BlogEmbeds.IsValid). */
+/** Whether `id` is one `provider` gives (RichTextEmbeds.IsValid). */
 export function isEmbedId(provider: EmbedProvider, id: string): boolean {
   return provider in EMBED_ID && EMBED_ID[provider].test(id);
 }
@@ -124,10 +124,10 @@ export function parseSiteUrl(text: string): { kind: SiteCardKind, id: number } |
   return null;
 }
 
-/** The longest a link's address can be (BlogContent.MaxAttributeLength). */
+/** The longest a link's address can be (RichTextContent.MaxAttributeLength). */
 const MAX_LINK_LENGTH = 2000;
 
-/** An absolute web address or a path on this site: what the server keeps as a link (BlogContent.IsLinkable). */
+/** An absolute web address or a path on this site: what the server keeps as a link (RichTextContent.IsLinkable). */
 export function isLinkable(href: string): boolean {
   if (href.length > MAX_LINK_LENGTH || /[\s\\\p{Cc}]/u.test(href))
     return false;

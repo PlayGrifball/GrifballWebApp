@@ -30,12 +30,12 @@ export function watchUrl(provider: EmbedProvider, id: string): string | null {
  * never taken from the post; the player is set up in the browser, a link to the video until then.
  */
 @Component({
-  selector: 'app-blog-embed',
-  templateUrl: './blogEmbed.component.html',
-  styleUrl: './blogEmbed.component.scss',
+  selector: 'app-rich-text-embed',
+  templateUrl: './richTextEmbed.component.html',
+  styleUrl: './richTextEmbed.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class BlogEmbedComponent {
+export class RichTextEmbedComponent {
   private readonly renderer = inject(Renderer2);
 
   readonly provider = input.required<EmbedProvider>();

@@ -2,14 +2,14 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
-namespace GrifballWebApp.Domain.Blog;
+namespace GrifballWebApp.Domain.Shared;
 
 /// <summary>
 /// The videos a post can embed: a YouTube video, a Twitch video (a VOD) or a Twitch channel's stream, each by the ID the site
 /// gives it. A post keeps the provider and the ID, never an address: the page makes the player's address from them, so only
 /// these players can ever be on a page.
 /// </summary>
-public static partial class BlogEmbeds
+public static partial class RichTextEmbeds
 {
     public const string YouTube = "youtube";
     public const string TwitchVideo = "twitchVideo";
@@ -33,7 +33,7 @@ public static partial class BlogEmbeds
         _ => false,
     };
 
-    /// <summary>The embed node as it is kept; refuses (<see cref="BlogRuleException"/>) a provider or ID not listed.</summary>
+    /// <summary>The embed node as it is kept; refuses (<see cref="RichTextRuleException"/>) a provider or ID not listed.</summary>
     public static JsonObject Clean(JsonElement node)
     {
         string? provider = null, id = null;
@@ -45,7 +45,7 @@ public static partial class BlogEmbeds
 
         return provider is not null && id is not null && IsValid(provider, id)
             ? new JsonObject { ["type"] = "embed", ["attrs"] = new JsonObject { ["provider"] = provider, ["id"] = id } }
-            : throw new BlogRuleException("A video has to be a YouTube video or a Twitch video or channel.");
+            : throw new RichTextRuleException("A video has to be a YouTube video or a Twitch video or channel.");
     }
 
     private static string? Text(JsonElement attrs, string name)

@@ -344,6 +344,7 @@ public class Program
         services.AddTransient<CommandLookups>();
         services.AddTransient<PullToolsFor>();
         services.AddTransient<SeasonCommandsHandler>();
+        services.AddTransient<SeasonRulesCommandsHandler>();
         services.AddTransient<TeamCommandsHandler>();
         services.AddTransient<PlayerCommandsHandler>();
         services.AddTransient<CommandViewHandler>();

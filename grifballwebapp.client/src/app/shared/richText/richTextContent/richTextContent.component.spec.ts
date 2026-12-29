@@ -3,7 +3,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RichTextDocument } from '../richText';
-import { BlogContentComponent } from './blogContent.component';
+import { headingSlug, RichTextContentComponent } from './richTextContent.component';
 
 const document_: RichTextDocument = {
   type: 'doc',
@@ -23,13 +23,13 @@ const document_: RichTextDocument = {
   ],
 };
 
-describe('BlogContentComponent', () => {
-  let fixture: ComponentFixture<BlogContentComponent>;
+describe('RichTextContentComponent', () => {
+  let fixture: ComponentFixture<RichTextContentComponent>;
   let element: HTMLElement;
 
   async function show(content: string): Promise<void> {
     TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
-    fixture = TestBed.createComponent(BlogContentComponent);
+    fixture = TestBed.createComponent(RichTextContentComponent);
     fixture.componentRef.setInput('content', content);
     await fixture.whenStable();
     element = fixture.nativeElement as HTMLElement;
@@ -122,7 +122,7 @@ describe('BlogContentComponent', () => {
 
   it('draws a video and a card for their components', () => {
     TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
-    fixture = TestBed.createComponent(BlogContentComponent);
+    fixture = TestBed.createComponent(RichTextContentComponent);
     fixture.componentRef.setInput('content', JSON.stringify({ type: 'doc', content: [
       { type: 'embed', attrs: { provider: 'youtube', id: 'dQw4w9WgXcQ' } },
       { type: 'siteCard', attrs: { kind: 'season', id: 12 } },
@@ -133,8 +133,8 @@ describe('BlogContentComponent', () => {
 
     // The card asks for its season's name: it is named by its number until that comes
     TestBed.inject(HttpTestingController).expectOne('/api/seasons/12/name').flush('Autumn Brawl');
-    expect(fixture.nativeElement.querySelector('app-blog-embed')).not.toBeNull();
-    expect(fixture.nativeElement.querySelector('app-blog-card')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('app-rich-text-embed')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('app-rich-text-card')).not.toBeNull();
   });
 
   it('draws a heading deeper than the offered ones as the deepest, and a list item with no text', async () => {
@@ -145,5 +145,40 @@ describe('BlogContentComponent', () => {
 
     expect(element.querySelectorAll('h4')).toHaveSize(1);
     expect(element.querySelectorAll('li p br')).toHaveSize(1);
+  });
+
+  describe('heading anchors', () => {
+    const headings = JSON.stringify({ type: 'doc', content: [
+      { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'First part' }] },
+      { type: 'paragraph', content: [{ type: 'text', text: 'Body' }] },
+      { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'First part' }] },
+      { type: 'heading', attrs: { level: 3 } },
+    ] });
+
+    it('gives no heading an address or a link unless asked', async () => {
+      await show(headings);
+
+      expect(element.querySelector('h2')!.hasAttribute('id')).toBeFalse();
+      expect(element.querySelector('a.anchor')).toBeNull();
+    });
+
+    it('gives each heading its own address and a link to it, the same text twice told apart', async () => {
+      TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
+      fixture = TestBed.createComponent(RichTextContentComponent);
+      fixture.componentRef.setInput('content', headings);
+      fixture.componentRef.setInput('anchors', true);
+      await fixture.whenStable();
+      element = fixture.nativeElement as HTMLElement;
+
+      expect([...element.querySelectorAll('h2, h3, h4')].map(h => h.id)).toEqual(['first-part', 'first-part-2', 'section']);
+      expect(element.querySelector('p')!.hasAttribute('id')).toBeFalse();
+      expect(element.querySelector('h2 a.anchor')!.getAttribute('href')).toBe('#first-part');
+    });
+  });
+
+  it('makes an address of a heading by its words', () => {
+    expect(headingSlug(' Rules of Play! ')).toBe('rules-of-play');
+    expect(headingSlug('Équipes 2')).toBe('equipes-2');
+    expect(headingSlug('???')).toBe('');
   });
 });

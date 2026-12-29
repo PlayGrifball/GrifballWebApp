@@ -3,7 +3,7 @@ using GrifballWebApp.Domain.Shared;
 namespace GrifballWebApp.Domain.Blog;
 
 /// <summary>
-/// A post of the site's blog: a title and a rich text document (<see cref="BlogContent"/>). It starts as a draft, which only
+/// A post of the site's blog: a title and a rich text document (<see cref="RichTextContent"/>). It starts as a draft, which only
 /// staff see, until it is published.
 /// </summary>
 [AggregateRoot]
@@ -25,14 +25,14 @@ public class BlogPost : AuditableEntity
 
     public int BlogPostID { get; private set; }
     public string Title { get; private set; } = null!;
-    /// <summary>The document, as <see cref="BlogContent.Clean"/> writes it.</summary>
+    /// <summary>The document, as <see cref="RichTextContent.Clean"/> writes it.</summary>
     public string Content { get; private set; } = null!;
     /// <summary>When it was first published (UTC); null while it is a draft.</summary>
     public DateTime? PublishedAt { get; private set; }
 
     /// <summary>
     /// Changes the title and the content, published or not. Refuses (<see cref="BlogRuleException"/>) a blank or too long
-    /// title, and a content <see cref="BlogContent.Clean"/> refuses.
+    /// title, and a content <see cref="RichTextContent.Clean"/> refuses.
     /// </summary>
     public void Edit(string? title, string? content)
     {
@@ -41,7 +41,7 @@ public class BlogPost : AuditableEntity
             throw new BlogRuleException("A post needs a title.");
         if (trimmed.Length > TitleMaxLength)
             throw new BlogRuleException($"A title is {TitleMaxLength} characters at most.");
-        var cleaned = BlogContent.Clean(content);
+        var cleaned = RichTextContent.Clean(content);
         Title = trimmed;
         Content = cleaned;
     }

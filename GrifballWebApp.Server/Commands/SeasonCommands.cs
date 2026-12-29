@@ -12,10 +12,12 @@ public class SeasonCommands : ApplicationCommandModule<ApplicationCommandContext
 {
     private const string SeasonDescription = "The season (default: the current one)";
     private readonly SeasonCommandsHandler _handler;
+    private readonly SeasonRulesCommandsHandler _rules;
 
-    public SeasonCommands(SeasonCommandsHandler handler)
+    public SeasonCommands(SeasonCommandsHandler handler, SeasonRulesCommandsHandler rules)
     {
         _handler = handler;
+        _rules = rules;
     }
 
     [SubSlashCommand("list", "The latest seasons")]
@@ -50,6 +52,10 @@ public class SeasonCommands : ApplicationCommandModule<ApplicationCommandContext
     [SubSlashCommand("bracket", "A season's playoff bracket")]
     public Task Bracket([SlashCommandParameter(Description = SeasonDescription, AutocompleteProviderType = typeof(SeasonAutocomplete))] string? season = null)
         => _handler.Bracket(Context.ToDiscordContext(), season);
+
+    [SubSlashCommand("rules", "A season's rules")]
+    public Task Rules([SlashCommandParameter(Description = SeasonDescription, AutocompleteProviderType = typeof(SeasonAutocomplete))] string? season = null)
+        => _rules.Show(Context.ToDiscordContext(), season);
 
     [SubSlashCommand("draft", "A link to a season's live draft board")]
     public Task Draft([SlashCommandParameter(Description = SeasonDescription, AutocompleteProviderType = typeof(SeasonAutocomplete))] string? season = null)
