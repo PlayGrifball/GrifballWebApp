@@ -1,12 +1,15 @@
 using GrifballWebApp.Application.Database;
 using GrifballWebApp.Application.Identity;
+using GrifballWebApp.Application.Profile;
 using GrifballWebApp.Application.Seasons;
 using GrifballWebApp.Application.Stats;
+using GrifballWebApp.Application.Teams;
 using GrifballWebApp.Application.Tools;
 using GrifballWebApp.Application.Trades;
 using GrifballWebApp.Application.Test.TestDoubles;
 using GrifballWebApp.Domain.League;
 using GrifballWebApp.Domain.Players;
+using GrifballWebApp.Domain.Shared;
 using GrifballWebApp.Domain.Test;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
@@ -232,6 +235,37 @@ internal sealed class TradeServiceUnitTests : ApplicationDbContextTests
             Assert.That(seasons.Single().Teams.Select(t => t.TeamID), Is.EqualTo(OwnTeamFirst));
             Assert.That(await _service.TradableForAsync(Red), Is.Empty);
             Assert.That(await _service.TeamAsync(99, TradeViewer.Staff), Is.Null);
+        }
+    }
+
+    [Test]
+    public async Task ATeamTheDraftTakesApart_TakesItsTradesWithIt()
+    {
+        await Offer();
+        Context.ChangeTracker.Clear();
+
+        await new TeamService(Context, _locks, _time).RemoveCaptain(new RemoveCaptainDto { SeasonID = SeasonID, PersonID = BlueCap });
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await Context.Teams.AnyAsync(t => t.TeamID == Blues), Is.False);
+            Assert.That(await Context.Trades.AnyAsync(), Is.False);
+        }
+    }
+
+    [Test]
+    public async Task AMergedUsersTrades_AreTheKeptUsers()
+    {
+        var id = await Offer();
+        Context.ChangeTracker.Clear();
+
+        await new UserMergeService(Context, Substitute.For<ICurrentUserService>()).Merge(Staff, Red);
+
+        Context.ChangeTracker.Clear();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((await Saved(id)).PlayerUserID, Is.EqualTo(Staff));
+            Assert.That((await _service.ListOpenOfAsync(RedCap)).Single().WhyNotPossible, Is.Null, "still the Reds' player");
         }
     }
 

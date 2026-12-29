@@ -7,6 +7,27 @@ namespace GrifballWebApp.Domain.Test;
 public partial class EntityConfigurationUnitTests
 {
     [Test]
+    public void TradeConfiguration_ItsStepsKnowWhoAndWhen_AndItGoesWithItsSeason()
+    {
+        var entity = Configured(new TradeConfiguration());
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(TableOf(entity), Is.EqualTo(("Event", "Trades")));
+            Assert.That(entity.IsTemporal(), Is.True);
+            Assert.That(entity.FindCheckConstraint("CK_Event_Trades_EndedHasDecider")!.Sql, Is.EqualTo(
+                "(Status IN (0, 1, 2) AND DecidedByUserID IS NULL AND DecidedAt IS NULL) OR (Status IN (3, 4, 5) AND DecidedByUserID IS NOT NULL AND DecidedAt IS NOT NULL)"));
+            Assert.That(entity.FindCheckConstraint("CK_Event_Trades_AnsweredHasAnswerer")!.Sql, Is.EqualTo(
+                "(Status IN (0, 3) AND AnsweredByUserID IS NULL AND AnsweredAt IS NULL) OR (Status <> 0 AND AnsweredByUserID IS NOT NULL AND AnsweredAt IS NOT NULL)"));
+            Assert.That(MaxLengthOf(entity, nameof(Trade.StaffNotes)), Is.EqualTo((int?)Trade.NotesMaxLength));
+            Assert.That(IsIgnored(entity, nameof(Trade.IsOpen)), Is.True, "Computed from Status");
+            Assert.That(DeleteOf(ForeignKeyOf(entity, nameof(Trade.Season))), Is.EqualTo((DeleteBehavior?)DeleteBehavior.Cascade));
+            Assert.That(DeleteOf(ForeignKeyOf(entity, nameof(Trade.Team))), Is.EqualTo((DeleteBehavior?)DeleteBehavior.NoAction), "SQL Server allows one path from the season");
+            Assert.That(DeleteOf(ForeignKeyOf(entity, nameof(Trade.Player))), Is.EqualTo((DeleteBehavior?)DeleteBehavior.Restrict));
+        }
+    }
+
+    [Test]
     public void MatchBracketInfoConfiguration_EachSideASeedOrAMatchBefore()
     {
         var entity = Configured(new MatchBracketInfoConfiguration());
