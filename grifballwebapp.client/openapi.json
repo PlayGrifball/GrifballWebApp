@@ -11121,6 +11121,38 @@
         }
       }
     },
+    "/objects/medals": {
+      "get": {
+        "tags": [
+          "SpartanAnimations"
+        ],
+        "summary": "The game's own pictures of its medals (a GLB with no scene: one WebP of all of them, and in `extras.medals` each one's name and\nplace in it), which a replay shows over the picture as the watched player earns them. Kept and served as the ball model is; 503\nonly while none has ever been kept.",
+        "operationId": "GetReplayMedals",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "model/gltf-binary": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/spartan-pictures/{id}": {
       "get": {
         "tags": [

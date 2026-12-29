@@ -7,6 +7,7 @@ import { ReplayHintsComponent } from './replayHints.component';
 import { ReplayIconComponent } from './replayIcon.component';
 import { ReplayIdle } from './replayIdle';
 import { commandOf, flightHints, flyKeys, keyGroups, PlayerCommand, writesInto } from './replayKeys';
+import { ReplayMedalsComponent } from './replayMedals.component';
 import { OverlayMenu, ReplayOverlayComponent } from './replayOverlay.component';
 import { ReplayPlayback } from './replayPlayback';
 
@@ -36,7 +37,7 @@ interface Held { startX: number, startY: number, x: number, y: number, flies: bo
  */
 @Component({
   selector: 'app-replay-stage',
-  imports: [ReplayHintsComponent, ReplayIconComponent, ReplayOverlayComponent],
+  imports: [ReplayHintsComponent, ReplayIconComponent, ReplayMedalsComponent, ReplayOverlayComponent],
   templateUrl: './replayStage.component.html',
   styleUrl: './replayStage.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

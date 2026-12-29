@@ -200,6 +200,10 @@ A match with a replay has a Replay section (`features/matches/matchReplay`) with
   is made, as heard from the camera. The announcer (`replayAnnouncer.ts`) says what Grifball's mode has him say of the ball and the score, to the team or the player
   it has him say it to, and the medals of the player one watches (everyone's while one watches nobody), one line after another. In the round in which either team can win the mode's own music plays (`replayMusic.ts`; the
   file's second part, streamed rather than taken apart whole). A video recorded with the sound on has it too.
+- **The medals** (`GET objects/medals`) are the game's own pictures (a GLB with no scene, 0.7 MB: one WebP of all of them, and in `extras.medals` each one's
+  name and place), from the render service's `GET /objects/medals`, kept and served as the ball's model is. While the camera is with a player (Follow, Third
+  person, First person), the medals they earn show over the picture where the game's HUD has them, with its own motion and times (`replayMedals.ts`), asked for
+  the first time the camera is with someone. A recorded video has none: it is of the 3D picture alone.
 - **The ball's model** (`GET objects/ball`) is the game's own ball (a GLB of about 165 KB: the scene's node `ball`, about 0.30 m
   across, centered on its origin), made by the render service's `GET /objects/ball`. It is kept and served exactly as the
   clips are, in the same two tables under the key `ball-model` (it is no weapon class: `spartan-animations/ball` is the
