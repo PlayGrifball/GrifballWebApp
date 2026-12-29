@@ -139,8 +139,8 @@ public static class RichTextMarkdown
 
     private static string? Attribute(JsonElement node, string name) => node.TryGetProperty("attrs", out var attrs) ? String(attrs, name) : null;
 
-    private static IEnumerable<JsonElement> Children(JsonElement node)
+    private static JsonElement[] Children(JsonElement node)
         => node.ValueKind == JsonValueKind.Object && node.TryGetProperty("content", out var content) && content.ValueKind == JsonValueKind.Array
-            ? content.EnumerateArray()
+            ? [.. content.EnumerateArray()]
             : [];
 }
