@@ -19,6 +19,9 @@ import { CalendarSubscribeComponent } from '@shared/calendarSubscribe/calendarSu
 import { MatchCalendarComponent } from '../matchCalendar/matchCalendar.component';
 import { stubSourceButton } from '@shared/testing/stubSourceButton';
 import { TeamSpartansComponent } from '../../../players';
+import { Observable, of } from 'rxjs';
+import { SeasonSummaryService } from '../seasonSummary';
+import { SeasonTabsComponent } from '../seasonTabs/seasonTabs.component';
 import { stat } from '../seasonCharts/seasonStat.stub';
 
 /** The season's player stats table (tested on its own): here only what the team page gives it and reads back. */
@@ -40,6 +43,7 @@ describe('TeamComponent', () => {
   let fixture: ComponentFixture<TeamComponent>;
   let component: TeamComponent;
   let http: HttpTestingController;
+  let summary: Observable<unknown>;
   const account = { isLoggedIn: signal(false) };
 
   const team: TeamDto = {
@@ -71,6 +75,7 @@ describe('TeamComponent', () => {
 
   beforeEach(async () => {
     account.isLoggedIn.set(false);
+    summary = of({ playerStatCount: 12 });
     stubSourceButton(TeamComponent);
     await TestBed.configureTestingModule({
       imports: [TeamComponent],
@@ -81,6 +86,7 @@ describe('TeamComponent', () => {
         // Times show in UTC here, so the expected strings hold on any machine's timezone.
         { provide: DATE_PIPE_DEFAULT_OPTIONS, useValue: { timezone: 'UTC' } },
         { provide: AccountService, useValue: account },
+        { provide: SeasonSummaryService, useValue: { get: () => summary } },
       ]
     })
       .overrideComponent(TeamComponent, { remove: { imports: [SeasonPlayerStatsComponent, VodListComponent, TeamAvailabilityComponent] }, add: { imports: [StubPlayerStats, StubVodListComponent, StubTeamAvailability] } })
@@ -139,6 +145,13 @@ describe('TeamComponent', () => {
     account.isLoggedIn.set(true);
     fixture.detectChanges();
     expect(editor()!.teamID()).toBe(7);
+  });
+
+  it("hides the Leaderboards tab for a season without player stats", async () => {
+    const tabs = () => fixture.debugElement.query(By.directive(SeasonTabsComponent)).componentInstance as SeasonTabsComponent;
+    summary = of({ playerStatCount: 0 });
+    await load(team, []);
+    expect(tabs().showLeaderboards()).toBeFalse();
   });
 
   it('drops the previous team, and its title, while another loads, and cancels its requests', async () => {

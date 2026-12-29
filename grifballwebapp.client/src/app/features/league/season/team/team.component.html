@@ -22,7 +22,7 @@
         </app-backfilled-banner>
     }
 
-    <app-season-tabs [seasonID]="seasonID()" active="teams" />
+    <app-season-tabs [seasonID]="seasonID()" active="teams" [showLeaderboards]="showLeaderboards()" />
 
     <!-- The team's Spartans in 3D (three.js and the models load only once this is on screen) -->
     @if (lineupPlayers().length > 0) {
