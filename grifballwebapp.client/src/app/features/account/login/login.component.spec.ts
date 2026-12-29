@@ -63,6 +63,7 @@ describe('LoginComponent', () => {
   it('hands the Xbox error and the follow-up to the provider list', async () => {
     fixture.componentRef.setInput('xboxError', 'child');
     fixture.componentRef.setInput('followUp', '/season/3');
+    fixture.componentRef.setInput('method', 'password'); // else drawing the page leaves for Discord
     await fixture.whenStable();
 
     expect(fixture.nativeElement.querySelector('.login-side [role="alert"]').textContent).toContain('child account');
