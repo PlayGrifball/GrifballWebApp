@@ -14,6 +14,10 @@ import { UnscheduledMatchDto } from '../models/unscheduled-match-dto';
  * and team pages have topics of their own.
  */
 export interface SeasonLiveDto {
+
+  /**
+   * What a season's calendar shows: its matches that have a time, the playoffs' too, and its own dates.
+   */
   calendar: SeasonCalendarDto;
   playerStats: Array<SeasonPlayerStatDto>;
   scheduled: Array<ScheduledMatchDto>;

@@ -23626,7 +23626,12 @@
             }
           },
           "calendar": {
-            "$ref": "#/components/schemas/SeasonCalendarDto"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SeasonCalendarDto"
+              }
+            ],
+            "description": "What a season's calendar shows: its matches that have a time, the playoffs' too, and its own dates."
           },
           "playerStats": {
             "type": "array",
