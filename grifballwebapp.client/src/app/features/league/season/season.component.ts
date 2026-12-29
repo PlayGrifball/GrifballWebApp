@@ -119,6 +119,8 @@ export class SeasonComponent implements OnInit {
   readonly summary = this.store.summary;
   /** A backfilled or ended season without any matches: the schedule and this week say so. */
   readonly noMatches = computed(() => missing(this.summary(), s => s.matchCount));
+  /** The same, and no playoff match with a time either: the calendar has nothing. */
+  readonly noSchedule = computed(() => missing(this.summary(), s => s.matchCount + s.scheduledBracketMatchCount));
   readonly noBracket = computed(() => missing(this.summary(), s => s.bracketMatchCount));
   /** A tournament is a bracket only (no schedule or standings). */
   readonly isTournament = computed(() => this.summary()?.format === 'Tournament');

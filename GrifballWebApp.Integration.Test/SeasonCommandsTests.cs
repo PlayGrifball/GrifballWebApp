@@ -149,6 +149,24 @@ public class SeasonCommandsTests
     }
 
     [Test]
+    public async Task Schedule_Should_ListNothingToCome_ForAnImportedSeason()
+    {
+        var season = Season.Seed(seasonName: "Archive", historicalSourceID: "archive");
+        _context.Seasons.Add(season);
+        await _context.SaveChangesAsync();
+        var (alpha, beta) = await AddTeams(season);
+        // A draw, or a match its source gives no result, and one it gives no time
+        _context.SeasonMatches.AddRange(
+            SeasonMatch.Seed(season.SeasonID, alpha.TeamID, beta.TeamID, scheduledTime: new DateTime(2022, 4, 3, 0, 0, 0, DateTimeKind.Utc)),
+            SeasonMatch.Seed(season.SeasonID, beta.TeamID, alpha.TeamID));
+        await _context.SaveChangesAsync();
+
+        await _handler.Schedule(_discord.Context, season.SeasonID.ToString());
+
+        Assert.That(_discord.Embed().Description, Is.EqualTo("No upcoming matches are scheduled."));
+    }
+
+    [Test]
     public async Task Signups_Should_SayNobodySignedUp_When_ThereAreNone()
     {
         var season = await AddSeason("Empty");

@@ -85,6 +85,29 @@ public class MatchRescheduleUnitTests
     }
 
     [Test]
+    public void MovedItsMatch_GoesByTheMatchsTimeWhenApproved_NotWhenAskedFor()
+    {
+        // Asked for without a time, given one by staff meanwhile: the approval moves it
+        var timed = Match();
+        timed.ScheduleAt(null);
+        var move = MatchReschedule.Request(timed, Scheduled.AddDays(2), "Friday, please", 3, Now).Reschedule!;
+        timed.ScheduleAt(Scheduled);
+        move.Decide(true, 9, null, Now);
+        // Staff moved it to the time asked for already: the approval moves nothing
+        var moved = Match();
+        var late = MatchReschedule.Request(moved, Scheduled.AddDays(2), "Friday, please", 3, Now).Reschedule!;
+        moved.ScheduleAt(Scheduled.AddDays(2));
+        late.Decide(true, 9, null, Now);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(move.OriginalScheduledTime, Is.EqualTo(Scheduled));
+            Assert.That(MatchReschedule.MovedItsMatch.Compile()(move), Is.True);
+            Assert.That(MatchReschedule.MovedItsMatch.Compile()(late), Is.False);
+        }
+    }
+
+    [Test]
     public void Approve_MovesTheMatch_AndRecordsWhoAndWhen()
     {
         var match = Match();

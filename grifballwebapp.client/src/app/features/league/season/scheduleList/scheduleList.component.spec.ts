@@ -193,6 +193,17 @@ describe('ScheduleListComponent behavior', () => {
       expect(text()).toContain('Week 1');
     });
 
+    it('offers only the calendar of a season with playoff matches alone: no List view, no unscheduled matches', () => {
+      fixture.componentRef.setInput('playoffsOnly', true);
+      load([], []);
+      http.expectOne('/api/seasons/4/matches/calendar').flush({ dates: null, matches: [] });
+
+      expect(calendar()).toBeDefined();
+      expect(fixture.nativeElement.querySelector('.hud-tabs')).toBeNull();
+      expect(text()).not.toContain('Unscheduled Matches');
+      expect(text()).not.toContain('No matches have been scheduled yet.');
+    });
+
     it("reads the calendar again after the viewer sets a match's time", () => {
       component.view.set('calendar');
       load([unscheduled(9)], []);
