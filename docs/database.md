@@ -150,12 +150,20 @@ erDiagram
 
 ### Event
 
-Leagues, seasons, teams, matches and brackets, signups and availability, reschedules, VODs, and the historical archive and gamertag claims (29 tables).
+Leagues, seasons, teams, matches and brackets, signups and availability, reschedules, VODs, and the historical archive and gamertag claims (31 tables).
 
 ```mermaid
 erDiagram
     AvailabilityOptions {
         int AvailabilityOptionID PK
+    }
+    BidDraftPlayers {
+        int SeasonID PK, FK
+        int UserID PK, FK
+        int TeamID FK
+    }
+    BidDrafts {
+        int SeasonID PK, FK
     }
     GamertagClaims {
         int GamertagClaimID PK
@@ -308,6 +316,7 @@ erDiagram
     AvailabilityOptions ||--o{ SeasonAvailability : "AvailabilityOptionID"
     AvailabilityOptions ||--o{ SignupAvailability : "AvailabilityOptionID"
     AvailabilityOptions ||--o{ TeamAvailability : "AvailabilityOptionID"
+    BidDrafts ||--o{ BidDraftPlayers : "SeasonID"
     GameVersions |o--o{ PlayerChampionships : "GameVersionID"
     GameVersions |o--o{ Seasons : "GameVersionID"
     GameVersions ||--o{ PlayerSeasonStats : "GameVersionID"
@@ -337,8 +346,10 @@ erDiagram
     Seasons ||--o{ SeasonMatches : "SeasonID"
     Seasons ||--o{ SeasonSignups : "SeasonID"
     Seasons ||--o{ Teams : "SeasonID"
+    Seasons ||--o| BidDrafts : "SeasonID"
     Seasons ||--o| SeasonSchedulingRules : "SeasonID"
     TeamPlayers |o--o| Teams : "CaptainID"
+    Teams |o--o{ BidDraftPlayers : "TeamID"
     Teams |o--o{ GamertagClaims : "TeamID"
     Teams |o--o{ PlayerSeasonStats : "TeamID"
     Teams |o--o{ SeasonAwards : "TeamID"
@@ -352,6 +363,7 @@ erDiagram
     Users |o--o{ GamertagClaims : "PlaceholderUserID"
     Users |o--o{ MatchReschedules : "ApprovedByUserID"
     Users |o--o{ SeasonAwards : "UserID"
+    Users ||--o{ BidDraftPlayers : "UserID"
     Users ||--o{ MatchReschedules : "RequestedByUserID"
     Users ||--o{ PlayerChampionships : "UserID"
     Users ||--o{ PlayerSeasonStats : "UserID"

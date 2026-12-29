@@ -120,11 +120,14 @@ public static class GrifTools
     /// <summary>The classes of staff's tools that change the league's data (<see cref="ToolEffect.ChangesData"/>), each tool for its roles.</summary>
     public static readonly Type[] ChangingData = [typeof(CommissionerTools), typeof(SysadminTools), typeof(BidDraftActionTools)];
 
+    /// <summary>The classes of captains' tools that change data: the MCP server's alone, as the chats give a player none.</summary>
+    public static readonly Type[] Captains = [typeof(BidTools)];
+
     /// <summary>Every tool class, with what its tools do.</summary>
     public static IEnumerable<(Type Type, ToolEffect Effect)> All
         => ReadOnly.Select(t => (t, ToolEffect.ReadsOnly))
             .Concat(QueuingHaloPulls.Select(t => (t, ToolEffect.QueuesHaloPull)))
-            .Concat(ChangingData.Select(t => (t, ToolEffect.ChangesData)));
+            .Concat(ChangingData.Concat(Captains).Select(t => (t, ToolEffect.ChangesData)));
 
     /// <summary>The name of the tool that lists the bot's slash commands, offered only to hosts that have them (<c>ChatHost.HasSlashCommands</c>).</summary>
     public const string ListSlashCommands = "list_slash_commands";
@@ -172,10 +175,10 @@ public static class GrifTools
     public static readonly string[] PrivateChat = [.. Chat, .. PrivateOnly, .. Staff.SelectMany(Methods).Select(Name)];
 
     /// <summary>
-    /// Every tool, as the MCP server gives them (<see cref="All"/>), each for its roles: for a chat in private (in public, <see cref="EveryPublic"/>) with a model that picks well from
+    /// Every tool, as the MCP server gives them (<see cref="All"/>) but captains' (<see cref="Captains"/>), each for its roles: for a chat in private (in public, <see cref="EveryPublic"/>) with a model that picks well from
     /// a long list (the chat model option EveryTool), so it can answer what the short list can't (every season, a Late League season).
     /// </summary>
-    public static readonly string[] Every = [.. All.SelectMany(set => Methods(set.Type)).Select(Name)];
+    public static readonly string[] Every = [.. All.Where(set => !Captains.Contains(set.Type)).SelectMany(set => Methods(set.Type)).Select(Name)];
 
     /// <summary>
     /// Every tool but staff's (<see cref="Staff"/>) and <see cref="PrivateOnly"/>'s: for a chat in public (a Discord channel) with a model that picks well from a long list

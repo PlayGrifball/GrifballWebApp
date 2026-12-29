@@ -1,5 +1,6 @@
 ﻿using GrifballWebApp.Application.Identity;
 using GrifballWebApp.Application.Database;
+using GrifballWebApp.Application.Draft;
 using GrifballWebApp.Domain.League;
 using GrifballWebApp.Domain.Players;
 using GrifballWebApp.Domain.Shared;
@@ -75,6 +76,9 @@ public class TeamService
             })
             .ToListAsync(ct);
     }
+
+    /// <summary>The season's bid draft as its board shows it; null for a season drafted in turns.</summary>
+    public Task<BidDraftDto?> GetBidDraft(int seasonID, CancellationToken ct = default) => new BidDraftService(_context, _locks, _time).BoardAsync(seasonID, ct);
 
     /// <returns>The new team's name when adding a captain (the signup's team name, or "&lt;name&gt;'s Team"); null for a resort.</returns>
     public async Task<string?> AddCaptain(CaptainPlacementDto dto, bool resortOnly, CancellationToken ct = default)

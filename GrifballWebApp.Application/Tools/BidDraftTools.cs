@@ -21,13 +21,11 @@ public class BidDraftTools(ToolCaller caller, SeasonService seasons, SeasonVisib
 }
 
 /// <summary>
-/// What captains and staff do in a bid draft, as its draft board and /draft do it, on the same service: bidding, setting how a season
-/// is drafted and what players are worth, taking a bid away, ending the bidding. The service's refusal is the answer.
+/// A captain's bid in a bid draft, as its draft board and /draft bid make it, on the same service, whose refusal is the answer. Apart
+/// from staff's tools: the chats give a player no tool that changes data, so only the MCP server has it.
 /// </summary>
-public class BidDraftActionTools(ToolCaller caller, SeasonService seasons, SeasonVisibility visibility, BidDraftService bids)
+public class BidTools(ToolCaller caller, SeasonService seasons, SeasonVisibility visibility, BidDraftService bids)
 {
-    private Task<int> Season(int? seasonID, CancellationToken ct) => StaffSeasons.SeasonOrDefault(seasons, visibility, caller, seasonID, SeasonPurpose.Upcoming, ct);
-
     [Description("Bids on a player in a season's bid draft (get_bid_draft has the players and the lowest bid each takes): for your own team when "
         + "you are a captain, or, as a commissioner or sysadmin, for the captain named. A bid can't be taken back.")]
     [ToolRoles(SiteRoles.Player, SiteRoles.Commissioner, SiteRoles.Sysadmin)]
@@ -39,8 +37,18 @@ public class BidDraftActionTools(ToolCaller caller, SeasonService seasons, Seaso
         CancellationToken ct = default)
     {
         caller.RequireRolesOf();
-        return await bids.BidAsync(await Season(seasonID, ct), new PlaceBidDto { PersonID = personID, Amount = amount, CaptainID = captainID }, caller.Me(), ct) + ".";
+        var season = await StaffSeasons.SeasonOrDefault(seasons, visibility, caller, seasonID, SeasonPurpose.Upcoming, ct);
+        return await bids.BidAsync(season, new PlaceBidDto { PersonID = personID, Amount = amount, CaptainID = captainID }, caller.Me(), ct) + ".";
     }
+}
+
+/// <summary>
+/// What staff do in a bid draft, as its draft board and /admin draft do it, on the same service: setting how a season is drafted and
+/// what players are worth, taking a bid away, ending the bidding. The service's refusal is the answer.
+/// </summary>
+public class BidDraftActionTools(ToolCaller caller, SeasonService seasons, SeasonVisibility visibility, BidDraftService bids)
+{
+    private Task<int> Season(int? seasonID, CancellationToken ct) => StaffSeasons.SeasonOrDefault(seasons, visibility, caller, seasonID, SeasonPurpose.Upcoming, ct);
 
     [Description("Sets how a season is drafted (in turns, snake, or by bids; until the draft starts) and a bid draft's rules (while the captains are "
         + "unlocked), as the season editor does. What is left out stays as it is. Commissioners and sysadmins.")]

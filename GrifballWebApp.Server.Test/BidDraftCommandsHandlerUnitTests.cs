@@ -262,7 +262,7 @@ public class BidDraftCommandsHandlerUnitTests : SqliteGrifballContextFixture
         var value = await staff.SetPlayerValue(_capA.Id, 100, id);
         var noValue = await staff.SetPlayerValue(_capB.Id, null, id);
         await Teams().LockCaptains(id, @lock: true);
-        var bid = await Tools(_capA, "Player").PlaceBid(_ace.Id, 50, seasonID: id);
+        var bid = await new BidTools(new ToolCaller(_capA.Id, ["Player"]), Seasons(), Visibility(), Bids()).PlaceBid(_ace.Id, 50, seasonID: id);
         var board = await reader.GetBidDraft(id);
         var refused = await Assert.ThrowsAsync<ToolException>(() => Tools(_capA, "Player").RemoveBid(_ace.Id, id));
         var removed = await staff.RemoveBid(_ace.Id, id);

@@ -45,7 +45,7 @@ public sealed record QueueLiveDto(int Count);
 /// notice, and its pages read again.
 /// </summary>
 public class LiveSnapshots(TeamService teams, SeasonService seasons, TeamStandingsService standings, MatchPlannerService planner,
-    HomeEventsService events, IQueueRepository queue, IBracketService brackets, TeamPage.TeamPageService teamPages, BidDraftService? bids = null)
+    HomeEventsService events, IQueueRepository queue, IBracketService brackets, TeamPage.TeamPageService teamPages)
 {
     /// <summary>The payloads' types: the client's models have them too (the OpenAPI document's schemas).</summary>
     public static readonly Type[] Types = [typeof(DraftLiveDto), typeof(SeasonLiveDto), typeof(BracketLiveDto),
@@ -72,7 +72,7 @@ public class LiveSnapshots(TeamService teams, SeasonService seasons, TeamStandin
         return kind switch
         {
             LiveTopics.DraftKind => new DraftLiveDto(id, await teams.GetTeams(id, ct), await teams.GetPlayerPool(id, ct),
-                await teams.AreCaptainsLocked(id, ct), bids is null ? null : await bids.BoardAsync(id, ct)),
+                await teams.AreCaptainsLocked(id, ct), await teams.GetBidDraft(id, ct)),
             LiveTopics.SeasonKind => new SeasonLiveDto(id, await seasons.GetSeasonSummary(id, ct), await standings.GetTeamStandings(id, ct),
                 await planner.GetScheduledMatches(id, ct), await planner.GetUnscheduledMatches(id, ct),
                 await planner.GetSeasonCalendar(id, ct), await seasons.GetSeasonPlayerStats(id, null, ct)),

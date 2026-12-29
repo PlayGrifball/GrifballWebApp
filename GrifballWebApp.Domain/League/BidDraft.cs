@@ -147,11 +147,13 @@ public class BidDraft : RaisesDomainEvents
     public int LowestBidOn(int userID)
         => OpenBidOn(userID)?.HighestBid + MinimumRaise ?? Math.Max(MinimumBid, ValueOf(userID) ?? 0);
 
+    private static TeamPlayer? CaptainOf(Team team) => team.TeamPlayers.FirstOrDefault(p => team.IsCaptainedBy(p.UserID));
+
     /// <summary><paramref name="team"/>'s money (its roster loaded).</summary>
     public BidMoney MoneyOf(Team team)
     {
         ArgumentNullException.ThrowIfNull(team);
-        var captain = team.TeamPlayers.FirstOrDefault(p => team.IsCaptainedBy(p.UserID));
+        var captain = CaptainOf(team);
         var budget = Math.Max(0, Budget - (captain is null ? 0 : ValueOf(captain.UserID) ?? 0));
         var spent = team.TeamPlayers.Sum(p => p.WinningBid ?? 0);
         var bids = _players.Where(p => p.HighestBid is not null && p.TeamID == team.TeamID).ToList();
@@ -276,10 +278,10 @@ public class BidDraft : RaisesDomainEvents
         if (IsBidding(teams))
             return null;
         return teams
-            .Where(t => t.CaptainID is not null && t.TeamPlayers.Count < TeamSize + ExtraPicks)
+            .Where(t => CaptainOf(t) is not null && t.TeamPlayers.Count < TeamSize + ExtraPicks)
             .OrderBy(t => t.TeamPlayers.Count)
             .ThenByDescending(t => MoneyOf(t).Budget)
-            .ThenBy(t => t.TeamPlayers.FirstOrDefault(p => t.IsCaptainedBy(p.UserID))?.DraftCaptainOrder)
+            .ThenBy(t => CaptainOf(t)?.DraftCaptainOrder)
             .FirstOrDefault();
     }
 
