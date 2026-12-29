@@ -12,6 +12,7 @@ internal sealed class SeasonDashboardServiceUnitTests : ApplicationDbContextTest
 {
     private const string OnATeam = "Everyone who signed up is on a team";
     private static readonly DateTime Now = DateTime.UtcNow;
+    private static readonly string[] LatestFirst = ["Next", "Running", "Ended"];
 
     private Task<SeasonDashboardDto?> Get(int? seasonID = null) => new SeasonDashboardService(Context).GetAsync(seasonID);
 
@@ -76,7 +77,7 @@ internal sealed class SeasonDashboardServiceUnitTests : ApplicationDbContextTest
             Assert.That(next!.SeasonName, Is.EqualTo("Next"));
             Assert.That((await Get())!.SeasonName, Is.EqualTo("Running"));
             Assert.That((await Get(999))!.SeasonID, Is.EqualTo(running.SeasonID), "no such season: the default");
-            Assert.That((await service.ListAsync()).Select(s => s.SeasonName), Is.EqualTo(new[] { "Next", "Running", "Ended" }));
+            Assert.That((await service.ListAsync()).Select(s => s.SeasonName), Is.EqualTo(LatestFirst));
         }
     }
 
