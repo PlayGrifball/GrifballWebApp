@@ -100,20 +100,20 @@ public class SeasonRulesToolsAndCommandsUnitTests : SqliteGrifballContextFixture
     {
         var season = await AddSeason("Winter");
         CommissionerTools StaffTools(ToolCaller caller) => new(caller, Seasons(), new SeasonVisibility(Db, _time), null!, null!, null!, null!, null!, null!, null!, RulesService());
-        var none = Assert.ThrowsAsync<ToolException>(() => StaffTools(new ToolCaller(5, Staff)).PublishSeasonRules(seasonID: season.SeasonID));
+        var none = await Assert.ThrowsAsync<ToolException>(() => StaffTools(new ToolCaller(5, Staff)).PublishSeasonRules(seasonID: season.SeasonID));
         await RulesService().WriteAsync(season.SeasonID, Rules);
 
         var published = await StaffTools(new ToolCaller(5, Staff)).PublishSeasonRules(seasonID: season.SeasonID);
         var publishedNow = (await RulesService().GetAsync(season.SeasonID, staff: false)).IsPublished;
         var back = await StaffTools(new ToolCaller(5, Staff)).PublishSeasonRules(publish: false, seasonID: season.SeasonID);
-        var asPlayer = Assert.ThrowsAsync<ToolException>(() => StaffTools(new ToolCaller(6, ["Player"])).PublishSeasonRules(seasonID: season.SeasonID));
+        var asPlayer = await Assert.ThrowsAsync<ToolException>(() => StaffTools(new ToolCaller(6, ["Player"])).PublishSeasonRules(seasonID: season.SeasonID));
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(none.Message, Is.EqualTo("This season has no rules yet: write them first."));
+            Assert.That(none!.Message, Is.EqualTo("This season has no rules yet: write them first."));
             Assert.That((published, publishedNow), Is.EqualTo(("The rules are published.", true)));
             Assert.That(back, Does.Contain("draft again"));
-            Assert.That(asPlayer.Message, Does.Contain("Commissioner"));
+            Assert.That(asPlayer!.Message, Does.Contain("Commissioner"));
             Assert.That((await RulesService().GetAsync(season.SeasonID, staff: false)).IsPublished, Is.False);
         }
     }
@@ -145,7 +145,7 @@ public class SeasonRulesToolsAndCommandsUnitTests : SqliteGrifballContextFixture
         {
             Assert.That(shown, Does.EndWith("\n\n…\n[Read all of the rules](https://grif.test/season/1/rules)"));
             Assert.That(shown.Split("\n\n").Take(3), Is.All.EqualTo(paragraph), "Whole paragraphs");
-            Assert.That(shown.Length, Is.LessThan(4096));
+            Assert.That(shown, Has.Length.LessThan(4096));
             Assert.That(uncut, Is.EqualTo(paragraph));
         }
     }

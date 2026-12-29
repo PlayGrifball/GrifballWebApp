@@ -87,15 +87,15 @@ internal sealed class SeasonRulesServiceTests : ApplicationDbContextTests
     public async Task Write_RefusesWhatIsNotADocument_ASeasonThatIsNotThere_AndPublishingNothing()
     {
         var season = await AddSeason("One");
+        var missing = await Assert.ThrowsAsync<SeasonRefusedException>(() => Service.WriteAsync(season.SeasonID + 99, Doc("x")));
+        var nothing = await Assert.ThrowsAsync<SeasonRefusedException>(() => Service.PublishAsync(season.SeasonID, true));
 
         using (Assert.EnterMultipleScope())
         {
             Assert.That(() => Service.WriteAsync(season.SeasonID, "nonsense"), Throws.TypeOf<RichTextRuleException>());
             Assert.That(await Service.GetAsync(season.SeasonID, staff: true), Has.Property(nameof(SeasonRulesDto.Content)).Null, "Refused: nothing saved");
-            var missing = Assert.ThrowsAsync<SeasonRefusedException>(() => Service.WriteAsync(season.SeasonID + 99, Doc("x")));
-            Assert.That(missing.Status, Is.EqualTo(404));
-            var nothing = Assert.ThrowsAsync<SeasonRefusedException>(() => Service.PublishAsync(season.SeasonID, true));
-            Assert.That(nothing.Message, Is.EqualTo("This season has no rules yet: write them first."));
+            Assert.That(missing!.Status, Is.EqualTo(404));
+            Assert.That(nothing!.Message, Is.EqualTo("This season has no rules yet: write them first."));
         }
     }
 
@@ -142,10 +142,13 @@ internal sealed class SeasonRulesServiceTests : ApplicationDbContextTests
         var next = await AddSeason("Next");
         await Service.WriteAsync(next.SeasonID, Doc("mine"));
 
+        var noRules = await Assert.ThrowsAsync<SeasonRefusedException>(() => Service.CopyAsync(next.SeasonID, old.SeasonID));
+        var fromItself = await Assert.ThrowsAsync<SeasonRefusedException>(() => Service.CopyAsync(next.SeasonID, next.SeasonID));
+
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(Assert.ThrowsAsync<SeasonRefusedException>(() => Service.CopyAsync(next.SeasonID, old.SeasonID)).Message, Is.EqualTo(SeasonRulesService.NoRulesToCopy));
-            Assert.That(Assert.ThrowsAsync<SeasonRefusedException>(() => Service.CopyAsync(next.SeasonID, next.SeasonID)).Message, Is.EqualTo(SeasonRulesService.CopyFromItself));
+            Assert.That(noRules!.Message, Is.EqualTo(SeasonRulesService.NoRulesToCopy));
+            Assert.That(fromItself!.Message, Is.EqualTo(SeasonRulesService.CopyFromItself));
             Assert.That((await Service.GetAsync(next.SeasonID, staff: true)).Content, Is.EqualTo(Doc("mine")), "Refused: unchanged");
         }
     }
