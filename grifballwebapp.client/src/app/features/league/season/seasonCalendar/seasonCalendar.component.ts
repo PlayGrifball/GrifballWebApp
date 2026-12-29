@@ -65,23 +65,24 @@ export function calendarTeams(matches: readonly CalendarMatchDto[]): CalendarTea
     } @else if (failing()) {
       <p class="hud-empty hud-empty--error" role="alert">The calendar couldn't be loaded. Refresh the page to try again.</p>
     } @else {
-      @if (teams().length > 0) {
-        <mat-form-field appearance="outline" class="hud-field-inline season-calendar__team" subscriptSizing="dynamic">
-          <mat-label>Team</mat-label>
-          <mat-select [value]="teamID()" (selectionChange)="picked.set($event.value)" [canSelectNullableOptions]="true">
-            <mat-option [value]="null">All teams</mat-option>
-            @for (team of teams(); track team.teamID) {
-              <mat-option [value]="team.teamID">{{team.name}}</mat-option>
-            }
-          </mat-select>
-        </mat-form-field>
-      }
-      <app-match-calendar [of]="seasonID()" [matches]="matches()" [notes]="notes()" [archived]="archived()" />
+      <app-match-calendar [of]="seasonID()" [matches]="matches()" [notes]="notes()" [archived]="archived()">
+        @if (teams().length > 0) {
+          <mat-form-field appearance="outline" class="hud-field-inline season-calendar__team" subscriptSizing="dynamic">
+            <mat-label>Team</mat-label>
+            <mat-select [value]="teamID()" (selectionChange)="picked.set($event.value)" [canSelectNullableOptions]="true">
+              <mat-option [value]="null">All teams</mat-option>
+              @for (team of teams(); track team.teamID) {
+                <mat-option [value]="team.teamID">{{team.name}}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+        }
+      </app-match-calendar>
     }
   `,
   styles: `
-    :host { display: flex; flex-direction: column; gap: 16px; }
-    .season-calendar__team { width: min(360px, 100%); }
+    :host { display: block; }
+    .season-calendar__team { width: min(320px, 100%); }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [SeasonCalendarStore],

@@ -888,8 +888,9 @@ export const OVERLAYS: Overlay[] = [
     setup: async page => {
       const calendar = page.locator('app-match-calendar');
       await expect(calendar.locator('.cal-match').first()).toBeVisible();
-      await calendar.evaluate(element => element.scrollIntoView({ block: 'start' }));
-      return calendar.getByRole('heading', { name: 'October 2026' });
+      await expect(calendar.getByRole('heading', { name: 'October 2026' })).toBeVisible();
+      // The month's last match, so its weeks with matches are on the screenshots
+      return calendar.locator('.cal-match').last();
     },
     close: null,
   })),
