@@ -1,0 +1,84 @@
+:host {
+  display: block;
+}
+
+.awards-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+
+  > .hud-kicker { margin: 0; }
+}
+
+.awards-list, .awards-winner-rows, .awards-winners, .awards-candidates {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.awards-item {
+  padding: 12px 0;
+  border-top: 1px solid var(--hud-border, rgba(255, 255, 255, 0.12));
+  overflow-wrap: anywhere;
+
+  &:first-child { border-top: 0; }
+}
+
+.awards-item__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.awards-item__actions { margin-top: 8px; }
+
+.awards-winners { margin: 4px 0; }
+
+.awards-pill {
+  padding: 1px 8px;
+  border: 1px solid currentColor;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.awards-pill--draft { opacity: 0.75; border-style: dashed; }
+
+.awards-field {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+
+.awards-winner-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto auto auto;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.awards-winner-row__name { overflow-wrap: anywhere; }
+
+.awards-candidates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+.awards-add { margin: 12px 0; }
+
+// On a phone each winner is a stack: its name and value, then its buttons
+@media (max-width: 600px) {
+  .awards-winner-row {
+    grid-template-columns: repeat(3, auto);
+    justify-content: start;
+
+    > .awards-winner-row__name, > .awards-winner-row__value { grid-column: 1 / -1; }
+  }
+}

@@ -1,0 +1,176 @@
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
+import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatSelectModule } from '@angular/material/select';
+import { RouterLink } from '@angular/router';
+import type { QuickSearchPlayerDto, SeasonAwardWinnerDto, StaffSeasonAwardDto, SuggestedSeasonAwardDto } from '@api/models';
+import { SearchBoxComponent } from '@shared/searchBox/searchBox.component';
+import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
+import { SeasonAwardsEditStore } from './seasonAwardsEdit.store';
+
+/** A winner on the form: a player, a team, or a player of a team, with the name to show and an optional value. */
+export interface WinnerRow {
+  userID: number | null;
+  teamID: number | null;
+  label: string;
+  value: string;
+}
+
+/** The most characters an award's name, and a winner's value, can have (the API's columns). */
+export const NAME_MAX = 100;
+export const VALUE_MAX = 50;
+
+/** A winner as the form edits it, from the one the page shows. */
+export function rowOf(winner: SeasonAwardWinnerDto): WinnerRow {
+  return {
+    userID: winner.userID,
+    teamID: winner.teamID,
+    label: winner.userID != null && winner.teamName ? `${winner.name} (${winner.teamName})` : winner.name,
+    value: winner.value ?? '',
+  };
+}
+
+/**
+ * The staff's awards editor for a season (#885): give, change, remove and put in order the awards staff give, publish them to the
+ * season's page and the winners' profiles, and start one from what the season's leaders could be given. The archive's awards
+ * are listed but only its import changes them. Prepared awards are drafts only staff see.
+ */
+@Component({
+  selector: 'app-season-awards-edit',
+  templateUrl: './seasonAwardsEdit.component.html',
+  styleUrl: './seasonAwardsEdit.component.scss',
+  imports: [ReactiveFormsModule, MatFormFieldModule, MatSelectModule, RouterLink, SearchBoxComponent, SkeletonComponent],
+  providers: [SeasonAwardsEditStore],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class SeasonAwardsEditComponent {
+  private readonly store = inject(SeasonAwardsEditStore);
+
+  readonly seasonID = input.required<number>();
+
+  readonly awards = this.store.awards;
+  readonly firstLoad = this.store.firstLoad;
+  readonly failed = this.store.failed;
+  readonly suggestions = this.store.suggestions;
+  readonly teams = this.store.teams;
+  readonly busy = this.store.busy;
+  readonly candidates = this.store.candidates;
+
+  readonly nameMax = NAME_MAX;
+  readonly valueMax = VALUE_MAX;
+
+  /** The awards staff gave, which they change; the archive's are shown apart. */
+  readonly given = computed(() => this.awards().filter(a => a.givenByStaff));
+  readonly archived = computed(() => this.awards().filter(a => !a.givenByStaff));
+  /** How many of staff's awards are still drafts. */
+  readonly drafts = computed(() => this.given().filter(a => !a.isPublished).length);
+
+  /** The award being edited by its name (null: a new one), and whether the form is open. */
+  readonly editing = signal<string | null>(null);
+  readonly formOpen = signal(false);
+  readonly name = new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(NAME_MAX)] });
+  readonly winners = signal<WinnerRow[]>([]);
+  /** What is typed to find a player to add. */
+  readonly query = signal('');
+
+  constructor() {
+    this.store.seasonID.use(this.seasonID);
+    effect(() => this.store.find(this.query()));
+  }
+
+  /** The form can be saved: a name and a winner. */
+  readonly canSave = computed(() => this.winners().length > 0 && !this.busy());
+
+  newAward(): void {
+    this.open(null, '', []);
+  }
+
+  edit(award: StaffSeasonAwardDto): void {
+    this.open(award.name, award.name, award.winners.map(rowOf));
+  }
+
+  /** Starts a new award from a suggestion: its name and leaders, for staff to change or drop. */
+  use(suggestion: SuggestedSeasonAwardDto): void {
+    this.open(null, suggestion.name, suggestion.winners.map(rowOf));
+  }
+
+  private open(editing: string | null, name: string, winners: WinnerRow[]): void {
+    this.editing.set(editing);
+    this.name.setValue(name);
+    this.winners.set(winners);
+    this.query.set('');
+    this.formOpen.set(true);
+  }
+
+  cancel(): void {
+    this.formOpen.set(false);
+    this.query.set('');
+  }
+
+  addPlayer(player: QuickSearchPlayerDto): void {
+    if (!this.winners().some(w => w.userID === player.userID && w.teamID == null))
+      this.winners.update(rows => [...rows, { userID: player.userID, teamID: null, label: player.name, value: '' }]);
+    this.query.set('');
+    this.store.clearCandidates();
+  }
+
+  addTeam(teamID: number): void {
+    const team = this.teams().find(t => t.teamID === teamID);
+    if (team && !this.winners().some(w => w.userID == null && w.teamID === teamID))
+      this.winners.update(rows => [...rows, { userID: null, teamID, label: team.teamName, value: '' }]);
+  }
+
+  setValue(index: number, value: string): void {
+    this.winners.update(rows => rows.map((r, i) => i === index ? { ...r, value } : r));
+  }
+
+  removeWinner(index: number): void {
+    this.winners.update(rows => rows.filter((_, i) => i !== index));
+  }
+
+  moveWinner(index: number, by: -1 | 1): void {
+    this.winners.update(rows => swap(rows, index, index + by));
+  }
+
+  save(event: Event): void {
+    event.preventDefault();
+    if (this.name.invalid || !this.canSave())
+      return;
+    const request = {
+      name: this.name.value.trim(),
+      winners: this.winners().map(w => ({ userID: w.userID, teamID: w.teamID, value: w.value.trim() || null })),
+    };
+    const current = this.editing();
+    const done = () => this.cancel();
+    if (current === null)
+      this.store.give(request, done);
+    else
+      this.store.change(current, request, done);
+  }
+
+  remove(award: StaffSeasonAwardDto): void {
+    this.store.remove(award.name);
+  }
+
+  /** Moves one of staff's awards up or down the list. */
+  move(award: StaffSeasonAwardDto, by: -1 | 1): void {
+    const names = this.given().map(a => a.name);
+    this.store.arrange(swap(names, names.indexOf(award.name), names.indexOf(award.name) + by));
+  }
+
+  publish(award?: StaffSeasonAwardDto): void {
+    this.store.publish(award ? [award.name] : []);
+  }
+
+  withdraw(award: StaffSeasonAwardDto): void {
+    this.store.withdraw([award.name]);
+  }
+}
+
+/** The list with the items at two places swapped; the same list when either is outside it. */
+export function swap<T>(list: readonly T[], a: number, b: number): T[] {
+  const copy = [...list];
+  if (a >= 0 && b >= 0 && a < copy.length && b < copy.length)
+    [copy[a], copy[b]] = [copy[b], copy[a]];
+  return copy;
+}

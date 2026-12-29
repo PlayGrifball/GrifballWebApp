@@ -106,6 +106,13 @@ export const APP_ROUTES: Routes = [
     data: COMMISSIONER_AREA
   },
   {
+    path: 'seasonAwardsEdit/:seasonID',
+    loadComponent: () => import('./features/league/seasonEdit/seasonAwardsEdit/seasonAwardsEdit.component').then(m => m.SeasonAwardsEditComponent),
+    title: 'Season Awards',
+    canActivate: [isStaffGuard],
+    data: COMMISSIONER_AREA
+  },
+  {
     path: 'sysadmin',
     loadComponent: () => import('./features/admin/sysAdmin/sysAdmin.component').then(m => m.SysAdminComponent),
     title: 'SysAdmin',

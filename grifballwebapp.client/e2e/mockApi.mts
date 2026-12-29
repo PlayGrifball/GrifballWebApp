@@ -346,6 +346,7 @@ const profileStats = (userID: number, gamertag: string | null): ProfileStatsDto 
   regionName: 'Central North America',
   profilePicture: 'Emblem',
   pastGamertags: [],
+  awards: [{ seasonAwardID: 1, season: seasonInfo(12, { leagueName: 'Grifball League', leagueSlug: 'gl', division: 'Pro' }), name: 'MVP', value: null, teamID: 3, teamName: 'Red Rampage' }],
   championships: [
     {
       playerChampionshipID: 1,
@@ -1039,6 +1040,14 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
     '/api/leagues': answer('getLeagues', [{ leagueID: 1, name: 'AGLA' }, { leagueID: 2, name: 'Late League' }]),
     // The times each season offers for signups: weeknights at 7 and 8
     ...Object.fromEntries(Object.keys(seasonNames).map(id => [`/api/seasons/${id}/availability`, answer('getSeasonAvailability', (['Monday', 'Wednesday', 'Thursday'] as DayOfWeek[]).flatMap(dayOfWeek => ['19:00:00', '20:00:00'].map(time => ({ dayOfWeek, time }))))])),
+    // The awards editor (/seasonAwardsEdit/12): a published and a draft award staff gave, the archive's, and a suggestion
+    '/api/seasons/12/awards/staff': answer('getStaffSeasonAwards', [
+      { name: 'MVP', isPublished: true, givenByStaff: true, winners: [{ userID: 7, teamID: 1, name: 'Plasma Pete', teamName: 'Red Rampage', value: null }] },
+      { name: 'Best Duo', isPublished: false, givenByStaff: true, winners: [{ userID: 8, teamID: null, name: 'Banshee Bri', teamName: null, value: null }, { userID: 9, teamID: null, name: 'Warthog Wes', teamName: null, value: '#1' }] },
+    ]),
+    '/api/seasons/12/awards/suggestions': answer('getSuggestedSeasonAwards', [
+      { name: 'Most Kills', basis: 'Kills in the regular season: 134', winners: [{ userID: 7, teamID: 1, name: 'Plasma Pete', teamName: 'Red Rampage', value: '134' }] },
+    ]),
     '/api/halo/check': answer('checkStatus', { text: 'Signed in to Halo Infinite (token valid for 41 minutes)' }),
     // The Infinite Client page in the default Gateway mode: the gateway's in-cluster address, plain HTTP as the chart's is
     // eslint-disable-next-line sonarjs/no-clear-text-protocols -- the Halo gateway's in-cluster address: plain HTTP inside the cluster

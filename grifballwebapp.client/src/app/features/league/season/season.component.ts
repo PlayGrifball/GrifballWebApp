@@ -17,6 +17,7 @@ import { seasonFormatLabel } from '@shared/seasonFormats';
 import { fromRequiredApiDate } from '@shared/apiDates';
 import { SeasonChampionsComponent } from './seasonChampions/seasonChampions.component';
 import { SeasonAwardsComponent } from './seasonAwards/seasonAwards.component';
+import { SeasonDraftAwardsComponent } from './seasonAwards/seasonDraftAwards.component';
 import { SeasonPlayerStatsComponent } from './seasonPlayerStats/seasonPlayerStats.component';
 import { type LeaderboardMetric, METRIC_MAP, type StatPhase } from './seasonPlayerStats/seasonLeaderboard';
 import { VodListComponent } from '@shared/vodList/vodList.component';
@@ -76,6 +77,7 @@ function describeChampions(champions: SeasonSummaryDto['champions']): string | n
         SeasonPhaseBarComponent,
         SeasonChampionsComponent,
         SeasonAwardsComponent,
+        SeasonDraftAwardsComponent,
         SeasonPlayerStatsComponent,
         VodListComponent,
         SkeletonComponent,

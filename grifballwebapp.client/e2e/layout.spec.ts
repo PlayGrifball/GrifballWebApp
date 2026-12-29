@@ -144,6 +144,8 @@ const PAGES: PageCase[] = [
     parts: ['text:app-season-edit h1', 'app-season-edit section.hud-panel'] },
   { name: 'season-availability', sheet: 'season-editor', path: '/seasonAvailability/12', role: 'admin', ready: 'app-season-availability mtx-datetimepicker-toggle',
     parts: ['text:app-season-availability h1'] },
+  { name: 'season-awards-edit', sheet: 'season-editor', path: '/seasonAwardsEdit/12', role: 'admin', ready: 'app-season-awards-edit .awards-item',
+    parts: ['text:app-season-awards-edit h1', 'app-season-awards-edit section.hud-panel'] },
   { name: 'blog-editor', path: '/blog/new', role: 'admin', ready: 'app-rich-text-editor .ProseMirror',
     parts: ['text:app-blog-editor h1', 'app-rich-text-editor'] },
   { name: 'late-league-event-form', path: '/late-league/events/new', role: 'admin', ready: 'app-late-league-event-form mat-select',

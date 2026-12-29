@@ -137,6 +137,7 @@ describe('ProfileComponent', () => {
         isDummyUser: false,
         pastGamertags: [],
         championships: [],
+        awards: [],
         careerByGame: [],
         overallCareer: null,
         seasons: []
@@ -255,7 +256,7 @@ describe('ProfileComponent', () => {
 
   describe('when the route moves to another user (Profile in the header)', () => {
     const stats = (userID: number, gamertag: string) => ({
-      userID, gamertag, displayName: gamertag, isDummyUser: false, pastGamertags: [], championships: [], careerByGame: [], overallCareer: null, seasons: [],
+      userID, gamertag, displayName: gamertag, isDummyUser: false, pastGamertags: [], championships: [], awards: [], careerByGame: [], overallCareer: null, seasons: [],
     });
 
     it("loads the new user's profile in place of the one shown, keeping nothing of the previous one", () => {
@@ -338,6 +339,7 @@ describe('ProfileComponent', () => {
       displayName: 'Master Chief',
       isDummyUser: false,
       pastGamertags: ['John-117'],
+      awards: [],
       championships: [
         {
           playerChampionshipID: 1,
@@ -544,7 +546,7 @@ describe('ProfileComponent linked accounts', () => {
     http.expectOne('/api/users/21/gamertag').flush({ gamertag: 'MasterChief' });
     http.expectOne('/api/users/21/stats').flush({
       userID: 21, gamertag: 'MasterChief', displayName: 'MasterChief', isDummyUser: false,
-      pastGamertags: [], championships: [], careerByGame: [], overallCareer: null, seasons: [],
+      pastGamertags: [], championships: [], awards: [], careerByGame: [], overallCareer: null, seasons: [],
       lateLeague: [
         { ...line, matchmakingSeasonID: 8, matchmakingSeasonName: 'Late League Season 8 (Halo 3)', gameVersionID: 1, gameVersionName: 'Halo 3', gameVersionSlug: 'halo3', source: 'Recorded' },
         { ...line, matchmakingSeasonID: null, matchmakingSeasonName: null, gameVersionID: 6, gameVersionName: 'Halo Infinite', gameVersionSlug: 'infinite', source: 'Matches', kdRatio: null, kdSpread: null, winPercent: null },
@@ -576,7 +578,7 @@ describe('ProfileComponent linked accounts', () => {
     http.expectOne('/api/users/21/gamertag').flush({ gamertag: 'MasterChief' });
     http.expectOne('/api/users/21/stats').flush({
       userID: 21, gamertag: 'MasterChief', displayName: 'MasterChief', isDummyUser: false,
-      pastGamertags: [], championships: [], careerByGame: [], overallCareer: null, seasons: [],
+      pastGamertags: [], championships: [], awards: [], careerByGame: [], overallCareer: null, seasons: [],
       lateLeague: [
         { ...line, matchmakingSeasonID: 8, matchmakingSeasonName: 'Late League Season 8 (Halo 3)', gameVersionID: 1, gameVersionName: 'Halo 3', gameVersionSlug: 'halo3', source: 'Recorded' },
         { ...line, gamesDecidedByVote: 3, matchmakingSeasonID: null, matchmakingSeasonName: null, gameVersionID: 6, gameVersionName: 'Halo Infinite', gameVersionSlug: 'infinite', source: 'Matches' },
@@ -600,7 +602,7 @@ describe('ProfileComponent linked accounts', () => {
     http.expectOne('/api/users/21/gamertag').flush({ gamertag: 'MasterChief' });
     const stats = {
       userID: 21, gamertag: 'MasterChief', displayName: 'MasterChief', isDummyUser: false,
-      pastGamertags: [], championships: [], careerByGame: [], overallCareer: null, seasons: [], lateLeague: [],
+      pastGamertags: [], championships: [], awards: [], careerByGame: [], overallCareer: null, seasons: [], lateLeague: [],
       serviceRecord: { mmr: 1100, all: totals, league: totals, matchmaking: totals },
     };
     http.expectOne('/api/users/21/stats').flush(stats);
@@ -681,7 +683,7 @@ describe('ProfileComponent: region and identity', () => {
     if (found)
       stats.flush({
         userID: 21, gamertag: 'Sgt Grif', displayName: null, isDummyUser: false, regionID: regionName ? 2 : null, regionName,
-        pastGamertags: [], championships: [], careerByGame: [], overallCareer: null, seasons: [],
+        pastGamertags: [], championships: [], awards: [], careerByGame: [], overallCareer: null, seasons: [],
       });
     else
       stats.flush('Not found', { status: 404, statusText: 'Not Found' });
