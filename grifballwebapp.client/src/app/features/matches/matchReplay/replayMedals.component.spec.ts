@@ -36,6 +36,8 @@ describe('ReplayMedalsComponent', () => {
     for (const camera of ['third', 'follow', 'first'] as const) {
       playback.camera.set(camera);
       await settle();
+      // (a file is read in its own time)
+      while (names().length === 0) await settle();
       expect(names()).toEqual(['Triple Kill', 'Double Kill']);
     }
     expect(medals).toHaveBeenCalledTimes(1);
