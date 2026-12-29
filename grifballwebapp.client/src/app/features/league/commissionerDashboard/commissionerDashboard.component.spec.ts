@@ -20,8 +20,9 @@ const season: SeasonDashboardDto = {
   seasonID: 12, seasonName: 'Winter', stage: 'Drafting', nextLabel: 'Season starts', nextAt: '2027-01-05T00:00:00Z', signupCount: 24, willCaptainCount: 5,
   teamCount: 4, matchCount: 10, decidedMatchCount: 3,
   checklist: [
-    { title: 'Captains locked', done: true, detail: null, link: '/season/12/draft' },
-    { title: 'Everyone who signed up is on a team', done: false, detail: '3 without a team', link: '/season/12/draft' },
+    { title: 'Captains locked', done: true, detail: null, link: '/season/12/draft', optional: false },
+    { title: 'Everyone who signed up is on a team', done: false, detail: '3 without a team', link: '/season/12/draft', optional: false },
+    { title: 'Rules published', done: false, detail: null, link: '/seasonRulesEdit/12', optional: true },
   ],
 };
 
@@ -340,8 +341,10 @@ describe('CommissionerDashboardComponent', () => {
     expect(el.querySelector('.cd-season__head')!.textContent).toContain('Draft');
     expect(el.querySelector('.cd-season__head')!.textContent).toContain('Season starts');
     const checks = Array.from(el.querySelectorAll<HTMLAnchorElement>('.cd-check'));
-    expect(checks.map(c => c.classList.contains('cd-check--done'))).toEqual([true, false]);
+    expect(checks.map(c => c.classList.contains('cd-check--done'))).toEqual([true, false, false]);
     expect(checks[1].textContent).toContain('3 without a team');
+    expect(checks[2].textContent).toContain('Rules published · optional');
+    expect(checks[2].textContent).not.toContain('to do');
     expect(checks[1].getAttribute('href')).toBe('/season/12/draft');
   });
 

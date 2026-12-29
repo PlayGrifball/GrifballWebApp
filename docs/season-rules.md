@@ -7,10 +7,12 @@ season's. They are not [the scheduling rules](database.md) (the numbers a match'
 
 | Who | Can |
 |---|---|
-| Anyone | Read a published season's rules at `/season/:seasonID/rules` (a tab of the season's pages once it has published rules, and a link in the site's footer to the current season's), `/season rules` on Discord, `get_season_rules` for agents |
+| Anyone | Read a published season's rules at `/season/:seasonID/rules` (a tab of the season's pages once it has published rules, and a link on the seasons page to the current season's once it has some), `/season rules` on Discord, `get_season_rules` for agents |
 | Commissioners and sysadmins (`SiteRoles.Staff`) | Also read a draft; write, publish and unpublish at `/seasonRulesEdit/:seasonID` (Commissioner area, linked from the season editor and the dashboard), `/admin rules publish\|unpublish` on Discord, `publish_season_rules` for agents; copy another season's rules |
 
-The text itself comes from the league: the site has none of its own, and ships none, not even as example data.
+The text itself comes from the league: the site has none of its own, and ships none, not even as example data. It starts empty:
+no tab or link leads to a season's rules until it has published some, and the page itself (`/season/:seasonID/rules`) then says
+there are no rules yet.
 
 ## How it is kept
 
@@ -42,8 +44,9 @@ The text itself comes from the league: the site has none of its own, and ships n
 - **Staff audit log:** `SeasonRulesChanged` (written, published, unpublished, copied) is kept, linking to the rules page
   ([staff audit log](staff-audit-log.md)).
 - **Live updates:** the event updates the season's topic, so the tab and the page change by themselves.
-- **Dashboard:** the season's checklist asks for "Rules published" from the time signups open until the playoffs end (not
-  before, and not for a season that has ended or is the archive's).
+- **Dashboard:** the season's checklist has an optional "Rules published" item (`SeasonCheckDto.Optional`, shown as "optional",
+  never urgent and never among what needs attention) from the time signups open until the playoffs end (not before, and not
+  for a season that has ended or is the archive's).
 - **Discord:** `/season rules` shows the published text as an embed; a text over about 3000 characters is cut at a paragraph
   with a link to all of it. `/admin rules publish|unpublish` are staff's.
 - **Agents:** `get_season_rules` (open to everyone) and `publish_season_rules` (staff), see [MCP server](mcp-server.md).

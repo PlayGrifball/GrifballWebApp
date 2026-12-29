@@ -172,8 +172,9 @@ public class SeasonDashboardService
         };
     }
 
-    /// <summary>From signups opening on, players should be able to read the rules they play under.</summary>
-    private static SeasonCheckDto RulesPublished(int seasonID, bool published) => Check("Rules published", published, $"/seasonRulesEdit/{seasonID}");
+    /// <summary>From signups opening on, the rules players play under can be read: optional, and never among what needs attention.</summary>
+    private static SeasonCheckDto RulesPublished(int seasonID, bool published)
+        => new() { Title = "Rules published", Done = published, Link = $"/seasonRulesEdit/{seasonID}", Optional = true };
 
     private async Task<SeasonCheckDto> EveryoneOnATeam(int seasonID, CancellationToken ct)
     {

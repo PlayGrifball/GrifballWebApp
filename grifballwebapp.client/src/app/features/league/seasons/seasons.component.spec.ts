@@ -28,6 +28,7 @@ describe('SeasonsComponent', () => {
     fixture = TestBed.createComponent(SeasonsComponent);
     fixture.detectChanges();
     http.expectOne('/api/seasons/current').flush(12);
+    http.expectOne('/api/seasons/12/rules').flush({ seasonID: 12, isPublished: true, content: '{"type":"doc"}', publishedAt: null });
     http.expectOne(r => r.url === '/api/seasons' && r.params.get('pageSize') === '250' && !r.params.has('leagueID'))
       .flush({ totalCount: all.length, results: all });
     fixture.detectChanges();
@@ -40,7 +41,7 @@ describe('SeasonsComponent', () => {
   /** The filters, in order: league, game, format, year. */
   const selects = () => Array.from(el().querySelectorAll('mat-select'));
 
-  it("links the current season's rules, by the season running now", () => {
+  it("links the current season's rules once it has published some, by the season running now", () => {
     const link = el().querySelector<HTMLAnchorElement>('a.seasons-rules-link')!;
 
     expect(link.textContent).toContain('current season');

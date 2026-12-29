@@ -2,8 +2,8 @@
   <div class="hud-page-head">
     <span class="hud-kicker">&gt; Every season</span>
     <h1 class="hud-title">Seasons</h1>
-    @if (currentSeasonID() > 0) {
-      <a class="hud-text-link seasons-rules-link" [routerLink]="['/season', currentSeasonID(), 'rules']">The current season's rules</a>
+    @if (currentRulesSeasonID() > 0) {
+      <a class="hud-text-link seasons-rules-link" [routerLink]="['/season', currentRulesSeasonID(), 'rules']">The current season's rules</a>
     }
   </div>
 

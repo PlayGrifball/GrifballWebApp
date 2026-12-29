@@ -214,6 +214,9 @@ internal sealed class SeasonDashboardServiceUnitTests : ApplicationDbContextTest
             Assert.That(draft[^1], Is.EqualTo((RulesPublished, false, (string?)null)), "A draft is not published");
             Assert.That(published[^1], Is.EqualTo((RulesPublished, true, (string?)null)));
             Assert.That((await Get(open.SeasonID))!.Checklist[^1].Link, Is.EqualTo($"/seasonRulesEdit/{open.SeasonID}"));
+            Assert.That(published[^1].Item1, Is.EqualTo(RulesPublished));
+            Assert.That(withoutRules.Count(c => c.Item1 == RulesPublished), Is.EqualTo(1));
+            Assert.That((await Get(open.SeasonID))!.Checklist.Where(c => c.Optional).Select(c => c.Title), Is.EqualTo(new[] { RulesPublished }), "The only optional item");
         }
     }
 

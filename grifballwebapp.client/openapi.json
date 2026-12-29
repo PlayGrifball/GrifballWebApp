@@ -23762,6 +23762,7 @@
           "detail",
           "done",
           "link",
+          "optional",
           "title"
         ],
         "type": "object",
@@ -23780,6 +23781,10 @@
           "link": {
             "type": "string",
             "description": "The site's page where it is done (\"/season/12/draft\")."
+          },
+          "optional": {
+            "type": "boolean",
+            "description": "Nice to have, not needed: the page doesn't ask for it as it does the rest (the rules, which the league has none of to start)."
           }
         },
         "additionalProperties": false,

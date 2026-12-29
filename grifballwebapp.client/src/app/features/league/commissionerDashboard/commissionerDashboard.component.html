@@ -102,7 +102,7 @@
           <li>
             <a class="cd-row cd-check" [class.cd-check--done]="check.done" [routerLink]="toUrl(check.link)">
               <mat-icon aria-hidden="true">{{ check.done ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon>
-              <span>{{ check.title }}<span class="hud-muted">{{ check.done ? ' · done' : check.detail ? ' · ' + check.detail : ' · to do' }}</span></span>
+              <span>{{ check.title }}<span class="hud-muted">{{ check.done ? ' · done' : check.detail ? ' · ' + check.detail : check.optional ? ' · optional' : ' · to do' }}</span></span>
             </a>
           </li>
           }
