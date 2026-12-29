@@ -10,6 +10,8 @@ import { reverseDepth } from './gameDepth';
 import { DisplayRenderer, GAME_EXPOSURE_EV, GameDisplayPass, gameDisplayPass, readGameDisplay } from './gameDisplay';
 import { gameBeams, hash, readGameBeams } from './gameBeams';
 import { gameEffects, readGameEffects } from './gameEffects';
+import { kickCamera } from './gameGoalAir';
+import { Explosion, gameGoalExplosion, GoalExplosions, readGoalExplosion } from './gameGoalExplosion';
 import { blastsAt, gameHammerBlast, HammerBlasts, readHammerBlast } from './gameHammerBlast';
 import { cardTimer, gameScale } from './gameScale';
 import { behindUniforms, lookBehind } from './gameSoftEdges';
@@ -52,9 +54,10 @@ import { gameDiffuseUniforms, withGameDiffuse, withGameDiffuseChunk } from './ga
 import { BAKED_CUBEMAP_HEIGHT, GameBakedUniforms, gameBakedUniforms, withGameBakedMirrors } from './gameBakedMirrors';
 import { GAME_VOLUME_FOG, gameVolumeUniforms, GameReflectionVolume, GameVolumeUniforms, readGameReflectionVolumes, showVolume, VOLUME_AFTER_FRAMES, volumeInScene, withGameReflectionVolume, withTheCourtAlone } from './gameReflectionVolume';
 import { applyEnergySwords, applyHardLights, BladeView, exposeLightBeams, applyInfiniteCoatings, boundsOf, hardLightSort, joinCoatedParts, keepInView, onPhone, releaseDecodedPictures, releaseModel, SceneGraphicsFactory, sharedPictures, sharedTextures, sharpenTextures, shrinkTextures, textureMegabytes, webglGraphics } from '../../players';
-import { PlayerMoment, Replay, ReplayCourt, ReplayPlayer } from './replayFile';
+import { momentsAt, PlayerMoment, Replay, ReplayCourt, ReplayPlayer } from './replayFile';
 import { teamColor } from './replayCourt';
 import { Gait, gaitAt, strideFeet } from './replayGait';
+import { goalsOf } from './replayGoals';
 import { CameraShot, chaseShot, eyeFieldOfView, eyeHeight, eyeShot, Triple } from './replayCamera';
 import type { ReplayFlight } from './replayFlight';
 import { createFirstPersonArms, FirstPersonPose } from './replayArms';
@@ -1002,6 +1005,22 @@ export const createReplayScene = async (
     lightArms();
     firstPerson.draw(renderer, camera);
   };
+  let kickedAt = -1, kicks = 0;
+  /** Kicks the camera for this frame, as a goal's explosion does while the match plays (never for who asked for less motion). Gives what puts it back. */
+  const kicked = (): (() => void) => {
+    const still = kickedAt === shownAt;
+    kickedAt = shownAt;
+    if (!goalExplosions || still || calm) return () => undefined;
+    return kickCamera(THREE, camera, goalExplosions.kick(camera.position, camera.getWorldDirection(new THREE.Vector3())), kicks++);
+  };
+  /** What a goal's explosion does to the picture so far: bends it, and (never for who asked for less motion) blurs it and turns it toward its color. */
+  const blowUp = (pass: GameDisplayPass, explosions: GoalExplosions) => {
+    if (explosions.over.any()) explosions.over.draw(renderer, camera, pass.seen());
+    if (calm) return;
+    const { color, share } = explosions.wash(camera);
+    if (explosions.blur.any()) explosions.blur.draw(renderer, pass.seen());
+    pass.wash(color, share);
+  };
   const frame = () => {
     if (making === courtTurn) {
       drawingScale.pause();
@@ -1014,6 +1033,8 @@ export const createReplayScene = async (
     drawn = now;
     card?.begin();
     moveCamera(seconds);
+    showGoals(true);
+    const steady = kicked();
     clearView();
     view.next();
     crowd?.look();
@@ -1026,6 +1047,7 @@ export const createReplayScene = async (
     view.see(camera, drawCourt);
     // Only while a hammer's blast is out: what it bends and lights is the picture so far
     if (display && hammerBlasts?.over.any()) hammerBlasts.over.draw(renderer, camera, display.seen());
+    if (display && goalExplosions) blowUp(display, goalExplosions);
     let armed = false;
     if (mode === 'first') {
       lightArms();
@@ -1044,6 +1066,7 @@ export const createReplayScene = async (
     card?.end();
     if (preparing > 0 || loading > 0) drawingScale.pause();
     drawingScale.frame(now, performance.now() - now);
+    steady();
   };
   const resizer = new ResizeObserver(resize);
   resizer.observe(canvas);
@@ -1229,6 +1252,20 @@ export const createReplayScene = async (
   let scoreboard: ScoreboardView | null = null;
   /** The hammers' blasts, when the court's file has what the game draws them with. */
   let hammerBlasts: HammerBlasts | null = null;
+  /** What the goals set off, when the court's file has it: each on the plate of the team that did not score, or where who scored stood when the court's plates are not known. */
+  let goalExplosions: GoalExplosions | null = null;
+  const goals = goalsOf(replay).flatMap(({ tick, player }) => {
+    const team = replay.players.find(p => p.id === player)?.team;
+    const at = court?.goals.find(g => g.team !== team) ?? momentsAt(replay, tick).find(m => m.player.id === player);
+    return at ? [{ tick, at: toScene(replay, at.x, at.y, at.z, true) }] : [];
+  });
+  const explosionsAt = (seconds: number, lasts: number): Explosion[] => goals.map(({ tick, at }) => ({ seed: tick, since: seconds - tick / replay.tickRate, at })).filter(e => e.since >= 0 && e.since < lasts);
+  /** A goal's explosion is worked out as a frame is drawn, for where the camera is then (it may move while the match stands still); that there is none, as soon as there is. */
+  const showGoals = (drawing: boolean) => {
+    if (!goalExplosions) return;
+    const going = explosionsAt(shownAt, goalExplosions.seconds);
+    if (drawing === going.length > 0) goalExplosions.show(going, camera.position);
+  };
   let scores: readonly number[] = [];
   /** The largest side this device keeps a Spartan's pictures at (spartanTexture). */
   const spartanTextureHere = (): number => {
@@ -1723,6 +1760,19 @@ export const createReplayScene = async (
       hammerBlasts = null;
     };
   };
+  /** The goals' explosions, the same way. */
+  const armGoals = (environment: unknown, load: (url: string) => InstanceType<Three['Texture']>, exposed: { value: number }): (() => void) => {
+    const explosion = readGoalExplosion(environment);
+    if (!explosion) return () => undefined;
+    const explosions = gameGoalExplosion(THREE, explosion, load, { behind, exposed, perGameValue: GAME_LIGHT_SCALE });
+    goalExplosions = explosions;
+    scene.add(explosions.group);
+    return () => {
+      explosions.group.removeFromParent();
+      explosions.dispose();
+      goalExplosions = null;
+    };
+  };
 
   /**
    * What a court's file places with the game's sky, each when the file carries it: the sky dome's stars beside the sky,
@@ -1748,7 +1798,7 @@ export const createReplayScene = async (
     const placedEffects = readGameEffects(environment);
     const effects = placedEffects ? gameEffects(THREE, placedEffects, load, undefined, 1, fog, { seconds: () => shownAt, seed: filmSeed(replay) }, { behind, exposed }) : null;
     if (effects) model.add(effects.group);
-    const putOut = armHammers(environment, load, exposed);
+    const putOut = armHammers(environment, load, exposed), putOutGoals = armGoals(environment, load, exposed);
     const placedStream = readGameStream(environment);
     const stream = placedStream ? gameStream(THREE, placedStream, load, undefined, 1, fog, behind) : null;
     if (stream) model.add(stream.group);
@@ -1769,6 +1819,7 @@ export const createReplayScene = async (
       stream?.group.removeFromParent();
       stream?.dispose();
       putOut();
+      putOutGoals();
     } };
   };
 
@@ -2146,6 +2197,7 @@ export const createReplayScene = async (
       }
       alive = new Set(now.keys());
       firstPersonPose = watchedPose(now);
+      showGoals(false);
       hammerBlasts?.show(blastsAt(replay, shownAt * replay.tickRate, hammerBlasts.lifespan), at => toScene(replay, at.x, at.y, at.z, true));
       showBall(carrier, looseBall);
     },

@@ -154,7 +154,7 @@ public sealed class MatchBlendTar(
     public async Task WriteAsync(Guid matchID, Stream into, CancellationToken ct)
     {
         var match = await context.MatchFilms.AsNoTracking().Where(f => f.MatchID == matchID && f.Replay != null)
-            .Select(f => new { f.Replay!.Content, f.Replay.MapAssetID, f.Replay.MapVersionID }).FirstOrDefaultAsync(ct)
+            .Select(f => new { f.Replay!.Content, f.Replay.MapAssetID, f.Replay.MapVersionID, f.Replay.Court }).FirstOrDefaultAsync(ct)
             ?? throw new InvalidOperationException("The match has no replay");
         if (match.MapAssetID is not { } asset || match.MapVersionID is not { } version)
             throw new InvalidOperationException("The match's replay names no map");
@@ -170,6 +170,9 @@ public sealed class MatchBlendTar(
         await AddAsync(tar, "lightprobes.blob", new MemoryStream(probes), ct);
         if (!await AddAsync(tar, "court.glb", await courts.OpenAsync(asset, version, phone: false, ct), ct))
             throw new InvalidOperationException("The match's map has no 3D court yet");
+        // Where the mode sets off its explosion at a goal
+        if (MatchReplayService.ReadCourt(match.Court) is { Goals.Length: > 0 } court)
+            await AddAsync(tar, "goals.json", new MemoryStream(JsonSerializer.SerializeToUtf8Bytes(court.Goals.Select(g => new { team = g.Team, x = g.X, y = g.Y, z = g.Z }))), ct);
         foreach (var (key, name, needed) in Shared())
             if (!await AddAsync(tar, name, await clips.OpenAsync(key, ct), ct) && needed)
                 throw new InvalidOperationException($"The site has no {name} from the render service yet");

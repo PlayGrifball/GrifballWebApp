@@ -63,7 +63,7 @@ public class MatchBlendTarTests : SqliteContextFixture
 
     private static CourtModelContent File(string content) => new(new MemoryStream(Encoding.UTF8.GetBytes(content)), () => ValueTask.CompletedTask);
 
-    private async Task<Guid> Seed(string replay = Replay, bool withMap = true)
+    private async Task<Guid> Seed(string replay = Replay, bool withMap = true, string? court = null)
     {
         var match = Match.Seed(Guid.NewGuid(), startTime: Now, endTime: Now.AddMinutes(10), duration: TimeSpan.FromMinutes(10));
         Context.Matches.Add(match);
@@ -72,6 +72,8 @@ public class MatchBlendTarTests : SqliteContextFixture
         await using (var brotli = new BrotliStream(packed, CompressionLevel.Fastest, leaveOpen: true))
             await brotli.WriteAsync(Encoding.UTF8.GetBytes(replay));
         film.Decode(Now, "film-replay", 1, packed.ToArray(), replay.Length, withMap ? Asset : null, withMap ? Version : null);
+        if (court is not null)
+            film.GiveCourt(court);
         Context.MatchFilms.Add(film);
         // The first player has every file; the second's render was made before there were arms; the third's without a stance, so without a light model
         await AddSpartan(2535400000000001, "glb", "glb-lite", "fp-arms");
@@ -127,6 +129,14 @@ public class MatchBlendTarTests : SqliteContextFixture
             Assert.That((files["full-0.glb"], files["lite-0.glb"], files["fp-0.glb"]), Is.EqualTo(("2535400000000001 glb", "2535400000000001 glb-lite", "2535400000000001 fp-arms")));
             Assert.That(files, Has.Count.EqualTo(23));
         }
+    }
+
+    [Test]
+    public async Task WriteAsync_Should_TellWhereTheGoalPlatesAre_When_TheMapHasBeenRead()
+    {
+        var files = await Written(await Seed(court: """{"goals":[{"team":0,"at":[-140,0,500],"radius":5},{"team":1,"at":[140,0.5,500],"radius":5}]}"""));
+
+        Assert.That(files["goals.json"], Is.EqualTo("""[{"team":0,"x":-140,"y":0,"z":500},{"team":1,"x":140,"y":0.5,"z":500}]"""));
     }
 
     [Test]

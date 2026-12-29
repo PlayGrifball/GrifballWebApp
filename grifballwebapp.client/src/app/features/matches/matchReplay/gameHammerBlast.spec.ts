@@ -119,6 +119,8 @@ describe('gameHammerBlast', () => {
     expect([light.visible, ring.visible, later.visible, gone.visible]).toEqual([true, true, true, false]);
     expect(ring.material.uniforms['seen'].value).toBe(so);
     expect(ring.scale.x).toBe(3);
+    // How far it bends the picture goes by the camera's own lens
+    expect((ring.material.uniforms['lens'].value as THREE.Vector2).toArray()).toEqual([camera.projectionMatrix.elements[0], camera.projectionMatrix.elements[5]]);
     // The light's middle as the camera sees it
     expect((light.material.uniforms['middle'].value as THREE.Vector3).toArray().map(v => +v.toFixed(3))).toEqual([1.5, 1.1, -10]);
     blasts.show([], () => [0, 0, 0]);

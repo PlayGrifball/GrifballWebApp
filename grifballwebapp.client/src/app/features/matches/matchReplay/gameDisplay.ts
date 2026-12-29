@@ -123,6 +123,7 @@ varying vec2 vUv;
 uniform sampler2D scene;
 uniform sampler3D lut;
 uniform float exposure, t0, t1, paperWhite, lutScale;
+uniform vec4 wash;
 #ifdef GAME_BLOOM
 uniform sampler2D bloom;
 #endif
@@ -150,7 +151,7 @@ void main() {
   c += texture2D(bloom, vUv).rgb;
   #endif
   c = vec3(shoulder(c.r), shoulder(c.g), shoulder(c.b));
-  vec3 g = graded((pq(c * 0.0001 * paperWhite) - 0.5) * lutScale + 0.5);
+  vec3 g = mix(graded((pq(c * 0.0001 * paperWhite) - 0.5) * lutScale + 0.5), wash.rgb, wash.a);
   #ifdef GAME_TEMPORAL
   gl_FragColor = vec4(g, 1.0);
   #else
@@ -206,7 +207,7 @@ export function gameDisplayPass(THREE: Three, renderer: DisplayRenderer, setting
     vertexShader: VERTEX, fragmentShader: DISPLAY, depthTest: false, depthWrite: false,
     uniforms: {
       scene: { value: target.texture }, lut: { value: lut }, exposure: exposed, bloom: { value: glow?.texture ?? null },
-      t0: { value: settings.shoulder[0] }, t1: { value: settings.shoulder[1] }, paperWhite: { value: settings.paperWhite }, lutScale: { value: lutScale(size) },
+      t0: { value: settings.shoulder[0] }, t1: { value: settings.shoulder[1] }, paperWhite: { value: settings.paperWhite }, lutScale: { value: lutScale(size) }, wash: { value: new THREE.Vector4(0, 0, 0, 0) },
     },
   });
   const composite = temporal ? new THREE.ShaderMaterial({
@@ -230,6 +231,13 @@ export function gameDisplayPass(THREE: Three, renderer: DisplayRenderer, setting
     bloom: glow,
     rays,
     meter,
+    /**
+     * Turns the picture this far (0 to 1) toward a color, from the next frame on. EXACT (psHueSaturationMatrix, made at 0x1405e7404, in
+     * the shaders that bake the table, shbc -624221837): graded x (1 - share) + color x share, in PQ as the table's values are.
+     */
+    wash(color: readonly [number, number, number], share: number) {
+      (material.uniforms['wash'].value as InstanceType<Three['Vector4']>).set(...color, share);
+    },
     /** What `end` draws on the canvas (its shader can be made before the first frame). */
     screen,
     /** Before the frame of `shown` from `camera` (what the exposure is measured of). */
