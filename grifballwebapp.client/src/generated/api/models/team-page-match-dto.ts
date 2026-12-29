@@ -8,8 +8,18 @@ export interface TeamPageMatchDto {
   otherScore: number | null;
   otherTeamID: number | null;
   otherTeamName: string | null;
+
+  /**
+   * A match of the playoff bracket, not of the regular season.
+   */
+  playoffs: boolean;
   result: SeasonMatchResult | null;
   scheduledTime: string | null;
   score: number | null;
   seasonMatchID: number;
+
+  /**
+   * How many times an approved reschedule request moved the match.
+   */
+  timesRescheduled: number;
 }

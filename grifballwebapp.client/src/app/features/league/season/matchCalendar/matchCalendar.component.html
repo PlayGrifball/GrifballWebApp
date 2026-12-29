@@ -1,0 +1,53 @@
+<div class="cal-head">
+  <div class="cal-head__month">
+    <button type="button" class="hud-btn cal-head__step" aria-label="Previous month" [disabled]="!hasEarlier()" (click)="step(-1)"><span aria-hidden="true">&lt;</span></button>
+    <h3 class="cal-head__title" aria-live="polite">{{month().toFormat('LLLL yyyy')}}</h3>
+    <button type="button" class="hud-btn cal-head__step" aria-label="Next month" [disabled]="!hasLater()" (click)="step(1)"><span aria-hidden="true">&gt;</span></button>
+  </div>
+  <!-- The page's own controls: a season's team picker -->
+  <ng-content />
+  <span class="cal-head__zone hud-muted">Times in your time zone ({{timeZone()}})</span>
+</div>
+
+@if (!hasEntries()) {
+<p class="hud-empty">Nothing on the calendar in {{month().toFormat('LLLL yyyy')}}.</p>
+}
+
+<!-- What a day or match is goes in attributes that always have a value, not classes: the server draws the page in its own
+     time zone, and taking it over the browser sets an attribute anew but leaves a class it would not have added. -->
+<div class="cal" [attr.data-empty]="!hasEntries()">
+  <div class="cal__weekdays" aria-hidden="true">
+    @for (name of weekdays; track name) {
+    <span class="cal__weekday">{{name}}</span>
+    }
+  </div>
+  <ol class="cal__days">
+    @for (day of days(); track day.date) {
+    <li class="cal-day" [attr.data-outside]="day.outside" [attr.data-empty]="day.matches.length + day.notes.length === 0"
+      [attr.aria-hidden]="day.matches.length + day.notes.length === 0" [attr.data-today]="day.date === today()">
+      <time class="cal-day__date" [attr.datetime]="day.date"><span class="cal-day__number" aria-hidden="true">{{day.day.day}}</span><span class="cal-day__name">{{day.day.toFormat('cccc, LLLL d')}}</span></time>
+      @for (note of day.notes; track note.name) {
+      <span class="cal-note">{{note.name}}</span>
+      }
+      @for (match of day.matches; track match.seasonMatchID) {
+      <a class="cal-match" [attr.data-state]="stateOf(match)" [routerLink]="['/seasonmatch', match.seasonMatchID]">
+        <span class="cal-match__time">{{match.time.toFormat('h:mm a')}}@if (stateOf(match) === 'awaiting') {<span> · Awaiting result</span>}</span>
+        @for (side of match.sides; track $index) {
+        <span class="cal-match__side" [attr.data-won]="side.won"><span class="cal-match__team">{{side.name}}</span>@if (side.score !== null) {<span class="cal-match__score">{{side.score}}</span>}</span>
+        }
+        @if (match.outcome; as outcome) {
+        <span class="cal-match__outcome">{{outcome}}</span>
+        }
+        @if (match.playoffs || match.forfeit || match.timesRescheduled > 0) {
+        <span class="cal-match__tags">
+          @if (match.playoffs) { <span class="cal-tag cal-tag--playoffs">Playoffs</span> }
+          @if (match.forfeit) { <span class="cal-tag cal-tag--forfeit">Forfeit</span> }
+          @if (match.timesRescheduled > 0) { <span class="cal-tag">Rescheduled@if (match.timesRescheduled > 1) { {{match.timesRescheduled}}×}</span> }
+        </span>
+        }
+      </a>
+      }
+    </li>
+    }
+  </ol>
+</div>

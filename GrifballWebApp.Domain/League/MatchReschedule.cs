@@ -98,6 +98,13 @@ public class MatchReschedule : AuditableEntity
     private static readonly Func<MatchReschedule, bool> isPending = IsPending.Compile();
 
     /// <summary>
+    /// An approved request that moved its match from one time to another (for queries). One that gave a match without a time
+    /// its first is not: that match was scheduled, not rescheduled.
+    /// </summary>
+    public static readonly Expression<Func<MatchReschedule, bool>> MovedItsMatch = r => r.Status == RescheduleStatus.Approved
+        && r.OriginalScheduledTime != null && r.NewScheduledTime != null && r.NewScheduledTime != r.OriginalScheduledTime;
+
+    /// <summary>
     /// Whether this request is pending, the match's active one: <see cref="IsPending"/> on a loaded request, so the rule is
     /// written once. Computed, not stored (ignored by EF).
     /// </summary>

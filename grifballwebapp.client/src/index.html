@@ -80,7 +80,7 @@
         urls.push('/api/events', '/api/seasons?ended=true&pageNumber=1&pageSize=10');
       } else if ((m = /^\/season\/([1-9]\d*)$/.exec(path))) {
         urls.push('/api/seasons/' + m[1] + '/summary');
-        if (tab === 'schedule') urls.push(`/api/seasons/${m[1]}/matches/unscheduled`, `/api/seasons/${m[1]}/matches/scheduled`);
+        if (tab === 'schedule') urls.push(`/api/seasons/${m[1]}/matches/unscheduled`, `/api/seasons/${m[1]}/matches/scheduled`, `/api/seasons/${m[1]}/matches/calendar`);
         else if (tab === 'bracket') urls.push('/api/seasons/' + m[1] + '/bracket/viewer-data');
         else urls.push('/api/seasons/' + m[1] + '/standings', `/api/seasons/${m[1]}/matches/scheduled`);
       } else if ((m = /^\/seasonmatch\/([1-9]\d*)$/.exec(path))) {

@@ -301,6 +301,8 @@ export type { GetUnscheduledMatches$Params as GetUnscheduledMatches$Params } fro
 export { getUnscheduledMatches as getUnscheduledMatches } from './fn/match-planner/get-unscheduled-matches';
 export type { GetScheduledMatches$Params as GetScheduledMatches$Params } from './fn/match-planner/get-scheduled-matches';
 export { getScheduledMatches as getScheduledMatches } from './fn/match-planner/get-scheduled-matches';
+export type { GetSeasonCalendar$Params as GetSeasonCalendar$Params } from './fn/match-planner/get-season-calendar';
+export { getSeasonCalendar as getSeasonCalendar } from './fn/match-planner/get-season-calendar';
 export type { UpdateMatchTime$Params as UpdateMatchTime$Params } from './fn/match-planner/update-match-time';
 export { updateMatchTime as updateMatchTime } from './fn/match-planner/update-match-time';
 export type { GetRegions$Params as GetRegions$Params } from './fn/my-profile/get-regions';

@@ -57,8 +57,8 @@ const PAGES: PageCase[] = [
     parts: ['text:.home-hero h1', '.home-hero__actions a', 'a.hud-card', ...QUEUE_PARTS] },
   { name: 'season', path: '/season/12', role: 'player', ready: '.week-card',
     parts: ['text:.season-head h1', ...TABS, 'main h2', 'app-team-standings', '.week-card', '.hud-more'] },
-  { name: 'season-schedule', path: '/season/12?tab=schedule', role: 'player', ready: '.sched-match',
-    parts: ['text:.season-head h1', ...TABS, '.sched-week'] },
+  { name: 'season-schedule', path: '/season/12?tab=schedule', role: 'player', ready: ['.sched-match', '.cal-match'],
+    parts: ['text:.season-head h1', ...TABS, 'app-match-calendar', '.sched-week'] },
   { name: 'season-bracket', path: '/season/12?tab=bracket', role: 'player', ready: '.brackets-viewer .match',
     parts: ['text:.season-head h1', ...TABS, '.bracket-box', '.bracket-legend > span'] },
   { name: 'match', path: '/seasonmatch/31', role: 'player', ready: '.lobby-possible',
@@ -92,8 +92,8 @@ const PAGES: PageCase[] = [
     parts: ['text:app-season-teams h1', '.teams-toolbar', '.team-card'] },
   { name: 'draft-board', path: '/season/13/draft', role: 'player', ready: 'app-team-builder .player-pool-item',
     parts: ['text:app-team-builder h1'] },
-  { name: 'team', path: '/season/12/team/1', role: 'player', ready: '.team-player',
-    parts: ['text:app-team h1', 'text:.team-history-link', '.team-record', '.team-player'] },
+  { name: 'team', path: '/season/12/team/1', role: 'player', ready: ['.team-player', '.cal-match'],
+    parts: ['text:app-team h1', 'text:.team-history-link', '.team-record', '.team-player', 'app-match-calendar'] },
   { name: 'team-history', path: '/history/team/1', role: 'player', ready: '.history-season',
     parts: ['text:app-team-history h1', '.history-total', '.history-season'] },
   { name: 'match-details', path: '/match/0f8fad5b-d9cb-469f-a165-70867728950e', role: 'player', ready: '.md-player',
@@ -112,8 +112,8 @@ const PAGES: PageCase[] = [
     parts: ['.profile-card', '.profile-main > section'] },
   { name: 'profile-own-commissioner', sheet: 'profile', path: '/profile/999', role: 'admin', ready: '.linked-login',
     parts: ['.profile-card', '.profile-main > section'] },
-  { name: 'season-schedule-commissioner', sheet: 'season-schedule', path: '/season/12?tab=schedule', role: 'admin', ready: '.sched-match',
-    parts: ['text:.season-head h1', ...TABS, '.sched-week'] },
+  { name: 'season-schedule-commissioner', sheet: 'season-schedule', path: '/season/12?tab=schedule', role: 'admin', ready: ['.sched-match', '.cal-match'],
+    parts: ['text:.season-head h1', ...TABS, 'app-match-calendar', '.sched-week'] },
   { name: 'season-bracket-commissioner', sheet: 'season-bracket', path: '/season/12?tab=bracket', role: 'admin', ready: '.brackets-viewer .match',
     parts: ['text:.season-head h1', ...TABS, '.bracket-box'] },
   { name: 'draft-board-commissioner', sheet: 'draft-board', path: '/season/13/draft', role: 'admin', ready: 'app-team-builder .player-pool-item',
@@ -173,7 +173,7 @@ const PAGES: PageCase[] = [
 // What has to be at least 44x44 on a phone: the buttons and links people tap.
 const TOUCH_TARGETS = [
   'header a:not(#hidden)', 'header button', '.hud-btn', '.hud-tab', '.hud-more', 'a.hud-card',
-  'main .mat-mdc-button-base', '.home-archive__link', '.standings__team', '.sched-match__link', '.hud-cell-btn',
+  'main .mat-mdc-button-base', '.home-archive__link', '.standings__team', '.sched-match__link', '.cal-match', '.hud-cell-btn',
 ];
 
 /** Every problem with the layout at the current size. */

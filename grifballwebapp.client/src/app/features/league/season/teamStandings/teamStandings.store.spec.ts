@@ -30,7 +30,7 @@ class FakeLive {
 
 /** A season's page as the live hub pushes it: nothing but what a test gives. */
 const seasonLive = (seasonID: number, overrides: Partial<SeasonLiveDto> = {}): SeasonLiveDto =>
-  ({ seasonID, summary: null, standings: [], scheduled: [], unscheduled: [], playerStats: [], ...overrides });
+  ({ seasonID, summary: null, standings: [], scheduled: [], unscheduled: [], calendar: { dates: null, matches: [] }, playerStats: [], ...overrides });
 
 describe('TeamStandingsStore', () => {
   let store: TeamStandingsStore;

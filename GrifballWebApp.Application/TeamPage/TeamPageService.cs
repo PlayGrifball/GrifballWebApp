@@ -69,6 +69,8 @@ public class TeamPageService
                 OtherScore = x.AwayTeamScore,
                 Result = x.HomeTeamResult,
                 OtherResult = x.AwayTeamResult,
+                Playoffs = x.BracketMatch != null,
+                TimesRescheduled = x.Reschedules.AsQueryable().Count(MatchReschedule.MovedItsMatch),
             })
             .Concat(_context.SeasonMatches.Where(x => x.AwayTeamID == teamID)
                 .Select(x => new MatchDto()
@@ -82,6 +84,8 @@ public class TeamPageService
                     OtherScore = x.HomeTeamScore,
                     Result = x.AwayTeamResult,
                     OtherResult = x.HomeTeamResult,
+                    Playoffs = x.BracketMatch != null,
+                    TimesRescheduled = x.Reschedules.AsQueryable().Count(MatchReschedule.MovedItsMatch),
                 }))
             // Order so that matches that still need to be played are first, in order of scheduled date.
             .OrderBy(x => x.Result == null ? 0 : 1) // Note: use Result and not Score which will be null in case of forfeits/byes

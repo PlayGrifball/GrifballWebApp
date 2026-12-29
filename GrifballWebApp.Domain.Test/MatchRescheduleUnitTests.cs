@@ -59,6 +59,31 @@ public class MatchRescheduleUnitTests
         }
     }
 
+    [TestCase(true, 3, true)]
+    [TestCase(false, 3, false)]
+    [TestCase(null, 3, false)]
+    [TestCase(true, 0, false)]
+    [TestCase(true, null, false)]
+    public void MovedItsMatch_IsAnApprovedChangeOfTime(bool? approved, int? daysLater, bool moved)
+    {
+        var request = MatchReschedule.Request(Match(), daysLater is { } days ? Scheduled.AddDays(days) : null, "busy", 3, Now).Reschedule!;
+        if (approved is { } decision)
+            request.Decide(decision, 9, null, Now);
+
+        Assert.That(MatchReschedule.MovedItsMatch.Compile()(request), Is.EqualTo(moved));
+    }
+
+    [Test]
+    public void MovedItsMatch_IsFalse_ForAMatchsFirstTime()
+    {
+        var match = Match();
+        match.ScheduleAt(null);
+        var request = MatchReschedule.Request(match, Scheduled, "a time at last", 3, Now).Reschedule!;
+        request.Decide(true, 9, null, Now);
+
+        Assert.That(MatchReschedule.MovedItsMatch.Compile()(request), Is.False);
+    }
+
     [Test]
     public void Approve_MovesTheMatch_AndRecordsWhoAndWhen()
     {

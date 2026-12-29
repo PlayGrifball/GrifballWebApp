@@ -18,6 +18,8 @@ import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
 import { TeamStore } from './team.store';
 import { AccountService } from '@core/auth/account.service';
 import { TeamAvailabilityComponent } from './teamAvailability/teamAvailability.component';
+import { MatchCalendarComponent } from '../matchCalendar/matchCalendar.component';
+import { teamCalendarMatches } from './teamCalendar';
 import { SourceButtonComponent } from '@shared/sourceButton/sourceButton.component';
 import { TeamSpartansComponent } from '../../../players';
 
@@ -56,6 +58,7 @@ export function describeTeam(team: TeamDto): PageDescription {
         SkeletonComponent,
         SourceButtonComponent,
         TeamSpartansComponent,
+        MatchCalendarComponent,
     ],
     templateUrl: './team.component.html',
     styleUrl: './team.component.scss',
@@ -79,6 +82,8 @@ export class TeamComponent {
   readonly matchesFirstLoad = this.store.matchesFirstLoad;
   readonly matchesFailed = this.store.matchesFailed;
   readonly matchCount = computed(() => this.matches().length);
+  /** The matches with a time, on the team's calendar: not shown without any. */
+  readonly calendarMatches = computed(() => teamCalendarMatches(this.matches()));
   /** No matches, and none to come: the team's season was backfilled or is over. */
   readonly noMatches = computed(() => {
     const team = this.team();

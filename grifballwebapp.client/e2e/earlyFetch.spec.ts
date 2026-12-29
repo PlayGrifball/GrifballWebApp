@@ -27,7 +27,7 @@ async function mockBackend(page: Page, role: Role, failFirst: string[] = []): Pr
 const PAGES = [
   { path: '/', role: 'anon', ready: 'tr.mat-mdc-row', early: ['/api/events', '/api/seasons?ended=true&pageNumber=1&pageSize=10'] },
   { path: '/season/12', role: 'player', ready: '.week-card', early: ['/api/seasons/12/summary', '/api/seasons/12/standings', '/api/seasons/12/matches/scheduled'] },
-  { path: '/season/12?tab=schedule', role: 'anon', ready: '.sched-match', early: ['/api/seasons/12/matches/unscheduled', '/api/seasons/12/matches/scheduled'] },
+  { path: '/season/12?tab=schedule', role: 'anon', ready: '.sched-match', early: ['/api/seasons/12/matches/unscheduled', '/api/seasons/12/matches/scheduled', '/api/seasons/12/matches/calendar'] },
   { path: '/season/12?tab=bracket', role: 'anon', ready: '.brackets-viewer .match', early: ['/api/seasons/12/bracket/viewer-data'] },
   { path: '/seasonmatch/31', role: 'anon', ready: '.lobby-player', early: ['/api/season-matches/31'] },
   { path: '/profile/117', role: 'player', ready: '.linked-login', early: ['/api/users/117/gamertag', '/api/users/117/stats'] },
