@@ -83,7 +83,7 @@ describe('SeasonPlayerStatsStore', () => {
   describe('live', () => {
     /** A season's page as the live hub pushes it: only its players' stats. */
     const seasonLive = (seasonID: number, playerStats: SeasonPlayerStatDto[]): SeasonLiveDto =>
-      ({ seasonID, summary: null, standings: [], scheduled: [], unscheduled: [], playerStats });
+      ({ seasonID, summary: null, standings: [], scheduled: [], unscheduled: [], calendar: { dates: null, matches: [] }, playerStats });
     /** A team's page as the live hub pushes it: only its players' stats. */
     const teamLive = (teamID: number, playerStats: SeasonPlayerStatDto[]): TeamLiveDto =>
       ({ teamID, team: null, matches: [], playerStats });

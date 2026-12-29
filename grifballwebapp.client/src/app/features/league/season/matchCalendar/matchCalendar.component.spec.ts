@@ -65,6 +65,14 @@ describe('MatchCalendarComponent', () => {
     expect(words(link)).toContain('Awaiting result');
   });
 
+  it("doesn't wait for the result of an imported season's match without one", () => {
+    fixture.componentRef.setInput('archived', true);
+    show([match(1, '2026-12-08T20:00')]);
+    const link = day('2026-12-08').querySelector('a')!;
+    expect(link.getAttribute('data-state')).toBe('final');
+    expect(words(link)).not.toContain('Awaiting');
+  });
+
   it('goes from the first month with something on it to the last, saying when one between has nothing', () => {
     show([match(1, '2026-11-20T20:00'), match(2, '2027-01-05T20:00')]);
     expect(words(el().querySelector('.hud-empty'))).toBe('Nothing on the calendar in December 2026.');

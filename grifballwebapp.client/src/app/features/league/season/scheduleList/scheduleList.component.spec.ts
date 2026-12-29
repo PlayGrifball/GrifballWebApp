@@ -193,6 +193,21 @@ describe('ScheduleListComponent behavior', () => {
       expect(text()).toContain('Week 1');
     });
 
+    it("reads the calendar again after the viewer sets a match's time", () => {
+      component.view.set('calendar');
+      load([unscheduled(9)], []);
+      http.expectOne('/api/seasons/4/matches/calendar').flush({ dates: null, matches: [] });
+
+      component.onSubmit(unscheduled(9), DateTime.fromISO('2026-02-01T19:00:00Z'));
+      http.expectOne('/api/season-matches/9/time').flush([]);
+      fixture.detectChanges();
+      http.expectOne('/api/seasons/4/matches/unscheduled').flush([]);
+      http.expectOne('/api/seasons/4/matches/scheduled').flush([]);
+      const again = http.expectOne('/api/seasons/4/matches/calendar');
+      expect(again.request.method).toBe('GET');
+      again.flush({ dates: null, matches: [] });
+    });
+
     it('goes to the list, where the times are set, when an organizer edits', () => {
       isEventOrganizer.set(true);
       component.view.set('calendar');

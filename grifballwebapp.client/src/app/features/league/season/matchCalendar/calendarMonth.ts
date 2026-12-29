@@ -102,3 +102,13 @@ function byDate<T extends { time: DateTime }>(entries: readonly T[]): Map<string
   }
   return dates;
 }
+
+/**
+ * The time zone a month's matches are shown in ("EST"): both of its names when the clocks change between them ("EDT/EST"),
+ * and the middle of the month's for one without matches.
+ */
+export function timeZoneName(month: DateTime, days: readonly CalendarDay[]): string {
+  const times = days.flatMap(d => d.matches.map(m => m.time));
+  const names = (times.length > 0 ? times : [month.set({ day: 15 })]).map(t => t.toFormat('ZZZZ'));
+  return [...new Set(names)].join('/');
+}

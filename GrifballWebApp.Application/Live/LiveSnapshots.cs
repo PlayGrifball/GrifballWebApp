@@ -13,11 +13,11 @@ public sealed record DraftLiveDto(int SeasonID, List<TeamResponseDto> Teams, Lis
 
 /// <summary>
 /// A season's page as it shows it: its summary (header, champions, awards), standings, scheduled and unscheduled matches
-/// (this week's are the scheduled ones), and its players' stats, the season's whole. Its bracket, teams page and team
-/// pages have topics of their own.
+/// (this week's are the scheduled ones), its calendar, and its players' stats, the season's whole. Its bracket, teams page
+/// and team pages have topics of their own.
 /// </summary>
 public sealed record SeasonLiveDto(int SeasonID, SeasonSummaryDto? Summary, TeamStandingDto[] Standings,
-    List<ScheduledMatchDto> Scheduled, List<UnscheduledMatchDto> Unscheduled, List<SeasonPlayerStatDto> PlayerStats);
+    List<ScheduledMatchDto> Scheduled, List<UnscheduledMatchDto> Unscheduled, SeasonCalendarDto Calendar, List<SeasonPlayerStatDto> PlayerStats);
 
 /// <summary>A season's playoff bracket as brackets-viewer draws it; null for a season with none.</summary>
 public sealed record BracketLiveDto(int SeasonID, ViewerDataDto? ViewerData);
@@ -72,7 +72,7 @@ public class LiveSnapshots(TeamService teams, SeasonService seasons, TeamStandin
                 await teams.AreCaptainsLocked(id, ct)),
             LiveTopics.SeasonKind => new SeasonLiveDto(id, await seasons.GetSeasonSummary(id, ct), await standings.GetTeamStandings(id, ct),
                 await planner.GetScheduledMatches(id, ct), await planner.GetUnscheduledMatches(id, ct),
-                await seasons.GetSeasonPlayerStats(id, null, ct)),
+                await planner.GetSeasonCalendar(id, ct), await seasons.GetSeasonPlayerStats(id, null, ct)),
             LiveTopics.BracketKind => new BracketLiveDto(id, await brackets.GetViewerDataAsync(id, ct)),
             LiveTopics.TeamsKind => new TeamsLiveDto(id, await seasons.GetSeasonSummary(id, ct), await seasons.GetSeasonTeams(id, ct)),
             LiveTopics.TeamKind => await Team(id, ct),

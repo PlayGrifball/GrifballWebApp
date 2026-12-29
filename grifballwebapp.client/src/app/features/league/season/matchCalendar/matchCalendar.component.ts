@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, input, linkedSignal } fro
 import { RouterLink } from '@angular/router';
 import { pageNow } from '@shared/pageNow';
 import { DateTime } from 'luxon';
-import { CalendarMatch, CalendarNote, calendarRange, monthDays, openingMonth } from './calendarMonth';
+import { CalendarMatch, CalendarNote, calendarRange, monthDays, openingMonth, timeZoneName } from './calendarMonth';
 
 export type CalendarMatchState = 'upcoming' | 'awaiting' | 'final';
 
@@ -22,6 +22,8 @@ export class MatchCalendarComponent {
   readonly of = input.required<number>();
   readonly matches = input.required<readonly CalendarMatch[]>();
   readonly notes = input<readonly CalendarNote[]>([]);
+  /** Of an imported season: a match without a result has none on record, and none is coming. */
+  readonly archived = input(false);
 
   readonly weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -33,6 +35,7 @@ export class MatchCalendarComponent {
   readonly today = computed(() => DateTime.fromMillis(this.now()).toISODate());
   readonly days = computed(() => monthDays(this.month(), this.matches(), this.notes()));
   readonly hasEntries = computed(() => this.days().some(d => d.matches.length + d.notes.length > 0));
+  readonly timeZone = computed(() => timeZoneName(this.month(), this.days()));
   readonly hasEarlier = computed(() => {
     const range = this.range();
     return range !== null && this.month() > range.first;
@@ -47,9 +50,9 @@ export class MatchCalendarComponent {
     this.picked.set(this.month().plus({ months }));
   }
 
-  /** Played, still to come, or past its time with no result yet. */
+  /** Played, still to come, or past its time with no result yet (an imported season's is over, with a result or not). */
   stateOf(match: CalendarMatch): CalendarMatchState {
-    if (match.decided)
+    if (match.decided || this.archived())
       return 'final';
     return match.time.toMillis() > this.now() ? 'upcoming' : 'awaiting';
   }

@@ -60,7 +60,7 @@
   @switch (view()) {
     @case ('schedule') {
       <section class="hud-section" aria-labelledby="season-schedule">
-        <h2 id="season-schedule" class="hud-h2">Regular season schedule</h2>
+        <h2 id="season-schedule" class="hud-h2">Schedule</h2>
         @if (isTournament()) {
           <app-data-notice message="A tournament has no regular season schedule: its games are in the bracket." />
         } @else if (noMatches()) {

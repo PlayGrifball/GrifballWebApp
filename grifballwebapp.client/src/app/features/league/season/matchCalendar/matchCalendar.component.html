@@ -4,7 +4,7 @@
     <h3 class="cal-head__title" aria-live="polite">{{month().toFormat('LLLL yyyy')}}</h3>
     <button type="button" class="hud-btn cal-head__step" aria-label="Next month" [disabled]="!hasLater()" (click)="step(1)"><span aria-hidden="true">&gt;</span></button>
   </div>
-  <span class="cal-head__zone hud-muted">Times in your time zone ({{month().toFormat('ZZZZ')}})</span>
+  <span class="cal-head__zone hud-muted">Times in your time zone ({{timeZone()}})</span>
 </div>
 
 @if (!hasEntries()) {

@@ -95,7 +95,7 @@
 </div>
 
 @if (view() === 'calendar' && seasonID() > 0) {
-<app-season-calendar [seasonID]="seasonID()" />
+<app-season-calendar [seasonID]="seasonID()" [changes]="changes()" />
 }
 
 @if (!loaded()) {

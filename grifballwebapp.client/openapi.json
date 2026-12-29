@@ -23584,6 +23584,7 @@
       },
       "SeasonLiveDto": {
         "required": [
+          "calendar",
           "playerStats",
           "scheduled",
           "seasonID",
@@ -23624,6 +23625,9 @@
               "$ref": "#/components/schemas/UnscheduledMatchDto"
             }
           },
+          "calendar": {
+            "$ref": "#/components/schemas/SeasonCalendarDto"
+          },
           "playerStats": {
             "type": "array",
             "items": {
@@ -23632,7 +23636,7 @@
           }
         },
         "additionalProperties": false,
-        "description": "A season's page as it shows it: its summary (header, champions, awards), standings, scheduled and unscheduled matches\n(this week's are the scheduled ones), and its players' stats, the season's whole. Its bracket, teams page and team\npages have topics of their own."
+        "description": "A season's page as it shows it: its summary (header, champions, awards), standings, scheduled and unscheduled matches\n(this week's are the scheduled ones), its calendar, and its players' stats, the season's whole. Its bracket, teams page\nand team pages have topics of their own."
       },
       "SeasonMatchDecisionDto": {
         "enum": [

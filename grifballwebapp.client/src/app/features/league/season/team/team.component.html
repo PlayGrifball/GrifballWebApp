@@ -152,7 +152,7 @@
         @if (calendarMatches().length > 0) {
         <section class="hud-section team-calendar" aria-labelledby="team-calendar">
             <h2 id="team-calendar" class="hud-h2">Calendar</h2>
-            <app-match-calendar [of]="teamID()" [matches]="calendarMatches()" />
+            <app-match-calendar [of]="teamID()" [matches]="calendarMatches()" [archived]="team()?.season?.isHistorical ?? false" />
         </section>
         }
 

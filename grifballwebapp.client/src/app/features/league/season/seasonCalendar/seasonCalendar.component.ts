@@ -68,7 +68,7 @@ export function calendarTeams(matches: readonly CalendarMatchDto[]): CalendarTea
       @if (teams().length > 0) {
         <mat-form-field appearance="outline" class="hud-field-inline season-calendar__team" subscriptSizing="dynamic">
           <mat-label>Team</mat-label>
-          <mat-select [value]="teamID()" (valueChange)="teamID.set($event)" [canSelectNullableOptions]="true">
+          <mat-select [value]="teamID()" (selectionChange)="picked.set($event.value)" [canSelectNullableOptions]="true">
             <mat-option [value]="null">All teams</mat-option>
             @for (team of teams(); track team.teamID) {
               <mat-option [value]="team.teamID">{{team.name}}</mat-option>
@@ -76,7 +76,7 @@ export function calendarTeams(matches: readonly CalendarMatchDto[]): CalendarTea
           </mat-select>
         </mat-form-field>
       }
-      <app-match-calendar [of]="seasonID()" [matches]="matches()" [notes]="notes()" />
+      <app-match-calendar [of]="seasonID()" [matches]="matches()" [notes]="notes()" [archived]="archived()" />
     }
   `,
   styles: `
@@ -90,11 +90,17 @@ export class SeasonCalendarComponent {
   private readonly store = inject(SeasonCalendarStore);
 
   readonly seasonID = input.required<number>();
+  /** Counts the viewer's own changes to the season's matches: the calendar is read again for each. */
+  readonly changes = input(0);
   readonly firstLoad = this.store.firstLoad;
   readonly failing = this.store.failing;
   readonly teams = computed(() => calendarTeams(this.store.matches()));
-  /** The team whose matches are shown; null: every team's. Another season's calendar starts with every team. */
-  readonly teamID = linkedSignal<number, number | null>({ source: this.seasonID, computation: () => null });
+  /** The team picked; null: every team. Another season's calendar starts with every team. */
+  readonly picked = linkedSignal<number, number | null>({ source: this.seasonID, computation: () => null });
+  /** The team whose matches are shown: the one picked, while it has any on the calendar; null: every team's. */
+  readonly teamID = computed(() => this.teams().find(t => t.teamID === this.picked())?.teamID ?? null);
+  /** An imported season: the one kind without dates of its own. */
+  readonly archived = computed(() => this.store.dates() === null);
   readonly matches = computed(() => {
     const teamID = this.teamID();
     return this.store.matches()
@@ -105,5 +111,6 @@ export class SeasonCalendarComponent {
 
   constructor() {
     this.store.seasonID.use(this.seasonID);
+    this.store.changes.use(this.changes);
   }
 }

@@ -69,6 +69,7 @@ export class ScheduleListComponent {
   readonly scheduledMatches = this.store.scheduledMatches;
   readonly views: readonly { view: ScheduleView, name: string }[] = [{ view: 'calendar', name: 'Calendar' }, { view: 'list', name: 'List' }];
   readonly view = signal<ScheduleView>('calendar');
+  readonly changes = this.store.changes;
   readonly isEditing = signal(false);
   /** Both lists have loaded (or failed to): shown together. */
   readonly loaded = this.store.loaded;
@@ -106,7 +107,7 @@ export class ScheduleListComponent {
     dialogRef.componentInstance.regularMatchesCreated
     .pipe(takeUntilDestroyed(this.destroyRef))
     .subscribe(() => {
-      this.store.reload();
+      this.store.changed();
     });
   }
 

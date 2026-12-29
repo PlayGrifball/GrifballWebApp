@@ -530,6 +530,8 @@ internal sealed class LiveUpdatesUnitTests : ApplicationDbContextTests
             Assert.That(season.Standings, Is.Empty);
             Assert.That(season.Scheduled, Is.Empty);
             Assert.That(season.Unscheduled, Is.Empty);
+            Assert.That(season.Calendar.Matches, Is.Empty);
+            Assert.That(season.Calendar.Dates, Is.Not.Null);
             Assert.That(season.PlayerStats, Is.Empty);
         }
     }

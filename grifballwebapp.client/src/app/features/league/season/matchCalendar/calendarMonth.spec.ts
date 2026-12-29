@@ -1,5 +1,5 @@
 import { DateTime } from 'luxon';
-import { CalendarMatch, calendarRange, isForfeit, monthDays, openingMonth } from './calendarMonth';
+import { CalendarMatch, calendarRange, isForfeit, monthDays, openingMonth, timeZoneName } from './calendarMonth';
 
 /** A match at a local time, as the viewer's calendar places it. */
 const match = (seasonMatchID: number, local: string): CalendarMatch => ({
@@ -58,5 +58,25 @@ describe('isForfeit', () => {
     expect(isForfeit('Won', 'Forfeit')).toBeTrue();
     expect(isForfeit('Won', 'Loss')).toBeFalse();
     expect(isForfeit(null, null)).toBeFalse();
+  });
+});
+
+describe('timeZoneName', () => {
+  /** What November 2026 says for matches at these New York times: the clocks go back on the 1st at 2 am. */
+  const november = (...times: string[]) => {
+    const month = DateTime.fromISO('2026-11-01', { zone: 'America/New_York' });
+    return timeZoneName(month, monthDays(month, times.map((t, i) => ({ ...match(i, t), time: DateTime.fromISO(t, { zone: 'America/New_York' }) })), []));
+  };
+
+  it("is the matches' own, not the first of the month's", () => {
+    expect(november('2026-11-10T20:00', '2026-11-12T20:00')).toBe('EST');
+  });
+
+  it('is both when the clocks change between matches', () => {
+    expect(november('2026-11-01T00:30', '2026-11-12T20:00')).toBe('EDT/EST');
+  });
+
+  it("is the middle of the month's without matches", () => {
+    expect(november()).toBe('EST');
   });
 });

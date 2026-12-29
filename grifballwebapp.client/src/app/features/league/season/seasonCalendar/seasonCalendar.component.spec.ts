@@ -67,6 +67,23 @@ describe('SeasonCalendarComponent', () => {
     expect(shown()).toEqual([9]);
   });
 
+  it('shows every team again when the one picked has nothing left on the calendar', async () => {
+    await answer(4, { dates, matches: [match(1), match(2, { homeTeamID: 3, homeTeamName: 'Gold Team' })] });
+    chooseOption(fixture, select(), 'Gold Team');
+    expect(shown()).toEqual([2]);
+
+    fixture.componentRef.setInput('changes', 1);
+    fixture.detectChanges();
+    await answer(4, { dates, matches: [match(1)] });
+    expect(fixture.componentInstance.teamID()).toBeNull();
+    expect(shown()).toEqual([1]);
+  });
+
+  it("takes a season without dates of its own as an imported one", async () => {
+    await answer(4, { dates: null, matches: [match(1)] });
+    expect(calendar().archived()).toBeTrue();
+  });
+
   it('has no team to pick without matches', async () => {
     await answer(4, { dates: null, matches: [] });
     expect(el().querySelector('mat-select')).toBeNull();
