@@ -9,6 +9,11 @@ export interface SeasonDto {
    * The season to copy availability, signups or teams from (by ID: names are only unique per league).
    */
   copyFromSeasonID: number | null;
+
+  /**
+   * Also start the season's rules text from SeasonDto.CopyFromSeasonID's: a copy as an unpublished draft, in place of any it has.
+   */
+  copyRules: boolean;
   copySignups: boolean;
   copyTeams: boolean;
 

@@ -40,6 +40,11 @@ export interface SeasonSummaryDto {
   hasEnded: boolean;
 
   /**
+   * Whether the season has published rules: its rules tab shows.
+   */
+  hasRules: boolean;
+
+  /**
    * Every spreadsheet that feeds the imported season, the primary first (null until an import sets it).
    */
   historicalSourceLinks: Array<SeasonSourceLink> | null;

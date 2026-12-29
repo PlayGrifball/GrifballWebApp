@@ -387,6 +387,16 @@ export type { GetSchedulingRules$Params as GetSchedulingRules$Params } from './f
 export { getSchedulingRules as getSchedulingRules } from './fn/scheduling/get-scheduling-rules';
 export type { ChangeSchedulingRules$Params as ChangeSchedulingRules$Params } from './fn/scheduling/change-scheduling-rules';
 export { changeSchedulingRules as changeSchedulingRules } from './fn/scheduling/change-scheduling-rules';
+export type { GetSeasonRules$Params as GetSeasonRules$Params } from './fn/season-rules/get-season-rules';
+export { getSeasonRules as getSeasonRules } from './fn/season-rules/get-season-rules';
+export type { WriteSeasonRules$Params as WriteSeasonRules$Params } from './fn/season-rules/write-season-rules';
+export { writeSeasonRules as writeSeasonRules } from './fn/season-rules/write-season-rules';
+export type { CopySeasonRules$Params as CopySeasonRules$Params } from './fn/season-rules/copy-season-rules';
+export { copySeasonRules as copySeasonRules } from './fn/season-rules/copy-season-rules';
+export type { PublishSeasonRules$Params as PublishSeasonRules$Params } from './fn/season-rules/publish-season-rules';
+export { publishSeasonRules as publishSeasonRules } from './fn/season-rules/publish-season-rules';
+export type { UnpublishSeasonRules$Params as UnpublishSeasonRules$Params } from './fn/season-rules/unpublish-season-rules';
+export { unpublishSeasonRules as unpublishSeasonRules } from './fn/season-rules/unpublish-season-rules';
 export type { QuickSearch$Params as QuickSearch$Params } from './fn/search/quick-search';
 export { quickSearch as quickSearch } from './fn/search/quick-search';
 export type { GetCurrentSeasonId$Params as GetCurrentSeasonId$Params } from './fn/season/get-current-season-id';
