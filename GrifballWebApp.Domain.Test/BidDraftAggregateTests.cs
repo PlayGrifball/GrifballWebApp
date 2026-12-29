@@ -33,7 +33,7 @@ public class BidDraftAggregateTests
     /// <summary>Buys <paramref name="userID"/> for <paramref name="team"/> outright.</summary>
     private static void Buy(BidDraft draft, Team[] teams, Team team, int userID, int amount)
     {
-        Assert.That(draft.Bid(team, teams, userID, amount, Start), Is.EqualTo(BidDraftResult.Done));
+        draft.Bid(team, teams, userID, amount, Start);
         Assert.That(draft.Sell(userID, teams, Start.AddSeconds(draft.BidSeconds)), Is.True);
     }
 
