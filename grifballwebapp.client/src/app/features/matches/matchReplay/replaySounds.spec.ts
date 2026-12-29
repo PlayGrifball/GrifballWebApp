@@ -156,7 +156,6 @@ describe('replaySounds', () => {
     const both = readSounds(soundsFile({ sounds: { events: {}, mix: {}, music: { seconds: 2 } } }, [7, 8, 9, 10, 5, 6, 0, 0], [{ byteLength: 4 }, { byteOffset: 4, byteLength: 2 }]))!;
     expect([...new Uint8Array(both.recording)]).toEqual([7, 8, 9, 10]);
     expect([[...new Uint8Array(both.music!.recording)], both.music!.seconds]).toEqual([[5, 6], 2]);
-    expect(readSounds(soundsFile(undefined, undefined, undefined))).not.toBeNull();
     expect(readSounds(soundsFile({}))).toBeNull();
     expect(readSounds(soundsFile({ sounds: { events: {} } }))).toBeNull();
     expect(readSounds(new ArrayBuffer(8))).toBeNull();

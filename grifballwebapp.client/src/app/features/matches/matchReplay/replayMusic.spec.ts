@@ -9,7 +9,10 @@ describe('replayMusic', () => {
   const fakeElement = (refuses = false) => {
     const element = {
       paused: true, currentTime: 0, playbackRate: 1, loop: false,
-      play: jasmine.createSpy('play').and.callFake(async () => { if (refuses) throw new Error('not yet'); element.paused = false; }),
+      play: jasmine.createSpy('play').and.callFake(() => {
+        element.paused = refuses;
+        return refuses ? Promise.reject(new Error('not yet')) : Promise.resolve();
+      }),
       pause: jasmine.createSpy('pause').and.callFake(() => { element.paused = true; }),
     };
     return element;
@@ -34,6 +37,7 @@ describe('replayMusic', () => {
     element.currentTime = 1.2;
     music.at(962, 2);
     expect(element.currentTime).toBeCloseTo(1.2, 6);
+    element.currentTime = 4.9;
     music.at(1260, 2);
     expect([element.currentTime, element.play.calls.count()]).toEqual([1, 1]);
     music.at(1262, 0);
