@@ -98,7 +98,7 @@ tests:
       mssql.resources.limits.memory: 4294967296
     asserts:
       - failedTemplate:
-          errorPattern: is not below the container's memory limit \(4294967296\)
+          errorPattern: is not below the limits.memory \(4294967296\)
 
   - it: accepts an unquoted byte count above the value
     documentSelector: { path: kind, value: Deployment }
@@ -116,7 +116,7 @@ tests:
       mssql.resources.limits.memory: 1.5Gi
     asserts:
       - failedTemplate:
-          errorPattern: is not below the container's memory limit \(1.5Gi\)
+          errorPattern: is not below the limits.memory \(1.5Gi\)
 
   - it: accepts a fractional or exponent quantity above the value
     documentSelector: { path: kind, value: Deployment }
@@ -149,7 +149,9 @@ tests:
     set:
       mssql.resources.limits.memory: lots
     asserts:
-      - hasDocuments: { count: 1 }
+      - lengthEqual:
+          path: spec.template.spec.containers[0].env
+          count: 2
 
   - it: refuses a value under SQL Server's 2 GB minimum
     set:
