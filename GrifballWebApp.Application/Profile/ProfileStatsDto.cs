@@ -18,6 +18,8 @@ public class ProfileStatsDto
     /// <summary>Gamertags the user's Xbox account had before (its renames), latest first.</summary>
     public List<string> PastGamertags { get; set; } = [];
     public List<PlayerChampionshipDto> Championships { get; set; } = [];
+    /// <summary>The season awards they won (the archive's, and the ones staff gave once published), latest season first.</summary>
+    public List<PlayerAwardDto> Awards { get; set; } = [];
     public List<GameCareerSummaryDto> CareerByGame { get; set; } = [];
     public GameCareerSummaryDto? OverallCareer { get; set; }
     public List<PlayerSeasonStatDetailDto> Seasons { get; set; } = [];
@@ -40,6 +42,19 @@ public class PlayerChampionshipDto
     public required string TeamName { get; set; }
     public bool IsCaptain { get; set; }
     public required string GamertagUsed { get; set; }
+}
+
+/// <summary>A season's award a player won, for their profile.</summary>
+public class PlayerAwardDto
+{
+    public int SeasonAwardID { get; set; }
+    public required GrifballWebApp.Application.Seasons.SeasonInfoDto Season { get; set; }
+    public required string Name { get; set; }
+    /// <summary>What the award is worth, when it says: a record's value, a ranked list's place.</summary>
+    public string? Value { get; set; }
+    /// <summary>The team they won it with, when the award names one.</summary>
+    public int? TeamID { get; set; }
+    public string? TeamName { get; set; }
 }
 
 public class GameCareerSummaryDto

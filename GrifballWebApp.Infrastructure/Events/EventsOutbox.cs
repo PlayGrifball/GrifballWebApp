@@ -17,11 +17,15 @@ namespace GrifballWebApp.Infrastructure.Events;
 public static class EventsOutbox
 {
     public const string SeasonUpsert = "events.season-upsert";
+    public const string SeasonAwards = "events.season-awards";
 
     public static string Group(int seasonId) => $"events:season:{seasonId}";
 
+    public static string AwardsGroup(int seasonId) => $"events:awards:{seasonId}";
+
     public static IServiceCollection AddEventsOutboxHandlers(this IServiceCollection services)
-        => services.AddOutboxHandler<SeasonAnnouncementHandler>();
+        => services.AddOutboxHandler<SeasonAnnouncementHandler>()
+            .AddOutboxHandler<SeasonAwardsAnnouncementHandler>();
 }
 
 /// <summary>A season's announcement as it reads: <see cref="SeasonAnnouncementHandler.Message"/> renders it.</summary>

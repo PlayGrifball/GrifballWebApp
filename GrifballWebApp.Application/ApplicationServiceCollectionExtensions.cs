@@ -110,6 +110,7 @@ public static class ApplicationServiceCollectionExtensions
         services.AddTransient<ProfileCommendationsService>();
         services.AddTransient<ProfileChartsService>();
         services.AddTransient<SeasonService>();
+        services.AddTransient<SeasonAwardService>();
         services.AddTransient<SeasonHistoryService>();
         services.AddTransient<Commissioner.CommissionerDashboardService>();
         services.AddTransient<Commissioner.SeasonDashboardService>();

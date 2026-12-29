@@ -1,8 +1,10 @@
 using GrifballWebApp.Application.Commissioner;
+using GrifballWebApp.Application.Queries;
 using GrifballWebApp.Application.Test.TestDoubles;
 using GrifballWebApp.Domain.League;
 using GrifballWebApp.Domain.Players;
 using GrifballWebApp.Domain.Test;
+using Microsoft.EntityFrameworkCore;
 
 namespace GrifballWebApp.Application.Test;
 
@@ -202,7 +204,31 @@ internal sealed class SeasonDashboardServiceUnitTests : ApplicationDbContextTest
         {
             Assert.That(season!.Stage, Is.EqualTo(SeasonStage.Ended));
             Assert.That(season.NextLabel, Is.Null);
-            Assert.That(Checks(season), Is.EqualTo(new[] { ("Every match has a result", false, (string?)"1 without a result"), ("Champions recorded", false, null) }));
+            Assert.That(Checks(season), Is.EqualTo(new[] { ("Every match has a result", false, (string?)"1 without a result"), ("Champions recorded", false, null), ("Awards given", false, null) }));
+        }
+    }
+
+    [Test]
+    public async Task Ended_AsksForAwards_UntilGiven_ThenForThemToBePublished()
+    {
+        var added = await AddSeason(-200);
+        var user = await SignUp(added, "Seven");
+        Assert.That(Checks((await Get())!).Last(), Is.EqualTo(("Awards given", false, (string?)null)));
+
+        var loaded = await Context.Seasons.WithAwards().SingleAsync(s => s.SeasonID == added.SeasonID);
+        loaded.GiveAward("MVP", [new SeasonAwardWinner("MVP", "Seven", user.Id, null)]);
+        loaded.GiveAward("Best Duo", [new SeasonAwardWinner("Best Duo", "Seven", user.Id, null)]);
+        await Context.SaveChangesAsync();
+        var drafts = Checks((await Get())!).TakeLast(2).ToArray();
+        loaded.PublishAwards();
+        await Context.SaveChangesAsync();
+        var published = Checks((await Get())!).TakeLast(1).ToArray();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(drafts, Is.EqualTo(new[] { ("Awards given", true, (string?)null), ("Awards published", false, "2 not published") }));
+            Assert.That(published, Is.EqualTo(new[] { ("Awards given", true, (string?)null) }));
+            Assert.That((await Get())!.Checklist.Last().Link, Is.EqualTo($"/seasonAwardsEdit/{added.SeasonID}"));
         }
     }
 }

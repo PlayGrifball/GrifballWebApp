@@ -17,7 +17,7 @@ public class LiveTopicAccess(SeasonVisibility visibility, IApplicationDbContext 
     private static readonly HashSet<string> Public = [LiveTopics.Seasons, LiveTopics.LateLeague, LiveTopics.LateLeagueEvents, LiveTopics.Queue];
 
     /// <summary>The users' too: the commissioners' Late League low priority list is of users.</summary>
-    private static readonly HashSet<string> Staff = [LiveTopics.StaffUsers, LiveTopics.StaffVods, LiveTopics.StaffReschedules, LiveTopics.StaffStatFlags];
+    private static readonly HashSet<string> Staff = [LiveTopics.StaffUsers, LiveTopics.StaffVods, LiveTopics.StaffReschedules, LiveTopics.StaffStatFlags, LiveTopics.StaffAwards];
 
     /// <summary>What only the sysadmins' pages show.</summary>
     private static readonly HashSet<string> Sysadmins = [LiveTopics.StaffClaims, LiveTopics.StaffMerges, LiveTopics.StaffImports];

@@ -75,6 +75,9 @@ public static class LiveTopics
     /// <summary>Staff: the open stat flags (#548).</summary>
     public const string StaffStatFlags = "staff:statflags";
 
+    /// <summary>Staff: the awards of every season, the drafts staff prepare too (the awards editor; a season's public page hears of its published ones as <see cref="Season"/>).</summary>
+    public const string StaffAwards = "staff:awards";
+
     public const string SeasonKind = "season", BracketKind = "bracket", TeamsKind = "teams", TeamKind = "team", DraftKind = "draft",
         SignupsKind = "signups", SeasonMatchKind = "seasonmatch",
         HaloMatchKind = "match", PlayerKind = "player", XboxKind = "xbox", StaffKind = "staff";

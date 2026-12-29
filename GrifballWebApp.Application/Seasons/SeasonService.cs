@@ -282,12 +282,13 @@ public class SeasonService
         return page;
     }
 
-    /// <summary>The season's awards in its source's order, each with its winners in theirs.</summary>
+    /// <summary>The season's published awards (those staff still prepare are theirs alone, <see cref="SeasonAwardService"/>): the archive's in
+    /// its source's order, then the ones staff gave in theirs, each with its winners.</summary>
     private async Task<List<SeasonAwardDto>> GetAwards(int seasonID, CancellationToken ct)
     {
         var awards = await _context.Seasons.Awards()
-            .Where(a => a.SeasonID == seasonID)
-            .OrderBy(a => a.Position)
+            .Where(a => a.SeasonID == seasonID && !a.IsDraft)
+            .OrderBy(a => a.GivenByStaff).ThenBy(a => a.Position).ThenBy(a => a.SeasonAwardID)
             .Select(a => new { a.Name, a.Position, Winner = new SeasonAwardWinnerDto { UserID = a.UserID, TeamID = a.TeamID, Name = a.WinnerName, TeamName = a.Team != null ? a.Team.TeamName : null, Value = a.Value } })
             .ToListAsync(ct);
         return awards.GroupBy(a => a.Name, StringComparer.OrdinalIgnoreCase)

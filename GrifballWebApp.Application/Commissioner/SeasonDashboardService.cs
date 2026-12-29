@@ -48,7 +48,9 @@ public class SeasonDashboardService
                 s.SeasonSignups.Count(x => x.WillCaptain),
                 s.Teams.Count,
                 s.SeasonAvailability.Any(),
-                s.PlayerChampionships.Any()))
+                s.PlayerChampionships.Any(),
+                s.Awards.Any(),
+                s.Awards.Where(a => a.IsDraft).Select(a => a.Name).Distinct().Count()))
             .FirstAsync(ct);
         var matches = await _context.SeasonMatches.AsNoTracking().Where(m => m.SeasonID == season.SeasonID)
             .Where(m => m.HomeTeamResult != SeasonMatchResult.Bye && m.AwayTeamResult != SeasonMatchResult.Bye)
@@ -80,7 +82,7 @@ public class SeasonDashboardService
         };
     }
 
-    private sealed record Counts(int Signups, int WillCaptain, int Teams, bool HasTimeslots, bool HasChampions);
+    private sealed record Counts(int Signups, int WillCaptain, int Teams, bool HasTimeslots, bool HasChampions, bool HasAwards, int DraftAwards);
 
     private sealed record MatchState(bool InBracket, bool Decided, bool HasBothTeams, bool HasTime, bool AwaitsSeed);
 
@@ -162,6 +164,9 @@ public class SeasonDashboardService
             [
                 None("Every match has a result", matches.Count(m => m.HasBothTeams && !m.Decided), "without a result", $"/season/{id}?tab=schedule"),
                 Check("Champions recorded", counts.HasChampions, $"/season/{id}?tab=bracket"),
+                Check("Awards given", counts.HasAwards, $"/seasonAwardsEdit/{id}"),
+                // Asked for once there are some: prepared awards stay unseen until staff publish them
+                .. counts.DraftAwards > 0 ? new[] { Check("Awards published", false, $"/seasonAwardsEdit/{id}", $"{counts.DraftAwards} not published") } : [],
             ],
         };
     }

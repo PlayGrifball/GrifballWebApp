@@ -745,6 +745,8 @@ public partial class HistoricalImportService : IHistoricalImportService
             ("VODs", () => _context.Vods.AnyAsync(x => x.SeasonID == seasonID, ct)),
             ("recorded games", () => _context.RecordedGames.AnyAsync(x => x.SeasonID == seasonID, ct)),
             ("claims", () => _context.GamertagClaims.AnyAsync(x => x.SeasonID == seasonID, ct)),
+            // What staff gave by hand is never the import's to remove
+            ("awards given by staff", () => _context.Seasons.Awards().AnyAsync(x => x.SeasonID == seasonID && x.GivenByStaff, ct)),
         ];
         var used = new List<string>();
         foreach (var (what, any) in uses)
@@ -971,7 +973,7 @@ public partial class HistoricalImportService : IHistoricalImportService
         removal.StatsBefore = await _context.PlayerSeasonStats.CountAsync(s => s.SeasonID == seasonId, ct);
         removal.TeamsBefore = await _context.Teams.CountAsync(t => t.SeasonID == seasonId, ct);
         removal.TitlesBefore = await _context.Seasons.Championships().CountAsync(c => c.SeasonID == seasonId, ct);
-        removal.AwardsBefore = await _context.Seasons.Awards().CountAsync(a => a.SeasonID == seasonId, ct);
+        removal.AwardsBefore = await _context.Seasons.Awards().CountAsync(a => a.SeasonID == seasonId && !a.GivenByStaff, ct);
         return removal;
     }
 

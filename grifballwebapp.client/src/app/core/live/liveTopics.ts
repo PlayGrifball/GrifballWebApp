@@ -40,6 +40,8 @@ export const LiveTopics = {
   staffVods: 'staff:vods',
   staffReschedules: 'staff:reschedules',
   staffStatFlags: 'staff:statflags',
+  /** The awards of every season, the drafts staff prepare too. */
+  staffAwards: 'staff:awards',
 } as const;
 
 /** A season's page's topic: none for no season (0, or not known yet). */
