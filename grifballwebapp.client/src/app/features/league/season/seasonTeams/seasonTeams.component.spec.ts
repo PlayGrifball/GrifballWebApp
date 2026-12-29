@@ -31,6 +31,7 @@ describe('SeasonTeamsComponent', () => {
     teamCount: 2,
     matchCount: 10,
     bracketMatchCount: 4,
+    scheduledBracketMatchCount: 0,
     playerStatCount: 30,
     champions: [],
     awards: [],

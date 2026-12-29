@@ -26,13 +26,13 @@ import { stubSourceButton } from '@shared/testing/stubSourceButton';
 /** A season as GetSeasonSummary answers: one played in the app unless changed. */
 function seasonSummary(id: number, changes: Partial<SeasonSummaryDto> = {}): SeasonSummaryDto {
   return {
-    ...seasonInfo(id, { hasEnded: false }), teamCount: 4, signupCount: 10, matchCount: 6, bracketMatchCount: 3, playerStatCount: 0, hasRules: false, champions: [], awards: [],
+    ...seasonInfo(id, { hasEnded: false }), teamCount: 4, signupCount: 10, matchCount: 6, bracketMatchCount: 3, scheduledBracketMatchCount: 0, playerStatCount: 0, hasRules: false, champions: [], awards: [],
     ...changes,
   };
 }
 
 @Component({ selector: 'app-schedule-list', template: '' })
-class StubScheduleList { readonly seasonID = input<number>(); readonly feedPublic = input(false); }
+class StubScheduleList { readonly seasonID = input<number>(); readonly feedPublic = input(false); readonly playoffsOnly = input(false); }
 @Component({ selector: 'app-playoff-bracket', template: '' })
 class StubPlayoffBracket {
   readonly seasonID = input<number>();
@@ -43,7 +43,7 @@ class StubPlayoffBracket {
 @Component({ selector: 'app-team-standings', template: '' })
 class StubTeamStandings { readonly seasonID = input<number>(); readonly loaded = signal(false); }
 @Component({ selector: 'app-season-this-week', template: '' })
-class StubThisWeek { readonly seasonID = input<number>(); }
+class StubThisWeek { readonly seasonID = input<number>(); readonly archived = input(false); }
 @Component({ selector: 'app-standings-race', template: '' })
 class StubStandingsRace { readonly seasonID = input<number>(); }
 @Component({ selector: 'app-season-player-stats', template: '' })
@@ -462,6 +462,15 @@ describe('SeasonComponent', () => {
       });
     }
 
+    it('shows the schedule of a season with playoff matches alone, once any has a time', () => {
+      fixture.componentRef.setInput('tab', 'schedule');
+      summaries.get.and.callFake((id: number) => of(seasonSummary(id, { isHistorical: true, matchCount: 0, scheduledBracketMatchCount: 2 })));
+      fixture.detectChanges();
+      expect(fixture.componentInstance.noMatches()).toBeTrue();
+      expect(fixture.componentInstance.noSchedule()).toBeFalse();
+      expect(notices()).toEqual([]);
+    });
+
     it('shows what it does have, like matches pulled from Waypoint, as usual', () => {
       summaries.get.and.callFake((id: number) => of(seasonSummary(id, { isHistorical: true, matchCount: 8, bracketMatchCount: 0 })));
       fixture.detectChanges();
@@ -493,6 +502,34 @@ describe('SeasonComponent', () => {
       fixture.detectChanges();
       await renderDeferred();
       expect(shown()).toEqual(['app-schedule-list']);
+    });
+
+    it('gives a season with playoff matches alone, once over, its schedule as the calendar only', async () => {
+      summaries.get.and.callFake((id: number) => of(seasonSummary(id, { hasEnded: true, matchCount: 0, scheduledBracketMatchCount: 3 })));
+      fixture.componentRef.setInput('tab', 'schedule');
+      fixture.detectChanges();
+      await renderDeferred();
+      expect((fixture.debugElement.query(By.directive(StubScheduleList)).componentInstance as StubScheduleList).playoffsOnly()).toBeTrue();
+    });
+
+    it('keeps the list and the unscheduled matches of a season still going, as organizers create matches there', async () => {
+      summaries.get.and.callFake((id: number) => of(seasonSummary(id, { hasEnded: false, matchCount: 0, scheduledBracketMatchCount: 3 })));
+      fixture.componentRef.setInput('tab', 'schedule');
+      fixture.detectChanges();
+      await renderDeferred();
+      expect((fixture.debugElement.query(By.directive(StubScheduleList)).componentInstance as StubScheduleList).playoffsOnly()).toBeFalse();
+    });
+
+    it('holds this week back until the summary is in, and takes a season whose summary failed as archived', () => {
+      const summary = new Subject<SeasonSummaryDto>();
+      summaries.get.and.returnValue(summary);
+      fixture.detectChanges();
+      expect(shown()).not.toContain('app-season-this-week');
+
+      summary.error(new Error('down'));
+      fixture.detectChanges();
+      const week = fixture.debugElement.query(By.directive(StubThisWeek)).componentInstance as StubThisWeek;
+      expect(week.archived()).toBeTrue();
     });
 
     it('shows the empty sections of a season still going, as there is more to come', async () => {

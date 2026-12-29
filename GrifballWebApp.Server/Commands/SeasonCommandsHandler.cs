@@ -179,6 +179,10 @@ public class SeasonCommandsHandler
 
     private async Task<CommandList> ScheduleList(int seasonID, string name)
     {
+        const string nothingToCome = "No upcoming matches are scheduled.";
+        // Nothing of an imported season is to come, though some of its matches have no result or no time
+        if (await _seasons.IsImported(seasonID))
+            return new($"{name} schedule", _urls.Season(seasonID), [], nothingToCome);
         var scheduled = await _matchPlanner.GetScheduledMatches(seasonID);
         var unscheduled = await _matchPlanner.GetUnscheduledMatches(seasonID);
         var lines = scheduled
@@ -186,7 +190,7 @@ public class SeasonCommandsHandler
             .OrderBy(x => x.Time)
             .Select(x => $"{x.Time.DiscordTimeEmbed()} · {$"{x.HomeTeam} vs {x.AwayTeam}".LinkMarkdown(_urls.SeasonMatch(x.SeasonMatchID))}")
             .ToList();
-        return new($"{name} schedule", _urls.Season(seasonID), lines, "No upcoming matches are scheduled.",
+        return new($"{name} schedule", _urls.Season(seasonID), lines, nothingToCome,
             unscheduled.Count > 0 ? $"\n\n{unscheduled.Count} more {(unscheduled.Count == 1 ? "match is" : "matches are")} not scheduled yet." : "");
     }
 

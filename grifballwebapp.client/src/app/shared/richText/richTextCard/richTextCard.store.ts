@@ -4,6 +4,7 @@ import { ProfileService } from '@api/services/profile.service';
 import { SeasonMatchService } from '@api/services/season-match.service';
 import { SeasonService } from '@api/services/season.service';
 import { TeamService } from '@api/services/team.service';
+import { missingTeam } from '@shared/missingTeam';
 import { resourceView } from '@shared/resourceView';
 import { StoreInput } from '@shared/storeInput';
 import { catchError, map, Observable, of } from 'rxjs';
@@ -56,9 +57,11 @@ export class RichTextCardStore {
           title: profile.gamertag ?? profile.displayName ?? `Player ${id}`, detail: null, link: ['/profile', String(id)],
         })));
       case 'match':
-        return this.matches.getSeasonMatchPage({ seasonMatchID: id }).pipe(map(match => ({
-          title: `${match.homeTeamName ?? 'TBD'} vs ${match.awayTeamName ?? 'TBD'}`, detail: null, link: ['/seasonmatch', String(id)],
-        })));
+        return this.matches.getSeasonMatchPage({ seasonMatchID: id }).pipe(map(match => {
+          const home = match.homeTeamName ?? missingTeam(match.isImported, match.homeTeamResult === 'Bye');
+          const away = match.awayTeamName ?? missingTeam(match.isImported, match.awayTeamResult === 'Bye');
+          return { title: `${home} vs ${away}`, detail: null, link: ['/seasonmatch', String(id)] };
+        }));
     }
   }
 }

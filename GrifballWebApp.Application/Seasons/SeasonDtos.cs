@@ -14,6 +14,8 @@ public class SeasonSummaryDto : SeasonInfoDto
     /// <summary>Regular season matches (not in the bracket).</summary>
     public int MatchCount { get; set; }
     public int BracketMatchCount { get; set; }
+    /// <summary>Bracket matches with a time: what the calendar has of a season without regular matches. A BYE is never played.</summary>
+    public int ScheduledBracketMatchCount { get; set; }
     public int PlayerStatCount { get; set; }
     /// <summary>Whether the season has published rules: its rules tab shows.</summary>
     public bool HasRules { get; set; }

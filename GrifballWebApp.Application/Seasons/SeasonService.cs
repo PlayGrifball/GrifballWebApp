@@ -72,6 +72,11 @@ public class SeasonService
             .FirstOrDefaultAsync(ct);
     }
 
+    /// <summary>Whether the season was imported from the historical archive: it is over, and a match of it without a result or a
+    /// time has none on record rather than one to come.</summary>
+    public Task<bool> IsImported(int seasonID, CancellationToken ct = default)
+        => _context.Seasons.Where(Season.ImportedFromArchive).AnyAsync(s => s.SeasonID == seasonID, ct);
+
     /// <summary>The season's page header: what it is, its champions and how much data of each kind it has. Null when
     /// there is no such season.</summary>
     public async Task<SeasonSummaryDto?> GetSeasonSummary(int seasonID, CancellationToken ct = default)
@@ -84,6 +89,8 @@ public class SeasonService
                 SignupCount = s.SeasonSignups.Count,
                 MatchCount = s.SeasonMatches.Count(m => m.BracketMatch == null),
                 BracketMatchCount = s.SeasonMatches.Count(m => m.BracketMatch != null),
+                ScheduledBracketMatchCount = s.SeasonMatches.Count(m => m.BracketMatch != null && m.ScheduledTime != null
+                    && m.HomeTeamResult != SeasonMatchResult.Bye && m.AwayTeamResult != SeasonMatchResult.Bye),
             }))
             .AsSplitQuery()
             .FirstOrDefaultAsync(ct);
