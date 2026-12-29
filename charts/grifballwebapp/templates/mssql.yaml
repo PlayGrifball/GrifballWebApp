@@ -9,6 +9,23 @@
 {{- if not $m.acceptEula }}
 {{- fail "mssql.acceptEula must be true to run SQL Server (you accept its EULA); or set mssql.enabled false and database.host" }}
 {{- end }}
+{{- /* mssql.memoryLimitMB (0: off) becomes MSSQL_MEMORY_LIMIT_MB; it can't exceed the container's memory limit when that
+   is a whole number with a binary (Ki Mi Gi Ti) or decimal (k K M G T) suffix, or plain bytes (anything else isn't compared). */}}
+{{- $memMB := 0 }}
+{{- if $m.memoryLimitMB }}
+{{- if or (not (has (kindOf $m.memoryLimitMB) (list "float64" "int" "int64"))) (ne (float64 $m.memoryLimitMB) (floor (float64 $m.memoryLimitMB))) (lt (float64 $m.memoryLimitMB) 1.0) }}
+{{- fail "mssql.memoryLimitMB must be a positive whole number of megabytes (0: SQL Server's own default, 80% of the container's memory)" }}
+{{- end }}
+{{- $memMB = int64 $m.memoryLimitMB }}
+{{- $limit := toString (dig "limits" "memory" "" (default (dict) $m.resources)) }}
+{{- if regexMatch "^[0-9]+(Ki|Mi|Gi|Ti|k|K|M|G|T)?$" $limit }}
+{{- $unit := dict "" 1 "Ki" 1024 "Mi" 1048576 "Gi" 1073741824 "Ti" 1099511627776 "k" 1000 "K" 1000 "M" 1000000 "G" 1000000000 "T" 1000000000000 }}
+{{- $bytes := mul (int64 (regexFind "^[0-9]+" $limit)) (int64 (get $unit (regexFind "[A-Za-z]+$" $limit))) }}
+{{- if gt (mul $memMB 1048576) $bytes }}
+{{- fail (printf "mssql.memoryLimitMB (%d MB) is above the container's memory limit mssql.resources.limits.memory (%s): SQL Server would be OOM-killed before it limited itself" (int $memMB) $limit) }}
+{{- end }}
+{{- end }}
+{{- end }}
 {{- if $agOn }}
 {{- if or (lt (int $ag.replicas) 2) (gt (int $ag.replicas) 9) }}
 {{- fail "mssql.availabilityGroup.replicas must be 2 to 9" }}
@@ -371,6 +388,10 @@ spec:
             - name: MSSQL_PID
               value: {{ . | quote }}
             {{- end }}
+            {{- if $memMB }}
+            - name: MSSQL_MEMORY_LIMIT_MB
+              value: {{ $memMB | quote }}
+            {{- end }}
             - name: SA_PASSWORD
               valueFrom:
                 secretKeyRef:
@@ -379,6 +400,7 @@ spec:
             {{- $builtin := list "ACCEPT_EULA" "SA_PASSWORD" }}
             {{- if $agOn }}{{ $builtin = append $builtin "MSSQL_ENABLE_HADR" }}{{ end }}
             {{- if $m.edition }}{{ $builtin = append $builtin "MSSQL_PID" }}{{ end }}
+            {{- if $memMB }}{{ $builtin = append $builtin "MSSQL_MEMORY_LIMIT_MB" }}{{ end }}
             {{- include "grif.checkExtraEnv" (dict "env" $m.extraEnv "builtin" $builtin "value" "mssql.extraEnv") }}
             {{- with $m.extraEnv }}
             {{- toYaml . | nindent 12 }}

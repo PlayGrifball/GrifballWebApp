@@ -474,6 +474,14 @@ controller its cluster manager, in place of Pacemaker. It needs `availabilityMod
   `master`, where the group's configuration lives, and environment variables of its own (`witness.extraEnv`;
   `mssql.extraEnv` is the replicas' only; neither may repeat a variable the chart sets, or the render fails). The
   majority also fences: a primary cut off from the other two can't commit, so nothing is written on the losing side.
+- **A memory cap.** `mssql.memoryLimitMB` (0: off) sets `MSSQL_MEMORY_LIMIT_MB` on every replica (and on the standalone
+  server): the most memory the whole SQL Server process may use, per [Microsoft's
+  documentation](https://learn.microsoft.com/sql/linux/configure/performance-best-practices-sql-server-memory), where the
+  variable takes precedence over `memory.memorylimitmb` in mssql.conf and both are read at start, so changing it restarts
+  the pods. Microsoft advises keeping it 10-20% under the container's memory limit; the render refuses a value above
+  `mssql.resources.limits.memory` (compared when that is a whole number with a Ki/Mi/Gi/Ti, k/K/M/G/T suffix or plain
+  bytes). The witness is not capped. `max server memory` (`sp_configure`) only sizes the buffer pool and is not set by
+  the chart.
 - **A lost primary.** With no replica claiming the primary role for `afterSeconds` (30), the controller promotes
   one (`ALTER AVAILABILITY GROUP ... FAILOVER`, never the forced kind): the last primary if it is back, else a
   secondary it last saw synchronized (labeled `grif.playgrifball.com/mssql-synchronized: "true"`; a pass whose

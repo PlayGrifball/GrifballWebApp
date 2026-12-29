@@ -1,0 +1,122 @@
+suite: mssql memory limit (MSSQL_MEMORY_LIMIT_MB)
+templates:
+  - templates/mssql.yaml
+release:
+  namespace: grif-x
+set:
+  mssql.acceptEula: true
+tests:
+  - it: sets no variable by default, standalone
+    documentSelector: { path: kind, value: Deployment }
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env
+          value:
+            - { name: ACCEPT_EULA, value: "Y" }
+            - name: SA_PASSWORD
+              valueFrom: { secretKeyRef: { name: grif-secrets, key: SA_PASSWORD } }
+
+  - it: sets no variable by default, availability group
+    documentSelector: { path: kind, value: StatefulSet }
+    set:
+      mssql.availabilityGroup.enabled: true
+      migrations.backup.log.enabled: true
+      migrations.backup.retention.enabled: true
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env
+          value:
+            - { name: ACCEPT_EULA, value: "Y" }
+            - { name: MSSQL_ENABLE_HADR, value: "1" }
+            - name: SA_PASSWORD
+              valueFrom: { secretKeyRef: { name: grif-secrets, key: SA_PASSWORD } }
+
+  - it: 0 is the same as unset
+    documentSelector: { path: kind, value: Deployment }
+    set:
+      mssql.memoryLimitMB: 0
+    asserts:
+      - lengthEqual:
+          path: spec.template.spec.containers[0].env
+          count: 2
+
+  - it: sets MSSQL_MEMORY_LIMIT_MB on each availability group replica
+    documentSelector: { path: kind, value: StatefulSet }
+    set:
+      mssql.memoryLimitMB: 3072
+      mssql.availabilityGroup.enabled: true
+      migrations.backup.log.enabled: true
+      migrations.backup.retention.enabled: true
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: MSSQL_MEMORY_LIMIT_MB, value: "3072" }
+
+  - it: and on the standalone server
+    documentSelector: { path: kind, value: Deployment }
+    set:
+      mssql.memoryLimitMB: 3072
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: MSSQL_MEMORY_LIMIT_MB, value: "3072" }
+
+  - it: accepts a value equal to the container's limit in another unit
+    documentSelector: { path: kind, value: Deployment }
+    set:
+      mssql.memoryLimitMB: 4096
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: MSSQL_MEMORY_LIMIT_MB, value: "4096" }
+
+  - it: refuses a value above the container's memory limit
+    set:
+      mssql.memoryLimitMB: 4097
+    asserts:
+      - failedTemplate:
+          errorPattern: above the container's memory limit
+
+  - it: compares against a decimal suffix too
+    set:
+      mssql.memoryLimitMB: 3000
+      mssql.resources.limits.memory: 3G
+    asserts:
+      - failedTemplate:
+          errorPattern: above the container's memory limit
+
+  - it: does not compare with a limit it can't read
+    documentSelector: { path: kind, value: Deployment }
+    set:
+      mssql.memoryLimitMB: 99999
+      mssql.resources.limits.memory: 1.5Gi
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: MSSQL_MEMORY_LIMIT_MB, value: "99999" }
+
+  - it: refuses a negative value
+    set:
+      mssql.memoryLimitMB: -5
+    asserts:
+      - failedTemplate: {}
+
+  - it: refuses a fraction
+    set:
+      mssql.memoryLimitMB: 1024.5
+    asserts:
+      - failedTemplate: {}
+
+  - it: refuses text
+    set:
+      mssql.memoryLimitMB: 3Gi
+    asserts:
+      - failedTemplate: {}
+
+  - it: refuses the same variable in mssql.extraEnv
+    set:
+      mssql.memoryLimitMB: 3072
+      mssql.extraEnv:
+        - { name: MSSQL_MEMORY_LIMIT_MB, value: "1" }
+    asserts:
+      - failedTemplate: {}
