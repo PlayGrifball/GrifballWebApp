@@ -85,4 +85,21 @@ public class TeamCommandsHandlerUnitTests : SqliteGrifballContextFixture
 
         Assert.That(discord.Embed().Description, Does.Contain("No matches yet."));
     }
+
+    private static MatchDto Played(GrifballWebApp.Domain.League.SeasonMatchResult? result, int? score) => new()
+    {
+        SeasonMatchID = 1, ScheduledTime = null, BestOf = 3, Score = score, Result = result, OtherTeamID = null, OtherTeamName = null,
+        OtherScore = score is null ? null : 0, OtherResult = null, Playoffs = false, TimesRescheduled = 0,
+    };
+
+    [Test]
+    public void ResultText_IsEmptyWithoutAResult_AndGivesTheScoreOnlyWhenThereIsOne()
+    {
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(TeamCommandsHandler.ResultText(Played(null, null)), Is.Empty);
+            Assert.That(TeamCommandsHandler.ResultText(Played(GrifballWebApp.Domain.League.SeasonMatchResult.Bye, null)), Is.EqualTo(" · Bye"));
+            Assert.That(TeamCommandsHandler.ResultText(Played(GrifballWebApp.Domain.League.SeasonMatchResult.Won, 2)), Is.EqualTo(" · Won 2-0"));
+        }
+    }
 }

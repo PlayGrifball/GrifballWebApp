@@ -122,7 +122,7 @@ public class TeamCommandsHandler
     }
 
     /// <summary>" · Won 2-1", without a score for a match that has none (a forfeit, a BYE); empty until there is a result.</summary>
-    private static string ResultText(MatchDto match)
+    internal static string ResultText(MatchDto match)
     {
         if (match.Result is not { } result)
             return "";

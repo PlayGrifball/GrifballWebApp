@@ -105,6 +105,17 @@ public class MatchCommandsHandlerUnitTests : SqliteGrifballContextFixture
         => Assert.That(MatchCommandsHandler.ResultText(Page(SeasonMatchResultDto.TBD, SeasonMatchResultDto.TBD, null, imported: true), "Reds", "Blues"),
             Is.EqualTo("No result recorded"));
 
+    [TestCase(true, SeasonMatchDecisionDto.Games)]
+    [TestCase(false, SeasonMatchDecisionDto.Games)]
+    [TestCase(false, null)]
+    public void ResultText_GivesTheScore_OfADecidedMatch_AndOfAnUndecidedOneThatIsNotWaitingOnATeam(bool imported, SeasonMatchDecisionDto? decidedBy)
+        => Assert.That(MatchCommandsHandler.ResultText(Page(SeasonMatchResultDto.Won, SeasonMatchResultDto.Loss, decidedBy, imported, 2, 0), "Reds", "Blues"),
+            Is.EqualTo("Reds 2 - 0 Blues"));
+
+    [Test]
+    public void ResultText_SaysToBePlayed_WhenOnlyTheAwaySideIsStillToCome()
+        => Assert.That(MatchCommandsHandler.ResultText(Page(SeasonMatchResultDto.Won, SeasonMatchResultDto.TBD, null), "Reds", "Blues"), Is.EqualTo("To be played"));
+
     [Test]
     public void ResultText_SaysToBePlayed_ForAnUndecidedMatchOfTheApp()
         => Assert.That(MatchCommandsHandler.ResultText(Page(SeasonMatchResultDto.TBD, SeasonMatchResultDto.TBD, null), "Reds", "Blues"),
