@@ -188,6 +188,7 @@ public class DiscordModulesRoutingUnitTests : SqliteGrifballContextFixture
             .AddSingleton<ApplicationCommandService<ApplicationCommandContext>>(SlashCommands)
             .AddSingleton(new HelpCommandsHandler(SlashCommands, urls))
             .AddSingleton(admin)
+            .AddSingleton(new TradeCommandsHandler(caller, lookups, new GrifballWebApp.Application.Trades.TradeService(Db, Substitute.For<IDatabaseLocks>(), _time), urls))
             .AddSingleton(new LowPriorityCommandsHandler(caller, lookups, new GrifballWebApp.Application.Matchmaking.LowPriorityService(Db, new GrifballWebApp.Infrastructure.ContextDatabaseLocks(Db), MsOptions.Create(new GrifballWebApp.Application.Discord.DiscordOptions()))))
             .AddSingleton(new LateLeagueStaffCommandsHandler(caller, lookups,
                 new GrifballWebApp.Application.Matchmaking.LateLeagueStaffService(Db, new GrifballWebApp.Infrastructure.ContextDatabaseLocks(Db), new QueueRepository(Db), MsOptions.Create(new GrifballWebApp.Application.Discord.DiscordOptions()), _time),
@@ -309,6 +310,11 @@ public class DiscordModulesRoutingUnitTests : SqliteGrifballContextFixture
     [TestCase("reschedule pending", "", "Pending reschedules")]
     [TestCase("reschedule decide", "request=999|approve=true|notes=Fine", "Reschedule request not found")]
     [TestCase("reschedule request", "match={match}|reason=Away|new_time=2026-11-20 20:00", "Your reschedule request is in, for <t:1795204800>. A commissioner will decide it.")]
+    [TestCase("trade offer", "player=Nobody|for=Nobody", TradeCommandsHandler.NoSuchPlayer)]
+    [TestCase("trade mine", "", "Your open trades")]
+    [TestCase("trade list", "season=Winter", "Trades")]
+    [TestCase("trade pending", "", "Trades to decide")]
+    [TestCase("trade decide", "trade=999|approve=true", GrifballWebApp.Application.Trades.TradeService.NoSuchTrade)]
     [TestCase("queue join", "", "You are already in the Late League queue!")]
     [TestCase("queue leave", "", "You are not in the Late League queue.")]
     [TestCase("queue status", "", "1 player is in the Late League queue.\nYou are in the queue.")]
@@ -385,6 +391,11 @@ public class DiscordModulesRoutingUnitTests : SqliteGrifballContextFixture
 
     [TestCase("join_queue", "You are already in the Late League queue!")]
     [TestCase("leave_queue", "You are not in the Late League queue.")]
+    [TestCase("tradeaccept:999", GrifballWebApp.Application.Trades.TradeService.NoSuchTrade)]
+    [TestCase("tradedecline:999", GrifballWebApp.Application.Trades.TradeService.NoSuchTrade)]
+    [TestCase("tradewithdraw:999", GrifballWebApp.Application.Trades.TradeService.NoSuchTrade)]
+    [TestCase("tradeapprove:999", GrifballWebApp.Application.Trades.TradeService.NoSuchTrade)]
+    [TestCase("tradereject:999", TradeCommandsHandler.NoTradeWaiting)]
     [TestCase("voteforwinner:999:Home", "Match does not exist or it is no longer active")]
     [TestCase("signup:{season}", "You have signed up for the season. Remember you can do more things like set your availability [here](https://grif.test/login?followUp=/season/{season}/signupForm)")]
     public async Task AButton_ReachesItsHandlerMethod_WithItsArguments(string customId, string expected)

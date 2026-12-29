@@ -23,7 +23,11 @@ internal sealed class TradeServiceUnitTests : ApplicationDbContextTests
 {
     private const int SeasonID = 1, Reds = 10, Blues = 20, RedCap = 1, Red = 2, BlueCap = 3, Blue = 4, Staff = 9;
     private static readonly DateTime Now = new(2026, 2, 1, 20, 0, 0, DateTimeKind.Utc);
-    private static readonly string[] ReachedThem = ["last regular match played", "bracket match played"];
+    private static readonly int[] RedsAfter = [RedCap, Blue];
+    private static readonly int[] BluesAfter = [Red, BlueCap];
+    private static readonly int[] BluesBefore = [BlueCap, Blue];
+    private static readonly int[] BothLeft = [Red, Blue];
+    private static readonly int[] OwnTeamFirst = [Reds, Blues];
 
     private readonly IDatabaseLocks _locks = Substitute.For<IDatabaseLocks>();
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(Now));
@@ -97,9 +101,9 @@ internal sealed class TradeServiceUnitTests : ApplicationDbContextTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That((trade.Status, trade.DecidedByUserID, trade.StaffNotes), Is.EqualTo((TradeStatus.Approved, (int?)Staff, "Fine")));
-            Assert.That(await Roster(Reds), Is.EqualTo(new[] { RedCap, Blue }));
-            Assert.That(await Roster(Blues), Is.EqualTo(new[] { Red, BlueCap }));
-            Assert.That(await Context.Set<FormerTeamPlayer>().AsNoTracking().OrderBy(p => p.TeamID).Select(p => p.UserID).ToListAsync(), Is.EqualTo(new[] { Red, Blue }));
+            Assert.That(await Roster(Reds), Is.EqualTo(RedsAfter));
+            Assert.That(await Roster(Blues), Is.EqualTo(BluesAfter));
+            Assert.That(await Context.Set<FormerTeamPlayer>().AsNoTracking().OrderBy(p => p.TeamID).Select(p => p.UserID).ToListAsync(), Is.EqualTo(BothLeft));
             Assert.That(await Refused(() => _service.DecideAsync(id, Approval(), Staff)),
                 Is.EqualTo((StatusCodes.Status409Conflict, "This trade was already answered, withdrawn or decided.")));
         }
@@ -150,7 +154,7 @@ internal sealed class TradeServiceUnitTests : ApplicationDbContextTests
             Assert.That((await _service.ListWaitingAsync()).Single().WhyNotPossible, Is.EqualTo(why));
             Assert.That(await Refused(() => _service.DecideAsync(id, Approval(), Staff)), Is.EqualTo((StatusCodes.Status400BadRequest, why)));
             Assert.That((await Saved(id)).Status, Is.EqualTo(TradeStatus.Accepted));
-            Assert.That(await Roster(Blues), Is.EqualTo(new[] { BlueCap, Blue }), "nothing moved");
+            Assert.That(await Roster(Blues), Is.EqualTo(BluesBefore), "nothing moved");
         }
     }
 
@@ -168,7 +172,7 @@ internal sealed class TradeServiceUnitTests : ApplicationDbContextTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That((regular, bracketMade), Is.EqualTo(((string?)null, (string?)null)), "a regular match is left, and none of the bracket's is played");
-            Assert.That(bracketPlayed, Is.EqualTo(Trade.PlayoffsStarted), ReachedThem[1]);
+            Assert.That(bracketPlayed, Is.EqualTo(Trade.PlayoffsStarted), "a bracket match is played");
             Assert.That(await Refused(() => Offer()), Is.EqualTo((StatusCodes.Status400BadRequest, Trade.PlayoffsStarted)));
             Assert.That((await new Commissioner.SeasonDashboardService(Context, _time).GetAsync(SeasonID))!.Stage, Is.EqualTo(Commissioner.SeasonStage.Playoffs), "the dashboard's stage is the same rule");
         }
@@ -184,7 +188,7 @@ internal sealed class TradeServiceUnitTests : ApplicationDbContextTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(before!.WhyClosed, Is.Null);
-            Assert.That((await _service.TeamAsync(Reds, TradeViewer.Staff))!.WhyClosed, Is.EqualTo(Trade.PlayoffsStarted), ReachedThem[0]);
+            Assert.That((await _service.TeamAsync(Reds, TradeViewer.Staff))!.WhyClosed, Is.EqualTo(Trade.PlayoffsStarted), "no regular match is left");
         }
     }
 
@@ -224,7 +228,7 @@ internal sealed class TradeServiceUnitTests : ApplicationDbContextTests
             Assert.That(captain.IsCaptain, Is.True);
             Assert.That(captain.Teams.Select(t => (t.TeamName, string.Join(",", t.Players.Select(p => p.Name)))), Is.EqualTo(new[] { ("Reds", "Red"), ("Blues", "Blue") }));
             Assert.That((player.IsCaptain, player.Teams.Count), Is.EqualTo((false, 0)));
-            Assert.That(seasons.Single().Teams.Select(t => t.TeamID), Is.EqualTo(new[] { Reds, Blues }));
+            Assert.That(seasons.Single().Teams.Select(t => t.TeamID), Is.EqualTo(OwnTeamFirst));
             Assert.That(await _service.TradableForAsync(Red), Is.Empty);
             Assert.That(await _service.TeamAsync(99, TradeViewer.Staff), Is.Null);
         }

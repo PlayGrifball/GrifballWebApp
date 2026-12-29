@@ -27,6 +27,8 @@ public class TradeOutboxTests : SqliteContextFixture
     private const ulong Reschedules = 111UL, Trades = 222UL, PostID = 900UL, BotID = 1UL;
     private static readonly DateTime Now = new(2026, 2, 1, 20, 0, 0, DateTimeKind.Utc);
     private static readonly string[] AnswerButtons = ["tradeaccept:7", "tradedecline:7"];
+    private static readonly string[] Ends = ["Declined.", "Withdrawn.", "Rejected: Too late in the season"];
+    private static readonly string[] AcceptedThenApproved = [TradeOutbox.Close, TradeOutbox.Post, TradeOutbox.Close, DraftOutbox.Post];
     private static readonly string[] DecideButtons = ["tradeapprove:7", "tradereject:7"];
 
     private readonly IDiscordRestClient _discord = Substitute.For<IDiscordRestClient>();
@@ -129,7 +131,7 @@ public class TradeOutboxTests : SqliteContextFixture
         var queued = await Queued();
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(queued.Select(q => q.Kind), Is.EqualTo(new[] { TradeOutbox.Close, TradeOutbox.Post, TradeOutbox.Close, DraftOutbox.Post }));
+            Assert.That(queued.Select(q => q.Kind), Is.EqualTo(AcceptedThenApproved));
             Assert.That(queued[0].Content, Does.EndWith("Accepted by both captains."));
             Assert.That(queued[1].Content, Does.EndWith("Both captains agree: a commissioner decides it."));
             Assert.That(queued[2].Content, Does.EndWith("Approved."));
@@ -150,7 +152,7 @@ public class TradeOutboxTests : SqliteContextFixture
         foreach (var trade in new[] { declined, withdrawn, rejected })
             await _posts.Handle(new TradeChanged(trade), [], CancellationToken.None);
 
-        Assert.That((await Queued()).Select(q => q.Content.Split('\n')[^1]), Is.EqualTo(new[] { "Declined.", "Withdrawn.", "Rejected: Too late in the season" }));
+        Assert.That((await Queued()).Select(q => q.Content.Split('\n')[^1]), Is.EqualTo(Ends));
     }
 
     [Test]

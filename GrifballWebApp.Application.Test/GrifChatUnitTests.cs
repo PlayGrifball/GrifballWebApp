@@ -169,7 +169,7 @@ public partial class GrifChatUnitTests
     }
 
     [Test]
-    public async Task Start_OnTheSite_APlayerGetsNoStaffTools()
+    public async Task Start_OnTheSite_APlayerGetsACaptainsTools_AndNoStaffTools()
     {
         var model = new FakeModel([Text("Hi")]);
 
@@ -177,8 +177,8 @@ public partial class GrifChatUnitTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(StaffToolsFor(SiteRoles.Player), Is.Empty);
-            Assert.That(model.Options.Single()!.Tools!.Select(t => t.Name), Is.EquivalentTo(GrifTools.Chat.Where(t => !GrifTools.DiscordOnly.Contains(t)).Concat(GrifTools.PrivateOnly)));
+            Assert.That(StaffToolsFor(SiteRoles.Player), Is.EquivalentTo(GrifTools.Methods(typeof(CaptainTools)).Select(GrifTools.Name)));
+            Assert.That(model.Options.Single()!.Tools!.Select(t => t.Name), Is.EquivalentTo(GrifTools.Chat.Where(t => !GrifTools.DiscordOnly.Contains(t)).Concat(GrifTools.PrivateOnly).Concat(StaffToolsFor(SiteRoles.Player))));
         }
     }
 

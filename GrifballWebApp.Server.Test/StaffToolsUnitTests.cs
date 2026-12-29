@@ -74,8 +74,10 @@ public class StaffToolsUnitTests : SqliteGrifballContextFixture
     private StaffTools Staff(ToolCaller caller)
     {
         var reschedules = new RescheduleService(Db, Substitute.For<IOutbox>());
-        return new(caller, new CommissionerDashboardService(reschedules, new EventOrganizerService(Db), new StaffStatFlagService(Db), new GrifballWebApp.Application.Commissioner.SeasonDashboardService(Db), new GrifballWebApp.Application.Audit.StaffActionService(Db), new GrifballWebApp.Application.Trades.TradeService(Db, Substitute.For<GrifballWebApp.Application.Database.IDatabaseLocks>())), Claims(), Seasons(), Visibility(), Recommendations(), _runs, _jobs, Duplicates(), AuditedMerges());
+        return new(caller, new CommissionerDashboardService(reschedules, new EventOrganizerService(Db), new StaffStatFlagService(Db), new GrifballWebApp.Application.Commissioner.SeasonDashboardService(Db), new GrifballWebApp.Application.Audit.StaffActionService(Db), new GrifballWebApp.Application.Trades.TradeService(Db, Substitute.For<GrifballWebApp.Application.Database.IDatabaseLocks>())), Claims(), Seasons(), Visibility(), Recommendations(), _runs, _jobs, Duplicates(), AuditedMerges(), Trades());
     }
+
+    private GrifballWebApp.Application.Trades.TradeService Trades() => new(Db, Substitute.For<IDatabaseLocks>());
 
     private GamertagClaimService Claims() => new(Db, Substitute.For<IUserMergeService>(), null);
 
@@ -83,7 +85,7 @@ public class StaffToolsUnitTests : SqliteGrifballContextFixture
         new RescheduleService(Db, Substitute.For<IOutbox>()),
         new SeasonMatchService(Db, _dataPull, Substitute.For<IBracketService>(), new ChampionshipService(Db)),
         new MatchPlannerService(Db), _brackets,
-        new TeamService(Db, Substitute.For<IDatabaseLocks>()), Recommendations(), _runs);
+        new TeamService(Db, Substitute.For<IDatabaseLocks>()), Recommendations(), _runs, Trades());
 
     private SysadminTools Sysadmins(ToolCaller caller) => new(caller, Claims(), _dataPull, new MatchDetailsService(Db), _jobs, _setGamertag, Db, _discordSetter, Duplicates(), _userMerges, AuditedMerges());
 
@@ -104,6 +106,8 @@ public class StaffToolsUnitTests : SqliteGrifballContextFixture
             await Assert.ThrowsAsync<ToolException>(() => Staff(Commissioner).ListPendingGamertagClaims()),
             await Assert.ThrowsAsync<ToolException>(() => Commissioners(Player).DecideReschedule(1, true)),
             await Assert.ThrowsAsync<ToolException>(() => Commissioners(Player).ForfeitSeasonMatch(match, "home")),
+            await Assert.ThrowsAsync<ToolException>(() => Commissioners(Player).DecideTrade(1, true)),
+            await Assert.ThrowsAsync<ToolException>(() => Staff(Player).ListWaitingTrades()),
             await Assert.ThrowsAsync<ToolException>(() => Sysadmins(Commissioner).RefreshMedals()),
         };
 

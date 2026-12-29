@@ -10,6 +10,8 @@ namespace GrifballWebApp.Domain.Test;
 public class TradeTests
 {
     private const int SeasonID = 5, RedCap = 1, Red = 2, BlueCap = 3, Blue = 4, Stranger = 8, Staff = 9;
+    private static readonly int[] RedsAfter = [RedCap, Blue];
+    private static readonly int[] BluesAfter = [BlueCap, Red];
     private static readonly DateTime Now = new(2026, 2, 1, 20, 0, 0, DateTimeKind.Utc);
 
     private readonly Season _season = Season.Seed(seasonName: "Winter", seasonID: SeasonID).WithDates(Now.AddDays(-30), Now.AddDays(-20), Now.AddDays(-15), Now.AddDays(-10), Now.AddDays(30));
@@ -148,8 +150,8 @@ public class TradeTests
         {
             Assert.That(result, Is.EqualTo(TradeResult.Done));
             Assert.That((trade.Status, trade.DecidedByUserID, trade.DecidedAt, trade.StaffNotes), Is.EqualTo((TradeStatus.Approved, (int?)Staff, (DateTime?)Now, "Fine")));
-            Assert.That(_reds.TeamPlayers.Select(p => p.UserID), Is.EquivalentTo(new[] { RedCap, Blue }));
-            Assert.That(_blues.TeamPlayers.Select(p => p.UserID), Is.EquivalentTo(new[] { BlueCap, Red }));
+            Assert.That(_reds.TeamPlayers.Select(p => p.UserID), Is.EquivalentTo(RedsAfter));
+            Assert.That(_blues.TeamPlayers.Select(p => p.UserID), Is.EquivalentTo(BluesAfter));
             Assert.That((_reds.PlayerOf(Blue)!.JoinedBy, _reds.PlayerOf(Blue)!.JoinedAt), Is.EqualTo(((RosterJoin?)RosterJoin.Traded, (DateTime?)Now)));
             Assert.That(_reds.FormerPlayers.Select(p => (p.UserID, p.LeftBecause, p.LeftAt)), Is.EqualTo(new[] { (Red, RosterLeave.Traded, Now) }));
             Assert.That(_blues.FormerPlayers.Select(p => (p.UserID, p.LeftBecause, p.LeftAt)), Is.EqualTo(new[] { (Blue, RosterLeave.Traded, Now) }));
@@ -165,7 +167,7 @@ public class TradeTests
         {
             Assert.That(trade.Decide(false, Staff, " ", When()), Is.EqualTo(TradeResult.Done));
             Assert.That((trade.Status, trade.StaffNotes), Is.EqualTo((TradeStatus.Rejected, (string?)null)));
-            Assert.That((_reds.PlayerOf(Red), _blues.PlayerOf(Blue)), Is.Not.EqualTo(((TeamPlayer?)null, (TeamPlayer?)null)));
+            Assert.That((_reds.PlayerOf(Red) is not null, _blues.PlayerOf(Blue) is not null), Is.EqualTo((true, true)));
             Assert.That(trade.Decide(true, Staff, null, When()), Is.EqualTo(TradeResult.TooLate), "decided once");
         }
     }

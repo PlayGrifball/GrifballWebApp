@@ -30,6 +30,11 @@ public class DiscordModuleRegistrationTests
         "set_gamertag() preconditions: 0",
         "signup(Int32 seasonId) preconditions: 0",
         "signupdetails(Int32 seasonId) preconditions: 0",
+        "tradeaccept(Int32 trade) preconditions: 0",
+        "tradeapprove(Int32 trade) preconditions: 0",
+        "tradedecline(Int32 trade) preconditions: 0",
+        "tradereject(Int32 trade) preconditions: 0",
+        "tradewithdraw(Int32 trade) preconditions: 0",
         "voteforwinner(Int32 matchId, String winner) preconditions: 0",
     ];
 
@@ -58,6 +63,7 @@ public class DiscordModuleRegistrationTests
         "set_gamertag_for(UInt64 targetDiscordUserId, String targetUsername) preconditions: 0",
         "set_region() preconditions: 0",
         "signup(Int32 seasonId) preconditions: 0",
+        "trade_reject(Int32 trade) preconditions: 0",
     ];
 
     private static List<string> ComponentInteractions<TContext>() where TContext : IComponentInteractionContext
@@ -310,6 +316,17 @@ public class DiscordModuleRegistrationTests
                 + " [team: String \"The team\" autocomplete: TeamAutocomplete, preconditions: 0]",
             "/team vods \"A team's VODs\" permissions: default, preconditions: 0"
                 + " [team: String \"The team\" autocomplete: TeamAutocomplete, preconditions: 0]",
+            "/trade decide \"Approve or reject a trade (staff)\" permissions: default, preconditions: 0"
+                + " [trade: Int32 \"The trade's number, from /trade pending\" autocomplete: none, preconditions: 0]"
+                + " [approve: Boolean \"Approve it (false rejects it)\" autocomplete: none, preconditions: 0]"
+                + " [notes: String = null \"Notes for the captains\" autocomplete: none, preconditions: 0]",
+            "/trade list \"A season's trades\" permissions: default, preconditions: 0"
+                + " [season: String = null \"The season (default: the current one)\" autocomplete: SeasonAutocomplete, preconditions: 0]",
+            "/trade mine \"Your team's open trades, to accept, decline or withdraw (captains)\" permissions: default, preconditions: 0",
+            "/trade offer \"Offer one of your players for another team's (captains)\" permissions: default, preconditions: 0"
+                + " [player: String \"Your player\" autocomplete: OwnTradePlayerAutocomplete, preconditions: 0]"
+                + " [for: String \"The player you want\" autocomplete: OtherTradePlayerAutocomplete, preconditions: 0]",
+            "/trade pending \"Trades waiting for a decision (staff)\" permissions: default, preconditions: 0",
             "/verify \"Prove your gamertag is yours (a link to the site)\" permissions: default, preconditions: 0",
             "/voice join \"The bot joins your voice channel and answers when called by name\" permissions: default, preconditions: 0",
             "/voice leave \"The bot leaves its voice channel\" permissions: default, preconditions: 0",

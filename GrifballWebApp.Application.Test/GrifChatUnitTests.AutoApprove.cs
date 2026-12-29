@@ -21,12 +21,12 @@ public partial class GrifChatUnitTests
     }
 
     [Test]
-    public void MayChangeData_StaffWithAToolThatChangesData_NotAPlayer()
+    public void MayChangeData_StaffAndAPlayer_WhoMayCaptainATeam_NotAnonymous()
     {
         using (Assert.EnterMultipleScope())
         {
             Assert.That(GrifTools.MayChangeData(Commissioner), Is.True);
-            Assert.That(GrifTools.MayChangeData(Player), Is.False);
+            Assert.That(GrifTools.MayChangeData(Player), Is.True, "a captain's trades");
             Assert.That(GrifTools.MayChangeData(ToolCaller.Anonymous), Is.False);
         }
     }
@@ -54,13 +54,14 @@ public partial class GrifChatUnitTests
     public async Task AutoApprove_ForSomeoneWithNoChangeToMake_IsNone_AndRefused()
     {
         var chat = ChatWithModels(new FakeModel());
+        var noRoles = new ToolCaller(7, []);
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That((await chat.ModelsAsync(Player)).AutoApprove, Is.Null, "Nothing to approve: no setting shown");
-            Assert.That(await chat.AutoApproveAsync(Player), Is.False);
+            Assert.That((await chat.ModelsAsync(noRoles)).AutoApprove, Is.Null, "Nothing to approve: no setting shown");
+            Assert.That(await chat.AutoApproveAsync(noRoles), Is.False);
             Assert.That(await chat.AutoApproveAsync(ToolCaller.Anonymous), Is.False);
-            Assert.That(async () => await chat.SetAutoApproveAsync(Player, true), Throws.TypeOf<ChatRefusedException>().With.Message.EqualTo(GrifChat.NoChangesToApprove));
+            Assert.That(async () => await chat.SetAutoApproveAsync(noRoles, true), Throws.TypeOf<ChatRefusedException>().With.Message.EqualTo(GrifChat.NoChangesToApprove));
             Assert.That(async () => await chat.SetAutoApproveAsync(new ToolCaller(null, [Identity.SiteRoles.Sysadmin]), true),
                 Throws.TypeOf<ChatRefusedException>().With.Message.EqualTo(GrifChat.NoChangesToApprove), "Not signed in: nowhere to keep it");
         }
