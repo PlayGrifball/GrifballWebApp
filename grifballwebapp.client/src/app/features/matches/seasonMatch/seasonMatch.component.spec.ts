@@ -236,7 +236,7 @@ describe('SeasonMatchComponent template (safe navigation)', () => {
   function teamTiles(): { text: string, linked: boolean }[] {
     return fixture.debugElement.queryAll(By.css('.lobby-team__banner'))
       .map(d => ({ text: (d.nativeElement as HTMLElement).querySelector('span:not(.hud-label)')?.textContent?.trim() ?? '', linked: d.injector.get(RouterLink, null, { self: true }) !== null }))
-      .filter(t => t.text === 'Home' || t.text === 'Away' || t.text === 'BYE');
+      .filter(t => t.text === 'Home' || t.text === 'Away' || t.text === 'BYE' || t.text === 'TBD' || t.text === 'Unknown team');
   }
 
   it('links both teams for a match with two teams', () => {
@@ -255,6 +255,16 @@ describe('SeasonMatchComponent template (safe navigation)', () => {
     load(page({ isPlayoff: true, ...homeBye }));
 
     expect(teamTiles()).toEqual([{ text: 'BYE', linked: false }, { text: 'Away', linked: true }]);
+  });
+
+  it('names a side without a team, with no team link: unknown in a regular match, still to come in a playoff one', () => {
+    const noTeam = { homeTeamName: null, homeTeamID: null, awayTeamName: null, awayTeamID: null };
+    load(page(noTeam));
+    expect(teamTiles()).toEqual([{ text: 'Unknown team', linked: false }, { text: 'Unknown team', linked: false }]);
+
+    reloadPage(httpMock, fixture, page({ ...noTeam, isPlayoff: true }));
+    fixture.detectChanges();
+    expect(teamTiles()).toEqual([{ text: 'TBD', linked: false }, { text: 'TBD', linked: false }]);
   });
 
   it('shows seeds and next-match links for a first-round playoff match', () => {
@@ -1553,6 +1563,11 @@ describe('describeSeasonMatch', () => {
       .toBe('Season 3, best of 3: both Home and Away forfeited. Games, scores and player stats.');
   });
 
+  it('gives a team an imported match lacks as unknown', () => {
+    expect(describeSeasonMatch(page({ awayTeamName: null, homeTeamScore: 2, awayTeamScore: 0, homeTeamResult: 'Won', awayTeamResult: 'Loss', decidedBy: 'Games' })).title)
+      .toBe('Home 2–0 Unknown team');
+  });
+
   it('gives a BYE as the team that advanced', () => {
     expect(describeSeasonMatch(page({ awayTeamName: null, awayTeamID: null, homeTeamResult: 'Won', awayTeamResult: 'Bye', decidedBy: 'Bye' }))).toEqual({
       title: 'Home (bye)',
@@ -1561,9 +1576,9 @@ describe('describeSeasonMatch', () => {
   });
 
   it('gives when an undecided match is scheduled (the league\'s day), and TBD for a team not set yet', () => {
-    expect(describeSeasonMatch(page({ awayTeamName: null, scheduledTime: DateTime.fromISO('2026-11-20T01:00:00Z') }))).toEqual({
+    expect(describeSeasonMatch(page({ awayTeamName: null, isPlayoff: true, scheduledTime: DateTime.fromISO('2026-11-20T01:00:00Z') }))).toEqual({
       title: 'Home vs TBD',
-      description: 'Season 3, best of 3: Home vs TBD, scheduled for Nov 19, 2026. Games, scores and player stats.',
+      description: 'Season 3 playoffs, best of 3: Home vs TBD, scheduled for Nov 19, 2026. Games, scores and player stats.',
     });
     expect(describeSeasonMatch(page()).description).toBe('Season 3, best of 3: Home vs Away. Games, scores and player stats.');
   });

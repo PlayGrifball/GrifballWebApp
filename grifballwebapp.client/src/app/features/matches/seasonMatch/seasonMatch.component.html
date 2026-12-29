@@ -38,6 +38,8 @@
     <div class="lobby-team lobby-team--home">
       @if (match?.homeTeamResult === 'Bye') {
         <div class="lobby-team__banner"><span>BYE</span><span class="hud-label">Red</span></div>
+      } @else if (match && match.homeTeamID === null) {
+        <div class="lobby-team__banner"><span>{{missingTeam(match)}}</span><span class="hud-label">Red</span></div>
       } @else {
         <a class="lobby-team__banner" [routerLink]="['/season', match?.seasonID, 'team', match?.homeTeamID]">
           <span>{{match?.homeTeamName}}</span><span class="hud-label">Red</span>
@@ -76,6 +78,8 @@
     <div class="lobby-team lobby-team--away">
       @if (match?.awayTeamResult === 'Bye') {
         <div class="lobby-team__banner"><span class="hud-label">Blue</span><span>BYE</span></div>
+      } @else if (match && match.awayTeamID === null) {
+        <div class="lobby-team__banner"><span class="hud-label">Blue</span><span>{{missingTeam(match)}}</span></div>
       } @else {
         <a class="lobby-team__banner" [routerLink]="['/season', match?.seasonID, 'team', match?.awayTeamID]">
           <span class="hud-label">Blue</span><span>{{match?.awayTeamName}}</span>
