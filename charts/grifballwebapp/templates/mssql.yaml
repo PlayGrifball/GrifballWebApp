@@ -17,12 +17,20 @@
 {{- fail "mssql.memoryLimitMB must be a positive whole number of megabytes (0: SQL Server's own default, 80% of the container's memory)" }}
 {{- end }}
 {{- $memMB = int64 $m.memoryLimitMB }}
-{{- $limit := toString (dig "limits" "memory" "" (default (dict) $m.resources)) }}
-{{- if regexMatch "^[0-9]+(Ki|Mi|Gi|Ti|k|K|M|G|T)?$" $limit }}
-{{- $unit := dict "" 1 "Ki" 1024 "Mi" 1048576 "Gi" 1073741824 "Ti" 1099511627776 "k" 1000 "K" 1000 "M" 1000000 "G" 1000000000 "T" 1000000000000 }}
-{{- $bytes := mul (int64 (regexFind "^[0-9]+" $limit)) (int64 (get $unit (regexFind "[A-Za-z]+$" $limit))) }}
-{{- if gt (mul $memMB 1048576) $bytes }}
-{{- fail (printf "mssql.memoryLimitMB (%d MB) is above the container's memory limit mssql.resources.limits.memory (%s): SQL Server would be OOM-killed before it limited itself" (int $memMB) $limit) }}
+{{- if lt $memMB 2000 }}
+{{- fail (printf "mssql.memoryLimitMB (%d) is below 2000: SQL Server on Linux needs at least 2 GB to start (0 leaves it at SQL Server's own default; the value is in megabytes, not gigabytes)" (int $memMB)) }}
+{{- end }}
+{{- $raw := dig "limits" "memory" "" (default (dict) $m.resources) }}
+{{- if $raw }}
+{{- $limit := ternary (printf "%.0f" $raw) (toString $raw) (kindIs "float64" $raw) }}
+{{- $num := regexFind "^[0-9]+(\\.[0-9]+)?([eE][+-]?[0-9]+)?" $limit }}
+{{- $suffix := trimPrefix $num $limit }}
+{{- $unit := dict "" 1.0 "k" 1e3 "M" 1e6 "G" 1e9 "T" 1e12 "P" 1e15 "E" 1e18 "Ki" 1024.0 "Mi" 1048576.0 "Gi" 1073741824.0 "Ti" 1099511627776.0 "Pi" 1125899906842624.0 "Ei" 1152921504606846976.0 }}
+{{- if or (not $num) (not (hasKey $unit $suffix)) }}
+{{- fail (printf "mssql.resources.limits.memory (%s) can't be read as a memory quantity, so mssql.memoryLimitMB can't be checked against it: write it as whole or decimal bytes with an optional k, M, G, T, P, E, Ki, Mi, Gi, Ti, Pi or Ei suffix" $limit) }}
+{{- end }}
+{{- if ge (mulf (float64 $memMB) 1048576.0) (mulf (float64 $num) (get $unit $suffix)) }}
+{{- fail (printf "mssql.memoryLimitMB (%d MB) is not below the container's memory limit mssql.resources.limits.memory (%s): SQL Server must stay under it, with headroom (Microsoft advises 10-20%%), or it is OOM-killed" (int $memMB) $limit) }}
 {{- end }}
 {{- end }}
 {{- end }}

@@ -61,21 +61,28 @@ tests:
           path: spec.template.spec.containers[0].env
           content: { name: MSSQL_MEMORY_LIMIT_MB, value: "3072" }
 
-  - it: accepts a value equal to the container's limit in another unit
+  - it: accepts a value just below the container's limit
     documentSelector: { path: kind, value: Deployment }
     set:
-      mssql.memoryLimitMB: 4096
+      mssql.memoryLimitMB: 4095
     asserts:
       - contains:
           path: spec.template.spec.containers[0].env
-          content: { name: MSSQL_MEMORY_LIMIT_MB, value: "4096" }
+          content: { name: MSSQL_MEMORY_LIMIT_MB, value: "4095" }
+
+  - it: refuses a value equal to the container's memory limit
+    set:
+      mssql.memoryLimitMB: 4096
+    asserts:
+      - failedTemplate:
+          errorPattern: is not below the container's memory limit
 
   - it: refuses a value above the container's memory limit
     set:
       mssql.memoryLimitMB: 4097
     asserts:
       - failedTemplate:
-          errorPattern: above the container's memory limit
+          errorPattern: is not below the container's memory limit
 
   - it: compares against a decimal suffix too
     set:
@@ -83,35 +90,102 @@ tests:
       mssql.resources.limits.memory: 3G
     asserts:
       - failedTemplate:
-          errorPattern: above the container's memory limit
+          errorPattern: is not below the container's memory limit
 
-  - it: does not compare with a limit it can't read
+  - it: compares against an unquoted byte count (a number in the values file)
+    set:
+      mssql.memoryLimitMB: 4100
+      mssql.resources.limits.memory: 4294967296
+    asserts:
+      - failedTemplate:
+          errorPattern: is not below the container's memory limit \(4294967296\)
+
+  - it: accepts an unquoted byte count above the value
     documentSelector: { path: kind, value: Deployment }
     set:
-      mssql.memoryLimitMB: 99999
-      mssql.resources.limits.memory: 1.5Gi
+      mssql.memoryLimitMB: 4000
+      mssql.resources.limits.memory: 4294967296
     asserts:
       - contains:
           path: spec.template.spec.containers[0].env
-          content: { name: MSSQL_MEMORY_LIMIT_MB, value: "99999" }
+          content: { name: MSSQL_MEMORY_LIMIT_MB, value: "4000" }
 
+  - it: compares against a fractional quantity
+    set:
+      mssql.memoryLimitMB: 3000
+      mssql.resources.limits.memory: 1.5Gi
+    asserts:
+      - failedTemplate:
+          errorPattern: is not below the container's memory limit \(1.5Gi\)
+
+  - it: accepts a fractional or exponent quantity above the value
+    documentSelector: { path: kind, value: Deployment }
+    set:
+      mssql.memoryLimitMB: 3000
+      mssql.resources.limits.memory: 4.0Gi
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: MSSQL_MEMORY_LIMIT_MB, value: "3000" }
+
+  - it: compares against an exponent quantity
+    set:
+      mssql.memoryLimitMB: 4100
+      mssql.resources.limits.memory: 4e9
+    asserts:
+      - failedTemplate:
+          errorPattern: is not below the container's memory limit
+
+  - it: fails for a limit it can't read
+    set:
+      mssql.memoryLimitMB: 3000
+      mssql.resources.limits.memory: lots
+    asserts:
+      - failedTemplate:
+          errorPattern: can't be read as a memory quantity
+
+  - it: doesn't read the limit when the cap is off
+    documentSelector: { path: kind, value: Deployment }
+    set:
+      mssql.resources.limits.memory: lots
+    asserts:
+      - hasDocuments: { count: 1 }
+
+  - it: refuses a value under SQL Server's 2 GB minimum
+    set:
+      mssql.memoryLimitMB: 1024
+    asserts:
+      - failedTemplate:
+          errorPattern: is below 2000
+
+  - it: refuses 3 (gigabytes meant)
+    set:
+      mssql.memoryLimitMB: 3
+    asserts:
+      - failedTemplate:
+          errorPattern: is below 2000
+
+  # The schema refuses these before the template's own whole-number check runs, so the message is the schema's.
   - it: refuses a negative value
     set:
       mssql.memoryLimitMB: -5
     asserts:
-      - failedTemplate: {}
+      - failedTemplate:
+          errorPattern: /mssql/memoryLimitMB.*minimum
 
   - it: refuses a fraction
     set:
-      mssql.memoryLimitMB: 1024.5
+      mssql.memoryLimitMB: 2500.5
     asserts:
-      - failedTemplate: {}
+      - failedTemplate:
+          errorPattern: /mssql/memoryLimitMB.*want integer
 
   - it: refuses text
     set:
       mssql.memoryLimitMB: 3Gi
     asserts:
-      - failedTemplate: {}
+      - failedTemplate:
+          errorPattern: /mssql/memoryLimitMB.*want integer
 
   - it: refuses the same variable in mssql.extraEnv
     set:
@@ -119,4 +193,5 @@ tests:
       mssql.extraEnv:
         - { name: MSSQL_MEMORY_LIMIT_MB, value: "1" }
     asserts:
-      - failedTemplate: {}
+      - failedTemplate:
+          errorPattern: which the chart sets itself

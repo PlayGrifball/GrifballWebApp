@@ -301,6 +301,17 @@ The chart's SQL Server stops cleanly: a `preStop` hook runs `SHUTDOWN` through `
 SIGTERM, so otherwise it is killed uncleanly and recovers from its log on the next start), and
 `mssql.terminationGracePeriodSeconds` (default 120) gives it time to checkpoint.
 
+`mssql.memoryLimitMB` (default 0: off) caps the memory of each SQL Server process, the standalone server and every
+availability group replica (not the witness), through `MSSQL_MEMORY_LIMIT_MB`. Per [Microsoft's
+documentation](https://learn.microsoft.com/sql/linux/configure/performance-best-practices-sql-server-memory) that
+variable takes precedence over `memory.memorylimitmb` in mssql.conf, and both are read at start, so changing it restarts
+the pods. The render refuses a value under 2000 (SQL Server on Linux needs [2 GB to
+start](https://learn.microsoft.com/sql/linux/install-upgrade/setup#system-requirements)) and one not below
+`mssql.resources.limits.memory` (any Kubernetes quantity: bytes, decimals, exponents, k/M/G/T/P/E or Ki/Mi/Gi/Ti/Pi/Ei;
+an unreadable limit fails the render too). Microsoft advises keeping the cap 10-20% under the container's limit for the
+operating system and other processes; the chart doesn't enforce that. `max server memory` (`sp_configure`) only sizes the
+buffer pool and is not set by the chart.
+
 ### SQL Server availability group
 
 `mssql.availabilityGroup.enabled: true` runs the chart's SQL Server as two or more replicas (up to 9) in an
@@ -474,14 +485,6 @@ controller its cluster manager, in place of Pacemaker. It needs `availabilityMod
   `master`, where the group's configuration lives, and environment variables of its own (`witness.extraEnv`;
   `mssql.extraEnv` is the replicas' only; neither may repeat a variable the chart sets, or the render fails). The
   majority also fences: a primary cut off from the other two can't commit, so nothing is written on the losing side.
-- **A memory cap.** `mssql.memoryLimitMB` (0: off) sets `MSSQL_MEMORY_LIMIT_MB` on every replica (and on the standalone
-  server): the most memory the whole SQL Server process may use, per [Microsoft's
-  documentation](https://learn.microsoft.com/sql/linux/configure/performance-best-practices-sql-server-memory), where the
-  variable takes precedence over `memory.memorylimitmb` in mssql.conf and both are read at start, so changing it restarts
-  the pods. Microsoft advises keeping it 10-20% under the container's memory limit; the render refuses a value above
-  `mssql.resources.limits.memory` (compared when that is a whole number with a Ki/Mi/Gi/Ti, k/K/M/G/T suffix or plain
-  bytes). The witness is not capped. `max server memory` (`sp_configure`) only sizes the buffer pool and is not set by
-  the chart.
 - **A lost primary.** With no replica claiming the primary role for `afterSeconds` (30), the controller promotes
   one (`ALTER AVAILABILITY GROUP ... FAILOVER`, never the forced kind): the last primary if it is back, else a
   secondary it last saw synchronized (labeled `grif.playgrifball.com/mssql-synchronized: "true"`; a pass whose
