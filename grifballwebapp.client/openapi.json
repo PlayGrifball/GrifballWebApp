@@ -14540,6 +14540,629 @@
           }
         }
       }
+    },
+    "/seasons/{seasonID}/awards/staff": {
+      "get": {
+        "tags": [
+          "SeasonAwards"
+        ],
+        "summary": "The season's awards as staff see them: the archive's and the ones staff gave, drafts too, with which are published.",
+        "operationId": "GetStaffSeasonAwards",
+        "parameters": [
+          {
+            "name": "seasonID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StaffSeasonAwardDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/seasons/{seasonID}/awards/suggestions": {
+      "get": {
+        "tags": [
+          "SeasonAwards"
+        ],
+        "summary": "What the season's leaders could be given: for each stat the season counts, its leaders under the award name the league's past seasons used for it. A stat the past awards never named has none. Staff decide what is given.",
+        "operationId": "GetSuggestedSeasonAwards",
+        "parameters": [
+          {
+            "name": "seasonID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SuggestedSeasonAwardDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/seasons/{seasonID}/awards": {
+      "post": {
+        "tags": [
+          "SeasonAwards"
+        ],
+        "summary": "Gives the season an award, as a draft: a name and its winners (a player, a team, or a player of a team).",
+        "operationId": "GiveSeasonAward",
+        "parameters": [
+          {
+            "name": "seasonID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/SeasonAwardRequestDto"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "SeasonAwards"
+        ],
+        "summary": "Changes an award staff gave: its name and winners, in their order. It stays as published as it was.",
+        "operationId": "ChangeSeasonAward",
+        "parameters": [
+          {
+            "name": "seasonID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": true,
+            "description": "The award's name now.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/SeasonAwardRequestDto"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "SeasonAwards"
+        ],
+        "summary": "Takes an award staff gave away, with all its winners.",
+        "operationId": "RemoveSeasonAward",
+        "parameters": [
+          {
+            "name": "seasonID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": true,
+            "description": "The award's name.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/seasons/{seasonID}/awards/order": {
+      "put": {
+        "tags": [
+          "SeasonAwards"
+        ],
+        "summary": "Sets the order of the awards staff gave: those named first, in this order.",
+        "operationId": "ArrangeSeasonAwards",
+        "parameters": [
+          {
+            "name": "seasonID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/SeasonAwardNamesDto"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/seasons/{seasonID}/awards/publish": {
+      "post": {
+        "tags": [
+          "SeasonAwards"
+        ],
+        "summary": "Publishes the drafts named (all of them when none are) to the season's page and the winners' profiles, and tells Discord.",
+        "operationId": "PublishSeasonAwards",
+        "parameters": [
+          {
+            "name": "seasonID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/SeasonAwardNamesDto"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeasonAwardsChangedDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/seasons/{seasonID}/awards/withdraw": {
+      "post": {
+        "tags": [
+          "SeasonAwards"
+        ],
+        "summary": "Takes the published awards named (all of staff's when none are) back to drafts: only staff see them again.",
+        "operationId": "WithdrawSeasonAwards",
+        "parameters": [
+          {
+            "name": "seasonID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/SeasonAwardNamesDto"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeasonAwardsChangedDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -22131,6 +22754,7 @@
       },
       "ProfileStatsDto": {
         "required": [
+          "awards",
           "careerByGame",
           "championships",
           "displayName",
@@ -22199,6 +22823,13 @@
             "items": {
               "$ref": "#/components/schemas/PlayerChampionshipDto"
             }
+          },
+          "awards": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlayerAwardDto"
+            },
+            "description": "The season awards they won (the archive's, and the ones staff gave once published), latest season first."
           },
           "careerByGame": {
             "type": "array",
@@ -27803,6 +28434,185 @@
           }
         },
         "additionalProperties": false
+      },
+      "StaffSeasonAwardDto": {
+        "required": [
+          "name",
+          "isPublished",
+          "givenByStaff",
+          "winners"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "isPublished": {
+            "type": "boolean",
+            "description": "Shown on the season's page and the winners' profiles; false: a draft only staff see."
+          },
+          "givenByStaff": {
+            "type": "boolean",
+            "description": "Staff gave it, and may change or remove it; false: the historical archive's, which only the import changes."
+          },
+          "winners": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SeasonAwardWinnerDto"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "description": "An award of a season as staff see it: what the page shows once it is published, and whether it is yet."
+      },
+      "SeasonAwardWinnerRequestDto": {
+        "required": [
+          "userID",
+          "teamID",
+          "value"
+        ],
+        "type": "object",
+        "properties": {
+          "userID": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The player; leave out for a team's award.",
+            "nullable": true
+          },
+          "teamID": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The team: the winner's team for a player, or the winner itself without one. One of the season's.",
+            "nullable": true
+          },
+          "value": {
+            "type": "string",
+            "description": "What the award is worth, when it is worth something: a record's value, a ranked list's place (up to 50 characters).",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "A winner staff name: a player, a team, or a player of a team. The name it is listed by is the player's gamertag or the team's name."
+      },
+      "SeasonAwardRequestDto": {
+        "required": [
+          "name",
+          "winners"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "winners": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SeasonAwardWinnerRequestDto"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "description": "An award to give a season, or to change one to: its name and winners in their order."
+      },
+      "SeasonAwardNamesDto": {
+        "required": [
+          "names"
+        ],
+        "type": "object",
+        "properties": {
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The awards' names; for publishing and taking back, none means every award it applies to."
+          }
+        },
+        "additionalProperties": false,
+        "description": "Awards of a season, by name: the ones to publish, take back to drafts, or put in this order."
+      },
+      "SeasonAwardsChangedDto": {
+        "required": [
+          "names"
+        ],
+        "type": "object",
+        "properties": {
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "description": "What publishing or taking back awards did: the names it changed."
+      },
+      "SuggestedSeasonAwardDto": {
+        "required": [
+          "name",
+          "basis",
+          "winners"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The name of an award the league's past seasons gave (the archive's), never one made up."
+          },
+          "basis": {
+            "type": "string",
+            "description": "The stat it follows, with the season's leader's number: \"Most kills this regular season\"."
+          },
+          "winners": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SeasonAwardWinnerDto"
+            },
+            "description": "The leaders: one, or several when they tie."
+          }
+        },
+        "additionalProperties": false,
+        "description": "An award the season's leaders could be given, from its stats: staff decide whether it is given."
+      },
+      "PlayerAwardDto": {
+        "required": [
+          "seasonAwardID",
+          "season",
+          "name",
+          "value",
+          "teamID",
+          "teamName"
+        ],
+        "type": "object",
+        "properties": {
+          "seasonAwardID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "season": {
+            "$ref": "#/components/schemas/SeasonInfoDto"
+          },
+          "name": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string",
+            "description": "What the award is worth, when it says: a record's value, a ranked list's place.",
+            "nullable": true
+          },
+          "teamID": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true,
+            "description": "The team they won it with, when the award names one."
+          },
+          "teamName": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "A season's award a player won, for their profile."
       }
     },
     "securitySchemes": {
@@ -27984,6 +28794,9 @@
     },
     {
       "name": "XboxAccounts"
+    },
+    {
+      "name": "SeasonAwards"
     }
   ]
 }
