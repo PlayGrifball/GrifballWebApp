@@ -4,7 +4,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { RouterLink } from '@angular/router';
 import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
 import { SeasonPlayerStatsStore } from './seasonPlayerStats.store';
-import { combinePhases } from './combinePhases';
+import { combineByUser, combinePhases } from './combinePhases';
 import {
   COLUMN_PRESETS,
   type ColumnPreset,
@@ -199,8 +199,13 @@ export class SeasonPlayerStatsComponent {
 
   readonly phases = STAT_PHASES;
 
-  private readonly inPhase = computed(() =>
-    filterStatsByPhase(this.stats(), this.combined(), this.activePhase()));
+  /**
+   * The phase's rows. The ranked table (what a card's Full table opens) puts a traded or subbed player's teams together,
+   * a row per player, as the cards do, so a player ranks the same on both; otherwise a row per team stint.
+   */
+  private readonly inPhase = computed(() => this.leaderboard()
+    ? combineByUser(filterStatsByPhase(this.stats(), this.stats(), this.activePhase()))
+    : filterStatsByPhase(this.stats(), this.combined(), this.activePhase()));
 
   readonly rankedRows = computed<RankedStatRow[]>(() => {
     const inPhase = this.inPhase();

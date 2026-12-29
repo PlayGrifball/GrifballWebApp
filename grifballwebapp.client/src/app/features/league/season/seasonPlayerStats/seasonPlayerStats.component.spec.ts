@@ -275,6 +275,26 @@ describe('SeasonPlayerStatsComponent', () => {
       expect(el().querySelector('.stats-rate-note')!.textContent).toContain('Minimum 5 games played');
     });
 
+    it("ranks a traded player over every team, as the leaderboard cards do, in a phase and under All", async () => {
+      await loadLeaderboard([
+        stat(1, 'Traded', { userID: 201, teamID: 40, teamName: 'Red', goals: 5, kills: 20, deaths: 10, gamesPlayed: 3 }),
+        stat(2, 'Traded', { userID: 201, teamID: 41, teamName: 'Blue', stintIndex: 2, goals: 5, kills: 20, deaths: 10, gamesPlayed: 4 }),
+        stat(3, 'Steady', { userID: 202, teamID: 42, teamName: 'Green', goals: 8, kills: 20, deaths: 20, kdRatio: 1, gamesPlayed: 6 }),
+      ]);
+      fixture.componentInstance.setMetric('kdRatio');
+      fixture.detectChanges();
+
+      // 3 GP + 4 GP = 7 GP clears the 5 GP rate minimum: a row, ranked first, not two unranked ones
+      expect(players()).toEqual(['Traded', 'Steady']);
+      const ranks = () => Array.from(el().querySelectorAll('tbody tr')).map(r => r.querySelector('td')!.textContent!.trim());
+      expect(ranks()).toEqual(['1', '2']);
+
+      fixture.componentInstance.phase.set('regular');
+      fixture.detectChanges();
+      expect(players()).toEqual(['Traded', 'Steady']);
+      expect(ranks()).toEqual(['1', '2']);
+    });
+
     it('filters columns via the preset dropdown while keeping the ranked metric column visible', async () => {
       await loadLeaderboard([stat(1, 'Alpha', { sprees: 5, exterminations: 2 })]);
 
