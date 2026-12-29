@@ -149,6 +149,7 @@ public sealed class MatchBlendTar(
         (SpartanClips.Shared, "clips-shared.glb", false),
         (SpartanClips.ThrusterModel, "thruster.glb", false),
         (SpartanClips.Sounds, "sounds.glb", false),
+        (SpartanClips.Medals, "medals.glb", false),
     ];
 
     public async Task WriteAsync(Guid matchID, Stream into, CancellationToken ct)
