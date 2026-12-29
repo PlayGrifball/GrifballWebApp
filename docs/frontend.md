@@ -163,3 +163,9 @@ message says what failed in words someone reading the logs understands; the caus
 Don't log and then throw: the thrown error is reported. Only `main.ts` uses `console` itself: a failed bootstrap has
 no injector to ask. Lint (`no-console`) holds the rest of `src` to it. `shared` can't import `core`, so a shared component that has something to report hands it to its
 caller.
+
+## The staff area
+
+A staff page's route has `data: STAFF_AREA` (`app.routes.ts`): the app then shows the staff's menu (`StaffNavComponent`,
+`core/layout/staffNav`) beside it, or above it as a button on a narrow screen. The header has one link to it, "Staff", which
+opens the Commissioner Dashboard. A new staff page gets that data, its guard, and a link in the menu.

@@ -1,0 +1,57 @@
+:host { display: block; }
+
+.staff-nav { padding: 16px var(--hud-gutter) 0; }
+
+.staff-nav__toggle,
+.staff-nav__link {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 16px;
+  font-weight: 600;
+  font-size: var(--hud-text-table);
+  letter-spacing: 0.06em;
+  color: var(--hud-text);
+}
+
+.staff-nav__toggle {
+  border: 1px solid var(--hud-border);
+  background: var(--hud-well);
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.staff-nav__links {
+  display: none;
+  margin: 0;
+  padding: 8px 0;
+  list-style: none;
+}
+
+.staff-nav__links--open { display: block; }
+
+.staff-nav__link:hover { background: var(--hud-accent-tint); color: var(--hud-heading); }
+
+.staff-nav__link:focus-visible { outline-offset: -2px; }
+
+.staff-nav__link--active {
+  box-shadow: inset 3px 0 0 var(--hud-accent);
+  background: var(--hud-accent-tint);
+  color: var(--hud-heading);
+}
+
+// Beside the page: the same width as app.component.css gives its column
+@media (min-width: 1200px) {
+  :host {
+    position: sticky;
+    top: 0;
+  }
+
+  .staff-nav { padding: 44px 0 0 16px; }
+
+  .staff-nav__toggle { display: none; }
+
+  .staff-nav__links { display: block; }
+}

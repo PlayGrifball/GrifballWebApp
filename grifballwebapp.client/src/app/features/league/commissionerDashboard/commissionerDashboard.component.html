@@ -1,7 +1,21 @@
 <div class="hud-page">
-  <div class="hud-page-head">
-    <span class="hud-kicker">&gt; Commissioner tools</span>
-    <h1 class="hud-title hud-title--md">Commissioner Dashboard</h1>
+  <div class="hud-page-head hud-page-head--actions">
+    <div class="hud-page-head__text">
+      <span class="hud-kicker">&gt; Commissioner tools</span>
+      <h1 class="hud-title hud-title--md">Commissioner Dashboard</h1>
+    </div>
+    @if (dashboardData(); as data) {
+      @if (data.season; as season) {
+      <mat-form-field appearance="outline" class="hud-field-inline" subscriptSizing="dynamic">
+        <mat-label>Season</mat-label>
+        <mat-select [value]="season.seasonID" (selectionChange)="pickSeason($event.value)">
+          @for (choice of data.seasons; track choice.seasonID) {
+            <mat-option [value]="choice.seasonID">{{choice.seasonName}}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+      }
+    }
   </div>
 
   @if (loading()) {
@@ -18,60 +32,87 @@
   @if (dashboardData(); as data) {
   @if (!loading()) {
 
-    <!-- Summary -->
-    <div class="hud-grid cd-summary">
-      <div class="hud-panel hud-panel--chamfer cd-metric">
-        <span class="hud-label"><mat-icon aria-hidden="true">schedule</mat-icon> Pending reschedules</span>
-        <span class="metric-value">{{ data.summary.pendingRescheduleCount }}</span>
-      </div>
-
-      <div class="hud-panel hud-panel--chamfer cd-metric">
-        <span class="hud-label"><mat-icon aria-hidden="true">warning</mat-icon> Overdue matches</span>
-        <span class="metric-value">{{ data.summary.overdueMatchCount }}</span>
-      </div>
-
-      @if (data.summary.criticalOverdueCount > 0) {
-      <div class="hud-panel hud-panel--chamfer cd-metric cd-metric--critical">
-        <span class="hud-label"><mat-icon aria-hidden="true">priority_high</mat-icon> Critical overdue</span>
-        <span class="metric-value">{{ data.summary.criticalOverdueCount }}</span>
-      </div>
-      }
-
-      <a class="hud-panel hud-panel--chamfer cd-metric" routerLink="/stat-flags">
-        <span class="hud-label"><mat-icon aria-hidden="true">flag</mat-icon> Open stat flags</span>
-        <span class="metric-value">{{ data.summary.openStatFlagCount }}</span>
-      </a>
-
-      <a class="hud-panel hud-panel--chamfer cd-metric" routerLink="/audit-log">
-        <span class="hud-label"><mat-icon aria-hidden="true">history</mat-icon> Audit log</span>
-        <span class="hud-muted">What staff changed</span>
-      </a>
-
-      <a class="hud-panel hud-panel--chamfer cd-metric" routerLink="/court-models">
-        <span class="hud-label"><mat-icon aria-hidden="true">view_in_ar</mat-icon> Court models</span>
-        <span class="hud-muted">The replays' 3D courts, and which is rendered next</span>
-      </a>
-    </div>
-
-    <!-- Seasons that won't be public by their signups: players can't sign up for a season they can't see -->
-    @if (data.seasonsNotPublicBySignups.length > 0) {
-    <section class="hud-panel hud-panel--chamfer cd-unannounced" aria-labelledby="cd-unannounced-title">
-      <h2 class="hud-label" id="cd-unannounced-title"><mat-icon aria-hidden="true">visibility_off</mat-icon> Not public by their signups</h2>
-      <p class="hud-muted">Set each one's "Public from" no later than its signups open: players can't sign up for a season they can't see.</p>
-      <ul class="cd-unannounced-list">
-        @for (season of data.seasonsNotPublicBySignups; track season.seasonID) {
-        <li>
-          <a class="hud-text-link" [routerLink]="['/seasonEdit', season.seasonID]">{{ season.seasonName }}</a>
-          · signups open {{ formatDateTime(season.signupsOpen) }}
-          · {{ season.publicAt ? 'public from ' + formatDateTime(season.publicAt) : 'no public date' }}
-        </li>
+    @if (data.season; as season) {
+    <!-- The season at a glance, and its pages -->
+    <section class="cd-season" aria-labelledby="cd-season-title">
+      <div class="cd-season__head">
+        <h2 class="hud-h2" id="cd-season-title">{{ season.seasonName }}</h2>
+        <span class="hud-pill hud-pill--live">{{ stageName(season.stage) }}</span>
+        @if (season.nextLabel) {
+        <span class="hud-muted">{{ season.nextLabel }} {{ formatDateTime(season.nextAt) }}</span>
         }
-      </ul>
+      </div>
+      <div class="cd-summary">
+        <a class="hud-panel hud-panel--chamfer cd-metric" [routerLink]="['/season', season.seasonID, 'signups']">
+          <span class="hud-label">Signups</span>
+          <span class="metric-value">{{ season.signupCount }}</span>
+          <span class="hud-muted">{{ season.willCaptainCount }} willing to captain</span>
+        </a>
+        <a class="hud-panel hud-panel--chamfer cd-metric" [routerLink]="['/season', season.seasonID, 'draft']">
+          <span class="hud-label">Teams &amp; draft</span>
+          <span class="metric-value">{{ season.teamCount }}</span>
+          <span class="hud-muted">teams</span>
+        </a>
+        <a class="hud-panel hud-panel--chamfer cd-metric" [routerLink]="['/season', season.seasonID]" [queryParams]="{ tab: 'schedule' }">
+          <span class="hud-label">Schedule &amp; results</span>
+          <span class="metric-value">{{ season.decidedMatchCount }} / {{ season.matchCount }}</span>
+          <span class="hud-muted">matches played</span>
+        </a>
+      </div>
+      <div class="hud-actions">
+        <a mat-stroked-button [routerLink]="['/season', season.seasonID]">Season page</a>
+        <a mat-stroked-button [routerLink]="['/season', season.seasonID]" [queryParams]="{ tab: 'bracket' }">Bracket</a>
+        <a mat-stroked-button [routerLink]="['/seasonEdit', season.seasonID]">Edit season</a>
+      </div>
     </section>
+    } @else {
+    <p class="hud-empty">No seasons yet. <a class="hud-text-link" [routerLink]="['/seasonEdit', 0]">Create the first one</a> to open signups.</p>
     }
 
+    <div class="cd-columns">
+      <!-- What waits for staff, in every season -->
+      <section class="hud-panel cd-list" aria-labelledby="cd-attention-title">
+        <h2 class="hud-label" id="cd-attention-title">Needs attention, all seasons</h2>
+        @if (data.attention.length > 0) {
+        <ul>
+          @for (item of data.attention; track item.title) {
+          <li>
+            <a class="cd-row cd-attention" [routerLink]="toUrl(item.link)" (click)="showLists(item.link)">
+              <span>{{ item.title }}</span>
+              @if (item.severity === 'Urgent') {
+              <span class="hud-pill cd-urgent">Urgent</span>
+              }
+            </a>
+          </li>
+          }
+        </ul>
+        } @else {
+        <p class="hud-muted">Nothing is waiting for you.</p>
+        }
+      </section>
+
+      <!-- What the season's stage needs -->
+      @if (data.season?.checklist; as checklist) {
+      @if (checklist.length > 0) {
+      <section class="hud-panel cd-list" aria-labelledby="cd-checklist-title">
+        <h2 class="hud-label" id="cd-checklist-title">Season checklist</h2>
+        <ul>
+          @for (check of checklist; track check.title) {
+          <li>
+            <a class="cd-row cd-check" [class.cd-check--done]="check.done" [routerLink]="toUrl(check.link)">
+              <mat-icon aria-hidden="true">{{ check.done ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon>
+              <span>{{ check.title }}<span class="hud-muted">{{ check.done ? ' · done' : check.detail ? ' · ' + check.detail : ' · to do' }}</span></span>
+            </a>
+          </li>
+          }
+        </ul>
+      </section>
+      }
+      }
+    </div>
+
     <!-- Details -->
-    <mat-tab-group class="cd-tabs" mat-stretch-tabs="false" mat-align-tabs="start">
+    <mat-tab-group #lists class="cd-tabs" [selectedIndex]="openTab()" (selectedIndexChange)="openList($event)" mat-stretch-tabs="false" mat-align-tabs="start">
 
       <!-- Pending Reschedules Tab -->
       <mat-tab>
@@ -239,6 +280,31 @@
         </div>
       </mat-tab>
     </mat-tab-group>
+
+    <!-- What staff changed last -->
+    <section class="hud-panel cd-list" aria-labelledby="cd-recent-title">
+      <h2 class="hud-label" id="cd-recent-title">Recent staff changes</h2>
+      @if (data.recentActions.length > 0) {
+      <ul>
+        @for (action of data.recentActions; track action.staffActionID) {
+        <li class="cd-row cd-recent">
+          <span>
+            <strong>{{ action.action }}</strong> ·
+            @if (action.link) {
+            <a class="hud-text-link" [routerLink]="toUrl(action.link)">{{ action.summary }}</a>
+            } @else {
+            {{ action.summary }}
+            }
+          </span>
+          <span class="hud-muted">{{ action.actorName ?? 'User ' + action.actorUserID }} · {{ formatDateTime(action.occurredAt) }}</span>
+        </li>
+        }
+      </ul>
+      <a class="hud-text-link cd-all" routerLink="/audit-log">Open the audit log</a>
+      } @else {
+      <p class="hud-muted">No changes yet.</p>
+      }
+    </section>
   }
   }
 </div>

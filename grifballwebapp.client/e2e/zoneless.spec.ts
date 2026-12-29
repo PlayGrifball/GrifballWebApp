@@ -242,6 +242,8 @@ test('processing a reschedule in the dialog refreshes the commissioner dashboard
   let processed = false;
   await mockBackend(page, {
     '/api/commissioner-dashboard': route => json(route, typed('getDashboardData', {
+          seasons: [], season: null, recentActions: [],
+          attention: processed ? [] : [{ severity: 'Normal', title: '1 reschedule to decide', link: '/commissioner-dashboard?list=reschedules' }],
           pendingReschedules: processed ? [] : [reschedule],
           overdueMatches: [], seasonsNotPublicBySignups: [],
           summary: { pendingRescheduleCount: processed ? 0 : 1, overdueMatchCount: 0, criticalOverdueCount: 0, seasonsNotPublicBySignupsCount: 0, openStatFlagCount: 0 },
@@ -254,7 +256,7 @@ test('processing a reschedule in the dialog refreshes the commissioner dashboard
 
   await page.goto('/commissioner-dashboard');
   await expect(page.locator('mat-row')).toContainText(['Red Cap vs Blue Cap']);
-  await expect(page.locator('.metric-value').first()).toHaveText('1');
+  await expect(page.locator('.cd-attention')).toHaveText(['1 reschedule to decide']);
 
   await page.getByRole('button', { name: 'Process' }).click();
   const dialog = page.locator('mat-dialog-container');
@@ -263,7 +265,7 @@ test('processing a reschedule in the dialog refreshes the commissioner dashboard
 
   await expect(dialog).toBeHidden();
   await expect(page.getByText('No pending reschedule requests')).toBeVisible();
-  await expect(page.locator('.metric-value').first()).toHaveText('0');
+  await expect(page.locator('.cd-attention')).toHaveCount(0);
 });
 
 test('the user search box debounces typing and the table shows the filtered users', async ({ page }) => {

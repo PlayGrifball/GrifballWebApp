@@ -34,6 +34,15 @@ describe('CommissionerDashboardStore', () => {
     expect(store.dashboardData()).toEqual(data);
   });
 
+  it('drops the answer of a season no longer asked for', () => {
+    store.show(1);
+    const first = http.expectOne('/api/commissioner-dashboard?seasonID=1');
+    store.show(2);
+    expect(first.cancelled).toBeTrue();
+    http.expectOne('/api/commissioner-dashboard?seasonID=2').flush(data);
+    expect(store.dashboardData()).toEqual(data);
+  });
+
   it("makes a request's Discord thread, then loads the dashboard again, whatever the answer", () => {
     spyOn(console, 'error');
     store.createDiscordThread(7);

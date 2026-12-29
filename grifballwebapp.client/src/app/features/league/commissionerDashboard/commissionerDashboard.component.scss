@@ -32,13 +32,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.cd-metric--critical {
-  --panel-bg: rgba(229, 72, 77, 0.12);
-  border-color: var(--hud-red);
-
-  .hud-label, .metric-value { color: var(--hud-red-text); }
-}
-
 .cd-tab-label { margin-left: 8px; }
 
 .cd-badge {
@@ -111,24 +104,79 @@
 .mat-mdc-row.warning-row { background: rgba(255, 210, 94, 0.06); box-shadow: inset 3px 0 0 var(--hud-gold); }
 .mat-mdc-row.critical-row { background: rgba(229, 72, 77, 0.08); box-shadow: inset 3px 0 0 var(--hud-red); }
 
-// Seasons that won't be public by their signups: a warning, like a critical metric
-.cd-unannounced {
-  --panel-bg: rgba(229, 72, 77, 0.12);
-  border-color: var(--hud-red);
-  margin-block: 16px;
-
-  .hud-label {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    margin: 0;
-    color: var(--hud-red-text);
-  }
-
-  .mat-icon { font-size: 20px; width: 20px; height: 20px; }
+// The season: its name and stage, its counts, its pages
+.cd-season {
+  display: grid;
+  gap: 16px;
 }
 
-.cd-unannounced-list {
-  margin: 8px 0 0;
-  padding-inline-start: 20px;
+.cd-season__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+
+  h2 { margin: 0; }
+}
+
+.cd-summary,
+.cd-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  gap: 16px;
+}
+
+.cd-columns {
+  grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr));
+  align-items: start;
+}
+
+.cd-list {
+  min-width: 0;
+
+  h2 { margin: 0 0 8px; }
+  p { margin: 0; }
+
+  ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  li + li { border-top: 1px solid var(--hud-hairline); }
+}
+
+// A full tap target each
+.cd-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 8px 0;
+  color: var(--hud-text);
+  overflow-wrap: anywhere;
+}
+
+a.cd-row:hover { color: var(--hud-heading); }
+
+.cd-attention { justify-content: space-between; }
+
+.cd-urgent {
+  flex: none;
+  border-color: var(--hud-red);
+  color: var(--hud-red-text);
+}
+
+.cd-check .mat-icon { flex: none; }
+.cd-check--done .mat-icon { color: var(--hud-accent); }
+
+.cd-recent {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+
+.cd-all {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
 }

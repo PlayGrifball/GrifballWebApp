@@ -1,4 +1,5 @@
-import { inject, Injectable, signal } from '@angular/core';
+import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core';
+import { Subscription } from 'rxjs';
 import type { CommissionerDashboardDto } from '@api/models';
 import { CommissionerDashboardService } from '@api/services/commissioner-dashboard.service';
 import { RescheduleService } from '@api/services/reschedule.service';
@@ -6,7 +7,7 @@ import { AppLog } from '@core/telemetry/appLog';
 import { liveReload } from '@core/live/liveReload';
 import { LiveTopics } from '@core/live/liveTopics';
 
-/** The commissioner dashboard's data (reschedule requests, overdue matches), and making a request's Discord thread. One per page (the component provides it). */
+/** The commissioner dashboard's data (its season, what waits for staff), and making a request's Discord thread. One per page (the component provides it). */
 @Injectable()
 export class CommissionerDashboardStore {
   private readonly log = inject(AppLog);
@@ -20,9 +21,26 @@ export class CommissionerDashboardStore {
   private readonly _error = signal<string | null>(null);
   readonly error = this._error.asReadonly();
 
+  /** The season asked for; undefined for the server's default. */
+  private seasonID: number | undefined;
+  /** The load on its way: a newer one (another season picked) replaces it, so an older answer never lands last. */
+  private request?: Subscription;
+  private readonly shownSeasonID = computed(() => this._dashboardData()?.season?.seasonID);
+
   constructor() {
-    // A reschedule asked for or decided, a match played, a stat flag found or dismissed: the dashboard again, in place
-    liveReload(() => [LiveTopics.staffReschedules, LiveTopics.seasons, LiveTopics.staffStatFlags], () => this.load());
+    // Whatever changes a list or the season's checklist: the dashboard again, in place
+    liveReload(() => {
+      const season = this.shownSeasonID();
+      return [LiveTopics.staffReschedules, LiveTopics.seasons, LiveTopics.staffStatFlags, LiveTopics.staffClaims,
+        ...(season ? [LiveTopics.season(season), LiveTopics.draft(season), LiveTopics.signups(season)] : [])];
+    }, () => this.load());
+    inject(DestroyRef).onDestroy(() => this.request?.unsubscribe());
+  }
+
+  /** Shows another season (undefined: the default one). */
+  show(seasonID: number | undefined): void {
+    this.seasonID = seasonID;
+    this.load();
   }
 
   /** Loads the dashboard (again): loading only while nothing is shown, so a reload keeps it shown. */
@@ -30,7 +48,8 @@ export class CommissionerDashboardStore {
     if (!this._dashboardData())
       this._loading.set(true);
     this._error.set(null);
-    this.dashboard.getDashboardData().subscribe({
+    this.request?.unsubscribe();
+    this.request = this.dashboard.getDashboardData({ seasonID: this.seasonID }).subscribe({
       next: data => {
         this._dashboardData.set(data);
         this._loading.set(false);
