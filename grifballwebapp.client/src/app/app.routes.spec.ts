@@ -18,6 +18,7 @@ import { PasswordResetComponent } from './features/account/passwordReset/passwor
 import { SeasonManagerComponent } from './features/league/seasonManager/seasonManager.component';
 import { SeasonEditComponent } from './features/league/seasonEdit/seasonEdit.component';
 import { SeasonAvailabilityComponent } from './features/league/seasonEdit/seasonAvailability/seasonAvailability.component';
+import { SeasonAwardsEditComponent } from './features/league/seasonEdit/seasonAwardsEdit/seasonAwardsEdit.component';
 import { SYSADMIN_TOOLS, SysAdminComponent } from './features/admin/sysAdmin/sysAdmin.component';
 import { InfiniteClientComponent } from './features/admin/sysAdmin/infiniteClient/infiniteClient.component';
 import { DatabaseBackupComponent } from './features/admin/sysAdmin/databaseBackup/databaseBackup.component';
@@ -260,6 +261,7 @@ describe('APP_ROUTES lazy loading', () => {
     'seasonManager': SeasonManagerComponent,
     'seasonEdit/:seasonID': SeasonEditComponent,
     'seasonAvailability/:seasonID': SeasonAvailabilityComponent,
+    'seasonAwardsEdit/:seasonID': SeasonAwardsEditComponent,
     'sysadmin': SysAdminComponent,
     'sysadmin/historicalimport': HistoricalImportComponent,
     'sysadmin/jobs': JobsComponent,
@@ -325,7 +327,7 @@ describe('APP_ROUTES lazy loading', () => {
   it('guards every admin and organizer page', () => {
     const guarded = APP_ROUTES.filter(r => r.canActivate?.length).map(r => r.path);
     expect(guarded).toEqual(jasmine.arrayWithExactContents([
-      'seasonManager', 'seasonEdit/:seasonID', 'seasonAvailability/:seasonID',
+      'seasonManager', 'seasonEdit/:seasonID', 'seasonAvailability/:seasonID', 'seasonAwardsEdit/:seasonID',
       'sysadmin', 'sysadmin/historicalimport', 'sysadmin/jobs', 'sysadmin/telemetry', 'infiniteclient', 'sysadmin/databasebackup',
       'usermanagement', 'usermanagement/createuser',
       'usermanagement/edituser/:userID', 'usermanagement/mergeuser',

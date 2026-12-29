@@ -44,6 +44,13 @@ describe('SeasonAwardsEditStore', () => {
     expect(store.teams().map(t => t.teamID)).toEqual([3]);
   });
 
+  /** The awards and the suggestions are read again after a change. */
+  async function reloaded(): Promise<void> {
+    await settle();
+    http.expectOne('/api/seasons/12/awards/staff').flush([]);
+    http.expectOne('/api/seasons/12/awards/suggestions').flush([]);
+  }
+
   it('gives an award, says so, and reads the awards again', async () => {
     await load();
     const done = jasmine.createSpy('done');
@@ -53,8 +60,7 @@ describe('SeasonAwardsEditStore', () => {
     give.flush(null, { status: 204, statusText: 'No Content' });
     expect(snackBar.open).toHaveBeenCalledWith('Gave Best Duo, as a draft');
     expect(done).toHaveBeenCalled();
-    http.expectOne('/api/seasons/12/awards/staff').flush([]);
-    http.expectOne('/api/seasons/12/awards/suggestions').flush([]);
+    await reloaded();
   });
 
   it("says the API's reason when a change is refused", async () => {
@@ -72,22 +78,19 @@ describe('SeasonAwardsEditStore', () => {
     const change = http.expectOne(r => r.method === 'PUT' && r.url === '/api/seasons/12/awards');
     expect(change.request.params.get('name')).toBe('MVP');
     change.flush(null, { status: 204, statusText: 'No Content' });
-    http.expectOne('/api/seasons/12/awards/staff').flush([]);
-    http.expectOne('/api/seasons/12/awards/suggestions').flush([]);
+    await reloaded();
 
     store.remove('Finals MVP');
     const remove = http.expectOne(r => r.method === 'DELETE' && r.url === '/api/seasons/12/awards');
     expect(remove.request.params.get('name')).toBe('Finals MVP');
     remove.flush(null, { status: 204, statusText: 'No Content' });
-    http.expectOne('/api/seasons/12/awards/staff').flush([]);
-    http.expectOne('/api/seasons/12/awards/suggestions').flush([]);
+    await reloaded();
 
     store.arrange(['B', 'A']);
     const order = http.expectOne({ method: 'PUT', url: '/api/seasons/12/awards/order' });
     expect(order.request.body).toEqual({ names: ['B', 'A'] });
     order.flush(null, { status: 204, statusText: 'No Content' });
-    http.expectOne('/api/seasons/12/awards/staff').flush([]);
-    http.expectOne('/api/seasons/12/awards/suggestions').flush([]);
+    await reloaded();
   });
 
   it('publishes and takes back, and says which awards it was', async () => {
@@ -95,14 +98,12 @@ describe('SeasonAwardsEditStore', () => {
     store.publish([]);
     http.expectOne({ method: 'POST', url: '/api/seasons/12/awards/publish' }).flush({ names: ['MVP', 'Best Duo'] });
     expect(snackBar.open).toHaveBeenCalledWith('Published MVP, Best Duo');
-    http.expectOne('/api/seasons/12/awards/staff').flush([]);
-    http.expectOne('/api/seasons/12/awards/suggestions').flush([]);
+    await reloaded();
 
     store.withdraw(['MVP']);
     http.expectOne({ method: 'POST', url: '/api/seasons/12/awards/withdraw' }).flush({ names: [] });
     expect(snackBar.open).toHaveBeenCalledWith('No published award was left to take back');
-    http.expectOne('/api/seasons/12/awards/staff').flush([]);
-    http.expectOne('/api/seasons/12/awards/suggestions').flush([]);
+    await reloaded();
   });
 
   it('offers only the players with an Xbox account, a few, once a term is long enough', () => {

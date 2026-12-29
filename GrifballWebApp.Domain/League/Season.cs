@@ -443,14 +443,7 @@ public class Season : AuditableEntity
     {
         RequireImported();
         foreach (var winner in winners)
-        {
-            ArgumentException.ThrowIfNullOrWhiteSpace(winner.Name, nameof(winners));
-            ArgumentException.ThrowIfNullOrWhiteSpace(winner.WinnerName, nameof(winners));
-            if (winner.UserID is null && winner.Team is null)
-                throw new ArgumentException($"The award {winner.Name} of {winner.WinnerName} has neither a player nor a team", nameof(winners));
-            if (winner.Team is not null && winner.Team.SeasonID != SeasonID)
-                throw new ArgumentException($"Team {winner.Team.TeamID} is not a team of season {SeasonID}", nameof(winners));
-        }
+            RequireArchivedWinner(winner);
 
         int inserted = 0, updated = 0, position = 0;
         var kept = new HashSet<SeasonAward>(ReferenceEqualityComparer.Instance);
@@ -481,6 +474,16 @@ public class Season : AuditableEntity
         if (inserted + updated + removed > 0)
             Raise(new SeasonAwardsChanged(this));
         return new AwardChanges(inserted, updated, removed);
+    }
+
+    private void RequireArchivedWinner(SeasonAwardWinner winner)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(winner.Name, nameof(winner));
+        ArgumentException.ThrowIfNullOrWhiteSpace(winner.WinnerName, nameof(winner));
+        if (winner.UserID is null && winner.Team is null)
+            throw new ArgumentException($"The award {winner.Name} of {winner.WinnerName} has neither a player nor a team", nameof(winner));
+        if (winner.Team is not null && winner.Team.SeasonID != SeasonID)
+            throw new ArgumentException($"Team {winner.Team.TeamID} is not a team of season {SeasonID}", nameof(winner));
     }
 
     /// <summary>The import removes the imported season's teams <paramref name="teamIDs"/>: a team's own award goes with it (as a
