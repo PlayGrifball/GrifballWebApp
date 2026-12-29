@@ -47,6 +47,7 @@ const publicPages = [
   // The draft board, and the read-only rosters page
   '/season/13/draft',
   '/season/12/teams',
+  '/season/12/trades',
   '/season/12/team/1',
   '/season/12/playergrades',
   '/seasonmatch/31',
@@ -93,6 +94,7 @@ const signedInPages = [
   '/seasonEdit/12',
   '/seasonAvailability/12',
   '/commissioner-dashboard',
+  '/trades',
   '/vod-review',
   '/excel',
   '/excel/1xGrifballAutumnBrawl2026/Week%203',

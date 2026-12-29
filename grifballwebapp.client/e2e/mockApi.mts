@@ -9,7 +9,7 @@ import type {
   BracketsMatch, CommissionerDashboardDto, CourtModelQueueItemDto, DayOfWeek, GamertagClaimDto, HistoricalImportJobDto, LetterDto, MatchDetailsDto, MatchDetailsMedalDto,
   LateLeagueEventDetailDto, LateLeagueEventDto, LateLeagueEventListDto, MatchDetailsTeamDto, MatchmakingLadderRankDto, MatchmakingPlayerStatDto, MatchmakingSeasonDto, MetricLeaderDto, Outcomes, ParticpantResult, Participant, PossibleTeamDto,
   ProfileCommendationsDto, ProfileStatsDto, QuickSearchDto, QuickSearchPlayerDto, SeasonDto, SeasonInfoDto, SeasonListItemDto, SeasonPlayerStatDto,
-  SeasonMatchPageDto, SeasonSummaryDto, SpartanProfileDto, Status, TeamDto, TeamHistoryDto, TeamHistorySeasonDto, TeamResponseDto, TeamsPlayerDto, TitleDto, UserResponseDto, ViewerDataDto,
+  SeasonMatchPageDto, SeasonSummaryDto, SpartanProfileDto, Status, TeamDto, TradeDto, TeamHistoryDto, TeamHistorySeasonDto, TeamResponseDto, TeamsPlayerDto, TitleDto, UserResponseDto, ViewerDataDto,
 } from '../src/generated/api/models';
 
 export type Role = 'anon' | 'player' | 'admin';
@@ -273,6 +273,21 @@ const draftTeams: TeamResponseDto[] = [
 ];
 const draftPool = ['Warthog Wes', 'Needler Nan', 'Spartan Sam', 'Elite Eli', 'Grunt Gus', 'Jackal Jo'].map((name, i) => draftPlayer(401 + i, name));
 
+// The Autumn Brawl's trades: one made, one both captains agreed to, one of those that can't happen any more, and one offered
+// to the mock player's team
+const trade = (tradeID: number, [team, player]: [number, string], [other, otherPlayer]: [number, string], over: Partial<TradeDto>): TradeDto => ({
+  tradeID, seasonID: 12, seasonName: 'Autumn Brawl', status: 'Offered', offeredAt: '2026-10-25T17:00:00Z', answeredAt: null, decidedAt: null, staffNotes: null,
+  whyNotPossible: null, canAnswer: false, canWithdraw: false,
+  team: { teamID: team, teamName: teams[team - 1][1], playerUserID: team * 10 + 1, player },
+  otherTeam: { teamID: other, teamName: teams[other - 1][1], playerUserID: other * 10 + 1, player: otherPlayer }, ...over,
+});
+const madeTrade = trade(1, [1, 'Grunt Gus'], [2, 'Needler Nan'], { status: 'Approved', answeredAt: '2026-10-25T18:00:00Z', decidedAt: '2026-10-26T15:30:00Z' });
+const waitingTrades = [
+  trade(2, [3, 'Spartan Sam'], [4, 'Elite Eli'], { status: 'Accepted', answeredAt: '2026-10-28T12:10:00Z' }),
+  trade(3, [5, 'Jackal Jo'], [6, 'Plasma Pete'], { status: 'Accepted', answeredAt: '2026-10-28T20:45:00Z', whyNotPossible: 'The player offered from ' + teams[4][1] + ' is no longer on that team.' }),
+];
+const offeredTrade = trade(4, [2, 'Warthog Wes'], [1, 'Banshee Bri'], { canAnswer: true });
+
 // The commissioner dashboard: a reschedule waiting for a decision, one whose match was reported since (Reject only),
 // and a match past its time.
 const commissionerDashboard: CommissionerDashboardDto = {
@@ -285,6 +300,7 @@ const commissionerDashboard: CommissionerDashboardDto = {
     ] },
   attention: [
     { severity: 'Normal', title: '2 reschedules to decide', link: '/commissioner-dashboard?seasonID=12&list=reschedules' },
+    { severity: 'Normal', title: '2 trades to decide', link: '/trades' },
     { severity: 'Normal', title: '1 match overdue', link: '/commissioner-dashboard?seasonID=12&list=overdue' },
   ],
   recentActions: [
@@ -301,7 +317,7 @@ const commissionerDashboard: CommissionerDashboardDto = {
     canApprove: false, whyNotApprovable: 'This match already has a result.' }],
   overdueMatches: [{ seasonMatchID: 33, homeCaptain: 'Gravity Wells', awayCaptain: 'Sticky Situation', scheduledTime: '2026-10-27T00:30:00Z', hoursOverdue: 65 }],
   seasonsNotPublicBySignups: [],
-  summary: { pendingRescheduleCount: 2, overdueMatchCount: 1, criticalOverdueCount: 0, seasonsNotPublicBySignupsCount: 0, openStatFlagCount: 0 },
+  summary: { pendingRescheduleCount: 2, waitingTradeCount: 2, overdueMatchCount: 1, criticalOverdueCount: 0, seasonsNotPublicBySignupsCount: 0, openStatFlagCount: 0 },
 };
 
 // The Winter Campaign's signups close on 10 November, or (the server that renders the pages goes by
@@ -990,6 +1006,13 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
     '/api/matches/0f8fad5b-d9cb-469f-a165-70867728950e': answer('getMatchDetails', matchDetails()),
     '/api/matches/0f8fad5b-d9cb-469f-a165-70867728950e/replay': answer('getMatchReplay', matchReplay()),
     ...Object.fromEntries(teams.map(([id]) => [`/api/teams/${id}`, answer('team', roster(id))])),
+    // Signed in, the mock users captain team 1 as far as its trades go: an offer to answer, and the form to make one
+    ...Object.fromEntries(teams.map(([id]) => [`/api/teams/${id}/trades`, answer('getTeamTrades', id === 1 && role !== 'anon'
+      ? { isCaptain: true, whyClosed: null, trades: [offeredTrade, madeTrade], teams: teams.map(([teamID, teamName]) => ({ teamID, teamName,
+          players: roster(teamID).players.slice(1).map(p => ({ userID: p.userID, name: p.gamertag })) })) }
+      : { isCaptain: false, whyClosed: null, trades: id < 3 ? [madeTrade] : [], teams: [] })])),
+    '/api/seasons/12/trades': answer('getSeasonTrades', role === 'admin' ? [...waitingTrades, offeredTrade, madeTrade] : [madeTrade]),
+    '/api/trades/waiting': answer('getWaitingTrades', waitingTrades),
     '/api/teams/1/matches': answer('matches', [
               { seasonMatchID: 21, scheduledTime: '2026-10-21T23:00:00Z', bestOf: 3, score: 2, result: 'Won', otherTeamID: 3, otherTeamName: 'Hammer Bros', otherScore: 1, otherResult: 'Loss', playoffs: false, timesRescheduled: 1 },
               { seasonMatchID: 31, scheduledTime: '2026-10-30T23:00:00Z', bestOf: 3, score: null, result: null, otherTeamID: 2, otherTeamName: 'Blue Bombers', otherScore: null, otherResult: null, playoffs: false, timesRescheduled: 0 },
