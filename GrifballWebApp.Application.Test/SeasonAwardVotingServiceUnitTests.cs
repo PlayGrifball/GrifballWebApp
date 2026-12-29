@@ -1,0 +1,185 @@
+using GrifballWebApp.Application.EventOrganizer;
+using GrifballWebApp.Application.Seasons;
+using GrifballWebApp.Application.Test.TestDoubles;
+using GrifballWebApp.Domain.League;
+using GrifballWebApp.Domain.Players;
+using Microsoft.Extensions.Time.Testing;
+
+namespace GrifballWebApp.Application.Test;
+
+/// <summary>
+/// The season's players voting on its awards (#885) through the service: who is on the roll (rosters, captains included; not those who only signed up),
+/// what staff and a voter are told, the vote saved once an award and changed, the count when voting closes, and the closing time closing it.
+/// </summary>
+[TestFixture]
+internal sealed class SeasonAwardVotingServiceUnitTests : ApplicationDbContextTests
+{
+    private static readonly DateTime Now = new(2026, 6, 1, 12, 0, 0, DateTimeKind.Utc);
+    private FakeTimeProvider _time = null!;
+    private SeasonAwardVotingService _service = null!;
+
+    [SetUp]
+    public async Task SetUp()
+    {
+        _time = new FakeTimeProvider(Now);
+        _service = new SeasonAwardVotingService(Context, _time);
+        Context.Seasons.Add(Season.Seed(seasonName: "Spring", seasonID: 1));
+        Context.Teams.AddRange(Team.Seed(teamName: "Red", seasonID: 1, teamID: 10), Team.Seed(teamName: "Blue", seasonID: 1, teamID: 11));
+        Context.Users.AddRange(
+            User.Seed(userName: "a", displayName: "Alpha", id: 1), User.Seed(userName: "b", displayName: "Bravo", id: 2),
+            User.Seed(userName: "c", displayName: "Charlie", id: 3), User.Seed(userName: "s", displayName: "Signup", id: 4));
+        await Context.SaveChangesAsync();
+        Context.Set<TeamPlayer>().AddRange(TeamPlayer.Seed(teamID: 10, userID: 1), TeamPlayer.Seed(teamID: 10, userID: 2), TeamPlayer.Seed(teamID: 11, userID: 3));
+        Context.SeasonSignups.Add(SeasonSignup.Seed(1, 4));
+        await Context.SaveChangesAsync();
+    }
+
+    private async Task OpenAsync(DateTime? closes = null)
+    {
+        await _service.SetUpAsync(1, new SetUpAwardVoteRequestDto { Name = "MVP", Candidates = AwardCandidates.Player });
+        await _service.SetUpAsync(1, new SetUpAwardVoteRequestDto { Name = "Best Team", Candidates = AwardCandidates.Team });
+        await _service.OpenAsync(1, closes ?? Now.AddDays(2));
+    }
+
+    private static CastAwardVoteRequestDto ForPlayer(string award, int userID) => new() { Award = award, UserID = userID };
+
+    [Test]
+    public async Task Staff_SetUp_Open_AndSeeTheStateWithNoCount()
+    {
+        await OpenAsync();
+
+        var state = await _service.GetAsync(1);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(state.Stage, Is.EqualTo(AwardVotingStage.Open));
+            Assert.That(state.ClosesAt, Is.EqualTo(Now.AddDays(2)));
+            Assert.That(state.Awards.Select(a => (a.Name, a.Candidates)), Is.EqualTo(new[] { ("MVP", AwardCandidates.Player), ("Best Team", AwardCandidates.Team) }));
+        }
+    }
+
+    [Test]
+    public async Task ARefusal_SaysWhy()
+    {
+        async Task<SeasonRefusedException> Refused(Func<Task> act) => (await Assert.ThrowsAsync<SeasonRefusedException>(() => act()))!;
+        await _service.SetUpAsync(1, new SetUpAwardVoteRequestDto { Name = "MVP", Candidates = AwardCandidates.Player });
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((await Refused(() => _service.SetUpAsync(1, new SetUpAwardVoteRequestDto { Name = "mvp" }))).Message, Is.EqualTo("The season has an award called mvp already."));
+            Assert.That((await Refused(() => _service.OpenAsync(1, Now))).Message, Is.EqualTo("Voting must close later than now."));
+            Assert.That((await Refused(() => _service.CloseAsync(1))).Message, Is.EqualTo("Voting isn't open."));
+            Assert.That((await Refused(() => _service.RemoveAsync(1, "Nothing"))).Status, Is.EqualTo(404));
+            await _service.OpenAsync(1, Now.AddDays(1));
+            Assert.That((await Refused(() => _service.SetUpAsync(1, new SetUpAwardVoteRequestDto { Name = "Late" }))).Message, Does.StartWith("Voting has opened"));
+            Assert.That((await Refused(() => _service.OpenAsync(1, Now.AddDays(5)))).Message, Is.EqualTo("Voting has been opened already."));
+            Assert.That((await Refused(() => _service.GetAsync(99))).Status, Is.EqualTo(404));
+        }
+    }
+
+    [Test]
+    public async Task OnlyRosterPlayers_Vote_CaptainsAndPicksAlike_NotThoseWhoOnlySignedUp()
+    {
+        await OpenAsync();
+
+        var mine = await _service.GetMineAsync(1, 1);
+        var signedUp = await _service.GetMineAsync(1, 4);
+        var refused = await Assert.ThrowsAsync<SeasonRefusedException>(() => _service.CastAsync(1, 4, ForPlayer("MVP", 1)));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((mine.CanVote, signedUp.CanVote), Is.EqualTo((true, false)));
+            Assert.That(mine.Awards.Select(a => a.Name), Is.EqualTo(new[] { "MVP", "Best Team" }));
+            Assert.That(mine.Awards[0].Options.Select(o => (o.UserID, o.Name, o.TeamName)), Is.EqualTo(new (int?, string, string?)[] { (1, "Alpha", "Red"), (2, "Bravo", "Red"), (3, "Charlie", "Blue") }), "Rostered players only");
+            Assert.That(mine.Awards[1].Options.Select(o => (o.TeamID, o.Name)), Is.EqualTo(new (int?, string)[] { (11, "Blue"), (10, "Red") }));
+            Assert.That((refused!.Status, refused.Message), Is.EqualTo((403, "Only the season's players, those on a team's roster, vote on its awards.")));
+        }
+    }
+
+    [Test]
+    public async Task AVote_IsSaved_ChangedByTheSameVoter_AndSeenByThemAlone()
+    {
+        await OpenAsync();
+
+        await _service.CastAsync(1, 1, ForPlayer("MVP", 3));
+        await _service.CastAsync(1, 1, ForPlayer("mvp", 2));
+        await _service.CastAsync(1, 1, new CastAwardVoteRequestDto { Award = "Best Team", TeamID = 11 });
+        await _service.CastAsync(1, 2, ForPlayer("MVP", 1));
+
+        var voter = await _service.GetMineAsync(1, 1);
+        var other = await _service.GetMineAsync(1, 2);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(voter.Awards.Select(a => (a.Name, a.MyUserID, a.MyTeamID)), Is.EqualTo(new (string, int?, int?)[] { ("MVP", 2, null), ("Best Team", null, 11) }));
+            Assert.That(other.Awards.Select(a => (a.MyUserID, a.MyTeamID)), Is.EqualTo(new (int?, int?)[] { (1, null), (null, null) }), "Their own, never the other's");
+            Assert.That(Context.Seasons.SelectMany(s => s.Ballots).SelectMany(b => b.Votes).Count(), Is.EqualTo(3));
+        }
+    }
+
+    [Test]
+    public async Task AVoteForSomeoneNotOnTheSeasonsRosters_OrAfterTheClose_IsRefused()
+    {
+        await OpenAsync();
+        var unknown = await Assert.ThrowsAsync<SeasonRefusedException>(() => _service.CastAsync(1, 1, ForPlayer("MVP", 4)));
+        _time.SetUtcNow(new DateTimeOffset(Now.AddDays(3)));
+        var closed = await Assert.ThrowsAsync<SeasonRefusedException>(() => _service.CastAsync(1, 1, ForPlayer("MVP", 2)));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(unknown!.Message, Is.EqualTo("Choose a player or team of the season, the kind this award takes."));
+            Assert.That(closed!.Message, Is.EqualTo("Voting on awards is closed."));
+            Assert.That((await _service.GetMineAsync(1, 1)).Awards, Is.Empty, "Nothing to vote on once it is over");
+        }
+    }
+
+    [Test]
+    public async Task ClosingEarly_CountsTheVotes_IntoDrafts_AndShowsNoPublicCount()
+    {
+        await OpenAsync();
+        await _service.CastAsync(1, 1, ForPlayer("MVP", 3));
+        await _service.CastAsync(1, 2, ForPlayer("MVP", 3));
+        await _service.CastAsync(1, 3, ForPlayer("MVP", 1));
+        await _service.CastAsync(1, 3, new CastAwardVoteRequestDto { Award = "Best Team", TeamID = 10 });
+
+        await _service.CloseAsync(1);
+
+        var awards = await new SeasonAwardService(Context, new GrifballWebApp.Application.Stats.SeasonStatsService(Context, _time)).GetAsync(1);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(awards.Select(a => (a.Name, a.IsPublished, a.Winners.Single().Name)), Is.EqualTo(new[] { ("MVP", false, "Charlie"), ("Best Team", false, "Red") }));
+            Assert.That((await _service.GetAsync(1)).Stage, Is.EqualTo(AwardVotingStage.Closed));
+        }
+    }
+
+    [Test]
+    public async Task TheClosingTime_ClosesVotingByItself_ForTheJob()
+    {
+        await OpenAsync(Now.AddHours(2));
+        await _service.CastAsync(1, 1, ForPlayer("MVP", 2));
+
+        var early = await _service.CloseDueAsync();
+        _time.Advance(TimeSpan.FromHours(3));
+        var due = await _service.CloseDueAsync();
+        var again = await _service.CloseDueAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((early, due, again), Is.EqualTo((0, 1, 0)));
+            Assert.That(Context.Seasons.SelectMany(s => s.Awards).Single().WinnerName, Is.EqualTo("Bravo"));
+        }
+    }
+
+    [Test]
+    public async Task TheSeasonSummary_SaysWhenVotingIsOpen_AndUntilWhen()
+    {
+        var seasons = new SeasonService(Context, new GrifballWebApp.Application.Stats.SeasonStatsService(Context, _time), new SeasonVisibility(Context, _time), _time);
+        var before = await seasons.GetSeasonSummary(1);
+        await OpenAsync();
+        var during = await seasons.GetSeasonSummary(1);
+        _time.Advance(TimeSpan.FromDays(3));
+        var after = await seasons.GetSeasonSummary(1);
+
+        Assert.That(((before!.AwardVotingOpen, before.AwardVotingClosesAt), (during!.AwardVotingOpen, during.AwardVotingClosesAt), (after!.AwardVotingOpen, after.AwardVotingClosesAt)),
+            Is.EqualTo(((false, (DateTime?)null), (true, (DateTime?)Now.AddDays(2)), (false, (DateTime?)null))));
+    }
+}
