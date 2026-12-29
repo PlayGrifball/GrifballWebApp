@@ -208,7 +208,7 @@ public class TeamPageControllerTests
     [Test]
     public async Task Team_OfAnImportedSeason_CountsNoUndecidedMatchAsToPlay()
     {
-        var season = Season.Seed(seasonName: "Archive", historicalSourceID: "wb/archive");
+        var season = Season.Seed(seasonName: "Archive", historicalSourceID: "wb/archive").WithDates(seasonStart: new DateTime(2010, 1, 1, 0, 0, 0, DateTimeKind.Utc), seasonEnd: new DateTime(2010, 12, 31, 0, 0, 0, DateTimeKind.Utc));
         _context.Seasons.Add(season);
         await _context.SaveChangesAsync();
         var team = Team.Seed(seasonID: season.SeasonID, teamName: "Relentless");
