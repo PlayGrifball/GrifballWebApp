@@ -367,6 +367,14 @@ export type { GetPendingReschedules$Params as GetPendingReschedules$Params } fro
 export { getPendingReschedules as getPendingReschedules } from './fn/reschedule/get-pending-reschedules';
 export type { CreateDiscordThread$Params as CreateDiscordThread$Params } from './fn/reschedule/create-discord-thread';
 export { createDiscordThread as createDiscordThread } from './fn/reschedule/create-discord-thread';
+export type { GetRosterChanges$Params as GetRosterChanges$Params } from './fn/roster/get-roster-changes';
+export { getRosterChanges as getRosterChanges } from './fn/roster/get-roster-changes';
+export type { AddRosterPlayer$Params as AddRosterPlayer$Params } from './fn/roster/add-roster-player';
+export { addRosterPlayer as addRosterPlayer } from './fn/roster/add-roster-player';
+export type { RemoveRosterPlayer$Params as RemoveRosterPlayer$Params } from './fn/roster/remove-roster-player';
+export { removeRosterPlayer as removeRosterPlayer } from './fn/roster/remove-roster-player';
+export type { ChangeTeamCaptain$Params as ChangeTeamCaptain$Params } from './fn/roster/change-team-captain';
+export { changeTeamCaptain as changeTeamCaptain } from './fn/roster/change-team-captain';
 export type { GetScheduleRecommendation$Params as GetScheduleRecommendation$Params } from './fn/scheduler/get-schedule-recommendation';
 export { getScheduleRecommendation as getScheduleRecommendation } from './fn/scheduler/get-schedule-recommendation';
 export type { RecommendSchedule$Params as RecommendSchedule$Params } from './fn/scheduler/recommend-schedule';
@@ -571,11 +579,3 @@ export type { GetUserProfilePicture$Params as GetUserProfilePicture$Params } fro
 export { getUserProfilePicture as getUserProfilePicture } from './fn/xbox-accounts/get-user-profile-picture';
 export type { GetUserSpartanHeadshot$Params as GetUserSpartanHeadshot$Params } from './fn/xbox-accounts/get-user-spartan-headshot';
 export { getUserSpartanHeadshot as getUserSpartanHeadshot } from './fn/xbox-accounts/get-user-spartan-headshot';
-export type { GetRosterChanges$Params as GetRosterChanges$Params } from './fn/roster/get-roster-changes';
-export { getRosterChanges as getRosterChanges } from './fn/roster/get-roster-changes';
-export type { AddRosterPlayer$Params as AddRosterPlayer$Params } from './fn/roster/add-roster-player';
-export { addRosterPlayer as addRosterPlayer } from './fn/roster/add-roster-player';
-export type { RemoveRosterPlayer$Params as RemoveRosterPlayer$Params } from './fn/roster/remove-roster-player';
-export { removeRosterPlayer as removeRosterPlayer } from './fn/roster/remove-roster-player';
-export type { ChangeTeamCaptain$Params as ChangeTeamCaptain$Params } from './fn/roster/change-team-captain';
-export { changeTeamCaptain as changeTeamCaptain } from './fn/roster/change-team-captain';

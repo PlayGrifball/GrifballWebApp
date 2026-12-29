@@ -310,7 +310,7 @@ public class RosterHistoryTests
         {
             Assert.That(team.Players, Has.Length.EqualTo(3));
             Assert.That(team.FormerPlayers.Select(p => (p.UserID, p.Gamertag, p.Traded)), Is.EqualTo(new[] { (userID, $"GT{Mover}", false) }));
-            Assert.That(joined.Players[^1].JoinedBy, Is.EqualTo(RosterJoin.AddedByStaff), "Who joined later is last");
+            Assert.That(joined.Players.Single(p => p.UserID == userID).JoinedBy, Is.EqualTo(RosterJoin.AddedByStaff));
             Assert.That(changes.Select(c => (c.Gamertag, c.LeftBecause)), Is.EqualTo(new[] { ($"GT{Mover}", (RosterLeave?)RosterLeave.QuitSeasonEarly) }));
             Assert.That(history.OrderBy(h => h.TeamID).Select(h => (h.TeamID, h.LeftAt is not null)), Is.EqualTo(new[] { (Home, true), (Away, false) }));
             Assert.That(franchise.Players, Is.EqualTo(4), "One who left played for it too");

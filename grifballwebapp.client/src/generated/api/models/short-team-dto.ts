@@ -3,7 +3,7 @@
 
 
 /**
- * A team short of players.
+ * A team short of players, compared with the other teams of its season (a season has no roster size of its own).
  */
 export interface ShortTeamDto {
 

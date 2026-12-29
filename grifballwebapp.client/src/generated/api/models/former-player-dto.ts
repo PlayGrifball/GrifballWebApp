@@ -3,7 +3,8 @@
 
 
 /**
- * A time a player was on the team, now over.
+ * A time a player was on the team, now over. Why they left is staff's to know, unless they were traded
+ *             (Teams.RosterChangeDto has it).
  */
 export interface FormerPlayerDto {
   gamertag: string;

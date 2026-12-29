@@ -5,7 +5,8 @@ import { RosterJoin } from '../models/roster-join';
 import { RosterLeave } from '../models/roster-leave';
 
 /**
- * A player joining a team after the draft, or leaving it.
+ * A player joining a team after the draft, or leaving it, as staff see it: with why they left, which the team's public
+ * page doesn't say.
  */
 export interface RosterChangeDto {
 
@@ -16,12 +17,12 @@ export interface RosterChangeDto {
   gamertag: string;
 
   /**
-   * How a player joined a team's roster (GrifballWebApp.Domain.League.TeamPlayer.JoinedBy). Saved as its number.
+   * How the player joined; null for one who left.
    */
   joinedBy: RosterJoin | null;
 
   /**
-   * Why a player left a team's roster (GrifballWebApp.Domain.League.FormerTeamPlayer.LeftBecause). Saved as its number.
+   * Why the player left; null for one who joined.
    */
   leftBecause: RosterLeave | null;
   teamID: number;
