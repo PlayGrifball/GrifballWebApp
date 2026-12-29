@@ -46,7 +46,8 @@ describe('SeasonAwardsEditStore', () => {
 
   /** The awards and the suggestions are read again after a change. */
   async function reloaded(): Promise<void> {
-    await settle();
+    TestBed.tick();
+    await Promise.resolve();
     http.expectOne('/api/seasons/12/awards/staff').flush([]);
     http.expectOne('/api/seasons/12/awards/suggestions').flush([]);
   }

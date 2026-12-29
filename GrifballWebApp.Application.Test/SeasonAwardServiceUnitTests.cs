@@ -67,8 +67,8 @@ internal sealed class SeasonAwardServiceUnitTests : ApplicationDbContextTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(before, Is.Empty);
-            Assert.That(published, Is.EqualTo(new[] { "MVP" }));
-            Assert.That(after, Is.EqualTo(new[] { "MVP" }));
+            Assert.That(published, Is.EqualTo(new List<string> { "MVP" }));
+            Assert.That(after, Is.EqualTo(new List<string> { "MVP" }));
             Assert.That((await _service.GetAsync(1)).Select(a => (a.Name, a.IsPublished)), Is.EqualTo(new[] { ("MVP", true), ("Rookie", false) }));
         }
     }
@@ -89,8 +89,8 @@ internal sealed class SeasonAwardServiceUnitTests : ApplicationDbContextTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(awards.Select(a => (a.Name, a.IsPublished)), Is.EqualTo(new[] { ("Rookie of the Year", true) }));
-            Assert.That(awards[0].Winners.Select(w => w.Name), Is.EqualTo(new[] { "Bravo", "Alpha" }));
-            Assert.That(taken, Is.EqualTo(new[] { "MVP" }));
+            Assert.That(awards[0].Winners.Select(w => w.Name), Is.EqualTo(new List<string> { "Bravo", "Alpha" }));
+            Assert.That(taken, Is.EqualTo(new List<string> { "MVP" }));
         }
     }
 
@@ -117,7 +117,7 @@ internal sealed class SeasonAwardServiceUnitTests : ApplicationDbContextTests
             var missing = await Refused(() => _service.RemoveAsync(1, "Nothing"));
             Assert.That((missing.Status, missing.Message), Is.EqualTo((404, "Staff gave no award called Nothing (the archive's can't be changed here).")));
             Assert.That((await Refused(() => _service.GetAsync(99))).Status, Is.EqualTo(404));
-            Assert.That((await _service.GetAsync(1)).Select(a => a.Name), Is.EqualTo(new[] { "MVP" }));
+            Assert.That((await _service.GetAsync(1)).Select(a => a.Name), Is.EqualTo(new List<string> { "MVP" }));
         }
     }
 

@@ -38,12 +38,12 @@ public class SeasonStaffAwardTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That((first, second), Is.EqualTo((SeasonAwardResult.Done, SeasonAwardResult.Done)));
-            Assert.That(Listed(season), Is.EqualTo(new[] { "MVP: yLuxe", "Best Duo: Mavbrid", "Best Duo: MysticalNovice" }));
+            Assert.That(Listed(season), Is.EqualTo(new List<string> { "MVP: yLuxe", "Best Duo: Mavbrid", "Best Duo: MysticalNovice" }));
             Assert.That(season.Awards.All(a => a.GivenByStaff && a.IsDraft), Is.True, "Prepared first");
-            Assert.That(season.Awards.OrderBy(a => a.Position).Select(a => a.Position), Is.EqualTo(new[] { 1, 2, 3 }));
+            Assert.That(season.Awards.OrderBy(a => a.Position).Select(a => a.Position), Is.EqualTo(new List<int> { 1, 2, 3 }));
             var mvp = season.Awards.Single(a => a.Name == "MVP");
             Assert.That((mvp.UserID, mvp.TeamID, mvp.Value), Is.EqualTo(((int?)1, (int?)4, "12")));
-            Assert.That(Events(season).OfType<SeasonAwardsChanged>().Select(e => e.UserIDs), Is.EqualTo(new[] { new[] { 1 }, [2, 3] }));
+            Assert.That(Events(season).OfType<SeasonAwardsChanged>().Select(e => e.UserIDs), Is.EqualTo(new List<List<int>> { new() { 1 }, new() { 2, 3 } }));
         }
     }
 
@@ -80,7 +80,7 @@ public class SeasonStaffAwardTests
             Assert.That(season.GiveAward("Best", [Player("A", 1, otherSeasons)]), Is.EqualTo(SeasonAwardResult.TeamOfAnotherSeason));
             Assert.That(season.GiveAward("Best", [Player("A", 1), Player("a", 2)]), Is.EqualTo(SeasonAwardResult.DuplicateWinner));
             Assert.That(season.GiveAward("mvp", [Player("B", 2)]), Is.EqualTo(SeasonAwardResult.NameTaken), "Whatever the case");
-            Assert.That(Listed(season), Is.EqualTo(new[] { "MVP: A" }));
+            Assert.That(Listed(season), Is.EqualTo(new List<string> { "MVP: A" }));
             Assert.That(Events(season), Is.Empty);
         }
     }
@@ -112,13 +112,13 @@ public class SeasonStaffAwardTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(result, Is.EqualTo(SeasonAwardResult.Done));
-            Assert.That(Listed(season), Is.EqualTo(new[] { "MVP: A", "Best Pair: E", "Best Pair: B", "Rookie: D" }), "Its place in the list and its winners' order kept");
+            Assert.That(Listed(season), Is.EqualTo(new List<string> { "MVP: A", "Best Pair: E", "Best Pair: B", "Rookie: D" }), "Its place in the list and its winners' order kept");
             Assert.That(season.Awards, Does.Contain(duoB), "A winner kept keeps its row");
             Assert.That(duoB.Value, Is.EqualTo("#1"));
             Assert.That(season.Awards.Where(a => a.Name == "Best Pair").All(a => !a.IsDraft), Is.True, "It stays published, a new winner too");
             Assert.That(season.Awards.Single(a => a.Name == "MVP").IsDraft, Is.True);
-            Assert.That(season.Awards.Select(a => a.Position).Order(), Is.EqualTo(new[] { 1, 2, 3, 4 }));
-            Assert.That(Events(season).OfType<SeasonAwardsChanged>().Single().UserIDs, Is.EquivalentTo(new[] { 2, 3, 5 }));
+            Assert.That(season.Awards.Select(a => a.Position).Order(), Is.EqualTo(new List<int> { 1, 2, 3, 4 }));
+            Assert.That(Events(season).OfType<SeasonAwardsChanged>().Single().UserIDs, Is.EquivalentTo(new List<int> { 2, 3, 5 }));
         }
     }
 
@@ -139,7 +139,7 @@ public class SeasonStaffAwardTests
             Assert.That(season.ChangeAward("Rookie", "MVP", [Player("D", 4)]), Is.EqualTo(SeasonAwardResult.NameTaken));
             Assert.That(season.ChangeAward("Rookie", "Rookie", []), Is.EqualTo(SeasonAwardResult.WinnersNeeded));
             Assert.That(season.ChangeAward("Rookie", "ROOKIE", [Player("D", 4)]), Is.EqualTo(SeasonAwardResult.Done), "Its own name in another case is fine");
-            Assert.That(Listed(season), Is.EqualTo(new[] { "MVP: yLuxe", "ROOKIE: D", "Best Duo: B" }));
+            Assert.That(Listed(season), Is.EqualTo(new List<string> { "MVP: yLuxe", "ROOKIE: D", "Best Duo: B" }));
         }
     }
 
@@ -157,9 +157,9 @@ public class SeasonStaffAwardTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(result, Is.EqualTo(SeasonAwardResult.Done));
-            Assert.That(Listed(season), Is.EqualTo(new[] { "MVP: A", "Rookie: D" }));
-            Assert.That(season.Awards.Select(a => a.Position).Order(), Is.EqualTo(new[] { 1, 2 }));
-            Assert.That(Events(season).OfType<SeasonAwardsChanged>().Single().UserIDs, Is.EquivalentTo(new[] { 2, 3 }));
+            Assert.That(Listed(season), Is.EqualTo(new List<string> { "MVP: A", "Rookie: D" }));
+            Assert.That(season.Awards.Select(a => a.Position).Order(), Is.EqualTo(new List<int> { 1, 2 }));
+            Assert.That(Events(season).OfType<SeasonAwardsChanged>().Single().UserIDs, Is.EquivalentTo(new List<int> { 2, 3 }));
             Assert.That(season.RemoveAward("Best Duo"), Is.EqualTo(SeasonAwardResult.NoSuchAward));
         }
     }
@@ -191,7 +191,7 @@ public class SeasonStaffAwardTests
         {
             Assert.That((same, result), Is.EqualTo((SeasonAwardResult.Done, SeasonAwardResult.Done)));
             Assert.That(sameEvents, Is.Zero);
-            Assert.That(Listed(season), Is.EqualTo(new[] { "Rookie: D", "Best Duo: B", "Best Duo: C", "MVP: A" }));
+            Assert.That(Listed(season), Is.EqualTo(new List<string> { "Rookie: D", "Best Duo: B", "Best Duo: C", "MVP: A" }));
             Assert.That(season.ArrangeAwards(["Nothing"]), Is.EqualTo(SeasonAwardResult.NoSuchAward));
             Assert.That(Events(season).OfType<SeasonAwardsChanged>(), Has.Exactly(1).Items);
         }
@@ -214,12 +214,12 @@ public class SeasonStaffAwardTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(some, Is.EqualTo(new[] { "Best Duo" }));
-            Assert.That(drafts, Is.EqualTo(new[] { "MVP", "Rookie" }));
-            Assert.That(published.Names, Is.EqualTo(new[] { "Best Duo" }));
-            Assert.That(published.UserIDs, Is.EqualTo(new[] { 2, 3 }));
+            Assert.That(some, Is.EqualTo(new List<string> { "Best Duo" }));
+            Assert.That(drafts, Is.EqualTo(new List<string> { "MVP", "Rookie" }));
+            Assert.That(published.Names, Is.EqualTo(new List<string> { "Best Duo" }));
+            Assert.That(published.UserIDs, Is.EqualTo(new List<int> { 2, 3 }));
             Assert.That(none, Is.Empty, "Already published");
-            Assert.That(rest, Is.EqualTo(new[] { "MVP", "Rookie" }));
+            Assert.That(rest, Is.EqualTo(new List<string> { "MVP", "Rookie" }));
             Assert.That(season.Awards.Any(a => a.IsDraft), Is.False);
             Assert.That(Events(season).OfType<SeasonAwardsPublished>(), Has.Exactly(2).Items, "Nothing raised for the call that published none");
         }
@@ -238,10 +238,10 @@ public class SeasonStaffAwardTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(taken, Is.EqualTo(new[] { "MVP" }));
+            Assert.That(taken, Is.EqualTo(new List<string> { "MVP" }));
             Assert.That(season.Awards.Single(a => a.Name == "MVP").IsDraft, Is.True);
             Assert.That(season.Awards.Single(a => a.Name == "Rookie").IsDraft, Is.False);
-            Assert.That(Events(season).OfType<SeasonAwardsChanged>().Single().UserIDs, Is.EqualTo(new[] { 1 }));
+            Assert.That(Events(season).OfType<SeasonAwardsChanged>().Single().UserIDs, Is.EqualTo(new List<int> { 1 }));
             Assert.That(season.WithdrawAwards(["MVP"]), Is.Empty);
         }
     }
@@ -265,7 +265,7 @@ public class SeasonStaffAwardTests
             Assert.That(changes, Is.EqualTo(new AwardChanges(0, 0, 1)), "Only the archive's Best Duo, which it no longer lists, goes");
             Assert.That(season.Awards, Does.Contain(rookie));
             Assert.That((rookie.UserID, rookie.IsDraft, rookie.GivenByStaff), Is.EqualTo(((int?)9, true, true)));
-            Assert.That(season.Awards.Where(a => !a.GivenByStaff).Select(a => a.Name), Is.EqualTo(new[] { "MVP" }));
+            Assert.That(season.Awards.Where(a => !a.GivenByStaff).Select(a => a.Name), Is.EqualTo(new List<string> { "MVP" }));
         }
     }
 
@@ -299,7 +299,7 @@ public class SeasonStaffAwardTests
             Assert.That(moved, Is.EqualTo(1));
             Assert.That(season.Awards.Single().UserID, Is.EqualTo(3));
             Assert.That(season.Awards.Single().IsDraft, Is.True, "Still a draft");
-            Assert.That(Events(season).OfType<SeasonAwardsChanged>().Single().UserIDs, Is.EquivalentTo(new[] { 1, 3 }));
+            Assert.That(Events(season).OfType<SeasonAwardsChanged>().Single().UserIDs, Is.EquivalentTo(new List<int> { 1, 3 }));
         }
     }
 }

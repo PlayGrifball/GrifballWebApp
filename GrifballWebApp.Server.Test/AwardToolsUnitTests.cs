@@ -13,6 +13,7 @@ public class AwardToolsUnitTests : SqliteGrifballContextFixture
 {
     private static readonly ToolCaller Commissioner = new(1, [SiteRoles.Commissioner]);
     private static readonly ToolCaller Player = new(3, [SiteRoles.Player]);
+    private static readonly string[] StaffRoles = [SiteRoles.Commissioner, SiteRoles.Sysadmin];
 
     private SeasonAwardService Awards() => new(Db, new SeasonStatsService(Db));
 
@@ -71,8 +72,8 @@ public class AwardToolsUnitTests : SqliteGrifballContextFixture
     {
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(GrifTools.RolesByName["give_season_award"], Is.EquivalentTo(new[] { SiteRoles.Commissioner, SiteRoles.Sysadmin }));
-            Assert.That(GrifTools.RolesByName["get_season_awards"], Is.EquivalentTo(new[] { SiteRoles.Commissioner, SiteRoles.Sysadmin }));
+            Assert.That(GrifTools.RolesByName["give_season_award"], Is.EquivalentTo(StaffRoles));
+            Assert.That(GrifTools.RolesByName["get_season_awards"], Is.EquivalentTo(StaffRoles));
             Assert.That(GrifTools.IsReadOnlyTool("get_season_awards"), Is.True);
             Assert.That(GrifTools.IsReadOnlyTool("suggest_season_awards"), Is.True);
             Assert.That(GrifTools.IsReadOnlyTool("publish_season_awards"), Is.False);
