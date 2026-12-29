@@ -1,4 +1,5 @@
 using DiscordInterface.Generated;
+using GrifballWebApp.Application;
 using DiscordInterfaces;
 using GrifballWebApp.Application.Seasons;
 using GrifballWebApp.Infrastructure.Discord;

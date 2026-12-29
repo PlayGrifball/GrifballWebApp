@@ -170,8 +170,11 @@ public class SeasonStaffAwardTests
         var season = Imported();
         season.RecordArchivedAwards([new SeasonAwardWinner("MVP", "yLuxe", 1, null)]);
 
-        Assert.That(season.RemoveAward("MVP"), Is.EqualTo(SeasonAwardResult.NoSuchAward));
-        Assert.That(season.Awards, Has.Count.EqualTo(1));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(season.RemoveAward("MVP"), Is.EqualTo(SeasonAwardResult.NoSuchAward));
+            Assert.That(season.Awards, Has.Count.EqualTo(1));
+        }
     }
 
     [Test]
