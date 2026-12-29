@@ -132,7 +132,7 @@ public class SeasonAwardVotingTests
     [Test]
     public void AVoteIsRefused_ForNonVoters_UnknownAwardsAndCandidates_AndBeforeOrAfterVoting()
     {
-        Assert.That(Vote(1, "MVP", user: 2), Is.EqualTo(AwardVoteResult.NoSuchAward).Or.EqualTo(AwardVoteResult.NotOpen), "Not opened");
+        Assert.That(Vote(1, "MVP", user: 2), Is.EqualTo(AwardVoteResult.NotOpen), "Not opened");
         Open(("MVP", AwardCandidates.Player), ("Best Team", AwardCandidates.Team));
 
         using (Assert.EnterMultipleScope())
@@ -179,7 +179,7 @@ public class SeasonAwardVotingTests
             {
                 ("MVP", "Charlie", 3, 2, true, true), ("Best Team", "Blue", null, 2, true, true),
             }), "Rookie had no votes: no award");
-            Assert.That(Events(_season).OfType<AwardVotingChanged>().Select(e => e.Change), Is.EqualTo(new[] { AwardVotingChange.Closed }));
+            Assert.That(Events(_season).OfType<AwardVotingChanged>().Select(e => e.Change), Is.EqualTo(new List<AwardVotingChange> { AwardVotingChange.Closed }));
             Assert.That(_season.CloseVoting(Now.AddDays(2), _roll), Is.EqualTo(AwardVotingResult.NotOpen), "Counted once");
             Assert.That(Vote(1, "MVP", user: 2, at: Now.AddDays(2)), Is.EqualTo(AwardVoteResult.Closed));
         }
@@ -230,7 +230,7 @@ public class SeasonAwardVotingTests
     }
 
     [Test]
-    public void ACountedAwardWhoseNameWasGivenMeanwhile_IsLeftAsGiven()
+    public void AnAwardTheCountGave_IsNotGivenAgainByHand()
     {
         Open(("MVP", AwardCandidates.Player));
         Vote(1, "MVP", user: 3);
