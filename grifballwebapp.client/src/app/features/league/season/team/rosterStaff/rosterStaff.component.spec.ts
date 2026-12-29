@@ -46,7 +46,7 @@ describe('RosterStaffComponent', () => {
     await settle();
 
     expect(el().querySelector('app-skeleton')).toBeNull();
-    expect(el().querySelector('li')!.textContent!.replace(/\s+/g, ' ').trim()).toBe('Tucker left: banned Feb 3, 2026');
+    expect(Array.from(el().querySelectorAll('li > span')).map(s => s.textContent!.trim())).toEqual(['Tucker left: banned', 'Feb 3, 2026']);
   });
 
   it('says there are none, or that they could not be loaded', async () => {
