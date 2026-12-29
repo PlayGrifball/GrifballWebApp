@@ -14,12 +14,12 @@ export function backgroundRead(): HttpContext {
 }
 
 /**
- * `read` now (the first read is the user's, with the notice), then again every `delayMs` after each answer as a
- * background read. A failed read ends it, as `repeat` does.
+ * `read` now (the first read is the user's, with the notice, unless `quietFirst` says it is an automatic retry), then
+ * again every `delayMs` after each answer as a background read. A failed read ends it, as `repeat` does.
  */
-export function pollQuietly<T>(read: (context?: HttpContext) => Observable<T>, delayMs: number): Observable<T> {
+export function pollQuietly<T>(read: (context?: HttpContext) => Observable<T>, delayMs: number, quietFirst: () => boolean = () => false): Observable<T> {
   return defer(() => {
-    let first = true;
+    let first = !quietFirst();
     return defer(() => {
       const context = first ? undefined : backgroundRead();
       first = false;

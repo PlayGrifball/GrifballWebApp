@@ -3,6 +3,7 @@ import { DestroyRef, inject, Injectable, signal } from '@angular/core';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import type { HaloItemDto, SpartanCatalog, SpartanChoice, SpartanProfileDto } from '@api/models';
 import { MyProfileService } from '@api/services/my-profile.service';
+import { backgroundRead } from '@core/http/backgroundRead';
 import { problemText } from '@shared/errorText';
 
 const pollEvery = 30_000;
@@ -30,8 +31,9 @@ export class ProfileSpartanStore {
   private readonly _busy = signal(false);
   readonly busy = this._busy.asReadonly();
 
-  load(): void {
-    this.api.getMySpartan().subscribe({
+  /** `background`: the poll's own read, which raises no notice. */
+  load(background = false): void {
+    this.api.getMySpartan(undefined, background ? backgroundRead() : undefined).subscribe({
       next: profile => {
         this._profile.set(profile);
         this.pollWhileWaiting(profile);
@@ -44,7 +46,7 @@ export class ProfileSpartanStore {
   private pollWhileWaiting(profile: SpartanProfileDto): void {
     clearTimeout(this.pollTimer);
     if (profile.renderState === 'Requested' || profile.renderState === 'Rendering')
-      this.pollTimer = setTimeout(() => this.load(), profile.renderState === 'Rendering' ? pollRenderingEvery : pollEvery);
+      this.pollTimer = setTimeout(() => this.load(true), profile.renderState === 'Rendering' ? pollRenderingEvery : pollEvery);
   }
 
   loadCatalog(): void {

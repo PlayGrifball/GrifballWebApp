@@ -6,7 +6,7 @@ import { LeaderboardsService } from '@api/services/leaderboards.service';
 import { backgroundRead } from '@core/http/backgroundRead';
 import { nullWhenNotFound } from '@core/http/nullWhenNotFound';
 import { leaderboardFormats } from '@shared/seasonFormats';
-import { catchError, EMPTY, interval, map, of, Subject, switchMap, tap } from 'rxjs';
+import { catchError, EMPTY, finalize, interval, map, of, Subject, switchMap, tap } from 'rxjs';
 
 /** How often the open page loads the boards again: the server's cache of them (LeaderboardsService.CacheFor). */
 export const LEADERBOARDS_REFRESH_MS = 5 * 60_000;
@@ -49,6 +49,8 @@ export class LeaderboardsStore {
   /** Each lookup (or null: none) cancels the one in flight, so an older player's standing never replaces a newer one. */
   private readonly lookups = new Subject<Lookup | null>();
   /** Each load cancels the one in flight, so the boards shown are always the formats chosen last. */
+  /** Loads on their way (a new one cancels the one before it). */
+  private loadsInFlight = 0;
   private readonly loads = new Subject<{ formats: LeaderboardFilter[] | undefined, background: boolean }>();
 
   constructor() {
@@ -73,7 +75,10 @@ export class LeaderboardsStore {
     });
 
     this.loads.pipe(
-      switchMap(({ formats, background }) => this.api.getLeaderboards({ formats }, background ? backgroundRead() : undefined).pipe(catchError(() => of(null)))),
+      switchMap(({ formats, background }) => {
+        this.loadsInFlight++;
+        return this.api.getLeaderboards({ formats }, background ? backgroundRead() : undefined).pipe(catchError(() => of(null)), finalize(() => this.loadsInFlight--));
+      }),
       takeUntilDestroyed(),
     ).subscribe(boards => {
       if (boards)
@@ -84,7 +89,11 @@ export class LeaderboardsStore {
     // Not live: the server keeps the boards cached for 5 minutes (computing them is the expensive part), so a game
     // pushed at once would load the same boards. The page loads them again on that cadence instead, in place.
     if (isPlatformBrowser(inject(PLATFORM_ID)))
-      interval(LEADERBOARDS_REFRESH_MS).pipe(takeUntilDestroyed()).subscribe(() => this.loads.next({ formats: this.formatsAsked(), background: true }));
+      interval(LEADERBOARDS_REFRESH_MS).pipe(takeUntilDestroyed()).subscribe(() => {
+        // A load the user started isn't replaced by a quiet one
+        if (this.loadsInFlight === 0)
+          this.loads.next({ formats: this.formatsAsked(), background: true });
+      });
   }
 
   /** Loads the boards for the formats chosen. */

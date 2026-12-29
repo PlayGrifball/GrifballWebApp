@@ -2,7 +2,8 @@ import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting, TestRequest } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import type { LeaderboardsDto, PlayerAllTimeRankDto } from '@api/models';
-import { LeaderboardsStore } from './leaderboards.store';
+import { BACKGROUND_READ } from '@core/http/backgroundRead';
+import { LEADERBOARDS_REFRESH_MS, LeaderboardsStore } from './leaderboards.store';
 
 const boards: LeaderboardsDto = { ringLeaders: [], dynasties: [], goalLeaders: [], killLeaders: [], gamesPlayedLeaders: [], carrierStopLeaders: [], statBoards: [] };
 const rank = (gamertag: string) => ({ gamertag }) as PlayerAllTimeRankDto;
@@ -34,6 +35,26 @@ describe('LeaderboardsStore', () => {
     store.load();
     boardsRequest().flush('down', { status: 500, statusText: 'Server Error' });
     expect(store.boards()).toEqual(boards);
+  });
+
+  it("marks the timed refresh as a background read, and leaves a load the user started on its way", () => {
+    jasmine.clock().install();
+    try {
+      const page = TestBed.runInInjectionContext(() => new LeaderboardsStore());
+      page.load();
+      jasmine.clock().tick(LEADERBOARDS_REFRESH_MS);
+      const started = boardsRequest();
+      expect(started.cancelled).toBeFalse();
+      expect(started.request.context.get(BACKGROUND_READ)).toBeFalse();
+      started.flush(boards);
+
+      jasmine.clock().tick(LEADERBOARDS_REFRESH_MS);
+      const timed = boardsRequest();
+      expect(timed.request.context.get(BACKGROUND_READ)).toBeTrue();
+      timed.flush(boards);
+    } finally {
+      jasmine.clock().uninstall();
+    }
   });
 
   it('loads the formats chosen, in order, canceling the load before; none chosen is every format again', () => {
