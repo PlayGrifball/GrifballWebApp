@@ -37,7 +37,7 @@ public class AdminCommandsHandlerUnitTests : SqliteGrifballContextFixture
 
     private AdminCommandsHandler Handler() => new(
         new DiscordCaller(Db), new CommandLookups(Db, null!, new GrifballWebApp.Application.XboxAccounts.XboxAccountService(Db), new GrifballWebApp.Application.Seasons.SeasonVisibility(Db)),
-        null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, Urls());
+        null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, Urls(), null!);
 
     /// <summary>The deeper services real too (IApplicationDbContext-backed ones), where an action goes past the gate
     /// without needing Quartz (OnDemandJobs, JobsService) or a draft channel/locks' real behavior.</summary>
@@ -54,7 +54,8 @@ public class AdminCommandsHandlerUnitTests : SqliteGrifballContextFixture
         null!, null!,
         new GamertagClaimService(Db, Substitute.For<IUserMergeService>()),
         _dataPullService,
-        Urls());
+        Urls(),
+        new GrifballWebApp.Application.Signups.SignupsService(Db));
 
     private async Task AssertRefusesUnknownCaller(Func<AdminCommandsHandler, CommandContextRecorder, Task> call)
     {

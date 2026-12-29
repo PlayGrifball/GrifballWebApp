@@ -616,13 +616,13 @@ public class AdminCommandsHandlerActionsUnitTests : SqliteGrifballContextFixture
         var handler = await Handler();
 
         await handler.SignupWithdraw(staff.Context, season.SeasonID.ToString(), "FreePlayer");
-        var ex = Assert.ThrowsAsync<SeasonRefusedException>(() => handler.SignupWithdraw(refused.Context, season.SeasonID.ToString(), "RosteredPlayer"));
+        var ex = await Assert.ThrowsAsync<SeasonRefusedException>(() => handler.SignupWithdraw(refused.Context, season.SeasonID.ToString(), "RosteredPlayer"));
 
         var left = await Db.SeasonSignups.AsNoTracking().Select(s => s.UserID).ToListAsync();
         using (Assert.EnterMultipleScope())
         {
             Assert.That(staff.Content(), Is.EqualTo("The signup is withdrawn."));
-            Assert.That(ex.Message, Does.Contain("take them off the roster first"));
+            Assert.That(ex!.Message, Does.Contain("take them off the roster first"));
             Assert.That(left, Is.EqualTo(new List<int> { rostered.Id }));
         }
     }
