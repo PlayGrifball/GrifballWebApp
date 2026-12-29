@@ -127,7 +127,7 @@ public class MatchBlendTarTests : SqliteContextFixture
             Assert.That((files["clips-hammer.glb"], files["fpclips-sword.glb"], files["clips-shared.glb"]), Is.EqualTo(("hammer", "fp-sword", "shared")));
             Assert.That((files["ball.glb"], files["thruster.glb"], files["sounds.glb"], files["medals.glb"]), Is.EqualTo(("ball-model", "thruster-model", "sounds", "medals")));
             Assert.That((files["full-0.glb"], files["lite-0.glb"], files["fp-0.glb"]), Is.EqualTo(("2535400000000001 glb", "2535400000000001 glb-lite", "2535400000000001 fp-arms")));
-            Assert.That(files, Has.Count.EqualTo(23));
+            Assert.That(files, Has.Count.EqualTo(24));
         }
     }
 
