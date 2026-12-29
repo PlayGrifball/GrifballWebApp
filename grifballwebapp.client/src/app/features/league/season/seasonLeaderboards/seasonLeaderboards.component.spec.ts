@@ -324,6 +324,11 @@ describe('SeasonLeaderboardsComponent', () => {
       ['2', 'Steady'],
     ]);
 
+    // Each team of a merged player has the notes of its own rows
+    expect(goalRows[0].querySelector('.lb-row__meta')!.textContent!.replace(/\s+/g, ' ')).toContain('Red · Blue (From Red)');
+    expect(el().querySelector('section[aria-labelledby="lb-card-goalsPerGame"] .lb-card__badge')!.textContent).toBe('Min 5 games with stats');
+    expect(el().querySelector('section[aria-labelledby="lb-card-winPercent"] .lb-card__badge')!.textContent).toBe('Min 5 GP');
+
     // Searching by the first team name still finds the merged player
     const input = el().querySelector<HTMLInputElement>('.lb-search')!;
     input.value = 'Red';

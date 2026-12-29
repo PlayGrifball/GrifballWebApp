@@ -16,6 +16,8 @@ import {
   rankSeasonStats,
   STAT_PHASES,
   type StatPhase,
+  type TeamStint,
+  teamStintsByUser,
 } from '../seasonPlayerStats/seasonLeaderboard';
 import { SeasonTabsComponent } from '../seasonTabs/seasonTabs.component';
 import { SeasonChartsComponent } from '../seasonCharts/seasonCharts.component';
@@ -23,14 +25,9 @@ import { SeasonLeaderboardsStore } from './seasonLeaderboards.store';
 
 export const SEASON_CARD_LIMIT = 15;
 
-export interface LeaderboardTeamRef {
-  teamID: number | null;
-  teamName: string | null;
-}
-
 export interface SeasonLeaderboardCardRow {
   entry: RankedStatRow;
-  teams: LeaderboardTeamRef[];
+  teams: TeamStint[];
   valueText: string;
 }
 
@@ -107,16 +104,8 @@ export class SeasonLeaderboardsComponent {
     return phase === 'all' ? all : all.filter(p => p.isPlayoffs === (phase === 'playoffs'));
   });
 
-  private readonly teamsByUser = computed(() => {
-    const map = new Map<number, LeaderboardTeamRef[]>();
-    for (const row of this.phaseRows()) {
-      const list = map.get(row.userID) ?? [];
-      if (!list.some(t => t.teamID === row.teamID))
-        list.push({ teamID: row.teamID, teamName: row.teamName });
-      map.set(row.userID, list);
-    }
-    return map;
-  });
+  /** Each player's teams in the phase, with the notes of each. */
+  private readonly teamsByUser = computed(() => teamStintsByUser(this.phaseRows()));
 
   /** The phase's stats, a row per player. */
   readonly inPhase = computed(() => combineByUser(this.phaseRows()));
@@ -156,7 +145,7 @@ export class SeasonLeaderboardsComponent {
           metric,
           rows: filtered.slice(0, SEASON_CARD_LIMIT).map(entry => ({
             entry,
-            teams: teamsByUser.get(entry.row.userID) ?? [{ teamID: entry.row.teamID, teamName: entry.row.teamName }],
+            teams: teamsByUser.get(entry.row.userID) ?? [],
             valueText: formatMetricValue(entry, metric.id),
           })),
         };

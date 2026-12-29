@@ -21,12 +21,14 @@ import {
   METRIC_MAP,
   MIN_RATE_GAMES,
   PREVIEW_COLUMNS,
+  rateGamesOf,
   type RankedStatRow,
   rankSeasonStats,
   type SortDirection,
   STAT_PHASES,
   type StatPhase,
   subLabelOf,
+  teamStintsByUser,
   winPercentOf,
 } from './seasonLeaderboard';
 
@@ -55,7 +57,7 @@ const TABLE_COLUMNS: TableColumn[] = [
   { id: 'assistsPerGame', label: 'A/G', metric: 'assistsPerGame', value: e => formatMetricValue(e, 'assistsPerGame') },
   { id: 'kdRatio', label: 'K/D', metric: 'kdRatio', value: e => formatMetricValue(e, 'kdRatio') },
   { id: 'kdSpread', label: '+/-', metric: 'kdSpread', value: e => formatMetricValue(e, 'kdSpread') },
-  { id: 'carrierKills', label: 'Stops', metric: 'carrierKills', value: e => String(e.row.carrierKills) },
+  { id: 'carrierKills', label: 'Stops', metric: 'carrierKills', value: e => formatMetricValue(e, 'carrierKills') },
   { id: 'stopsPerGame', label: 'Stops/G', metric: 'stopsPerGame', value: e => formatMetricValue(e, 'stopsPerGame') },
   { id: 'sprees', label: 'Sprees', metric: 'sprees', value: e => String(e.row.sprees) },
   { id: 'multiKills', label: 'Multi', metric: 'multiKills', value: e => String(e.row.multiKills) },
@@ -77,6 +79,7 @@ const UNSORTED = { ariaSort: 'none', arrow: '' };
 /**
  * The season's player stats, one team's stats, the Overview top-N preview, or the full Season Leaderboards table.
  * Under `All`, regular season and playoffs are combined per team stint while keeping separate team/sub stints distinct.
+ * The ranked table (`leaderboard`) has a row per player instead, over all their teams, as the leaderboard cards have.
  */
 @Component({
   selector: 'app-season-player-stats',
@@ -203,9 +206,13 @@ export class SeasonPlayerStatsComponent {
    * The phase's rows. The ranked table (what a card's Full table opens) puts a traded or subbed player's teams together,
    * a row per player, as the cards do, so a player ranks the same on both; otherwise a row per team stint.
    */
+  private readonly phaseRows = computed(() => filterStatsByPhase(this.stats(), this.stats(), this.activePhase()));
   private readonly inPhase = computed(() => this.leaderboard()
-    ? combineByUser(filterStatsByPhase(this.stats(), this.stats(), this.activePhase()))
+    ? combineByUser(this.phaseRows())
     : filterStatsByPhase(this.stats(), this.combined(), this.activePhase()));
+
+  /** A ranked row's teams in the phase, each with its own notes (the row puts them together). */
+  readonly stintsByUser = computed(() => teamStintsByUser(this.phaseRows()));
 
   readonly rankedRows = computed<RankedStatRow[]>(() => {
     const inPhase = this.inPhase();
@@ -233,11 +240,16 @@ export class SeasonPlayerStatsComponent {
       }));
     }
 
-    return query ? ordered.filter(r => matchesStatQuery(r.row, query)) : ordered;
+    const stints = this.leaderboard() ? this.stintsByUser() : null;
+    // A ranked row is a player over all their teams: any of them matches
+    return query
+      ? ordered.filter(r => matchesStatQuery(r.row, query)
+        || (stints?.get(r.row.userID)?.some(t => t.teamName?.toLowerCase().includes(query)) ?? false))
+      : ordered;
   });
 
   readonly hasUnrankedRateRows = computed(() =>
-    this.leaderboard() && this.activeMetricDef().isRate && this.rankedRows().some(r => r.row.gamesPlayed < MIN_RATE_GAMES));
+    this.leaderboard() && this.activeMetricDef().isRate && this.rankedRows().some(r => rateGamesOf(this.activeMetricDef(), r.row) < MIN_RATE_GAMES));
 
   /** The rows currently displayed (kept as SeasonPlayerStatDto[] for existing callers/tests). */
   readonly shown = computed(() => this.rankedRows().map(r => r.row));
