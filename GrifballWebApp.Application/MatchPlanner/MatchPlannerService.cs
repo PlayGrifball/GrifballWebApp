@@ -5,6 +5,7 @@ using GrifballWebApp.Domain.Players;
 using Microsoft.EntityFrameworkCore;
 using System.Linq;
 using GrifballWebApp.Application.Queries;
+using GrifballWebApp.Application.Seasons;
 
 namespace GrifballWebApp.Application.MatchPlanner;
 
@@ -149,7 +150,7 @@ public class MatchPlannerService
 
     /// <summary>
     /// What the app calls a captain elsewhere (TeamService): gamertag, else Discord name, display name or user name. A captain
-    /// without an Xbox account used to make the whole list fail. Empty for a team not known (<see cref="UnknownTeam"/>).
+    /// without an Xbox account used to make the whole list fail. Empty for a team not known (<see cref="MissingTeam.Unknown"/>).
     /// </summary>
     private static string CaptainName(Team? team)
     {
@@ -157,16 +158,13 @@ public class MatchPlannerService
         return user?.XboxUser?.Gamertag ?? user?.DiscordUser?.DiscordUsername ?? user?.DisplayName ?? user?.UserName ?? "";
     }
 
-    /// <summary>What a side without a team is called: a regular match is made with both, so only an imported one lacks a team,
-    /// which its source didn't tell.</summary>
-    public const string UnknownTeam = "Unknown team";
-
     /// <summary>A team as the schedule shows it: "Asking Alexandra (Hells Angel cx)"; a team without a captain (most imported
     /// seasons) or named after its captain is its name alone.</summary>
     private static string TeamLabel(Team? team)
     {
+        // A regular match is made with both its teams: only an imported one lacks any
         if (team is null)
-            return UnknownTeam;
+            return MissingTeam.Unknown;
         var captain = CaptainName(team);
         return captain.Length == 0 || team.TeamName.Contains(captain, StringComparison.OrdinalIgnoreCase) ? team.TeamName : $"{team.TeamName} ({captain})";
     }
