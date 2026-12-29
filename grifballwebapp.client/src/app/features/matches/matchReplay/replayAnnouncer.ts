@@ -38,10 +38,10 @@ function ballLines(replay: Replay, teamOf: (player: number) => number | null, go
     const died = replay.kills.some(kill => kill.victim === player && Math.abs(kill.tick - to) <= 2);
     lines.push({ tick: to + LOOKS_AFTER * replay.tickRate, sound: died ? 'sayBallDropped' : 'sayBallThrown', to: 'all' });
   }
-  replay.loose.forEach(({ from }, i) => {
-    const lay = replay.loose[i - 1]?.from;
+  replay.loose.slice(1).forEach(({ from }, i) => {
+    const lay = replay.loose[i].from;
     const since = (tick: number) => tick > lay && tick <= from;
-    if (lay !== undefined && lay >= replay.start && ![...replay.carries.map(c => c.from), ...replay.scores.map(s => s.tick), ...replay.rounds].some(since)) lines.push({ tick: from, sound: 'sayBallReset', to: 'all' });
+    if (lay >= replay.start && ![...replay.carries.map(c => c.from), ...replay.scores.map(s => s.tick), ...replay.rounds].some(since)) lines.push({ tick: from, sound: 'sayBallReset', to: 'all' });
   });
   return lines;
 }
