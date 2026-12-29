@@ -226,15 +226,15 @@ public class Team : AuditableEntity
 
     /// <summary>
     /// The draft's pick of <paramref name="userID"/>: on the roster in the round after its last pick (the first, for the
-    /// first pick). Refused, nothing changed, when already on it.
+    /// first pick), at <paramref name="winningBid"/> in a bid draft. Refused, nothing changed, when already on it.
     /// </summary>
-    public TeamRosterResult Draft(int userID)
+    public TeamRosterResult Draft(int userID, int? winningBid = null)
     {
         if (PlayerOf(userID) is not null)
             return TeamRosterResult.AlreadyOnTeam;
         var round = Picks.Select(p => p.DraftRound).Max() + 1 ?? 1;
-        _teamPlayers.Add(TeamPlayer.On(this, userID, draftRound: round));
-        Raise(new PlayerDrafted(this, userID, round, CaptainPlayer?.UserID));
+        _teamPlayers.Add(TeamPlayer.On(this, userID, draftRound: round, winningBid: winningBid));
+        Raise(new PlayerDrafted(this, userID, round, CaptainPlayer?.UserID, winningBid));
         return TeamRosterResult.Done;
     }
 

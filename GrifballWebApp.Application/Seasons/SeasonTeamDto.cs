@@ -22,5 +22,7 @@ public class SeasonTeamMemberDto
     public int? DraftCaptainOrder { get; set; }
     public int? DraftRound { get; set; }
     public int? DraftPick { get; set; }
+    /// <summary>What the team paid for the player in a bid draft; null: not bought.</summary>
+    public int? WinningBid { get; set; }
     public string? Region { get; set; }
 }

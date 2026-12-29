@@ -66,6 +66,12 @@ public class DiscordButtonContants
         return $"{Signup}:{seasonId}";
     }
 
+    public const string DraftBid = "draftbid";
+    public static string DraftBidWithParams(int seasonId, int playerId)
+    {
+        return $"{DraftBid}:{seasonId}:{playerId}";
+    }
+
     public const string SignupDetails = "signupdetails";
     public static string SignupDetailsWithParams(int seasonId)
     {
@@ -107,6 +113,12 @@ public class DiscordStringMenuContants
     {
         return $"{DraftPick}:{seasonId}:{captainId}:{index}";
     }
+
+    public const string DraftBid = "draftbid";
+    public static string DraftBidWithParams(int seasonId, int index)
+    {
+        return $"{DraftBid}:{seasonId}:{index}";
+    }
 }
 
 /// <summary>
@@ -120,6 +132,12 @@ public class DiscordModalsContants
     public static string SignupWithParams(int seasonId)
     {
         return $"{Signup}:{seasonId}";
+    }
+
+    public const string DraftBid = "draftbid";
+    public static string DraftBidWithParams(int seasonId, int playerId)
+    {
+        return $"{DraftBid}:{seasonId}:{playerId}";
     }
 
     public const string BracketCreate = "bracket_create";

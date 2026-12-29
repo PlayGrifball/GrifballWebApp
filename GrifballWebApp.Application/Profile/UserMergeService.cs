@@ -452,6 +452,10 @@ public class UserMergeService : IUserMergeService
             else
                 signup.MoveToUser(mergeToId);
         }
+
+        // What they are worth in a bid draft, and an open bid on them, go with the signup
+        foreach (var draft in await _context.BidDrafts.Include(d => d.Players).Where(d => d.Players.Any(p => p.UserID == mergeFromId)).ToListAsync(ct))
+            draft.MergePlayer(mergeFromId, mergeToId);
     }
 
     /// <summary>

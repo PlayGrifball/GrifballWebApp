@@ -36,6 +36,18 @@ internal static class StaffActionDescriptions
         $"{SeasonName(e.Season)}: captains {(e.Season.CaptainsLocked ? "locked" : "unlocked")}");
     public static StaffActionEntry Of(SeasonCopiedFrom e) => ForSeason("Season copied from", e.Season, SeasonName(e.Season));
 
+    public static StaffActionEntry Of(BidDraftRulesChanged e) => ForBidDraft("Bid draft changed", e.Draft,
+        $"Money {e.Draft.Budget}, lowest bid {e.Draft.MinimumBid}, raise {e.Draft.MinimumRaise}, {e.Draft.TeamSize} a team, {e.Draft.BidSeconds} seconds a bid");
+    public static StaffActionEntry Of(PlayerValueChanged e) => ForBidDraft("Player value changed", e.Draft,
+        e.Value is int value ? $"{UserLabel(e.UserID)} is worth {value}" : $"{UserLabel(e.UserID)} has no value", e.UserID);
+    public static StaffActionEntry Of(BidPlaced e) => ForBidDraft("Bid placed for a captain", e.Draft,
+        $"{TeamName(e.Team)} bids {e.Amount} on {UserLabel(e.UserID)}", e.UserID);
+    public static StaffActionEntry Of(BidRemoved e) => ForBidDraft("Bid taken away", e.Draft, $"The bid on {UserLabel(e.UserID)}", e.UserID);
+    public static StaffActionEntry Of(BiddingEndedChanged e) => ForBidDraft("Bidding ended or opened", e.Draft, e.Draft.BiddingEnded ? "The bidding is over" : "The bidding is open again");
+
+    private static StaffActionEntry ForBidDraft(string action, BidDraft draft, string summary, int? userID = null)
+        => new(action, userID is { } id ? $"draft:{draft.SeasonID}:user:{id}" : $"draft:{draft.SeasonID}", summary, $"/season/{draft.SeasonID}/draft");
+
     public static StaffActionEntry Of(TeamFormed e) => ForTeam("Team formed", e.Team, TeamName(e.Team));
     public static StaffActionEntry Of(TeamRenamed e) => ForTeam("Team renamed", e.Team, $"Now {TeamName(e.Team)}");
     public static StaffActionEntry Of(TeamCaptainChanged e) => ForTeam("Team captain changed", e.Team,
@@ -122,6 +134,7 @@ internal static class StaffActionDescriptions
             {
                 case PlayerDrafted e: named.Add(e.UserID); break;
                 case PlayerUndrafted e: named.Add(e.UserID); break;
+                case PlayerValueChanged e: named.Add(e.UserID); break;
                 case PickMoved e: named.Add(e.UserID); break;
                 case TeamRosterChanged e: named.UnionWith(e.UserIDs); break;
                 case TeamDisbanded e: named.UnionWith(e.UserIDs); break;

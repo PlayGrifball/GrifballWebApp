@@ -81,6 +81,13 @@ public sealed class DraftHelperService(IApplicationDbContext context, Leaderboar
     /// </summary>
     public async Task<DraftSuggestions?> SuggestAsync(int seasonID, int? teamID = null, int count = DefaultSuggestions, CancellationToken ct = default)
     {
+        // A bid draft's on deck is its own (BidDraft.OnDeck): no one while the players are up for bids
+        if (teamID is null && await context.BidDraftBoardAsync(seasonID, ct) is { } bids)
+        {
+            if (!bids.CaptainsLocked || bids.OnDeck is not { } onDeck)
+                return null;
+            teamID = onDeck.TeamID;
+        }
         var teams = context.Teams.AsNoTracking().Where(t => t.CaptainID != null);
         var team = await (teamID is { } id
                 ? teams.Where(t => t.TeamID == id && t.SeasonID == seasonID)

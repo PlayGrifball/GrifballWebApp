@@ -13,13 +13,14 @@ public class TeamPlayer : AuditableEntity
     private TeamPlayer() { }
 
     /// <summary><paramref name="userID"/> on <paramref name="team"/>'s roster, which may be new (not saved yet).</summary>
-    internal static TeamPlayer On(Team team, int userID, int? draftRound = null, int? draftCaptainOrder = null) => new()
+    internal static TeamPlayer On(Team team, int userID, int? draftRound = null, int? draftCaptainOrder = null, int? winningBid = null) => new()
     {
         Team = team,
         TeamID = team.TeamID,
         UserID = userID,
         DraftRound = draftRound,
         DraftCaptainOrder = draftCaptainOrder,
+        WinningBid = winningBid,
     };
 
     /// <summary>A roster row of saved rows by their keys, or of entities not saved yet (the navigations): for tests, which
@@ -51,6 +52,8 @@ public class TeamPlayer : AuditableEntity
     /// <summary>The pick's number in the whole draft, as an archived draft's board gives it (<see cref="Team.RecordArchivedDraft"/>);
     /// null: none given.</summary>
     public int? DraftPick { get; private set; }
+    /// <summary>What the team paid for the player in a bid draft (<see cref="BidDraft.Sell"/>); null: not bought.</summary>
+    public int? WinningBid { get; private set; }
 
     /// <summary>An archived draft's pick of the player (<see cref="Team.RecordArchivedDraft"/>); nulls: not picked.</summary>
     internal void Picked(int? round, int? pick)
@@ -82,5 +85,6 @@ public class TeamPlayer : AuditableEntity
         DraftCaptainOrder = DraftCaptainOrder,
         DraftRound = DraftRound,
         DraftPick = DraftPick,
+        WinningBid = WinningBid,
     };
 }

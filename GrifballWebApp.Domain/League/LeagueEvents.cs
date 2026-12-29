@@ -51,8 +51,24 @@ public sealed record TeamCaptainChanged(Team Team) : IDomainEvent;
 /// </summary>
 public sealed record TeamRosterChanged(Team Team, IReadOnlyCollection<int> UserIDs) : IDomainEvent;
 
-/// <summary>The draft picked <paramref name="UserID"/> for the team, in <paramref name="Round"/>, its captain's pick.</summary>
-public sealed record PlayerDrafted(Team Team, int UserID, int Round, int? CaptainUserID) : IDomainEvent;
+/// <summary>The draft picked <paramref name="UserID"/> for the team, in <paramref name="Round"/>, its captain's pick; in a bid draft,
+/// for <paramref name="WinningBid"/>.</summary>
+public sealed record PlayerDrafted(Team Team, int UserID, int Round, int? CaptainUserID, int? WinningBid = null) : IDomainEvent;
+
+/// <summary>Staff changed a bid draft's rules, or a user merge moved a player of it.</summary>
+public sealed record BidDraftRulesChanged(BidDraft Draft) : IDomainEvent;
+
+/// <summary>Staff set what a player of a bid draft is worth (null: no value now).</summary>
+public sealed record PlayerValueChanged(BidDraft Draft, int UserID, int? Value) : IDomainEvent;
+
+/// <summary>The team has the highest bid on <paramref name="UserID"/> now, made by <paramref name="ByUserID"/> (its captain, or staff for them).</summary>
+public sealed record BidPlaced(BidDraft Draft, Team Team, int UserID, int Amount, int? ByUserID) : IDomainEvent;
+
+/// <summary>The highest bid on <paramref name="UserID"/> was taken away, by staff or with its team.</summary>
+public sealed record BidRemoved(BidDraft Draft, int UserID) : IDomainEvent;
+
+/// <summary>Staff ended a bid draft's bidding, or opened it again (<see cref="BidDraft.BiddingEnded"/>).</summary>
+public sealed record BiddingEndedChanged(BidDraft Draft) : IDomainEvent;
 
 /// <summary>The draft took <paramref name="UserID"/>'s pick off the team: back in the player pool.</summary>
 public sealed record PlayerUndrafted(Team Team, int UserID, int? CaptainUserID) : IDomainEvent;

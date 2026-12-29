@@ -85,6 +85,7 @@ public class TeamCommandsHandler
             .ThenBy(x => x.DraftRound ?? int.MaxValue)
             .Select(x => x.Gamertag.LinkMarkdown(_urls.Profile(x.UserID))
                 + (x.IsCaptain ? " (captain)" : x.DraftRound is int round ? $" · round {round}" : "")
+                + (x.WinningBid is int price ? $" · bought for {price}" : "")
                 + (x.Region is { } region ? $" · {region}" : ""))
             .ToList();
         return CommandViews.List(RosterView, teamID.ToString(System.Globalization.CultureInfo.InvariantCulture), page, new CommandList($"{team.TeamName} roster", url, lines, "No players yet."));

@@ -1,7 +1,11 @@
 using DiscordInterface.Generated;
+using GrifballWebApp.Domain.League;
+using GrifballWebApp.Domain.Players;
 using GrifballWebApp.Domain.Shared;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using NetCord.Rest;
+using GrifballWebApp.Application.Queries;
 using GrifballWebApp.Infrastructure.Outbox;
 using GrifballWebApp.Application.Discord;
 using GrifballWebApp.Application.Outbox;
@@ -29,6 +33,10 @@ public static class DraftOutbox
     /// <summary>The text of the pool's first message after the suggested picks: a retry finds a message Discord has by its text.</summary>
     public const string RestOfThePool = "Or pick from the whole pool:";
 
+    /// <summary>The text of the first message with the players up for bids.</summary>
+    public const string BiddingOpen = "The bidding is open. Pick a player to bid on, or bid on the draft board:";
+    private const string Completed = "Draft has been completed";
+
     public static string Group(int seasonId) => $"draft:{seasonId}";
 
     public static IServiceCollection AddDraftOutboxHandlers(this IServiceCollection services)
@@ -39,9 +47,9 @@ public static class DraftOutbox
     public static Task EnqueuePostAsync(this IOutbox outbox, int seasonId, string content, CancellationToken ct)
         => outbox.EnqueueAsync(Post, new DraftPostPayload(seasonId, content), Group(seasonId), ct);
 
-    public static async Task EnqueuePlayerAddedAsync(this IOutbox outbox, GrifballContext context, TeamService teams, AddPlayerToTeamRequestDto dto, DraftHelperService? helper, CancellationToken ct)
+    public static async Task EnqueuePlayerAddedAsync(this IOutbox outbox, GrifballContext context, TeamService teams, AddPlayerToTeamRequestDto dto, DraftHelperService? helper, CancellationToken ct, int? winningBid = null)
     {
-        await outbox.EnqueuePostAsync(dto.SeasonID, $"{await Name(context, dto.PersonID, ct)} has been added to {await Name(context, dto.CaptainID, ct)}'s team", ct);
+        await outbox.EnqueuePostAsync(dto.SeasonID, $"{await Name(context, dto.PersonID, ct)} has been added to {await Name(context, dto.CaptainID, ct)}'s team{(winningBid is int price ? $" for {price}" : "")}", ct);
         await outbox.EnqueueOnDeckAsync(context, teams, dto.SeasonID, helper, ct);
     }
 
@@ -62,7 +70,10 @@ public static class DraftOutbox
         if (locked)
         {
             await outbox.EnqueuePostAsync(seasonId, "Captains are now locked", ct);
-            await outbox.EnqueueOnDeckAsync(context, teams, seasonId, helper, ct);
+            if (await context.BidDraftBoardAsync(seasonId, ct) is { Stage: BidDraftStage.Bidding })
+                await outbox.EnqueuePlayersUpAsync(teams, seasonId, ct);
+            else
+                await outbox.EnqueueOnDeckAsync(context, teams, seasonId, helper, ct);
         }
         else
         {
@@ -77,7 +88,17 @@ public static class DraftOutbox
     /// </summary>
     public static async Task EnqueueOnDeckAsync(this IOutbox outbox, GrifballContext context, TeamService teams, int seasonId, DraftHelperService? helper, CancellationToken ct)
     {
+        var bids = await context.BidDraftBoardAsync(seasonId, ct);
+        // The players are up for bids: no one is on deck until that is over
+        if (bids?.Draft.IsBidding(bids.Teams) is true)
+            return;
         var onDeck = await teams.OnDeck(seasonId, ct);
+        if (onDeck is null && bids is not null)
+        {
+            // Every team has all it may pick
+            await outbox.EnqueueAsync(OnDeck, new DraftOnDeckPayload(seasonId, [new DraftMessage(Completed, [])]), Group(seasonId), ct);
+            return;
+        }
         if (onDeck is null)
         {
             await outbox.EnqueueAsync(OnDeck, new DraftOnDeckPayload(seasonId, [new DraftMessage("Failed to find team", [])]), Group(seasonId), ct);
@@ -87,29 +108,11 @@ public static class DraftOutbox
         var pool = (await teams.GetPlayerPool(seasonId, ct)).OrderBy(x => x.Name).ToList();
         if (pool.Count == 0)
         {
-            await outbox.EnqueueAsync(OnDeck, new DraftOnDeckPayload(seasonId, [new DraftMessage("Draft has been completed", [])]), Group(seasonId), ct);
+            await outbox.EnqueueAsync(OnDeck, new DraftOnDeckPayload(seasonId, [new DraftMessage(Completed, [])]), Group(seasonId), ct);
             return;
         }
 
-        // Split pool into groups of 25
-        var menus = pool
-            .Select((player, index) => new { player, index })
-            .GroupBy(x => x.index / 25)
-            .Select(g => g.Select(x => x.player).ToList())
-            .Select((smallerPool, index) =>
-            {
-                var startName = smallerPool.First().Name;
-                var startNameShort = startName.Substring(0, Math.Min(4, startName.Length));
-
-                var lastName = smallerPool.Last().Name;
-                var lastNameShort = lastName.Substring(0, Math.Min(4, lastName.Length));
-
-                return new DraftMenu(
-                    DiscordStringMenuContants.DraftPickWithParams(seasonId, onDeck.Captain.UserID, index),
-                    $"Make pick - {startNameShort} - {lastNameShort}",
-                    [.. smallerPool.Select(x => new DraftMenuOption(x.Name, x.PersonID.ToString()))]);
-            })
-            .ToList();
+        var menus = Menus(pool, "Make pick", index => DiscordStringMenuContants.DraftPickWithParams(seasonId, onDeck.Captain.UserID, index));
 
         // The draft helper's picks first (who is on deck, then each with its reasons, and a menu of them), then the pool's menus
         // in groups of 5; the pool's first message says who is on deck without suggestions, else that the rest is the pool (text a
@@ -131,6 +134,53 @@ public static class DraftOutbox
         await outbox.EnqueueAsync(OnDeck, new DraftOnDeckPayload(seasonId, messages), Group(seasonId), ct);
     }
 
+    /// <summary>The pool's menus, 25 players each, named by their first and last player.</summary>
+    private static List<DraftMenu> Menus(List<PlayerDto> pool, string action, Func<int, string> customId)
+        => [.. pool.Chunk(25).Select((players, index) => new DraftMenu(customId(index), $"{action} - {Short(players[0].Name)} - {Short(players[^1].Name)}",
+            [.. players.Select(x => new DraftMenuOption(x.Name, x.PersonID.ToString()))]))];
+
+    private static string Short(string name) => name[..Math.Min(4, name.Length)];
+
+    /// <summary>That the bidding is open, with menus of the players up: picking one asks for the bid.</summary>
+    public static async Task EnqueuePlayersUpAsync(this IOutbox outbox, TeamService teams, int seasonId, CancellationToken ct)
+    {
+        var pool = (await teams.GetPlayerPool(seasonId, ct)).OrderBy(x => x.Name).ToList();
+        var messages = Menus(pool, "Bid on", index => DiscordStringMenuContants.DraftBidWithParams(seasonId, index))
+            .Chunk(5)
+            .Select((menus, index) => new DraftMessage(index == 0 ? BiddingOpen : null, [.. menus]))
+            .ToList();
+        await outbox.EnqueueAsync(OnDeck, new DraftOnDeckPayload(seasonId, messages.Count > 0 ? messages : [new DraftMessage(Completed, [])]), Group(seasonId), ct);
+    }
+
+    /// <summary>A new highest bid, when it wins, and a button to beat it. No one is mentioned: there are hundreds in a draft.</summary>
+    public static async Task EnqueueBidAsync(this IOutbox outbox, GrifballContext context, BidPlaced bid, CancellationToken ct)
+    {
+        var player = await PlainName(context, bid.UserID, ct);
+        var ends = bid.Draft.OpenBidOn(bid.UserID)?.EndsAt is { } at ? $", won <t:{new DateTimeOffset(at, TimeSpan.Zero).ToUnixTimeSeconds()}:R> unless someone bids {bid.Draft.LowestBidOn(bid.UserID)} or more" : "";
+        await outbox.EnqueueAsync(OnDeck, new DraftOnDeckPayload(bid.Draft.SeasonID, [new DraftMessage($"{bid.Team.TeamName} bids {bid.Amount} on {player}{ends}", [],
+            [new DraftButton(DiscordButtonContants.DraftBidWithParams(bid.Draft.SeasonID, bid.UserID), "Bid")])]), Group(bid.Draft.SeasonID), ct);
+    }
+
+    public static async Task EnqueueBidRemovedAsync(this IOutbox outbox, GrifballContext context, BidRemoved removed, CancellationToken ct)
+        => await outbox.EnqueuePostAsync(removed.Draft.SeasonID, $"The bid on {await PlainName(context, removed.UserID, ct)} has been taken away", ct);
+
+    /// <summary>Staff ended the bidding (then who is on deck for the players left), or opened it again.</summary>
+    public static async Task EnqueueBiddingEndedAsync(this IOutbox outbox, GrifballContext context, TeamService teams, BidDraft draft, DraftHelperService? helper, CancellationToken ct)
+    {
+        if (await context.BidDraftBoardAsync(draft.SeasonID, ct) is not { CaptainsLocked: true } board)
+            return;
+        if (board.Stage is BidDraftStage.Bidding)
+        {
+            await outbox.EnqueuePlayersUpAsync(teams, draft.SeasonID, ct);
+            return;
+        }
+        await outbox.EnqueuePostAsync(draft.SeasonID, "The bidding is over", ct);
+        await outbox.EnqueueOnDeckAsync(context, teams, draft.SeasonID, helper, ct);
+    }
+
+    private static async Task<string> PlainName(GrifballContext context, int userId, CancellationToken ct)
+        => await context.Users.Where(u => u.Id == userId).Select(User.Named).Select(n => n.Name).FirstOrDefaultAsync(ct) ?? "a player";
+
     private static Task<string> Name(GrifballContext context, int userId, CancellationToken ct) => DiscordMention.ForUser(context, userId, ct);
 }
 
@@ -140,8 +190,10 @@ public sealed record DraftMenuOption(string Label, string Value);
 
 public sealed record DraftMenu(string CustomId, string Placeholder, List<DraftMenuOption> Options);
 
-/// <summary>One message to the draft channel: its content (none for a message of more pick menus), and its menus.</summary>
-public sealed record DraftMessage(string? Content, List<DraftMenu> Menus);
+/// <summary>One message to the draft channel: its content (none for a message of more pick menus), its menus, and its buttons.</summary>
+public sealed record DraftMessage(string? Content, List<DraftMenu> Menus, List<DraftButton>? Buttons = null);
+
+public sealed record DraftButton(string CustomId, string Label);
 
 public sealed record DraftOnDeckPayload(int SeasonId, List<DraftMessage> Messages);
 
@@ -216,6 +268,8 @@ public sealed class DiscordOnDeckMessages(IDiscordRestClient discord, IOptions<D
                 Options = [.. menu.Options.Select(x => new StringMenuSelectOptionProperties(x.Label, x.Value))],
             }).ToList());
         }
+        if (draftMessage.Buttons is { Count: > 0 } buttons)
+            message = message.WithComponents([new ActionRowProperties([.. buttons.Select(b => new ButtonProperties(b.CustomId, b.Label, NetCord.ButtonStyle.Primary))])]);
         if (draftMessage.Content is not null)
             message = message.WithContent(draftMessage.Content);
         return message;

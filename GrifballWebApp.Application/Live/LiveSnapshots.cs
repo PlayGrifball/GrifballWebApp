@@ -1,4 +1,5 @@
 using GrifballWebApp.Application.Brackets;
+using GrifballWebApp.Application.Draft;
 using GrifballWebApp.Application.Home;
 using GrifballWebApp.Application.Matchmaking;
 using GrifballWebApp.Application.MatchPlanner;
@@ -8,8 +9,9 @@ using GrifballWebApp.Application.TeamStandings;
 
 namespace GrifballWebApp.Application.Live;
 
-/// <summary>A season's draft as its page shows it: what its three reads give (the teams, the player pool, the lock).</summary>
-public sealed record DraftLiveDto(int SeasonID, List<TeamResponseDto> Teams, List<PlayerDto> Pool, bool CaptainsLocked);
+/// <summary>A season's draft as its page shows it: what its reads give (the teams, the player pool, the lock, and a bid draft's
+/// bids and money; null for a season drafted in turns).</summary>
+public sealed record DraftLiveDto(int SeasonID, List<TeamResponseDto> Teams, List<PlayerDto> Pool, bool CaptainsLocked, BidDraftDto? Bids = null);
 
 /// <summary>
 /// A season's page as it shows it: its summary (header, champions, awards), standings, scheduled and unscheduled matches
@@ -42,7 +44,7 @@ public sealed record QueueLiveDto(int Count);
 /// notice, and its pages read again.
 /// </summary>
 public class LiveSnapshots(TeamService teams, SeasonService seasons, TeamStandingsService standings, MatchPlannerService planner,
-    HomeEventsService events, IQueueRepository queue, IBracketService brackets, TeamPage.TeamPageService teamPages)
+    HomeEventsService events, IQueueRepository queue, IBracketService brackets, TeamPage.TeamPageService teamPages, BidDraftService? bids = null)
 {
     /// <summary>The payloads' types: the client's models have them too (the OpenAPI document's schemas).</summary>
     public static readonly Type[] Types = [typeof(DraftLiveDto), typeof(SeasonLiveDto), typeof(BracketLiveDto),
@@ -69,7 +71,7 @@ public class LiveSnapshots(TeamService teams, SeasonService seasons, TeamStandin
         return kind switch
         {
             LiveTopics.DraftKind => new DraftLiveDto(id, await teams.GetTeams(id, ct), await teams.GetPlayerPool(id, ct),
-                await teams.AreCaptainsLocked(id, ct)),
+                await teams.AreCaptainsLocked(id, ct), bids is null ? null : await bids.BoardAsync(id, ct)),
             LiveTopics.SeasonKind => new SeasonLiveDto(id, await seasons.GetSeasonSummary(id, ct), await standings.GetTeamStandings(id, ct),
                 await planner.GetScheduledMatches(id, ct), await planner.GetUnscheduledMatches(id, ct),
                 await planner.GetSeasonCalendar(id, ct), await seasons.GetSeasonPlayerStats(id, null, ct)),

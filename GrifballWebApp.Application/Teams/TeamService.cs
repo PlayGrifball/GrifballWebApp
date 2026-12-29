@@ -13,9 +13,11 @@ public class TeamService
 {
     private readonly IApplicationDbContext _context;
     private readonly IDatabaseLocks _locks;
+    private readonly TimeProvider _time;
 
-    public TeamService(IApplicationDbContext context, IDatabaseLocks locks)
+    public TeamService(IApplicationDbContext context, IDatabaseLocks locks, TimeProvider? time = null)
     {
+        _time = time ?? TimeProvider.System;
         _locks = locks;
         _context = context;
     }
@@ -45,6 +47,7 @@ public class TeamService
                         PersonID = tp.UserID,
                         Pick = tp.DraftPick, // TODO: Investigate removing this prop
                         Round = tp.DraftRound,
+                        WinningBid = tp.WinningBid,
                         Region = tp.User.Region != null ? tp.User.Region.RegionName : null,
                     })
                     .OrderBy(tp => tp.Round)
@@ -156,6 +159,10 @@ public class TeamService
 
         captainedTeams.Remove(team);
 
+        // A bid draft paused with a bid of the team's open: the bid goes with the team
+        if (await _context.BidDraftBoardAsync(dto.SeasonID, ct) is { } bids)
+            bids.Draft.RemoveBidsOf(team.TeamID);
+
         // The captain leaves the roster (no captain then), and the team goes with them
         await _context.Teams.WithRoster().Where(t => t.TeamID == team.TeamID).LoadAsync(ct);
         team.RemovePlayer(dto.PersonID);
@@ -213,14 +220,18 @@ public class TeamService
             throw new TeamServiceException($"that menu is from an earlier pick: it is {await CaptainName(current, ct)}'s turn now, so pick from the latest on-deck message.");
 
         // Need check that player is captain and is their turn
-        var isStaff = await _context.Users
-            .Where(u => u.Id == requestorId)
-            .Where(u => u.UserRoles.Any(r => SiteRoles.Staff.Contains(r.Role.Name!)))
-            .AnyAsync(ct);
+        var isStaff = await _context.IsStaffAsync(requestorId, ct);
+
+        var bids = await _context.BidDraftBoardAsync(dto.SeasonID, ct);
+        if (bids?.Draft.OpenBidOn(dto.PersonID) is not null)
+            throw new TeamServiceException("There is an open bid on this player");
 
         // Make sure it is valid for this person to be making this request
         if (isStaff is false)
         {
+            if (bids?.Stage is BidDraftStage.Bidding)
+                throw new TeamServiceException("The players are up for bids: bid on this player instead");
+
             var isCaptain = team.IsCaptainedBy(requestorId);
 
             if (isCaptain is false)
@@ -262,6 +273,9 @@ public class TeamService
 
     public async Task<Team?> OnDeck(int seasonId, CancellationToken ct)
     {
+        // No one picks while a bid draft's players are up for bids; the captains pick who is left over after it
+        if (await _context.BidDraftBoardAsync(seasonId, ct) is { } bids)
+            return bids.OnDeck;
         return await _context.Teams.Include(t => t.Captain).PickOrder(seasonId).FirstOrDefaultAsync(ct);
     }
 
@@ -280,6 +294,9 @@ public class TeamService
                 throw new TeamServiceException("Player was not on that team");
             if (team is null)
                 throw new TeamServiceException("New team does not exist");
+            if (oldTeam.PlayerOf(dto.PersonID)?.WinningBid is int price
+                && await _context.BidDraftBoardAsync(dto.SeasonID, ct) is { } bids && !bids.Draft.CanAfford(team, price))
+                throw new TeamServiceException($"That team can't afford this player, bought for {price}");
 
             // The old team's picks after it move up a round, and it goes in at the round given
             result = oldTeam.TradePick(dto.PersonID, team, dto.RoundNumber);
@@ -363,6 +380,17 @@ public class TeamService
         await using var transaction = await _context.Database.BeginTransactionAsync(ct);
         // The draft channel hears of it in the same transaction (the event's DraftDiscordPosts, before it commits)
         await _context.SaveChangesAsync(ct);
+
+        // Unlocked, a bid draft is paused: its open bids' time stops, and starts over once locked again. The season's row is
+        // locked by the save above, so no bid is made meanwhile
+        if (season.DraftType is DraftType.Bid && await _context.BidDraftBoardAsync(seasonID, ct) is { } bids)
+        {
+            if (@lock)
+                bids.Draft.Resume(_time.GetUtcNow().UtcDateTime);
+            else
+                bids.Draft.Pause();
+            await _context.SaveChangesAsync(ct);
+        }
         await transaction.CommitAsync(ct);
     }
 

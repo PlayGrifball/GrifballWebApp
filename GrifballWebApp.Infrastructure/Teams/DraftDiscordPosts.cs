@@ -15,7 +15,8 @@ namespace GrifballWebApp.Infrastructure.Teams;
 /// nothing there: staff run its draft unseen (#435).
 /// </summary>
 public sealed class DraftDiscordPosts(GrifballContext context, IOutbox outbox, TeamService teams, TimeProvider? time = null, DraftHelperService? helper = null)
-    : IBeforeCommitHandler<PlayerDrafted>, IBeforeCommitHandler<PlayerUndrafted>, IBeforeCommitHandler<PickMoved>, IBeforeCommitHandler<CaptainsLockChanged>
+    : IBeforeCommitHandler<PlayerDrafted>, IBeforeCommitHandler<PlayerUndrafted>, IBeforeCommitHandler<PickMoved>, IBeforeCommitHandler<CaptainsLockChanged>,
+        IBeforeCommitHandler<BidPlaced>, IBeforeCommitHandler<BidRemoved>, IBeforeCommitHandler<BiddingEndedChanged>
 {
     private readonly TimeProvider _time = time ?? TimeProvider.System;
 
@@ -28,7 +29,25 @@ public sealed class DraftDiscordPosts(GrifballContext context, IOutbox outbox, T
                 SeasonID = seasonID,
                 CaptainID = domainEvent.CaptainUserID ?? 0,
                 PersonID = domainEvent.UserID,
-            }, helper, cancellationToken);
+            }, helper, cancellationToken, domainEvent.WinningBid);
+    }
+
+    public async Task Handle(BidPlaced domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken)
+    {
+        if (await IsPublic(domainEvent.Draft.SeasonID, cancellationToken))
+            await outbox.EnqueueBidAsync(context, domainEvent, cancellationToken);
+    }
+
+    public async Task Handle(BidRemoved domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken)
+    {
+        if (await IsPublic(domainEvent.Draft.SeasonID, cancellationToken))
+            await outbox.EnqueueBidRemovedAsync(context, domainEvent, cancellationToken);
+    }
+
+    public async Task Handle(BiddingEndedChanged domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken)
+    {
+        if (await IsPublic(domainEvent.Draft.SeasonID, cancellationToken))
+            await outbox.EnqueueBiddingEndedAsync(context, teams, domainEvent.Draft, helper, cancellationToken);
     }
 
     public async Task Handle(PlayerUndrafted domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken)

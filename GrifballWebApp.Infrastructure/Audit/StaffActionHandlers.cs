@@ -45,6 +45,20 @@ public sealed class MatchStaffActions(StaffActionLog log)
         => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken, actor => domainEvent.Reschedule.Status == RescheduleStatus.Pending && domainEvent.Reschedule.RequestedByUserID == actor);
 }
 
+/// <summary>The log's bid drafts: their rules and players' values, bids by staff for a captain, bids taken away, the bidding ended or opened.</summary>
+public sealed class BidDraftStaffActions(StaffActionLog log)
+    : IBeforeCommitHandler<BidDraftRulesChanged>, IBeforeCommitHandler<PlayerValueChanged>, IBeforeCommitHandler<BidPlaced>,
+        IBeforeCommitHandler<BidRemoved>, IBeforeCommitHandler<BiddingEndedChanged>
+{
+    public Task Handle(BidDraftRulesChanged domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
+    public Task Handle(PlayerValueChanged domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
+    // A captain's own bid is a player's action, not a staff one
+    public Task Handle(BidPlaced domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken)
+        => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken, domainEvent.Team.IsCaptainedBy);
+    public Task Handle(BidRemoved domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
+    public Task Handle(BiddingEndedChanged domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
+}
+
 /// <summary>The log's teams and the draft: formed, renamed, their captain and roster, disbanded, players drafted, undrafted and picks moved.</summary>
 public sealed class TeamStaffActions(StaffActionLog log)
     : IBeforeCommitHandler<TeamFormed>, IBeforeCommitHandler<TeamRenamed>, IBeforeCommitHandler<TeamCaptainChanged>,
