@@ -23,7 +23,7 @@ describing an event never reads the database, and a user's login name is never w
 | `UserMergeChanged` | Users merged / Merge undone | `/usermanagement/merges` |
 | `GamertagClaimChanged` | Gamertag claim pending / approved / rejected | `/usermanagement/claims` |
 | `SeasonMatchCreated`, `Canceled`, `Scheduled`, `TeamsChanged`, `Decided` (by games, forfeit or BYE), `Reopened`, `ResultChanged`, `RescheduleChanged` | Match created, canceled, scheduled, teams changed, decided, reopened, result changed; Reschedule changed | `/seasonmatch/{id}` |
-| `SeasonCreated`, `Edited`, `Announced`, `Scheduled`, `AwardsChanged`, `ChampionsChanged`, `TimeslotsChanged`, `CaptainsLockChanged`, `CopiedFrom` | Season created, edited, announced, scheduled, awards changed, champions changed, timeslots changed; Captains lock changed; Season copied from | `/season/{id}` |
+| `SeasonCreated`, `Edited`, `Announced`, `Scheduled`, `AwardsChanged`, `AwardsPublished`, `ChampionsChanged`, `TimeslotsChanged`, `CaptainsLockChanged`, `CopiedFrom` | Season created, edited, announced, scheduled, awards changed, awards published, champions changed, timeslots changed; Captains lock changed; Season copied from | `/season/{id}` |
 | `TeamFormed`, `Renamed`, `CaptainChanged`, `RosterChanged`, `Disbanded`, `PlayerDrafted`, `PlayerUndrafted`, `PickMoved` | Team formed, renamed, captain changed, roster changed, disbanded; Player drafted, undrafted; Pick moved | `/season/{seasonID}/team/{teamID}` |
 | `StatFlagCleared`, `Dismissed`, `Reopened` | Stat flag cleared, dismissed, reopened | `/stat-flags` |
 | `LowPriorityChanged`, `PlayerStruck`, `PlayerBanLifted`, `MmrAdjusted` | Low priority given, changed, lifted; Strike given; Ban lifted; Rating adjusted | `/profile/{id}` |
