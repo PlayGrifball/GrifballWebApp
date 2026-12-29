@@ -379,6 +379,8 @@ public class TeamService
         if (season == null)
             throw new TeamServiceException("Season does not exist");
 
+        // Locked again while locked: a bid draft's open bids keep their time
+        var changes = season.CaptainsLocked != @lock;
         season.LockCaptains(@lock);
 
         await using var transaction = await _context.Database.BeginTransactionAsync(ct);
@@ -387,7 +389,7 @@ public class TeamService
 
         // Unlocked, a bid draft is paused: its open bids' time stops, and starts over once locked again. The season's row is
         // locked by the save above, so no bid is made meanwhile
-        if (season.DraftType is DraftType.Bid && await _context.BidDraftBoardAsync(seasonID, ct) is { } bids)
+        if (changes && season.DraftType is DraftType.Bid && await _context.BidDraftBoardAsync(seasonID, ct) is { } bids)
         {
             if (@lock)
                 bids.Draft.Resume(_time.GetUtcNow().UtcDateTime);

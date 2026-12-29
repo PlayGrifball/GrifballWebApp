@@ -222,6 +222,19 @@ internal sealed class BidDraftServiceUnitTests : ApplicationDbContextTests
     }
 
     [Test]
+    public async Task LockedAgainWhileLocked_TheOpenBidsKeepTheirTime()
+    {
+        await StartDraft();
+        await Bid(CapA, P1, 100);
+        var ends = _time.GetUtcNow().UtcDateTime.AddMinutes(5);
+        _time.Advance(TimeSpan.FromMinutes(4));
+
+        await _teams.LockCaptains(SeasonID, @lock: true);
+
+        Assert.That((await Board()).Players.Single(p => p.PersonID == P1).EndsAt, Is.EqualTo(ends));
+    }
+
+    [Test]
     public async Task RemoveCaptain_WhilePaused_TakesTheTeamsBidWithIt()
     {
         await StartDraft();
