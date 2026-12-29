@@ -1,3 +1,10 @@
 :host {
   display: block;
 }
+
+// A full tap target in its cell
+.hud-table .hud-text-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
