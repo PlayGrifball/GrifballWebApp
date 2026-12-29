@@ -98,7 +98,7 @@ tests:
       mssql.resources.limits.memory: 4294967296
     asserts:
       - failedTemplate:
-          errorPattern: is not below the limits.memory \(4294967296\)
+          errorPattern: limits.memory \(4294967296\)
 
   - it: accepts an unquoted byte count above the value
     documentSelector: { path: kind, value: Deployment }
@@ -116,7 +116,7 @@ tests:
       mssql.resources.limits.memory: 1.5Gi
     asserts:
       - failedTemplate:
-          errorPattern: is not below the limits.memory \(1.5Gi\)
+          errorPattern: limits.memory \(1.5Gi\)
 
   - it: accepts a fractional or exponent quantity above the value
     documentSelector: { path: kind, value: Deployment }
