@@ -1,0 +1,48 @@
+name: Add migration dry run (temporary)
+
+# TEMPORARY: the first job of add-migration.yml on this pull request, by pull_request, with a fixed name. Removed before the PR is ready.
+on:
+  pull_request:
+    branches: [ "master" ]
+    paths: [ ".github/workflows/add-migration-dryrun.yml" ]
+
+permissions:
+  contents: read
+
+jobs:
+  make:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      - name: Check the branch and the name
+        env:
+          REF_TYPE: branch
+          BRANCH: ${{ github.head_ref }}
+          DEFAULT_BRANCH: master
+          NAME: DryRunIndex
+          REPLACE: 'true'
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin master
+          .github/scripts/add-migration-prepare.sh origin/master
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '11.0.x'
+
+      - name: Add the migration to the three projects
+        run: .github/scripts/add-migration-run.sh DryRunIndex
+
+      - name: The files and the summary
+        run: node .github/scripts/add-migration.mjs collect --name DryRunIndex --out "$RUNNER_TEMP/migration"
+
+      - name: Files made
+        run: find "$RUNNER_TEMP/migration" -type f | sort

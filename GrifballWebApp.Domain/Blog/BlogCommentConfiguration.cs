@@ -22,5 +22,6 @@ public class BlogCommentConfiguration : IEntityTypeConfiguration<BlogComment>
 
         // A post's comments, oldest first
         entity.HasIndex(e => new { e.BlogPostID, e.CreatedAt });
+        entity.HasIndex(e => e.CreatedAt); // TEMPORARY dry run of add-migration.yml, removed before the PR is ready
     }
 }
