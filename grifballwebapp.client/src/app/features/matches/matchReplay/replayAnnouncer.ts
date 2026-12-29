@@ -79,18 +79,19 @@ export function heardLines(replay: Replay, lines: readonly Line[], watched: numb
   return lines.filter(({ to }) => to === 'all' || ('team' in to ? to.team === team : to.player === watched));
 }
 
-/** A line that would have to wait longer than this for those before it is not said any more, in seconds (OURS). */
+/** A line that would have to wait longer than this for those before it is not said any more, in seconds (OURS), but for what a match is about: its goals, and that it is nearly won. */
 const WAITS = 2.5;
+const ALWAYS: readonly string[] = ['sayGoal', 'sayEnemyScored', 'sayNearing', 'sayEnemyNearing', 'sayNextPoint'];
 
 /** One announcer: he says one line at a time, the next when he is done. */
 export class Announcer {
   /** When he is done with what he says, by the browser's sound's clock. */
   private busyUntil = 0;
 
-  /** When a line that lasts `seconds` is said if it is asked for `now`: null when he would come to it too late. */
-  asks(now: number, seconds: number): number | null {
+  /** When a line (`sound`) that lasts `seconds` is said if it is asked for `now`: null when he would come to it too late. */
+  asks(sound: string, now: number, seconds: number): number | null {
     const from = Math.max(now, this.busyUntil);
-    if (from - now > WAITS) return null;
+    if (from - now > WAITS && !ALWAYS.includes(sound)) return null;
     this.busyUntil = from + seconds;
     return from;
   }

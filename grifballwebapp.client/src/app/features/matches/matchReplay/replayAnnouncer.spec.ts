@@ -52,11 +52,12 @@ describe('replayAnnouncer', () => {
     expect(played({}).medals).toEqual([]);
   });
 
-  it('says one line after another, and none long after its moment', () => {
+  it('says one line after another, and none long after its moment but a goal', () => {
     const announcer = new Announcer();
-    expect([10, 10.5, 10.6, 14].map(now => announcer.asks(now, 1.5))).toEqual([10, 11.5, 13, 14.5]);
-    expect(announcer.asks(14, 1.5)).toEqual(16);
-    expect(announcer.asks(14, 1.5)).toBeNull();
-    expect(announcer.asks(17.75, 1)).toBeCloseTo(17.75, 6);
+    expect([10, 10.5, 10.6, 14].map(now => announcer.asks('medal0', now, 1.5))).toEqual([10, 11.5, 13, 14.5]);
+    expect(announcer.asks('medal0', 14, 1.5)).toEqual(16);
+    expect(announcer.asks('medal0', 14, 1.5)).toBeNull();
+    expect(announcer.asks('sayGoal', 14, 1.5)).toEqual(17.5);
+    expect(announcer.asks('medal0', 19.25, 1)).toBeCloseTo(19.25, 6);
   });
 });

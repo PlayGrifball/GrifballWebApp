@@ -182,7 +182,7 @@ export function replaySounds(replay: Replay, sheet: SoundSheet, context: BaseAud
   };
   const say = (tick: number, sound: string, rate: number) => {
     for (const recording of recordingsOf(sheet, { tick, player: 0, sound })) {
-      const when = announcer.asks(context.currentTime, recording.seconds / rate);
+      const when = announcer.asks(sound, context.currentTime, recording.seconds / rate);
       if (when !== null) start(recording, loudness(recording.layer, 0), rate, when, null, out.voice);
     }
   };
