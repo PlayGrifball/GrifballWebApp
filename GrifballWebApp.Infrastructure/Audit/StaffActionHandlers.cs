@@ -13,7 +13,7 @@ namespace GrifballWebApp.Infrastructure.Audit;
 /// <summary>The log's seasons: made, edited, announced, scheduled, their awards, champions, timeslots, captains' lock and copies.</summary>
 public sealed class SeasonStaffActions(StaffActionLog log)
     : IBeforeCommitHandler<SeasonCreated>, IBeforeCommitHandler<SeasonEdited>, IBeforeCommitHandler<SeasonAnnounced>,
-        IBeforeCommitHandler<SeasonScheduled>, IBeforeCommitHandler<SeasonAwardsChanged>, IBeforeCommitHandler<SeasonAwardsPublished>, IBeforeCommitHandler<SeasonChampionsChanged>,
+        IBeforeCommitHandler<SeasonScheduled>, IBeforeCommitHandler<SeasonAwardsChanged>, IBeforeCommitHandler<SeasonAwardsPublished>, IBeforeCommitHandler<AwardVotingChanged>, IBeforeCommitHandler<SeasonChampionsChanged>,
         IBeforeCommitHandler<SeasonTimeslotsChanged>, IBeforeCommitHandler<CaptainsLockChanged>, IBeforeCommitHandler<SeasonCopiedFrom>
 {
     public Task Handle(SeasonCreated domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
@@ -22,6 +22,7 @@ public sealed class SeasonStaffActions(StaffActionLog log)
     public Task Handle(SeasonScheduled domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
     public Task Handle(SeasonAwardsChanged domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
     public Task Handle(SeasonAwardsPublished domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
+    public Task Handle(AwardVotingChanged domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
     public Task Handle(SeasonChampionsChanged domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
     public Task Handle(SeasonTimeslotsChanged domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
     public Task Handle(CaptainsLockChanged domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);

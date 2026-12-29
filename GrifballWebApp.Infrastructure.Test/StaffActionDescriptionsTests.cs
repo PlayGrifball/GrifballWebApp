@@ -66,6 +66,21 @@ public class StaffActionDescriptionsTests
     }
 
     [Test]
+    public void AwardVoting_IsToldByWhatChanged_AndNeverByAVote()
+    {
+        var season = Winter();
+        var entries = new[] { AwardVotingChange.SetUp, AwardVotingChange.Opened, AwardVotingChange.ClosingChanged, AwardVotingChange.Closed }
+            .Select(change => StaffActionDescriptions.Of(new AwardVotingChanged(season, change))).ToList();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(entries.Select(e => e.Action), Is.EqualTo(new List<string> { "Award voting set up", "Award voting opened", "Award voting closing time changed", "Award voting closed" }));
+            Assert.That(entries.Select(e => e.Subject), Is.All.EqualTo("season:12"));
+            Assert.That(entries.Select(e => e.Link), Is.All.EqualTo("/season/12"));
+        }
+    }
+
+    [Test]
     public void ASeasonWithoutAName_IsItsID()
         => Assert.That(StaffActionDescriptions.Of(new SeasonEdited(Season.Seed(seasonName: " ", seasonID: 7))).Summary, Is.EqualTo("Season 7"));
 

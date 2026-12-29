@@ -204,7 +204,7 @@ internal sealed class SeasonDashboardServiceUnitTests : ApplicationDbContextTest
         {
             Assert.That(season!.Stage, Is.EqualTo(SeasonStage.Ended));
             Assert.That(season.NextLabel, Is.Null);
-            Assert.That(Checks(season), Is.EqualTo(new[] { ("Every match has a result", false, (string?)"1 without a result"), ("Champions recorded", false, null), ("Awards given", false, null) }));
+            Assert.That(Checks(season), Is.EqualTo(new[] { ("Every match has a result", false, (string?)"1 without a result"), ("Champions recorded", false, null), ("Awards set up for voting, or given", false, null) }));
         }
     }
 
@@ -213,7 +213,7 @@ internal sealed class SeasonDashboardServiceUnitTests : ApplicationDbContextTest
     {
         var added = await AddSeason(-200);
         var user = await SignUp(added, "Seven");
-        Assert.That(Checks((await Get())!).Last(), Is.EqualTo(("Awards given", false, (string?)null)));
+        Assert.That(Checks((await Get())!).Last(), Is.EqualTo(("Awards set up for voting, or given", false, (string?)null)));
 
         var loaded = await Context.Seasons.WithAwards().SingleAsync(s => s.SeasonID == added.SeasonID);
         loaded.GiveAward("MVP", [new SeasonAwardWinner("MVP", "Seven", user.Id, null)]);
@@ -226,8 +226,8 @@ internal sealed class SeasonDashboardServiceUnitTests : ApplicationDbContextTest
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(drafts, Is.EqualTo(new[] { ("Awards given", true, (string?)null), ("Awards published", false, "2 not published") }));
-            Assert.That(published, Is.EqualTo(new[] { ("Awards given", true, (string?)null) }));
+            Assert.That(drafts, Is.EqualTo(new[] { ("Awards set up for voting, or given", true, (string?)null), ("Awards published", false, "2 not published") }));
+            Assert.That(published, Is.EqualTo(new[] { ("Awards set up for voting, or given", true, (string?)null) }));
             Assert.That((await Get())!.Checklist.Last().Link, Is.EqualTo($"/seasonAwardsEdit/{added.SeasonID}"));
         }
     }

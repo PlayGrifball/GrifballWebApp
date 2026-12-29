@@ -112,13 +112,13 @@ public static class GrifTools
 {
     /// <summary>The classes of the tools that only read: open to anyone on the site, but staff's (<see cref="StaffTools"/>), each for its roles.</summary>
     public static readonly Type[] ReadOnly =
-        [typeof(SeasonTools), typeof(TeamTools), typeof(PlayerTools), typeof(MatchTools), typeof(BrowseTools), typeof(LinkTools), typeof(ImageTools), typeof(ClockTools), typeof(HaloTools), typeof(SlashCommandTools), typeof(ButtonTools), typeof(FormTools), typeof(PersonalTools), typeof(StaffTools), typeof(StaffAwardTools)];
+        [typeof(SeasonTools), typeof(TeamTools), typeof(PlayerTools), typeof(MatchTools), typeof(BrowseTools), typeof(LinkTools), typeof(ImageTools), typeof(ClockTools), typeof(HaloTools), typeof(SlashCommandTools), typeof(ButtonTools), typeof(FormTools), typeof(PersonalTools), typeof(StaffTools), typeof(StaffAwardTools), typeof(AwardVotingReadTools)];
 
     /// <summary>The classes of the tools that queue a pull from Halo (<see cref="ToolEffect.QueuesHaloPull"/>).</summary>
     public static readonly Type[] QueuingHaloPulls = [typeof(HaloPullTools)];
 
     /// <summary>The classes of staff's tools that change the league's data (<see cref="ToolEffect.ChangesData"/>), each tool for its roles.</summary>
-    public static readonly Type[] ChangingData = [typeof(CommissionerTools), typeof(CommissionerAwardTools), typeof(SysadminTools)];
+    public static readonly Type[] ChangingData = [typeof(CommissionerTools), typeof(CommissionerAwardTools), typeof(AwardVoteTools), typeof(SysadminTools)];
 
     /// <summary>Every tool class, with what its tools do.</summary>
     public static IEnumerable<(Type Type, ToolEffect Effect)> All
@@ -144,8 +144,11 @@ public static class GrifTools
     /// <summary>The name of the tool that reads the caller's own account (their claims, their sign-ins): theirs alone.</summary>
     public const string GetMyAccount = "get_my_account";
 
+    /// <summary>The name of the tool that reads the caller's own choices on the awards they vote on: theirs alone.</summary>
+    public const string GetAwardVoting = "get_award_voting";
+
     /// <summary>The tools whose answers are the caller's alone: only in private (<see cref="PrivateChat"/>, <see cref="Every"/>), never in a public list.</summary>
-    public static readonly string[] PrivateOnly = [GetMyAccount];
+    public static readonly string[] PrivateOnly = [GetMyAccount, GetAwardVoting];
 
     /// <summary>
     /// The tools a chat with a small model gets in public (the Discord bot in a channel): the questions people ask most. A model picks

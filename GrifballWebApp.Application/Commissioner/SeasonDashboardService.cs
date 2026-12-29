@@ -50,7 +50,9 @@ public class SeasonDashboardService
                 s.SeasonAvailability.Any(),
                 s.PlayerChampionships.Any(),
                 s.Awards.Any(),
-                s.Awards.Where(a => a.IsDraft).Select(a => a.Name).Distinct().Count()))
+                s.Awards.Where(a => a.IsDraft).Select(a => a.Name).Distinct().Count(),
+                s.Ballots.Any(),
+                s.AwardVotingOpenedAt != null && s.AwardVotingClosedAt == null && s.AwardVotingClosesAt > now ? s.AwardVotingClosesAt : null))
             .FirstAsync(ct);
         var matches = await _context.SeasonMatches.AsNoTracking().Where(m => m.SeasonID == season.SeasonID)
             .Where(m => m.HomeTeamResult != SeasonMatchResult.Bye && m.AwayTeamResult != SeasonMatchResult.Bye)
@@ -82,7 +84,7 @@ public class SeasonDashboardService
         };
     }
 
-    private sealed record Counts(int Signups, int WillCaptain, int Teams, bool HasTimeslots, bool HasChampions, bool HasAwards, int DraftAwards);
+    private sealed record Counts(int Signups, int WillCaptain, int Teams, bool HasTimeslots, bool HasChampions, bool HasAwards, int DraftAwards, bool HasBallots, DateTime? VotingClosesAt);
 
     private sealed record MatchState(bool InBracket, bool Decided, bool HasBothTeams, bool HasTime, bool AwaitsSeed);
 
@@ -119,6 +121,21 @@ public class SeasonDashboardService
     }
 
     private async Task<List<SeasonCheckDto>> Checklist(Season season, SeasonStage stage, Counts counts, List<MatchState> matches, DateTime now, CancellationToken ct)
+        => [.. await StageChecklist(season, stage, counts, matches, now, ct), .. AwardChecks(season.SeasonID, counts)];
+
+    /// <summary>What the awards ask of staff at any stage: voting that is open (and when it closes), and awards waiting to be published (a vote's winners are drafts too).</summary>
+    private static SeasonCheckDto[] AwardChecks(int id, Counts counts)
+    {
+        var link = $"/seasonAwardsEdit/{id}";
+        List<SeasonCheckDto> checks = [];
+        if (counts.VotingClosesAt is { } closes)
+            checks.Add(Check("Award voting is open", false, link, $"closes {closes:yyyy-MM-dd HH:mm} UTC"));
+        if (counts.DraftAwards > 0)
+            checks.Add(Check("Awards published", false, link, $"{counts.DraftAwards} not published"));
+        return [.. checks];
+    }
+
+    private async Task<List<SeasonCheckDto>> StageChecklist(Season season, SeasonStage stage, Counts counts, List<MatchState> matches, DateTime now, CancellationToken ct)
     {
         var id = season.SeasonID;
         var isTournament = season.Format is SeasonFormat.Tournament;
@@ -164,9 +181,7 @@ public class SeasonDashboardService
             [
                 None("Every match has a result", matches.Count(m => m.HasBothTeams && !m.Decided), "without a result", $"/season/{id}?tab=schedule"),
                 Check("Champions recorded", counts.HasChampions, $"/season/{id}?tab=bracket"),
-                Check("Awards given", counts.HasAwards, $"/seasonAwardsEdit/{id}"),
-                // Asked for once there are some: prepared awards stay unseen until staff publish them
-                .. counts.DraftAwards > 0 ? new[] { Check("Awards published", false, $"/seasonAwardsEdit/{id}", $"{counts.DraftAwards} not published") } : [],
+                Check("Awards set up for voting, or given", counts.HasAwards || counts.HasBallots, $"/seasonAwardsEdit/{id}"),
             ],
         };
     }

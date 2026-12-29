@@ -379,6 +379,7 @@ internal sealed class LiveUpdatesUnitTests : ApplicationDbContextTests
         yield return Case(new SeasonAwardsChanged(season), "season:5 teams:5 staff:awards");
         yield return Case(new SeasonAwardsChanged(season, [7, 7, 8]), "season:5 teams:5 staff:awards player:7 player:8", "SeasonAwardsChanged (players)");
         yield return Case(new SeasonAwardsPublished(season, ["MVP"], [7]), "season:5 teams:5 staff:awards player:7");
+        yield return Case(new AwardVotingChanged(season, AwardVotingChange.Opened), "season:5 teams:5 staff:awards");
 
         // Its teams
         yield return Case(new TeamFormed(team), "season:5 teams:5 team:3 bracket:5 draft:5");

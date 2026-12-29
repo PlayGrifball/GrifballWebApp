@@ -16,13 +16,15 @@ public class CommissionerAwardTools
 
     private readonly ToolCaller _caller;
     private readonly SeasonAwardService _awards;
+    private readonly SeasonAwardVotingService _voting;
     private readonly SeasonService _seasons;
     private readonly SeasonVisibility _visibility;
 
-    public CommissionerAwardTools(ToolCaller caller, SeasonAwardService awards, SeasonService seasons, SeasonVisibility visibility)
+    public CommissionerAwardTools(ToolCaller caller, SeasonAwardService awards, SeasonAwardVotingService voting, SeasonService seasons, SeasonVisibility visibility)
     {
         _caller = caller;
         _awards = awards;
+        _voting = voting;
         _seasons = seasons;
         _visibility = visibility;
     }
@@ -88,5 +90,62 @@ public class CommissionerAwardTools
         _caller.RequireRolesOf();
         var taken = await _awards.WithdrawAsync(await Season(seasonID, ct), names, ct);
         return taken.Count == 0 ? "No published award was left to take back." : $"Back to drafts: {string.Join(", ", taken)}.";
+    }
+
+    [Description("Puts an award to the season's players' vote, before voting opens: a name, and whether a player or a team can win it. Open voting with open_award_voting. Commissioners and sysadmins.")]
+    public async Task<string> SetUpAwardVoting(
+        [Description("The award's name; suggest_season_awards gives the names past seasons used.")] string name,
+        [Description("Whether a player or a team can win it: Player or Team.")] string candidates,
+        [Description("The season's ID; left out, the running season, else the one that ended last.")] int? seasonID = null,
+        CancellationToken ct = default)
+    {
+        _caller.RequireRolesOf();
+        if (!Enum.TryParse<GrifballWebApp.Domain.League.AwardCandidates>(candidates?.Trim(), ignoreCase: true, out var kind))
+            throw new ToolException("Say who can win it: Player or Team.");
+        await _voting.SetUpAsync(await Season(seasonID, ct), new SetUpAwardVoteRequestDto { Name = name, Candidates = kind }, ct);
+        return $"The award {name.Trim()} is on the ballot.";
+    }
+
+    [Description("Takes an award off the ballot, before voting opens. Commissioners and sysadmins.")]
+    public async Task<string> RemoveAwardFromVoting(
+        [Description("The award's name.")] string name,
+        [Description("The season's ID; left out, the running season, else the one that ended last.")] int? seasonID = null,
+        CancellationToken ct = default)
+    {
+        _caller.RequireRolesOf();
+        await _voting.RemoveAsync(await Season(seasonID, ct), name, ct);
+        return $"The award {name.Trim()} is off the ballot.";
+    }
+
+    [Description("Opens the players' voting on the awards put to the vote, until a closing time in UTC, and tells Discord's events channel. Commissioners and sysadmins.")]
+    public async Task<string> OpenAwardVoting(
+        [Description("When voting closes, in UTC (2026-12-20T20:00:00Z).")] DateTime closesAt,
+        [Description("The season's ID; left out, the running season, else the one that ended last.")] int? seasonID = null,
+        CancellationToken ct = default)
+    {
+        _caller.RequireRolesOf();
+        await _voting.OpenAsync(await Season(seasonID, ct), closesAt, ct);
+        return "Voting is open.";
+    }
+
+    [Description("Changes when open voting closes, in UTC. Commissioners and sysadmins.")]
+    public async Task<string> ChangeAwardVotingClose(
+        [Description("When voting closes, in UTC (2026-12-20T20:00:00Z).")] DateTime closesAt,
+        [Description("The season's ID; left out, the running season, else the one that ended last.")] int? seasonID = null,
+        CancellationToken ct = default)
+    {
+        _caller.RequireRolesOf();
+        await _voting.ChangeCloseAsync(await Season(seasonID, ct), closesAt, ct);
+        return "The closing time is changed.";
+    }
+
+    [Description("Closes open voting now and counts it: whoever has the most votes wins each award, and the winners become drafts for publish_season_awards. No count is shown. Commissioners and sysadmins.")]
+    public async Task<string> CloseAwardVoting(
+        [Description("The season's ID; left out, the running season, else the one that ended last.")] int? seasonID = null,
+        CancellationToken ct = default)
+    {
+        _caller.RequireRolesOf();
+        await _voting.CloseAsync(await Season(seasonID, ct), ct);
+        return "Voting is closed and counted: the winners are drafts.";
     }
 }

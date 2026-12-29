@@ -1,5 +1,6 @@
 using DiscordInterface.Generated;
 using GrifballWebApp.Application;
+using GrifballWebApp.Application.Extensions;
 using GrifballWebApp.Application.Discord;
 using GrifballWebApp.Application.DomainEvents;
 using GrifballWebApp.Application.Outbox;
@@ -68,6 +69,58 @@ public sealed class SeasonAwardsAnnouncementHandler(IDiscordRestClient discord, 
 
         var embed = new EmbedProperties { Color = new Color(250, 168, 26), Title = title, Description = description };
         await discord.SendMessageAsync(channel, new MessageProperties().WithContent($"{title}: {url}").WithEmbeds([embed]).WithAllowedMentions(AllowedMentionsProperties.None), cancellationToken: ct);
+        return OutboxOutcome.Done;
+    }
+}
+
+/// <summary>Award voting that opened, as the events channel posts it: the awards and when voting closes.</summary>
+public sealed record AwardVotingAnnouncement(int SeasonId, string SeasonName, List<string> Awards, DateTime ClosesAt);
+
+/// <summary>
+/// The events channel hears when voting on awards opens (#885): queued on the outbox before the change commits, so it is sent once it has and
+/// never for one rolled back. A season not announced yet posts nothing.
+/// </summary>
+public sealed class AwardVotingDiscordPosts(GrifballContext context, IOutbox outbox, TimeProvider? time = null) : IBeforeCommitHandler<AwardVotingChanged>
+{
+    private readonly TimeProvider _time = time ?? TimeProvider.System;
+
+    public async Task Handle(AwardVotingChanged domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken)
+    {
+        var season = domainEvent.Season;
+        if (domainEvent.Change is not AwardVotingChange.Opened || season.AwardVotingClosesAt is not { } closesAt
+            || !await context.Seasons.Where(Season.PublicAsOf(_time.GetUtcNow().UtcDateTime)).AnyAsync(s => s.SeasonID == season.SeasonID, cancellationToken))
+            return;
+        var awards = season.Ballots.OrderBy(b => b.Position).Select(b => b.Name).ToList();
+        await outbox.EnqueueAsync(EventsOutbox.AwardVoting, new AwardVotingAnnouncement(season.SeasonID, season.SeasonName, awards, closesAt), EventsOutbox.AwardsGroup(season.SeasonID), cancellationToken);
+    }
+}
+
+/// <summary>Posts that voting on a season's awards is open, with a button that opens the ballot on the site (<see cref="DiscordOptions.EventsChannel"/>; none set, nothing sent).</summary>
+public sealed class AwardVotingAnnouncementHandler(IDiscordRestClient discord, IOptions<DiscordOptions> options, UrlService urls) : OutboxHandler<AwardVotingAnnouncement>
+{
+    public override string Kind => EventsOutbox.AwardVoting;
+
+    protected override async Task<OutboxOutcome> HandleAsync(OutboxMessage message, AwardVotingAnnouncement payload, GrifballContext context, CancellationToken ct)
+    {
+        var channel = options.Value.EventsChannel;
+        if (channel is 0)
+            return OutboxOutcome.Done;
+        var ballot = urls.Page($"season/{payload.SeasonId}/vote");
+        // A retry finds the message an earlier try sent
+        if (message.Attempts > 1)
+        {
+            var since = new DateTimeOffset(message.CreatedAt, TimeSpan.Zero).AddSeconds(-5);
+            if (await discord.FindBotPostAsync(channel, x => x.Content.Contains(ballot, StringComparison.Ordinal) && x.CreatedAt >= since, ct, count: 20) is not null)
+                return OutboxOutcome.Done;
+        }
+        var embed = new EmbedProperties
+        {
+            Color = new Color(250, 168, 26),
+            Title = $"Vote on {payload.SeasonName}'s awards",
+            Description = $"Players of the season: choose the winners of {string.Join(", ", payload.Awards)}.\nVoting closes {payload.ClosesAt.DiscordTimeEmbed()}.",
+        };
+        await discord.SendMessageAsync(channel, new MessageProperties().WithContent($"Voting on {payload.SeasonName}'s awards is open: {ballot}")
+            .WithEmbeds([embed]).WithComponents([new ActionRowProperties([new LinkButtonProperties(ballot, "Open the ballot")])]).WithAllowedMentions(AllowedMentionsProperties.None), cancellationToken: ct);
         return OutboxOutcome.Done;
     }
 }

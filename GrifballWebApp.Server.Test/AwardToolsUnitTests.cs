@@ -17,13 +17,15 @@ public class AwardToolsUnitTests : SqliteGrifballContextFixture
 
     private SeasonAwardService Awards() => new(Db, new SeasonStatsService(Db));
 
+    private SeasonAwardVotingService Voting() => new(Db);
+
     private SeasonService Seasons() => new(Db, new SeasonStatsService(Db), Visibility());
 
     private SeasonVisibility Visibility() => new(Db);
 
-    private CommissionerAwardTools Giving(ToolCaller caller) => new(caller, Awards(), Seasons(), Visibility());
+    private CommissionerAwardTools Giving(ToolCaller caller) => new(caller, Awards(), Voting(), Seasons(), Visibility());
 
-    private StaffAwardTools Reading(ToolCaller caller) => new(caller, Awards(), Seasons(), Visibility());
+    private StaffAwardTools Reading(ToolCaller caller) => new(caller, Awards(), Voting(), Seasons(), Visibility());
 
     [Test]
     public async Task EachAwardTool_RefusesACallerWithoutStaffsRoles()

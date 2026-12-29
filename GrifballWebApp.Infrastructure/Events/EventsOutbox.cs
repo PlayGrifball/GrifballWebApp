@@ -18,6 +18,7 @@ public static class EventsOutbox
 {
     public const string SeasonUpsert = "events.season-upsert";
     public const string SeasonAwards = "events.season-awards";
+    public const string AwardVoting = "events.award-voting";
 
     public static string Group(int seasonId) => $"events:season:{seasonId}";
 
@@ -25,7 +26,8 @@ public static class EventsOutbox
 
     public static IServiceCollection AddEventsOutboxHandlers(this IServiceCollection services)
         => services.AddOutboxHandler<SeasonAnnouncementHandler>()
-            .AddOutboxHandler<SeasonAwardsAnnouncementHandler>();
+            .AddOutboxHandler<SeasonAwardsAnnouncementHandler>()
+            .AddOutboxHandler<AwardVotingAnnouncementHandler>();
 }
 
 /// <summary>A season's announcement as it reads: <see cref="SeasonAnnouncementHandler.Message"/> renders it.</summary>

@@ -215,7 +215,7 @@ public class InfrastructureServiceCollectionExtensionsTests
             typeof(GrifballWebApp.Domain.League.SeasonMatchTeamsChanged), typeof(GrifballWebApp.Domain.League.RescheduleChanged),
             typeof(GrifballWebApp.Domain.League.SeasonCreated), typeof(GrifballWebApp.Domain.League.SeasonEdited),
             typeof(GrifballWebApp.Domain.League.SeasonAnnounced), typeof(GrifballWebApp.Domain.League.SeasonScheduled),
-            typeof(GrifballWebApp.Domain.League.SeasonAwardsChanged), typeof(GrifballWebApp.Domain.League.SeasonAwardsPublished), typeof(GrifballWebApp.Domain.League.SeasonChampionsChanged),
+            typeof(GrifballWebApp.Domain.League.SeasonAwardsChanged), typeof(GrifballWebApp.Domain.League.SeasonAwardsPublished), typeof(GrifballWebApp.Domain.League.AwardVotingChanged), typeof(GrifballWebApp.Domain.League.SeasonChampionsChanged),
             typeof(GrifballWebApp.Domain.League.SeasonTimeslotsChanged), typeof(GrifballWebApp.Domain.League.CaptainsLockChanged),
             typeof(GrifballWebApp.Domain.League.SeasonCopiedFrom), typeof(GrifballWebApp.Domain.League.TeamFormed),
             typeof(GrifballWebApp.Domain.League.TeamRenamed), typeof(GrifballWebApp.Domain.League.TeamCaptainChanged),

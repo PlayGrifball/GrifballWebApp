@@ -41,6 +41,7 @@ public static class LiveChanges
         SeasonChampionsChanged e => All(T.Seasons, T.Season(e.Season.SeasonID), T.Teams(e.Season.SeasonID)),
         SeasonAwardsChanged e => All(T.Season(e.Season.SeasonID), T.Teams(e.Season.SeasonID), T.StaffAwards).Concat(PlayersOf(e.UserIDs)),
         SeasonAwardsPublished e => All(T.Season(e.Season.SeasonID), T.Teams(e.Season.SeasonID), T.StaffAwards).Concat(PlayersOf(e.UserIDs)),
+        AwardVotingChanged e => All(T.Season(e.Season.SeasonID), T.Teams(e.Season.SeasonID), T.StaffAwards),
 
         // Its teams: the season, its teams page, the team's page, its bracket, its draft, and the profiles of who is (or was) on them
         TeamFormed e => OfTeam(e.Team, []),
