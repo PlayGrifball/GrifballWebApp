@@ -169,5 +169,5 @@ caller.
 The staff have two areas, apart: **Commissioner** (running the league, for commissioners and sysadmins) and **SysAdmin**
 (running the site and its users, for sysadmins alone). A page is in one by its route's data (`COMMISSIONER_AREA` or
 `SYSADMIN_AREA`, `app.routes.ts`): the app then shows that area's menu (`StaffNavComponent`, `core/layout/staffNav`) beside
-it, or above it as a button where the screen is narrower than 1500px. The header has one link to each. A new staff page
+it, above it as a row of links on a screen narrower than 1800px (the widest staff tables need the room), or as a button on a phone. The header has one link to each. A new staff page
 gets that data, its guard, and a link in its area's menu.

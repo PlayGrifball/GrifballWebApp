@@ -94,7 +94,7 @@ export class UserManagementComponent {
     },
     {
       columnDef: 'accessFailedCount',
-      header: 'Failed sign-ins',
+      header: 'Failed logins',
       cell: (element: UserResponseDto) => `${element.accessFailedCount}`,
     },
     {
