@@ -1,12 +1,13 @@
-// node add-migration-commit.mjs <dir>   (the files add-migration.mjs collect wrote: <dir>/files/..., <dir>/deleted.txt)
+// node add-migration-commit.mjs   (the files add-migration.mjs collect wrote: /migration/files/..., deleted.txt)
 //
 // Commits them to the branch with GitHub's createCommitOnBranch mutation: one commit, verified (signed by GitHub) with the
 // workflow's GITHUB_TOKEN, and only onto EXPECTED, the commit the migration was made on: if the branch has moved, GitHub
-// refuses and nothing is written. Runs no code of the branch; reads only the files below <dir>.
+// refuses and nothing is written. Runs no code of the branch; reads only the files below that folder (the one add-migration.yml downloads the artifact into).
 // Environment: GH_TOKEN, REPOSITORY (owner/name), BRANCH, EXPECTED (sha), NAME, ACTOR (who started the run), RUN_URL.
 // Exit 0 committed, 1 refused or failed.
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, readdirSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -54,10 +55,12 @@ git push
 \`\`\`
 `;
 
-function main(dir) {
+function main() {
   const env = process.env;
+  const dir = join(env.RUNNER_TEMP ?? tmpdir(), 'migration');
   for (const v of ['GH_TOKEN', 'REPOSITORY', 'BRANCH', 'EXPECTED', 'NAME', 'ACTOR', 'RUN_URL']) if (!env[v]) throw new Refused(`${v} is not set`);
-  const gh = (args, input) => execFileSync('gh', args, { encoding: 'utf8', input, maxBuffer: 1 << 28 });
+  const gh = (args, input) => execFileSync('gh', args, { // NOSONAR(S4036): the runner's own gh, found as its shell finds it
+    encoding: 'utf8', input, maxBuffer: 1 << 28 });
   const body = payload({ dir, repository: env.REPOSITORY, branch: env.BRANCH, expected: env.EXPECTED, name: env.NAME, actor: env.ACTOR, runUrl: env.RUN_URL });
   // Say plainly that the branch moved, before GitHub's own message would
   const now = gh(['api', `repos/${env.REPOSITORY}/git/ref/heads/${env.BRANCH}`, '--jq', '.object.sha']).trim();
@@ -70,7 +73,7 @@ function main(dir) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  try { main(process.argv[2] ?? (() => { throw new Refused('usage: add-migration-commit.mjs <dir>'); })()); }
+  try { main(); }
   catch (error) {
     const title = error.cause === 'moved' ? 'The branch moved' : 'Not committed';
     console.error(`::error title=${title}::${error.message}`);

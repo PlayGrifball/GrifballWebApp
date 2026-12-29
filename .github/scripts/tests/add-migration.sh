@@ -123,7 +123,7 @@ prepare ok "after merging master, replace works again" branch feature AddUrl tru
 prepare fail "a name of the newest master migration is refused" branch feature Newer true 'Newer exists'
 
 # run + collect, with the branch's own migration replaced
-out=$work/out-dir
+export RUNNER_TEMP=$work/runner; out=$RUNNER_TEMP/migration
 collect() { (cd "$work/repo" && GITHUB_STEP_SUMMARY=$work/summary GITHUB_OUTPUT=$work/gh-output node "$scripts/add-migration.mjs" collect --name "$1" --out "$out"); }
 reset feature
 (cd "$work/repo" && REF_TYPE=branch BRANCH=feature DEFAULT_BRANCH=master NAME=AddUrl REPLACE=true "$scripts/add-migration-prepare.sh" origin/master) > /dev/null 2>&1
@@ -147,7 +147,7 @@ n=$(cd "$out/files" && find . -type f | wc -l)
 # commit, from that output
 export GH_TOKEN=x REPOSITORY=owner/repo BRANCH=feature EXPECTED=aaaa111 NAME=AddUrl ACTOR=someone RUN_URL=https://example.invalid/run/1 STUB_HEAD=aaaa111
 : > "$work/summary"; : > "$STUB_LOG"
-if (PATH="$work/bin:$PATH" GITHUB_STEP_SUMMARY=$work/summary node "$scripts/add-migration-commit.mjs" "$out") > "$work/out" 2>&1; then ok "commit: the mutation went out"; else bad "commit failed"; cat "$work/out"; fi
+if (PATH="$work/bin:$PATH" GITHUB_STEP_SUMMARY=$work/summary node "$scripts/add-migration-commit.mjs") > "$work/out" 2>&1; then ok "commit: the mutation went out"; else bad "commit failed"; cat "$work/out"; fi
 ssh=$(node -e 'const i = JSON.parse(require("fs").readFileSync(process.argv[1])).variables.input; console.log([i.expectedHeadOid, i.branch.branchName, i.branch.repositoryNameWithOwner, i.message.headline, i.fileChanges.additions.length, i.fileChanges.deletions.length].join("|"))' "$STUB_PAYLOAD")
 [[ "$ssh" == "aaaa111|feature|owner/repo|feat: add the AddUrl migration|9|6" ]] && ok "commit: expected head, branch, message, 9 additions, 6 deletions" || bad "commit payload: $ssh"
 payload() { node -e 'const i = JSON.parse(require("fs").readFileSync(process.argv[1])).variables.input; '"$1" "$STUB_PAYLOAD" "${2:-}"; }
@@ -158,15 +158,15 @@ grep -q 'git commit --allow-empty' "$work/summary" && grep -q 'starts no other w
 if grep -q 'rm -rf\|token' "$STUB_LOG"; then bad "commit: secrets or odd commands in gh calls"; fi
 
 : > "$STUB_LOG"
-if (PATH="$work/bin:$PATH" STUB_HEAD=bbbb222 node "$scripts/add-migration-commit.mjs" "$out") > "$work/out" 2>&1; then bad "commit: a moved branch passed"
+if (PATH="$work/bin:$PATH" STUB_HEAD=bbbb222 node "$scripts/add-migration-commit.mjs") > "$work/out" 2>&1; then bad "commit: a moved branch passed"
 elif grep -q '^::error title=The branch moved::' "$work/out" && ! grep -q graphql "$STUB_LOG"; then ok "commit: a branch that moved is refused before any mutation"
 else bad "commit: moved branch"; cat "$work/out"; fi
 mkdir -p "$out/files/.github/workflows"; echo x > "$out/files/.github/workflows/evil.cs"
-if (PATH="$work/bin:$PATH" node "$scripts/add-migration-commit.mjs" "$out") > "$work/out" 2>&1; then bad "commit: a file outside Migrations passed"
+if (PATH="$work/bin:$PATH" node "$scripts/add-migration-commit.mjs") > "$work/out" 2>&1; then bad "commit: a file outside Migrations passed"
 elif grep -q 'refusing to commit .github/workflows/evil.cs' "$work/out"; then ok "commit: a file outside the Migrations folders is refused"
 else bad "commit: outside file"; cat "$work/out"; fi
 rm -rf "$out/files/.github"
-if (PATH="$work/bin:$PATH" NAME='x;y' node "$scripts/add-migration-commit.mjs" "$out") > "$work/out" 2>&1; then bad "commit: a bad name passed"; else ok "commit: a bad name is refused"; fi
+if (PATH="$work/bin:$PATH" NAME='x;y' node "$scripts/add-migration-commit.mjs") > "$work/out" 2>&1; then bad "commit: a bad name passed"; else ok "commit: a bad name is refused"; fi
 
 # an empty migration everywhere: no change, nothing copied
 reset feature

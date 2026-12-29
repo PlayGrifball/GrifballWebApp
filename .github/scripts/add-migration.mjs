@@ -72,7 +72,8 @@ function main(argv) {
   const name = opt('name');
   const out = opt('out');
   if (argv[0] !== 'collect' || !name || !out) { console.error('usage: add-migration.mjs collect --name <Name> --out <dir>'); return 2; }
-  const git = (...args) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 1 << 28 });
+  const git = (...args) => execFileSync('git', args, { // NOSONAR(S4036): the runner's own git, found as its shell finds it
+    encoding: 'utf8', maxBuffer: 1 << 28 });
   const dirs = PROVIDERS.map(migrationsDir);
   git('add', '-A', '--', ...dirs);
   const changes = parseStatus(git('diff', '--cached', '--no-renames', '--name-status', 'HEAD', '--', ...dirs));
