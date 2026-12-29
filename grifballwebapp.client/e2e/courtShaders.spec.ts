@@ -14,6 +14,13 @@ const matchID = '0f8fad5b-d9cb-469f-a165-70867728950e';
 /** The replay's floor, in meters: the lowest height of the mock's match (matchReplay in mockApi.mts), 475 feet. */
 const floor = 475 * 0.3048;
 
+/**
+ * How long a test may take, and in it the court to be drawn. Only there to end one that hangs: a runner draws the court on
+ * its processor, in 1 to 2 minutes by how busy it is, and a slow one is no fault of the shaders. A fault ends the wait at once.
+ */
+const TEST_LIMIT = 300_000;
+const DRAWN_LIMIT = 180_000;
+
 // The software renderer, by name: a runner has no GPU, and Chromium no longer falls back to it unasked
 test.use({
   launchOptions: {
@@ -211,11 +218,11 @@ async function showsTheCourt(page: Page, info: TestInfo): Promise<void> {
 }
 
 test('every shader of the replay court builds and draws, with every part of its look on', async ({ page }, info) => {
-  test.setTimeout(120_000);
+  test.setTimeout(TEST_LIMIT);
   const complaints = complaintsOf(page);
   const asked = await openTheater(page);
 
-  const { programs } = await drawnWhole(page, complaints, missing, 90_000);
+  const { programs } = await drawnWhole(page, complaints, missing, DRAWN_LIMIT);
   expect(asked).toHaveLength(1);
   expect(asked[0]).not.toContain('phone');
   await showsTheCourt(page, info);
@@ -225,9 +232,9 @@ test('every shader of the replay court builds and draws, with every part of its 
   expect(programs.some(program => draws(program, 'scoreDark'))).toBe(false);
   await page.getByLabel('Position in the match').fill('60');
   const scored = ({ programs: now }: GlRecord) => now.some(program => draws(program, 'scoreDark')) ? [] : ['the score of 1'];
-  await drawnWhole(page, complaints, scored, 20_000);
+  await drawnWhole(page, complaints, scored, 40_000);
   await forgetGlDraws(page);
-  const after = await drawnWhole(page, complaints, scored, 20_000);
+  const after = await drawnWhole(page, complaints, scored, 40_000);
   expect(after.programs.some(program => draws(program, 'scoreLit'))).toBe(false);
 });
 
@@ -243,14 +250,14 @@ test.describe('on a phone', () => {
   const used = ({ programs }: GlRecord, names: string[]): string[] => names.filter(name => programs.some(program => name in program.uniforms));
 
   test('the court\'s phone copy builds and draws in the game\'s light', async ({ page }, info) => {
-    test.setTimeout(90_000);
+    test.setTimeout(TEST_LIMIT);
     const complaints = complaintsOf(page);
     const asked = await openTheater(page);
 
     const record = await drawnWhole(page, complaints, now => [
       ...undrawn(now, [...lit, 'gameFogB', 'gameSkyReach'], bridge),
       ...phoneShaders.filter(part => !now.programs.some(program => ownShaders[part].every(name => has(program, name)))).map(part => `${part}: not drawn`),
-    ], 70_000);
+    ], DRAWN_LIMIT);
     expect(asked).toHaveLength(1);
     expect(asked[0]).toContain('phone=true');
     expect(used(record, heavy)).toEqual([]);
@@ -259,12 +266,12 @@ test.describe('on a phone', () => {
   });
 
   test('a phone with little memory draws it in the plain look', async ({ page }, info) => {
-    test.setTimeout(60_000);
+    test.setTimeout(TEST_LIMIT);
     await page.addInitScript(() => { Object.defineProperty(navigator, 'deviceMemory', { get: () => 2 }); });
     const complaints = complaintsOf(page);
     const asked = await openTheater(page);
 
-    const record = await drawnWhole(page, complaints, now => undrawn(now, lit), 45_000);
+    const record = await drawnWhole(page, complaints, now => undrawn(now, lit), DRAWN_LIMIT);
     expect(asked).toHaveLength(1);
     expect(asked[0]).toContain('phone=true');
     expect(used(record, [...heavy, 'gameSkyReach', 'paperWhite', 'Global_Opacity'])).toEqual([]);
