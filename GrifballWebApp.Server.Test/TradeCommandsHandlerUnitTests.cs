@@ -223,7 +223,7 @@ public class TradeCommandsHandlerUnitTests : SqliteGrifballContextFixture
     private TradesController Controller(ulong? user = null, params string[] roles)
     {
         var controller = new TradesController(_trades, new SeasonVisibility(Db));
-        return user is { } id ? controller.WithUser(_users[id].ToString(System.Globalization.CultureInfo.InvariantCulture), roles) : controller.WithAnonymousUser();
+        return user is { } id ? controller.WithUser(_users[id].ToString(System.Globalization.CultureInfo.InvariantCulture), null, roles) : controller.WithAnonymousUser();
     }
 
     [Test]
