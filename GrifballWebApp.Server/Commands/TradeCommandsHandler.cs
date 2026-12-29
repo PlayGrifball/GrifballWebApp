@@ -1,5 +1,6 @@
 using System.Globalization;
 using DiscordInterface.Generated;
+using DiscordInterfaces;
 using GrifballWebApp.Application;
 using GrifballWebApp.Application.Extensions;
 using GrifballWebApp.Application.Trades;

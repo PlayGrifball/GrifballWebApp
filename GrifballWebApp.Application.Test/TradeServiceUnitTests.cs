@@ -1,6 +1,7 @@
 using GrifballWebApp.Application.Database;
 using GrifballWebApp.Application.Identity;
 using GrifballWebApp.Application.Seasons;
+using GrifballWebApp.Application.Stats;
 using GrifballWebApp.Application.Tools;
 using GrifballWebApp.Application.Trades;
 using GrifballWebApp.Application.Test.TestDoubles;
