@@ -22,6 +22,29 @@ public class StaffActionDescriptionsTests
     private static Team Beta() => Team.Seed(teamName: "Beta", seasonID: 12, teamID: 41);
 
     [Test]
+    public void SignupEvents_NameThePlayerByIDAndTheSeason_AndLinkToItsSignups()
+    {
+        var signup = SeasonSignup.Seed(Winter());
+        var unloaded = SeasonSignup.Seed(7, 9);
+
+        StaffActionEntry[] entries =
+        [
+            StaffActionDescriptions.Of(new PlayerSignedUp(signup, ByStaff: true)),
+            StaffActionDescriptions.Of(new SignupChanged(signup, ByStaff: true)),
+            StaffActionDescriptions.Of(new SignupWithdrawn(unloaded, ByStaff: true)),
+        ];
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(entries.Select(e => e.Action), Is.EqualTo(new List<string> { "Signup added", "Signup changed", "Signup withdrawn" }));
+            Assert.That(entries[0].Summary, Is.EqualTo("User #0 added to the signups of Winter"));
+            Assert.That(entries[2].Summary, Is.EqualTo("User #9 withdrawn from the signups of Season 7"));
+            Assert.That(entries[2].Subject, Is.EqualTo("signup:7:9"));
+            Assert.That(entries[2].Link, Is.EqualTo("/season/7/signups"));
+        }
+    }
+
+    [Test]
     public void SeasonEvents_NameTheSeason_AndLinkToIt()
     {
         var season = Winter();

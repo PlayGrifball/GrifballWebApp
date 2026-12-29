@@ -85,6 +85,62 @@ public class SignupsController : ControllerBase
         return NoContent();
     }
 
+    /// <summary>A player's signup as staff see it, for the form that adds or corrects it: theirs, or a blank one with the season's timeslots (offset in minutes).</summary>
+    [Authorize(Roles = "Commissioner,Sysadmin")]
+    [HttpGet("seasons/{seasonID:int}/signups/{userID:int}", Name = "GetSignupForStaff")]
+    [ProducesResponseType<SignupResponseDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
+    public Task<SignupResponseDto> GetSignupForStaff([FromRoute] int seasonID, [FromRoute] int userID, [FromQuery] int offset, CancellationToken ct)
+        => _signupsService.GetSignupForStaff(seasonID, userID, offset, ct);
+
+    /// <summary>Staff add a signup for a player with a gamertag, after signups close too; never for an imported season.</summary>
+    [Authorize(Roles = "Commissioner,Sysadmin")]
+    [HttpPost("seasons/{seasonID:int}/signups/{userID:int}", Name = "AddSignupByStaff")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict, "application/problem+json")]
+    public async Task<IActionResult> AddSignupByStaff([FromRoute] int seasonID, [FromRoute] int userID, [FromBody] SignupBodyDto signup, CancellationToken ct)
+    {
+        await _signupsService.AddSignupByStaff(StaffRequest(seasonID, userID, signup), ct);
+        return NoContent();
+    }
+
+    /// <summary>Staff correct a player's signup (team name, will captain, needs drafting help, timeslots), after signups close too; never for an imported season.</summary>
+    [Authorize(Roles = "Commissioner,Sysadmin")]
+    [HttpPut("seasons/{seasonID:int}/signups/{userID:int}", Name = "ChangeSignupByStaff")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
+    public async Task<IActionResult> ChangeSignupByStaff([FromRoute] int seasonID, [FromRoute] int userID, [FromBody] SignupBodyDto signup, CancellationToken ct)
+    {
+        await _signupsService.ChangeSignupByStaff(StaffRequest(seasonID, userID, signup), ct);
+        return NoContent();
+    }
+
+    /// <summary>Staff withdraw a player's signup; refused, with the reason, for a player already on one of the season's teams (the roster change comes first) and for an imported season.</summary>
+    [Authorize(Roles = "Commissioner,Sysadmin")]
+    [HttpDelete("seasons/{seasonID:int}/signups/{userID:int}", Name = "WithdrawSignupByStaff")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict, "application/problem+json")]
+    public async Task<IActionResult> WithdrawSignupByStaff([FromRoute] int seasonID, [FromRoute] int userID, CancellationToken ct)
+    {
+        await _signupsService.WithdrawSignupByStaff(seasonID, userID, ct);
+        return NoContent();
+    }
+
+    private static SignupRequestDto StaffRequest(int seasonID, int userID, SignupBodyDto signup) => new()
+    {
+        SeasonID = seasonID,
+        UserID = userID,
+        TeamName = signup.TeamName,
+        WillCaptain = signup.WillCaptain,
+        RequiresAssistanceDrafting = signup.RequiresAssistanceDrafting,
+        Timeslots = signup.Timeslots,
+    };
+
     private int GetUserID()
     {
         var userIDStr = User.FindFirstValue(ClaimTypes.NameIdentifier);

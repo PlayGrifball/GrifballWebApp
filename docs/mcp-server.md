@@ -121,6 +121,10 @@ done by someone (a schedule applied, a job paused) is the token's user name (`To
 | `create_season_bracket` | Commissioner, Sysadmin | Makes the playoff bracket (refused once it's played) |
 | `seed_season_bracket` | Commissioner, Sysadmin | Seeds the bracket by the standings |
 | `set_captains_locked` | Commissioner, Sysadmin | Locks or unlocks the draft's captains |
+| `get_player_signup` | Commissioner, Sysadmin | A player's signup for a season as staff see it, with every timeslot the season offers (a player with no signup gets none checked) |
+| `add_season_signup` | Commissioner, Sysadmin | Adds a signup for a player with a gamertag, also after signups close; never for an imported season |
+| `change_season_signup` | Commissioner, Sysadmin | Corrects a signup's team name, will captain, needs drafting help and timeslots |
+| `withdraw_season_signup` | Commissioner, Sysadmin | Withdraws a signup; refused, with the reason, for a player already on a team |
 | `decide_gamertag_claim` | Sysadmin | Approves or rejects a gamertag claim |
 | `reopen_gamertag_claim` | Sysadmin | Takes a claim's rejection back: it's pending again |
 | `set_user_gamertag` | Sysadmin | Sets a user's gamertag by site user ID or Discord ID, with the rules a verification follows (a player proves theirs: `/verify`). A Discord user with no account gets one made (give `discordUsername`), or takes over the account signed in with their Discord or a placeholder linked to them |

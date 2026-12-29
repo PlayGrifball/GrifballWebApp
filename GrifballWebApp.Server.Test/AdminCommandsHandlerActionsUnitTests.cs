@@ -79,7 +79,8 @@ public class AdminCommandsHandlerActionsUnitTests : SqliteGrifballContextFixture
             new JobsService(_schedulers, history, new RecurringJobs(), time),
             new GamertagClaimService(Db, Substitute.For<IUserMergeService>(), null, time),
             Substitute.For<IDataPullService>(),
-            Urls());
+            Urls(),
+            new GrifballWebApp.Application.Signups.SignupsService(Db, time));
     }
 
     private async Task<(CommandContextRecorder Discord, User Caller)> Caller(params string[] roles)
@@ -523,6 +524,106 @@ public class AdminCommandsHandlerActionsUnitTests : SqliteGrifballContextFixture
         {
             Assert.That(sysadmin.Modal().CustomId, Is.EqualTo(GrifballWebApp.Infrastructure.Discord.DiscordModalsContants.ClaimRejectWithParams(claim.GamertagClaimID)));
             Assert.That(none.Message().Content, Is.EqualTo(AdminCommandsHandler.NoClaimPending));
+        }
+    }
+
+    private static GrifballWebApp.Server.Test.CommandContextRecorder Another(ulong discordUserId) => new(discordUserId);
+
+    [Test]
+    public async Task SignupAdd_OpensTheSignupFormForThePlayer_AndRefusesAPlayerAlreadySignedUp()
+    {
+        var (staff, _) = await Caller(DiscordCaller.Roles.Commissioner);
+        var again = Another(42);
+        var season = await AddSeason("Winter");
+        var late = await AddUser(60, "LatePlayer");
+        var signed = await AddUser(61, "SignedPlayer");
+        Db.Set<SeasonSignup>().Add(SeasonSignup.Seed(season.SeasonID, signed.Id, teamName: "Mine", willCaptain: true));
+        await Db.SaveChangesAsync();
+        var handler = await Handler();
+
+        await handler.SignupAdd(staff.Context, season.SeasonID.ToString(), "LatePlayer");
+        await handler.SignupAdd(again.Context, season.SeasonID.ToString(), "SignedPlayer");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(staff.Modal().CustomId, Is.EqualTo(GrifballWebApp.Infrastructure.Discord.DiscordModalsContants.StaffSignupWithParams(
+                GrifballWebApp.Infrastructure.Discord.DiscordModalsContants.StaffSignupAdd, season.SeasonID, late.Id)));
+            Assert.That(staff.Modal().Title, Is.EqualTo("Add a signup: LatePlayer"));
+            Assert.That(Typed(staff.Modal(), GrifballWebApp.Server.Signups.SignupButtonHandler.TeamNameInput), Is.Null);
+            Assert.That(again.Message().Content, Does.Contain("already signed up"));
+        }
+    }
+
+    [Test]
+    public async Task SignupEdit_OpensTheFormFilledIn_AndRefusesAPlayerWithNoSignup()
+    {
+        var (staff, _) = await Caller(DiscordCaller.Roles.Commissioner);
+        var none = Another(42);
+        var season = await AddSeason("Winter");
+        var signed = await AddUser(61, "SignedPlayer");
+        await AddUser(62, "NoSignup");
+        Db.Set<SeasonSignup>().Add(SeasonSignup.Seed(season.SeasonID, signed.Id, teamName: "Mine", willCaptain: true));
+        await Db.SaveChangesAsync();
+        var handler = await Handler();
+
+        await handler.SignupEdit(staff.Context, season.SeasonID.ToString(), "SignedPlayer");
+        await handler.SignupEdit(none.Context, season.SeasonID.ToString(), "NoSignup");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(staff.Modal().CustomId, Is.EqualTo(GrifballWebApp.Infrastructure.Discord.DiscordModalsContants.StaffSignupWithParams(
+                GrifballWebApp.Infrastructure.Discord.DiscordModalsContants.StaffSignupEdit, season.SeasonID, signed.Id)));
+            Assert.That(Typed(staff.Modal(), GrifballWebApp.Server.Signups.SignupButtonHandler.TeamNameInput), Is.EqualTo("Mine"));
+            Assert.That(none.Message().Content, Does.Contain("no signup"));
+        }
+    }
+
+    [Test]
+    public async Task SignupAddAndEdit_AreRefusedToOthers_AndForAnUnknownPlayerOrSeason_BeforeTheFormOpens()
+    {
+        var (player, _) = await Caller(DiscordCaller.Roles.Player);
+        var season = await AddSeason("Winter");
+        await AddUser(43, "Commish", DiscordCaller.Roles.Commissioner);
+        var noPlayer = Another(43);
+        var noSeason = Another(43);
+        var handler = await Handler();
+
+        await handler.SignupAdd(player.Context, season.SeasonID.ToString(), "Commish");
+        await handler.SignupAdd(noPlayer.Context, season.SeasonID.ToString(), "Nobody");
+        await handler.SignupEdit(noSeason.Context, "99999", "Commish");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(player.Message().Content, Is.EqualTo(DiscordCaller.MissingRole(DiscordCaller.Roles.Staff)));
+            Assert.That(noPlayer.Message().Content, Is.EqualTo(AdminCommandsHandler.NoSuchPlayer));
+            Assert.That(noSeason.Message().Content, Is.EqualTo(CommandLookups.NoSuchSeason));
+        }
+    }
+
+    [Test]
+    public async Task SignupWithdraw_RemovesTheSignup_ButNotOfAPlayerOnATeam()
+    {
+        var (staff, _) = await Caller(DiscordCaller.Roles.Commissioner);
+        var refused = Another(42);
+        var season = await AddSeason("Winter");
+        var free = await AddUser(60, "FreePlayer");
+        var rostered = await AddUser(61, "RosteredPlayer");
+        Db.Set<SeasonSignup>().AddRange(SeasonSignup.Seed(season.SeasonID, free.Id), SeasonSignup.Seed(season.SeasonID, rostered.Id));
+        var team = Team.Seed("Home", season.SeasonID);
+        team.AddPlayer(rostered.Id);
+        Db.Teams.Add(team);
+        await Db.SaveChangesAsync();
+        var handler = await Handler();
+
+        await handler.SignupWithdraw(staff.Context, season.SeasonID.ToString(), "FreePlayer");
+        var ex = Assert.ThrowsAsync<SeasonRefusedException>(() => handler.SignupWithdraw(refused.Context, season.SeasonID.ToString(), "RosteredPlayer"));
+
+        var left = await Db.SeasonSignups.AsNoTracking().Select(s => s.UserID).ToListAsync();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(staff.Content(), Is.EqualTo("The signup is withdrawn."));
+            Assert.That(ex.Message, Does.Contain("take them off the roster first"));
+            Assert.That(left, Is.EqualTo(new List<int> { rostered.Id }));
         }
     }
 }

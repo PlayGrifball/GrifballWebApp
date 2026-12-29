@@ -126,6 +126,36 @@ public class AdminCommands : ApplicationCommandModule<ApplicationCommandContext>
             => _handler.LockCaptains(Context.ToDiscordContext(), season, @lock: false);
     }
 
+    [SubSlashCommand("signup", "A player's season signup, also after signups close")]
+    public class Signup : ApplicationCommandModule<ApplicationCommandContext>
+    {
+        private const string PlayerDescription = "The player";
+        private readonly AdminCommandsHandler _handler;
+
+        public Signup(AdminCommandsHandler handler)
+        {
+            _handler = handler;
+        }
+
+        [SubSlashCommand("add", "Sign a player up (a form asks for their choices)")]
+        public Task Add(
+            [SlashCommandParameter(Description = PlayerDescription, AutocompleteProviderType = typeof(PlayerAutocomplete))] string player,
+            [SlashCommandParameter(Description = UpcomingSeasonDescription, AutocompleteProviderType = typeof(StaffSeasonAutocomplete))] string? season = null)
+            => _handler.SignupAdd(Context.ToDiscordContext(), season, player);
+
+        [SubSlashCommand("edit", "Correct a player's signup (a form shows their choices)")]
+        public Task Edit(
+            [SlashCommandParameter(Description = PlayerDescription, AutocompleteProviderType = typeof(PlayerAutocomplete))] string player,
+            [SlashCommandParameter(Description = UpcomingSeasonDescription, AutocompleteProviderType = typeof(StaffSeasonAutocomplete))] string? season = null)
+            => _handler.SignupEdit(Context.ToDiscordContext(), season, player);
+
+        [SubSlashCommand("withdraw", "Withdraw a player's signup (refused for a player already on a team)")]
+        public Task Withdraw(
+            [SlashCommandParameter(Description = PlayerDescription, AutocompleteProviderType = typeof(PlayerAutocomplete))] string player,
+            [SlashCommandParameter(Description = UpcomingSeasonDescription, AutocompleteProviderType = typeof(StaffSeasonAutocomplete))] string? season = null)
+            => _handler.SignupWithdraw(Context.ToDiscordContext(), season, player);
+    }
+
     [SubSlashCommand("schedule", "Schedule recommendations")]
     public class Schedule : ApplicationCommandModule<ApplicationCommandContext>
     {

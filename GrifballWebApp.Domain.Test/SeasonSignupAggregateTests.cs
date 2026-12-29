@@ -20,6 +20,7 @@ public class SeasonSignupAggregateTests
     private static readonly int[] expectedArray3 = new[] { 1 };
     private static readonly int[] expectedArray4 = new[] { 2 };
     private static readonly int[] expectedArray5 = new[] { 1, 3 };
+    private static readonly int[] RefusedNine = [9];
 
     /// <summary>A season with signups open from <see cref="Open"/> to <see cref="Close"/>, offering the timeslots 1, 2 and 3.</summary>
     private static Season OpenSeason(int seasonID = 5)
@@ -249,6 +250,115 @@ public class SeasonSignupAggregateTests
             Assert.That(of(SeasonSignup.Seed(5, 7)), Is.True);
             Assert.That(of(SeasonSignup.Seed(5, 8)), Is.False);
             Assert.That(of(SeasonSignup.Seed(6, 7)), Is.False);
+        }
+    }
+
+    private static Season ImportedSeason() => Season.Imported("wb/Stats", "Winter League 2023", 2, 1, null, "https://sheets/wb", SeasonFormat.LeagueSeason);
+
+    private static IReadOnlyList<IDomainEvent> EventsOf(SeasonSignup signup) => ((IHasDomainEvents)signup).DomainEvents;
+
+    [Test]
+    public void AddByStaff_AfterSignupsClose_AddsTheSignup_AndSaysStaffDidIt()
+    {
+        var outcome = SeasonSignup.AddByStaff(OpenSeason(), 7, Close.AddDays(3), Choices("  Late Hammers ", true, true, 1, 3));
+
+        var signup = outcome.Signup!;
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(outcome.Result, Is.EqualTo(SignupResult.SignedUp));
+            Assert.That((signup.SeasonID, signup.UserID, signup.Timestamp), Is.EqualTo((5, 7, Close.AddDays(3))));
+            Assert.That(signup.TeamName, Is.EqualTo("Late Hammers"));
+            Assert.That(Timeslots(signup), Is.EqualTo(expectedArray5));
+            Assert.That(EventsOf(signup), Is.EqualTo(new IDomainEvent[] { new PlayerSignedUp(signup, ByStaff: true) }));
+        }
+    }
+
+    [Test]
+    public void AddByStaff_Refuses_AnImportedSeason_ATooLongCaptainsName_AndATimeslotTheSeasonLacks()
+    {
+        var imported = SeasonSignup.AddByStaff(ImportedSeason(), 7, During, Choices());
+        var tooLong = SeasonSignup.AddByStaff(OpenSeason(), 7, During, Choices(new string('x', Team.TeamNameMaxLength + 1), willCaptain: true));
+        var notOffered = SeasonSignup.AddByStaff(OpenSeason(), 7, During, Choices(null, false, false, 1, 9));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(imported.Result, Is.EqualTo(SignupResult.SeasonImported));
+            Assert.That(tooLong.Result, Is.EqualTo(SignupResult.TeamNameTooLong));
+            Assert.That(notOffered.Result, Is.EqualTo(SignupResult.TimeslotsNotOffered));
+            Assert.That(notOffered.RefusedTimeslots, Is.EqualTo(RefusedNine));
+            Assert.That(new[] { imported.Signup, tooLong.Signup, notOffered.Signup }, Is.All.Null);
+        }
+    }
+
+    [Test]
+    public void ChangeByStaff_AfterSignupsClose_ChangesTheChoices_KeepsWhenTheyJoined()
+    {
+        var signup = SeasonSignup.SignUp(OpenSeason(), 7, During, Choices("Old", true, false, 1)).Signup!;
+        ((IHasDomainEvents)signup).ClearDomainEvents();
+
+        var outcome = signup.ChangeByStaff(OpenSeason(), Choices("New", true, true, 2, 3));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(outcome.Result, Is.EqualTo(SignupResult.Changed));
+            Assert.That(signup.Timestamp, Is.EqualTo(During));
+            Assert.That(signup.TeamName, Is.EqualTo("New"));
+            Assert.That(signup.RequiresAssistanceDrafting, Is.True);
+            Assert.That(Timeslots(signup), Is.EqualTo(expectedArray0));
+            Assert.That(EventsOf(signup), Is.EqualTo(new IDomainEvent[] { new SignupChanged(signup, ByStaff: true) }));
+        }
+    }
+
+    [Test]
+    public void ChangeByStaff_Refuses_AnImportedSeason_ATooLongName_AndANewTimeslotTheSeasonLacks_ButKeepsOneItNoLongerOffers()
+    {
+        var signup = SeasonSignup.Seed(5, 7, timeslots: [1, 8]);
+
+        var kept = signup.ChangeByStaff(OpenSeason(), Choices(null, false, false, 1, 8, 2));
+        var notOffered = signup.ChangeByStaff(OpenSeason(), Choices(null, false, false, 9));
+        var tooLong = signup.ChangeByStaff(OpenSeason(), Choices(new string('x', Team.TeamNameMaxLength + 1), willCaptain: true));
+        var imported = SeasonSignup.Seed(0, 7).ChangeByStaff(ImportedSeason(), Choices());
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(kept.Result, Is.EqualTo(SignupResult.Changed));
+            Assert.That(notOffered.Result, Is.EqualTo(SignupResult.TimeslotsNotOffered));
+            Assert.That(notOffered.RefusedTimeslots, Is.EqualTo(RefusedNine));
+            Assert.That(tooLong.Result, Is.EqualTo(SignupResult.TeamNameTooLong));
+            Assert.That(imported.Result, Is.EqualTo(SignupResult.SeasonImported));
+        }
+    }
+
+    [Test]
+    public void ChangeByStaff_ForAnotherSeason_Throws()
+        => Assert.Throws<ArgumentException>(() => SeasonSignup.Seed(6, 7).ChangeByStaff(OpenSeason(), Choices()));
+
+    [Test]
+    public void WithdrawByStaff_OffEveryTeam_Withdraws_AndSaysStaffDidIt()
+    {
+        var signup = SeasonSignup.Seed(5, 7);
+
+        var result = signup.WithdrawByStaff(OpenSeason(), isOnATeam: false);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result, Is.EqualTo(SignupResult.Withdrawn));
+            Assert.That(EventsOf(signup), Is.EqualTo(new IDomainEvent[] { new SignupWithdrawn(signup, ByStaff: true) }));
+        }
+    }
+
+    [Test]
+    public void WithdrawByStaff_OfAPlayerOnATeam_OrOfAnImportedSeason_IsRefused_AndRaisesNothing()
+    {
+        var onATeam = SeasonSignup.Seed(5, 7);
+        var imported = SeasonSignup.Seed(0, 7);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(onATeam.WithdrawByStaff(OpenSeason(), isOnATeam: true), Is.EqualTo(SignupResult.OnATeam));
+            Assert.That(imported.WithdrawByStaff(ImportedSeason(), isOnATeam: false), Is.EqualTo(SignupResult.SeasonImported));
+            Assert.That(EventsOf(onATeam), Is.Empty);
+            Assert.That(EventsOf(imported), Is.Empty);
         }
     }
 }

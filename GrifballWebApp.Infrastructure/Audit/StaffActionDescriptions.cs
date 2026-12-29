@@ -52,6 +52,10 @@ internal static class StaffActionDescriptions
         ? $"{UserLabel(e.UserID)} to round {e.Round} of {TeamName(e.To)}"
         : $"{UserLabel(e.UserID)} from {TeamName(e.From)} to {TeamName(e.To)}, round {e.Round}", e.UserID);
 
+    public static StaffActionEntry Of(PlayerSignedUp e) => ForSignup("Signup added", e.Signup, "added to");
+    public static StaffActionEntry Of(SignupChanged e) => ForSignup("Signup changed", e.Signup, "changed in");
+    public static StaffActionEntry Of(SignupWithdrawn e) => ForSignup("Signup withdrawn", e.Signup, "withdrawn from");
+
     public static StaffActionEntry Of(SeasonMatchCreated e) => ForMatch("Match created", e.Match, MatchName(e.Match));
     public static StaffActionEntry Of(SeasonMatchCanceled e) => ForMatch("Match canceled", e.Match, MatchName(e.Match), SeasonLink(e.Match.SeasonID));
     public static StaffActionEntry Of(SeasonMatchScheduled e) => ForMatch("Match scheduled", e.Match,
@@ -159,6 +163,11 @@ internal static class StaffActionDescriptions
     // A canceled match has no page left: the caller gives the season's link instead
     private static StaffActionEntry ForMatch(string action, SeasonMatch match, string summary, string? link = null)
         => new(action, $"match:{match.SeasonMatchID}", summary, link ?? MatchLink(match.SeasonMatchID));
+
+    // A player's login name is never written: the player is their ID
+    private static StaffActionEntry ForSignup(string action, SeasonSignup signup, string what)
+        => new(action, $"signup:{signup.SeasonID}:{signup.UserID}", $"{UserLabel(signup.UserID)} {what} the signups of {(signup.Season is { } season ? SeasonName(season) : $"Season {signup.SeasonID}")}",
+            $"/season/{signup.SeasonID}/signups");
 
     private static StaffActionEntry ForFlag(string action, StatFlag flag)
         => new(action, $"flag:{flag.StatFlagID}", $"Flag {flag.StatFlagID}: {flag.Reason}", "/stat-flags");

@@ -96,14 +96,14 @@ public sealed record SeasonMatchResultChanged(SeasonMatch Match) : IDomainEvent;
 /// <summary>The games of the series changed: one reported, renumbered or taken out, or all of them cleared.</summary>
 public sealed record SeriesGamesChanged(SeasonMatch Match) : IDomainEvent;
 
-/// <summary>A player signed up for a season, or a signup was copied to another season.</summary>
-public sealed record PlayerSignedUp(SeasonSignup Signup) : IDomainEvent;
+/// <summary>A player signed up for a season, or a signup was copied to another season. <paramref name="ByStaff"/>: staff added it for the player.</summary>
+public sealed record PlayerSignedUp(SeasonSignup Signup, bool ByStaff = false) : IDomainEvent;
 
-/// <summary>A player changed their signup, or a merge moved it to the account kept.</summary>
-public sealed record SignupChanged(SeasonSignup Signup) : IDomainEvent;
+/// <summary>A player changed their signup, or a merge moved it to the account kept. <paramref name="ByStaff"/>: staff corrected it.</summary>
+public sealed record SignupChanged(SeasonSignup Signup, bool ByStaff = false) : IDomainEvent;
 
-/// <summary>The signup is about to go (<see cref="SeasonSignup.Withdraw"/>): the player withdrew, or a merge or a copy replaced it.</summary>
-public sealed record SignupWithdrawn(SeasonSignup Signup) : IDomainEvent;
+/// <summary>The signup is about to go (<see cref="SeasonSignup.Withdraw"/>): the player withdrew, or a merge or a copy replaced it, or (<paramref name="ByStaff"/>) staff withdrew it.</summary>
+public sealed record SignupWithdrawn(SeasonSignup Signup, bool ByStaff = false) : IDomainEvent;
 
 /// <summary>A reschedule of a match was asked for.</summary>
 public sealed record RescheduleRequested(MatchReschedule Reschedule) : IDomainEvent;

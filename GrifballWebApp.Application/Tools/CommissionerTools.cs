@@ -7,6 +7,7 @@ using GrifballWebApp.Application.Reschedule;
 using GrifballWebApp.Application.Scheduler;
 using GrifballWebApp.Application.SeasonMatchPage;
 using GrifballWebApp.Application.Seasons;
+using GrifballWebApp.Application.Signups;
 using GrifballWebApp.Application.Teams;
 
 namespace GrifballWebApp.Application.Tools;
@@ -29,11 +30,13 @@ public class CommissionerTools
     private readonly TeamService _teams;
     private readonly ScheduleRecommendations _recommendations;
     private readonly IScheduleRecommendationRuns _runs;
+    private readonly SignupsService _signups;
 
     public CommissionerTools(ToolCaller caller, SeasonService seasons, SeasonVisibility visibility, RescheduleService reschedules,
         SeasonMatchService seasonMatches, MatchPlannerService matchPlanner, IBracketService brackets, TeamService teams,
-        ScheduleRecommendations recommendations, IScheduleRecommendationRuns runs)
+        ScheduleRecommendations recommendations, IScheduleRecommendationRuns runs, SignupsService signups)
     {
+        _signups = signups;
         _recommendations = recommendations;
         _runs = runs;
         _caller = caller;
@@ -212,4 +215,61 @@ public class CommissionerTools
             ? $"{count} matches are scheduled."
             : throw new ToolException($"There is no recommendation {recommendationID}, or it was applied already.");
     }
+
+    [Description("Adds a signup for a player, as the season's Signups page does, also after signups close (a late player). The player needs a gamertag and no signup yet; "
+        + "never for a season imported from the historical archive. get_player_signup lists the season's timeslot IDs. Commissioners and sysadmins.")]
+    [ToolRoles(SiteRoles.Commissioner, SiteRoles.Sysadmin)]
+    public async Task<string> AddSeasonSignup(
+        [Description("The player's user ID.")] int userID,
+        [Description("The name the player wants for their team, if they captain one; none if left out.")] string? teamName = null,
+        [Description("Whether the player will captain a team.")] bool willCaptain = false,
+        [Description("Whether the player, a captain, needs help drafting; ignored unless they will captain.")] bool needsDraftingHelp = false,
+        [Description("The IDs of the season's timeslots the player can play (get_player_signup lists them); none if left out.")] int[]? timeslotIDs = null,
+        [Description("The season's ID; left out, the next season to start, else the running one.")] int? seasonID = null,
+        CancellationToken ct = default)
+    {
+        _caller.RequireRolesOf();
+        await _signups.AddSignupByStaff(await Request(seasonID, userID, teamName, willCaptain, needsDraftingHelp, timeslotIDs, ct), ct);
+        return "The signup is added.";
+    }
+
+    [Description("Corrects a player's signup (team name, will captain, needs drafting help, timeslots): what is given replaces what it had, so give all of it (get_player_signup shows it). "
+        + "Also after signups close; never for an imported season. Commissioners and sysadmins.")]
+    [ToolRoles(SiteRoles.Commissioner, SiteRoles.Sysadmin)]
+    public async Task<string> ChangeSeasonSignup(
+        [Description("The player's user ID.")] int userID,
+        [Description("The name the player wants for their team, if they captain one; none if left out.")] string? teamName = null,
+        [Description("Whether the player will captain a team.")] bool willCaptain = false,
+        [Description("Whether the player, a captain, needs help drafting; ignored unless they will captain.")] bool needsDraftingHelp = false,
+        [Description("The IDs of the season's timeslots the player can play; none if left out.")] int[]? timeslotIDs = null,
+        [Description("The season's ID; left out, the next season to start, else the running one.")] int? seasonID = null,
+        CancellationToken ct = default)
+    {
+        _caller.RequireRolesOf();
+        await _signups.ChangeSignupByStaff(await Request(seasonID, userID, teamName, willCaptain, needsDraftingHelp, timeslotIDs, ct), ct);
+        return "The signup is saved.";
+    }
+
+    [Description("Withdraws a player's signup, as the season's Signups page does. Refused, with the reason, for a player already on one of the season's teams (take them off the roster first) "
+        + "and for an imported season. Commissioners and sysadmins.")]
+    [ToolRoles(SiteRoles.Commissioner, SiteRoles.Sysadmin)]
+    public async Task<string> WithdrawSeasonSignup(
+        [Description("The player's user ID.")] int userID,
+        [Description("The season's ID; left out, the next season to start, else the running one.")] int? seasonID = null,
+        CancellationToken ct = default)
+    {
+        _caller.RequireRolesOf();
+        await _signups.WithdrawSignupByStaff(await Season(seasonID, SeasonPurpose.Upcoming, ct), userID, ct);
+        return "The signup is withdrawn.";
+    }
+
+    private async Task<SignupRequestDto> Request(int? seasonID, int userID, string? teamName, bool willCaptain, bool needsDraftingHelp, int[]? timeslotIDs, CancellationToken ct) => new()
+    {
+        SeasonID = await Season(seasonID, SeasonPurpose.Upcoming, ct),
+        UserID = userID,
+        TeamName = teamName,
+        WillCaptain = willCaptain,
+        RequiresAssistanceDrafting = needsDraftingHelp,
+        Timeslots = [.. (timeslotIDs ?? []).Distinct().Select(id => new TimeslotDto { OptionID = id, IsChecked = true })],
+    };
 }

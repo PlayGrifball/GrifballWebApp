@@ -22,6 +22,7 @@ using GrifballWebApp.Application.Tools;
 using GrifballWebApp.Application.Profile;
 using GrifballWebApp.Domain.Archive;
 using GrifballWebApp.Domain.League;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using NSubstitute;
 using HaloMatch = GrifballWebApp.Domain.Halo.Match;
@@ -74,7 +75,7 @@ public class StaffToolsUnitTests : SqliteGrifballContextFixture
     private StaffTools Staff(ToolCaller caller)
     {
         var reschedules = new RescheduleService(Db, Substitute.For<IOutbox>());
-        return new(caller, new CommissionerDashboardService(reschedules, new EventOrganizerService(Db), new StaffStatFlagService(Db), new GrifballWebApp.Application.Commissioner.SeasonDashboardService(Db), new GrifballWebApp.Application.Audit.StaffActionService(Db)), Claims(), Seasons(), Visibility(), Recommendations(), _runs, _jobs, Duplicates(), AuditedMerges());
+        return new(caller, new CommissionerDashboardService(reschedules, new EventOrganizerService(Db), new StaffStatFlagService(Db), new GrifballWebApp.Application.Commissioner.SeasonDashboardService(Db), new GrifballWebApp.Application.Audit.StaffActionService(Db)), Claims(), Seasons(), Visibility(), Recommendations(), _runs, _jobs, Duplicates(), AuditedMerges(), new GrifballWebApp.Application.Signups.SignupsService(Db));
     }
 
     private GamertagClaimService Claims() => new(Db, Substitute.For<IUserMergeService>(), null);
@@ -83,7 +84,7 @@ public class StaffToolsUnitTests : SqliteGrifballContextFixture
         new RescheduleService(Db, Substitute.For<IOutbox>()),
         new SeasonMatchService(Db, _dataPull, Substitute.For<IBracketService>(), new ChampionshipService(Db)),
         new MatchPlannerService(Db), _brackets,
-        new TeamService(Db, Substitute.For<IDatabaseLocks>()), Recommendations(), _runs);
+        new TeamService(Db, Substitute.For<IDatabaseLocks>()), Recommendations(), _runs, new GrifballWebApp.Application.Signups.SignupsService(Db));
 
     private SysadminTools Sysadmins(ToolCaller caller) => new(caller, Claims(), _dataPull, new MatchDetailsService(Db), _jobs, _setGamertag, Db, _discordSetter, Duplicates(), _userMerges, AuditedMerges());
 
@@ -105,6 +106,10 @@ public class StaffToolsUnitTests : SqliteGrifballContextFixture
             await Assert.ThrowsAsync<ToolException>(() => Commissioners(Player).DecideReschedule(1, true)),
             await Assert.ThrowsAsync<ToolException>(() => Commissioners(Player).ForfeitSeasonMatch(match, "home")),
             await Assert.ThrowsAsync<ToolException>(() => Sysadmins(Commissioner).RefreshMedals()),
+            await Assert.ThrowsAsync<ToolException>(() => Commissioners(Player).AddSeasonSignup(5)),
+            await Assert.ThrowsAsync<ToolException>(() => Commissioners(Player).ChangeSeasonSignup(5)),
+            await Assert.ThrowsAsync<ToolException>(() => Commissioners(Player).WithdrawSeasonSignup(5)),
+            await Assert.ThrowsAsync<ToolException>(() => Staff(Player).GetPlayerSignup(5)),
         };
 
         Assert.That(refusals.Select(r => r!.Message), Has.All.StartWith("Only a"));
@@ -623,6 +628,32 @@ public class StaffToolsUnitTests : SqliteGrifballContextFixture
             Assert.That(merges.TotalCount, Is.Zero);
             Assert.That(refusedPairs!.Message, Does.StartWith("Only a"));
             Assert.That(refusedMerges!.Message, Does.StartWith("Only a"));
+        }
+    }
+
+    [Test]
+    public async Task TheSignupTools_AddCorrectAndWithdrawAPlayersSignup_AfterSignupsClose()
+    {
+        var season = await AddSeason("Winter");
+        var player = await AddUser(70, "LatePlayer");
+        var tools = Commissioners(Commissioner);
+
+        var blank = await Staff(Commissioner).GetPlayerSignup(player.Id, season.SeasonID);
+        var added = await tools.AddSeasonSignup(player.Id, "Late Ones", willCaptain: true, seasonID: season.SeasonID);
+        var changed = await tools.ChangeSeasonSignup(player.Id, "Later Ones", willCaptain: true, needsDraftingHelp: true, seasonID: season.SeasonID);
+        var shown = await Staff(Commissioner).GetPlayerSignup(player.Id, season.SeasonID);
+        var again = await Assert.ThrowsAsync<SeasonRefusedException>(() => tools.AddSeasonSignup(player.Id, seasonID: season.SeasonID));
+        var withdrawn = await tools.WithdrawSeasonSignup(player.Id, season.SeasonID);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(blank.PersonName, Is.EqualTo("LatePlayer"));
+            Assert.That(added, Is.EqualTo("The signup is added."));
+            Assert.That(changed, Is.EqualTo("The signup is saved."));
+            Assert.That((shown.TeamName, shown.WillCaptain, shown.RequiresAssistanceDrafting), Is.EqualTo(("Later Ones", true, true)));
+            Assert.That(again!.Status, Is.EqualTo(StatusCodes.Status409Conflict));
+            Assert.That(withdrawn, Is.EqualTo("The signup is withdrawn."));
+            Assert.That(await Db.SeasonSignups.AnyAsync(), Is.False);
         }
     }
 }

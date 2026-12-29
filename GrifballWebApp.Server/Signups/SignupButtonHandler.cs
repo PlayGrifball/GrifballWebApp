@@ -121,13 +121,14 @@ public class SignupButtonHandler
             .AsNoTracking()
             .FirstOrDefaultAsync();
         var timeslots = await _signupsService.GetTimeslots(seasonId, 0, userId);
-        await context.Interaction.SendResponseAsync(InteractionCallback.Modal(BuildModal(seasonId, signup, timeslots)));
+        await context.Interaction.SendResponseAsync(InteractionCallback.Modal(BuildModal(DiscordModalsContants.SignupWithParams(seasonId), "Season signup", signup, timeslots)));
     }
 
-    public static ModalProperties BuildModal(int seasonId, SignupResponseDto? signup, IEnumerable<TimeslotDto> timeslots)
+    /// <summary>The signup form: the player's own (the signup modal) and staff's for a player (<c>/admin signup</c>) share its fields and timeslot boxes.</summary>
+    public static ModalProperties BuildModal(string customId, string title, SignupResponseDto? signup, IEnumerable<TimeslotDto> timeslots)
     {
         var teamName = signup?.TeamName;
-        var modal = new ModalProperties(DiscordModalsContants.SignupWithParams(seasonId), "Season signup")
+        var modal = new ModalProperties(customId, title)
         {
             new LabelProperties("Team name (if you captain)", new TextInputProperties(TeamNameInput, TextInputStyle.Short)
             {
@@ -162,6 +163,13 @@ public class SignupButtonHandler
         return modal;
     }
 
+    /// <summary>The timeslots after the form: the ones it showed are as ticked, the rest as they were.</summary>
+    internal static void ApplyTicks(IEnumerable<TimeslotDto> timeslots, SubmittedForm form)
+    {
+        foreach (var slot in timeslots.Where(t => form.Shown.Contains(t.OptionID)))
+            slot.IsChecked = form.Ticked.Contains(slot.OptionID);
+    }
+
     private static IOrderedEnumerable<TimeslotDto> InWeekOrder(IEnumerable<TimeslotDto> timeslots)
         => timeslots.OrderBy(t => ((int)t.DayOfWeek + 6) % 7).ThenBy(t => t.Time);
 
@@ -178,8 +186,7 @@ public class SignupButtonHandler
 
         var form = SubmittedForm.Read(context.Components);
         var timeslots = await _signupsService.GetTimeslots(seasonId, 0, userId);
-        foreach (var slot in timeslots.Where(t => form.Shown.Contains(t.OptionID)))
-            slot.IsChecked = form.Ticked.Contains(slot.OptionID);
+        ApplyTicks(timeslots, form);
         var offered = timeslots.Select(t => t.OptionID).ToHashSet();
         var chosen = await _context.SeasonSignups
             .Where(Domain.League.SeasonSignup.Of(seasonId, userId))
@@ -220,7 +227,7 @@ public class SignupButtonHandler
     }
 
     /// <summary>The signup modal's answers. Time IDs that aren't numbers are left out: only the modal's own IDs count.</summary>
-    private sealed record SubmittedForm(string? TeamName, bool WillCaptain, bool DraftHelp, HashSet<int> Shown, HashSet<int> Ticked)
+    internal sealed record SubmittedForm(string? TeamName, bool WillCaptain, bool DraftHelp, HashSet<int> Shown, HashSet<int> Ticked)
     {
         public static SubmittedForm Read(IEnumerable<IModalComponent> components)
         {

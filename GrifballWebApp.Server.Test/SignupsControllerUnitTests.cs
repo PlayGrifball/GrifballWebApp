@@ -37,6 +37,19 @@ public class SignupsControllerUnitTests
     }
 
     [Test]
+    public void Authorization_StaffSignupActionsRequireCommissionerOrSysadmin()
+    {
+        var t = typeof(SignupsController);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ControllerTestHelpers.ActionAuthorize(t, nameof(SignupsController.GetSignupForStaff))!.Roles, Is.EqualTo("Commissioner,Sysadmin"));
+            Assert.That(ControllerTestHelpers.ActionAuthorize(t, nameof(SignupsController.AddSignupByStaff))!.Roles, Is.EqualTo("Commissioner,Sysadmin"));
+            Assert.That(ControllerTestHelpers.ActionAuthorize(t, nameof(SignupsController.ChangeSignupByStaff))!.Roles, Is.EqualTo("Commissioner,Sysadmin"));
+            Assert.That(ControllerTestHelpers.ActionAuthorize(t, nameof(SignupsController.WithdrawSignupByStaff))!.Roles, Is.EqualTo("Commissioner,Sysadmin"));
+        }
+    }
+
+    [Test]
     public async Task UserScopedActions_WithoutUser_Unauthorized()
     {
         _controller.WithAnonymousUser();

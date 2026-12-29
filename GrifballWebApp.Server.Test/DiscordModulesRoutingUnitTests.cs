@@ -183,7 +183,7 @@ public class DiscordModulesRoutingUnitTests : SqliteGrifballContextFixture
                 new GrifballWebApp.Application.StatFlags.StaffStatFlagService(Db), new GrifballWebApp.Application.Commissioner.SeasonDashboardService(Db), new GrifballWebApp.Application.Audit.StaffActionService(Db)), seasonMatches, new MatchPlannerService(Db), brackets, teams,
             new ScheduleRecommendations(Db, _time), new GrifballWebApp.Infrastructure.Scheduler.ScheduleRecommendationRuns(new OnDemandJobs(schedulers, history)),
             new JobsService(schedulers, history, new RecurringJobs().AddOnDemand<SeasonMatchPullJob>("season-match-pull", "Pulls a match's games"), _time),
-            new GamertagClaimService(Db, Substitute.For<IUserMergeService>(), null, _time), dataPull, urls);
+            new GamertagClaimService(Db, Substitute.For<IUserMergeService>(), null, _time), dataPull, urls, signups);
         _services = new ServiceCollection()
             .AddSingleton<ApplicationCommandService<ApplicationCommandContext>>(SlashCommands)
             .AddSingleton(new HelpCommandsHandler(SlashCommands, urls))

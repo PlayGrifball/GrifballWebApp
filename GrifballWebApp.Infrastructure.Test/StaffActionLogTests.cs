@@ -333,6 +333,35 @@ public class StaffActionLogTests : SqliteContextFixture
     }
 
     [Test]
+    public async Task ASignupStaffChange_IsLogged_ButAPlayersOwnCopyOrMergeIsNot()
+    {
+        var staff = await AddUser("staffer", "Commissioner");
+        var log = Log(staff.Id);
+        var signup = SeasonSignup.Seed(12, 9);
+        var signups = new SignupStaffActions(log);
+        IDomainEvent[] commit = [];
+        var ct = CancellationToken.None;
+
+        await signups.Handle(new PlayerSignedUp(signup), commit, ct);
+        await signups.Handle(new SignupChanged(signup), commit, ct);
+        await signups.Handle(new SignupWithdrawn(signup), commit, ct);
+        await Context.SaveChangesAsync();
+        var none = await Logged();
+        await signups.Handle(new PlayerSignedUp(signup, ByStaff: true), commit, ct);
+        await signups.Handle(new SignupChanged(signup, ByStaff: true), commit, ct);
+        await signups.Handle(new SignupWithdrawn(signup, ByStaff: true), commit, ct);
+        await Context.SaveChangesAsync();
+
+        var entries = await Logged();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(none, Is.Empty);
+            Assert.That(entries.Select(a => a.Action), Is.EqualTo(new List<string> { "Signup added", "Signup changed", "Signup withdrawn" }));
+            Assert.That(entries.Select(a => a.ActorUserID), Is.All.EqualTo(staff.Id));
+        }
+    }
+
+    [Test]
     public async Task APlayersChange_IsNotLogged_ByAnyWriter()
     {
         var player = await AddUser("player", "Player");
