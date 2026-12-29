@@ -13,9 +13,11 @@ public class TeamService
 {
     private readonly IApplicationDbContext _context;
     private readonly IDatabaseLocks _locks;
+    private readonly TimeProvider _time;
 
-    public TeamService(IApplicationDbContext context, IDatabaseLocks locks)
+    public TeamService(IApplicationDbContext context, IDatabaseLocks locks, TimeProvider? time = null)
     {
+        _time = time ?? TimeProvider.System;
         _locks = locks;
         _context = context;
     }
@@ -109,7 +111,7 @@ public class TeamService
             if (teamNameTaken)
                 teamName = $"{Truncate(teamName, TeamNameMaxLength - 5)} {Guid.NewGuid().ToString()[..4]}"; // Add a random suffix to make it unique
 
-            team = Team.Drafted(dto.SeasonID, Truncate(teamName, TeamNameMaxLength), dto.PersonID, dto.OrderNumber);
+            team = Team.Drafted(dto.SeasonID, Truncate(teamName, TeamNameMaxLength), dto.PersonID, dto.OrderNumber, _time.GetUtcNow().UtcDateTime);
             _context.Teams.Add(team);
             // The captain is one of the roster, which is saved with the team first (each points at the other)
             await _context.SaveChangesAsync(ct);
@@ -146,6 +148,7 @@ public class TeamService
         using var transaction = await _context.Database.BeginTransactionAsync(ct);
         await LockSeasonDraft(dto.SeasonID, ct);
         await ThrowIfCaptainsLocked(dto.SeasonID, ct);
+        await ThrowIfPlayed(dto.SeasonID, ct);
         // Grab the season's captained teams, in the captains' order
         var captainedTeams = await CaptainedTeams(dto.SeasonID, ct);
 
@@ -177,6 +180,7 @@ public class TeamService
     {
         using var transaction = await _context.Database.BeginTransactionAsync(ct);
         await LockSeasonDraft(dto.SeasonID, ct);
+        await ThrowIfPlayed(dto.SeasonID, ct);
         var team = await CaptainsTeam(seasonID: dto.SeasonID, captainID: dto.CaptainID, ct);
 
         // The pick goes, and the picks after it move up a round
@@ -198,6 +202,7 @@ public class TeamService
         // One pick at a time per season: without it two picks of one player (or two picks in one turn) both pass the
         // checks below before either is saved.
         await LockSeasonDraft(dto.SeasonID, ct);
+        await ThrowIfPlayed(dto.SeasonID, ct);
 
         var isPlayerAlreadyOnTeam = await _context.Teams.Rosters().AnyAsync(x => x.Team.SeasonID == dto.SeasonID && x.UserID == dto.PersonID, ct);
         if (isPlayerAlreadyOnTeam)
@@ -240,7 +245,7 @@ public class TeamService
         }
 
         // Always added at the end, or round 1 (a player on a team of the season was refused above)
-        team.Draft(dto.PersonID);
+        team.Draft(dto.PersonID, _time.GetUtcNow().UtcDateTime);
 
         // The draft channel hears of it in the same transaction (the event's DraftDiscordPosts, before it commits)
         await _context.SaveChangesAsync(ct);
@@ -270,6 +275,7 @@ public class TeamService
     {
         using var transaction = await _context.Database.BeginTransactionAsync(ct);
         await LockSeasonDraft(dto.SeasonID, ct);
+        await ThrowIfPlayed(dto.SeasonID, ct);
         var team = await CaptainsTeam(seasonID: dto.SeasonID, captainID: dto.NewCaptainID, ct);
 
         TeamRosterResult result;
@@ -313,6 +319,16 @@ public class TeamService
     {
         if (await AreCaptainsLocked(seasonID, ct))
             throw new TeamServiceException("Captains are locked for this season. Unlock them to change the captains");
+    }
+
+    /// <summary>
+    /// The draft's own changes keep nothing of who was on a team, so once the season's games have begun its rosters are
+    /// changed on the team's page (<see cref="RosterService"/>), which does: a game stays with the team it was played for.
+    /// </summary>
+    private async Task ThrowIfPlayed(int seasonID, CancellationToken ct)
+    {
+        if (await _context.SeasonMatches.AnyAsync(m => m.SeasonID == seasonID && m.SeriesGames.Any(), ct))
+            throw new TeamServiceException("The season's games have begun, so its draft is over. Change a roster on the team's page");
     }
 
     /// <summary>A person's name as the draft shows it (<see cref="GetTeams"/>, <see cref="UserNames.Pick"/>).</summary>

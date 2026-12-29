@@ -118,7 +118,7 @@ public static class GrifTools
     public static readonly Type[] QueuingHaloPulls = [typeof(HaloPullTools)];
 
     /// <summary>The classes of the tools that change the league's data (<see cref="ToolEffect.ChangesData"/>), each tool for its roles: staff's, and a captain's own.</summary>
-    public static readonly Type[] ChangingData = [typeof(CommissionerTools), typeof(SysadminTools), typeof(CaptainTools)];
+    public static readonly Type[] ChangingData = [typeof(CommissionerTools), typeof(RosterTools), typeof(SysadminTools), typeof(CaptainTools)];
 
     /// <summary>Every tool class, with what its tools do.</summary>
     public static IEnumerable<(Type Type, ToolEffect Effect)> All

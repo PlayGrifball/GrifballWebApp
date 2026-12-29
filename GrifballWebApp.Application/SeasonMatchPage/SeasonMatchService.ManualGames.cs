@@ -280,24 +280,26 @@ public partial class SeasonMatchService
     }
 
     /// <summary>
-    /// A rostered player plays for their team's side; a player on neither roster only stays on a game they were already
-    /// on (<paramref name="editing"/>).
+    /// A rostered player plays for their team's side, one who left it since too (one who was on both: either side); a player
+    /// never on either roster only stays on a game they were already on (<paramref name="editing"/>).
     /// </summary>
     private static void CheckRosters(List<ManualGamePlayerRequestDto> players, Dictionary<int, User> users, SeasonMatch seasonMatch, RecordedGame? editing)
     {
         var home = seasonMatch.HomeTeam!;
         var away = seasonMatch.AwayTeam!;
-        var homeRoster = home.TeamPlayers.Select(tp => tp.UserID).ToHashSet();
-        var awayRoster = away.TeamPlayers.Select(tp => tp.UserID).ToHashSet();
+        static HashSet<int> EverOn(Team team) => [.. team.TeamPlayers.Select(tp => tp.UserID), .. team.FormerPlayers.Select(tp => tp.UserID)];
+        var homeRoster = EverOn(home);
+        var awayRoster = EverOn(away);
         var alreadyOn = editing?.Participants.Select(p => p.UserID).ToHashSet() ?? [];
         foreach (var player in players)
         {
             var name = users[player.UserID].ToDisplayName() ?? users[player.UserID].UserName;
-            if (homeRoster.Contains(player.UserID) && !player.IsHomeTeam)
+            var (wasHome, wasAway) = (homeRoster.Contains(player.UserID), awayRoster.Contains(player.UserID));
+            if (wasHome && !wasAway && !player.IsHomeTeam)
                 throw new SeasonMatchActionNotAllowedException($"{name} is on {home.TeamName}'s roster: they can't play for {away.TeamName}");
-            if (awayRoster.Contains(player.UserID) && player.IsHomeTeam)
+            if (wasAway && !wasHome && player.IsHomeTeam)
                 throw new SeasonMatchActionNotAllowedException($"{name} is on {away.TeamName}'s roster: they can't play for {home.TeamName}");
-            if (!homeRoster.Contains(player.UserID) && !awayRoster.Contains(player.UserID) && !alreadyOn.Contains(player.UserID))
+            if (!wasHome && !wasAway && !alreadyOn.Contains(player.UserID))
                 throw new SeasonMatchActionNotAllowedException($"{name} is on neither team's roster");
         }
     }
@@ -387,7 +389,7 @@ public partial class SeasonMatchService
     private async Task ScoreSeriesAsync(SeasonMatch seasonMatch, CancellationToken ct, SeriesGame? moved = null)
     {
         // A rostered player without a gamertag can't have played a Waypoint match: they are left out, not a 500.
-        var rosters = await SeriesRosters.LoadAsync(_context, seasonMatch.HomeTeamID, seasonMatch.AwayTeamID, ct);
+        var players = await SeriesPlayers.LoadAsync(_context, seasonMatch.HomeTeamID, seasonMatch.AwayTeamID, ct);
 
         var orderedGames = await NumberGamesAsync(seasonMatch, moved, ct);
 
@@ -395,7 +397,7 @@ public partial class SeasonMatchService
         var awayScore = 0;
         foreach (var game in orderedGames)
         {
-            var (homeWon, awayWon) = Winners(game, seasonMatch, rosters);
+            var (homeWon, awayWon) = Winners(game, seasonMatch, players);
             if (homeWon)
                 homeScore++;
             if (awayWon)
@@ -415,10 +417,11 @@ public partial class SeasonMatchService
 
     /// <summary>Which side of the season match won a game of its series: a Waypoint match's by its players, a recorded
     /// game's by its sides' teams.</summary>
-    private static (bool HomeWon, bool AwayWon) Winners(SeriesGame game, SeasonMatch seasonMatch, SeriesRosters rosters)
+    private static (bool HomeWon, bool AwayWon) Winners(SeriesGame game, SeasonMatch seasonMatch, SeriesPlayers players)
     {
         if (game.Match is not null)
         {
+            var rosters = players.At(game.Match.StartTime);
             // The game being reported now must match the rosters exactly
             if (game.SeriesGameID == 0 && GetTeams(game.Match, rosters) is null)
                 throw new Exception("Unable to verify teams");
@@ -435,8 +438,8 @@ public partial class SeasonMatchService
     /// <summary>
     /// Which side of the season match won a Waypoint game, its sides decided by <see cref="SeriesSides"/> (as the box
     /// score and the match page decide them), so a game reported before whose players no longer match the rosters
-    /// exactly (a player has since been traded, dropped or merged) still scores for the side it was. One that can't be
-    /// decided any more is refused, not guessed.
+    /// exactly (a player merged since) still scores for the side it was. One that can't be decided any more is refused,
+    /// not guessed.
     /// </summary>
     private static (bool HomeWon, bool AwayWon) WaypointWinners(SeriesGame game, SeriesRosters rosters)
     {

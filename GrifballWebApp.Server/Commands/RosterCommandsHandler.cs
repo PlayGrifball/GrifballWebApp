@@ -1,0 +1,61 @@
+using DiscordInterface.Generated;
+using GrifballWebApp.Application.Seasons;
+using GrifballWebApp.Application.Teams;
+using GrifballWebApp.Domain.League;
+using NetCord.Services.ApplicationCommands;
+
+namespace GrifballWebApp.Server.Commands;
+
+/// <summary>Why /admin roster remove takes a player off a team.</summary>
+public enum RosterRemoveReason
+{
+    [SlashCommandChoice(Name = "Quit the season early")] QuitSeasonEarly,
+    [SlashCommandChoice(Name = "Banned")] Banned,
+    [SlashCommandChoice(Name = "Removed by staff")] RemovedByStaff,
+}
+
+/// <summary>
+/// /admin roster: a team's roster once its season has started, as its page changes it (<see cref="RosterService"/>, whose
+/// refusal is the reply). Commissioner or Sysadmin, as on the site; every reply ephemeral.
+/// </summary>
+public class RosterCommandsHandler(DiscordCaller caller, CommandLookups lookups, RosterService rosters)
+{
+    public const string NoSuchTeam = TeamCommandsHandler.NoSuchTeam;
+    public const string NoSuchPlayer = PlayerCommandsHandler.NoSuchPlayer;
+    public const string Added = "Added to the team.";
+    public const string Removed = "Taken off the team. Their games for it still count for it.";
+    public const string CaptainChanged = "The team has a new captain.";
+
+    public Task Add(IDiscordInteractionContext context, string team, string player)
+        => Change(context, team, player, (t, p) => rosters.AddAsync(t, p), Added);
+
+    public Task Remove(IDiscordInteractionContext context, string team, string player, RosterRemoveReason reason)
+        => Change(context, team, player, (t, p) => rosters.RemoveAsync(t, p, reason switch
+        {
+            RosterRemoveReason.QuitSeasonEarly => RosterLeave.QuitSeasonEarly,
+            RosterRemoveReason.Banned => RosterLeave.Banned,
+            _ => RosterLeave.RemovedByStaff,
+        }), Removed);
+
+    public Task Captain(IDiscordInteractionContext context, string team, string player)
+        => Change(context, team, player, (t, p) => rosters.ChangeCaptainAsync(t, p), CaptainChanged);
+
+    private async Task Change(IDiscordInteractionContext context, string team, string player, Func<int, int, Task> change, string done)
+    {
+        await context.Defer(ephemeral: true);
+        if (await caller.Require(context, DiscordCaller.Roles.Staff) is null)
+            return;
+        if (await lookups.Team(team, SeasonViewer.Staff) is not { } found)
+        {
+            await context.Reply(NoSuchTeam);
+            return;
+        }
+        if (await lookups.Player(player) is not int userID)
+        {
+            await context.Reply(NoSuchPlayer);
+            return;
+        }
+        await change(found.TeamID, userID);
+        await context.Reply(done);
+    }
+}

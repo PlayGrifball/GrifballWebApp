@@ -116,6 +116,41 @@ public class StaffToolsUnitTests : SqliteGrifballContextFixture
     }
 
     [Test]
+    public async Task TheRosterTools_AddRemoveAndChangeTheCaptain_AndSayWhyNot()
+    {
+        var season = Season.Seed(seasonName: "Running").WithDates(seasonStart: DateTime.UtcNow.AddDays(-5), seasonEnd: DateTime.UtcNow.AddDays(30), publicAt: DateTime.UtcNow.AddDays(-9));
+        Db.Seasons.Add(season);
+        await Db.SaveChangesAsync();
+        var team = await AddTeam(season, "Grifs");
+        var one = await AddUser(501, "One");
+        var two = await AddUser(502, "Two");
+        RosterTools Tools(ToolCaller caller) => new(caller, Visibility(), new RosterService(Db, new GrifballWebApp.Infrastructure.ContextDatabaseLocks(Db), TimeProvider.System));
+
+        var added = await Tools(Commissioner).AddPlayerToRoster(team.TeamID, one.Id);
+        await Tools(Sysadmin).AddPlayerToRoster(team.TeamID, two.Id);
+        var captain = await Tools(Commissioner).ChangeTeamCaptain(team.TeamID, one.Id);
+        var noReason = await Assert.ThrowsAsync<ToolException>(() => Tools(Commissioner).RemovePlayerFromRoster(team.TeamID, two.Id, "bored"));
+        var noTeam = await Assert.ThrowsAsync<ToolException>(() => Tools(Commissioner).AddPlayerToRoster(999999, two.Id));
+        var player = await Assert.ThrowsAsync<ToolException>(() => Tools(Player).AddPlayerToRoster(team.TeamID, two.Id));
+        var removed = await Tools(Commissioner).RemovePlayerFromRoster(team.TeamID, two.Id, " Quit ");
+        foreach (var reason in new[] { "banned", "removed" })
+        {
+            await Tools(Commissioner).AddPlayerToRoster(team.TeamID, two.Id);
+            await Tools(Commissioner).RemovePlayerFromRoster(team.TeamID, two.Id, reason);
+        }
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((added, captain, removed), Is.EqualTo(("The player is on the team.", "The team has a new captain.", "The player is off the team.")));
+            Assert.That(noReason!.Message, Is.EqualTo("Say why: quit, banned or removed."));
+            Assert.That(noTeam!.Message, Does.StartWith("There is no team 999999"));
+            Assert.That(player!.Message, Does.StartWith("Only a"));
+            Assert.That(await Db.Teams.SelectMany(t => t.FormerPlayers).OrderBy(p => p.LeftAt).Select(p => p.LeftBecause).ToListAsync(),
+                Is.EqualTo(new List<RosterLeave> { RosterLeave.QuitSeasonEarly, RosterLeave.Banned, RosterLeave.RemovedByStaff }));
+        }
+    }
+
+    [Test]
     public async Task TheDashboard_IsTheSitesDashboard_ForStaff()
     {
         var dashboard = await Staff(Sysadmin).GetCommissionerDashboard();

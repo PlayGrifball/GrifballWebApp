@@ -227,9 +227,11 @@ public partial class VodService
     public Task<List<VodDto>> ForTeam(int teamId, CancellationToken ct = default)
         => Visible(_context.Vods.AsNoTracking().Where(v => v.Teams.Any(t => t.TeamID == teamId))).ToListAsync(ct);
 
-    /// <summary>The VODs of the teams the player played on.</summary>
+    /// <summary>The VODs of the teams the player played on, of the time they were on them: by the match's time, else the video's.</summary>
     public Task<List<VodDto>> ForPlayer(int userId, CancellationToken ct = default)
-        => Visible(_context.Vods.AsNoTracking().Where(v => v.Teams.Any(t => t.Team.TeamPlayers.Any(p => p.UserID == userId)))).Take(PlayerVodLimit).ToListAsync(ct);
+        => Visible(_context.Vods.AsNoTracking().Where(v => _context.Teams.Memberships().Any(m => m.UserID == userId && v.Teams.Any(t => t.TeamID == m.TeamID)
+            && (m.From == null || m.From <= (v.SeasonMatch!.ScheduledTime ?? v.PublishedAt))
+            && (m.Until == null || m.Until > (v.SeasonMatch!.ScheduledTime ?? v.PublishedAt))))).Take(PlayerVodLimit).ToListAsync(ct);
 
     // The review list (sysadmins)
 

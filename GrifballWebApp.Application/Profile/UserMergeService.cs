@@ -391,12 +391,13 @@ public class UserMergeService : IUserMergeService
     }
 
     /// <summary>
-    /// The source's team memberships move to the target. Where both are on the same team the target keeps its own row
+    /// The source's team memberships, those over too, move to the target. Where both are on the same team the target keeps its own row
     /// (which becomes the captain's if the source's was), and the source's goes: (UserID, TeamID) is unique.
     /// </summary>
     private async Task TransferTeamPlayers(int mergeToId, int mergeFromId, CancellationToken ct)
     {
-        var teams = await _context.Teams.WithRoster().Where(t => t.TeamPlayers.Any(tp => tp.UserID == mergeFromId)).ToListAsync(ct);
+        var teams = await _context.Teams.WithRosterHistory()
+            .Where(t => t.TeamPlayers.Any(tp => tp.UserID == mergeFromId) || t.FormerPlayers.Any(tp => tp.UserID == mergeFromId)).ToListAsync(ct);
         // Where both are on a team the target's spot is kept and the source's goes: its provenance moves to the kept one
         var goneToKept = new Dictionary<string, string>();
         foreach (var team in teams)

@@ -125,6 +125,7 @@ public static class ApplicationServiceCollectionExtensions
         services.AddTransient<UserThemeService>();
         services.AddTransient<QuickSearchService>();
         services.AddTransient<TeamService>();
+        services.AddTransient<RosterService>();
         services.AddTransient<IUserManagementService, UserManagementService>();
         services.AddTransient<MatchPlannerService>();
         services.AddTransient<ChampionshipService>();

@@ -58,7 +58,7 @@ public class MatchCalendarService
 
     /// <summary>
     /// The scheduled matches of every team the player is on, of the seasons the public may see: a team of a season not
-    /// announced yet adds none. Null when there is no such user; a player on no team has an empty calendar. Its
+    /// announced yet adds none. A team they joined after the draft adds its matches since, and one they left those before. Null when there is no such user; a player on no team has an empty calendar. Its
     /// events link to their pages on <paramref name="siteUrl"/>, as <see cref="TeamAsync"/>'s do.
     /// </summary>
     public async Task<string?> PlayerAsync(int userID, string siteUrl, CancellationToken ct = default)
@@ -67,9 +67,9 @@ public class MatchCalendarService
         if (player is null)
             return null;
 
-        // The player's teams first: the matches are then a plain IN on either side, not a roster lookup a row
-        var teamIDs = await _context.Teams.Rosters().Where(p => p.UserID == userID).Select(p => (int?)p.TeamID).Distinct().ToListAsync(ct);
-        var matches = _context.SeasonMatches.Where(m => teamIDs.Contains(m.HomeTeamID) || teamIDs.Contains(m.AwayTeamID));
+        var teams = _context.Teams.Memberships().Where(p => p.UserID == userID);
+        var matches = _context.SeasonMatches.Where(m => teams.Any(t => (t.TeamID == m.HomeTeamID || t.TeamID == m.AwayTeamID)
+            && (t.From == null || t.From <= m.ScheduledTime) && (t.Until == null || t.Until > m.ScheduledTime)));
         var events = await EventsAsync(matches, siteUrl, publicOnly: true, ct);
         var name = player.Name is { } shown ? $"{shown}'s matches" : "Grifball matches";
         return IcsWriter.Write(new CalendarFeed(name, events));
