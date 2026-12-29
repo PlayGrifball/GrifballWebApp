@@ -89,7 +89,7 @@ internal sealed class SeasonAwardVotingServiceUnitTests : ApplicationDbContextTe
         using (Assert.EnterMultipleScope())
         {
             Assert.That((mine.CanVote, signedUp.CanVote), Is.EqualTo((true, false)));
-            Assert.That(mine.Awards.Select(a => a.Name), Is.EqualTo(new[] { "MVP", "Best Team" }));
+            Assert.That(mine.Awards.Select(a => a.Name), Is.EqualTo(new List<string> { "MVP", "Best Team" }));
             Assert.That(mine.Awards[0].Options.Select(o => (o.UserID, o.Name, o.TeamName)), Is.EqualTo(new (int?, string, string?)[] { (1, "Alpha", "Red"), (2, "Bravo", "Red"), (3, "Charlie", "Blue") }), "Rostered players only");
             Assert.That(mine.Awards[1].Options.Select(o => (o.TeamID, o.Name)), Is.EqualTo(new (int?, string)[] { (11, "Blue"), (10, "Red") }));
             Assert.That((refused!.Status, refused.Message), Is.EqualTo((403, "Only the season's players, those on a team's roster, vote on its awards.")));
