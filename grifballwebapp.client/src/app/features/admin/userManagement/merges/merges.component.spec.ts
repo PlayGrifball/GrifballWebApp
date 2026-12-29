@@ -69,7 +69,7 @@ describe('MergesComponent', () => {
     expect(second.textContent).toContain('admin');
     expect(button(first, 'Undo').getAttribute('aria-label')).toBe('Undo the merge of historical:Old Tag');
     expect(el().querySelector('.merges-pager')).toBeNull();
-    expect(el().querySelector('.merges-links a')!.getAttribute('href')).toBe('/usermanagement/claims');
+    expect(el().querySelector('app-user-management-tabs a[href="/usermanagement/claims"]')).not.toBeNull();
   });
 
   it('undoes a merge and reloads the list', async () => {

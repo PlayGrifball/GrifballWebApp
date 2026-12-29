@@ -4,6 +4,8 @@
     <h1 class="hud-title hud-title--md">Edit User <a [routerLink]="['/profile', model().userID]">{{model().userID}}</a></h1>
   </div>
 
+  <app-user-management-tabs />
+
   @if (firstLoad()) {
   <app-skeleton label="the user" shape="block" height="560px" />
   } @else if (failed()) {

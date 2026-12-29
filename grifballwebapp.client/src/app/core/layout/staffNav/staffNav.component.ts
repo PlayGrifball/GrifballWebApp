@@ -18,7 +18,6 @@ const AREAS: Record<StaffArea, { title: string; links: readonly StaffLink[] }> =
       { title: 'Seasons', path: '/seasonManager' },
       { title: 'Stat Flags', path: '/stat-flags' },
       { title: 'Audit Log', path: '/audit-log' },
-      { title: 'Excel Exporter', path: '/excel' },
     ],
   },
   sysadmin: {

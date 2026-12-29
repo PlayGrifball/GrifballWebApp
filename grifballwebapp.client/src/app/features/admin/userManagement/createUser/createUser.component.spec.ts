@@ -1,6 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideRouter } from '@angular/router';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { CreateUserComponent } from './createUser.component';
 
@@ -16,7 +17,7 @@ describe('CreateUserComponent', () => {
       imports: [CreateUserComponent],
       providers: [
         provideHttpClient(withXhr()),
-        provideHttpClientTesting(),
+        provideHttpClientTesting(), provideRouter([]),
         { provide: MatSnackBar, useValue: snackBar },
       ]
     }).compileComponents();

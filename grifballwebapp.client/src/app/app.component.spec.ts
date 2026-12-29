@@ -286,16 +286,16 @@ describe('AppComponent behavior', () => {
   });
 
   it("shows each staff area's link to those it is for", () => {
-    const shownAreas = () => component.navLinks().filter(n => n.show()).map(n => n.title).filter(t => t === 'Commissioner' || t === 'SysAdmin');
+    const shownAreas = () => component.navLinks().filter(n => n.show()).map(n => n.title).filter(t => ['Commissioner', 'SysAdmin', 'Excel Exporter'].includes(t));
     account.isEventOrganizer.set(false);
     expect(shownAreas()).toEqual([]);
 
     account.isEventOrganizer.set(true);
-    expect(shownAreas()).toEqual(['Commissioner']);
+    expect(shownAreas()).toEqual(['Commissioner', 'Excel Exporter']);
 
     account.isEventOrganizer.set(false);
     account.isSysAdmin.set(true);
-    expect(shownAreas()).toEqual(['Commissioner', 'SysAdmin']);
+    expect(shownAreas()).toEqual(['Commissioner', 'SysAdmin', 'Excel Exporter']);
   });
 
   it("has the staff's menu from the first render, as the server's page does", () => {
