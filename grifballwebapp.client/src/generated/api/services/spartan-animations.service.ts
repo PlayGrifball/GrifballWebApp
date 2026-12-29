@@ -14,6 +14,8 @@ import { getBallModel } from '../fn/spartan-animations/get-ball-model';
 import { GetBallModel$Params } from '../fn/spartan-animations/get-ball-model';
 import { getFirstPersonAnimations } from '../fn/spartan-animations/get-first-person-animations';
 import { GetFirstPersonAnimations$Params } from '../fn/spartan-animations/get-first-person-animations';
+import { getReplayMedals } from '../fn/spartan-animations/get-replay-medals';
+import { GetReplayMedals$Params } from '../fn/spartan-animations/get-replay-medals';
 import { getReplaySounds } from '../fn/spartan-animations/get-replay-sounds';
 import { GetReplaySounds$Params } from '../fn/spartan-animations/get-replay-sounds';
 import { getSpartanAnimations } from '../fn/spartan-animations/get-spartan-animations';
@@ -227,6 +229,45 @@ export class SpartanAnimationsService extends BaseService {
    */
   getReplaySounds(params?: GetReplaySounds$Params, context?: HttpContext): Observable<Blob> {
     const resp = this.getReplaySounds$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<Blob>): Blob => r.body)
+    );
+  }
+
+  /** Path part for operation `getReplayMedals()` */
+  static readonly GetReplayMedalsPath = '/objects/medals';
+
+  /**
+   * The game's own pictures of its medals (a GLB with no scene: one WebP of all of them, and in `extras.medals` each one's name and
+   * place in it), which a replay shows over the picture as the watched player earns them. Kept and served as the ball model is; 503
+   * only while none has ever been kept.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `getReplayMedals()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getReplayMedals$Response(params?: GetReplayMedals$Params, context?: HttpContext): Observable<StrictHttpResponse<Blob>> {
+    const obs = getReplayMedals(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * The game's own pictures of its medals (a GLB with no scene: one WebP of all of them, and in `extras.medals` each one's name and
+   * place in it), which a replay shows over the picture as the watched player earns them. Kept and served as the ball model is; 503
+   * only while none has ever been kept.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `getReplayMedals$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getReplayMedals(params?: GetReplayMedals$Params, context?: HttpContext): Observable<Blob> {
+    const resp = this.getReplayMedals$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<Blob>): Blob => r.body)
     );

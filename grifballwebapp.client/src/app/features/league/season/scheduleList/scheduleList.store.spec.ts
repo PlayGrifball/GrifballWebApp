@@ -136,7 +136,7 @@ describe('ScheduleListStore', () => {
   describe('live', () => {
     /** A season's page as the live hub pushes it: only its matches. */
     const seasonLive = (seasonID: number, overrides: Partial<SeasonLiveDto> = {}): SeasonLiveDto =>
-      ({ seasonID, summary: null, standings: [], scheduled: [], unscheduled: [], playerStats: [], ...overrides });
+      ({ seasonID, summary: null, standings: [], scheduled: [], unscheduled: [], calendar: { dates: null, matches: [] }, playerStats: [], ...overrides });
 
     beforeEach(() => {
       jasmine.clock().install();

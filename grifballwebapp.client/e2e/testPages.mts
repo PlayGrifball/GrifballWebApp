@@ -881,6 +881,31 @@ export const OVERLAYS: Overlay[] = [
       return listbox;
     },
   },
+  // The calendars, scrolled to: a season's and a team's
+  ...(['/season/12?tab=schedule', '/season/12/team/1'] as const).map((path): Overlay => ({
+    name: path.includes('team') ? 'team, calendar' : 'schedule, calendar', role: 'player', path, sheet: path.includes('team') ? 'team' : 'season-schedule',
+    parts: ['app-match-calendar'],
+    setup: async page => {
+      const calendar = page.locator('app-match-calendar');
+      await expect(calendar.locator('.cal-match').first()).toBeVisible();
+      await expect(calendar.getByRole('heading', { name: 'October 2026' })).toBeVisible();
+      // The month's last match, so its weeks with matches are on the screenshots
+      return calendar.locator('.cal-match').last();
+    },
+    close: null,
+  })),
+  // The season's schedule as a list of weeks, not on the calendar
+  {
+    name: 'schedule, list', role: 'player', path: '/season/12?tab=schedule', sheet: 'season-schedule',
+    parts: [HEADING, TABS, '.sched-week'],
+    setup: async page => {
+      await page.getByRole('button', { name: 'List', exact: true }).click();
+      const week = page.getByRole('region', { name: 'Week 1' });
+      await expect(week).toContainText('Red Rampage');
+      return week;
+    },
+    close: null,
+  },
   // The season's schedule, as a commissioner edits it: its time pickers, the recommended times (and applying them,
   // waiting for its Confirm) and the Create Regular Season Matches dialog
   {

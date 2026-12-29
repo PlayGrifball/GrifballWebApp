@@ -194,11 +194,16 @@ A match with a replay has a Replay section (`features/matches/matchReplay`) with
   `crouch` variant of the clips is not used by the theater, so it is not kept.
 
 - **The sounds** (`GET objects/sounds`) are the game's own: the hammer's and the sword's swings, lunges, blast and drawing, the
-  thruster, footsteps, jumps, landings and a body's fall on the court's floor, a goal and its explosion, and the announcer (a GLB with no scene, 4.5 MB: one MP3 of every recording, and in `extras.sounds` where each is in it and how the game plays it: how loud, how late, how it fades with distance), from the render service's
+  thruster, footsteps, jumps, landings and a body's fall on the court's floor, a goal and its explosion, and the announcer (a GLB with no scene, 9.5 MB: one MP3 of every recording and one of the music, and in `extras.sounds` where each is in it and how the game plays it: how loud, how late, how it fades with distance), from the render service's
   `GET /objects/sounds`, kept and served as the ball's model is. The browser asks for them only once the visitor turns the sound on (a button in the 3D
   and theater views, or M; off until then, and remembered), and plays each when the film says so (`replaySounds.ts`), from where it
   is made, as heard from the camera. The announcer (`replayAnnouncer.ts`) says what Grifball's mode has him say of the ball and the score, to the team or the player
-  it has him say it to, and the medals of the player one watches (everyone's while one watches nobody), one line after another. A video recorded with the sound on has it too.
+  it has him say it to, and the medals of the player one watches (everyone's while one watches nobody), one line after another. In the round in which either team can win the mode's own music plays (`replayMusic.ts`; the
+  file's second part, streamed rather than taken apart whole). A video recorded with the sound on has it too.
+- **The medals** (`GET objects/medals`) are the game's own pictures (a GLB with no scene, 0.7 MB: one WebP of all of them, and in `extras.medals` each one's
+  name and place), from the render service's `GET /objects/medals`, kept and served as the ball's model is. While the camera is with a player (Follow, Third
+  person, First person), the medals they earn show over the picture where the game's HUD has them, with its own motion and times (`replayMedals.ts`), asked for
+  the first time the camera is with someone. A recorded video has none: it is of the 3D picture alone.
 - **The ball's model** (`GET objects/ball`) is the game's own ball (a GLB of about 165 KB: the scene's node `ball`, about 0.30 m
   across, centered on its origin), made by the render service's `GET /objects/ball`. It is kept and served exactly as the
   clips are, in the same two tables under the key `ball-model` (it is no weapon class: `spartan-animations/ball` is the

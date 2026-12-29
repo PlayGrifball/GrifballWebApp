@@ -155,6 +155,11 @@ export class MatchReplayStore {
     return firstValueFrom(this.animations.getReplaySounds().pipe(catchError(() => of(null))));
   }
 
+  /** The game's own pictures of its medals, or null while the server has none to give: they are not waited for. */
+  medals(): Promise<Blob | null> {
+    return firstValueFrom(this.animations.getReplayMedals().pipe(catchError(() => of(null))));
+  }
+
   /** Loading (also before the inputs are handed over), loaded, or failed. */
   readonly state = computed<MatchReplayState>(() => {
     if (this.file.failed())

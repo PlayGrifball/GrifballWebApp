@@ -14,10 +14,13 @@ import { createSeasonMatches } from '../fn/match-planner/create-season-matches';
 import { CreateSeasonMatches$Params } from '../fn/match-planner/create-season-matches';
 import { getScheduledMatches } from '../fn/match-planner/get-scheduled-matches';
 import { GetScheduledMatches$Params } from '../fn/match-planner/get-scheduled-matches';
+import { getSeasonCalendar } from '../fn/match-planner/get-season-calendar';
+import { GetSeasonCalendar$Params } from '../fn/match-planner/get-season-calendar';
 import { getUnscheduledMatches } from '../fn/match-planner/get-unscheduled-matches';
 import { GetUnscheduledMatches$Params } from '../fn/match-planner/get-unscheduled-matches';
 import { ScheduleConflict } from '../models/schedule-conflict';
 import { ScheduledMatchDto } from '../models/scheduled-match-dto';
+import { SeasonCalendarDto } from '../models/season-calendar-dto';
 import { UnscheduledMatchDto } from '../models/unscheduled-match-dto';
 import { updateMatchTime } from '../fn/match-planner/update-match-time';
 import { UpdateMatchTime$Params } from '../fn/match-planner/update-match-time';
@@ -130,6 +133,41 @@ export class MatchPlannerService extends BaseService {
     const resp = this.getScheduledMatches$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<Array<ScheduledMatchDto>>): Array<ScheduledMatchDto> => r.body)
+    );
+  }
+
+  /** Path part for operation `getSeasonCalendar()` */
+  static readonly GetSeasonCalendarPath = '/seasons/{seasonID}/matches/calendar';
+
+  /**
+   * A season's calendar: every match that has a time, the playoffs' too, and the season's own dates.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `getSeasonCalendar()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getSeasonCalendar$Response(params: GetSeasonCalendar$Params, context?: HttpContext): Observable<StrictHttpResponse<SeasonCalendarDto>> {
+    const obs = getSeasonCalendar(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * A season's calendar: every match that has a time, the playoffs' too, and the season's own dates.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `getSeasonCalendar$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getSeasonCalendar(params: GetSeasonCalendar$Params, context?: HttpContext): Observable<SeasonCalendarDto> {
+    const resp = this.getSeasonCalendar$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<SeasonCalendarDto>): SeasonCalendarDto => r.body)
     );
   }
 

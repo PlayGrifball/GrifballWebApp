@@ -63,6 +63,9 @@ export class ScheduleListStore {
   /** The matches applying would set: those without a result. */
   readonly applicable = computed(() => this.recommendation()?.latest?.matches.filter(m => !m.decided).length ?? 0);
   readonly conflicts = computed(() => this.recommendation()?.latest?.matches.filter(m => conflictText(m) !== '').length ?? 0);
+  /** How many times the viewer has changed the season's matches here (their times, or made them again): the calendar reads them again for each. */
+  private readonly _changes = signal(0);
+  readonly changes = this._changes.asReadonly();
   private recommendationWatch?: Subscription;
 
   constructor() {
@@ -92,6 +95,12 @@ export class ScheduleListStore {
     this._recommendationError.set(null);
     if (seasonID !== 0)
       this.reload();
+  }
+
+  /** The viewer changed the season's matches: both lists are loaded again, and the calendar. */
+  changed(): void {
+    this._changes.update(count => count + 1);
+    this.reload();
   }
 
   /** Loads both lists again. */
@@ -124,7 +133,7 @@ export class ScheduleListStore {
       .subscribe({
         next: conflicts => {
           this._timeWarnings.set((conflicts ?? []).map(c => c.message));
-          this.reload();
+          this.changed();
         },
         error: () => this.reload(),
       });
@@ -162,7 +171,7 @@ export class ScheduleListStore {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => {
-          this.reload();
+          this.changed();
           this.loadRecommendation();
         },
         error: (error: HttpErrorResponse) => this._recommendationError.set(errorText(error, "Couldn't apply the recommended times.")),

@@ -40,5 +40,8 @@ public class MatchDto
     public required string? OtherTeamName { get; set; }
     public required int? OtherScore { get; set; }
     public required SeasonMatchResult? OtherResult { get; set; }
-
+    /// <summary>A match of the playoff bracket, not of the regular season.</summary>
+    public required bool Playoffs { get; set; }
+    /// <summary>How many times an approved reschedule request moved the match.</summary>
+    public required int TimesRescheduled { get; set; }
 }

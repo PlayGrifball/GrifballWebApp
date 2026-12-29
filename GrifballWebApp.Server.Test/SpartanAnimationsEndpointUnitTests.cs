@@ -202,6 +202,22 @@ public class SpartanAnimationsEndpointUnitTests
     }
 
     [Test]
+    public async Task GetReplayMedals_Should_ServeTheKeptMedals_AndSayToAskAgain_When_NoneIsKept()
+    {
+        var none = await Controller().GetReplayMedals(CancellationToken.None) as ObjectResult;
+        _clips.VersionAsync("medals", Arg.Any<CancellationToken>()).Returns("3eda");
+        _clips.OpenAsync("medals", Arg.Any<CancellationToken>()).Returns(Content(1, 2));
+
+        var served = await Controller().GetReplayMedals(CancellationToken.None) as FileStreamResult;
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(none!.StatusCode, Is.EqualTo(StatusCodes.Status503ServiceUnavailable));
+            Assert.That((served!.ContentType, served.EntityTag?.ToString()), Is.EqualTo(("model/gltf-binary", "\"3eda\"")));
+        }
+    }
+
+    [Test]
     public async Task GetBallModel_Should_ServeTheKeptBallModelWithItsVersion()
     {
         _clips.VersionAsync("ball-model", Arg.Any<CancellationToken>()).Returns("b411");

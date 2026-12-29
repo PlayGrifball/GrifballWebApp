@@ -10,7 +10,7 @@ import { LIVE_RELOAD_MS, LIVE_SPREAD_MS } from '@core/live/liveReload';
 const summary = (seasonID: number) => ({ seasonID, seasonName: `Season ${seasonID}` }) as SeasonSummaryDto;
 /** A season's page as the live hub pushes it: nothing but what a test gives. */
 const seasonLive = (seasonID: number, overrides: Partial<SeasonLiveDto> = {}): SeasonLiveDto =>
-  ({ seasonID, summary: null, standings: [], scheduled: [], unscheduled: [], playerStats: [], ...overrides });
+  ({ seasonID, summary: null, standings: [], scheduled: [], unscheduled: [], calendar: { dates: null, matches: [] }, playerStats: [], ...overrides });
 
 /** The live service as the store sees it: who watches what, and a message to send them. */
 class FakeLive {

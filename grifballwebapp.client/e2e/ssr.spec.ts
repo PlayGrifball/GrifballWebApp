@@ -11,7 +11,7 @@ const SITE = `http://localhost:${process.env.E2E_PORT ?? 4300}`;
 const PAGES = [
   { path: '/', title: 'Play Grifball', content: '.home-hero h1', text: 'Winter Campaign', data: ['/api/events', '/api/seasons'] },
   { path: '/season/12', title: 'Autumn Brawl · Play Grifball', content: 'app-team-standings', text: 'Red Rampage', data: ['/api/seasons/12/summary', '/api/seasons/12/standings', '/api/seasons/12/matches/scheduled'] },
-  { path: '/season/12?tab=schedule', title: 'Autumn Brawl · Play Grifball', content: '.sched-match', text: 'Gravity Wells', data: ['/api/seasons/12/matches/scheduled', '/api/seasons/12/matches/unscheduled'] },
+  { path: '/season/12?tab=schedule', title: 'Autumn Brawl · Play Grifball', content: '.cal-match', text: 'Gravity Wells', data: ['/api/seasons/12/matches/calendar', '/api/seasons/12/matches/scheduled', '/api/seasons/12/matches/unscheduled'] },
   { path: '/season/5/leaderboards', title: 'Summer League 2010 – Pro · Leaderboards · Play Grifball', content: 'app-season-leaderboards .lb-card', text: 'Legendary', data: ['/api/seasons/5/summary', '/api/seasons/5/player-stats'] },
   { path: '/seasonmatch/31', title: 'Red Rampage vs Blue Bombers · Play Grifball', content: '.lobby-player', text: 'Blue Bombers', data: ['/api/season-matches/31'] },
   { path: '/match/0f8fad5b-d9cb-469f-a165-70867728950e', title: 'Red Rampage 5–3 Blue Bombers · Play Grifball', content: '.md-player', text: 'Red Rampage', data: ['/api/matches/0f8fad5b-d9cb-469f-a165-70867728950e'] },

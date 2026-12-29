@@ -7253,6 +7253,38 @@
         }
       }
     },
+    "/seasons/{seasonID}/matches/calendar": {
+      "get": {
+        "tags": [
+          "MatchPlanner"
+        ],
+        "summary": "A season's calendar: every match that has a time, the playoffs' too, and the season's own dates.",
+        "operationId": "GetSeasonCalendar",
+        "parameters": [
+          {
+            "name": "seasonID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeasonCalendarDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/season-matches/{seasonMatchID}/time": {
       "post": {
         "tags": [
@@ -11107,6 +11139,38 @@
         ],
         "summary": "The game's own sounds of the hammer and the sword (a GLB with no scene: one MP3 of every recording, and in `extras.sounds`\nwhere each is in it), which the replay's theater view plays once the visitor turns its sound on. Kept and served as the ball\nmodel is; 503 only while none has ever been kept.",
         "operationId": "GetReplaySounds",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "model/gltf-binary": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/objects/medals": {
+      "get": {
+        "tags": [
+          "SpartanAnimations"
+        ],
+        "summary": "The game's own pictures of its medals (a GLB with no scene: one WebP of all of them, and in `extras.medals` each one's name and\nplace in it), which a replay shows over the picture as the watched player earns them. Kept and served as the ball model is; 503\nonly while none has ever been kept.",
+        "operationId": "GetReplayMedals",
         "responses": {
           "200": {
             "description": "OK",
@@ -15254,6 +15318,88 @@
           }
         },
         "additionalProperties": false
+      },
+      "CalendarMatchDto": {
+        "required": [
+          "awayResult",
+          "awayScore",
+          "awayTeamID",
+          "awayTeamName",
+          "homeResult",
+          "homeScore",
+          "homeTeamID",
+          "homeTeamName",
+          "playoffs",
+          "seasonMatchID",
+          "time",
+          "timesRescheduled"
+        ],
+        "type": "object",
+        "properties": {
+          "seasonMatchID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "playoffs": {
+            "type": "boolean",
+            "description": "A match of the playoff bracket, not of the regular season."
+          },
+          "homeTeamID": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "homeTeamName": {
+            "type": "string",
+            "nullable": true
+          },
+          "homeScore": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "homeResult": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SeasonMatchResult"
+              }
+            ],
+            "nullable": true
+          },
+          "awayTeamID": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "awayTeamName": {
+            "type": "string",
+            "nullable": true
+          },
+          "awayScore": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "awayResult": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SeasonMatchResult"
+              }
+            ],
+            "nullable": true
+          },
+          "timesRescheduled": {
+            "type": "integer",
+            "description": "How many times an approved reschedule request moved the match.",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false,
+        "description": "A match on a season's calendar. A side whose team is not known yet (a bracket slot) has no team."
       },
       "CancelMatchRequest": {
         "required": [
@@ -23125,6 +23271,67 @@
         "additionalProperties": false,
         "description": "A winner of a season's award: a player, a team (no player), or a player of a team."
       },
+      "SeasonCalendarDatesDto": {
+        "required": [
+          "draftStart",
+          "seasonEnd",
+          "seasonStart",
+          "signupsClose",
+          "signupsOpen"
+        ],
+        "type": "object",
+        "properties": {
+          "signupsOpen": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "signupsClose": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "draftStart": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "seasonStart": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "seasonEnd": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false,
+        "description": "When a season's signups, draft and play begin and end."
+      },
+      "SeasonCalendarDto": {
+        "required": [
+          "dates",
+          "matches"
+        ],
+        "type": "object",
+        "properties": {
+          "dates": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SeasonCalendarDatesDto"
+              }
+            ],
+            "description": "The season's own dates; null for one imported from the historical archive, whose dates are only its matches'.",
+            "nullable": true
+          },
+          "matches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CalendarMatchDto"
+            },
+            "description": "The matches that have a time, soonest first. A BYE is never played, so it is not one."
+          }
+        },
+        "additionalProperties": false,
+        "description": "What a season's calendar shows: its matches that have a time, the playoffs' too, and its own dates."
+      },
       "SeasonChampionDto": {
         "required": [
           "roster",
@@ -23609,6 +23816,7 @@
       },
       "SeasonLiveDto": {
         "required": [
+          "calendar",
           "playerStats",
           "scheduled",
           "seasonID",
@@ -23649,6 +23857,14 @@
               "$ref": "#/components/schemas/UnscheduledMatchDto"
             }
           },
+          "calendar": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SeasonCalendarDto"
+              }
+            ],
+            "description": "What a season's calendar shows: its matches that have a time, the playoffs' too, and its own dates."
+          },
           "playerStats": {
             "type": "array",
             "items": {
@@ -23657,7 +23873,7 @@
           }
         },
         "additionalProperties": false,
-        "description": "A season's page as it shows it: its summary (header, champions, awards), standings, scheduled and unscheduled matches\n(this week's are the scheduled ones), and its players' stats, the season's whole. Its bracket, teams page and team\npages have topics of their own."
+        "description": "A season's page as it shows it: its summary (header, champions, awards), standings, scheduled and unscheduled matches\n(this week's are the scheduled ones), its calendar, and its players' stats, the season's whole. Its bracket, teams page\nand team pages have topics of their own."
       },
       "SeasonMatchDecisionDto": {
         "enum": [
@@ -26217,10 +26433,12 @@
           "otherScore",
           "otherTeamID",
           "otherTeamName",
+          "playoffs",
           "result",
           "scheduledTime",
           "score",
-          "seasonMatchID"
+          "seasonMatchID",
+          "timesRescheduled"
         ],
         "type": "object",
         "properties": {
@@ -26271,6 +26489,15 @@
               }
             ],
             "nullable": true
+          },
+          "playoffs": {
+            "type": "boolean",
+            "description": "A match of the playoff bracket, not of the regular season."
+          },
+          "timesRescheduled": {
+            "type": "integer",
+            "description": "How many times an approved reschedule request moved the match.",
+            "format": "int32"
           }
         },
         "additionalProperties": false

@@ -1,0 +1,51 @@
+// The game's HUD is laid out on a screen of 3840 by 2160: --u is one of its units. Its feed ends 520 of them left of the middle, and its first line is
+// 1038 from the top (870, the 128 of the points above it, and half a line). On a small screen it is not smaller than one can read
+:host {
+  --u: max(calc(100cqh / 2160), 0.3px);
+
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  container-type: size;
+  pointer-events: none;
+}
+
+.rm-line {
+  position: absolute;
+  top: calc(1038 / 2160 * 100cqh);
+  right: calc(50% + 520 * var(--u));
+  display: flex;
+  align-items: center;
+  gap: calc(30 * var(--u));
+  transform: translateY(calc(-50% + var(--down) * var(--u)));
+}
+
+.rm-name { position: relative; }
+
+.rm-name__text {
+  display: block;
+  color: #fff;
+  font-size: calc(36 * var(--u));
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: calc(50 / 36);
+  text-shadow: calc(3 * var(--u)) calc(3 * var(--u)) calc(4 * var(--u)) #000;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+// The light along the name is added to what is behind it (the game's own color)
+.rm-shine {
+  position: absolute;
+  inset: 0;
+  background: #275964;
+  mix-blend-mode: plus-lighter;
+}
+
+.rm-icon {
+  width: calc(105 * var(--u));
+  height: calc(105 * var(--u));
+  background-repeat: no-repeat;
+  translate: 0 calc(var(--drop) * var(--u));
+}

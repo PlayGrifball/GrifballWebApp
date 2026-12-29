@@ -25,6 +25,7 @@ export type { BracketDto } from './models/bracket-dto';
 export type { BracketInfoDto } from './models/bracket-info-dto';
 export type { BracketLiveDto } from './models/bracket-live-dto';
 export type { BracketsMatch } from './models/brackets-match';
+export type { CalendarMatchDto } from './models/calendar-match-dto';
 export type { CancelMatchRequest } from './models/cancel-match-request';
 export type { CaptainAddedResponseDto } from './models/captain-added-response-dto';
 export type { CaptainDto } from './models/captain-dto';
@@ -236,6 +237,8 @@ export type { ScheduleRecommendationPageDto } from './models/schedule-recommenda
 export type { SeasonAvailabilityDto } from './models/season-availability-dto';
 export type { SeasonAwardDto } from './models/season-award-dto';
 export type { SeasonAwardWinnerDto } from './models/season-award-winner-dto';
+export type { SeasonCalendarDatesDto } from './models/season-calendar-dates-dto';
+export type { SeasonCalendarDto } from './models/season-calendar-dto';
 export type { SeasonChampionDto } from './models/season-champion-dto';
 export type { SeasonCheckDto } from './models/season-check-dto';
 export type { SeasonDashboardDto } from './models/season-dashboard-dto';

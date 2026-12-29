@@ -5,6 +5,7 @@
 import type { BrowserContext } from '@playwright/test';
 import type { AnswerOf, Operation } from './apiOperations.mts';
 import type {
+  CalendarMatchDto, SeasonCalendarDto,
   BracketsMatch, CommissionerDashboardDto, CourtModelQueueItemDto, DayOfWeek, GamertagClaimDto, HistoricalImportJobDto, LetterDto, MatchDetailsDto, MatchDetailsMedalDto,
   LateLeagueEventDetailDto, LateLeagueEventDto, LateLeagueEventListDto, MatchDetailsTeamDto, MatchmakingLadderRankDto, MatchmakingPlayerStatDto, MatchmakingSeasonDto, MetricLeaderDto, Outcomes, ParticpantResult, Participant, PossibleTeamDto,
   ProfileCommendationsDto, ProfileStatsDto, QuickSearchDto, QuickSearchPlayerDto, SeasonDto, SeasonInfoDto, SeasonListItemDto, SeasonPlayerStatDto,
@@ -112,6 +113,25 @@ const scheduled = ([
   [41, 1, 4, '2026-11-05T00:00:00Z', false], [42, 2, 6, '2026-11-06T00:00:00Z', false], [43, 3, 5, '2026-11-06T01:00:00Z', false],
 ] as [number, number, number, string, boolean][]).map(([id, h, a, time, complete]) =>
   ({ seasonMatchID: id, homeCaptain: teamName(h), awayCaptain: teamName(a), homeTeam: teamName(h), awayTeam: teamName(a), complete, time }));
+
+/** The same matches on the season's calendar, with results, a forfeit, moved ones and a playoff match with a team to come. */
+const calendar: SeasonCalendarDto = {
+  dates: { signupsOpen: '2026-09-20T16:00:00Z', signupsClose: '2026-10-04T16:00:00Z', draftStart: '2026-10-10T23:00:00Z', seasonStart: '2026-10-19T16:00:00Z', seasonEnd: '2026-11-30T17:00:00Z' },
+  matches: [
+    ...scheduled.map(({ seasonMatchID, homeTeam, awayTeam, complete, time }): CalendarMatchDto => {
+      const forfeit = seasonMatchID === 22;
+      const lost = forfeit ? 'Forfeit' : 'Loss';
+      const idOf = (name: string) => teams.find(([, n]) => n === name)![0];
+      return {
+        seasonMatchID, time, playoffs: false, timesRescheduled: new Map([[22, 1], [33, 2]]).get(seasonMatchID) ?? 0,
+        homeTeamID: idOf(homeTeam), homeTeamName: homeTeam, homeScore: complete && !forfeit ? 2 : null, homeResult: complete ? 'Won' : null,
+        awayTeamID: idOf(awayTeam), awayTeamName: awayTeam, awayScore: complete && !forfeit ? 1 : null, awayResult: complete ? lost : null,
+      };
+    }),
+    { seasonMatchID: 61, time: '2026-11-19T01:00:00Z', playoffs: true, timesRescheduled: 0, homeTeamID: 1, homeTeamName: 'Red Rampage', homeScore: null, homeResult: null,
+      awayTeamID: null, awayTeamName: null, awayScore: null, awayResult: null },
+  ].sort((a, b) => a.time.localeCompare(b.time)),
+};
 
 // brackets-viewer data (brackets-model): an 8-team single elimination with one BYE and one forfeit.
 const side = (id: number | null, position: number | null = null, extra: Partial<ParticpantResult> = {}): ParticpantResult => ({ id, position, forfeit: false, ...extra });
@@ -940,6 +960,7 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
       ] })])),
     '/api/seasons/5/standings': answer('getTeamStandings', historicalTeams.map(([teamID, teamName, wins, losses]) => ({ teamID, teamName, wins, losses, recordFromSource: true, finish: null }))),
     '/api/seasons/5/matches/scheduled': answer('getScheduledMatches', []),
+    '/api/seasons/5/matches/calendar': answer('getSeasonCalendar', { dates: null, matches: [] }),
     '/api/seasons/5/matches/unscheduled': answer('getUnscheduledMatches', []),
     '/api/teams/41': answer('team', {
               teamName: 'Relentless', season: historicalSeason, recordFromSource: true,
@@ -952,6 +973,7 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
     '/api/teams/41/matches': answer('matches', []),
     '/api/seasons/12/standings': answer('getTeamStandings', teams.map(([teamID, name], i) => ({ teamID, teamName: name, wins: 7 - i - (i > 2 ? 1 : 0), losses: i + 1, recordFromSource: false, finish: null }))),
     '/api/seasons/12/matches/scheduled': answer('getScheduledMatches', scheduled),
+    '/api/seasons/12/matches/calendar': answer('getSeasonCalendar', calendar),
     '/api/seasons/12/matches/unscheduled': answer('getUnscheduledMatches', [{ seasonMatchID: 51, homeCaptain: 'Gravity Wells', awayCaptain: 'Red Rampage', homeTeam: 'Gravity Wells', awayTeam: 'Red Rampage', complete: false }]),
     // The season's playoff bracket, for any season
     ...Object.fromEntries(Object.keys(seasonNames).map(id => [`/api/seasons/${id}/bracket/viewer-data`, answer('getViewerData', bracket)])),
@@ -969,8 +991,8 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
     '/api/matches/0f8fad5b-d9cb-469f-a165-70867728950e/replay': answer('getMatchReplay', matchReplay()),
     ...Object.fromEntries(teams.map(([id]) => [`/api/teams/${id}`, answer('team', roster(id))])),
     '/api/teams/1/matches': answer('matches', [
-              { seasonMatchID: 21, scheduledTime: '2026-10-21T23:00:00Z', bestOf: 3, score: 2, result: 'Won', otherTeamID: 3, otherTeamName: 'Hammer Bros', otherScore: 1, otherResult: 'Loss' },
-              { seasonMatchID: 31, scheduledTime: '2026-10-30T23:00:00Z', bestOf: 3, score: null, result: null, otherTeamID: 2, otherTeamName: 'Blue Bombers', otherScore: null, otherResult: null },
+              { seasonMatchID: 21, scheduledTime: '2026-10-21T23:00:00Z', bestOf: 3, score: 2, result: 'Won', otherTeamID: 3, otherTeamName: 'Hammer Bros', otherScore: 1, otherResult: 'Loss', playoffs: false, timesRescheduled: 1 },
+              { seasonMatchID: 31, scheduledTime: '2026-10-30T23:00:00Z', bestOf: 3, score: null, result: null, otherTeamID: 2, otherTeamName: 'Blue Bombers', otherScore: null, otherResult: null, playoffs: false, timesRescheduled: 0 },
             ]),
     '/api/users/117/gamertag': answer('getGamertag', { gamertag: 'MasterChief117' }),
     '/api/users/999/gamertag': answer('getGamertag', { gamertag: 'CommanderGrif' }),

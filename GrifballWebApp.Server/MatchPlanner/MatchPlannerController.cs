@@ -53,6 +53,15 @@ public class MatchPlannerController : ControllerBase
         return _matchPlannerService.GetScheduledMatches(seasonID, ct);
     }
 
+    /// <summary>A season's calendar: every match that has a time, the playoffs' too, and the season's own dates.</summary>
+    [AllowAnonymous]
+    [HttpGet("seasons/{seasonID:int}/matches/calendar", Name = "GetSeasonCalendar")]
+    [ProducesResponseType<SeasonCalendarDto>(StatusCodes.Status200OK)]
+    public Task<SeasonCalendarDto> GetSeasonCalendar([FromRoute] int seasonID, CancellationToken ct)
+    {
+        return _matchPlannerService.GetSeasonCalendar(seasonID, ct);
+    }
+
     /// <summary>Sets a match's time (null: unscheduled again).</summary>
     [Authorize(Roles = "Commissioner,Sysadmin")]
     [AllowAccessToken]

@@ -134,7 +134,7 @@ describe('SeasonLeaderboardsStore', () => {
       TestBed.tick();
       expect(store.noStats()).toBeTrue();
 
-      const other: SeasonLiveDto = { seasonID: 99, summary: null, standings: [], scheduled: [], unscheduled: [], playerStats: [stat(9, 'Other')] };
+      const other: SeasonLiveDto = { seasonID: 99, summary: null, standings: [], scheduled: [], unscheduled: [], calendar: { dates: null, matches: [] }, playerStats: [stat(9, 'Other')] };
       live.listener!({ topic: 'season:99', data: other });
       expect(store.stats().map(s => s.gamertag)).toEqual(['Alpha']);
 
@@ -143,7 +143,7 @@ describe('SeasonLeaderboardsStore', () => {
         summary: summaryDto(5, { playerStatCount: 1 }),
         standings: [],
         scheduled: [],
-        unscheduled: [],
+        unscheduled: [], calendar: { dates: null, matches: [] },
         playerStats: [stat(2, 'Bravo')],
       };
       live.listener!({ topic: 'season:5', data: payload });

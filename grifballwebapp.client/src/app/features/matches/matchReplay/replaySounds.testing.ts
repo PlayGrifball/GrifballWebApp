@@ -18,6 +18,7 @@ export function fakeContext() {
       return made;
     },
     createDynamicsCompressor: () => ({ threshold: value(), knee: value(), ratio: value(), attack: value(), connect }), createMediaStreamDestination: () => heard, createConstantSource: () => silence,
+    createMediaElementSource: jasmine.createSpy('createMediaElementSource').and.returnValue({ connect }),
     decodeAudioData: jasmine.createSpy('decodeAudioData').and.resolveTo({}),
     createPanner: () => {
       const panner = { kind: 'panner', positionX: value(), positionY: value(), positionZ: value(), rolloffFactor: 1, connect };
@@ -39,8 +40,8 @@ export function fakeContext() {
 const SHEET = { sounds: { events: { hammerSwing: [[[0, 0.5]]] }, mix: { hammerSwing: [{ db: 0 }] } } };
 
 /** A file of sounds as the render service makes it: a GLB with no scene. */
-export function soundsFile(extras: unknown = SHEET, recording = [7, 8, 9, 10]): ArrayBuffer {
-  const json = new TextEncoder().encode(JSON.stringify({ asset: { version: '2.0' }, extras }));
+export function soundsFile(extras: unknown = SHEET, recording = [7, 8, 9, 10], bufferViews: unknown = [{ byteLength: 4 }]): ArrayBuffer {
+  const json = new TextEncoder().encode(JSON.stringify({ asset: { version: '2.0' }, bufferViews, extras }));
   const padded = Math.ceil(json.length / 4) * 4;
   const file = new Uint8Array(28 + padded + recording.length).fill(0x20), view = new DataView(file.buffer);
   [0x46546c67, 2, file.length, padded, 0x4e4f534a].forEach((n, i) => view.setUint32(i * 4, n, true));

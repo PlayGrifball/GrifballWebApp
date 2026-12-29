@@ -26,6 +26,7 @@ public class MatchPlannerControllerUnitTests
             Assert.That(ControllerTestHelpers.ActionAuthorize(t, nameof(MatchPlannerController.UpdateMatchTime))!.Roles, Is.EqualTo("Commissioner,Sysadmin"));
             Assert.That(ControllerTestHelpers.ActionAuthorize(t, nameof(MatchPlannerController.GetScheduledMatches)), Is.Null);
             Assert.That(ControllerTestHelpers.ActionAuthorize(t, nameof(MatchPlannerController.GetUnscheduledMatches)), Is.Null);
+            Assert.That(ControllerTestHelpers.ActionAuthorize(t, nameof(MatchPlannerController.GetSeasonCalendar)), Is.Null);
         }
     }
 
@@ -54,6 +55,18 @@ public class MatchPlannerControllerDatabaseUnitTests : SqliteGrifballContextFixt
         var result = await Controller().GetUnscheduledMatches(1, CancellationToken.None);
 
         Assert.That(result, Is.Empty);
+    }
+
+    [Test]
+    public async Task GetSeasonCalendar_IsEmpty_ForASeasonThatIsNotThere()
+    {
+        var result = await Controller().GetSeasonCalendar(1, CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Matches, Is.Empty);
+            Assert.That(result.Dates, Is.Null);
+        }
     }
 
     [Test]

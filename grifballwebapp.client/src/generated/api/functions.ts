@@ -301,6 +301,8 @@ export type { GetUnscheduledMatches$Params as GetUnscheduledMatches$Params } fro
 export { getUnscheduledMatches as getUnscheduledMatches } from './fn/match-planner/get-unscheduled-matches';
 export type { GetScheduledMatches$Params as GetScheduledMatches$Params } from './fn/match-planner/get-scheduled-matches';
 export { getScheduledMatches as getScheduledMatches } from './fn/match-planner/get-scheduled-matches';
+export type { GetSeasonCalendar$Params as GetSeasonCalendar$Params } from './fn/match-planner/get-season-calendar';
+export { getSeasonCalendar as getSeasonCalendar } from './fn/match-planner/get-season-calendar';
 export type { UpdateMatchTime$Params as UpdateMatchTime$Params } from './fn/match-planner/update-match-time';
 export { updateMatchTime as updateMatchTime } from './fn/match-planner/update-match-time';
 export type { GetRegions$Params as GetRegions$Params } from './fn/my-profile/get-regions';
@@ -445,6 +447,8 @@ export type { GetThrusterModel$Params as GetThrusterModel$Params } from './fn/sp
 export { getThrusterModel as getThrusterModel } from './fn/spartan-animations/get-thruster-model';
 export type { GetReplaySounds$Params as GetReplaySounds$Params } from './fn/spartan-animations/get-replay-sounds';
 export { getReplaySounds as getReplaySounds } from './fn/spartan-animations/get-replay-sounds';
+export type { GetReplayMedals$Params as GetReplayMedals$Params } from './fn/spartan-animations/get-replay-medals';
+export { getReplayMedals as getReplayMedals } from './fn/spartan-animations/get-replay-medals';
 export type { GetSpartanPicture$Params as GetSpartanPicture$Params } from './fn/spartan-pictures/get-spartan-picture';
 export { getSpartanPicture as getSpartanPicture } from './fn/spartan-pictures/get-spartan-picture';
 export type { GetSpartanPictures$Params as GetSpartanPictures$Params } from './fn/spartan-pictures/get-spartan-pictures';

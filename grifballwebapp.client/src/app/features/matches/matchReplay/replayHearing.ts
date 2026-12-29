@@ -4,10 +4,14 @@ import { MatchReplayStore } from './matchReplay.store';
 import { ReplayPlayback } from './replayPlayback';
 import type { ReplayCourt } from './replayFile';
 import type { ReplayScene } from './replayScene';
+import { replayMusic } from './replayMusic';
 import { Ears, readSounds, replaySounds, SoundSheet } from './replaySounds';
 
 /** The browser's sound, made when it is first wanted. */
 export const AUDIO_CONTEXT = new InjectionToken<() => AudioContext>('AUDIO_CONTEXT', { providedIn: 'root', factory: () => () => new AudioContext() });
+
+/** Makes what plays a piece of music, from its address. */
+export const AUDIO_ELEMENT = new InjectionToken<(url: string) => HTMLAudioElement>('AUDIO_ELEMENT', { providedIn: 'root', factory: () => url => new Audio(url) });
 
 /** How loud all of it is, OURS as what follows: the announcer comes out about half as loud as a speaker can play. */
 const VOLUME = 1.6;
@@ -42,6 +46,7 @@ export class ReplayHearing {
   private readonly playback = inject(ReplayPlayback);
   private readonly store = inject(MatchReplayStore);
   private readonly makeContext = inject(AUDIO_CONTEXT);
+  private readonly makeElement = inject(AUDIO_ELEMENT);
 
   /** The 3D view, while there is one: its camera is where one listens from. */
   readonly scene = signal<Pick<ReplayScene, 'shot' | 'steps' | 'down'> | null>(null);
@@ -51,6 +56,8 @@ export class ReplayHearing {
   /** The browser's sound once it was wanted: where the sounds go, and what a recorded clip is given of it. */
   private readonly output = signal<{ context: AudioContext, out: { world: GainNode, voice: GainNode }, heard: MediaStreamAudioDestinationNode } | null>(null);
   private readonly recordings = signal<{ sheet: SoundSheet, buffer: AudioBuffer } | null>(null);
+  /** What plays the music, where it is, and how many seconds of it there are. */
+  private readonly piece = signal<{ element: HTMLAudioElement, url: string, seconds: number } | null>(null);
   private loading = false;
 
   private readonly sounds = computed(() => {
@@ -58,12 +65,20 @@ export class ReplayHearing {
     return replay && output && recordings ? replaySounds(replay, recordings.sheet, output.context, recordings.buffer, output.out, this.court()) : null;
   });
 
+  private readonly music = computed(() => {
+    const [replay, piece] = [this.playback.replay(), this.piece()];
+    return replay && piece ? replayMusic(replay, piece.element, piece.seconds) : null;
+  });
+
   constructor() {
     effect(() => {
       const on = this.on();
       untracked(() => {
         if (on) this.open();
-        else ask(this.output()?.context.suspend());
+        else {
+          ask(this.output()?.context.suspend());
+          this.piece()?.element.pause();
+        }
       });
     });
     // A browser lets a page sound only after the visitor did something: a choice kept from an earlier visit waits for them to play
@@ -71,16 +86,21 @@ export class ReplayHearing {
       if (this.playback.playing() && this.on()) ask(untracked(this.output)?.context.resume());
     });
     effect(() => {
-      const [tick, sounds, scene, on] = [this.playback.tick(), this.sounds(), this.scene(), this.on()];
+      const [tick, sounds, scene, on, music] = [this.playback.tick(), this.sounds(), this.scene(), this.on(), this.music()];
+      const goes = this.playback.playing() && this.playback.scanning() === 0 ? this.playback.speed() : 0;
       if (!on || !sounds || !scene) return;
       untracked(() => {
-        const { playing, scanning, speed, camera, selected } = this.playback;
-        sounds.at(tick, playing() && scanning() === 0 ? speed() : 0, earsOf(scene.shot()), { within: camera() === 'first' ? selected() : null, watched: selected() }, player => scene.steps(player), player => scene.down(player));
+        const { camera, selected } = this.playback;
+        music?.at(tick, goes);
+        sounds.at(tick, goes, earsOf(scene.shot()), { within: camera() === 'first' ? selected() : null, watched: selected() }, player => scene.steps(player), player => scene.down(player));
       });
     });
     inject(DestroyRef).onDestroy(() => {
       ask(this.output()?.context.close());
       this.output.set(null);
+      const piece = this.piece();
+      piece?.element.pause();
+      if (piece) URL.revokeObjectURL(piece.url);
     });
   }
 
@@ -118,15 +138,20 @@ export class ReplayHearing {
       this.output.set(output);
     }
     ask(output.context.resume());
-    void this.load(output.context);
+    void this.load(output);
   }
 
-  private async load(context: AudioContext): Promise<void> {
+  private async load({ context, out }: { context: AudioContext, out: { voice: GainNode } }): Promise<void> {
     if (this.recordings() || this.loading) return;
     this.loading = true;
     try {
       const file = await (await this.store.sounds())?.arrayBuffer();
       const read = file ? readSounds(file) : null;
+      if (read?.music && !this.piece()) {
+        const url = URL.createObjectURL(new Blob([read.music.recording], { type: 'audio/mpeg' })), element = this.makeElement(url);
+        context.createMediaElementSource(element).connect(out.voice);
+        this.piece.set({ element, url, seconds: read.music.seconds });
+      }
       if (read) this.recordings.set({ sheet: read.sheet, buffer: await (onPhone() ? new OfflineAudioContext(1, 1, PHONE_RATE) : context).decodeAudioData(read.recording) });
       else this.playback.say('The sounds are not here yet');
     } catch {
