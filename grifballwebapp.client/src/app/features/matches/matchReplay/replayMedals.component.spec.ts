@@ -28,6 +28,8 @@ describe('ReplayMedalsComponent', () => {
   it('shows the medals of whom the camera is with, from behind them and through their eyes', async () => {
     const { fixture, playback, settle, names } = show([[700, 0, 0], [720, 0, 1], [725, 0, 2], [730, 1, 0]]);
     playback.view.set('theater');
+    // (the film goes to its start as it comes)
+    await settle();
     playback.tick.set(740);
     playback.select(0);
     playback.camera.set('orbit');
@@ -58,6 +60,7 @@ describe('ReplayMedalsComponent', () => {
     medals.and.resolveTo(null);
     const { playback, settle, names } = show([[700, 0, 0]]);
     playback.view.set('theater');
+    await settle();
     playback.tick.set(710);
     playback.select(0);
     playback.camera.set('third');

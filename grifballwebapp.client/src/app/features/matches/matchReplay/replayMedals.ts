@@ -55,10 +55,9 @@ const EASED = 0.5;
 
 const slowing = (part: number): number => 1 - (1 - part) ** 3;
 
-/** The value of a part at a moment of the animation. */
+/** The value of a part at a moment of the animation (its keys begin with the first). */
 function valueAt(keys: Keys, at: number): number {
   const next = keys.findIndex(([when]) => when > at);
-  if (next === 0) return keys[0][1];
   if (next < 0) return keys.at(-1)![1];
   const [[from, before], [to, after]] = [keys[next - 1], keys[next]], part = (at - from) / (to - from);
   return before + (after - before) * (to > EASED ? part : slowing(part));

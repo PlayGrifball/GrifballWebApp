@@ -144,6 +144,15 @@ describe('MatchReplayStore', () => {
     expect(await ball).toBeNull();
   });
 
+  it('gives the medals\' pictures, or that there are none', async () => {
+    const pictures = store.medals();
+    http.expectOne('/api/objects/medals').flush(new Blob(['glTF']));
+    expect(await pictures).toBeInstanceOf(Blob);
+    const none = store.medals();
+    http.expectOne('/api/objects/medals').flush(new Blob(), { status: 503, statusText: 'Service Unavailable' });
+    expect(await none).toBeNull();
+  });
+
   it('gives the ball model, or how long to wait for it, or that there is none, and keeps it once it has come', async () => {
     const notReady = store.ballModel();
     http.expectOne('/api/objects/ball').flush(new Blob(), { status: 503, statusText: 'Service Unavailable', headers: { 'Retry-After': '7' } });
