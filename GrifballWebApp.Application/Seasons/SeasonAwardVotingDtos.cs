@@ -1,0 +1,74 @@
+using GrifballWebApp.Domain.League;
+
+namespace GrifballWebApp.Application.Seasons;
+
+/// <summary>An award the players vote on.</summary>
+public class AwardBallotDto
+{
+    public required string Name { get; set; }
+    /// <summary>Whether a player or a team can win it.</summary>
+    public AwardCandidates Candidates { get; set; }
+}
+
+/// <summary>A season's award voting as staff set it up: its awards, where it is and when it closes. Never a count: nobody sees one while voting is open.</summary>
+public class AwardVotingDto
+{
+    public AwardVotingStage Stage { get; set; }
+    public DateTime? OpenedAt { get; set; }
+    /// <summary>When voting closes by itself (open voting: staff may change it); null before it opens.</summary>
+    public DateTime? ClosesAt { get; set; }
+    public List<AwardBallotDto> Awards { get; set; } = [];
+}
+
+/// <summary>An award to put to the vote.</summary>
+public class SetUpAwardVoteRequestDto
+{
+    public required string Name { get; set; }
+    public AwardCandidates Candidates { get; set; }
+}
+
+/// <summary>When voting closes, in UTC.</summary>
+public class AwardVotingCloseRequestDto
+{
+    public DateTime ClosesAt { get; set; }
+}
+
+/// <summary>A player or a team a voter may choose.</summary>
+public class AwardCandidateDto
+{
+    /// <summary>The player; null for a team.</summary>
+    public int? UserID { get; set; }
+    /// <summary>The team: a team candidate itself, or a player's.</summary>
+    public int? TeamID { get; set; }
+    public required string Name { get; set; }
+    public string? TeamName { get; set; }
+}
+
+/// <summary>An open award as its voter sees it: who they may choose, and who they chose (theirs alone, never anyone else's).</summary>
+public class MyAwardBallotDto
+{
+    public required string Name { get; set; }
+    public AwardCandidates Candidates { get; set; }
+    public List<AwardCandidateDto> Options { get; set; } = [];
+    public int? MyUserID { get; set; }
+    public int? MyTeamID { get; set; }
+}
+
+/// <summary>A season's voting as one of its viewers sees it: whether it is open, when it closes, whether they may vote, and the awards with their own choices.</summary>
+public class MyAwardVotingDto
+{
+    public AwardVotingStage Stage { get; set; }
+    public DateTime? ClosesAt { get; set; }
+    /// <summary>They are on a team's roster of the season (captains too): free agents, substitutes and those who only signed up are not.</summary>
+    public bool CanVote { get; set; }
+    /// <summary>Empty unless voting is open.</summary>
+    public List<MyAwardBallotDto> Awards { get; set; } = [];
+}
+
+/// <summary>A vote: the award, and the player or the team chosen.</summary>
+public class CastAwardVoteRequestDto
+{
+    public required string Award { get; set; }
+    public int? UserID { get; set; }
+    public int? TeamID { get; set; }
+}

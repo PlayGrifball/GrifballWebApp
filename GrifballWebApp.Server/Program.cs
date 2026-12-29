@@ -356,6 +356,7 @@ public class Program
         services.AddTransient<AdminCommandsHandler>();
         services.AddTransient<LowPriorityCommandsHandler>();
         services.AddTransient<AwardCommandsHandler>();
+        services.AddTransient<VoteCommandsHandler>();
         services.AddTransient<LateLeagueStaffCommandsHandler>();
         services.AddTransient<IExternalLoginService, ExternalLoginService>();
         services.AddTransient<IXboxSignInService, XboxSignInService>();

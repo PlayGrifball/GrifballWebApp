@@ -18,6 +18,10 @@ public class SeasonSummaryDto : SeasonInfoDto
     public List<SeasonChampionDto> Champions { get; set; } = [];
     /// <summary>The season's awards (its MVP, named awards, records), in its source's order.</summary>
     public List<SeasonAwardDto> Awards { get; set; } = [];
+    /// <summary>The season's players are voting on awards now (#885): the page links to the ballot.</summary>
+    public bool AwardVotingOpen { get; set; }
+    /// <summary>When open voting closes; null when it isn't open.</summary>
+    public DateTime? AwardVotingClosesAt { get; set; }
 }
 
 /// <summary>An award of the season and who won it: one winner, or several (a Best Duo, a top 5 in its order).</summary>

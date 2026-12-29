@@ -107,6 +107,9 @@ public class UserMergeService : IUserMergeService
         // So are a season's awards: what the player won, whichever account (their user key is restricted too)
         foreach (var season in await _context.Seasons.WithAwards().Where(s => s.Awards.Any(a => a.UserID == mergeFromId)).ToListAsync(ct))
             season.MergeAwards(mergeFromId, mergeToId);
+        // And the votes on awards: a voter's, and those for them (their user keys are restricted too); nobody is told which
+        foreach (var season in await _context.Seasons.WithVoting().Where(s => s.Ballots.Any(b => b.Votes.Any(v => v.VoterUserID == mergeFromId || v.CandidateUserID == mergeFromId))).ToListAsync(ct))
+            season.MergeVotes(mergeFromId, mergeToId);
 
         // Historical stats and championships: their foreign keys to the user are restricted, so they move
         // before the source is deleted (a merge that would leave them on a deleted source was refused above).

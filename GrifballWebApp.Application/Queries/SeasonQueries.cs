@@ -21,6 +21,9 @@ public static class SeasonQueries
     /// <summary>The season with its awards: all its award methods need (<see cref="Season.RecordArchivedAwards"/>, <see cref="Season.MergeAwards"/>).</summary>
     public static IQueryable<Season> WithAwards(this IQueryable<Season> seasons) => seasons.Include(s => s.Awards);
 
+    /// <summary>The season with its awards, ballots and the votes on them: all the award voting's methods need (<see cref="Season.CastVote"/>, <see cref="Season.CloseVoting"/>, <see cref="Season.MergeVotes"/>).</summary>
+    public static IQueryable<Season> WithVoting(this IQueryable<Season> seasons) => seasons.Include(s => s.Awards).Include(s => s.Ballots).ThenInclude(b => b.Votes);
+
     /// <summary>Every season's awards, to read: <c>context.Seasons.Awards()</c>.</summary>
     public static IQueryable<SeasonAward> Awards(this IQueryable<Season> seasons) => seasons.SelectMany(s => s.Awards).AsNoTracking();
 

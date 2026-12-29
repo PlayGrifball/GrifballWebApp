@@ -1,0 +1,184 @@
+using GrifballWebApp.Application.Database;
+using GrifballWebApp.Application.EventOrganizer;
+using GrifballWebApp.Application.Queries;
+using GrifballWebApp.Domain.League;
+using GrifballWebApp.Domain.Players;
+using Microsoft.EntityFrameworkCore;
+
+namespace GrifballWebApp.Application.Seasons;
+
+/// <summary>
+/// The season's players voting on its awards (#885). Staff set the awards up, open voting with a closing time they can change, and
+/// close it early; a player on a team's roster votes once an award and may change it until voting closes; whoever has the most votes
+/// wins, and the winners become drafts staff publish (<see cref="SeasonAwardService"/>). The rules are the season's
+/// (<see cref="Season.CastVote"/>); this reads the roll (who is on a roster), saves and words a refusal. Nothing here, nor
+/// anywhere, shows a count while voting is open, or who voted for whom.
+/// </summary>
+public class SeasonAwardVotingService
+{
+    private readonly IApplicationDbContext _context;
+    private readonly TimeProvider _time;
+
+    public SeasonAwardVotingService(IApplicationDbContext context, TimeProvider? time = null)
+    {
+        _context = context;
+        _time = time ?? TimeProvider.System;
+    }
+
+    private DateTime Now => _time.GetUtcNow().UtcDateTime;
+
+    /// <summary>The season's voting as staff set it up.</summary>
+    public async Task<AwardVotingDto> GetAsync(int seasonID, CancellationToken ct = default)
+    {
+        var season = await LoadAsync(seasonID, ct);
+        return new AwardVotingDto
+        {
+            Stage = season.VotingStageAt(Now),
+            OpenedAt = season.AwardVotingOpenedAt,
+            ClosesAt = season.AwardVotingClosesAt,
+            Awards = [.. season.Ballots.OrderBy(b => b.Position).Select(b => new AwardBallotDto { Name = b.Name, Candidates = b.Candidates })],
+        };
+    }
+
+    public async Task SetUpAsync(int seasonID, SetUpAwardVoteRequestDto request, CancellationToken ct = default)
+    {
+        var season = await LoadAsync(seasonID, ct);
+        Require(season.SetUpVoting(request.Name, request.Candidates), request.Name);
+        await _context.SaveChangesAsync(ct);
+    }
+
+    public async Task RemoveAsync(int seasonID, string name, CancellationToken ct = default)
+    {
+        var season = await LoadAsync(seasonID, ct);
+        Require(season.RemoveFromVoting(name), name);
+        await _context.SaveChangesAsync(ct);
+    }
+
+    public async Task OpenAsync(int seasonID, DateTime closesAt, CancellationToken ct = default)
+    {
+        var season = await LoadAsync(seasonID, ct);
+        Require(season.OpenVoting(Utc(closesAt), Now), "");
+        await _context.SaveChangesAsync(ct);
+    }
+
+    public async Task ChangeCloseAsync(int seasonID, DateTime closesAt, CancellationToken ct = default)
+    {
+        var season = await LoadAsync(seasonID, ct);
+        Require(season.ChangeVotingClose(Utc(closesAt), Now), "");
+        await _context.SaveChangesAsync(ct);
+    }
+
+    /// <summary>Closes open voting now and counts it: the winners are drafts.</summary>
+    public async Task CloseAsync(int seasonID, CancellationToken ct = default)
+    {
+        var season = await LoadAsync(seasonID, ct);
+        Require(season.CloseVoting(Now, await RollAsync(seasonID, ct)), "");
+        await _context.SaveChangesAsync(ct);
+    }
+
+    /// <summary>Counts the voting of every season whose closing time has passed; how many it closed. The job that runs every minute.</summary>
+    public async Task<int> CloseDueAsync(CancellationToken ct = default)
+    {
+        var now = Now;
+        var due = await _context.Seasons.AsNoTracking()
+            .Where(s => s.AwardVotingOpenedAt != null && s.AwardVotingClosedAt == null && s.AwardVotingClosesAt <= now)
+            .Select(s => s.SeasonID).ToListAsync(ct);
+        var closed = 0;
+        foreach (var seasonID in due)
+        {
+            var season = await LoadAsync(seasonID, ct);
+            if (season.CloseVotingIfDue(now, await RollAsync(seasonID, ct)))
+            {
+                await _context.SaveChangesAsync(ct);
+                closed++;
+            }
+            _context.ChangeTracker.Clear();
+        }
+        return closed;
+    }
+
+    /// <summary>The voting as <paramref name="userID"/> sees it: whether it is open, whether they may vote, and while it is open its awards, who they may choose and their own choices.</summary>
+    public async Task<MyAwardVotingDto> GetMineAsync(int seasonID, int userID, CancellationToken ct = default)
+    {
+        var season = await LoadAsync(seasonID, ct);
+        var stage = season.VotingStageAt(Now);
+        var mine = new MyAwardVotingDto { Stage = stage, ClosesAt = season.AwardVotingClosesAt };
+        if (stage is not AwardVotingStage.Open)
+            return mine;
+        var roll = await RollAsync(seasonID, ct);
+        mine.CanVote = roll.Players.ContainsKey(userID);
+        var players = roll.Players.OrderBy(p => p.Value.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(p => new AwardCandidateDto { UserID = p.Key, TeamID = p.Value.Team.TeamID, Name = p.Value.Name, TeamName = p.Value.Team.TeamName }).ToList();
+        var teams = roll.Teams.Values.OrderBy(t => t.TeamName, StringComparer.OrdinalIgnoreCase)
+            .Select(t => new AwardCandidateDto { TeamID = t.TeamID, Name = t.TeamName }).ToList();
+        mine.Awards = [.. season.Ballots.OrderBy(b => b.Position).Select(b =>
+        {
+            var choice = season.VoteOf(userID, b.Name);
+            return new MyAwardBallotDto
+            {
+                Name = b.Name,
+                Candidates = b.Candidates,
+                Options = b.Candidates is AwardCandidates.Player ? players : teams,
+                MyUserID = choice?.UserID,
+                MyTeamID = choice?.TeamID,
+            };
+        })];
+        return mine;
+    }
+
+    /// <summary>The player's vote on an award, or their changed vote.</summary>
+    public async Task CastAsync(int seasonID, int userID, CastAwardVoteRequestDto request, CancellationToken ct = default)
+    {
+        var season = await LoadAsync(seasonID, ct);
+        var result = season.CastVote(userID, request.Award, request.UserID, request.TeamID, await RollAsync(seasonID, ct), Now);
+        var refusal = result switch
+        {
+            AwardVoteResult.Done => null,
+            AwardVoteResult.NotOpen => "Voting on awards hasn't opened.",
+            AwardVoteResult.Closed => "Voting on awards is closed.",
+            AwardVoteResult.NoSuchAward => $"There is no award called {request.Award.Trim()} to vote on.",
+            AwardVoteResult.NotAVoter => "Only the season's players, those on a team's roster, vote on its awards.",
+            _ => "Choose a player or team of the season, the kind this award takes.",
+        };
+        if (refusal is not null)
+            throw new SeasonRefusedException(refusal, result is AwardVoteResult.NotAVoter ? StatusCodes.Status403Forbidden : StatusCodes.Status400BadRequest);
+        await _context.SaveChangesAsync(ct);
+    }
+
+    private static DateTime Utc(DateTime time) => time.Kind is DateTimeKind.Local ? time.ToUniversalTime() : DateTime.SpecifyKind(time, DateTimeKind.Utc);
+
+    private async Task<Season> LoadAsync(int seasonID, CancellationToken ct)
+        => await _context.Seasons.WithVoting().FirstOrDefaultAsync(s => s.SeasonID == seasonID, ct)
+            ?? throw new SeasonRefusedException(SeasonAwardService.NoSuchSeason, StatusCodes.Status404NotFound);
+
+    /// <summary>The season's players, those on a team's roster (captains included), by the names they are shown by, and its teams.</summary>
+    private async Task<VotingRoll> RollAsync(int seasonID, CancellationToken ct)
+    {
+        var teams = await _context.Teams.Where(t => t.SeasonID == seasonID).ToListAsync(ct);
+        var rows = await _context.Teams.Where(t => t.SeasonID == seasonID).Rosters().Select(p => new { p.UserID, p.TeamID }).ToListAsync(ct);
+        var ids = rows.Select(r => r.UserID).Distinct().ToList();
+        var names = await _context.Users.AsNoTracking().Where(u => ids.Contains(u.Id)).Select(User.Named).ToListAsync(ct);
+        var players = new Dictionary<int, VotingPlayer>();
+        foreach (var row in rows)
+            players.TryAdd(row.UserID, new VotingPlayer(names.Find(n => n.UserID == row.UserID)?.Name ?? $"User {row.UserID}", teams.First(t => t.TeamID == row.TeamID)));
+        return new VotingRoll(players, teams.ToDictionary(t => t.TeamID));
+    }
+
+    private static void Require(AwardVotingResult result, string name)
+    {
+        var refusal = result switch
+        {
+            AwardVotingResult.Done => null,
+            AwardVotingResult.NameNeeded => "An award needs a name.",
+            AwardVotingResult.NameTaken => $"The season has an award called {name.Trim()} already.",
+            AwardVotingResult.NoSuchAward => $"There is no award called {name.Trim()} on the ballot.",
+            AwardVotingResult.VotingStarted => "Voting has opened: awards can't be set up or taken off now.",
+            AwardVotingResult.AlreadyOpened => "Voting has been opened already.",
+            AwardVotingResult.NothingToVoteOn => "Set up an award to vote on first.",
+            AwardVotingResult.ClosingInThePast => "Voting must close later than now.",
+            _ => "Voting isn't open.",
+        };
+        if (refusal is not null)
+            throw new SeasonRefusedException(refusal, result is AwardVotingResult.NoSuchAward ? StatusCodes.Status404NotFound : StatusCodes.Status400BadRequest);
+    }
+}

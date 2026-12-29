@@ -91,6 +91,11 @@ public class SeasonService
             return null;
         summary.Champions = (await GetChampions([seasonID], ct)).GetValueOrDefault(seasonID) ?? [];
         summary.Awards = await GetAwards(seasonID, ct);
+        // Whether the players are voting on awards now: the page links to the ballot
+        var voting = await _context.Seasons.AsNoTracking().Where(s => s.SeasonID == seasonID)
+            .Select(s => new { s.AwardVotingOpenedAt, s.AwardVotingClosesAt, s.AwardVotingClosedAt }).FirstAsync(ct);
+        summary.AwardVotingOpen = voting.AwardVotingOpenedAt is not null && voting.AwardVotingClosedAt is null && _time.GetUtcNow().UtcDateTime < voting.AwardVotingClosesAt;
+        summary.AwardVotingClosesAt = summary.AwardVotingOpen ? voting.AwardVotingClosesAt : null;
         summary.PlayerStatCount = (await _stats.GetAsync(seasonID: seasonID, ct: ct)).Count;
         return summary;
     }
