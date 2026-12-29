@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { MatchReplayStore } from './matchReplay.store';
 import { readReplay } from './replayFile';
 import { sampleReplayFile } from './replayFile.testing';
-import { AUDIO_CONTEXT, earsOf, ReplayHearing } from './replayHearing';
+import { AUDIO_CONTEXT, AUDIO_ELEMENT, earsOf, ReplayHearing } from './replayHearing';
 import { ReplayPlayback } from './replayPlayback';
 import { THEATER_STORAGE_KEY } from './replayPreferences';
 import { fakeContext, soundsFile } from './replaySounds.testing';
@@ -13,6 +13,7 @@ describe('ReplayHearing', () => {
   let browser: ReturnType<typeof fakeContext>;
   let makes: jasmine.Spy;
   let sounds: jasmine.Spy;
+  const element = { paused: false, loop: false, pause: jasmine.createSpy('pause') } as unknown as HTMLAudioElement;
   const scene = { shot: () => ({ position: [0, 5, 10] as [number, number, number], target: [0, 5, 0] as [number, number, number] }), steps: () => null, down: () => null };
 
   beforeEach(() => {
@@ -24,7 +25,7 @@ describe('ReplayHearing', () => {
     sounds = jasmine.createSpy('sounds').and.callFake(async () => new Blob([soundsFile()]));
     const replay = readReplay(sampleReplayFile({ weapons: [{ tick: 600, player: 0, weapon: 'Gravity Hammer' }], actions: { jump: [], melee: [[700, 0]], thrust: [], sprint: [] } }));
     TestBed.configureTestingModule({
-      providers: [ReplayPlayback, ReplayHearing, { provide: MatchReplayStore, useValue: { replay: () => replay, sounds } }, { provide: AUDIO_CONTEXT, useValue: makes }],
+      providers: [ReplayPlayback, ReplayHearing, { provide: MatchReplayStore, useValue: { replay: () => replay, sounds } }, { provide: AUDIO_CONTEXT, useValue: makes }, { provide: AUDIO_ELEMENT, useValue: () => element }],
     });
     playback = TestBed.inject(ReplayPlayback);
     hearing = TestBed.inject(ReplayHearing);
@@ -130,6 +131,22 @@ describe('ReplayHearing', () => {
     await new Promise(resolve => setTimeout(resolve));
     window.removeEventListener('unhandledrejection', refused);
     expect(refused).not.toHaveBeenCalled();
+  });
+
+  it('has the music when the file has it, silent as long as none is due, and lets go of it with the page', async () => {
+    const [made, gone] = [spyOn(URL, 'createObjectURL').and.returnValue('blob:music'), spyOn(URL, 'revokeObjectURL')];
+    const both = { sounds: { events: { hammerSwing: [[[0, 0.5]]] }, mix: {}, music: { seconds: 3 } } };
+    sounds.and.callFake(async () => new Blob([soundsFile(both, [7, 8, 9, 10, 5, 6, 0, 0], [{ byteLength: 4 }, { byteOffset: 4, byteLength: 2 }])]));
+    hearing.scene.set(scene);
+    playback.run('sound');
+    await until(() => hearing.stream() !== null);
+    expect(browser.context.createMediaElementSource).toHaveBeenCalledOnceWith(element);
+    expect(made).toHaveBeenCalledTimes(1);
+    playback.playing.set(true);
+    swing();
+    expect(element.pause).toHaveBeenCalled();
+    TestBed.resetTestingModule();
+    expect(gone).toHaveBeenCalledOnceWith('blob:music');
   });
 
   it('says so when there is nothing to hear', async () => {

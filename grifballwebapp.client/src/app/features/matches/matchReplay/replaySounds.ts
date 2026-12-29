@@ -121,21 +121,26 @@ const MOST_BETWEEN = 0.5;
 /** Quieter than this nobody hears it. */
 const HEARD = 0.001;
 
-/** What a file of sounds holds: where each is, and the recording they are all in. */
-export interface SoundFile { sheet: SoundSheet, recording: ArrayBuffer }
+/** What a file of sounds holds: where each is, the recording they are all in, and, when it has any, the music and how many seconds of it. */
+export interface SoundFile { sheet: SoundSheet, recording: ArrayBuffer, music: { recording: ArrayBuffer, seconds: number } | null }
+
+/** Where in a GLB's binary chunk a part of it is. */
+interface View { byteOffset?: number, byteLength: number }
 
 /** 'glTF', and the kinds of a GLB's two chunks: 'JSON' and 'BIN'. */
 const GLB = 0x46546c67, JSON_CHUNK = 0x4e4f534a, BINARY_CHUNK = 0x004e4942;
 
-/** Reads the render service's file: a GLB with no scene, whose binary chunk is the recording and whose `extras.sounds` is the sheet. Null for anything else. */
+/** Reads the render service's file: a GLB with no scene, whose first part is the recording, whose second, if any, is the music, and whose `extras.sounds` is the sheet. Null for anything else. */
 export function readSounds(file: ArrayBuffer): SoundFile | null {
   const view = new DataView(file);
   if (file.byteLength < 28 || view.getUint32(0, true) !== GLB || view.getUint32(16, true) !== JSON_CHUNK) return null;
   const after = 20 + view.getUint32(12, true);
   if (after + 8 > file.byteLength || view.getUint32(after + 4, true) !== BINARY_CHUNK) return null;
-  const said = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 20, after - 20))) as { extras?: { sounds?: Partial<SoundSheet> } };
-  const { events, mix } = said.extras?.sounds ?? {};
-  return events && mix ? { sheet: { events, mix }, recording: file.slice(after + 8, after + 8 + view.getUint32(after, true)) } : null;
+  const said = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 20, after - 20))) as { bufferViews?: View[], extras?: { sounds?: Partial<SoundSheet> & { music?: { seconds: number } } } };
+  const { events, mix, music } = said.extras?.sounds ?? {};
+  if (!events || !mix || !said.bufferViews) return null;
+  const [recording, piece] = said.bufferViews.map(({ byteOffset = 0, byteLength }) => file.slice(after + 8 + byteOffset, after + 8 + byteOffset + byteLength));
+  return { sheet: { events, mix }, recording, music: music && piece ? { recording: piece, seconds: music.seconds } : null };
 }
 
 /** Where the sounds go: those of the world, and what the announcer says. */

@@ -21,7 +21,7 @@ const LOOKS_AFTER = 0.2;
 /** So near in ticks, a goal and the end of the carry that made it are the same moment. */
 const SAME = 5;
 /** One goal more wins a match of rounds: the script has it for the league's nine rounds at most. */
-const ONE_FROM_WINNING = 4;
+export const ONE_FROM_WINNING = 4;
 
 const teamsOf = (replay: Replay): number[] => [...new Set(replay.players.flatMap(p => (p.team === null ? [] : [p.team])))];
 
