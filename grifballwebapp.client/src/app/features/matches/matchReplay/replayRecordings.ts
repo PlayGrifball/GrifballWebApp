@@ -18,12 +18,16 @@ export class Recordings {
     const had = this.kept.get(number), piece = this.pieces[number];
     if (had) {
       // (put behind the others again)
+      had.asked = this.now();
       this.kept.delete(number);
-      this.kept.set(number, { ...had, asked: this.now() });
+      this.kept.set(number, had);
     } else if (piece) {
-      this.kept.set(number, { buffer: null, asked: this.now() });
-      const [from, bytes] = piece;
-      this.unpack(this.file.slice(from, from + bytes)).then(buffer => this.keep(number, buffer), () => this.kept.delete(number));
+      const made: { buffer: AudioBuffer | null, asked: number } = { buffer: null, asked: this.now() }, [from, bytes] = piece;
+      this.kept.set(number, made);
+      this.unpack(this.file.slice(from, from + bytes)).then(buffer => {
+        made.buffer = buffer;
+        this.letGo();
+      }, () => this.kept.delete(number));
     }
   }
 
@@ -38,13 +42,11 @@ export class Recordings {
     return [...this.kept.values()].reduce((sum, { buffer }) => sum + (buffer?.duration ?? 0), 0);
   }
 
-  private keep(number: number, buffer: AudioBuffer): void {
-    this.kept.set(number, { buffer, asked: this.kept.get(number)?.asked ?? this.now() });
-    let over = this.seconds() - KEPT;
-    for (const [old, { buffer: had, asked }] of this.kept) {
-      if (over <= 0 || this.now() - asked < LATELY) return;
-      this.kept.delete(old);
-      over -= had?.duration ?? 0;
+  /** Lets go of those not asked for the longest while there are too many. */
+  private letGo(): void {
+    for (const [number, { asked }] of this.kept) {
+      if (this.seconds() <= KEPT || this.now() - asked < LATELY) return;
+      this.kept.delete(number);
     }
   }
 }
