@@ -587,6 +587,17 @@ public class LiveHubUnitTests : SqliteGrifballContextFixture
     }
 
     [Test]
+    public async Task Subject_NamesABye()
+    {
+        var season = await AddSeason("Season 5");
+        var match = SeasonMatch.Seed(season.SeasonID, (await AddTeam(season, "Reds")).TeamID, null).WonOnBye(SeasonMatchSide.Away);
+        Db.SeasonMatches.Add(match);
+        await Db.SaveChangesAsync();
+
+        Assert.That(await new PresencePages(new SeasonVisibility(Db), Db).Subject($"/seasonmatch/{match.SeasonMatchID}"), Is.EqualTo("Reds vs BYE (Season 5)"));
+    }
+
+    [Test]
     public async Task Subject_NamesNothingOfAHiddenSeason()
     {
         var hidden = await HiddenSeason();

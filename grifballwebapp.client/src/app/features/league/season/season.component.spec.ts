@@ -26,7 +26,7 @@ import { stubSourceButton } from '@shared/testing/stubSourceButton';
 /** A season as GetSeasonSummary answers: one played in the app unless changed. */
 function seasonSummary(id: number, changes: Partial<SeasonSummaryDto> = {}): SeasonSummaryDto {
   return {
-    ...seasonInfo(id, { hasEnded: false }), teamCount: 4, signupCount: 10, matchCount: 6, bracketMatchCount: 3, playerStatCount: 0, champions: [], awards: [],
+    ...seasonInfo(id, { hasEnded: false }), teamCount: 4, signupCount: 10, matchCount: 6, bracketMatchCount: 3, scheduledBracketMatchCount: 0, playerStatCount: 0, champions: [], awards: [],
     ...changes,
   };
 }
@@ -43,7 +43,7 @@ class StubPlayoffBracket {
 @Component({ selector: 'app-team-standings', template: '' })
 class StubTeamStandings { readonly seasonID = input<number>(); readonly loaded = signal(false); }
 @Component({ selector: 'app-season-this-week', template: '' })
-class StubThisWeek { readonly seasonID = input<number>(); }
+class StubThisWeek { readonly seasonID = input<number>(); readonly archived = input(false); }
 @Component({ selector: 'app-standings-race', template: '' })
 class StubStandingsRace { readonly seasonID = input<number>(); }
 @Component({ selector: 'app-season-player-stats', template: '' })
@@ -461,6 +461,15 @@ describe('SeasonComponent', () => {
         expect(el().querySelector('app-data-notice a')!.getAttribute('href')).toBe(url);
       });
     }
+
+    it('shows the schedule of a season with playoff matches alone, once any has a time', () => {
+      fixture.componentRef.setInput('tab', 'schedule');
+      summaries.get.and.callFake((id: number) => of(seasonSummary(id, { isHistorical: true, matchCount: 0, scheduledBracketMatchCount: 2 })));
+      fixture.detectChanges();
+      expect(fixture.componentInstance.noMatches()).toBeTrue();
+      expect(fixture.componentInstance.noSchedule()).toBeFalse();
+      expect(notices()).toEqual([]);
+    });
 
     it('shows what it does have, like matches pulled from Waypoint, as usual', () => {
       summaries.get.and.callFake((id: number) => of(seasonSummary(id, { isHistorical: true, matchCount: 8, bracketMatchCount: 0 })));

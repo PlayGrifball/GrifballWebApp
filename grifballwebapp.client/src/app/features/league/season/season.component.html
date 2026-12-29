@@ -63,7 +63,7 @@
         <h2 id="season-schedule" class="hud-h2">Schedule</h2>
         @if (isTournament()) {
           <app-data-notice message="A tournament has no regular season schedule: its games are in the bracket." />
-        } @else if (noMatches()) {
+        } @else if (noSchedule()) {
           <app-data-notice message="The match schedule wasn't recorded for this season." [sourceUrl]="summary()?.historicalSourceUrl" />
         } @else {
           <!-- Its code (and the organizers' date-time pickers) loads after the page's; the server still renders it -->
@@ -124,7 +124,7 @@
           @if (noMatches()) {
             <app-data-notice message="Match results weren't recorded for this season." />
           } @else {
-            <app-season-this-week [seasonID]="shownSeasonID()" />
+            <app-season-this-week [seasonID]="shownSeasonID()" [archived]="summary()?.isHistorical ?? false" />
           }
         </aside>
       </div>

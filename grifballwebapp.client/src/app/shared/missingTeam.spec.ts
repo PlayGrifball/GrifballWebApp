@@ -5,4 +5,8 @@ describe('missingTeam', () => {
     expect(missingTeam(true)).toBe('Unknown team');
     expect(missingTeam(false)).toBe('TBD');
   });
+
+  it('is a BYE for one, in either', () => {
+    expect([missingTeam(true, true), missingTeam(false, true)]).toEqual(['BYE', 'BYE']);
+  });
 });

@@ -156,12 +156,13 @@ public partial class PresencePages(SeasonVisibility visibility, IApplicationDbCo
         var seasons = visibility.Visible(SeasonViewer.Public);
         var match = await matches.AsNoTracking()
             .Where(m => seasons.Any(s => s.SeasonID == m.SeasonID))
-            .Select(m => new { Home = (string?)m.HomeTeam!.TeamName, Away = (string?)m.AwayTeam!.TeamName, m.Season.SeasonName, Imported = m.Season.HistoricalSourceID != null })
+            .Select(m => new { Home = (string?)m.HomeTeam!.TeamName, Away = (string?)m.AwayTeam!.TeamName, m.Season.SeasonName, Imported = m.Season.HistoricalSourceID != null, m.HomeTeamResult, m.AwayTeamResult })
             .FirstOrDefaultAsync(ct);
         if (match is null)
             return null;
-        var missing = MissingTeam.Name(match.Imported);
-        return $"{match.Home ?? missing} vs {match.Away ?? missing} ({match.SeasonName})";
+        var home = match.Home ?? MissingTeam.Name(match.Imported, match.HomeTeamResult);
+        var away = match.Away ?? MissingTeam.Name(match.Imported, match.AwayTeamResult);
+        return $"{home} vs {away} ({match.SeasonName})";
     }
 
     /// <summary>The route of <paramref name="path"/>: from its "/", without a query, a fragment or a trailing "/"; "/" for none.</summary>

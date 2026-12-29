@@ -368,6 +368,17 @@ public class CommandLookupsUnitTests : SqliteGrifballContextFixture
     }
 
     [Test]
+    public async Task SeasonMatchChoices_NameABye()
+    {
+        var season = await AddSeason("Winter 2026");
+        var home = await AddTeam(season, "Home Team");
+        Db.SeasonMatches.Add(SeasonMatch.Seed(season.SeasonID, home.TeamID, null).WonOnBye(SeasonMatchSide.Away));
+        await Db.SaveChangesAsync();
+
+        Assert.That((await Lookups().SeasonMatchChoices("Home")).Single().Name, Is.EqualTo("Home Team vs BYE (Winter 2026)"));
+    }
+
+    [Test]
     public async Task SeasonMatchChoices_NameATeamAnImportedMatchLacks_Unknown()
     {
         var season = Season.Seed(seasonName: "Archive", historicalSourceID: "archive");

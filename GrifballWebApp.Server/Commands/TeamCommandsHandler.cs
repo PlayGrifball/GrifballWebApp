@@ -113,13 +113,20 @@ public class TeamCommandsHandler
         if (await TeamFor(context, team) is not { } t)
             return;
         var matches = await _teams.GetMatchesAsync(t.TeamID);
-        var missing = MissingTeam.Name(t.Team.Season.IsHistorical);
         var lines = matches
             .Select(x => $"{(x.ScheduledTime is { } time ? time.DiscordTimeEmbed() : "Unscheduled")} · "
-                + $"vs {x.OtherTeamName ?? missing}".LinkMarkdown(_urls.SeasonMatch(x.SeasonMatchID))
-                + (x.Result is { } result ? $" · {result} {x.Score}-{x.OtherScore}" : ""))
+                + $"vs {x.OtherTeamName ?? MissingTeam.Name(t.Team.Season.IsHistorical, x.OtherResult)}".LinkMarkdown(_urls.SeasonMatch(x.SeasonMatchID))
+                + ResultText(x))
             .ToList();
         await context.Reply(CommandReplies.Embed($"{t.Team.TeamName} matches", t.Url, CommandReplies.Lines(lines, "No matches yet.")));
+    }
+
+    /// <summary>" · Won 2-1", without a score for a match that has none (a forfeit, a BYE); empty until there is a result.</summary>
+    private static string ResultText(MatchDto match)
+    {
+        if (match.Result is not { } result)
+            return "";
+        return match.Score is null ? $" · {result}" : $" · {result} {match.Score}-{match.OtherScore}";
     }
 
     public async Task Vods(IDiscordInteractionContext context, string team)

@@ -94,6 +94,16 @@ describe('BlogCardComponent', () => {
     expect(element().textContent).toContain('Red vs Unknown team');
   });
 
+  it('names a BYE on either side', async () => {
+    for (const [id, match, title] of [[31, { homeTeamName: 'Red', awayTeamName: null, awayTeamResult: 'Bye' }, 'Red vs BYE'],
+      [32, { homeTeamName: null, homeTeamResult: 'Bye', awayTeamName: 'Blue' }, 'BYE vs Blue']] as const) {
+      show('match', id);
+      http.expectOne(request => request.url.startsWith(`/api/season-matches/${id}`)).flush(match);
+      await fixture.whenStable();
+      expect(element().textContent).toContain(title);
+    }
+  });
+
   it('names a player with neither a gamertag nor a display name by number', async () => {
     show('player', 7);
     http.expectOne('/api/users/7/stats').flush({ gamertag: null, displayName: null });

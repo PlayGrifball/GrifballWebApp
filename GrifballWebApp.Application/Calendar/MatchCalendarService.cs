@@ -123,7 +123,7 @@ public class MatchCalendarService
     private static CalendarEvent ToEvent(MatchRow match, string siteUrl)
     {
         var url = UrlService.SeasonMatchOn(siteUrl, match.SeasonMatchID);
-        var missing = MissingTeam.Name(match.Imported);
+        var missing = MissingTeam.Name(match.Imported, result: null); // a feed has no BYE
         return new CalendarEvent(
             Uid: Uid(match.SeasonMatchID),
             Start: match.ScheduledTime,

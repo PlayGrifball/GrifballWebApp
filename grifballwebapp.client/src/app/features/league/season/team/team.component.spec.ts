@@ -266,6 +266,23 @@ describe('TeamComponent', () => {
     expect(rows()[0][0]).toBe('Unknown team');
   });
 
+  it('names no missing opponent, and shows no calendar, until the team is in, and promises none to come when it fails', async () => {
+    const waiting = match({ score: null, result: null, otherTeamID: null, otherTeamName: null, otherScore: null, otherResult: null });
+    fixture.detectChanges();
+    const teamRequest = http.expectOne('/api/teams/7');
+    http.expectOne('/api/teams/7/matches').flush([waiting]);
+    await Promise.resolve();
+    fixture.detectChanges();
+    expect(component.missingOpponent()).toBe('');
+    expect(component.calendarMatches()).toEqual([]);
+
+    teamRequest.flush(null, { status: 500, statusText: 'Server Error' });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(rows()[0][0]).toBe('Unknown team');
+    expect(component.calendarMatches()[0].sides[0].name).toBe('vs Unknown team');
+  });
+
   it("puts the team's matches with a time on its calendar, and has none without any", async () => {
     const calendar = () => fixture.debugElement.query(By.directive(MatchCalendarComponent))?.componentInstance as MatchCalendarComponent | undefined;
     await load(team, [match({ seasonMatchID: 1 }), match({ seasonMatchID: 2, scheduledTime: null })]);

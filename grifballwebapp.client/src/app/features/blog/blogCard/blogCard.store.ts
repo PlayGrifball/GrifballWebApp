@@ -58,8 +58,9 @@ export class BlogCardStore {
         })));
       case 'match':
         return this.matches.getSeasonMatchPage({ seasonMatchID: id }).pipe(map(match => {
-          const missing = missingTeam(match.isImported);
-          return { title: `${match.homeTeamName ?? missing} vs ${match.awayTeamName ?? missing}`, detail: null, link: ['/seasonmatch', String(id)] };
+          const home = match.homeTeamName ?? missingTeam(match.isImported, match.homeTeamResult === 'Bye');
+          const away = match.awayTeamName ?? missingTeam(match.isImported, match.awayTeamResult === 'Bye');
+          return { title: `${home} vs ${away}`, detail: null, link: ['/seasonmatch', String(id)] };
         }));
     }
   }

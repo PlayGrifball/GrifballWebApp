@@ -261,6 +261,18 @@ public class TeamAndPlayerCommandsTests
     }
 
     [Test]
+    public async Task TeamMatches_Should_ShowABye_WithoutAScore()
+    {
+        _context.SeasonMatches.Add(SeasonMatch.Seed(_season.SeasonID, _team.TeamID, null).WonOnBye(SeasonMatchSide.Away));
+        await _context.SaveChangesAsync();
+        var discord = new CommandContextRecorder();
+
+        await _teams.Matches(discord.Context, _team.TeamID.ToString());
+
+        Assert.That(discord.Embed().Description, Does.Contain("[vs BYE]").And.Contain(" · Won").And.Not.Contain("Won -"));
+    }
+
+    [Test]
     public async Task TeamMatches_Should_ShowAnOpponentAnImportedSeasonLacks_AsUnknown()
     {
         _context.SeasonMatches.Add(SeasonMatch.Seed(_season.SeasonID, _team.TeamID, null));

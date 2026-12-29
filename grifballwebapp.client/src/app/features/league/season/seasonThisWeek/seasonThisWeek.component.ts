@@ -16,9 +16,10 @@ export interface WeekMatch {
 
 /**
  * The matches to show under "This week": those in the current week; between weeks, the next
- * three to be played; once the season is over, the last three played.
+ * three to be played; once the season is over, the last three played. An `archived` season's (imported) are all over,
+ * with a result on record or not.
  */
-export function pickThisWeek(matches: ScheduledMatchDto[], now: DateTime): WeekMatch[] {
+export function pickThisWeek(matches: ScheduledMatchDto[], now: DateTime, archived = false): WeekMatch[] {
   const byTime = [...matches].sort((a, b) => a.time.toMillis() - b.time.toMillis());
   let picked = byTime.filter(m => m.time.localWeekYear === now.localWeekYear && m.time.localWeekNumber === now.localWeekNumber);
   if (picked.length === 0)
@@ -27,7 +28,7 @@ export function pickThisWeek(matches: ScheduledMatchDto[], now: DateTime): WeekM
     picked = byTime.slice(-3);
   return picked.map(match => ({
     match,
-    status: weekStatus(match, now),
+    status: archived ? 'final' : weekStatus(match, now),
   }));
 }
 
@@ -82,12 +83,14 @@ export class SeasonThisWeekComponent {
   private readonly store = inject(SeasonThisWeekStore);
 
   readonly seasonID = input.required<number>();
+  /** The season was imported from the historical archive. */
+  readonly archived = input(false);
   /** When the page was opened. */
   readonly now = signal<DateTime>(DateTime.now());
   /** The season's scheduled matches (none for 0, or when they can't be read). */
   readonly matches = this.store.matches;
   readonly firstLoad = this.store.firstLoad;
-  readonly thisWeek = computed(() => pickThisWeek(this.matches(), this.now()));
+  readonly thisWeek = computed(() => pickThisWeek(this.matches(), this.now(), this.archived()));
 
   constructor() {
     this.store.seasonID.use(this.seasonID);
