@@ -120,15 +120,53 @@ public class AdminCommandsHandler
         await context.Reply(done);
     }
 
-    public async Task Dashboard(IDiscordInteractionContext context)
+    /// <summary>The site's dashboard: the season's stage and counts, what waits for staff, and what the season still needs, each with its page.</summary>
+    public async Task Dashboard(IDiscordInteractionContext context, string? season = null)
     {
         if (await Staff(context, DiscordCaller.Roles.Staff) is null)
             return;
-        var summary = (await _dashboard.GetAsync()).Summary;
-        var embed = CommandReplies.Embed("Commissioner dashboard", _urls.Page("commissioner-dashboard"),
-            $"{summary.PendingRescheduleCount} pending reschedules · {summary.OverdueMatchCount} overdue matches · {summary.CriticalOverdueCount} over 3 days");
-        await context.Reply(embed);
+        int? seasonID = null;
+        if (season is not null)
+        {
+            seasonID = await _lookups.SeasonFor(context, season, SeasonPurpose.Active, SeasonViewer.Staff);
+            if (seasonID is null)
+                return;
+        }
+
+        var dashboard = await _dashboard.GetAsync(seasonID);
+        var shown = dashboard.Season;
+        var embed = CommandReplies.Embed("Commissioner dashboard",
+            _urls.Page(shown is null ? "commissioner-dashboard" : $"commissioner-dashboard?seasonID={shown.SeasonID}"), shown is null ? "No season yet." : SeasonLine(shown));
+        var fields = new List<NetCord.Rest.EmbedFieldProperties>
+        {
+            new()
+            {
+                Name = "Needs attention",
+                Value = CommandReplies.FieldLines([.. dashboard.Attention.Select(a => (a.Severity is AttentionSeverity.Urgent ? "**Urgent** · " : "") + a.Title.LinkMarkdown(_urls.Page(a.Link)))],
+                    "Nothing is waiting for you."),
+            },
+        };
+        if (shown is { Checklist.Count: > 0 })
+        {
+            var left = shown.Checklist.Where(c => !c.Done).Select(c => c.Title.LinkMarkdown(_urls.Page(c.Link)) + (c.Detail is null ? "" : $" · {c.Detail}")).ToList();
+            fields.Add(new() { Name = "Still to do", Value = CommandReplies.FieldLines(left, "Everything this stage needs is done.") });
+        }
+        await context.Reply(embed.WithFields(fields));
     }
+
+    private static string SeasonLine(SeasonDashboardDto season)
+    {
+        var next = season.NextAt is { } at ? $"\n{season.NextLabel} {at.DiscordTimeEmbed()}" : "";
+        return $"**{season.SeasonName}** · {StageName(season.Stage)}{next}\n{season.SignupCount} signups · {season.TeamCount} teams · {season.DecidedMatchCount} of {season.MatchCount} matches played";
+    }
+
+    private static string StageName(SeasonStage stage) => stage switch
+    {
+        SeasonStage.SignupsOpen => "Signups open",
+        SeasonStage.Drafting => "Draft",
+        SeasonStage.RegularSeason => "Regular season",
+        _ => stage.ToString(),
+    };
 
     public async Task Overdue(IDiscordInteractionContext context)
     {

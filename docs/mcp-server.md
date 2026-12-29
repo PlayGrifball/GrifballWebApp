@@ -108,7 +108,7 @@ done by someone (a schedule applied, a job paused) is the token's user name (`To
 
 | Tool | Roles | What it does |
 | --- | --- | --- |
-| `get_commissioner_dashboard` | Commissioner, Sysadmin | Pending reschedules, overdue matches, seasons that won't be public by their signups, and the counts |
+| `get_commissioner_dashboard` | Commissioner, Sysadmin | A season's stage, counts and checklist (the running one unless named), what waits for staff, pending reschedules, overdue matches, seasons that won't be public by their signups, and staff's latest changes |
 | `list_pending_gamertag_claims` | Sysadmin | The claims waiting for a decision, of one kind or every kind, with the user approving each would merge it into |
 | `list_duplicate_users` | Sysadmin | Possible duplicate users, as the claims page lists them |
 | `list_user_merges` | Sysadmin | The merges of users, newest first, with their IDs |

@@ -23,12 +23,15 @@ public class CommissionerDashboardController : ControllerBase
     }
 
     /// <summary>
-    /// The commissioner dashboard: pending reschedules, overdue matches, seasons that won't be public by their signups, and
-    /// their counts. Commissioners and sysadmins only.
+    /// The commissioner dashboard: a season's stage and checklist, what waits for staff (pending reschedules, overdue matches,
+    /// seasons that won't be public by their signups, stat flags), and staff's latest changes. Commissioners and sysadmins only.
     /// </summary>
+    /// <param name="seasonID">The season to show; left out, or for no such season, the running one, else the next to start, else the one that ended last.</param>
+    /// <param name="ct">Canceled when the caller goes away.</param>
     [HttpGet("commissioner-dashboard", Name = "GetDashboardData")]
     [ProducesResponseType<CommissionerDashboardDto>(StatusCodes.Status200OK)]
-    public Task<CommissionerDashboardDto> GetDashboardData(CancellationToken ct) => _dashboard.GetAsync(ct);
+    public Task<CommissionerDashboardDto> GetDashboardData([FromQuery] int? seasonID, CancellationToken ct)
+        => _dashboard.GetAsync(seasonID, ct);
 
     /// <summary>Matches overdue for rescheduling. Commissioners and sysadmins only.</summary>
     [HttpGet("season-matches/overdue", Name = "GetOverdueMatches")]

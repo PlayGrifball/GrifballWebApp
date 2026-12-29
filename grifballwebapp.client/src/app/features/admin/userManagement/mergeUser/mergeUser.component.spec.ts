@@ -2,6 +2,7 @@ import { DateTime } from 'luxon';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideRouter } from '@angular/router';
 import { MergeUserComponent } from './mergeUser.component';
 import { UserResponseDto } from '../userResponseDto';
 import { noMaterialAnimations } from '@shared/testing/noMaterialAnimations';
@@ -24,7 +25,7 @@ describe('MergeUserComponent', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({
       imports: [MergeUserComponent],
-      providers: [noMaterialAnimations, provideHttpClient(withXhr()), provideHttpClientTesting()],
+      providers: [noMaterialAnimations, provideHttpClient(withXhr()), provideHttpClientTesting(), provideRouter([])],
     });
     httpMock = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(MergeUserComponent);
@@ -104,7 +105,7 @@ describe('MergeUserComponent merging', () => {
     spyOn(console, 'error');
     TestBed.configureTestingModule({
       imports: [MergeUserComponent],
-      providers: [noMaterialAnimations, provideHttpClient(withXhr()), provideHttpClientTesting()],
+      providers: [noMaterialAnimations, provideHttpClient(withXhr()), provideHttpClientTesting(), provideRouter([])],
     });
     httpMock = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(MergeUserComponent);

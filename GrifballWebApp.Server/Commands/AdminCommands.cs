@@ -22,8 +22,9 @@ public class AdminCommands : ApplicationCommandModule<ApplicationCommandContext>
         _handler = handler;
     }
 
-    [SubSlashCommand("dashboard", "Pending reschedules and overdue matches, counted")]
-    public Task Dashboard() => _handler.Dashboard(Context.ToDiscordContext());
+    [SubSlashCommand("dashboard", "Where a season is, what it still needs, and what waits for staff")]
+    public Task Dashboard([SlashCommandParameter(Description = SeasonDescription, AutocompleteProviderType = typeof(StaffSeasonAutocomplete))] string? season = null)
+        => _handler.Dashboard(Context.ToDiscordContext(), season);
 
     [SubSlashCommand("overdue", "Matches overdue to be played")]
     public Task Overdue() => _handler.Overdue(Context.ToDiscordContext());

@@ -32,14 +32,14 @@ public class CommissionerDashboardControllerDatabaseUnitTests : SqliteGrifballCo
     private CommissionerDashboardController Controller()
     {
         var reschedules = new RescheduleService(Db, Substitute.For<IOutbox>());
-        return new(new GrifballWebApp.Application.Commissioner.CommissionerDashboardService(reschedules, new GrifballWebApp.Application.EventOrganizer.EventOrganizerService(Db),
-            new GrifballWebApp.Application.StatFlags.StaffStatFlagService(Db)), reschedules);
+        return new CommissionerDashboardController(new GrifballWebApp.Application.Commissioner.CommissionerDashboardService(reschedules, new GrifballWebApp.Application.EventOrganizer.EventOrganizerService(Db),
+            new GrifballWebApp.Application.StatFlags.StaffStatFlagService(Db), new GrifballWebApp.Application.Commissioner.SeasonDashboardService(Db), new GrifballWebApp.Application.Audit.StaffActionService(Db)), reschedules);
     }
 
     [Test]
     public async Task GetDashboardData_ReturnsEmptySummary_WhenThereIsNothingPendingOrOverdue()
     {
-        var data = await Controller().GetDashboardData(CancellationToken.None);
+        var data = await Controller().GetDashboardData(null, CancellationToken.None);
 
         using (Assert.EnterMultipleScope())
         {
@@ -50,6 +50,30 @@ public class CommissionerDashboardControllerDatabaseUnitTests : SqliteGrifballCo
             Assert.That(data.Summary.CriticalOverdueCount, Is.Zero);
             Assert.That(data.Summary.OpenStatFlagCount, Is.Zero);
         }
+    }
+
+    [Test]
+    public async Task GetDashboardData_ListsTheArchivesSeasonItShows()
+    {
+        var archived = GrifballWebApp.Domain.League.Season.Seed(seasonName: "Archived", historicalSourceID: "book/sheet");
+        Db.Seasons.Add(archived);
+        await Db.SaveChangesAsync();
+        await AddSeason("Ours");
+
+        var data = await Controller().GetDashboardData(archived.SeasonID, CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(data.Season!.SeasonName, Is.EqualTo("Archived"));
+            Assert.That(data.Seasons.Select(s => s.SeasonID), Does.Contain(archived.SeasonID));
+        }
+    }
+
+    [Test]
+    public void OfferedTimeslots_AreSetByCommissionersAndSysadmins()
+    {
+        Assert.That(ControllerTestHelpers.ActionAuthorize(typeof(GrifballWebApp.Server.Availability.AvailabilityController), "UpdateSeasonAvailability")!.Roles,
+            Is.EqualTo("Commissioner,Sysadmin"), "the dashboard's checklist sends both there");
     }
 
     [Test]

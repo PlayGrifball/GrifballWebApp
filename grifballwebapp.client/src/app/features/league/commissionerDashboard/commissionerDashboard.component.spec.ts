@@ -2,11 +2,28 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { of, Subject } from 'rxjs';
 
 import { CommissionerDashboardComponent, CommissionerDashboardDto, RescheduleDto } from './commissionerDashboard.component';
+import type { SeasonDashboardDto } from '@api/models';
+import { chooseOption } from '@shared/testing/matSelect';
 import { noMaterialAnimations } from '@shared/testing/noMaterialAnimations';
+
+/** A dashboard with nothing on it: no season, nothing waiting. */
+const emptyDashboard: CommissionerDashboardDto = {
+  seasons: [], season: null, attention: [], pendingReschedules: [], overdueMatches: [], seasonsNotPublicBySignups: [], recentActions: [],
+  summary: { pendingRescheduleCount: 0, overdueMatchCount: 0, criticalOverdueCount: 0, seasonsNotPublicBySignupsCount: 0, openStatFlagCount: 0 },
+};
+
+const season: SeasonDashboardDto = {
+  seasonID: 12, seasonName: 'Winter', stage: 'Drafting', nextLabel: 'Season starts', nextAt: '2027-01-05T00:00:00Z', signupCount: 24, willCaptainCount: 5,
+  teamCount: 4, matchCount: 10, decidedMatchCount: 3,
+  checklist: [
+    { title: 'Captains locked', done: true, detail: null, link: '/season/12/draft' },
+    { title: 'Everyone who signed up is on a team', done: false, detail: '3 without a team', link: '/season/12/draft' },
+  ],
+};
 
 describe('CommissionerDashboardComponent', () => {
   let component: CommissionerDashboardComponent;
@@ -70,7 +87,7 @@ describe('CommissionerDashboardComponent', () => {
 
   it('should load dashboard data on init', () => {
     const mockDashboardData: CommissionerDashboardDto = {
-      seasonsNotPublicBySignups: [],
+      ...emptyDashboard,
       summary: {
         pendingRescheduleCount: 2,
         overdueMatchCount: 1,
@@ -210,13 +227,12 @@ describe('CommissionerDashboardComponent', () => {
     
     // After the POST completes, the component calls loadDashboardData()
     const refreshReq = httpTestingController.expectOne('/api/commissioner-dashboard');
-    refreshReq.flush({ pendingReschedules: [], overdueMatches: [], seasonsNotPublicBySignups: [], summary: { pendingRescheduleCount: 0, overdueMatchCount: 0, criticalOverdueCount: 0, seasonsNotPublicBySignupsCount: 0, openStatFlagCount: 0 } });
+    refreshReq.flush(emptyDashboard);
   });
 
   describe('reschedule actions', () => {
     const reschedule = { matchRescheduleID: 4, seasonMatchID: 40, homeCaptain: 'A', awayCaptain: 'B',
       reason: 'r', requestedByGamertag: 'p', requestedAt: '2024-01-01T00:00:00Z', status: 'Pending', canApprove: true } as RescheduleDto;
-    const empty = { pendingReschedules: [], overdueMatches: [], seasonsNotPublicBySignups: [], summary: { pendingRescheduleCount: 0, overdueMatchCount: 0, criticalOverdueCount: 0, seasonsNotPublicBySignupsCount: 0, openStatFlagCount: 0 } };
 
     it('reloads the dashboard after the dialog reports a processed request', () => {
       const ref = jasmine.createSpyObj('MatDialogRef', ['afterClosed']);
@@ -226,7 +242,7 @@ describe('CommissionerDashboardComponent', () => {
       component.openProcessRescheduleDialog(reschedule);
 
       expect(component['dialog'].open).toHaveBeenCalledWith(jasmine.any(Function), { width: '600px', data: reschedule });
-      httpTestingController.expectOne('/api/commissioner-dashboard').flush(empty);
+      httpTestingController.expectOne('/api/commissioner-dashboard').flush(emptyDashboard);
     });
 
     it('does not reload when the dialog is canceled', () => {
@@ -244,7 +260,7 @@ describe('CommissionerDashboardComponent', () => {
       component.createDiscordThread(reschedule);
       httpTestingController.expectOne('/api/reschedules/4/discord-thread').flush('x', { status: 500, statusText: 'Server Error' });
 
-      httpTestingController.expectOne('/api/commissioner-dashboard').flush(empty);
+      httpTestingController.expectOne('/api/commissioner-dashboard').flush(emptyDashboard);
       expect(err).toHaveBeenCalledWith('Failed to create the Discord thread', jasmine.anything());
     });
   });
@@ -253,24 +269,19 @@ describe('CommissionerDashboardComponent', () => {
     await fixture.whenStable();
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('Loading dashboard data…');
 
-    httpTestingController.expectOne('/api/commissioner-dashboard').flush({
-      pendingReschedules: [], overdueMatches: [], seasonsNotPublicBySignups: [],
-      summary: { pendingRescheduleCount: 4, overdueMatchCount: 0, criticalOverdueCount: 0, seasonsNotPublicBySignupsCount: 0, openStatFlagCount: 0 },
-    });
+    httpTestingController.expectOne('/api/commissioner-dashboard').flush({ ...emptyDashboard, season, seasons: [season] });
     await fixture.whenStable();
 
     const text = (fixture.nativeElement as HTMLElement).textContent!;
     expect(text).not.toContain('Loading dashboard data…');
-    expect((fixture.nativeElement as HTMLElement).querySelector('.metric-value')?.textContent?.trim()).toBe('4');
+    expect((fixture.nativeElement as HTMLElement).querySelector('.metric-value')?.textContent?.trim()).toBe('24');
   });
 
   it('links each overdue match to its match page and marks how late it is', async () => {
     await fixture.whenStable();
     httpTestingController.expectOne('/api/commissioner-dashboard').flush({
-      pendingReschedules: [],
+      ...emptyDashboard,
       overdueMatches: [{ seasonMatchID: 33, homeCaptain: 'A', awayCaptain: 'B', scheduledTime: '2026-10-27T00:30:00Z', hoursOverdue: 80 }],
-      seasonsNotPublicBySignups: [],
-      summary: { pendingRescheduleCount: 0, overdueMatchCount: 1, criticalOverdueCount: 1, seasonsNotPublicBySignupsCount: 0, openStatFlagCount: 0 },
     });
     await fixture.whenStable();
     (Array.from((fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>('[role="tab"]'))[1]).click();
@@ -279,7 +290,6 @@ describe('CommissionerDashboardComponent', () => {
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelector('a.cd-match')!.getAttribute('href')).toBe('/seasonmatch/33');
     expect(el.querySelector('.cd-severity')!.getAttribute('data-severity')).toBe('critical');
-    expect(el.querySelector('.cd-metric--critical .metric-value')!.textContent!.trim()).toBe('1');
   });
 
   it('shows the error once the request fails, without a manual detectChanges', async () => {
@@ -298,8 +308,7 @@ describe('CommissionerDashboardComponent', () => {
     const open: RescheduleDto = { ...base, matchRescheduleID: 8, canApprove: true, whyNotApprovable: null };
     await fixture.whenStable();
     httpTestingController.expectOne('/api/commissioner-dashboard').flush({
-      pendingReschedules: [decided, open], overdueMatches: [], seasonsNotPublicBySignups: [],
-      summary: { pendingRescheduleCount: 2, overdueMatchCount: 0, criticalOverdueCount: 0, seasonsNotPublicBySignupsCount: 0, openStatFlagCount: 0 },
+      ...emptyDashboard, pendingReschedules: [decided, open],
     });
     await fixture.whenStable();
 
@@ -318,34 +327,86 @@ describe('CommissionerDashboardComponent', () => {
     expect(component['dialog'].open).toHaveBeenCalledWith(jasmine.any(Function), { width: '600px', data: decided });
   });
 
-  it('warns of the seasons not public by their signups, each linked to its edit page', async () => {
+  const show = async (data: Partial<CommissionerDashboardDto>) => {
     await fixture.whenStable();
-    httpTestingController.expectOne('/api/commissioner-dashboard').flush({
-      pendingReschedules: [], overdueMatches: [],
-      seasonsNotPublicBySignups: [
-        { seasonID: 5, seasonName: 'Spring', signupsOpen: '2026-12-01T00:00:00Z', publicAt: null },
-        { seasonID: 6, seasonName: 'Summer', signupsOpen: '2027-03-01T00:00:00Z', publicAt: '2027-03-05T00:00:00Z' },
-      ],
-      summary: { pendingRescheduleCount: 0, overdueMatchCount: 0, criticalOverdueCount: 0, seasonsNotPublicBySignupsCount: 2, openStatFlagCount: 0 },
-    });
+    httpTestingController.expectOne('/api/commissioner-dashboard').flush({ ...emptyDashboard, ...data });
     await fixture.whenStable();
+    return fixture.nativeElement as HTMLElement;
+  };
 
-    const items = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>('.cd-unannounced li'));
-    expect(items).toHaveSize(2);
-    expect(items[0].querySelector('a')!.getAttribute('href')).toBe('/seasonEdit/5');
-    expect(items[0].textContent).toContain('no public date');
-    expect(items[1].textContent).toContain('public from');
+  it("shows the season's stage and what comes next, with its checklist linked to where each is done", async () => {
+    const el = await show({ season, seasons: [season] });
+
+    expect(el.querySelector('.cd-season__head')!.textContent).toContain('Draft');
+    expect(el.querySelector('.cd-season__head')!.textContent).toContain('Season starts');
+    const checks = Array.from(el.querySelectorAll<HTMLAnchorElement>('.cd-check'));
+    expect(checks.map(c => c.classList.contains('cd-check--done'))).toEqual([true, false]);
+    expect(checks[1].textContent).toContain('3 without a team');
+    expect(checks[1].getAttribute('href')).toBe('/season/12/draft');
   });
 
-  it('shows no warning when every season will be public by its signups', async () => {
-    await fixture.whenStable();
-    httpTestingController.expectOne('/api/commissioner-dashboard').flush({
-      pendingReschedules: [], overdueMatches: [], seasonsNotPublicBySignups: [],
-      summary: { pendingRescheduleCount: 0, overdueMatchCount: 0, criticalOverdueCount: 0, seasonsNotPublicBySignupsCount: 0, openStatFlagCount: 0 },
-    });
-    await fixture.whenStable();
+  it('offers to create the first season when there is none', async () => {
+    const el = await show({});
 
-    expect((fixture.nativeElement as HTMLElement).querySelector('.cd-unannounced')).toBeNull();
+    expect(el.querySelector('a[href="/seasonEdit/0"]')).not.toBeNull();
+    expect(el.querySelector('mat-select')).toBeNull();
+    expect(el.textContent).toContain('Nothing is waiting for you.');
+    expect(el.textContent).toContain('No changes yet.');
+  });
+
+  it('lists what waits for staff, each linked, and brings its own lists into view', async () => {
+    const el = await show({ attention: [
+      { severity: 'Urgent', title: '1 match over 3 days overdue', link: '/commissioner-dashboard?seasonID=12&list=overdue' },
+      { severity: 'Normal', title: '2 stat flags to check', link: '/stat-flags' },
+    ] });
+    const items = Array.from(el.querySelectorAll<HTMLAnchorElement>('.cd-attention'));
+
+    expect(items.map(a => a.getAttribute('href'))).toEqual(['/commissioner-dashboard?seasonID=12&list=overdue', '/stat-flags']);
+    expect(items.map(a => a.querySelector('.cd-urgent') !== null)).toEqual([true, false]);
+    const scroll = spyOn(el.querySelector('mat-tab-group')!, 'scrollIntoView');
+    component.showLists('/stat-flags');
+    expect(scroll).not.toHaveBeenCalled();
+    component.showLists('/commissioner-dashboard?list=overdue');
+    expect(scroll).toHaveBeenCalled();
+  });
+
+  it("shows staff's latest changes, linked when they have a page", async () => {
+    const el = await show({ recentActions: [
+      { staffActionID: 2, occurredAt: '2026-12-28T00:00:00Z', actorUserID: 7, actorName: 'Grif', action: 'Season edited', summary: 'Winter', link: '/season/12' },
+      { staffActionID: 1, occurredAt: '2026-12-27T00:00:00Z', actorUserID: 8, actorName: null, action: 'User changed', summary: 'Sarge', link: null },
+    ] });
+    const rows = Array.from(el.querySelectorAll('.cd-recent'));
+
+    expect(rows[0].querySelector('a')!.getAttribute('href')).toBe('/season/12');
+    expect(rows[1].querySelector('a')).toBeNull();
+    expect(rows[1].textContent).toContain('User 8');
+  });
+
+  it('puts the season picked, and the list opened, in the URL', async () => {
+    const other = { seasonID: 13, seasonName: 'Spring' };
+    const el = await show({ season, seasons: [other, season] });
+    const navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+
+    chooseOption(fixture, el.querySelector('mat-select')!, 'Spring');
+    expect(navigate).toHaveBeenCalledWith([], { queryParams: { seasonID: 13 }, queryParamsHandling: 'merge' });
+    component.openList(1);
+    expect(navigate).toHaveBeenCalledWith([], { queryParams: { list: 'overdue' }, queryParamsHandling: 'merge', replaceUrl: true });
+    navigate.calls.reset();
+    component.openList(0);
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('loads the season in the URL, and again when it changes', async () => {
+    fixture.componentRef.setInput('seasonID', '12');
+    fixture.componentRef.setInput('list', 'overdue');
+    await fixture.whenStable();
+    httpTestingController.expectOne('/api/commissioner-dashboard?seasonID=12').flush({ ...emptyDashboard, season, seasons: [season] });
+    await fixture.whenStable();
+    expect(component.openTab()).toBe(1);
+
+    fixture.componentRef.setInput('seasonID', '13');
+    await fixture.whenStable();
+    httpTestingController.expectOne('/api/commissioner-dashboard?seasonID=13').flush(emptyDashboard);
   });
 
   it('stops listening to the dialog once destroyed', () => {

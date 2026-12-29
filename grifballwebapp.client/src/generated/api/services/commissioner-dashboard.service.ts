@@ -27,8 +27,8 @@ export class CommissionerDashboardService extends BaseService {
   static readonly GetDashboardDataPath = '/commissioner-dashboard';
 
   /**
-   * The commissioner dashboard: pending reschedules, overdue matches, seasons that won't be public by their signups, and
-   * their counts. Commissioners and sysadmins only.
+   * The commissioner dashboard: a season's stage and checklist, what waits for staff (pending reschedules, overdue matches,
+   * seasons that won't be public by their signups, stat flags), and staff's latest changes. Commissioners and sysadmins only.
    *
    *
    *
@@ -43,8 +43,8 @@ export class CommissionerDashboardService extends BaseService {
   }
 
   /**
-   * The commissioner dashboard: pending reschedules, overdue matches, seasons that won't be public by their signups, and
-   * their counts. Commissioners and sysadmins only.
+   * The commissioner dashboard: a season's stage and checklist, what waits for staff (pending reschedules, overdue matches,
+   * seasons that won't be public by their signups, stat flags), and staff's latest changes. Commissioners and sysadmins only.
    *
    *
    *

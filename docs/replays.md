@@ -38,8 +38,8 @@ The `match-films` job ([Background jobs](jobs.md)) does every step.
    again (a render service that now makes them better), raise `ModelVersion`.
 
    **The order.** The maps wait in a queue (`CourtModelQueue`): the map version with the most replays (with a court)
-   first, ties by the map's and the version's IDs. Staff (commissioners and sysadmins) see the queue at `/court-models`
-   (linked from the Commissioner Dashboard and the SysAdmin page; `GET /api/court-models`) with each model's state
+   first, ties by the map's and the version's IDs. Sysadmins see the queue at `/court-models`
+   (linked from the SysAdmin page; `GET /api/court-models`) with each model's state
    (waiting, rendering, done, failed, outdated), the games played on the map, when it was rendered and why it failed,
    and can put any map version at the very front: "Render next" (`POST court-models/{mapAssetID}/{mapVersionID}/render-next`)
    for one not rendered, failed (its retry is not waited for) or outdated, and "Render again"

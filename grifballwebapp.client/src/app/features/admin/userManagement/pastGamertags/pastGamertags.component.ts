@@ -5,6 +5,7 @@ import type { AddGamertagHistoryRequest, PastGamertagDto } from '@api/models';
 import { SearchBoxComponent } from '@shared/searchBox/searchBox.component';
 import { PastGamertagsQuery, PastGamertagsStore } from './pastGamertags.store';
 import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
+import { UserManagementTabsComponent } from '../userManagementTabs/userManagementTabs.component';
 
 /**
  * Sysadmins: an Xbox account's current gamertag and the gamertags it is known to have gone by, by its XUID or
@@ -13,7 +14,7 @@ import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
  */
 @Component({
   selector: 'app-past-gamertags',
-  imports: [RouterLink, DatePipe, SearchBoxComponent, SkeletonComponent],
+  imports: [UserManagementTabsComponent, RouterLink, DatePipe, SearchBoxComponent, SkeletonComponent],
   templateUrl: './pastGamertags.component.html',
   styleUrl: './pastGamertags.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

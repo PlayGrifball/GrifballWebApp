@@ -427,7 +427,7 @@
         "tags": [
           "Availability"
         ],
-        "summary": "Replaces a season's offered timeslots. Commissioners only.",
+        "summary": "Replaces a season's offered timeslots. Commissioners and sysadmins only.",
         "operationId": "UpdateSeasonAvailability",
         "parameters": [
           {
@@ -1901,8 +1901,19 @@
         "tags": [
           "CommissionerDashboard"
         ],
-        "summary": "The commissioner dashboard: pending reschedules, overdue matches, seasons that won't be public by their signups, and\ntheir counts. Commissioners and sysadmins only.",
+        "summary": "The commissioner dashboard: a season's stage and checklist, what waits for staff (pending reschedules, overdue matches,\nseasons that won't be public by their signups, stat flags), and staff's latest changes. Commissioners and sysadmins only.",
         "operationId": "GetDashboardData",
+        "parameters": [
+          {
+            "name": "seasonID",
+            "in": "query",
+            "description": "The season to show; left out, or for no such season, the running one, else the next to start, else the one that ended last.",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -11425,7 +11436,7 @@
         "tags": [
           "StaffCourtModels"
         ],
-        "summary": "Every map version replays were played on with where its court model stands, in the order the film job\n            renders them. Commissioners and sysadmins only.",
+        "summary": "Every map version replays were played on with where its court model stands, in the order the film job\n            renders them. Sysadmins only.",
         "operationId": "GetCourtModelQueue",
         "responses": {
           "200": {
@@ -11474,7 +11485,7 @@
         "tags": [
           "StaffCourtModels"
         ],
-        "summary": "Puts a map version at the very front of the queue, ahead of the ones asked for before. 404 when no replay\n            was played on it, 409 when it is being rendered or already finished. Commissioners and sysadmins only. A normal\n            staff write (it only orders the film job's own work), so a token may call it too.",
+        "summary": "Puts a map version at the very front of the queue, ahead of the ones asked for before. 404 when no replay\n            was played on it, 409 when it is being rendered or already finished. Sysadmins only. A normal\n            staff write (it only orders the film job's own work), so a token may call it too.",
         "operationId": "RenderCourtModelNext",
         "parameters": [
           {
@@ -11553,7 +11564,7 @@
         "tags": [
           "StaffCourtModels"
         ],
-        "summary": "Has a finished court model made once more, at the very front of the queue; the one it has is served until\n            the new one is done. 404 when no replay was played on the map version, 409 when its model is not finished.\n            Commissioners and sysadmins only. A normal staff write, so a token may call it too.",
+        "summary": "Has a finished court model made once more, at the very front of the queue; the one it has is served until\n            the new one is done. 404 when no replay was played on the map version, 409 when its model is not finished.\n            Sysadmins only. A normal staff write, so a token may call it too.",
         "operationId": "RenderCourtModelAgain",
         "parameters": [
           {
@@ -11632,7 +11643,7 @@
         "tags": [
           "StaffCourtModels"
         ],
-        "summary": "Takes back the staff's ask for a map version: it waits its own turn again (a finished one is not made\n            again). Nothing to do when it was not asked for. Commissioners and sysadmins only. A normal staff write, so a\n            token may call it too.",
+        "summary": "Takes back the staff's ask for a map version: it waits its own turn again (a finished one is not made\n            again). Nothing to do when it was not asked for. Sysadmins only. A normal staff write, so a\n            token may call it too.",
         "operationId": "CancelCourtModelRenderNext",
         "parameters": [
           {
@@ -14758,6 +14769,39 @@
         },
         "additionalProperties": false
       },
+      "AttentionItemDto": {
+        "required": [
+          "link",
+          "severity",
+          "title"
+        ],
+        "type": "object",
+        "properties": {
+          "severity": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AttentionSeverity"
+              }
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "link": {
+            "type": "string",
+            "description": "A path of the site (\"/stat-flags\")."
+          }
+        },
+        "additionalProperties": false,
+        "description": "Something waiting for staff, and the page to deal with it."
+      },
+      "AttentionSeverity": {
+        "enum": [
+          "Urgent",
+          "Normal"
+        ],
+        "type": "string"
+      },
       "AvailabilityTimeslotDto": {
         "required": [
           "dayOfWeek",
@@ -15923,13 +15967,40 @@
       },
       "CommissionerDashboardDto": {
         "required": [
+          "attention",
           "overdueMatches",
           "pendingReschedules",
+          "recentActions",
+          "season",
+          "seasons",
           "seasonsNotPublicBySignups",
           "summary"
         ],
         "type": "object",
         "properties": {
+          "seasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DashboardSeasonDto"
+            },
+            "description": "The seasons to pick from, latest first."
+          },
+          "season": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SeasonDashboardDto"
+              }
+            ],
+            "description": "The season shown; null when there is none.",
+            "nullable": true
+          },
+          "attention": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttentionItemDto"
+            },
+            "description": "What waits for staff in every season, the most urgent first."
+          },
           "pendingReschedules": {
             "type": "array",
             "items": {
@@ -15948,6 +16019,13 @@
               "$ref": "#/components/schemas/SeasonNotPublicBySignupsDto"
             },
             "description": "Seasons still to start that won't be public by their signups: to fix on their edit page."
+          },
+          "recentActions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StaffActionDto"
+            },
+            "description": "Staff's latest changes, newest first; the audit log has them all."
           },
           "summary": {
             "allOf": [
@@ -16141,6 +16219,24 @@
           }
         },
         "additionalProperties": false
+      },
+      "DashboardSeasonDto": {
+        "required": [
+          "seasonID",
+          "seasonName"
+        ],
+        "type": "object",
+        "properties": {
+          "seasonID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "seasonName": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "description": "A season the dashboard can show."
       },
       "DashboardSummaryDto": {
         "required": [
@@ -23265,6 +23361,110 @@
         "additionalProperties": false,
         "description": "A tier's champions: the team and the players who hold the title."
       },
+      "SeasonCheckDto": {
+        "required": [
+          "detail",
+          "done",
+          "link",
+          "title"
+        ],
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "done": {
+            "type": "boolean"
+          },
+          "detail": {
+            "type": "string",
+            "description": "What is missing (\"3 without a team\"); null when done, or when the title says it all.",
+            "nullable": true
+          },
+          "link": {
+            "type": "string",
+            "description": "The site's page where it is done (\"/season/12/draft\")."
+          }
+        },
+        "additionalProperties": false,
+        "description": "One thing a season's stage needs done."
+      },
+      "SeasonDashboardDto": {
+        "required": [
+          "checklist",
+          "decidedMatchCount",
+          "matchCount",
+          "nextAt",
+          "nextLabel",
+          "seasonID",
+          "seasonName",
+          "signupCount",
+          "stage",
+          "teamCount",
+          "willCaptainCount"
+        ],
+        "type": "object",
+        "properties": {
+          "seasonID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "seasonName": {
+            "type": "string"
+          },
+          "stage": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SeasonStage"
+              }
+            ],
+            "description": "Where a season is: its phase, with a running season's playoffs told apart from its regular matches."
+          },
+          "nextLabel": {
+            "type": "string",
+            "description": "What comes next (\"Signups close\"); null when nothing does.",
+            "nullable": true
+          },
+          "nextAt": {
+            "type": "string",
+            "description": "When it does.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "signupCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "willCaptainCount": {
+            "type": "integer",
+            "description": "Those who signed up willing to captain.",
+            "format": "int32"
+          },
+          "teamCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "matchCount": {
+            "type": "integer",
+            "description": "The season's matches, the bracket's too; a BYE isn't one.",
+            "format": "int32"
+          },
+          "decidedMatchCount": {
+            "type": "integer",
+            "description": "Those with a result.",
+            "format": "int32"
+          },
+          "checklist": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SeasonCheckDto"
+            },
+            "description": "What the stage needs, in the order it is done; empty for a season from the archive."
+          }
+        },
+        "additionalProperties": false,
+        "description": "The dashboard's season: where it is, how much of it there is, and what its stage needs done."
+      },
       "SeasonDto": {
         "required": [
           "copyAvailability",
@@ -24274,6 +24474,18 @@
         },
         "additionalProperties": false,
         "description": "One spreadsheet of the historical archive that feeds a season: its link and a name for it."
+      },
+      "SeasonStage": {
+        "enum": [
+          "Upcoming",
+          "SignupsOpen",
+          "Drafting",
+          "RegularSeason",
+          "Playoffs",
+          "Ended"
+        ],
+        "type": "string",
+        "description": "Where a season is: its phase, with a running season's playoffs told apart from its regular matches."
       },
       "SeasonSummaryDto": {
         "required": [

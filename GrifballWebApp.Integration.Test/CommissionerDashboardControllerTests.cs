@@ -24,7 +24,7 @@ public class CommissionerDashboardControllerTests
         var service = new RescheduleService(_context, new ContextOutbox(_context));
         _controller = new CommissionerDashboardController(
             new CommissionerDashboardService(service, new GrifballWebApp.Application.EventOrganizer.EventOrganizerService(_context),
-                new GrifballWebApp.Application.StatFlags.StaffStatFlagService(_context)),
+                new GrifballWebApp.Application.StatFlags.StaffStatFlagService(_context), new GrifballWebApp.Application.Commissioner.SeasonDashboardService(_context), new GrifballWebApp.Application.Audit.StaffActionService(_context)),
             service);
     }
 
@@ -47,7 +47,7 @@ public class CommissionerDashboardControllerTests
         _context.Seasons.AddRange(unannounced, late, fine, started);
         await _context.SaveChangesAsync();
 
-        var data = await _controller.GetDashboardData(CancellationToken.None);
+        var data = await _controller.GetDashboardData(null, CancellationToken.None);
 
         using (Assert.EnterMultipleScope())
         {
@@ -84,7 +84,7 @@ public class CommissionerDashboardControllerTests
     {
         await SeedOverdueAndPending();
 
-        var result = await _controller.GetDashboardData(CancellationToken.None);
+        var result = await _controller.GetDashboardData(null, CancellationToken.None);
 
         var dto = result;
         using (Assert.EnterMultipleScope())
@@ -97,13 +97,24 @@ public class CommissionerDashboardControllerTests
             Assert.That(dto.Summary.PendingRescheduleCount, Is.EqualTo(1));
             Assert.That(dto.Summary.OverdueMatchCount, Is.EqualTo(2));
             Assert.That(dto.Summary.CriticalOverdueCount, Is.EqualTo(1));
+            Assert.That(dto.Season, Is.Not.Null, "each database provider runs the season's queries");
+            Assert.That(dto.Season!.TeamCount, Is.EqualTo(2));
+            Assert.That(dto.Season.MatchCount, Is.EqualTo(4));
+            Assert.That(dto.Season.DecidedMatchCount, Is.EqualTo(1));
+            Assert.That(dto.Season.Checklist, Is.Not.Empty);
+            Assert.That(dto.Attention.Select(a => (a.Severity, a.Title)), Is.EqualTo(new[]
+            {
+                (AttentionSeverity.Urgent, "1 match over 3 days overdue"),
+                (AttentionSeverity.Normal, "1 reschedule to decide"),
+                (AttentionSeverity.Normal, "1 match overdue"),
+            }));
         }
     }
 
     [Test]
     public async Task GetDashboardData_Empty_ReturnsZeroes()
     {
-        var dto = await _controller.GetDashboardData(CancellationToken.None);
+        var dto = await _controller.GetDashboardData(null, CancellationToken.None);
 
         using (Assert.EnterMultipleScope())
         {

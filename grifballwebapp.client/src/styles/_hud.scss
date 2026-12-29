@@ -61,7 +61,7 @@ h1, h2, h3, h4,
 .hud-avatar,
 .hud-btn,
 .hud-tab,
-main > :not(router-outlet):not(:has(> .hud-page)) {
+main > :not(router-outlet, app-staff-nav):not(:has(> .hud-page)) {
   box-sizing: border-box;
 }
 
@@ -71,8 +71,8 @@ main > :not(router-outlet):not(:has(> .hud-page)) {
 .hud-empty,
 .hud-details,
 .hud-phase-bar,
-main > :not(router-outlet):not(:has(> .hud-page)) > h1:first-child,
-main > :not(router-outlet):not(:has(> .hud-page)) > h2:first-child {
+main > :not(router-outlet, app-staff-nav):not(:has(> .hud-page)) > h1:first-child,
+main > :not(router-outlet, app-staff-nav):not(:has(> .hud-page)) > h2:first-child {
   margin: 0;
 }
 
@@ -801,7 +801,7 @@ mat-slide-toggle .mdc-form-field { min-height: 44px; align-items: center; }
 }
 
 // Pages that do not lay themselves out with .hud-page still get the page width and gutter.
-main > :not(router-outlet):not(:has(> .hud-page)) {
+main > :not(router-outlet, app-staff-nav):not(:has(> .hud-page)) {
   display: block;
   max-width: var(--hud-max-width);
   margin: 0 auto;

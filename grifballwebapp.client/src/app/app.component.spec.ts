@@ -1,9 +1,10 @@
 import { Component, PLATFORM_ID, input } from '@angular/core';
+import { Location } from '@angular/common';
 import { MediaMatcher } from '@angular/cdk/layout';
 import { of, Subject } from 'rxjs';
 import { ToolbarComponent } from './core/layout/toolbar/toolbar.component';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { signal } from '@angular/core';
 
 import { AppComponent, MENU_BUTTON_WIDTH, NAV_LINK_GAP } from './app.component';
@@ -124,6 +125,9 @@ describe('AppComponent', () => {
     expect(Array.isArray(component.overflowNavLinks())).toBeTruthy();
   });
 });
+@Component({ template: '' })
+class BlankPageComponent { }
+
 @Component({ selector: 'app-toolbar', template: '<ng-content />' })
 class StubToolbarComponent {
   readonly snav = input<unknown>();
@@ -281,24 +285,46 @@ describe('AppComponent behavior', () => {
     expect(current?.show()).toBeTrue();
   });
 
-  it('shows organizer and admin links only to those roles', () => {
-    const show = (title: string) => component.navLinks().find(n => n.title === title)!.show();
+  it("shows each staff area's link to those it is for", () => {
+    const shownAreas = () => component.navLinks().filter(n => n.show()).map(n => n.title).filter(t => ['Commissioner', 'SysAdmin', 'Excel Exporter'].includes(t));
     account.isEventOrganizer.set(false);
-    expect(show('Home')).toBeTrue();
-    expect(show('Season Manager')).toBeFalse();
-    expect(show('User Management')).toBeFalse();
-    expect(show('SysAdmin')).toBeFalse();
+    expect(shownAreas()).toEqual([]);
 
     account.isEventOrganizer.set(true);
-    expect(show('Season Manager')).toBeTrue();
-    expect(show('Commissioner Dashboard')).toBeTrue();
-    expect(show('Excel Exporter')).toBeTrue();
-    expect(show('User Management')).toBeFalse();
-    expect(show('SysAdmin')).toBeFalse();
+    expect(shownAreas()).toEqual(['Commissioner', 'Excel Exporter']);
 
+    account.isEventOrganizer.set(false);
     account.isSysAdmin.set(true);
-    expect(show('User Management')).toBeTrue();
-    expect(show('SysAdmin')).toBeTrue();
+    expect(shownAreas()).toEqual(['Commissioner', 'SysAdmin', 'Excel Exporter']);
+  });
+
+  it("has the staff's menu from the first render, as the server's page does", () => {
+    TestBed.inject(Router).resetConfig([{ path: 'staff/:id', component: BlankPageComponent, data: { staffArea: 'sysadmin' } }]);
+    spyOn(TestBed.inject(Location), 'path').and.returnValue('/staff/3?tab=x');
+    const first = TestBed.createComponent(AppComponent);
+    expect(first.componentInstance.staffArea()).toBe('sysadmin');
+    first.destroy();
+  });
+
+  it("puts the staff's menu beside a staff page, for staff", async () => {
+    const router = TestBed.inject(Router);
+    router.resetConfig([
+      { path: 'staff', component: BlankPageComponent, data: { staffArea: 'sysadmin' } },
+      { path: 'other', component: BlankPageComponent },
+    ]);
+    const menu = () => (fixture.nativeElement as HTMLElement).querySelector('app-staff-nav');
+    await router.navigateByUrl('/staff');
+    fixture.detectChanges();
+    expect(menu()!.textContent).toContain('User Management');
+
+    account.isEventOrganizer.set(false);
+    fixture.detectChanges();
+    expect(menu()).toBeNull();
+
+    account.isEventOrganizer.set(true);
+    await router.navigateByUrl('/other');
+    fixture.detectChanges();
+    expect(menu()).toBeNull();
   });
 
   it('fits as many links as the toolbar width allows and overflows the rest', () => {

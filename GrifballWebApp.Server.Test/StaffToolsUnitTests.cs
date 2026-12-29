@@ -74,7 +74,7 @@ public class StaffToolsUnitTests : SqliteGrifballContextFixture
     private StaffTools Staff(ToolCaller caller)
     {
         var reschedules = new RescheduleService(Db, Substitute.For<IOutbox>());
-        return new(caller, new CommissionerDashboardService(reschedules, new EventOrganizerService(Db), new StaffStatFlagService(Db)), Claims(), Seasons(), Visibility(), Recommendations(), _runs, _jobs, Duplicates(), AuditedMerges());
+        return new(caller, new CommissionerDashboardService(reschedules, new EventOrganizerService(Db), new StaffStatFlagService(Db), new GrifballWebApp.Application.Commissioner.SeasonDashboardService(Db), new GrifballWebApp.Application.Audit.StaffActionService(Db)), Claims(), Seasons(), Visibility(), Recommendations(), _runs, _jobs, Duplicates(), AuditedMerges());
     }
 
     private GamertagClaimService Claims() => new(Db, Substitute.For<IUserMergeService>(), null);
@@ -121,6 +121,22 @@ public class StaffToolsUnitTests : SqliteGrifballContextFixture
             Assert.That(dashboard.PendingReschedules, Is.Empty);
             Assert.That(dashboard.Summary.OverdueMatchCount, Is.Zero);
             Assert.That(await Staff(Sysadmin).ListPendingGamertagClaims(), Is.Empty);
+        }
+    }
+
+    [Test]
+    public async Task TheDashboard_IsOfTheSeasonNamed_AndRefusesOneThatIsNotThere()
+    {
+        var older = await AddSeason("Older");
+        await AddSeason("Newer");
+
+        var dashboard = await Staff(Commissioner).GetCommissionerDashboard(older.SeasonID);
+        var refusal = await Assert.ThrowsAsync<ToolException>(() => Staff(Commissioner).GetCommissionerDashboard(999999));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(dashboard.Season!.SeasonName, Is.EqualTo("Older"));
+            Assert.That(refusal!.Message, Is.EqualTo("There is no season 999999: list_seasons has their IDs."));
         }
     }
 

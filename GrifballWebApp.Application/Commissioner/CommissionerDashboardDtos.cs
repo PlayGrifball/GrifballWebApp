@@ -1,13 +1,22 @@
+using GrifballWebApp.Application.Audit;
 using GrifballWebApp.Application.Reschedule;
 
 namespace GrifballWebApp.Application.Commissioner;
 
 public class CommissionerDashboardDto
 {
+    /// <summary>The seasons to pick from, latest first.</summary>
+    public List<DashboardSeasonDto> Seasons { get; set; } = [];
+    /// <summary>The season shown; null when there is none.</summary>
+    public SeasonDashboardDto? Season { get; set; }
+    /// <summary>What waits for staff in every season, the most urgent first.</summary>
+    public List<AttentionItemDto> Attention { get; set; } = [];
     public List<RescheduleDto> PendingReschedules { get; set; } = [];
     public List<OverdueMatchDto> OverdueMatches { get; set; } = [];
     /// <summary>Seasons still to start that won't be public by their signups: to fix on their edit page.</summary>
     public List<SeasonNotPublicBySignupsDto> SeasonsNotPublicBySignups { get; set; } = [];
+    /// <summary>Staff's latest changes, newest first; the audit log has them all.</summary>
+    public List<StaffActionDto> RecentActions { get; set; } = [];
     public DashboardSummaryDto Summary { get; set; } = new();
 }
 

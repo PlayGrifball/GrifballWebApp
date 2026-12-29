@@ -25,8 +25,8 @@ public class AvailabilityController : ControllerBase
         return _availabilityService.GetSeasonAvailability(seasonID, ct);
     }
 
-    /// <summary>Replaces a season's offered timeslots. Commissioners only.</summary>
-    [Authorize(Roles = "Commissioner")]
+    /// <summary>Replaces a season's offered timeslots. Commissioners and sysadmins only.</summary>
+    [Authorize(Roles = "Commissioner,Sysadmin")]
     [AllowAccessToken]
     [HttpPost("seasons/{seasonID:int}/availability", Name = "UpdateSeasonAvailability")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]

@@ -1,8 +1,12 @@
 import { Routes } from '@angular/router';
-import { isEventOrganizerGuard } from './core/auth/isEventOrganizer.guard';
 import { isBlogWriterGuard } from './core/auth/isBlogWriter.guard';
+import type { StaffArea } from './core/layout/staffNav/staffNav.component';
 import { isStaffGuard } from './core/auth/isStaff.guard';
 import { isSysAdminGuard } from './core/auth/isSysAdmin.guard';
+
+/** Which of the staff's areas a page is in: the app shows that area's menu beside it (AppComponent.staffArea). */
+const COMMISSIONER_AREA: { staffArea: StaffArea } = { staffArea: 'commissioner' };
+const SYSADMIN_AREA: { staffArea: StaffArea } = { staffArea: 'sysadmin' };
 
 export const APP_ROUTES: Routes = [
   {
@@ -84,110 +88,128 @@ export const APP_ROUTES: Routes = [
     path: 'seasonManager',
     loadComponent: () => import('./features/league/seasonManager/seasonManager.component').then(m => m.SeasonManagerComponent),
     title: 'Season Manager',
-    canActivate: [isEventOrganizerGuard]
+    canActivate: [isStaffGuard],
+    data: COMMISSIONER_AREA
   },
   {
     path: 'seasonEdit/:seasonID',
     loadComponent: () => import('./features/league/seasonEdit/seasonEdit.component').then(m => m.SeasonEditComponent),
     title: 'Season Edit',
-    canActivate: [isEventOrganizerGuard]
+    canActivate: [isStaffGuard],
+    data: COMMISSIONER_AREA
   },
   {
     path: 'seasonAvailability/:seasonID',
     loadComponent: () => import('./features/league/seasonEdit/seasonAvailability/seasonAvailability.component').then(m => m.SeasonAvailabilityComponent),
     title: 'Season Availability',
-    canActivate: [isEventOrganizerGuard]
+    canActivate: [isStaffGuard],
+    data: COMMISSIONER_AREA
   },
   {
     path: 'sysadmin',
     loadComponent: () => import('./features/admin/sysAdmin/sysAdmin.component').then(m => m.SysAdminComponent),
     title: 'SysAdmin',
-    canActivate: [isSysAdminGuard]
+    canActivate: [isSysAdminGuard],
+    data: SYSADMIN_AREA
   },
   {
     path: 'sysadmin/historicalimport',
     loadComponent: () => import('./features/admin/sysAdmin/historicalImport/historicalImport.component').then(m => m.HistoricalImportComponent),
     title: 'Historical Import',
-    canActivate: [isSysAdminGuard]
+    canActivate: [isSysAdminGuard],
+    data: SYSADMIN_AREA
   },
   {
     path: 'sysadmin/jobs',
     loadComponent: () => import('./features/admin/sysAdmin/jobs/jobs.component').then(m => m.JobsComponent),
     title: 'Jobs',
-    canActivate: [isSysAdminGuard]
+    canActivate: [isSysAdminGuard],
+    data: SYSADMIN_AREA
   },
   {
     path: 'sysadmin/telemetry',
     loadComponent: () => import('./features/admin/sysAdmin/telemetry/telemetry.component').then(m => m.TelemetryComponent),
     title: 'Telemetry',
-    canActivate: [isSysAdminGuard]
+    canActivate: [isSysAdminGuard],
+    data: SYSADMIN_AREA
   },
   {
     // Not under /sysadmin: this path is the registered sign-in redirect of the Infinite Client
     path: 'infiniteclient',
     loadComponent: () => import('./features/admin/sysAdmin/infiniteClient/infiniteClient.component').then(m => m.InfiniteClientComponent),
     title: 'Infinite Client',
-    canActivate: [isSysAdminGuard]
+    canActivate: [isSysAdminGuard],
+    data: SYSADMIN_AREA
   },
   {
     path: 'sysadmin/databasebackup',
     loadComponent: () => import('./features/admin/sysAdmin/databaseBackup/databaseBackup.component').then(m => m.DatabaseBackupComponent),
     title: 'Database Backup',
-    canActivate: [isSysAdminGuard]
+    canActivate: [isSysAdminGuard],
+    data: SYSADMIN_AREA
   },
   {
     path: 'usermanagement',
     loadComponent: () => import('./features/admin/userManagement/userManagement.component').then(m => m.UserManagementComponent),
     title: 'User Management',
-    canActivate: [isSysAdminGuard]
+    canActivate: [isSysAdminGuard],
+    data: SYSADMIN_AREA
   },
   {
     path: 'usermanagement/createuser',
     loadComponent: () => import('./features/admin/userManagement/createUser/createUser.component').then(m => m.CreateUserComponent),
     title: 'Create User',
-    canActivate: [isSysAdminGuard]
+    canActivate: [isSysAdminGuard],
+    data: SYSADMIN_AREA
   },
   {
     path: 'usermanagement/edituser/:userID',
     loadComponent: () => import('./features/admin/userManagement/editUser/editUser.component').then(m => m.EditUserComponent),
     title: 'Edit User',
-    canActivate: [isSysAdminGuard]
+    canActivate: [isSysAdminGuard],
+    data: SYSADMIN_AREA
   },
   {
     path: 'usermanagement/mergeuser',
     loadComponent: () => import('./features/admin/userManagement/mergeUser/mergeUser.component').then(m => m.MergeUserComponent),
     title: 'Merge User',
-    canActivate: [isSysAdminGuard]
+    canActivate: [isSysAdminGuard],
+    data: SYSADMIN_AREA
   },
   {
     path: 'usermanagement/mergeuser/:fromInput',
     loadComponent: () => import('./features/admin/userManagement/mergeUser/mergeUser.component').then(m => m.MergeUserComponent),
     title: 'Merge User',
-    canActivate: [isSysAdminGuard]
+    canActivate: [isSysAdminGuard],
+    data: SYSADMIN_AREA
   },
   {
     path: 'usermanagement/mergeuser/:fromInput/:toInput',
     loadComponent: () => import('./features/admin/userManagement/mergeUser/mergeUser.component').then(m => m.MergeUserComponent),
     title: 'Merge User',
-    canActivate: [isSysAdminGuard]
+    canActivate: [isSysAdminGuard],
+    data: SYSADMIN_AREA
   },
   {
     path: 'usermanagement/claims',
     loadComponent: () => import('./features/admin/userManagement/gamertagClaims/gamertagClaims.component').then(m => m.GamertagClaimsComponent),
     title: 'Gamertag Claims',
-    canActivate: [isSysAdminGuard]
+    canActivate: [isSysAdminGuard],
+    data: SYSADMIN_AREA
   },
   {
     path: 'usermanagement/merges',
     loadComponent: () => import('./features/admin/userManagement/merges/merges.component').then(m => m.MergesComponent),
     title: 'Merges',
-    canActivate: [isSysAdminGuard]
+    canActivate: [isSysAdminGuard],
+    data: SYSADMIN_AREA
   },
   {
     path: 'usermanagement/pastgamertags',
     loadComponent: () => import('./features/admin/userManagement/pastGamertags/pastGamertags.component').then(m => m.PastGamertagsComponent),
     title: 'Past Gamertags',
-    canActivate: [isSysAdminGuard]
+    canActivate: [isSysAdminGuard],
+    data: SYSADMIN_AREA
   },
   {
     // An Xbox account's saved games, whether or not anyone has a site account for it
@@ -276,40 +298,43 @@ export const APP_ROUTES: Routes = [
     path: 'excel',
     loadComponent: () => import('./features/admin/excel/excel.component').then(m => m.ExcelComponent),
     title: 'Excel Exporter',
-    canActivate: [isEventOrganizerGuard]
+    canActivate: [isStaffGuard]
   },
   {
     path: 'excel/:inputSpreadsheetId/:inputSheetName',
     loadComponent: () => import('./features/admin/excel/excel.component').then(m => m.ExcelComponent),
     title: 'Excel Exporter',
-    canActivate: [isEventOrganizerGuard]
+    canActivate: [isStaffGuard]
   },
   {
     path: 'commissioner-dashboard',
     loadComponent: () => import('./features/league/commissionerDashboard/commissionerDashboard.component').then(m => m.CommissionerDashboardComponent),
     title: 'Commissioner Dashboard',
-    canActivate: [isEventOrganizerGuard]
+    canActivate: [isStaffGuard],
+    data: COMMISSIONER_AREA
   },
   {
     path: 'stat-flags',
     loadComponent: () => import('./features/league/statFlags/statFlags.component').then(m => m.StatFlagsComponent),
     title: 'Stat Flags',
     // Commissioners or sysadmins, matching the API's role check and the match page's own marker
-    canActivate: [isStaffGuard]
+    canActivate: [isStaffGuard],
+    data: COMMISSIONER_AREA
   },
   {
     path: 'audit-log',
     loadComponent: () => import('./features/admin/auditLog/auditLog.component').then(m => m.AuditLogComponent),
     title: 'Audit Log',
     // Commissioners or sysadmins, matching the API's role check
-    canActivate: [isStaffGuard]
+    canActivate: [isStaffGuard],
+    data: COMMISSIONER_AREA
   },
   {
     path: 'court-models',
     loadComponent: () => import('./features/admin/courtModels/courtModels.component').then(m => m.CourtModelsComponent),
     title: 'Court Models',
-    // Commissioners or sysadmins, matching the API's role check
-    canActivate: [isStaffGuard]
+    canActivate: [isSysAdminGuard],
+    data: SYSADMIN_AREA
   },
   {
     path: 'reschedule-request/:seasonMatchID',

@@ -11,10 +11,12 @@ import { ToDatePipe } from '@shared/toDate.pipe';
 import { Column, Filter, TableComponent } from '@shared/table/table.component';
 import { SearchBoxComponent } from '@shared/searchBox/searchBox.component';
 import { UserManagementStore } from './userManagement.store';
+import { UserManagementTabsComponent } from './userManagementTabs/userManagementTabs.component';
 
 @Component({
     selector: 'app-user-management',
     imports: [
+        UserManagementTabsComponent,
         RouterModule,
         MatButtonModule,
         MatIconModule,
@@ -94,7 +96,7 @@ export class UserManagementComponent {
     },
     {
       columnDef: 'accessFailedCount',
-      header: 'Failed sign-ins',
+      header: 'Failed logins',
       cell: (element: UserResponseDto) => `${element.accessFailedCount}`,
     },
     {

@@ -9,6 +9,9 @@
       <a class="hud-card" [routerLink]="tool.path">
         <span class="hud-card__title">{{tool.title}}</span>
         <span>{{tool.description}}</span>
+        @if (tool.path === claims && pendingClaims() > 0) {
+          <span class="hud-label hud-label--accent">{{pendingClaims()}} to decide</span>
+        }
       </a>
     }
   </nav>

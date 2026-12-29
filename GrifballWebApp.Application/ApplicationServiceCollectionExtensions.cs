@@ -112,6 +112,7 @@ public static class ApplicationServiceCollectionExtensions
         services.AddTransient<SeasonService>();
         services.AddTransient<SeasonHistoryService>();
         services.AddTransient<Commissioner.CommissionerDashboardService>();
+        services.AddTransient<Commissioner.SeasonDashboardService>();
         services.AddTransient<SeasonVisibility>();
         services.AddTransient<Home.HomeEventsService>();
         // The calendar feeds of the matches (iCalendar), of what the public may see

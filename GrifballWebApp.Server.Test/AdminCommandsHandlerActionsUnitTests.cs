@@ -69,7 +69,7 @@ public class AdminCommandsHandlerActionsUnitTests : SqliteGrifballContextFixture
         return new AdminCommandsHandler(
             new DiscordCaller(Db), new CommandLookups(Db, null!, new GrifballWebApp.Application.XboxAccounts.XboxAccountService(Db), new GrifballWebApp.Application.Seasons.SeasonVisibility(Db)),
             new RescheduleService(Db, Substitute.For<IOutbox>()),
-            new CommissionerDashboardService(new RescheduleService(Db, Substitute.For<IOutbox>()), new EventOrganizerService(Db), new StaffStatFlagService(Db)),
+            new CommissionerDashboardService(new RescheduleService(Db, Substitute.For<IOutbox>()), new EventOrganizerService(Db), new StaffStatFlagService(Db), new GrifballWebApp.Application.Commissioner.SeasonDashboardService(Db), new GrifballWebApp.Application.Audit.StaffActionService(Db)),
             new SeasonMatchService(Db, Substitute.For<IDataPullService>(), Substitute.For<IBracketService>(), new ChampionshipService(Db)),
             new MatchPlannerService(Db),
             Substitute.For<IBracketService>(),
@@ -146,7 +146,7 @@ public class AdminCommandsHandlerActionsUnitTests : SqliteGrifballContextFixture
     }
 
     [Test]
-    public async Task Dashboard_CountsWhatIsPendingAndOverdue()
+    public async Task Dashboard_ShowsTheSeason_WhatWaits_AndWhatItStillNeeds()
     {
         var match = await AMatch(new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc));
         var (discord, caller) = await Caller(DiscordCaller.Roles.Commissioner);
@@ -155,7 +155,25 @@ public class AdminCommandsHandlerActionsUnitTests : SqliteGrifballContextFixture
 
         await (await Handler()).Dashboard(discord.Context);
 
-        Assert.That(discord.Embed().Description, Is.EqualTo("1 pending reschedules · 1 overdue matches · 1 over 3 days"));
+        var season = match.SeasonID;
+        var fields = discord.Embed().Fields!.ToList();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(discord.Embed().Description, Is.EqualTo("**Winter** · Ended\n0 signups · 2 teams · 0 of 1 matches played"));
+            Assert.That(fields[0].Value, Does.StartWith($"**Urgent** · [1 match over 3 days overdue](https://grif.test/commissioner-dashboard?seasonID={season}&list=overdue)"));
+            Assert.That(fields[0].Value, Does.Contain("[1 reschedule to decide]"));
+            Assert.That(fields[1].Value, Does.StartWith($"[Every match has a result](https://grif.test/season/{season}?tab=schedule) · 1 without a result"));
+        }
+    }
+
+    [Test]
+    public async Task Dashboard_SaysSo_WhenThereIsNoSuchSeason()
+    {
+        var (discord, _) = await Caller(DiscordCaller.Roles.Commissioner);
+
+        await (await Handler()).Dashboard(discord.Context, "id:999");
+
+        Assert.That(discord.Content(), Is.EqualTo(CommandLookups.NoSuchSeason));
     }
 
     [Test]

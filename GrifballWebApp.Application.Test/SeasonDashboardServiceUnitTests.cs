@@ -1,0 +1,208 @@
+using GrifballWebApp.Application.Commissioner;
+using GrifballWebApp.Application.Test.TestDoubles;
+using GrifballWebApp.Domain.League;
+using GrifballWebApp.Domain.Players;
+using GrifballWebApp.Domain.Test;
+
+namespace GrifballWebApp.Application.Test;
+
+/// <summary>The dashboard's season (#880): which one it is, its stage, and what the stage's checklist asks for.</summary>
+[TestFixture]
+internal sealed class SeasonDashboardServiceUnitTests : ApplicationDbContextTests
+{
+    private const string OnATeam = "Everyone who signed up is on a team";
+    private static readonly DateTime Now = DateTime.UtcNow;
+    private static readonly string[] LatestFirst = ["Next", "Running", "Ended"];
+
+    private Task<SeasonDashboardDto?> Get(int? seasonID = null) => new SeasonDashboardService(Context).GetAsync(seasonID);
+
+    /// <summary>A season whose draft starts <paramref name="draftIn"/> days from now, its other dates around it.</summary>
+    private async Task<Season> AddSeason(int draftIn, string name = "Winter", SeasonFormat format = SeasonFormat.LeagueSeason, bool captainsLocked = false, string? archive = null)
+    {
+        var season = Season.Seed(seasonName: name, format: format, captainsLocked: captainsLocked, historicalSourceID: archive).WithDates(
+            signupsOpen: Now.AddDays(draftIn - 10), signupsClose: Now.AddDays(draftIn - 1), draftStart: Now.AddDays(draftIn),
+            seasonStart: Now.AddDays(draftIn + 5), seasonEnd: Now.AddDays(draftIn + 50));
+        Context.Seasons.Add(season);
+        await Context.SaveChangesAsync();
+        return season;
+    }
+
+    private async Task<Team> AddTeam(Season season, string name)
+    {
+        var team = Team.Seed(teamName: name, seasonID: season.SeasonID);
+        Context.Teams.Add(team);
+        await Context.SaveChangesAsync();
+        return team;
+    }
+
+    private async Task<User> SignUp(Season season, string name, bool willCaptain = false)
+    {
+        var user = User.Seed(userName: name);
+        Context.Users.Add(user);
+        await Context.SaveChangesAsync();
+        Context.SeasonSignups.Add(SeasonSignup.Seed(season.SeasonID, user.Id, willCaptain: willCaptain));
+        await Context.SaveChangesAsync();
+        return user;
+    }
+
+    private async Task<SeasonMatch> AddMatch(Season season, Team? home, Team? away, DateTime? at = null, MatchBracketInfo? bracket = null, bool decided = false)
+    {
+        var match = SeasonMatch.Seed(season.SeasonID, home?.TeamID, away?.TeamID, scheduledTime: at, bracketMatch: bracket);
+        if (decided)
+            match.WonBy(SeasonMatchSide.Home);
+        Context.SeasonMatches.Add(match);
+        await Context.SaveChangesAsync();
+        return match;
+    }
+
+    private static (string, bool, string?)[] Checks(SeasonDashboardDto? season) => [.. season!.Checklist.Select(c => (c.Title, c.Done, c.Detail))];
+
+    [Test]
+    public async Task GetAsync_IsNull_WhenThereIsNoSeason() => Assert.That(await Get(), Is.Null);
+
+    [Test]
+    public async Task GetAsync_ShowsTheRunningSeason_ThenTheNext_ThenTheLastEnded_NeverTheArchives()
+    {
+        await AddSeason(-20, "Archive", archive: "book/sheet");
+        await AddSeason(-200, "Ended");
+        var ended = await Get();
+        await AddSeason(20, "Next");
+        var next = await Get();
+        var running = await AddSeason(-10, "Running");
+        var service = new SeasonDashboardService(Context);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ended!.SeasonName, Is.EqualTo("Ended"));
+            Assert.That(next!.SeasonName, Is.EqualTo("Next"));
+            Assert.That((await Get())!.SeasonName, Is.EqualTo("Running"));
+            Assert.That((await Get(999))!.SeasonID, Is.EqualTo(running.SeasonID), "no such season: the default");
+            Assert.That((await service.ListAsync()).Select(s => s.SeasonName), Is.EqualTo(LatestFirst));
+        }
+    }
+
+    [Test]
+    public async Task GetAsync_ShowsAnArchivesSeason_WhenAskedFor_WithNothingToDo()
+    {
+        var season = await AddSeason(-20, "Archive", archive: "book/sheet");
+
+        Assert.That((await Get(season.SeasonID))!.Checklist, Is.Empty);
+    }
+
+    [Test]
+    public async Task Upcoming_AsksForItsPublicDateAndTimes()
+    {
+        await AddSeason(20);
+
+        var season = await Get();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(season!.Stage, Is.EqualTo(SeasonStage.Upcoming));
+            Assert.That(season.NextLabel, Is.EqualTo("Signups open"));
+            Assert.That(Checks(season), Is.EqualTo(new[] { ("Public by the time signups open", false, (string?)null), ("Times players can pick are set", false, null) }));
+        }
+    }
+
+    [Test]
+    public async Task SignupsOpen_AsksForCaptains()
+    {
+        var added = await AddSeason(5);
+        await SignUp(added, "one", willCaptain: true);
+        await SignUp(added, "two");
+
+        var season = await Get();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(season!.Stage, Is.EqualTo(SeasonStage.SignupsOpen));
+            Assert.That(season.NextLabel, Is.EqualTo("Signups close"));
+            Assert.That((season.SignupCount, season.WillCaptainCount), Is.EqualTo((2, 1)));
+            Assert.That(Checks(season)[2], Is.EqualTo(("At least 2 players willing to captain", false, (string?)"1 so far")));
+        }
+    }
+
+    [Test]
+    public async Task Drafting_IsDone_OnceCaptainsAreLockedAndEveryoneIsOnATeam()
+    {
+        var added = await AddSeason(-1, captainsLocked: true);
+        var home = await AddTeam(added, "Home");
+        await AddTeam(added, "Away");
+        var drafted = await SignUp(added, "drafted");
+        await SignUp(added, "left over");
+        home.AddPlayer(drafted.Id);
+        await Context.SaveChangesAsync();
+
+        var season = await Get();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(season!.Stage, Is.EqualTo(SeasonStage.Drafting));
+            Assert.That(Checks(season), Is.EqualTo(new[]
+            {
+                ("At least 2 captains added", true, (string?)null), ("Captains locked", true, null), (OnATeam, false, "1 without a team"),
+            }));
+        }
+    }
+
+    [Test]
+    public async Task RegularSeason_AsksForMatchesAndTimes_AndForTheBracketOnceTheyArePlayed()
+    {
+        var added = await AddSeason(-20);
+        var before = await Get();
+        var home = await AddTeam(added, "Home");
+        var away = await AddTeam(added, "Away");
+        await AddMatch(added, home, away, Now, decided: true);
+        var played = await Get();
+        await AddMatch(added, away, home);
+        var untimed = await Get();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(before!.Stage, Is.EqualTo(SeasonStage.RegularSeason));
+            Assert.That(Checks(before)[^1], Is.EqualTo(("Matches created", false, (string?)null)), "no times asked for before there are matches");
+            Assert.That(Checks(played)[^1], Is.EqualTo(("Playoff bracket created", false, (string?)null)));
+            Assert.That(Checks(untimed)[^1], Is.EqualTo(("Every match has a time", false, (string?)"1 without a time")));
+            Assert.That((untimed!.DecidedMatchCount, untimed.MatchCount), Is.EqualTo((1, 2)));
+        }
+    }
+
+    [Test]
+    public async Task Playoffs_AskForTheSeeds_AndNoTimeForAMatchStillWaitingForATeam()
+    {
+        var added = await AddSeason(-20);
+        await AddMatch(added, null, null, bracket: MatchBracketInfo.Seed(roundNumber: 1, matchNumber: 1, homeTeamSeedNumber: 1, awayTeamSeedNumber: 2));
+
+        var season = await Get();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(season!.Stage, Is.EqualTo(SeasonStage.Playoffs));
+            Assert.That(Checks(season), Is.EqualTo(new[] { ("Bracket seeded", false, (string?)"1 not seeded") }));
+        }
+    }
+
+    [Test]
+    public async Task ATournament_AsksForItsBracket_NotForRegularMatches()
+    {
+        await AddSeason(-20, format: SeasonFormat.Tournament);
+
+        Assert.That(Checks(await Get()), Is.EqualTo(new[] { (OnATeam, true, (string?)null), ("Bracket created", false, null) }));
+    }
+
+    [Test]
+    public async Task Ended_AsksForResultsAndChampions()
+    {
+        var added = await AddSeason(-200);
+        await AddMatch(added, await AddTeam(added, "Home"), await AddTeam(added, "Away"));
+
+        var season = await Get();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(season!.Stage, Is.EqualTo(SeasonStage.Ended));
+            Assert.That(season.NextLabel, Is.Null);
+            Assert.That(Checks(season), Is.EqualTo(new[] { ("Every match has a result", false, (string?)"1 without a result"), ("Champions recorded", false, null) }));
+        }
+    }
+}

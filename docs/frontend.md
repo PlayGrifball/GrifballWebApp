@@ -163,3 +163,11 @@ message says what failed in words someone reading the logs understands; the caus
 Don't log and then throw: the thrown error is reported. Only `main.ts` uses `console` itself: a failed bootstrap has
 no injector to ask. Lint (`no-console`) holds the rest of `src` to it. `shared` can't import `core`, so a shared component that has something to report hands it to its
 caller.
+
+## The staff's areas
+
+The staff have two areas, apart: **Commissioner** (running the league, for commissioners and sysadmins) and **SysAdmin**
+(running the site and its users, for sysadmins alone). A page is in one by its route's data (`COMMISSIONER_AREA` or
+`SYSADMIN_AREA`, `app.routes.ts`): the app then shows that area's menu (`StaffNavComponent`, `core/layout/staffNav`) beside
+it, above it as a row of links on a screen narrower than 1800px (the widest staff tables need the room), or as a button on a phone. The header has one link to each. A new staff page
+gets that data, its guard, and a link in its area's menu.

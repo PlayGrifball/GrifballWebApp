@@ -1,7 +1,9 @@
 import { AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, OnDestroy, OnInit, PLATFORM_ID, afterRenderEffect, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
-import { isPlatformBrowser } from '@angular/common';
+import { isPlatformBrowser, Location } from '@angular/common';
 import { ToolbarComponent } from './core/layout/toolbar/toolbar.component';
-import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { filter, map, startWith } from 'rxjs';
 import { MatSidenavModule } from '@angular/material/sidenav';
 import { MediaMatcher } from '@angular/cdk/layout';
 import { SideBarDto } from './core/layout/sidebarDto';
@@ -11,6 +13,7 @@ import { ThemingService } from './core/layout/theming.service';
 import { ThemePersistence } from './core/layout/themePersistence.service';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
+import { StaffArea, StaffNavComponent } from './core/layout/staffNav/staffNav.component';
 import { SiteFooterComponent } from './core/layout/siteFooter/siteFooter.component';
 import { AppLog } from '@core/telemetry/appLog';
 import { FlipyapComponent } from './features/chat/flipyap/flipyap.component';
@@ -32,6 +35,7 @@ export const NAV_LINK_GAP = 4;
         MatButtonModule,
         MatIconModule,
         SiteFooterComponent,
+        StaffNavComponent,
         FlipyapComponent,
     ],
     templateUrl: './app.component.html',
@@ -71,17 +75,39 @@ export class AppComponent implements OnDestroy, OnInit, AfterViewInit {
   private readonly toolbarWidth = signal(0);
   private readonly linkWidths = signal(new Map<string, number>());
 
+  private readonly isStaff = computed(() => this.accountService.isEventOrganizer() || this.accountService.isSysAdmin());
+  private readonly router = inject(Router);
+  /** The staff area the page shown is in (its route's data), if any: that area's menu goes beside it. */
+  private readonly location = inject(Location);
+  private readonly pageArea = toSignal(this.router.events.pipe(
+    filter(event => event instanceof NavigationEnd),
+    startWith(null),
+    map(event => {
+      // Before the first navigation is done there is no route yet, but the server's page has the menu already: go by the
+      // address, or taking that page over (hydration) would drop the menu and draw it again. The first part of a staff
+      // page's address is its area's alone.
+      if (event === null) {
+        const first = this.location.path().split(/[/?]/)[1];
+        return this.router.config.find(r => r.path?.split('/')[0] === first)?.data?.['staffArea'] as StaffArea | undefined;
+      }
+      let route = this.router.routerState.snapshot.root;
+      while (route.firstChild)
+        route = route.firstChild;
+      return route.data['staffArea'] as StaffArea | undefined;
+    })));
+  readonly staffArea = computed(() => this.isStaff() ? this.pageArea() : undefined);
+
   readonly navLinks = signal<SideBarDto[]>([
     { title: "Home", path: "", show: computed(() => true) },
     { title: "Seasons", path: "/seasons", show: computed(() => true) },
     { title: "Leaderboards", path: "/leaderboards", show: computed(() => true) },
     { title: "Late League", path: "/late-league", show: computed(() => true) },
     { title: "Blog", path: "/blog", show: computed(() => true) },
-    { title: "Season Manager", path: "/seasonManager", show: computed(() => this.accountService.isEventOrganizer()) },
-    { title: "Commissioner Dashboard", path: "/commissioner-dashboard", show: computed(() => this.accountService.isEventOrganizer()) },
-    { title: "User Management", path: "/usermanagement", show: computed(() => this.accountService.isSysAdmin()) },
+    // The staff's two areas, whose own menus have the rest (StaffNavComponent)
+    { title: "Commissioner", path: "/commissioner-dashboard", show: computed(() => this.isStaff()) },
     { title: "SysAdmin", path: "/sysadmin", show: computed(() => this.accountService.isSysAdmin()) },
-    { title: "Excel Exporter", path: "/excel", show: computed(() => this.accountService.isEventOrganizer()) },
+    // On its own, in neither area
+    { title: "Excel Exporter", path: "/excel", show: computed(() => this.isStaff()) },
   ]);
 
   // Recomputed whenever the links change (e.g. "Current Season" arriving) or the toolbar is resized.

@@ -61,7 +61,7 @@ export class AvailabilityService extends BaseService {
   static readonly UpdateSeasonAvailabilityPath = '/seasons/{seasonID}/availability';
 
   /**
-   * Replaces a season's offered timeslots. Commissioners only.
+   * Replaces a season's offered timeslots. Commissioners and sysadmins only.
    *
    *
    *
@@ -76,7 +76,7 @@ export class AvailabilityService extends BaseService {
   }
 
   /**
-   * Replaces a season's offered timeslots. Commissioners only.
+   * Replaces a season's offered timeslots. Commissioners and sysadmins only.
    *
    *
    *

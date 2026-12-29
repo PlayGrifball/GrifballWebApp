@@ -15,10 +15,12 @@ import { provideDatePickers } from '@shared/datePickers';
 import { REGIONS } from '@shared/regions';
 import { EditUserStore } from './editUser.store';
 import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
+import { UserManagementTabsComponent } from '../userManagementTabs/userManagementTabs.component';
 
 @Component({
     selector: 'app-edit-user',
     imports: [
+        UserManagementTabsComponent,
         RouterLink,
         FormsModule,
         MatInputModule,

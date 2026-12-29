@@ -32,6 +32,14 @@
   color: var(--hud-muted);
 }
 
+// A map's name and version ID wrap, so the buttons at the row's end stay in view beside the staff menu
+.cm-strong,
+.cm-version {
+  max-width: 24ch;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .cm-strong {
   display: block;
   color: var(--hud-heading);

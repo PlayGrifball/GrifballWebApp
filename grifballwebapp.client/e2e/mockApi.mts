@@ -276,6 +276,21 @@ const draftPool = ['Warthog Wes', 'Needler Nan', 'Spartan Sam', 'Elite Eli', 'Gr
 // The commissioner dashboard: a reschedule waiting for a decision, one whose match was reported since (Reject only),
 // and a match past its time.
 const commissionerDashboard: CommissionerDashboardDto = {
+  seasons: [{ seasonID: 13, seasonName: 'Winter Campaign' }, { seasonID: 12, seasonName: 'Autumn Brawl' }, { seasonID: 11, seasonName: 'Summer Smash' }],
+  season: { seasonID: 12, seasonName: 'Autumn Brawl', stage: 'RegularSeason', nextLabel: 'Season ends', nextAt: '2026-11-30T00:00:00Z', signupCount: 24,
+    willCaptainCount: 7, teamCount: 6, matchCount: 30, decidedMatchCount: 17, checklist: [
+      { title: 'Everyone who signed up is on a team', done: true, detail: null, link: '/season/12/draft' },
+      { title: 'Matches created', done: true, detail: null, link: '/season/12?tab=schedule' },
+      { title: 'Every match has a time', done: false, detail: '2 without a time', link: '/season/12?tab=schedule' },
+    ] },
+  attention: [
+    { severity: 'Normal', title: '2 reschedules to decide', link: '/commissioner-dashboard?seasonID=12&list=reschedules' },
+    { severity: 'Normal', title: '1 match overdue', link: '/commissioner-dashboard?seasonID=12&list=overdue' },
+  ],
+  recentActions: [
+    { staffActionID: 2, occurredAt: '2026-10-29T16:20:00Z', actorUserID: 999, actorName: 'Commander Grif', action: 'Match scheduled', summary: 'Red Rampage vs Blue Bombers', link: '/seasonmatch/34' },
+    { staffActionID: 1, occurredAt: '2026-10-28T09:05:00Z', actorUserID: 999, actorName: 'Commander Grif', action: 'Season edited', summary: 'Autumn Brawl', link: '/season/12' },
+  ],
   pendingReschedules: [{ matchRescheduleID: 7, seasonMatchID: 32, homeCaptain: 'Hammer Bros', awayCaptain: 'Sword Swallowers',
     originalScheduledTime: '2026-10-29T01:00:00Z', newScheduledTime: '2026-10-31T01:00:00Z', reason: 'Half the team is at a LAN that night',
     requestedByGamertag: 'Grifmeister', requestedByUserID: 30, requestedAt: '2026-10-27T15:20:00Z', status: 'Pending', discordThreadID: null,
@@ -286,7 +301,7 @@ const commissionerDashboard: CommissionerDashboardDto = {
     canApprove: false, whyNotApprovable: 'This match already has a result.' }],
   overdueMatches: [{ seasonMatchID: 33, homeCaptain: 'Gravity Wells', awayCaptain: 'Sticky Situation', scheduledTime: '2026-10-27T00:30:00Z', hoursOverdue: 65 }],
   seasonsNotPublicBySignups: [],
-  summary: { pendingRescheduleCount: 2, overdueMatchCount: 1, criticalOverdueCount: 1, seasonsNotPublicBySignupsCount: 0, openStatFlagCount: 0 },
+  summary: { pendingRescheduleCount: 2, overdueMatchCount: 1, criticalOverdueCount: 0, seasonsNotPublicBySignupsCount: 0, openStatFlagCount: 0 },
 };
 
 // The Winter Campaign's signups close on 10 November, or (the server that renders the pages goes by
@@ -1112,6 +1127,14 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
             }),
     '/api/user-merges': answer('getUserMerges', { totalCount: userMerges.length, results: userMerges }),
     '/api/staff-actions': answer('getStaffActions', { totalCount: staffActions.length, results: staffActions }),
+    '/api/stat-flags': answer('getOpenStatFlags', [
+              { statFlagID: 1, rule: 'ScoreDoesNotMatchGoals', reason: "Red Rampage's score is 5, but its players scored 4 goals", foundAt: '2026-10-29T09:00:00Z',
+                gameNumber: 2, gamePlayedAt: null, gameTeams: null, matchID: null, playerName: null, playerUserID: null, recordedGameID: null, seasonMatchID: 31 },
+              { statFlagID: 2, rule: 'UnusualForPlayer', reason: '61 kills, where this player averages 22', foundAt: '2026-10-28T21:30:00Z',
+                gameNumber: 1, gamePlayedAt: null, gameTeams: null, matchID: null, playerName: 'MasterChief117', playerUserID: 117, recordedGameID: null, seasonMatchID: 33 },
+              { statFlagID: 3, rule: 'PossibleDuplicateGame', reason: 'The same scores and players as another game', foundAt: '2026-10-27T18:00:00Z',
+                gameNumber: null, gamePlayedAt: '2026-10-27T02:10:00Z', gameTeams: 'Hammer Bros vs Sword Swallowers', matchID: null, playerName: null, playerUserID: null, recordedGameID: 9, seasonMatchID: null },
+            ]),
     '/api/court-models': answer('getCourtModelQueue', courtModels),
     // The signed-in admin's own profile (/profile/999): their claims of past gamertags
     '/api/me/gamertag-claims': answer('getMyGamertagClaims', [{ ...gamertagClaims[3], claimantUserID: 999, userID: 999, claimantName: 'Commander Grif', status: 'Rejected', rejectionReason: 'That was someone else' }]),

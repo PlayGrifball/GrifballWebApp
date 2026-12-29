@@ -28,7 +28,7 @@ agents' tools use too):
 |---|---|---|
 | Current | `/season info\|standings\|schedule\|stats\|grades\|bracket`, `/admin bracket seed` | The running one, else the one that ended last, else the next to start |
 | Upcoming | `/season signups\|draft`, `/signup`, `/availability show`, `/admin draft` | The next to start, else the running one, else the one that ended last |
-| Active | `/admin schedule show\|run` | The running one, else the next to start, else the one that ended last |
+| Active | `/admin schedule show\|run`, `/admin dashboard` | The running one, else the next to start, else the one that ended last |
 
 **A season not announced yet** (it hasn't started and its `PublicAt` hasn't passed) is a commissioner's and sysadmin's
 alone, as on the site (#435):
@@ -82,7 +82,7 @@ test sends every registered command and fails one whose first answer isn't a def
 
 | Command | Role |
 |---|---|
-| `/admin dashboard\|overdue`, `/reschedule pending\|decide` | Commissioner or Sysadmin |
+| `/admin dashboard\|overdue`, `/reschedule pending\|decide` | Commissioner or Sysadmin. `dashboard` is the site's Commissioner Dashboard for a `season`: its stage and counts, what waits for staff, and what the season still needs, each linked to its page |
 | `/admin match report\|forfeit\|undo\|time` | Commissioner |
 | `/admin season generate`, `/admin bracket create\|seed`, `/admin draft lock\|unlock` | Commissioner. Generate and create name their season and are refused once a match is played (on the site too): they replace the matches |
 | `/admin schedule show\|run\|apply` | Commissioner or Sysadmin |

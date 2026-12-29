@@ -10,11 +10,17 @@ import { RequestBuilder } from '../../request-builder';
 import { CommissionerDashboardDto } from '../../models/commissioner-dashboard-dto';
 
 export interface GetDashboardData$Params {
+
+/**
+ * The season to show; left out, or for no such season, the running one, else the next to start, else the one that ended last.
+ */
+  seasonID?: number;
 }
 
 export function getDashboardData(http: HttpClient, rootUrl: string, params?: GetDashboardData$Params, context?: HttpContext): Observable<StrictHttpResponse<CommissionerDashboardDto>> {
   const rb = new RequestBuilder(rootUrl, getDashboardData.PATH, 'get');
   if (params) {
+    rb.query('seasonID', params.seasonID, {});
   }
 
   return http.request(
