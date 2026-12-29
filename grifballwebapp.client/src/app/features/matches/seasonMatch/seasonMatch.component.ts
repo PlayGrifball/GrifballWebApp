@@ -173,9 +173,9 @@ export class SeasonMatchComponent {
   /** A result or reported games to clear, as the server says (a match with a BYE is decided by the bracket). */
   readonly canUndo = computed(() => this.seasonMatch()?.canUndo ?? false);
 
-  /** A result is in (or a BYE decided the match), as the server says. */
   /** What the page calls a side without a team. */
   readonly missingTeam = computed(() => missingTeam(this.seasonMatch()?.isImported ?? false));
+  /** A result is in (or a BYE decided the match), as the server says. */
   readonly isDecided = computed(() => (this.seasonMatch()?.decidedBy ?? null) !== null);
 
   /**
