@@ -36,7 +36,7 @@ const AREAS: Record<StaffArea, { title: string; links: readonly StaffLink[] }> =
   },
 };
 
-/** A staff area's menu: a column beside the page, or on a narrow screen a button that opens it above. */
+/** A staff area's menu: a column beside the page on a wide screen, a row of links above it on a narrower one, and a button that opens it on a phone. */
 @Component({
   selector: 'app-staff-nav',
   imports: [RouterLink, RouterLinkActive],
