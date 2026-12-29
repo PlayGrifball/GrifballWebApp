@@ -1,3 +1,4 @@
+using GrifballWebApp.Domain.Shared;
 using GrifballWebApp.Domain.Blog;
 
 namespace GrifballWebApp.Domain.Test;

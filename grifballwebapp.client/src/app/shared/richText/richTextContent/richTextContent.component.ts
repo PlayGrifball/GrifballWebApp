@@ -58,7 +58,7 @@ function toRun(inline: RichTextInline): Run {
 
 /** What a heading's text makes of itself as an address on the page: lowercase words joined by hyphens ('Rules of play' is 'rules-of-play'). */
 export function headingSlug(text: string): string {
-  return text.toLowerCase().normalize('NFKD').replace(/\p{M}+/gu, '').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '');
+  return text.toLowerCase().normalize('NFKD').replace(/\p{M}+/gu, '').split(/[^\p{L}\p{N}]+/u).filter(word => word.length > 0).join('-');
 }
 
 /** The blocks with each heading given an address of its own (the same text twice gets '-2', '-3'). */
@@ -69,8 +69,9 @@ function withAnchors(blocks: Block[]): Block[] {
       return block;
     const base = headingSlug(block.runs.map(run => run.text).join('')) || 'section';
     let id = base;
-    for (let n = 2; used.has(id); n++)
-      id = `${base}-${n}`;
+    let n = 2;
+    while (used.has(id))
+      id = `${base}-${n++}`;
     used.add(id);
     return { ...block, id };
   });
