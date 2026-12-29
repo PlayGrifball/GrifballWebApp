@@ -1575,6 +1575,13 @@ describe('describeSeasonMatch', () => {
     });
   });
 
+  it('names a BYE facing a team still to come, advancing nobody', () => {
+    expect(describeSeasonMatch(page({ homeTeamName: null, homeTeamID: null, homeTeamResult: 'Bye', awayTeamName: null, awayTeamID: null, awayTeamResult: 'TBD', decidedBy: 'Bye' }))).toEqual({
+      title: 'BYE vs TBD',
+      description: 'Season 3, best of 3: BYE vs TBD. Games, scores and player stats.',
+    });
+  });
+
   it('gives when an undecided match is scheduled (the league\'s day), and TBD for a team not set yet', () => {
     expect(describeSeasonMatch(page({ awayTeamName: null, isPlayoff: true, scheduledTime: DateTime.fromISO('2026-11-20T01:00:00Z') }))).toEqual({
       title: 'Home vs TBD',

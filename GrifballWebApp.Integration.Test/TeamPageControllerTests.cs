@@ -206,6 +206,25 @@ public class TeamPageControllerTests
     }
 
     [Test]
+    public async Task Team_OfAnImportedSeason_CountsNoUndecidedMatchAsToPlay()
+    {
+        var season = Season.Seed(seasonName: "Archive", historicalSourceID: "wb/archive");
+        _context.Seasons.Add(season);
+        await _context.SaveChangesAsync();
+        var team = Team.Seed(seasonID: season.SeasonID, teamName: "Relentless");
+        var other = Team.Seed(seasonID: season.SeasonID, teamName: "Others");
+        _context.Teams.AddRange(team, other);
+        await _context.SaveChangesAsync();
+        _context.SeasonMatches.Add(SeasonMatch.Seed(season.SeasonID, team.TeamID, other.TeamID));
+        await _context.SaveChangesAsync();
+        _context.ChangeTracker.Clear();
+
+        var dto = (await _controller.Team(team.TeamID, CancellationToken.None)).Value!;
+
+        Assert.That(dto.TBD, Is.Zero);
+    }
+
+    [Test]
     public async Task Team_OfTheAppsOwnSeason_HasNoTitlesOrStats_AndItsRecordFromMatches()
     {
         var (_, a, _, _, _, _, _) = await Seed();

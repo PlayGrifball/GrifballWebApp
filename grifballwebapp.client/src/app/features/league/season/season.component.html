@@ -68,7 +68,7 @@
         } @else {
           <!-- Its code (and the organizers' date-time pickers) loads after the page's; the server still renders it -->
           @defer (on immediate; hydrate on immediate) {
-            <app-schedule-list [seasonID]="shownSeasonID()" [feedPublic]="summary()?.isPublic ?? false" />
+            <app-schedule-list [seasonID]="shownSeasonID()" [feedPublic]="summary()?.isPublic ?? false" [playoffsOnly]="noMatches()" />
           } @placeholder {
             <app-skeleton label="the schedule" shape="cards" [count]="4" height="180px" cardWidth="400px" />
           } @error {
@@ -123,8 +123,11 @@
           <h2 id="season-week" class="hud-h2">This week</h2>
           @if (noMatches()) {
             <app-data-notice message="Match results weren't recorded for this season." />
+          } @else if (!nameLoaded()) {
+            <app-skeleton label="this week's matches" shape="cards" [count]="3" height="76px" cardWidth="100%" />
           } @else {
-            <app-season-this-week [seasonID]="shownSeasonID()" [archived]="summary()?.isHistorical ?? false" />
+            <!-- The summary failed: the season can't be told from an imported one, which promises nothing still to come -->
+            <app-season-this-week [seasonID]="shownSeasonID()" [archived]="summary()?.isHistorical ?? true" />
           }
         </aside>
       </div>

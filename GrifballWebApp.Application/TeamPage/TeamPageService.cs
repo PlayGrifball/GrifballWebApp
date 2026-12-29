@@ -30,7 +30,9 @@ public class TeamPageService
             {
                 x.TeamName,
                 x.SeasonID,
-                TBD = x.HomeMatches.AsQueryable().Count(SeasonMatch.Undecided) + x.AwayMatches.AsQueryable().Count(SeasonMatch.Undecided),
+                // An imported season is over: a match it has no result for is not still to be played
+                TBD = x.Season.HistoricalSourceID != null ? 0
+                    : x.HomeMatches.AsQueryable().Count(SeasonMatch.Undecided) + x.AwayMatches.AsQueryable().Count(SeasonMatch.Undecided),
                 Titles = x.PlayerChampionships.Select(c => c.Tier).Distinct().ToArray(),
                 Players = x.TeamPlayers.AsQueryable().Select(RosterPlayer.Of).ToList(),
             })

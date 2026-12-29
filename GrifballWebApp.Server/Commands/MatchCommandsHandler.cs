@@ -119,13 +119,23 @@ public class MatchCommandsHandler
     private static string MissingSide(SeasonMatchPageDto page, SeasonMatchResultDto result)
         => MissingTeam.Name(page.IsImported, result is SeasonMatchResultDto.Bye ? SeasonMatchResult.Bye : null);
 
-    /// <summary>The match's result in words: to be played, a BYE's winner, or each side's score (its result, without one).</summary>
-    private static string ResultText(SeasonMatchPageDto page, string home, string away)
+    /// <summary>The match's result in words: a BYE's winner, each side's score (its result, without one), or that it is still
+    /// to be played; an imported match nobody decided shows its score if it has one, else says none was recorded.</summary>
+    internal static string ResultText(SeasonMatchPageDto page, string home, string away)
     {
         if (page.DecidedBy is SeasonMatchDecisionDto.Bye)
-            return $"{(page.HomeTeamResult is SeasonMatchResultDto.Won ? home : away)} advanced with a BYE";
-        // A BYE alone decides nothing: the team to face it is still to come
-        if (page.DecidedBy is null && (page.HomeTeamResult is SeasonMatchResultDto.TBD || page.AwayTeamResult is SeasonMatchResultDto.TBD))
+        {
+            if (page.HomeTeamResult is SeasonMatchResultDto.Bye && page.AwayTeamResult is SeasonMatchResultDto.Bye)
+                return MissingTeam.Bye;
+            // Only a side that won advanced: a BYE facing a team still to come decides nothing yet
+            if (page.HomeTeamResult is SeasonMatchResultDto.Won)
+                return $"{home} advanced with a BYE";
+            return page.AwayTeamResult is SeasonMatchResultDto.Won ? $"{away} advanced with a BYE" : "To be played";
+        }
+        var hasScore = page.HomeTeamScore is not null || page.AwayTeamScore is not null;
+        if (page.DecidedBy is null && page.IsImported && !hasScore)
+            return "No result recorded";
+        if (page.DecidedBy is null && !page.IsImported && (page.HomeTeamResult is SeasonMatchResultDto.TBD || page.AwayTeamResult is SeasonMatchResultDto.TBD))
             return "To be played";
         return $"{home} {page.HomeTeamScore?.ToString() ?? page.HomeTeamResult.ToString()} - {page.AwayTeamScore?.ToString() ?? page.AwayTeamResult.ToString()} {away}";
     }

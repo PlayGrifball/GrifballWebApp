@@ -94,14 +94,18 @@ describe('BlogCardComponent', () => {
     expect(element().textContent).toContain('Red vs Unknown team');
   });
 
-  it('names a BYE on either side', async () => {
-    for (const [id, match, title] of [[31, { homeTeamName: 'Red', awayTeamName: null, awayTeamResult: 'Bye' }, 'Red vs BYE'],
-      [32, { homeTeamName: null, homeTeamResult: 'Bye', awayTeamName: 'Blue' }, 'BYE vs Blue']] as const) {
-      show('match', id);
-      http.expectOne(request => request.url.startsWith(`/api/season-matches/${id}`)).flush(match);
-      await fixture.whenStable();
-      expect(element().textContent).toContain(title);
-    }
+  it('names a BYE on the away side', async () => {
+    show('match', 31);
+    http.expectOne(request => request.url.startsWith('/api/season-matches/31')).flush({ homeTeamName: 'Red', awayTeamName: null, awayTeamResult: 'Bye' });
+    await fixture.whenStable();
+    expect(element().textContent).toContain('Red vs BYE');
+  });
+
+  it('names a BYE on the home side', async () => {
+    show('match', 32);
+    http.expectOne(request => request.url.startsWith('/api/season-matches/32')).flush({ homeTeamName: null, homeTeamResult: 'Bye', awayTeamName: 'Blue' });
+    await fixture.whenStable();
+    expect(element().textContent).toContain('BYE vs Blue');
   });
 
   it('names a player with neither a gamertag nor a display name by number', async () => {
