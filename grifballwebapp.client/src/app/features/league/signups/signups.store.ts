@@ -1,8 +1,10 @@
-import { computed, inject, Injectable } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
+import { computed, inject, Injectable, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { SeasonService } from '@api/services/season.service';
 import { SignupsService } from '@api/services/signups.service';
 import { SeasonHistoryService } from '@api/services/season-history.service';
+import { errorText } from '@shared/errorText';
 import { resourceView } from '@shared/resourceView';
 import { StoreInput } from '@shared/storeInput';
 import { tap } from 'rxjs';
@@ -58,6 +60,27 @@ export class SignupsStore {
     stream: ({ params: seasonID }) => this.history.getPreviousSignups({ seasonID }),
   }), null);
   readonly previous = this.previousSignups.value;
+
+  /** Why the server refused the last withdrawal (a player on a team, say); null when there is none to show. */
+  private readonly _withdrawError = signal<string | null>(null);
+  readonly withdrawError = this._withdrawError.asReadonly();
+
+  /** Reads the signups again, after staff added or corrected one. */
+  reload(): void {
+    this.list.reload();
+  }
+
+  /** Staff withdraw the player's signup; the list reads again once the server takes it, and the reason shows when it doesn't. */
+  withdraw(userID: number): void {
+    this._withdrawError.set(null);
+    this.signups.withdrawSignupByStaff({ seasonID: this.shownSeasonID(), userID }).subscribe({
+      next: () => this.list.reload(),
+      error: (e: HttpErrorResponse) => {
+        this.log.error('Failed to withdraw the signup', e);
+        this._withdrawError.set(errorText(e, 'The signup could not be withdrawn.'));
+      },
+    });
+  }
 
   constructor() {
     // A signup made, changed or withdrawn: the list again, in place

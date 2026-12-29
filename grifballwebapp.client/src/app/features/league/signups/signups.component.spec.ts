@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { of, Subject, throwError } from 'rxjs';
@@ -5,11 +6,16 @@ import { SignupsComponent } from './signups.component';
 import { SeasonService } from '@api/services/season.service';
 import { SeasonHistoryService } from '@api/services/season-history.service';
 import { SignupsService } from '@api/services/signups.service';
+import { MatDialog } from '@angular/material/dialog';
+import { StaffSignupDialogComponent } from './staffSignup/staffSignupDialog.component';
 import type { SignupResponseDto, SeasonSignupTimesDto } from '@api/models';
 import { SeasonSummaryService } from '../season/seasonSummary';
+import { AccountService } from '@core/auth/account.service';
+import { signal } from '@angular/core';
 import type { SeasonSummaryDto } from '@api/models';
 
 describe('SignupsComponent', () => {
+  const organizer = signal(false);
   let fixture: ComponentFixture<SignupsComponent>;
   let component: SignupsComponent;
   let seasons: jasmine.SpyObj<SeasonService>;
@@ -24,8 +30,9 @@ describe('SignupsComponent', () => {
     });
 
   beforeEach(async () => {
+    organizer.set(false);
     summary = { isHistorical: false, hasEnded: false, signupCount: 0 };
-    api = jasmine.createSpyObj<SignupsService>('SignupsService', ['getSignups']);
+    api = jasmine.createSpyObj<SignupsService>('SignupsService', ['getSignups', 'withdrawSignupByStaff']);
     seasons = jasmine.createSpyObj<SeasonService>('SeasonService', ['getCurrentSeasonId']);
     history = jasmine.createSpyObj<SeasonHistoryService>('SeasonHistoryService', ['getPreviousSignups']);
     history.getPreviousSignups.and.returnValue(of(null as unknown as SeasonSignupTimesDto));
@@ -40,6 +47,7 @@ describe('SignupsComponent', () => {
         { provide: SeasonService, useValue: seasons },
         { provide: SeasonHistoryService, useValue: history },
         { provide: SeasonSummaryService, useValue: { get: () => of(summary) } },
+        { provide: AccountService, useValue: { isEventOrganizer: organizer } },
       ]
     }).compileComponents();
 
@@ -229,5 +237,83 @@ describe('SignupsComponent', () => {
     api.getSignups.and.returnValue(of([signup('Ana')]));
     await render();
     expect(rows()[0][1]).toMatch(/^1\/7\/26, \d+:00\s[AP]M$/);
+  });
+
+  describe('for staff', () => {
+    const buttons = () => Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button')).map(b => b.textContent!.trim());
+
+    it('shows nobody else the controls or a column for them', async () => {
+      api.getSignups.and.returnValue(of([signup('Ana')]));
+      await render();
+      expect(buttons()).not.toContain('Add a signup');
+      expect(buttons()).not.toContain('Correct');
+      expect(component.displayedColumns()).not.toContain('actions');
+    });
+
+    it('shows staff Add, Correct and Withdraw, for a season of the app\'s own', async () => {
+      organizer.set(true);
+      api.getSignups.and.returnValue(of([signup('Ana')]));
+      await render();
+      expect(buttons()).toEqual(jasmine.arrayContaining(['Add a signup', 'Correct', 'Withdraw']));
+      expect(component.displayedColumns()).toContain('actions');
+    });
+
+    it('shows staff no controls for an imported season', async () => {
+      organizer.set(true);
+      summary = { isHistorical: true, hasEnded: true, signupCount: 1 };
+      api.getSignups.and.returnValue(of([signup('Ana')]));
+      await render();
+      expect(buttons()).not.toContain('Add a signup');
+      expect(buttons()).not.toContain('Correct');
+      expect(component.displayedColumns()).not.toContain('actions');
+    });
+
+    it('opens the form empty to add, and filled with the player to correct, and reads the list again once saved', async () => {
+      organizer.set(true);
+      api.getSignups.and.returnValue(of([signup('Ana', { userID: 7 })]));
+      const dialog = TestBed.inject(MatDialog);
+      const open = spyOn(dialog, 'open').and.returnValue({ afterClosed: () => of(true) } as never);
+      await render();
+      const calls = api.getSignups.calls.count();
+
+      component.openForm(null);
+      component.openForm(component.signUps()[0]);
+      await render();
+
+      expect(open.calls.argsFor(0)[0]).toBe(StaffSignupDialogComponent);
+      expect(open.calls.argsFor(0)[1]!.data).toEqual({ seasonID: 3, player: null });
+      expect(open.calls.argsFor(1)[1]!.data).toEqual({ seasonID: 3, player: { userID: 7, name: 'Ana' } });
+      expect(api.getSignups.calls.count()).toBeGreaterThan(calls);
+    });
+
+    it('asks before it withdraws, then withdraws the signup and reads the list again', async () => {
+      organizer.set(true);
+      api.getSignups.and.returnValue(of([signup('Ana', { userID: 7 })]));
+      api.withdrawSignupByStaff.and.returnValue(of(undefined));
+      await render();
+      const click = (label: string) => Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button')).find(b => b.textContent!.trim() === label)!.click();
+
+      click('Withdraw');
+      await render();
+      expect(api.withdrawSignupByStaff).not.toHaveBeenCalled();
+      expect((fixture.nativeElement as HTMLElement).textContent).toContain('Withdraw Ana?');
+
+      click('Yes, withdraw');
+      await render();
+      expect(api.withdrawSignupByStaff).toHaveBeenCalledOnceWith({ seasonID: 3, userID: 7 });
+    });
+
+    it('says why a withdrawal was refused', async () => {
+      organizer.set(true);
+      spyOn(console, 'error');
+      api.getSignups.and.returnValue(of([signup('Ana', { userID: 7 })]));
+      api.withdrawSignupByStaff.and.returnValue(throwError(() => new HttpErrorResponse({ status: 409, error: { detail: 'That player is on one of the season\'s teams: take them off the roster first, then withdraw their signup.' } })));
+      await render();
+
+      component.withdraw(7);
+      await render();
+
+      expect((fixture.nativeElement as HTMLElement).querySelector('[role="alert"]')!.textContent).toContain('take them off the roster first');
+    });
   });
 });

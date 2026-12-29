@@ -1,0 +1,116 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import { fakeAsync, TestBed, tick } from '@angular/core/testing';
+import type { QuickSearchPlayerDto, SignupBodyDto, SignupResponseDto } from '@api/models';
+import { LeaderboardsService } from '@api/services/leaderboards.service';
+import { SignupsService } from '@api/services/signups.service';
+import { of, throwError } from 'rxjs';
+import { AvailabilityService } from '../../availability.service';
+import { PLAYER_SEARCH_DEBOUNCE_MS, StaffSignupStore } from './staffSignup.store';
+
+describe('StaffSignupStore', () => {
+  let store: StaffSignupStore;
+  let api: jasmine.SpyObj<SignupsService>;
+  let leaderboards: jasmine.SpyObj<LeaderboardsService>;
+
+  const timeslots = [{ optionID: 1, dayOfWeek: 'Monday', time: '19:00:00', isChecked: true } as const];
+  const response = (overrides: Partial<SignupResponseDto> = {}): SignupResponseDto => ({
+    seasonID: 3, userID: 7, personName: 'Ana', timestamp: '2026-01-07T19:00:00Z', teamName: 'Reds', willCaptain: true,
+    requiresAssistanceDrafting: false, region: null, timeslots: [...timeslots], ...overrides,
+  });
+  const body: SignupBodyDto = { teamName: 'Reds', willCaptain: true, requiresAssistanceDrafting: false, timeslots: [...timeslots] };
+
+  beforeEach(() => {
+    api = jasmine.createSpyObj<SignupsService>('SignupsService', ['getSignupForStaff', 'addSignupByStaff', 'changeSignupByStaff']);
+    leaderboards = jasmine.createSpyObj<LeaderboardsService>('LeaderboardsService', ['searchPlayers']);
+    TestBed.configureTestingModule({
+      providers: [
+        StaffSignupStore,
+        { provide: SignupsService, useValue: api },
+        { provide: LeaderboardsService, useValue: leaderboards },
+        { provide: AvailabilityService, useValue: { getDif: () => 60 } },
+      ],
+    });
+    store = TestBed.inject(StaffSignupStore);
+  });
+
+  it("loads the player's signup, with the times in the viewer's zone", () => {
+    api.getSignupForStaff.and.returnValue(of(response()));
+
+    store.load(3, 7, 'Searched');
+
+    expect(api.getSignupForStaff).toHaveBeenCalledOnceWith({ seasonID: 3, userID: 7, offset: 60 });
+    expect(store.player()).toEqual({ userID: 7, name: 'Ana' });
+    expect(store.signup()).toEqual(body);
+    expect(store.loaded()).toBeTrue();
+  });
+
+  it('says why a player cannot be loaded, and goes back to picking one', () => {
+    api.getSignupForStaff.and.returnValue(throwError(() => new HttpErrorResponse({ status: 404, error: { detail: 'There is no such player with a gamertag.' } })));
+
+    store.load(3, 7, 'Nobody');
+
+    expect(store.error()).toBe('There is no such player with a gamertag.');
+    expect(store.picked()).toBeFalse();
+  });
+
+  it('adds the signup, or corrects it, and is done once the server takes it', () => {
+    api.getSignupForStaff.and.returnValue(of(response()));
+    api.addSignupByStaff.and.returnValue(of(undefined));
+    api.changeSignupByStaff.and.returnValue(of(undefined));
+    store.load(3, 7, 'Ana');
+    const done = jasmine.createSpy('done');
+
+    store.save(3, true, body, done);
+    store.save(3, false, body, done);
+
+    expect(api.addSignupByStaff).toHaveBeenCalledOnceWith({ seasonID: 3, userID: 7, body });
+    expect(api.changeSignupByStaff).toHaveBeenCalledOnceWith({ seasonID: 3, userID: 7, body });
+    expect(done).toHaveBeenCalledTimes(2);
+    expect(store.saving()).toBeFalse();
+  });
+
+  it('keeps the reason a signup was refused, and is not done', () => {
+    api.getSignupForStaff.and.returnValue(of(response()));
+    api.addSignupByStaff.and.returnValue(throwError(() => new HttpErrorResponse({ status: 409, error: { detail: 'That player is already signed up for this season.' } })));
+    store.load(3, 7, 'Ana');
+    const done = jasmine.createSpy('done');
+
+    store.save(3, true, body, done);
+
+    expect(store.error()).toBe('That player is already signed up for this season.');
+    expect(store.saving()).toBeFalse();
+    expect(done).not.toHaveBeenCalled();
+  });
+
+  it('saves nothing before a player is picked', () => {
+    store.save(3, true, body, () => {});
+
+    expect(api.addSignupByStaff).not.toHaveBeenCalled();
+  });
+
+  it('forgets the player to pick another', () => {
+    api.getSignupForStaff.and.returnValue(of(response()));
+    store.load(3, 7, 'Ana');
+
+    store.unpick();
+
+    expect(store.picked()).toBeFalse();
+  });
+
+  it('searches the players once typing pauses, and nothing for too little text', fakeAsync(() => {
+    const found = [{ userID: 7, name: 'Ana' } as QuickSearchPlayerDto];
+    leaderboards.searchPlayers.and.returnValue(of(found));
+
+    store.search('a');
+    tick(PLAYER_SEARCH_DEBOUNCE_MS);
+    expect(leaderboards.searchPlayers).not.toHaveBeenCalled();
+
+    store.search('an');
+    tick(PLAYER_SEARCH_DEBOUNCE_MS - 1);
+    expect(leaderboards.searchPlayers).not.toHaveBeenCalled();
+    tick(1);
+
+    expect(leaderboards.searchPlayers).toHaveBeenCalledOnceWith({ query: 'an' });
+    expect(store.results()).toEqual(found);
+  }));
+});

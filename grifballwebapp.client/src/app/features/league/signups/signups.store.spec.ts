@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { ApplicationRef, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import type { SeasonSummaryDto, SignupResponseDto, SeasonSignupTimesDto } from '@api/models';
@@ -18,7 +19,7 @@ describe('SignupsStore', () => {
   let api: jasmine.SpyObj<SignupsService>;
 
   beforeEach(() => {
-    api = jasmine.createSpyObj<SignupsService>('SignupsService', ['getSignups']);
+    api = jasmine.createSpyObj<SignupsService>('SignupsService', ['getSignups', 'withdrawSignupByStaff']);
     seasons = jasmine.createSpyObj<SeasonService>('SeasonService', ['getCurrentSeasonId']);
     history = jasmine.createSpyObj<SeasonHistoryService>('SeasonHistoryService', ['getPreviousSignups']);
     history.getPreviousSignups.and.returnValue(of(null as unknown as SeasonSignupTimesDto));
@@ -94,5 +95,43 @@ describe('SignupsStore', () => {
     expect(store.failed()).toBeTrue();
     expect(store.firstLoad()).toBeFalse();
     expect(console.error).toHaveBeenCalled();
+  });
+
+  it('withdraws a signup for staff, and reads the list again', async () => {
+    api.withdrawSignupByStaff.and.returnValue(of(undefined));
+    store.seasonID.use(signal(3));
+    await settle();
+    const before = api.getSignups.calls.count();
+
+    store.withdraw(7);
+    await settle();
+
+    expect(api.withdrawSignupByStaff).toHaveBeenCalledOnceWith({ seasonID: 3, userID: 7 });
+    expect(api.getSignups.calls.count()).toBeGreaterThan(before);
+    expect(store.withdrawError()).toBeNull();
+  });
+
+  it('keeps the reason a withdrawal was refused, and the list as it was', async () => {
+    spyOn(console, 'error');
+    api.withdrawSignupByStaff.and.returnValue(throwError(() => new HttpErrorResponse({ status: 409, error: { detail: 'Take them off the roster first.' } })));
+    store.seasonID.use(signal(3));
+    await settle();
+    const before = api.getSignups.calls.count();
+
+    store.withdraw(7);
+
+    expect(store.withdrawError()).toBe('Take them off the roster first.');
+    expect(api.getSignups.calls.count()).toBe(before);
+  });
+
+  it('reads the list again when asked, after staff added or corrected a signup', async () => {
+    store.seasonID.use(signal(3));
+    await settle();
+    const before = api.getSignups.calls.count();
+
+    store.reload();
+    await settle();
+
+    expect(api.getSignups.calls.count()).toBe(before + 1);
   });
 });

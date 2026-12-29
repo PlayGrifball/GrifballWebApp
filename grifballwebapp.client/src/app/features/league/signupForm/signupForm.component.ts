@@ -3,13 +3,8 @@ import { ProfilePictureComponent } from '@shared/profilePicture/profilePicture.c
 import { DatePipe } from '@angular/common';
 import { FormsModule, NgForm } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
-import { ErrorMessageComponent } from '@shared/validation/errorMessage.component';
-import type { SignupBodyDto } from '@api/models';
 import { RouterLink } from '@angular/router';
-import {MatCheckboxModule} from '@angular/material/checkbox';
-import { AvailabilityTableComponent } from './availabilityTable/availabilityTable.component';
+import { SignupFieldsComponent } from './signupFields/signupFields.component';
 import { AccountService } from '@core/auth/account.service';
 import { eventTitles, isUnderWay } from '@shared/seasonEvents';
 import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
@@ -20,12 +15,8 @@ import { SignupFormStore } from './signupForm.store';
     imports: [
         ProfilePictureComponent,
         FormsModule,
-        MatInputModule,
-        MatFormFieldModule,
         MatButtonModule,
-        ErrorMessageComponent,
-        MatCheckboxModule,
-        AvailabilityTableComponent,
+        SignupFieldsComponent,
         RouterLink,
         DatePipe,
         SkeletonComponent,
@@ -40,8 +31,6 @@ export class SignupFormComponent {
   accountService = inject(AccountService);
 
   readonly eventTitles = eventTitles;
-  /** The longest team name the server takes (Team.TeamNameMaxLength): a longer one is refused, not cut. */
-  readonly teamNameMaxLength = 30;
   /** The :seasonID of the route. Angular keeps this page when only it changes, so a new one loads the form for that
    * season in place of the one shown. */
   readonly seasonID = input.required({ transform: (value: unknown) => numberAttribute(value, 0) });
@@ -65,11 +54,6 @@ export class SignupFormComponent {
 
   constructor() {
     this.store.seasonID.use(this.seasonID);
-  }
-
-  /** Every edit (form fields and the availability table) replaces the model rather than mutating it. */
-  patch(changes: Partial<SignupBodyDto>): void {
-    this.model.update(model => ({ ...model, ...changes }));
   }
 
   onSubmit() {

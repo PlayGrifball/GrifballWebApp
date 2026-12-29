@@ -13,7 +13,16 @@
 } @else if (failed()) {
 <p class="hud-empty hud-empty--error" role="alert">The signups couldn't be loaded. Refresh the page to try again.</p>
 } @else {
-<span class="hud-label">{{signUps().length}} signed up</span>
+<div class="signup-head">
+  <span class="hud-label">{{signUps().length}} signed up</span>
+  @if (canEdit()) {
+  <button type="button" class="hud-btn" (click)="openForm(null)">Add a signup</button>
+  }
+</div>
+
+@if (withdrawError(); as message) {
+<p class="hud-empty hud-empty--error" role="alert">{{message}}</p>
+}
 
 @if (signUps().length > 0) {
 <div class="signup-charts">
@@ -66,8 +75,25 @@
     <td mat-cell *matCellDef="let row"> {{row.requiresAssistanceDrafting}} </td>
   </ng-container>
 
-  <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
-  <tr mat-row *matRowDef="let row; columns: displayedColumns;"></tr>
+  <!-- actions Column: staff only -->
+  <ng-container matColumnDef="actions">
+    <th mat-header-cell *matHeaderCellDef>Staff</th>
+    <td mat-cell *matCellDef="let row">
+      <div class="signup-actions">
+      @if (confirming() === row.userID) {
+      <span class="signup-confirm">Withdraw {{row.personName}}?</span>
+      <button type="button" class="hud-btn" (click)="withdraw(row.userID)">Yes, withdraw</button>
+      <button type="button" class="hud-btn" (click)="confirming.set(null)">No</button>
+      } @else {
+      <button type="button" class="hud-btn" (click)="openForm(row)" [attr.aria-label]="'Correct the signup of ' + row.personName">Correct</button>
+      <button type="button" class="hud-btn" (click)="confirming.set(row.userID)" [attr.aria-label]="'Withdraw the signup of ' + row.personName">Withdraw</button>
+      }
+      </div>
+    </td>
+  </ng-container>
+
+  <tr mat-header-row *matHeaderRowDef="displayedColumns()"></tr>
+  <tr mat-row *matRowDef="let row; columns: displayedColumns();"></tr>
 </table>
 </div>
 

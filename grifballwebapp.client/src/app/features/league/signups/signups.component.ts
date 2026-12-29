@@ -1,6 +1,9 @@
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject, input, numberAttribute } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, numberAttribute, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { MatDialog } from '@angular/material/dialog';
+import type { SignupResponseDto } from '@api/models';
+import { AccountService } from '@core/auth/account.service';
 import { MatTableModule } from '@angular/material/table';
 import { SeasonTabsComponent } from '../season/seasonTabs/seasonTabs.component';
 import { DataNoticeComponent } from '@shared/dataNotice/dataNotice.component';
@@ -10,6 +13,9 @@ import { plural } from '@shared/pageMeta';
 import { availability, availabilityOption, cumulativeByDay, describeAvailability, signupsOverTimeOption } from './signupsCharts';
 import { missing } from '../season/seasonSummary';
 import { SignupsStore } from './signups.store';
+import { StaffSignupDialogComponent, type StaffSignupDialogData } from './staffSignup/staffSignupDialog.component';
+
+const BASE_COLUMNS = ['personName', 'timestamp', 'teamName', 'willCaptain', 'requiresAssistanceDrafting'];
 
 @Component({
     selector: 'app-signups',
@@ -54,7 +60,18 @@ export class SignupsComponent {
     return `Signups over ${plural(this.overTime().length, 'day')} since the first, ${this.signUps().length} in all${before}`;
   });
 
-  public displayedColumns: string[] = ['personName', 'timestamp', 'teamName', 'willCaptain', 'requiresAssistanceDrafting'];
+  private readonly account = inject(AccountService);
+  private readonly dialog = inject(MatDialog);
+
+  /** Staff add, correct and withdraw signups here (the page is public: nobody else is shown the controls); never of an imported season. */
+  readonly canEdit = computed(() => {
+    const summary = this.summary();
+    return this.account.isEventOrganizer() && !!summary && !summary.isHistorical;
+  });
+  readonly withdrawError = this.store.withdrawError;
+  /** The player whose withdrawal is being confirmed. */
+  readonly confirming = signal<number | null>(null);
+  readonly displayedColumns = computed(() => [...BASE_COLUMNS, ...(this.canEdit() ? ['actions'] : [])]);
   /** The :seasonID of the route (0: the current season). Angular keeps this page when only it changes, so a new one
    * loads that season's signups in place of the ones shown. */
   readonly seasonID = input.required({ transform: (value: unknown) => numberAttribute(value, 0) });
@@ -63,5 +80,23 @@ export class SignupsComponent {
 
   constructor() {
     this.store.seasonID.use(this.seasonID);
+  }
+
+  /** Opens staff's signup form: for a player to add (none given), or to correct. */
+  openForm(signup: SignupResponseDto | null): void {
+    this.confirming.set(null);
+    this.dialog.open<StaffSignupDialogComponent, StaffSignupDialogData, boolean>(StaffSignupDialogComponent, {
+      width: '720px',
+      maxWidth: '96vw',
+      data: { seasonID: this.shownSeasonID(), player: signup ? { userID: signup.userID, name: signup.personName ?? '' } : null },
+    }).afterClosed().subscribe(saved => {
+      if (saved)
+        this.store.reload();
+    });
+  }
+
+  withdraw(userID: number): void {
+    this.confirming.set(null);
+    this.store.withdraw(userID);
   }
 }

@@ -10,8 +10,14 @@ import { BaseService } from '../base-service';
 import { ApiConfiguration } from '../api-configuration';
 import { StrictHttpResponse } from '../strict-http-response';
 
+import { addSignupByStaff } from '../fn/signups/add-signup-by-staff';
+import { AddSignupByStaff$Params } from '../fn/signups/add-signup-by-staff';
+import { changeSignupByStaff } from '../fn/signups/change-signup-by-staff';
+import { ChangeSignupByStaff$Params } from '../fn/signups/change-signup-by-staff';
 import { getSignup } from '../fn/signups/get-signup';
 import { GetSignup$Params } from '../fn/signups/get-signup';
+import { getSignupForStaff } from '../fn/signups/get-signup-for-staff';
+import { GetSignupForStaff$Params } from '../fn/signups/get-signup-for-staff';
 import { getSignups } from '../fn/signups/get-signups';
 import { GetSignups$Params } from '../fn/signups/get-signups';
 import { getTimeslots } from '../fn/signups/get-timeslots';
@@ -20,6 +26,8 @@ import { SignupResponseDto } from '../models/signup-response-dto';
 import { SignupsTimeslotDto } from '../models/signups-timeslot-dto';
 import { upsertSignup } from '../fn/signups/upsert-signup';
 import { UpsertSignup$Params } from '../fn/signups/upsert-signup';
+import { withdrawSignupByStaff } from '../fn/signups/withdraw-signup-by-staff';
+import { WithdrawSignupByStaff$Params } from '../fn/signups/withdraw-signup-by-staff';
 
 @Injectable({ providedIn: 'root' })
 export class SignupsService extends BaseService {
@@ -162,6 +170,146 @@ export class SignupsService extends BaseService {
    */
   upsertSignup(params: UpsertSignup$Params, context?: HttpContext): Observable<void> {
     const resp = this.upsertSignup$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<void>): void => r.body)
+    );
+  }
+
+  /** Path part for operation `getSignupForStaff()` */
+  static readonly GetSignupForStaffPath = '/seasons/{seasonID}/signups/{userID}';
+
+  /**
+   * A player's signup as staff see it, for the form that adds or corrects it: theirs, or a blank one with the season's timeslots (offset in minutes).
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `getSignupForStaff()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getSignupForStaff$Response(params: GetSignupForStaff$Params, context?: HttpContext): Observable<StrictHttpResponse<SignupResponseDto>> {
+    const obs = getSignupForStaff(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * A player's signup as staff see it, for the form that adds or corrects it: theirs, or a blank one with the season's timeslots (offset in minutes).
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `getSignupForStaff$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getSignupForStaff(params: GetSignupForStaff$Params, context?: HttpContext): Observable<SignupResponseDto> {
+    const resp = this.getSignupForStaff$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<SignupResponseDto>): SignupResponseDto => r.body)
+    );
+  }
+
+  /** Path part for operation `changeSignupByStaff()` */
+  static readonly ChangeSignupByStaffPath = '/seasons/{seasonID}/signups/{userID}';
+
+  /**
+   * Staff correct a player's signup (team name, will captain, needs drafting help, timeslots), after signups close too; never for an imported season.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `changeSignupByStaff()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  changeSignupByStaff$Response(params: ChangeSignupByStaff$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+    const obs = changeSignupByStaff(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Staff correct a player's signup (team name, will captain, needs drafting help, timeslots), after signups close too; never for an imported season.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `changeSignupByStaff$Response()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  changeSignupByStaff(params: ChangeSignupByStaff$Params, context?: HttpContext): Observable<void> {
+    const resp = this.changeSignupByStaff$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<void>): void => r.body)
+    );
+  }
+
+  /** Path part for operation `addSignupByStaff()` */
+  static readonly AddSignupByStaffPath = '/seasons/{seasonID}/signups/{userID}';
+
+  /**
+   * Staff add a signup for a player with a gamertag, after signups close too; never for an imported season.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `addSignupByStaff()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  addSignupByStaff$Response(params: AddSignupByStaff$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+    const obs = addSignupByStaff(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Staff add a signup for a player with a gamertag, after signups close too; never for an imported season.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `addSignupByStaff$Response()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  addSignupByStaff(params: AddSignupByStaff$Params, context?: HttpContext): Observable<void> {
+    const resp = this.addSignupByStaff$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<void>): void => r.body)
+    );
+  }
+
+  /** Path part for operation `withdrawSignupByStaff()` */
+  static readonly WithdrawSignupByStaffPath = '/seasons/{seasonID}/signups/{userID}';
+
+  /**
+   * Staff withdraw a player's signup; refused, with the reason, for a player already on one of the season's teams (the roster change comes first) and for an imported season.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `withdrawSignupByStaff()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  withdrawSignupByStaff$Response(params: WithdrawSignupByStaff$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+    const obs = withdrawSignupByStaff(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Staff withdraw a player's signup; refused, with the reason, for a player already on one of the season's teams (the roster change comes first) and for an imported season.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `withdrawSignupByStaff$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  withdrawSignupByStaff(params: WithdrawSignupByStaff$Params, context?: HttpContext): Observable<void> {
+    const resp = this.withdrawSignupByStaff$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<void>): void => r.body)
     );
