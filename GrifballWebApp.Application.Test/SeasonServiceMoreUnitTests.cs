@@ -239,6 +239,8 @@ internal sealed class SeasonServiceMoreUnitTests : ApplicationDbContextTests
             Assert.That(one.IsCombined, Is.False);
             Assert.That(one.Source, Is.EqualTo("Recorded"));
             Assert.That(one.GamesPlayed, Is.EqualTo(10));
+            Assert.That(one.GamesWithStats, Is.EqualTo(10));
+            Assert.That(one.StopGames, Is.EqualTo(10));
             Assert.That(one.Wins, Is.EqualTo(6));
             Assert.That(one.Losses, Is.EqualTo(4));
             Assert.That(one.WinPercent, Is.EqualTo(60.0m));

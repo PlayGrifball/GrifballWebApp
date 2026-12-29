@@ -16,7 +16,7 @@ import {
 function stat(id: number, gamertag: string, changes: Partial<SeasonPlayerStatDto> = {}): SeasonPlayerStatDto {
   return {
     playerSeasonStatID: id, userID: id + 100, gamertag, teamID: 40, teamName: 'Relentless', stintIndex: 1, isPlayoffs: false,
-    isCombined: false, source: 'Matches', gamesPlayed: 10, wins: 6, losses: 4, goals: 5, kills: 50, deaths: 25, assists: 4,
+    isCombined: false, source: 'Matches', gamesPlayed: 10, gamesWithStats: changes.gamesPlayed ?? 10, stopGames: changes.gamesPlayed ?? 10, wins: 6, losses: 4, goals: 5, kills: 50, deaths: 25, assists: 4,
     kdRatio: 2, kdSpread: 25, carrierKills: 6, sprees: 1, multiKills: 2, exterminations: 0, punches: null, roleNote: null, swordKills: null, tradeNote: null, winPercent: 60,
     grabs: null, battingAverage: null, scoringAverage: null, combinedAverage: null,
     allPhasesBattingAverage: null, allPhasesScoringAverage: null, allPhasesCombinedAverage: null,
@@ -66,6 +66,18 @@ describe('rankSeasonStats', () => {
       ['OneGameWonder', null, 5],
       ['SubThree', null, 2],
     ]);
+  });
+
+  it('divides per-game stats by the games with stats, and stops by the games that record them, as the server does', () => {
+    // 10 GP, 2 decided by vote (no box score); only 5 of the others record carrier stops
+    const [entry] = rankSeasonStats([stat(1, 'Voter', { gamesPlayed: 10, gamesWithStats: 8, stopGames: 5, goals: 8, kills: 16, assists: 4, carrierKills: 10 })], 'goals');
+    expect(formatMetricValue(entry, 'goalsPerGame')).toBe('1.00');
+    expect(formatMetricValue(entry, 'killsPerGame')).toBe('2.00');
+    expect(formatMetricValue(entry, 'assistsPerGame')).toBe('0.50');
+    expect(formatMetricValue(entry, 'stopsPerGame')).toBe('2.00');
+
+    const [none] = rankSeasonStats([stat(2, 'NoStops', { gamesPlayed: 10, gamesWithStats: 10, stopGames: 0, carrierKills: 0 })], 'goals');
+    expect(formatMetricValue(none, 'stopsPerGame')).toBe('-');
   });
 
   it('does not apply the 5-game minimum to counting stats like goals', () => {

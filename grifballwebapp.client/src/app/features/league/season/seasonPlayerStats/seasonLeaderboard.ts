@@ -84,8 +84,9 @@ export interface RankedStatRow {
   subLabel: string | null;
 }
 
-const perGame = (total: number, gamesPlayed: number): number | null =>
-  gamesPlayed > 0 ? ratio(total, gamesPlayed, 2) : null;
+/** A total per game, over the games it counts: those with a box score, as the server's per-game stats are (games decided by a vote have none). */
+const perGame = (total: number, games: number): number | null =>
+  games > 0 ? ratio(total, games, 2) : null;
 
 export const winPercentOf = (p: SeasonPlayerStatDto): number | null =>
   p.winPercent ?? (p.gamesPlayed > 0 ? ratio(100 * p.wins, p.gamesPlayed, 1) : null);
@@ -101,15 +102,15 @@ export const subLabelOf = (p: SeasonPlayerStatDto): string | null =>
 
 export const METRICS: MetricDefinition[] = [
   { id: 'goals', label: 'Goals', column: 'goals', isRate: false, value: p => p.goals },
-  { id: 'goalsPerGame', label: 'Goals / Game', column: 'goalsPerGame', isRate: true, value: p => perGame(p.goals, p.gamesPlayed) },
+  { id: 'goalsPerGame', label: 'Goals / Game', column: 'goalsPerGame', isRate: true, value: p => perGame(p.goals, p.gamesWithStats) },
   { id: 'kills', label: 'Kills', column: 'kills', isRate: false, value: p => p.kills },
-  { id: 'killsPerGame', label: 'Kills / Game', column: 'killsPerGame', isRate: true, value: p => perGame(p.kills, p.gamesPlayed) },
+  { id: 'killsPerGame', label: 'Kills / Game', column: 'killsPerGame', isRate: true, value: p => perGame(p.kills, p.gamesWithStats) },
   { id: 'kdRatio', label: 'K/D', column: 'kdRatio', isRate: true, value: kdRatioOf },
   { id: 'kdSpread', label: 'K/D Spread (+/-)', column: 'kdSpread', isRate: false, value: kdSpreadOf },
   { id: 'carrierKills', label: 'Carrier stops', column: 'carrierKills', isRate: false, value: p => p.carrierKills },
-  { id: 'stopsPerGame', label: 'Stops / Game', column: 'stopsPerGame', isRate: true, value: p => perGame(p.carrierKills, p.gamesPlayed) },
+  { id: 'stopsPerGame', label: 'Stops / Game', column: 'stopsPerGame', isRate: true, value: p => perGame(p.carrierKills, p.stopGames) },
   { id: 'assists', label: 'Assists', column: 'assists', isRate: false, value: p => p.assists },
-  { id: 'assistsPerGame', label: 'Assists / Game', column: 'assistsPerGame', isRate: true, value: p => perGame(p.assists, p.gamesPlayed) },
+  { id: 'assistsPerGame', label: 'Assists / Game', column: 'assistsPerGame', isRate: true, value: p => perGame(p.assists, p.gamesWithStats) },
   { id: 'deaths', label: 'Deaths', column: 'deaths', isRate: false, value: p => p.deaths },
   { id: 'gamesPlayed', label: 'Games played', column: 'gamesPlayed', isRate: false, value: p => p.gamesPlayed },
   { id: 'wins', label: 'Wins', column: 'record', isRate: false, value: p => p.wins },
@@ -219,10 +220,10 @@ function toRankedRow(row: SeasonPlayerStatDto, rank: number | null): RankedStatR
   return {
     row,
     rank,
-    goalsPerGame: perGame(row.goals, row.gamesPlayed),
-    killsPerGame: perGame(row.kills, row.gamesPlayed),
-    assistsPerGame: perGame(row.assists, row.gamesPlayed),
-    stopsPerGame: perGame(row.carrierKills, row.gamesPlayed),
+    goalsPerGame: perGame(row.goals, row.gamesWithStats),
+    killsPerGame: perGame(row.kills, row.gamesWithStats),
+    assistsPerGame: perGame(row.assists, row.gamesWithStats),
+    stopsPerGame: perGame(row.carrierKills, row.stopGames),
     winPercent: winPercentOf(row),
     kdRatio: kdRatioOf(row),
     kdSpread: kdSpreadOf(row),
