@@ -6,7 +6,8 @@ import type { JobDto } from '@api/models';
 import { JobsService } from '@api/services/jobs.service';
 import { problemText } from '@shared/errorText';
 import { StoreInput } from '@shared/storeInput';
-import { Observable, repeat } from 'rxjs';
+import { pollQuietly } from '@core/http/backgroundRead';
+import { Observable } from 'rxjs';
 import { JobKey } from '../../api/jobs';
 import { resourceView, ResourceView } from '@shared/resourceView';
 
@@ -39,7 +40,7 @@ export class JobsStore {
 
   /** Read every few seconds, and again after each action (keeping what's shown meanwhile). */
   private readonly overview = resourceView(rxResource({
-    stream: () => this.api.getJobs().pipe(repeat({ delay: JOBS_POLL_MS })),
+    stream: () => pollQuietly(context => this.api.getJobs(undefined, context), JOBS_POLL_MS),
   }), null);
   readonly jobs = computed<JobDto[]>(() => this.overview.value()?.jobs ?? []);
   readonly nodes = computed(() => this.overview.value()?.nodes ?? []);
@@ -52,7 +53,7 @@ export class JobsStore {
 
   private readonly history = resourceView(rxResource({
     params: () => this.selectedKey.value() ?? undefined,
-    stream: ({ params }) => this.api.getJobHistory({ group: params.group, name: params.name, take: 50 }).pipe(repeat({ delay: JOBS_POLL_MS })),
+    stream: ({ params }) => pollQuietly(context => this.api.getJobHistory({ group: params.group, name: params.name, take: 50 }, context), JOBS_POLL_MS),
   }), null);
   /** The chosen job's last runs; null until they are read. */
   readonly runs = this.history.value;

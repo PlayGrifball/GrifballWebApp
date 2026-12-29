@@ -5,6 +5,7 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import type { HistoricalImportQueued, HistoricalSourceDto } from '@api/models';
 import { HistoricalImportService } from '@api/services/historical-import.service';
 import { problemText } from '@shared/errorText';
+import { backgroundRead } from '@core/http/backgroundRead';
 import { EMPTY, expand, Observable, switchMap, timer } from 'rxjs';
 import { resourceView } from '@shared/resourceView';
 
@@ -42,7 +43,7 @@ export class HistoricalImportStore {
   private readonly job = resourceView(rxResource({
     params: () => this.selectedJobID() ?? undefined,
     stream: ({ params }) => this.api.getHistoricalImportJob({ jobID: params }).pipe(
-      expand(job => isActive(job) ? timer(JOB_POLL_MS).pipe(switchMap(() => this.api.getHistoricalImportJob({ jobID: params }))) : EMPTY),
+      expand(job => isActive(job) ? timer(JOB_POLL_MS).pipe(switchMap(() => this.api.getHistoricalImportJob({ jobID: params }, backgroundRead()))) : EMPTY),
     ),
   }), null);
   readonly selectedJob = this.job.value;
