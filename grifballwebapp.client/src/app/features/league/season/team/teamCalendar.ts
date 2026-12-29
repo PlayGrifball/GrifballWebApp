@@ -1,4 +1,5 @@
-import { CalendarMatch, isForfeit, missingTeam } from '../matchCalendar/calendarMonth';
+import { missingTeam } from '@shared/missingTeam';
+import { CalendarMatch, isForfeit } from '../matchCalendar/calendarMonth';
 import type { MatchDto } from './team.store';
 
 /** The team's matches with a time as its calendar shows them: who it plays, and how it went. A BYE is never played, so it is left out. */

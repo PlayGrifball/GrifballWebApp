@@ -3,8 +3,9 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
 import type { CalendarMatchDto, SeasonCalendarDatesDto } from '@api/models';
 import { fromRequiredApiDate } from '@shared/apiDates';
+import { missingTeam } from '@shared/missingTeam';
 import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
-import { CalendarMatch, CalendarNote, isForfeit, missingTeam } from '../matchCalendar/calendarMonth';
+import { CalendarMatch, CalendarNote, isForfeit } from '../matchCalendar/calendarMonth';
 import { MatchCalendarComponent } from '../matchCalendar/matchCalendar.component';
 import { SeasonCalendarStore } from './seasonCalendar.store';
 

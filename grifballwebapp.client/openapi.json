@@ -24791,6 +24791,7 @@
           "leagueSlug",
           "matchCount",
           "playerStatCount",
+          "scheduledBracketMatchCount",
           "seasonID",
           "seasonName",
           "signupCount",
@@ -24894,6 +24895,11 @@
           },
           "bracketMatchCount": {
             "type": "integer",
+            "format": "int32"
+          },
+          "scheduledBracketMatchCount": {
+            "type": "integer",
+            "description": "Bracket matches with a time: what the calendar has of a season without regular matches. A BYE is never played.",
             "format": "int32"
           },
           "playerStatCount": {

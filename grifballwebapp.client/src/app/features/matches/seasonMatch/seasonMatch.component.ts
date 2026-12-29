@@ -18,6 +18,7 @@ import { errorText } from '@shared/errorText';
 import { VodListComponent } from '@shared/vodList/vodList.component';
 import { ManualGamesComponent } from './manualGames/manualGames.component';
 import { GameSlot, slotChoices } from './manualGames/manualGameForm';
+import { missingTeam } from '@shared/missingTeam';
 import { describePage, pageDate, PageDescription } from '@shared/pageMeta';
 import { StatFlagsNoticeComponent } from './statFlagsNotice/statFlagsNotice.component';
 import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
@@ -47,25 +48,18 @@ export type MatchPageMode =
 const IDLE: MatchPageMode = { kind: 'idle' };
 
 /**
- * What a side without a team is called: a playoff match without a result waits for the matches before it to send one on;
- * any other lacks one only in an imported season, whose source didn't tell it.
- */
-export function missingTeam(match: SeasonMatchPageDto): string {
-  return match.isPlayoff && match.decidedBy === null ? 'TBD' : 'Unknown team';
-}
-
-/**
  * The season match as search results and link previews show it: the two teams (and the series score once decided),
  * then the season and the result or when it is scheduled.
  */
 export function describeSeasonMatch(match: SeasonMatchPageDto): PageDescription {
-  const home = match.homeTeamName ?? missingTeam(match);
-  const away = match.awayTeamName ?? missingTeam(match);
+  const home = match.homeTeamName ?? missingTeam(match.isImported ?? false, match.homeTeamResult === 'Bye');
+  const away = match.awayTeamName ?? missingTeam(match.isImported ?? false, match.awayTeamResult === 'Bye');
+  const advanced = match.decidedBy === 'Bye' ? byeTeam(match, home, away) : null;
   let title = `${home} vs ${away}`;
   if (match.decidedBy === 'Games' && match.homeTeamScore != null && match.awayTeamScore != null)
     title = `${home} ${match.homeTeamScore}–${match.awayTeamScore} ${away}`;
-  else if (match.decidedBy === 'Bye')
-    title = `${byeTeam(match, home, away)} (bye)`;
+  else if (advanced)
+    title = `${advanced} (bye)`;
   let season = match.seasonName;
   if (match.isPlayoff)
     season = `${season} playoffs`;
@@ -75,13 +69,17 @@ export function describeSeasonMatch(match: SeasonMatchPageDto): PageDescription 
   };
 }
 
-/** The team a BYE advanced: the one that won it, or the only one there is. */
-function byeTeam(match: SeasonMatchPageDto, home: string, away: string): string {
+/** The team a BYE advanced: the one that won it; none while the team to face the BYE is still to come. */
+function byeTeam(match: SeasonMatchPageDto, home: string, away: string): string | null {
   if (match.homeTeamResult === 'Won')
     return home;
-  if (match.awayTeamResult === 'Won')
-    return away;
-  return match.homeTeamName ? home : away;
+  return match.awayTeamResult === 'Won' ? away : null;
+}
+
+/** A BYE's result: who advanced with it, or just the sides while the team to face it is still to come. */
+function byeResult(match: SeasonMatchPageDto, home: string, away: string): string {
+  const advanced = byeTeam(match, home, away);
+  return advanced ? `${advanced} advanced with a bye` : `${home} vs ${away}`;
 }
 
 /**
@@ -105,7 +103,7 @@ function seasonMatchResult(match: SeasonMatchPageDto, home: string, away: string
         return `both ${home} and ${away} forfeited`;
       return `${loser} forfeited to ${winner}`;
     case 'Bye':
-      return `${byeTeam(match, home, away)} advanced with a bye`;
+      return byeResult(match, home, away);
     default: {
       const date = pageDate(match.scheduledTime);
       return date ? `${home} vs ${away}, scheduled for ${date}` : `${home} vs ${away}`;
@@ -180,8 +178,9 @@ export class SeasonMatchComponent {
   /** A result or reported games to clear, as the server says (a match with a BYE is decided by the bracket). */
   readonly canUndo = computed(() => this.seasonMatch()?.canUndo ?? false);
 
+  /** What the page calls a side without a team. */
+  readonly missingTeam = computed(() => missingTeam(this.seasonMatch()?.isImported ?? false));
   /** A result is in (or a BYE decided the match), as the server says. */
-  readonly missingTeam = missingTeam;
   readonly isDecided = computed(() => (this.seasonMatch()?.decidedBy ?? null) !== null);
 
   /**
