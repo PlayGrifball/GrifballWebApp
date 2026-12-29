@@ -15,3 +15,21 @@
 .space {
   height: 42px;
 }
+
+.register {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+
+.register-panel {
+  flex: 3 1 420px;
+  min-width: 0;
+}
+
+.register-side {
+  flex: 1 1 260px;
+  align-items: flex-start;
+}
+
+.register-note { margin: 0; }

@@ -133,7 +133,8 @@ const PAGES: PageCase[] = [
   // The pages not above: a season's signups, signing up and in, the theme, a missing page, asking for a reschedule
   { name: 'signups', path: '/season/12/signups', role: 'player', ready: 'app-signups tr.mat-mdc-row',
     parts: ['text:app-signups h1', 'app-signups .hud-table-wrap'] },
-  { name: 'register', sheet: 'login', path: '/register', role: 'anon', ready: 'app-register form', parts: ['text:app-register h1', 'app-register form'] },
+  { name: 'register', sheet: 'login', path: '/register', role: 'anon', ready: 'app-register .login-discord',
+    parts: ['text:app-register h1', 'app-register form', 'app-register .register-side > *'] },
   { name: 'reset-password', sheet: 'login', path: '/reset-password?token=e2e-reset-token', role: 'anon', ready: 'app-password-reset form',
     parts: ['text:app-password-reset h1', 'app-password-reset form'] },
   { name: 'not-found', path: '/no-such-page', role: 'anon', ready: 'app-not-found h1', parts: ['text:app-not-found h1'] },

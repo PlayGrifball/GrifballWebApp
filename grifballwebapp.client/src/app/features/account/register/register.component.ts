@@ -1,4 +1,4 @@
-import { Component, viewChild, ChangeDetectionStrategy, inject } from '@angular/core';
+import { Component, input, viewChild, ChangeDetectionStrategy, inject } from '@angular/core';
 import { FormsModule, NgForm } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -14,6 +14,7 @@ import { AccountService } from '@core/auth/account.service';
 import { HttpErrorResponse } from '@angular/common/http';
 import { errorText } from '@shared/errorText';
 import { AppLog } from '@core/telemetry/appLog';
+import { ExternalSignInComponent } from '../externalSignIn/externalSignIn.component';
 
 @Component({
     selector: 'app-register',
@@ -26,7 +27,8 @@ import { AppLog } from '@core/telemetry/appLog';
         RouterLink,
         ErrorMessageComponent,
         RegexMatchValidValidatorDirective,
-        MatchFieldsValidatorDirective
+        MatchFieldsValidatorDirective,
+        ExternalSignInComponent
     ],
     templateUrl: './register.component.html',
     styleUrl: './register.component.scss',
@@ -36,6 +38,9 @@ export class RegisterComponent {
   private readonly log = inject(AppLog);
   private apiClient = inject(AccountService);
   private snackBar = inject(MatSnackBar);
+
+  /** A path on this site to go to once signed in through a provider, as on Login. */
+  readonly followUp = input<string>();
 
   readonly registerForm = viewChild<NgForm>('registerForm');
   

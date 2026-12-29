@@ -1,5 +1,5 @@
-<div class="hud-page hud-page--narrow">
-<section class="hud-panel hud-panel--chamfer-lg hud-section" aria-labelledby="register-title">
+<div class="hud-page hud-page--narrow register">
+<section class="register-panel hud-panel hud-panel--chamfer-lg hud-section" aria-labelledby="register-title">
 <div class="hud-page-head">
   <span class="hud-kicker">&gt; Enlist</span>
   <h1 id="register-title" class="hud-title hud-title--md">Register</h1>
@@ -50,4 +50,9 @@
 </button>
 
 </section>
+
+<aside class="register-side hud-section">
+  <app-external-sign-in heading="Register through:" [followUp]="followUp()" />
+  <p class="register-note">No account yet? Signing in with one of these makes one for you.</p>
+</aside>
 </div>

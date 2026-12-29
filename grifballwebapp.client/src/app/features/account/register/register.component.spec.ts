@@ -6,6 +6,8 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { of, throwError } from 'rxjs';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { noMaterialAnimations } from '@shared/testing/noMaterialAnimations';
 
 describe('RegisterComponent', () => {
@@ -24,6 +26,8 @@ describe('RegisterComponent', () => {
       imports: [RegisterComponent, FormsModule],
       providers: [
         noMaterialAnimations,
+        provideHttpClient(),
+        provideHttpClientTesting(),
         { provide: AccountService, useValue: mockAccountService },
         { provide: MatSnackBar, useValue: mockSnackBar },
         { provide: ActivatedRoute, useValue: mockActivatedRoute }
@@ -37,6 +41,15 @@ describe('RegisterComponent', () => {
 
   it('should create', () => {
     expect(component).toBeTruthy();
+  });
+
+  it('offers the external providers beside the form, with the return URL', async () => {
+    fixture.componentRef.setInput('followUp', '/season/3');
+    await fixture.whenStable();
+
+    const side = fixture.nativeElement.querySelector('.register-side');
+    expect(side.querySelector('h2').textContent).toContain('Register through');
+    expect(side.querySelector('.login-discord').getAttribute('href')).toBe('/api/identity/external-login?followUp=%2Fseason%2F3');
   });
 
   it('should initialize with hidePassword set to true', () => {
