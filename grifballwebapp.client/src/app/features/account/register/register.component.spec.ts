@@ -18,7 +18,8 @@ describe('RegisterComponent', () => {
   let mockActivatedRoute: jasmine.SpyObj<ActivatedRoute>;
 
   beforeEach(async () => {
-    mockAccountService = jasmine.createSpyObj('AccountService', ['register']);
+    mockAccountService = jasmine.createSpyObj('AccountService', ['register', 'whenKnown', 'isLoggedIn', 'goToFollowUp']);
+    mockAccountService.whenKnown.and.returnValue(of(null));
     mockSnackBar = jasmine.createSpyObj('MatSnackBar', ['open']);
     mockActivatedRoute = jasmine.createSpyObj('ActivatedRoute', [], { snapshot: {} });
 
@@ -50,6 +51,49 @@ describe('RegisterComponent', () => {
     const side = fixture.nativeElement.querySelector('.register-side');
     expect(side.querySelector('h2').textContent).toContain('Register through');
     expect(side.querySelector('.login-discord').getAttribute('href')).toBe('/api/identity/external-login?followUp=%2Fseason%2F3');
+  });
+
+  it('carries the follow-up to Login, and asks for its form so Login does not go on to Discord', () => {
+    fixture.componentRef.setInput('followUp', '/season/3?tab=bracket');
+    expect(component.loginQuery()).toEqual({ followUp: '/season/3?tab=bracket', method: 'password' });
+  });
+
+  for (const followUp of [undefined, '', 'https://evil.example/', '//evil.example']) {
+    it(`adds nothing to Login's link for a follow-up that is not a path on this site (${followUp})`, () => {
+      fixture.componentRef.setInput('followUp', followUp);
+      expect(component.loginQuery()).toEqual({});
+    });
+  }
+
+  it('sends someone already signed in on to the follow-up', () => {
+    fixture.componentRef.setInput('followUp', '/dashboard');
+    mockAccountService.isLoggedIn.and.returnValue(true);
+
+    component.ngOnInit();
+
+    expect(mockAccountService.goToFollowUp).toHaveBeenCalledOnceWith('/dashboard');
+  });
+
+  it('keeps a visitor who is not signed in on the page', () => {
+    fixture.componentRef.setInput('followUp', '/dashboard');
+    mockAccountService.isLoggedIn.and.returnValue(false);
+
+    component.ngOnInit();
+
+    expect(mockAccountService.goToFollowUp).not.toHaveBeenCalled();
+  });
+
+  it('does not look at who is signed in without a follow-up', () => {
+    component.ngOnInit();
+
+    expect(mockAccountService.whenKnown).not.toHaveBeenCalled();
+  });
+
+  it('has show-password buttons that do not submit the form', () => {
+    const buttons = fixture.nativeElement.querySelectorAll('button[matSuffix]');
+    expect(buttons).toHaveSize(2);
+    for (const button of buttons)
+      expect(button.getAttribute('type')).toBe('button');
   });
 
   it('should initialize with hidePassword set to true', () => {

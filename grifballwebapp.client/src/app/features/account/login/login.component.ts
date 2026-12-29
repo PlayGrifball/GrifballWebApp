@@ -42,11 +42,16 @@ export class LoginComponent implements OnInit {
 
   callback = input<string>();
   followUp = input<string>();
+  /** `password` when the visitor chose the form (from Register): no trip to Discord for a follow-up. */
+  method = input<string>();
   /** Why an Xbox sign-in failed, as the server's code for it (the browser comes back here from Microsoft). */
   xboxError = input<string>();
 
   /** Discord's sign-in, through the API, coming back to the follow-up if it is a path on this site. */
   readonly discordUrl = computed(() => externalSignInUrl(this.followUp()));
+
+  /** Register's query: the follow-up, to come back to once signed in. */
+  readonly registerQuery = computed(() => appRelativePath(this.followUp()) === null ? {} : { followUp: this.followUp() });
 
   ngOnInit(): void {
     // Signing in sets the browser's cookie, and leaving for Discord needs the window: the server only draws the form.
@@ -64,7 +69,7 @@ export class LoginComponent implements OnInit {
             // Go right to the follow-up
             this.log.info('Sign-in: already signed in, going to the follow-up');
             this.accountService.goToFollowUp(this.followUp());
-          } else {
+          } else if (this.method() !== 'password') {
             this.log.info('Sign-in: not signed in, signing in before the follow-up');
             this.leaveFor(this.discordUrl());
           }

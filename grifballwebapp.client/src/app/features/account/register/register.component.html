@@ -17,7 +17,7 @@
     <mat-label>Password</mat-label>
     <input matInput [type]="hidePassword ? 'password' : 'text'" required [regexExpression]="regex" [errorMessage]="regexErrorMessage"
            [(ngModel)]="model.password" name="password">
-    <button mat-icon-button matSuffix (click)="hidePassword = !hidePassword" [attr.aria-label]="'Hide password'" [attr.aria-pressed]="hidePassword">
+    <button mat-icon-button matSuffix type="button" (click)="hidePassword = !hidePassword" [attr.aria-label]="'Hide password'" [attr.aria-pressed]="hidePassword">
       <mat-icon>{{hidePassword ? 'visibility_off' : 'visibility'}}</mat-icon>
     </button>
     <app-error-message [control]="registerForm.controls['password']" />
@@ -27,7 +27,7 @@
     <mat-label>Confirm Password</mat-label>
     <input matInput [type]="hideConfirmPassword ? 'password' : 'text'" required
            [(ngModel)]="model.confirmPassword" name="confirmPassword">
-    <button mat-icon-button matSuffix (click)="hideConfirmPassword = !hideConfirmPassword" [attr.aria-label]="'Hide password'" [attr.aria-pressed]="hideConfirmPassword">
+    <button mat-icon-button matSuffix type="button" (click)="hideConfirmPassword = !hideConfirmPassword" [attr.aria-label]="'Hide password'" [attr.aria-pressed]="hideConfirmPassword">
       <mat-icon>{{hideConfirmPassword ? 'visibility_off' : 'visibility'}}</mat-icon>
     </button>
     <app-error-message [control]="registerForm.controls['confirmPassword']" />
@@ -45,7 +45,7 @@
 <div class="space"></div>
 
 <p>Already registered?</p>
-<button mat-flat-button color="primary" [routerLink]="['/login']">
+<button mat-flat-button color="primary" [routerLink]="['/login']" [queryParams]="loginQuery()">
   Login
 </button>
 

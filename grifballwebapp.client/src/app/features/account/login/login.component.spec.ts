@@ -60,6 +60,44 @@ describe('LoginComponent', () => {
     expect(fixture.nativeElement.querySelector('.login-side app-external-sign-in .login-discord')).not.toBeNull();
   });
 
+  it('hands the Xbox error and the follow-up to the provider list', async () => {
+    fixture.componentRef.setInput('xboxError', 'child');
+    fixture.componentRef.setInput('followUp', '/season/3');
+    await fixture.whenStable();
+
+    expect(fixture.nativeElement.querySelector('.login-side [role="alert"]').textContent).toContain('child account');
+    expect(fixture.nativeElement.querySelector('.login-side .login-discord').getAttribute('href'))
+      .toBe('/api/identity/external-login?followUp=%2Fseason%2F3');
+  });
+
+  it('carries the follow-up to Register', () => {
+    fixture.componentRef.setInput('followUp', '/season/3');
+    expect(component.registerQuery()).toEqual({ followUp: '/season/3' });
+    fixture.componentRef.setInput('followUp', 'https://evil.example/');
+    expect(component.registerQuery()).toEqual({});
+  });
+
+  it('shows the form, without going to Discord, for a visitor who chose the password (from Register)', () => {
+    fixture.componentRef.setInput('followUp', '/dashboard');
+    fixture.componentRef.setInput('method', 'password');
+    mockAccountService.isLoggedIn.and.returnValue(false);
+    const leaveFor = spyOn(component as unknown as { leaveFor: (url: string) => void }, 'leaveFor');
+
+    component.ngOnInit();
+
+    expect(leaveFor).not.toHaveBeenCalled();
+  });
+
+  it('still goes on to the follow-up for someone signed in who chose the password', () => {
+    fixture.componentRef.setInput('followUp', '/dashboard');
+    fixture.componentRef.setInput('method', 'password');
+    mockAccountService.isLoggedIn.and.returnValue(true);
+
+    component.ngOnInit();
+
+    expect(mockAccountService.goToFollowUp).toHaveBeenCalledOnceWith('/dashboard');
+  });
+
   describe('ngOnInit', () => {
     it('should call loginExternal when callback is true', () => {
       fixture.componentRef.setInput('callback', 'true');

@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, OnInit, PLATFORM_ID, signal } from '@angular/core';
-import { isPlatformBrowser } from '@angular/common';
+import { isPlatformBrowser, NgOptimizedImage } from '@angular/common';
 import { ExternalLoginsService } from '@api/services/external-logins.service';
 import { xboxErrorText } from '@shared/xboxError';
 import { AppLog } from '@core/telemetry/appLog';
@@ -7,6 +7,7 @@ import { externalSignInUrl } from './externalSignInUrl';
 
 /** The providers a visitor can sign in with (Discord, and Xbox when the server offers it), shared by Login and Register. */
 @Component({
+  imports: [NgOptimizedImage],
   selector: 'app-external-sign-in',
   templateUrl: './externalSignIn.component.html',
   styleUrl: './externalSignIn.component.css',

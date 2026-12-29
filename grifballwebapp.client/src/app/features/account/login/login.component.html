@@ -38,7 +38,7 @@
     <app-external-sign-in heading="External Login Providers:" [followUp]="followUp()" [xboxError]="xboxError()" />
 
     <h2 class="hud-h2">Not registered?</h2>
-    <a class="hud-btn" [routerLink]="['/register']">Register</a>
+    <a class="hud-btn" [routerLink]="['/register']" [queryParams]="registerQuery()">Register</a>
   </aside>
 
 </div>

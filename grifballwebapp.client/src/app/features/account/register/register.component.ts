@@ -1,4 +1,5 @@
-import { Component, input, viewChild, ChangeDetectionStrategy, inject } from '@angular/core';
+import { Component, computed, input, viewChild, ChangeDetectionStrategy, inject, OnInit, PLATFORM_ID } from '@angular/core';
+import { isPlatformBrowser } from '@angular/common';
 import { FormsModule, NgForm } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -10,7 +11,7 @@ import { ErrorMessageComponent } from '@shared/validation/errorMessage.component
 import { RegexMatchValidValidatorDirective } from '@shared/validation/directives/regexMatchValidValidatorDirective.directive';
 import { MatchFieldsValidatorDirective } from '@shared/validation/directives/matchFieldsValidator.directive';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { AccountService } from '@core/auth/account.service';
+import { AccountService, appRelativePath } from '@core/auth/account.service';
 import { HttpErrorResponse } from '@angular/common/http';
 import { errorText } from '@shared/errorText';
 import { AppLog } from '@core/telemetry/appLog';
@@ -34,13 +35,18 @@ import { ExternalSignInComponent } from '../externalSignIn/externalSignIn.compon
     styleUrl: './register.component.scss',
     changeDetection: ChangeDetectionStrategy.OnPush
 })
-export class RegisterComponent {
+export class RegisterComponent implements OnInit {
   private readonly log = inject(AppLog);
   private apiClient = inject(AccountService);
   private snackBar = inject(MatSnackBar);
 
   /** A path on this site to go to once signed in through a provider, as on Login. */
   readonly followUp = input<string>();
+
+  private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
+
+  /** Login's query: the follow-up, and the password form instead of the trip to Discord that a follow-up alone makes. */
+  readonly loginQuery = computed(() => appRelativePath(this.followUp()) === null ? {} : { followUp: this.followUp(), method: 'password' });
 
   readonly registerForm = viewChild<NgForm>('registerForm');
   
@@ -51,6 +57,16 @@ export class RegisterComponent {
   regexErrorMessage: string = "Minimum 12 characters, uppercase letter, lowercase letter, number and special character #?!@$%^&*-";
 
   model: RegisterFormModel = {} as RegisterFormModel
+
+  ngOnInit(): void {
+    // Someone already signed in has no use for this page: on to the follow-up, as Login does
+    if (!this.isBrowser || appRelativePath(this.followUp()) === null)
+      return;
+    this.apiClient.whenKnown().subscribe(() => {
+      if (this.apiClient.isLoggedIn())
+        this.apiClient.goToFollowUp(this.followUp());
+    });
+  }
 
   onSubmit() {
     const registerForm = this.registerForm();
