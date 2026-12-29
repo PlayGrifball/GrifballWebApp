@@ -128,3 +128,7 @@ public sealed record SchedulingRulesChanged(SeasonSchedulingRules Rules) : IDoma
 
 /// <summary>A schedule was proposed for a season's matches, or applied to them.</summary>
 public sealed record ScheduleRecommendationChanged(ScheduleRecommendation Recommendation) : IDomainEvent;
+
+/// <summary>The season's award voting changed (#885): awards set up or taken off, voting opened, its closing time changed, or closed and counted.
+/// Says nothing of any vote: who voted for whom is never told.</summary>
+public sealed record AwardVotingChanged(Season Season, AwardVotingChange Change) : IDomainEvent;

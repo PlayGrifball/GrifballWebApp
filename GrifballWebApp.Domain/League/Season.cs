@@ -13,7 +13,7 @@ namespace GrifballWebApp.Domain.League;
 /// fields: only its own methods, and EF (which uses the private setters).
 /// </summary>
 [AggregateRoot]
-public class Season : AuditableEntity
+public partial class Season : AuditableEntity
 {
     /// <summary>The tier of a season's title when the season has no division: the app's seasons are one open tier.</summary>
     public const string DefaultChampionTier = "Open";
@@ -523,15 +523,22 @@ public class Season : AuditableEntity
     {
         if (CheckAward(name, winners) is var refused and not SeasonAwardResult.Done)
             return refused;
-        if (_awards.Any(a => a.IsNamed(name)))
+        // An award the players vote on is given by the count, until voting is over
+        if (_awards.Any(a => a.IsNamed(name)) || (AwardVotingClosedAt is null && _ballots.Any(b => b.IsNamed(name))))
             return SeasonAwardResult.NameTaken;
 
+        GiveAwardAsDraft(name, winners);
+        return SeasonAwardResult.Done;
+    }
+
+    /// <summary>A draft of an award, last in the list (checked by the caller).</summary>
+    private void GiveAwardAsDraft(string name, IReadOnlyList<SeasonAwardWinner> winners)
+    {
         var blocks = HandBlocks();
         var rows = winners.Select(w => NewRow(name, w, isDraft: true)).ToList();
         blocks.Add(rows);
         Renumber(blocks);
         Raise(new SeasonAwardsChanged(this, UsersOf(rows)));
-        return SeasonAwardResult.Done;
     }
 
     /// <summary>Staff change the award <paramref name="currentName"/> they gave: its name and its winners as listed (a winner kept
