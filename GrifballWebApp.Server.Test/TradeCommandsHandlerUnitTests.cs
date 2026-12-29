@@ -7,12 +7,12 @@ using GrifballWebApp.Domain.Test;
 using GrifballWebApp.Infrastructure.Discord;
 using GrifballWebApp.Server.Commands;
 using GrifballWebApp.Server.Trades;
-using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Time.Testing;
 using NetCord.Rest;
 using NSubstitute;
+using StatusCodes = Microsoft.AspNetCore.Http.StatusCodes;
 
 namespace GrifballWebApp.Server.Test;
 
