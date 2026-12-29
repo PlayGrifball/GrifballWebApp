@@ -63,6 +63,9 @@ export class ScheduleListComponent {
   readonly seasonID = input.required<number>();
   /** The public may see the season, so its calendar feed exists (one not announced yet is a 404, though staff see its page). */
   readonly feedPublic = input(false);
+  /** The season is over (or imported) with playoff matches only: the calendar has them all, and the list and the unscheduled
+   * matches, which are regular matches, are not offered. */
+  readonly playoffsOnly = input(false);
   /** The season's schedule as a calendar feed, on the API. */
   readonly calendarPath = computed(() => `seasons/${this.seasonID()}/calendar.ics`);
   readonly unscheduledMatches = this.store.unscheduledMatches;

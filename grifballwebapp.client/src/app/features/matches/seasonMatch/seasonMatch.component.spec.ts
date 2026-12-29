@@ -257,9 +257,9 @@ describe('SeasonMatchComponent template (safe navigation)', () => {
     expect(teamTiles()).toEqual([{ text: 'BYE', linked: false }, { text: 'Away', linked: true }]);
   });
 
-  it('names a side without a team, with no team link: unknown in a regular match, still to come in a playoff one', () => {
+  it('names a side without a team, with no team link: unknown in an imported season, still to come in one of the app\'s own', () => {
     const noTeam = { homeTeamName: null, homeTeamID: null, awayTeamName: null, awayTeamID: null };
-    load(page(noTeam));
+    load(page({ ...noTeam, isImported: true }));
     expect(teamTiles()).toEqual([{ text: 'Unknown team', linked: false }, { text: 'Unknown team', linked: false }]);
 
     reloadPage(httpMock, fixture, page({ ...noTeam, isPlayoff: true }));
@@ -1564,7 +1564,7 @@ describe('describeSeasonMatch', () => {
   });
 
   it('gives a team an imported match lacks as unknown', () => {
-    expect(describeSeasonMatch(page({ awayTeamName: null, homeTeamScore: 2, awayTeamScore: 0, homeTeamResult: 'Won', awayTeamResult: 'Loss', decidedBy: 'Games' })).title)
+    expect(describeSeasonMatch(page({ isImported: true, awayTeamName: null, homeTeamScore: 2, awayTeamScore: 0, homeTeamResult: 'Won', awayTeamResult: 'Loss', decidedBy: 'Games' })).title)
       .toBe('Home 2–0 Unknown team');
   });
 
@@ -1572,6 +1572,13 @@ describe('describeSeasonMatch', () => {
     expect(describeSeasonMatch(page({ awayTeamName: null, awayTeamID: null, homeTeamResult: 'Won', awayTeamResult: 'Bye', decidedBy: 'Bye' }))).toEqual({
       title: 'Home (bye)',
       description: 'Season 3, best of 3: Home advanced with a bye. Games, scores and player stats.',
+    });
+  });
+
+  it('names a BYE facing a team still to come, advancing nobody', () => {
+    expect(describeSeasonMatch(page({ homeTeamName: null, homeTeamID: null, homeTeamResult: 'Bye', awayTeamName: null, awayTeamID: null, awayTeamResult: 'TBD', decidedBy: 'Bye' }))).toEqual({
+      title: 'BYE vs TBD',
+      description: 'Season 3, best of 3: BYE vs TBD. Games, scores and player stats.',
     });
   });
 

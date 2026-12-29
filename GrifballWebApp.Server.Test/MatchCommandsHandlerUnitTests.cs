@@ -79,6 +79,37 @@ public class MatchCommandsHandlerUnitTests : SqliteGrifballContextFixture
         }
     }
 
+    private static SeasonMatchPageDto Page(SeasonMatchResultDto home, SeasonMatchResultDto away, SeasonMatchDecisionDto? decidedBy,
+        bool imported = false, int? homeScore = null, int? awayScore = null) => new()
+    {
+        SeasonID = 1, SeasonName = "S", IsPlayoff = false, HomeTeamName = null, HomeTeamID = null, HomeTeamScore = homeScore, HomeTeamResult = home,
+        AwayTeamName = null, AwayTeamID = null, AwayTeamScore = awayScore, AwayTeamResult = away, DecidedBy = decidedBy, ScheduledTime = null,
+        BestOf = 3, ReportedGames = [], IsImported = imported, BracketInfo = null,
+    };
+
+    [TestCase(SeasonMatchResultDto.Won, SeasonMatchResultDto.Bye, "Reds advanced with a BYE")]
+    [TestCase(SeasonMatchResultDto.Bye, SeasonMatchResultDto.Won, "Blues advanced with a BYE")]
+    [TestCase(SeasonMatchResultDto.TBD, SeasonMatchResultDto.Bye, "To be played")]
+    [TestCase(SeasonMatchResultDto.Bye, SeasonMatchResultDto.TBD, "To be played")]
+    [TestCase(SeasonMatchResultDto.Bye, SeasonMatchResultDto.Bye, "BYE")]
+    public void ResultText_NamesAByesWinner_OnlyWhenASideWon(SeasonMatchResultDto home, SeasonMatchResultDto away, string expected)
+        => Assert.That(MatchCommandsHandler.ResultText(Page(home, away, SeasonMatchDecisionDto.Bye), "Reds", "Blues"), Is.EqualTo(expected));
+
+    [Test]
+    public void ResultText_ShowsAnImportedDrawsScore()
+        => Assert.That(MatchCommandsHandler.ResultText(Page(SeasonMatchResultDto.TBD, SeasonMatchResultDto.TBD, null, imported: true, homeScore: 1, awayScore: 1), "Reds", "Blues"),
+            Is.EqualTo("Reds 1 - 1 Blues"));
+
+    [Test]
+    public void ResultText_SaysNoResultWasRecorded_ForAnImportedMatchWithoutOne()
+        => Assert.That(MatchCommandsHandler.ResultText(Page(SeasonMatchResultDto.TBD, SeasonMatchResultDto.TBD, null, imported: true), "Reds", "Blues"),
+            Is.EqualTo("No result recorded"));
+
+    [Test]
+    public void ResultText_SaysToBePlayed_ForAnUndecidedMatchOfTheApp()
+        => Assert.That(MatchCommandsHandler.ResultText(Page(SeasonMatchResultDto.TBD, SeasonMatchResultDto.TBD, null), "Reds", "Blues"),
+            Is.EqualTo("To be played"));
+
     [Test]
     public async Task Game_RepliesWithTheMatch_WhenItHasBeenPulled()
     {

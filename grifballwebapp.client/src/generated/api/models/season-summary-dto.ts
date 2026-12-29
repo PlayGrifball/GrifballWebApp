@@ -73,6 +73,11 @@ export interface SeasonSummaryDto {
    */
   matchCount: number;
   playerStatCount: number;
+
+  /**
+   * Bracket matches with a time: what the calendar has of a season without regular matches. A BYE is never played.
+   */
+  scheduledBracketMatchCount: number;
   seasonID: number;
   seasonName: string;
   signupCount: number;

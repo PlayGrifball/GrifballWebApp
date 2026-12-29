@@ -297,9 +297,9 @@ public class CommandLookups
     {
         var found = await matches
             .Take(MaxChoices)
-            .Select(x => new { x.SeasonMatchID, Home = x.HomeTeam!.TeamName, Away = x.AwayTeam!.TeamName, x.Season.SeasonName })
+            .Select(x => new { x.SeasonMatchID, Home = x.HomeTeam!.TeamName, Away = x.AwayTeam!.TeamName, x.Season.SeasonName, Imported = x.Season.HistoricalSourceID != null, x.HomeTeamResult, x.AwayTeamResult })
             .ToListAsync(ct);
-        return found.Select(x => new ApplicationCommandOptionChoiceProperties(ChoiceName($"{x.Home ?? "TBD"} vs {x.Away ?? "TBD"} ({x.SeasonName})"), ChoiceValue(x.SeasonMatchID))).ToList();
+        return found.Select(x => new ApplicationCommandOptionChoiceProperties(ChoiceName($"{x.Home ?? MissingTeam.Name(x.Imported, x.HomeTeamResult)} vs {x.Away ?? MissingTeam.Name(x.Imported, x.AwayTeamResult)} ({x.SeasonName})"), ChoiceValue(x.SeasonMatchID))).ToList();
     }
 
     /// <summary>The UTC form a time is shown in to be typed back (<see cref="TryParseUtc"/> reads it).</summary>

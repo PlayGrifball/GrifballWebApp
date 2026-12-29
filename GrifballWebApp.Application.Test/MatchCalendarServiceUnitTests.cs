@@ -341,6 +341,19 @@ internal sealed class MatchCalendarServiceUnitTests : ApplicationDbContextTests
     }
 
     [Test]
+    public async Task SeasonAsync_AnImportedMatchWithoutATeam_IsUnknown_NotToCome()
+    {
+        var season = Season.Seed(seasonName: "Archive", historicalSourceID: "archive").WithDates(seasonStart: Now.AddYears(-4), seasonEnd: Now.AddYears(-3));
+        Context.Seasons.Add(season);
+        await Context.SaveChangesAsync();
+        await MatchOf(season, home: null, await TeamOf(season, "Blue"), Now.AddYears(-4));
+
+        var ics = await _service.SeasonAsync(season.SeasonID, BaseUrl);
+
+        Assert.That(Events(ics!).Single()["SUMMARY"], Is.EqualTo("Unknown team vs Blue (Archive)"));
+    }
+
+    [Test]
     public void Uid_IsTheSeasonMatchsOwn()
     {
         Assert.That(MatchCalendarService.Uid(42), Is.EqualTo("seasonmatch-42@grifballwebapp"));
