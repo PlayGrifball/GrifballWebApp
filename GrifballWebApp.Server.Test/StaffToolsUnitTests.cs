@@ -74,7 +74,7 @@ public class StaffToolsUnitTests : SqliteGrifballContextFixture
     private StaffTools Staff(ToolCaller caller)
     {
         var reschedules = new RescheduleService(Db, Substitute.For<IOutbox>());
-        return new(caller, new CommissionerDashboardService(reschedules, new EventOrganizerService(Db), new StaffStatFlagService(Db), new GrifballWebApp.Application.Commissioner.SeasonDashboardService(Db), new GrifballWebApp.Application.Audit.StaffActionService(Db)), Claims(), Seasons(), Visibility(), Recommendations(), _runs, _jobs, Duplicates(), AuditedMerges());
+        return new(caller, new CommissionerDashboardService(reschedules, new EventOrganizerService(Db), new StaffStatFlagService(Db), new GrifballWebApp.Application.Commissioner.SeasonDashboardService(Db), new GrifballWebApp.Application.Audit.StaffActionService(Db), new GrifballWebApp.Application.Trades.TradeService(Db, Substitute.For<GrifballWebApp.Application.Database.IDatabaseLocks>())), Claims(), Seasons(), Visibility(), Recommendations(), _runs, _jobs, Duplicates(), AuditedMerges());
     }
 
     private GamertagClaimService Claims() => new(Db, Substitute.For<IUserMergeService>(), null);

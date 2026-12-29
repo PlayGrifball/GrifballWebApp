@@ -47,6 +47,8 @@ public static class LiveChanges
         TeamRenamed e => OfTeam(e.Team, []),
         TeamCaptainChanged e => OfTeam(e.Team, []),
         TeamRosterChanged e => OfTeam(e.Team, e.UserIDs),
+        PlayerJoinedTeam e => OfTeam(e.Team, [e.UserID]),
+        PlayerLeftTeam e => OfTeam(e.Team, [e.UserID]),
         PlayerDrafted e => OfTeam(e.Team, [e.UserID]),
         PlayerUndrafted e => OfTeam(e.Team, [e.UserID]),
         PickMoved e => OfTeam(e.From, [e.UserID]).Concat(All(T.Team(e.To.TeamID))),

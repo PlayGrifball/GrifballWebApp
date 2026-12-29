@@ -45,11 +45,12 @@ public sealed class MatchStaffActions(StaffActionLog log)
         => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken, actor => domainEvent.Reschedule.Status == RescheduleStatus.Pending && domainEvent.Reschedule.RequestedByUserID == actor);
 }
 
-/// <summary>The log's teams and the draft: formed, renamed, their captain and roster, disbanded, players drafted, undrafted and picks moved.</summary>
+/// <summary>The log's teams and the draft: formed, renamed, their captain and roster, players joining and leaving, disbanded, players drafted, undrafted and picks moved.</summary>
 public sealed class TeamStaffActions(StaffActionLog log)
     : IBeforeCommitHandler<TeamFormed>, IBeforeCommitHandler<TeamRenamed>, IBeforeCommitHandler<TeamCaptainChanged>,
         IBeforeCommitHandler<TeamRosterChanged>, IBeforeCommitHandler<TeamDisbanded>, IBeforeCommitHandler<PlayerDrafted>,
-        IBeforeCommitHandler<PlayerUndrafted>, IBeforeCommitHandler<PickMoved>, IBeforeCommitHandler<TradeChanged>
+        IBeforeCommitHandler<PlayerUndrafted>, IBeforeCommitHandler<PickMoved>, IBeforeCommitHandler<PlayerJoinedTeam>,
+        IBeforeCommitHandler<PlayerLeftTeam>, IBeforeCommitHandler<TradeChanged>
 {
     // Accepting, declining and withdrawing are a captain's; the decision is staff's
     public Task Handle(TradeChanged domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken)
@@ -59,6 +60,11 @@ public sealed class TeamStaffActions(StaffActionLog log)
     public Task Handle(TeamCaptainChanged domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
     public Task Handle(TeamRosterChanged domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
     public Task Handle(TeamDisbanded domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
+    // A trade's four moves are one change, the trade, which has its own entry
+    public Task Handle(PlayerJoinedTeam domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken)
+        => domainEvent.How is RosterJoin.Traded ? Task.CompletedTask : log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
+    public Task Handle(PlayerLeftTeam domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken)
+        => domainEvent.Why is RosterLeave.Traded ? Task.CompletedTask : log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
     // A captain's own pick is a player's action, not a staff one
     public Task Handle(PlayerDrafted domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken)
         => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken, actor => domainEvent.CaptainUserID == actor);

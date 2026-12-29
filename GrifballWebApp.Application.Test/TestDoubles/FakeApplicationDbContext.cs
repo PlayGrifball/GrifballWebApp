@@ -248,6 +248,7 @@ internal sealed class FakeApplicationDbContext :
         builder.ApplyConfiguration(new TeamConfiguration());
         builder.ApplyConfiguration(new TeamAvailabilityConfiguration());
         builder.ApplyConfiguration(new TeamPlayerConfiguration());
+        builder.ApplyConfiguration(new FormerTeamPlayerConfiguration());
         builder.ApplyConfiguration(new UserConfiguration());
         builder.ApplyConfiguration(new UserExperienceConfiguration());
         builder.ApplyConfiguration(new UserRoleConfiguration());

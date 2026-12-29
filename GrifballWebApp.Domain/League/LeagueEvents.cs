@@ -47,9 +47,15 @@ public sealed record TeamCaptainChanged(Team Team) : IDomainEvent;
 /// <summary>
 /// The team's roster changed for <paramref name="UserIDs"/> outside the draft: a player put on it (the import's roster) or
 /// taken off it, or a merge. The draft's own moves are <see cref="PlayerDrafted"/>, <see cref="PlayerUndrafted"/> and
-/// <see cref="PickMoved"/>.
+/// <see cref="PickMoved"/>, and those after it <see cref="PlayerJoinedTeam"/> and <see cref="PlayerLeftTeam"/>.
 /// </summary>
 public sealed record TeamRosterChanged(Team Team, IReadOnlyCollection<int> UserIDs) : IDomainEvent;
+
+/// <summary>A player joined the team after the draft (<see cref="Team.Join"/>): traded to it, or added by staff.</summary>
+public sealed record PlayerJoinedTeam(Team Team, int UserID, RosterJoin How) : IDomainEvent;
+
+/// <summary>A player left the team after the draft (<see cref="Team.Leave"/>); it is in the team's history now.</summary>
+public sealed record PlayerLeftTeam(Team Team, int UserID, RosterLeave Why) : IDomainEvent;
 
 /// <summary>The draft picked <paramref name="UserID"/> for the team, in <paramref name="Round"/>, its captain's pick.</summary>
 public sealed record PlayerDrafted(Team Team, int UserID, int Round, int? CaptainUserID) : IDomainEvent;
