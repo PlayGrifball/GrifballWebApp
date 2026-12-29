@@ -1,0 +1,55 @@
+:host {
+  display: block;
+}
+
+.tl {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tl-trade {
+  display: grid;
+  gap: 12px;
+  padding: 18px;
+
+  p { margin: 0; overflow-wrap: anywhere; }
+}
+
+.tl-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+}
+
+.tl-when { font-size: var(--hud-text-sm); }
+
+.tl-sides {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+}
+
+.tl-side {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.tl-player { font-weight: 600; font-size: var(--hud-text-lede); }
+
+// Tap targets of at least 44px
+.tl-side .hud-text-link,
+.tl-when .hud-text-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.tl-actions { gap: 12px; }
+
+.tl-why { padding: 10px 14px; }

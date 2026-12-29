@@ -1,0 +1,58 @@
+<ul class="tl">
+  @for (trade of trades(); track trade.tradeID) {
+  <li class="tl-trade hud-panel hud-panel--soft">
+    <div class="tl-head">
+      <span class="hud-label" [class.hud-label--gold]="trade.status === 'Approved'" [class.hud-label--accent]="trade.canAnswer || decidable(trade)">{{ statusLabel(trade.status) }}</span>
+      <span class="hud-muted tl-when">
+        @if (showSeason()) {
+        <a class="hud-text-link" [routerLink]="['/season', trade.seasonID, 'trades']">{{ trade.seasonName }}</a> ·
+        }
+        {{ at(trade) | date: 'medium' }}
+      </span>
+    </div>
+
+    <div class="tl-sides">
+      @for (side of [trade.team, trade.otherTeam]; track side.teamID; let first = $first) {
+      <p class="tl-side">
+        <a class="hud-text-link tl-player" [routerLink]="['/profile', side.playerUserID]">{{ side.player }}</a>
+        <span class="hud-muted">from <a class="hud-text-link" [routerLink]="['/season', trade.seasonID, 'team', side.teamID]">{{ side.teamName }}</a></span>
+      </p>
+      @if (first) {
+      <span class="tl-for hud-muted">for</span>
+      }
+      }
+    </div>
+
+    @if (trade.whyNotPossible) {
+    <p class="hud-empty tl-why">This trade can't happen any more. {{ trade.whyNotPossible }}</p>
+    }
+    @if (trade.staffNotes) {
+    <p class="hud-muted">Commissioner's notes: {{ trade.staffNotes }}</p>
+    }
+
+    @if (decidable(trade)) {
+    <mat-form-field appearance="outline">
+      <mat-label>Notes for the captains (optional)</mat-label>
+      <textarea matInput #notes rows="2" maxlength="1000"></textarea>
+    </mat-form-field>
+    <div class="hud-actions tl-actions">
+      <button mat-flat-button type="button" (click)="decide(trade, true, notes.value)" [disabled]="busy() || trade.whyNotPossible">Approve</button>
+      <button mat-stroked-button type="button" (click)="decide(trade, false, notes.value)" [disabled]="busy()">Reject</button>
+    </div>
+    }
+    @if (trade.canAnswer || trade.canWithdraw) {
+    <div class="hud-actions tl-actions">
+      @if (trade.canAnswer) {
+      <button mat-flat-button type="button" (click)="answer(trade, true)" [disabled]="busy() || trade.whyNotPossible">Accept</button>
+      <button mat-stroked-button type="button" (click)="answer(trade, false)" [disabled]="busy()">Decline</button>
+      } @else {
+      <button mat-stroked-button type="button" (click)="withdraw(trade)" [disabled]="busy()">Withdraw</button>
+      }
+    </div>
+    }
+    @if (acted() === trade.tradeID && error(); as message) {
+    <p class="hud-empty hud-empty--error" role="alert">{{ message }}</p>
+    }
+  </li>
+  }
+</ul>

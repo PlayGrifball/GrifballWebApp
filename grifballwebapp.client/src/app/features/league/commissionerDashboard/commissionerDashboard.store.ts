@@ -31,7 +31,7 @@ export class CommissionerDashboardStore {
     // Whatever changes a list or the season's checklist: the dashboard again, in place
     liveReload(() => {
       const season = this.shownSeasonID();
-      return [LiveTopics.staffReschedules, LiveTopics.seasons, LiveTopics.staffStatFlags,
+      return [LiveTopics.staffReschedules, LiveTopics.staffTrades, LiveTopics.seasons, LiveTopics.staffStatFlags,
         ...(season ? [LiveTopics.season(season), LiveTopics.draft(season), LiveTopics.signups(season)] : [])];
     }, () => this.load());
     inject(DestroyRef).onDestroy(() => this.request?.unsubscribe());

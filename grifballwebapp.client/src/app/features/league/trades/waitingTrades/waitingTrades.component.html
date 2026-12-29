@@ -1,0 +1,17 @@
+<div class="hud-page">
+  <div class="hud-page-head">
+    <span class="hud-kicker">&gt; Commissioner tools</span>
+    <h1 class="hud-title hud-title--md">Trades</h1>
+    <p class="hud-lede">Trades both captains agreed to. Approved, the two players change teams at once.</p>
+  </div>
+
+  @if (store.firstLoad()) {
+  <app-skeleton label="trades" [count]="3" />
+  } @else if (store.failed()) {
+  <p class="hud-empty hud-empty--error" role="alert">The trades couldn't be loaded. Refresh the page to try again.</p>
+  } @else if (store.trades().length === 0) {
+  <p class="hud-empty">No trade is waiting for a decision.</p>
+  } @else {
+  <app-trade-list [trades]="store.trades()" [canDecide]="true" [showSeason]="true" (changed)="store.reload()" />
+  }
+</div>

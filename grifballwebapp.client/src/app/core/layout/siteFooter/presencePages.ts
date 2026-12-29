@@ -17,6 +17,7 @@ const LABELS: readonly (readonly [RegExp, Label])[] = [
   [/^\/seasons$/, ['Seasons']],
   [/^\/season\/\d+\/draft$/i, ['A draft', season => `${season} draft`]],
   [/^\/season\/\d+\/teams$/i, ['A season’s teams', season => `${season} teams`]],
+  [/^\/season\/\d+\/trades$/i, ['A season’s trades', season => `${season} trades`]],
   [/^\/season\/\d+\/team\/\d+$/i, ['A team', team => team]],
   [/^\/season\/\d+\/signupForm$/i, ['Signing up', season => `Signing up for ${season}`]],
   [/^\/season(\/\d+)?$/i, ['A season', season => season]],

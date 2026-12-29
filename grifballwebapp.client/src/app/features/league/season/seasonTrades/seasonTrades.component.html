@@ -1,0 +1,19 @@
+<div class="hud-page">
+  <div class="hud-page-head">
+    <a class="hud-kicker" [routerLink]="['/season', seasonID()]">&gt; {{ store.summary()?.seasonName ?? 'Season' }}</a>
+    <h1 class="hud-title">Trades</h1>
+    <p class="hud-lede">Teams trade one player for one player, until the playoffs start. A traded player's games stay with the team they played them for.</p>
+  </div>
+
+  <app-season-tabs [seasonID]="seasonID()" active="teams" [showLeaderboards]="store.summary() == null || store.summary()!.playerStatCount > 0" />
+
+  @if (store.firstLoad()) {
+  <app-skeleton label="trades" [count]="3" />
+  } @else if (store.failed()) {
+  <p class="hud-empty hud-empty--error" role="alert">The trades couldn't be loaded. Refresh the page to try again.</p>
+  } @else if (store.trades().length === 0) {
+  <p class="hud-empty">No trades this season.</p>
+  } @else {
+  <app-trade-list [trades]="store.trades()" [canDecide]="isStaff()" (changed)="store.reload()" />
+  }
+</div>

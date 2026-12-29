@@ -17,6 +17,7 @@ import { describePage, PageDescription } from '@shared/pageMeta';
 import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
 import { TeamStore } from './team.store';
 import { AccountService } from '@core/auth/account.service';
+import { TeamTradesComponent } from './teamTrades/teamTrades.component';
 import { TeamAvailabilityComponent } from './teamAvailability/teamAvailability.component';
 import { MatchCalendarComponent } from '../matchCalendar/matchCalendar.component';
 import { missingTeam } from '../matchCalendar/calendarMonth';
@@ -55,6 +56,7 @@ export function describeTeam(team: TeamDto): PageDescription {
         VodListComponent,
         DatePipe,
         TeamAvailabilityComponent,
+        TeamTradesComponent,
         CalendarSubscribeComponent,
         SkeletonComponent,
         SourceButtonComponent,
@@ -109,6 +111,11 @@ export class TeamComponent {
 
   /** The team's availability is shown to those signed in (its API is theirs alone); it says who may change it. */
   readonly signedIn = this.account.isLoggedIn;
+  /** The viewer captains the team: its trades, theirs to answer, are the first thing on the page. */
+  readonly isCaptain = computed(() => {
+    const me = this.account.personID();
+    return me !== null && (this.team()?.players.some(p => p.userID === me && p.isCaptain) ?? false);
+  });
   displayedColumns: string[] = ['otherTeam', 'score', 'result', 'scheduledTime', 'matchPage'];
 
   constructor() {
