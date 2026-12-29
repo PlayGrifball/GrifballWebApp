@@ -3,6 +3,7 @@ using GrifballWebApp.Application.Test.TestDoubles;
 using GrifballWebApp.Domain.League;
 using GrifballWebApp.Domain.Players;
 using GrifballWebApp.Domain.Test;
+using Microsoft.EntityFrameworkCore;
 
 namespace GrifballWebApp.Application.Test;
 
@@ -238,7 +239,7 @@ internal sealed class SeasonDashboardServiceUnitTests : ApplicationDbContextTest
         var added = await AddSeason(-20);
         var home = await AddTeamOf(added, "Home", "stays", "quits", "traded");
         var away = await AddTeamOf(added, "Away", "other");
-        var ids = Context.Users.ToDictionary(u => u.UserName!, u => u.Id);
+        var ids = await Context.Users.ToDictionaryAsync(u => u.UserName!, u => u.Id);
         home.Leave(ids["quits"], RosterLeave.QuitSeasonEarly, Now.AddDays(-3));
         home.Leave(ids["traded"], RosterLeave.Traded, Now.AddDays(-2));
         away.Join(ids["traded"], RosterJoin.Traded, Now.AddDays(-2));
