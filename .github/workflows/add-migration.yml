@@ -1,0 +1,127 @@
+name: Add migration
+
+# Writes an EF Core migration on a branch, so a model change needs no .NET SDK on your machine. Start it by hand (Actions >
+# Add migration > Run workflow) and pick the pull request's branch in "Use workflow from": it adds the migration to all three
+# migrations projects (SqlServer, Postgres, Sqlite) with `dotnet ef migrations add`, the EF tool version the projects pin and
+# placeholder connection strings (no database), and commits the Migrations folders to that branch. It refuses master, a tag, a
+# bad or already used name, and a branch that already has a migration of its own unless "replace" is ticked (a pull request adds
+# at most one per project: .github/scripts/check-one-migration.sh). "replace" first removes the branch's own migrations and puts
+# each GrifballContextModelSnapshot.cs back to master's: also how a branch gets a fresh migration after another pull request
+# with one was merged (merge master into the branch first). Migrations master has are never touched. A model with no change
+# commits nothing. The scripts and what they check: .github/scripts/add-migration*, tested by .github/scripts/tests/add-migration.sh.
+#
+# Like apk-lock.yml: one job with read-only permissions builds the migrations and uploads the files; a second, with
+# contents: write, runs none of the branch's code, only this workflow's scripts, and commits them with GitHub's
+# createCommitOnBranch (a verified commit, only onto the commit the migration was made on).
+#
+# A commit pushed with GITHUB_TOKEN starts no workflows (see apk-lock.yml): to run the PR's checks, pull and push another commit
+# with your own credentials (git pull; git commit --allow-empty -m 'ci: run the checks'; git push). The run's summary says so.
+#
+# Run from a branch that has this file (merge master into it first): GitHub reads the workflow from the branch picked.
+
+on:
+  workflow_dispatch:
+    inputs:
+      name:
+        description: Migration name, PascalCase (for example AddMedalPictures)
+        required: true
+        type: string
+      replace:
+        description: Remove this branch's own migrations first and make a new one on top of master's
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  # The migrations, made and uploaded; nothing written to the repository
+  make:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # One run per branch at a time
+    concurrency:
+      group: add-migration-${{ github.ref_name }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    outputs:
+      changed: ${{ steps.collect.outputs.changed }}
+    steps:
+      - name: Checkout the branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # Master's migrations and the merge base with it
+          fetch-depth: 0
+
+      - name: Check the branch and the name
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          BRANCH: ${{ github.ref_name }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          NAME: ${{ inputs.name }}
+          REPLACE: ${{ inputs.replace }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin "$DEFAULT_BRANCH"
+          .github/scripts/add-migration-prepare.sh "origin/$DEFAULT_BRANCH"
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '11.0.x'
+
+      - name: Add the migration to the three projects
+        env:
+          NAME: ${{ inputs.name }}
+        run: .github/scripts/add-migration-run.sh "$NAME"
+
+      - name: The files and the summary
+        id: collect
+        env:
+          NAME: ${{ inputs.name }}
+        run: node .github/scripts/add-migration.mjs collect --name "$NAME" --out "$RUNNER_TEMP/migration"
+
+      - name: Upload the migration files
+        if: steps.collect.outputs.changed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: migration-files
+          path: ${{ runner.temp }}/migration
+          retention-days: 1
+
+  commit:
+    needs: make
+    if: needs.make.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write  # the commit
+    steps:
+      # Only this workflow's scripts: nothing of the branch is built or run here
+      - name: Checkout the workflow's scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.workflow_sha }}
+          sparse-checkout: .github/scripts
+
+      - name: Download the migration files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: migration-files
+          path: ${{ runner.temp }}/migration
+
+      # Onto the commit the run started on (github.sha): if the branch has moved, nothing is committed
+      - name: Commit
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+          EXPECTED: ${{ github.sha }}
+          NAME: ${{ inputs.name }}
+          ACTOR: ${{ github.actor }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node .github/scripts/add-migration-commit.mjs "$RUNNER_TEMP/migration"

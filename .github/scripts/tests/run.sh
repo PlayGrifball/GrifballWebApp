@@ -25,6 +25,8 @@
 #   pin-image-digests.sh: unpinned base images pinned to their tag's digest, the rest left alone (docker stubbed).
 #   check-spelling.mjs: American English only; British spellings, in any case and inside names, fail where they are,
 #     but not inside an allowance; an unused allowance fails, and so does a listed path outside the repository.
+#   add-migration*.sh|mjs (add-migration.yml): see add-migration.sh, run from here (dotnet, gh stubbed); the pure parts are
+#     add-migration.test.mjs, run by the Migrations workflow.
 #   workflows.sh (the workflows' wiring: needs, outputs, step order, permissions): the repository's workflows pass, and
 #     copies broken one way each (yq) fail in the check meant to catch it.
 set -euo pipefail
@@ -893,6 +895,10 @@ if ENV_REFS='' chart_release && grep -qF 'No chart version was published before 
 then ok "env-release: the chart, with no published version before it"
 else bad "env-release: chart, none:"; cat "$work/out" "$work/body" "$work/asset"; fi
 
+# add-migration.sh: its own file (throwaway repositories, dotnet and gh stubbed)
+if bash "$here/add-migration.sh" > "$work/out" 2>&1; then ok "add-migration: the scripts of the Add migration workflow"
+else bad "add-migration failed:"; sed 's/^/  | /' "$work/out"; fi
+
 # workflows.sh: the repository's workflows pass; each broken copy fails, in the check that should catch it
 if bash "$here/workflows.sh" > "$work/out" 2>&1; then ok "workflows: the repository's workflows pass"
 else bad "workflows:"; grep -v '^ok: ' "$work/out"; fi
@@ -945,6 +951,9 @@ broken "publish able to write the repository" helm-chart.yml '.jobs.publish.perm
 broken "the chart release reading an output publish doesn't declare" helm-chart.yml \
   '(.jobs.release.steps[] | select(.name == "Release*") | .env.DIGEST) = "${{ needs.publish.outputs.sha }}"' \
   "helm-chart.yml: every needs"
+broken "the migration build able to write the repository" add-migration.yml '.jobs.make.permissions.contents = "write"' \
+  "add-migration: only the commit job"
+broken "the migration commit without its changed check" add-migration.yml 'del(.jobs.commit.if)' "add-migration: only the commit job"
 
 # historical-archive-regressions.sh: a check that passed on the base and fails on the head is a regression; the known
 # gaps (failing on both sides), a check the change adds that fails, and one it removes are not.

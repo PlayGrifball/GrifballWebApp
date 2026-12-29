@@ -154,5 +154,13 @@ check "helm-chart: release reads publish outputs that the publish step declares,
   elif ($outs | index($o)) == null then "chart-publish.sh writes \($outs), not \($o)"
   else empty end' --argjson outs "$publish_outputs"
 
+# add-migration.yml
+check "add-migration: only the commit job can write the repository, and it needs make" add-migration.yml '
+(writers | if . != ["commit"] then "the jobs that can write the repository are \(.)" else empty end),
+(.jobs.make.permissions | if . != {"contents": "read"} then "make has permissions \(.)" else empty end),
+(.jobs.commit | needs_of | if . != ["make"] then "commit needs \(.)" else empty end),
+(.jobs.commit.if // "" | if contains("needs.make.outputs.changed == '"'true'"'") then empty else "commit if (\(.)) is not on make changed" end),
+(.on | keys | if . != ["workflow_dispatch"] then "triggers: \(.)" else empty end)'
+
 if [[ "$failures" != 0 ]]; then echo "$failures workflow check(s) failed"; exit 1; fi
 echo "All workflow checks passed."

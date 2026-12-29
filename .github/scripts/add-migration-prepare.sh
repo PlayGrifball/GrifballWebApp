@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# add-migration-prepare.sh [base ref]   (default origin/master)
+#
+# The checks and the clean-up before add-migration.yml makes a migration, in a checkout of the branch it runs on.
+# Reads from the environment (never from arguments, so a name can't be taken for a command): REF_TYPE (branch|tag),
+# BRANCH, DEFAULT_BRANCH, NAME (the migration), REPLACE (true|false).
+#
+# Refuses master, a tag, a name that isn't PascalCase or is already a migration, a branch that doesn't have master's
+# latest migrations, and (without REPLACE) a branch that already has a migration of its own: a pull request adds at most
+# one per project (check-one-migration.sh). With REPLACE the branch's own migrations (files added since the merge base)
+# are deleted and each GrifballContextModelSnapshot.cs is put back to the base's, so the new migration is made on top of
+# master's. Migrations the base has are never touched.
+set -euo pipefail
+
+base=${1:-origin/master}
+projects=(SqlServer Postgres Sqlite)
+dirs=()
+for p in "${projects[@]}"; do dirs+=("GrifballWebApp.Migrations.$p/Migrations"); done
+
+fail() {
+  echo "::error title=$1::$2" >&2
+  exit 1
+}
+
+[[ "${REF_TYPE:-}" == "branch" ]] || fail "Run it on a branch" "This workflow adds a migration to a branch, but it was started on a ${REF_TYPE:-ref} (${BRANCH:-}). Pick the pull request's branch in \"Use workflow from\"."
+[[ -n "${BRANCH:-}" && "$BRANCH" != "${DEFAULT_BRANCH:-master}" ]] || fail "Not on ${DEFAULT_BRANCH:-master}" "A migration is never added straight to ${DEFAULT_BRANCH:-master}: pick the pull request's branch in \"Use workflow from\"."
+[[ "${NAME:-}" =~ ^[A-Z][A-Za-z0-9]*$ ]] || fail "Bad migration name" "The name \"${NAME:-}\" is not PascalCase: start with a capital letter, then letters and digits only (for example AddMedalPictures)."
+
+# Migrations master gained since the branch left it: the new one would be made against a snapshot the branch lacks
+behind=$(git diff --name-only "HEAD...$base" -- "${dirs[@]}")
+if [[ -n "$behind" ]]; then
+  fail "The branch is behind master" "$base has migration changes this branch lacks (e.g. ${behind%%$'\n'*}). Merge master into the branch first (git merge origin/master), then run this again."
+fi
+
+# The branch's own migrations: .cs files (Designer included, not the snapshot) added since the merge base
+own=()
+while IFS= read -r path; do
+  [[ "$path" == *.cs && "$path" != *ModelSnapshot.cs ]] && own+=("$path")
+done < <(git diff --no-renames --diff-filter=A --name-only "$base...HEAD" -- "${dirs[@]}")
+
+if [[ ${#own[@]} -gt 0 && "${REPLACE:-false}" != "true" ]]; then
+  printf '  %s\n' "${own[@]}" >&2
+  fail "The branch already has a migration" "The branch already adds the migration(s) above, and a pull request adds at most one per project. Put the change in that migration (edit it, or change its Up and Down), or run this again with \"replace\" ticked to remove it and make a new one."
+fi
+
+if [[ "${REPLACE:-false}" == "true" ]]; then
+  if [[ ${#own[@]} -gt 0 ]]; then
+    echo "Removing the branch's own migration files:"
+    printf '  %s\n' "${own[@]}"
+    rm -f -- "${own[@]}"
+  else
+    echo "The branch has no migration of its own to replace."
+  fi
+  for d in "${dirs[@]}"; do
+    git checkout "$base" -- "$d/GrifballContextModelSnapshot.cs"
+  done
+  echo "Each GrifballContextModelSnapshot.cs is $base's."
+fi
+
+# A name already used by a migration (master's, or the branch's that stays)
+used=$(find "${dirs[@]}" -name "*_${NAME}.cs" 2>/dev/null | sort)
+if [[ -n "$used" ]]; then
+  echo "$used" >&2
+  fail "Migration name already used" "A migration named ${NAME} exists (above). Pick another name."
+fi
+echo "Ready to add ${NAME}."

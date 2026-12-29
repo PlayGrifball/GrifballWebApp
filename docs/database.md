@@ -749,6 +749,47 @@ Add a new migration instead. The "Master migrations unchanged" check (`.github/w
 that does. A PR's own new migrations can be regenerated freely: its preview resets its database when they no longer
 match ([the chart's README](../charts/grifballwebapp/README.md), "Preview reset").
 
+### Making a migration without the SDK
+
+The **Add migration** workflow (`.github/workflows/add-migration.yml`) makes the migration on your branch, so a model
+change needs no .NET SDK on your machine. It runs the three `dotnet ef migrations add` commands above (the EF tool version
+the migrations projects pin, placeholder connection strings, no database) and commits the three `Migrations` folders to
+the branch.
+
+1. Push the branch with the model change. The branch needs `add-migration.yml`, so merge master into it first if it
+   is older than that workflow.
+2. Actions, Add migration, Run workflow. In "Use workflow from" pick **the branch** (never master or a tag: both are
+   refused). Enter the `name` (PascalCase, for example `AddMedalPictures`; refused if a migration has it already).
+3. Or from a terminal: `gh workflow run add-migration.yml --ref <branch> -f name=AddMedalPictures` (add `-f replace=true`
+   to replace).
+
+A pull request adds at most one migration per project (`.github/scripts/check-one-migration.sh`), so:
+
+- A branch that already has a migration of its own is refused, with a message to use that one (edit its `Up`/`Down`, or
+  make the model change fit it).
+- Tick **replace** (`-f replace=true`) to remove the branch's own migrations first (only files the branch added; master's
+  are never touched) and put each `GrifballContextModelSnapshot.cs` back to master's, then make the new one. Use it also
+  when another pull request with a migration was merged: merge master into the branch, then run it with `replace`. The
+  workflow refuses a branch that lacks master's latest migrations.
+- If the model has no change since master (an empty `Up` and `Down` in all three projects), nothing is committed and
+  the summary says so.
+
+The commit is made by GitHub's `createCommitOnBranch` (verified, only onto the commit the run started on: if the branch
+moved meanwhile, nothing is committed and you run it again). Its message names the migration and who started the run. The
+run's summary lists the files and each project's `Up` body.
+
+**The commit starts no checks.** A commit made with the workflow's token starts no other workflows (the same reason as in
+`apk-lock.yml`), so the pull request shows no checks on it until the next push. From your clone:
+```sh
+git pull
+git commit --allow-empty -m 'ci: run the checks'
+git push
+```
+The workflow's scripts are `.github/scripts/add-migration-prepare.sh` (the checks and the clean-up),
+`add-migration-run.sh` (the `dotnet ef` commands), `add-migration.mjs` (the files and the summary) and
+`add-migration-commit.mjs` (the commit), tested by `.github/scripts/tests/add-migration.sh` and
+`add-migration.test.mjs`.
+
 ## Row history
 Every table keeps the history of its rows except the background jobs' bookkeeping, whose rows churn and whose history
 would only grow:
