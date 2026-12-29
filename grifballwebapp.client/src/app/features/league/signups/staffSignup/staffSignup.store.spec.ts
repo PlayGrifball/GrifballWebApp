@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { fakeAsync, TestBed, tick } from '@angular/core/testing';
+import { TestBed } from '@angular/core/testing';
 import type { QuickSearchPlayerDto, SignupBodyDto, SignupResponseDto } from '@api/models';
 import { LeaderboardsService } from '@api/services/leaderboards.service';
 import { SignupsService } from '@api/services/signups.service';
@@ -97,20 +97,25 @@ describe('StaffSignupStore', () => {
     expect(store.picked()).toBeFalse();
   });
 
-  it('searches the players once typing pauses, and nothing for too little text', fakeAsync(() => {
+  it('searches the players once typing pauses, and nothing for too little text', () => {
+    jasmine.clock().install();
+    try {
     const found = [{ userID: 7, name: 'Ana' } as QuickSearchPlayerDto];
     leaderboards.searchPlayers.and.returnValue(of(found));
 
     store.search('a');
-    tick(PLAYER_SEARCH_DEBOUNCE_MS);
+    jasmine.clock().tick(PLAYER_SEARCH_DEBOUNCE_MS);
     expect(leaderboards.searchPlayers).not.toHaveBeenCalled();
 
     store.search('an');
-    tick(PLAYER_SEARCH_DEBOUNCE_MS - 1);
+    jasmine.clock().tick(PLAYER_SEARCH_DEBOUNCE_MS - 1);
     expect(leaderboards.searchPlayers).not.toHaveBeenCalled();
-    tick(1);
+    jasmine.clock().tick(1);
 
     expect(leaderboards.searchPlayers).toHaveBeenCalledOnceWith({ query: 'an' });
     expect(store.results()).toEqual(found);
-  }));
+    } finally {
+      jasmine.clock().uninstall();
+    }
+  });
 });
