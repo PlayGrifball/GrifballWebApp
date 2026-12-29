@@ -287,6 +287,21 @@ public class MatchAndBrowseCommandsTests
     }
 
     [Test]
+    public async Task MatchInfo_Should_ShowTeamsAnImportedMatchLacks_AsUnknown()
+    {
+        var season = Season.Seed(seasonName: "Archive", historicalSourceID: "archive");
+        _context.Seasons.Add(season);
+        await _context.SaveChangesAsync();
+        var match = SeasonMatch.Seed(season.SeasonID, null, null);
+        _context.SeasonMatches.Add(match);
+        await _context.SaveChangesAsync();
+
+        await _matches.Info(_discord.Context, match.SeasonMatchID.ToString());
+
+        Assert.That(_discord.Embed().Title, Is.EqualTo("Unknown team vs Unknown team"));
+    }
+
+    [Test]
     public async Task MatchInfoAndGame_Should_ShowAMatchWithoutTeams_AndAnUnreportedGame()
     {
         var season = await _context.AddSeason("Waiting");

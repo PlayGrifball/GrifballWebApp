@@ -19,7 +19,7 @@ import { TeamStore } from './team.store';
 import { AccountService } from '@core/auth/account.service';
 import { TeamAvailabilityComponent } from './teamAvailability/teamAvailability.component';
 import { MatchCalendarComponent } from '../matchCalendar/matchCalendar.component';
-import { missingTeam } from '../matchCalendar/calendarMonth';
+import { missingTeam } from '@shared/missingTeam';
 import { teamCalendarMatches } from './teamCalendar';
 import { SourceButtonComponent } from '@shared/sourceButton/sourceButton.component';
 import { TeamSpartansComponent } from '../../../players';

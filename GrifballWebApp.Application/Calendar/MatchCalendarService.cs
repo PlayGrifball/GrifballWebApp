@@ -75,7 +75,7 @@ public class MatchCalendarService
         return IcsWriter.Write(new CalendarFeed(name, events));
     }
 
-    /// <summary>The season's scheduled matches, a bracket slot's too (its team still to come shown as TBD); null when there
+    /// <summary>The season's scheduled matches, a bracket slot's too (a side without a team named by <see cref="MissingTeam"/>); null when there
     /// is no such season, or it isn't announced yet. Its events link to their pages on <paramref name="siteUrl"/>, as
     /// <see cref="TeamAsync"/>'s do.</summary>
     public async Task<string?> SeasonAsync(int seasonID, string siteUrl, CancellationToken ct = default)
@@ -109,6 +109,7 @@ public class MatchCalendarService
                 HomeTeamName = m.HomeTeam!.TeamName,
                 AwayTeamName = m.AwayTeam!.TeamName,
                 SeasonName = m.Season.SeasonName,
+                Imported = m.Season.HistoricalSourceID != null,
                 BestOf = m.BestOf,
                 ModifiedAt = m.ModifiedAt,
                 HomeModifiedAt = m.HomeTeam == null ? null : m.HomeTeam.ModifiedAt,
@@ -122,11 +123,12 @@ public class MatchCalendarService
     private static CalendarEvent ToEvent(MatchRow match, string siteUrl)
     {
         var url = UrlService.SeasonMatchOn(siteUrl, match.SeasonMatchID);
+        var missing = MissingTeam.Name(match.Imported);
         return new CalendarEvent(
             Uid: Uid(match.SeasonMatchID),
             Start: match.ScheduledTime,
             End: match.ScheduledTime + SeasonMatch.PlayingTime(match.BestOf),
-            Summary: $"{match.HomeTeamName ?? "TBD"} vs {match.AwayTeamName ?? "TBD"} ({match.SeasonName})",
+            Summary: $"{match.HomeTeamName ?? missing} vs {match.AwayTeamName ?? missing} ({match.SeasonName})",
             // The page in the notes too: Google Calendar shows no URL property
             Description: $"{match.SeasonName}, best of {match.BestOf}\n{url}",
             Url: url,
@@ -141,6 +143,8 @@ public class MatchCalendarService
         public required string? HomeTeamName { get; init; }
         public required string? AwayTeamName { get; init; }
         public required string SeasonName { get; init; }
+        /// <summary>Of a season imported from the historical archive.</summary>
+        public required bool Imported { get; init; }
         public required int BestOf { get; init; }
         public required DateTime? HomeModifiedAt { get; init; }
         public required DateTime? AwayModifiedAt { get; init; }

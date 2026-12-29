@@ -2,6 +2,7 @@ using DiscordInterface.Generated;
 using GrifballWebApp.Application;
 using GrifballWebApp.Application.Extensions;
 using GrifballWebApp.Application.Historical.Vods;
+using GrifballWebApp.Application.Seasons;
 using GrifballWebApp.Application.TeamPage;
 using NetCord.Rest;
 
@@ -112,9 +113,10 @@ public class TeamCommandsHandler
         if (await TeamFor(context, team) is not { } t)
             return;
         var matches = await _teams.GetMatchesAsync(t.TeamID);
+        var missing = MissingTeam.Name(t.Team.Season.IsHistorical);
         var lines = matches
             .Select(x => $"{(x.ScheduledTime is { } time ? time.DiscordTimeEmbed() : "Unscheduled")} · "
-                + $"vs {x.OtherTeamName ?? "TBD"}".LinkMarkdown(_urls.SeasonMatch(x.SeasonMatchID))
+                + $"vs {x.OtherTeamName ?? missing}".LinkMarkdown(_urls.SeasonMatch(x.SeasonMatchID))
                 + (x.Result is { } result ? $" · {result} {x.Score}-{x.OtherScore}" : ""))
             .ToList();
         await context.Reply(CommandReplies.Embed($"{t.Team.TeamName} matches", t.Url, CommandReplies.Lines(lines, "No matches yet.")));

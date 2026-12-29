@@ -4,6 +4,7 @@ using GrifballWebApp.Application;
 using GrifballWebApp.Application.Extensions;
 using GrifballWebApp.Application.MatchDetails;
 using GrifballWebApp.Application.SeasonMatchPage;
+using GrifballWebApp.Application.Seasons;
 using NetCord.Rest;
 using DiscordInterfaces;
 using GrifballWebApp.Infrastructure.Discord;
@@ -91,8 +92,9 @@ public class MatchCommandsHandler
             return;
         var page = (await _seasonMatches.GetSeasonMatchPage(id))!;
 
-        var home = page.HomeTeamName ?? "TBD";
-        var away = page.AwayTeamName ?? "TBD";
+        var missing = MissingTeam.Name(page.IsImported);
+        var home = page.HomeTeamName ?? missing;
+        var away = page.AwayTeamName ?? missing;
         var embed = CommandReplies.Embed($"{home} vs {away}", _urls.SeasonMatch(id));
         var games = page.ReportedGames
             .OrderBy(x => x.MatchNumber)

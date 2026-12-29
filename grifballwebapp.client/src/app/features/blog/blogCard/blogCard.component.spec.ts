@@ -87,6 +87,13 @@ describe('BlogCardComponent', () => {
     expect(element().textContent).toContain('TBD vs Blue');
   });
 
+  it("names a team an imported season's match lacks as unknown", async () => {
+    show('match', 31);
+    http.expectOne(request => request.url.startsWith('/api/season-matches/31')).flush({ homeTeamName: 'Red', awayTeamName: null, isImported: true });
+    await fixture.whenStable();
+    expect(element().textContent).toContain('Red vs Unknown team');
+  });
+
   it('names a player with neither a gamertag nor a display name by number', async () => {
     show('player', 7);
     http.expectOne('/api/users/7/stats').flush({ gamertag: null, displayName: null });

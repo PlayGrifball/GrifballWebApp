@@ -150,15 +150,18 @@ public partial class PresencePages(SeasonVisibility visibility, IApplicationDbCo
         return team is null ? null : $"{team.TeamName} ({team.SeasonName})";
     }
 
-    /// <summary>"Reds vs Blues (Season 5)", a side not drawn yet "TBD"; null for a match of a season the public may not see yet.</summary>
+    /// <summary>"Reds vs Blues (Season 5)", a side without a team named by <see cref="MissingTeam"/>; null for a match of a season the public may not see yet.</summary>
     private async Task<string?> MatchName(IQueryable<SeasonMatch> matches, CancellationToken ct)
     {
         var seasons = visibility.Visible(SeasonViewer.Public);
         var match = await matches.AsNoTracking()
             .Where(m => seasons.Any(s => s.SeasonID == m.SeasonID))
-            .Select(m => new { Home = (string?)m.HomeTeam!.TeamName, Away = (string?)m.AwayTeam!.TeamName, m.Season.SeasonName })
+            .Select(m => new { Home = (string?)m.HomeTeam!.TeamName, Away = (string?)m.AwayTeam!.TeamName, m.Season.SeasonName, Imported = m.Season.HistoricalSourceID != null })
             .FirstOrDefaultAsync(ct);
-        return match is null ? null : $"{match.Home ?? "TBD"} vs {match.Away ?? "TBD"} ({match.SeasonName})";
+        if (match is null)
+            return null;
+        var missing = MissingTeam.Name(match.Imported);
+        return $"{match.Home ?? missing} vs {match.Away ?? missing} ({match.SeasonName})";
     }
 
     /// <summary>The route of <paramref name="path"/>: from its "/", without a query, a fragment or a trailing "/"; "/" for none.</summary>
