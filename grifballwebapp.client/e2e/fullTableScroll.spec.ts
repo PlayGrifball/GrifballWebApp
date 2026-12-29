@@ -22,7 +22,7 @@ test('Full table ends on the player stats after the standings above them load la
   await page.setViewportSize({ width: 1280, height: 720 });
   await mockBackend(page, 1500);
   await page.goto('/season/5/leaderboards');
-  await page.getByRole('link', { name: /Full table for Goals/ }).click();
+  await page.getByRole('link', { name: 'Full table for Goals', exact: true }).click();
   await expect(page).toHaveURL(/rankBy=goals/);
 
   // The standings are in (they push the table down), and the page is back on the table
