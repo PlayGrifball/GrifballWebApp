@@ -101,6 +101,9 @@ spec:
                   value: {{ include "grif.backupDir" . | quote }}
                 - name: WAIT_SECONDS
                   value: {{ $m.databaseWaitSeconds | quote }}
+                {{- with include "grif.skipIfDownEnv" . | trim }}
+                {{- . | nindent 16 }}
+                {{- end }}
                 {{- with $m.extraEnv }}
                 {{- toYaml . | nindent 16 }}
                 {{- end }}

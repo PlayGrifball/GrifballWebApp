@@ -456,6 +456,17 @@ it is there), which would leave every step out of time at once.
 {{- $wait -}}
 {{- end }}
 
+{{/*
+The env of the scheduled backup and the retention (files/wait-for-database.sh) that lets them skip a run when the
+database can't be started: only one in the onDemand group, which is meant to be stopped most of the time.
+*/}}
+{{- define "grif.skipIfDownEnv" -}}
+{{- if include "grif.onDemandWakesDatabase" . }}
+- name: SKIP_IF_DOWN
+  value: "true"
+{{- end }}
+{{- end }}
+
 {{/* Sablier's poke strategy for the release's group (onDemand): starts the group, or renews its session. */}}
 {{- define "grif.sablierPokeUrl" -}}
 {{- printf "%s/api/strategies/poke?group=%s&session_duration=%s" (include "grif.sablierUrl" .) (include "grif.onDemandGroup" . | urlquery) (urlquery .Values.onDemand.sessionDuration) -}}

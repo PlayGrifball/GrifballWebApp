@@ -1175,6 +1175,10 @@ onDemand:
   under two minutes is too short for that. Their NetworkPolicies allow `sablierUrl`'s port in
   `onDemand.networkPolicy.sablierNamespace`. With an external database, or the chart's kept running (`exclude`),
   they don't call Sablier.
+- **A backup is skipped when the database can't start.** If it still takes no connection after
+  `migrations.databaseWaitSeconds` (no room on its node, say), the scheduled backup and SQL Server's retention log
+  `Skipped` and succeed: that night has no new backup, and the next run tries again. A database that answers but fails
+  (a wrong password, a damaged database, a failed backup) still fails them, and the migration Job never skips.
 - **`exclude` keeps components running**, by their `app.kubernetes.io/component`: `frontend`, `backend`, `worker`,
   `discord`, `mssql`, `postgres`, `redis`, `ollama`, `sql-exporter`. They get no Sablier labels and keep their
   `replicas`. What an excluded app needs from the chart stays up with it: `backend` and `discord` keep the database,

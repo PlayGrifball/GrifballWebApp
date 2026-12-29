@@ -672,6 +672,32 @@ tests:
         template: templates/networkpolicy.yaml
         documentSelector: { path: metadata.name, value: grif-backup-retention }
 
+  - it: lets the scheduled backup and the retention skip a night the database can't start, but not the migration Job
+    set:
+      onDemand.enabled: true
+      migrations: { databaseWaitSeconds: 900, backup: { scheduled: { enabled: true }, retention: { enabled: true } } }
+    asserts:
+      - contains: { path: "spec.jobTemplate.spec.template.spec.containers[0].env", content: { name: SKIP_IF_DOWN, value: "true" } }
+        template: templates/backup-scheduled.yaml
+      - contains: { path: "spec.jobTemplate.spec.template.spec.containers[0].env", content: { name: SKIP_IF_DOWN, value: "true" } }
+        template: templates/backup-retention.yaml
+      # The whole wait and 5 minutes for the deletes: a shorter deadline fails the Job before it can skip.
+      - equal: { path: spec.jobTemplate.spec.activeDeadlineSeconds, value: 1200 }
+        template: templates/backup-retention.yaml
+      - notContains: { path: "spec.template.spec.initContainers[0].env", content: { name: SKIP_IF_DOWN }, any: true }
+        template: templates/migrations-job.yaml
+
+  - it: fails the scheduled backup and the retention when a database that always runs is down
+    set:
+      migrations.backup: { scheduled: { enabled: true }, retention: { enabled: true } }
+    asserts:
+      - notContains: { path: "spec.jobTemplate.spec.template.spec.containers[0].env", content: { name: SKIP_IF_DOWN }, any: true }
+        template: templates/backup-scheduled.yaml
+      - notContains: { path: "spec.jobTemplate.spec.template.spec.containers[0].env", content: { name: SKIP_IF_DOWN }, any: true }
+        template: templates/backup-retention.yaml
+      - equal: { path: spec.jobTemplate.spec.activeDeadlineSeconds, value: 600 }
+        template: templates/backup-retention.yaml
+
   - it: allows Sablier's port anywhere without a namespace, on the URL's own port
     set:
       onDemand: { enabled: true, sablierUrl: "http://sablier.example:8080/", networkPolicy: { sablierNamespace: "" } }

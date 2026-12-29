@@ -1420,6 +1420,7 @@ migrations:
   # refused, a SUSPECT database, an external host that doesn't resolve, an error it doesn't know): it gives up once
   # one has lasted this long in a row. While the server is only unreachable or still starting, it waits much longer
   # (activeDeadlineSeconds).
+  # With onDemand and the chart's database, the scheduled backup and the retention then skip that run instead of failing.
   databaseWaitSeconds: 300
   # A failed migration is usually deterministic; retries are off. A database that isn't up yet isn't a failure: the
   # Job waits for it (saying why at once, then every 5 minutes) and fails only once a step fails after the database
