@@ -15,7 +15,7 @@ describe('StaffNavComponent', () => {
   });
 
   it("lists the commissioners' pages, and none of the sysadmins'", () => {
-    expect(titles()).toEqual(['Dashboard', 'Seasons', 'Late League', 'Stat Flags', 'Audit Log', 'Excel Exporter']);
+    expect(titles()).toEqual(['Dashboard', 'Seasons', 'Stat Flags', 'Audit Log', 'Excel Exporter']);
     expect(el().querySelector('nav')!.getAttribute('aria-label')).toBe('Commissioner');
   });
 
