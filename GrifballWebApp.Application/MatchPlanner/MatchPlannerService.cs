@@ -67,15 +67,15 @@ public class MatchPlannerService
             .ToListAsync(ct);
 
         var ordered = seasonMatches
-            .OrderBy(x => TeamLabel(x.HomeTeam!))
-            .ThenBy(x => TeamLabel(x.AwayTeam!))
+            .OrderBy(x => TeamLabel(x.HomeTeam))
+            .ThenBy(x => TeamLabel(x.AwayTeam))
             .Select(x => new UnscheduledMatchDto()
             {
                 SeasonMatchID = x.SeasonMatchID,
-                HomeCaptain = CaptainName(x.HomeTeam!),
-                AwayCaptain = CaptainName(x.AwayTeam!),
-                HomeTeam = TeamLabel(x.HomeTeam!),
-                AwayTeam = TeamLabel(x.AwayTeam!),
+                HomeCaptain = CaptainName(x.HomeTeam),
+                AwayCaptain = CaptainName(x.AwayTeam),
+                HomeTeam = TeamLabel(x.HomeTeam),
+                AwayTeam = TeamLabel(x.AwayTeam),
                 Complete = x.IsDecided,
             });
         return ordered.ToList();
@@ -96,10 +96,10 @@ public class MatchPlannerService
             .Select(x => new ScheduledMatchDto()
             {
                 SeasonMatchID = x.SeasonMatchID,
-                HomeCaptain = CaptainName(x.HomeTeam!),
-                AwayCaptain = CaptainName(x.AwayTeam!),
-                HomeTeam = TeamLabel(x.HomeTeam!),
-                AwayTeam = TeamLabel(x.AwayTeam!),
+                HomeCaptain = CaptainName(x.HomeTeam),
+                AwayCaptain = CaptainName(x.AwayTeam),
+                HomeTeam = TeamLabel(x.HomeTeam),
+                AwayTeam = TeamLabel(x.AwayTeam),
                 Complete = x.IsDecided,
                 Time = x.ScheduledTime ?? throw new Exception("No time on season match")
             });
@@ -149,18 +149,24 @@ public class MatchPlannerService
 
     /// <summary>
     /// What the app calls a captain elsewhere (TeamService): gamertag, else Discord name, display name or user name. A captain
-    /// without an Xbox account used to make the whole list fail.
+    /// without an Xbox account used to make the whole list fail. Empty for a team not known (<see cref="UnknownTeam"/>).
     /// </summary>
-    private static string CaptainName(Team team)
+    private static string CaptainName(Team? team)
     {
-        var user = team.Captain?.User;
+        var user = team?.Captain?.User;
         return user?.XboxUser?.Gamertag ?? user?.DiscordUser?.DiscordUsername ?? user?.DisplayName ?? user?.UserName ?? "";
     }
 
+    /// <summary>What a side without a team is called: a regular match is made with both, so only an imported one lacks a team,
+    /// which its source didn't tell.</summary>
+    public const string UnknownTeam = "Unknown team";
+
     /// <summary>A team as the schedule shows it: "Asking Alexandra (Hells Angel cx)"; a team without a captain (most imported
     /// seasons) or named after its captain is its name alone.</summary>
-    private static string TeamLabel(Team team)
+    private static string TeamLabel(Team? team)
     {
+        if (team is null)
+            return UnknownTeam;
         var captain = CaptainName(team);
         return captain.Length == 0 || team.TeamName.Contains(captain, StringComparison.OrdinalIgnoreCase) ? team.TeamName : $"{team.TeamName} ({captain})";
     }

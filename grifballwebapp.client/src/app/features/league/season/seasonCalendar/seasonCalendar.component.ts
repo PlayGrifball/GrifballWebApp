@@ -4,7 +4,7 @@ import { MatSelectModule } from '@angular/material/select';
 import type { CalendarMatchDto, SeasonCalendarDatesDto } from '@api/models';
 import { fromRequiredApiDate } from '@shared/apiDates';
 import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
-import { CalendarMatch, CalendarNote, isForfeit } from '../matchCalendar/calendarMonth';
+import { CalendarMatch, CalendarNote, isForfeit, missingTeam } from '../matchCalendar/calendarMonth';
 import { MatchCalendarComponent } from '../matchCalendar/matchCalendar.component';
 import { SeasonCalendarStore } from './seasonCalendar.store';
 
@@ -13,14 +13,14 @@ export interface CalendarTeam {
   name: string;
 }
 
-/** A season's match as its calendar shows it: both teams (TBD for one still to come), with their scores once it has any. */
-export function seasonCalendarMatch(match: CalendarMatchDto): CalendarMatch {
+/** A season's match as its calendar shows it: both teams (missingTeam for one there isn't), with their scores once it has any. */
+export function seasonCalendarMatch(match: CalendarMatchDto, archived: boolean): CalendarMatch {
   return {
     seasonMatchID: match.seasonMatchID,
     time: fromRequiredApiDate(match.time),
     sides: [
-      { name: match.homeTeamName ?? 'TBD', score: match.homeScore, won: match.homeResult === 'Won' },
-      { name: match.awayTeamName ?? 'TBD', score: match.awayScore, won: match.awayResult === 'Won' },
+      { name: match.homeTeamName ?? missingTeam(archived), score: match.homeScore, won: match.homeResult === 'Won' },
+      { name: match.awayTeamName ?? missingTeam(archived), score: match.awayScore, won: match.awayResult === 'Won' },
     ],
     outcome: null,
     decided: match.homeResult !== null || match.awayResult !== null,
@@ -104,9 +104,10 @@ export class SeasonCalendarComponent {
   readonly archived = computed(() => this.store.dates() === null);
   readonly matches = computed(() => {
     const teamID = this.teamID();
+    const archived = this.archived();
     return this.store.matches()
       .filter(m => teamID === null || m.homeTeamID === teamID || m.awayTeamID === teamID)
-      .map(seasonCalendarMatch);
+      .map(match => seasonCalendarMatch(match, archived));
   });
   readonly notes = computed(() => seasonNotes(this.store.dates()));
 

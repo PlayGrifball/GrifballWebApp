@@ -100,15 +100,21 @@ describe('SeasonCalendarComponent', () => {
 
 describe('seasonCalendarMatch', () => {
   it('has both teams with their scores, the winner marked', () => {
-    const shown = seasonCalendarMatch(match(1, { homeScore: 2, homeResult: 'Won', awayScore: 1, awayResult: 'Loss', playoffs: true, timesRescheduled: 1 }));
+    const shown = seasonCalendarMatch(match(1, { homeScore: 2, homeResult: 'Won', awayScore: 1, awayResult: 'Loss', playoffs: true, timesRescheduled: 1 }), false);
     expect(shown.sides).toEqual([{ name: 'Red Team', score: 2, won: true }, { name: 'Blue Team', score: 1, won: false }]);
     expect([shown.decided, shown.forfeit, shown.playoffs, shown.timesRescheduled, shown.outcome]).toEqual([true, false, true, 1, null]);
     expect(shown.time.toMillis()).toBe(Date.parse('2026-12-02T19:30:00Z'));
   });
 
-  it('has TBD for a team still to come, and says a forfeit', () => {
-    expect(seasonCalendarMatch(match(1, { homeTeamID: null, homeTeamName: null, awayTeamID: null, awayTeamName: null })).sides.map(s => s.name)).toEqual(['TBD', 'TBD']);
-    expect(seasonCalendarMatch(match(1, { homeResult: 'Forfeit', awayResult: 'Won' })).forfeit).toBeTrue();
+  it("has TBD for a team still to come, and an unknown one in an imported season", () => {
+    const names = (archived: boolean) => seasonCalendarMatch(match(1, { awayTeamID: null, awayTeamName: null }), archived).sides.map(s => s.name);
+    expect(names(false)).toEqual(['Red Team', 'TBD']);
+    expect(names(true)).toEqual(['Red Team', 'Unknown team']);
+    expect(seasonCalendarMatch(match(1, { homeTeamID: null, homeTeamName: null }), true).sides.map(s => s.name)).toEqual(['Unknown team', 'Blue Team']);
+  });
+
+  it('says a forfeit', () => {
+    expect(seasonCalendarMatch(match(1, { homeResult: 'Forfeit', awayResult: 'Won' }), false).forfeit).toBeTrue();
   });
 });
 

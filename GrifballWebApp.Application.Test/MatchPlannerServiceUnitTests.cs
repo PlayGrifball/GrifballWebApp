@@ -204,6 +204,29 @@ internal sealed class MatchPlannerServiceUnitTests : ApplicationDbContextTests
     }
 
     [Test]
+    public async Task GetScheduledAndUnscheduledMatches_NameASideWithoutATeam_Unknown()
+    {
+        await SeedSeason();
+        var a = await SeedTeam("A");
+        Context.SeasonMatches.AddRange(
+            SeasonMatch.Seed(SeasonID, a.TeamID, null, scheduledTime: MatchDay),
+            SeasonMatch.Seed(SeasonID, null, null));
+        await Context.SaveChangesAsync();
+
+        var scheduled = (await _service.GetScheduledMatches(SeasonID)).Single();
+        var unscheduled = (await _service.GetUnscheduledMatches(SeasonID)).Single();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(scheduled.HomeTeam, Is.EqualTo("A"));
+            Assert.That(scheduled.AwayTeam, Is.EqualTo(MatchPlannerService.UnknownTeam));
+            Assert.That(scheduled.AwayCaptain, Is.Empty);
+            Assert.That(unscheduled.HomeTeam, Is.EqualTo(MatchPlannerService.UnknownTeam));
+            Assert.That(unscheduled.AwayTeam, Is.EqualTo(MatchPlannerService.UnknownTeam));
+        }
+    }
+
+    [Test]
     public async Task GetScheduledMatches_OrdersByScheduledTimeAndExcludesUnscheduled()
     {
         await SeedSeason();

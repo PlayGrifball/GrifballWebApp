@@ -47,12 +47,20 @@ export type MatchPageMode =
 const IDLE: MatchPageMode = { kind: 'idle' };
 
 /**
+ * What a side without a team is called: a playoff match without a result waits for the matches before it to send one on;
+ * any other lacks one only in an imported season, whose source didn't tell it.
+ */
+export function missingTeam(match: SeasonMatchPageDto): string {
+  return match.isPlayoff && match.decidedBy === null ? 'TBD' : 'Unknown team';
+}
+
+/**
  * The season match as search results and link previews show it: the two teams (and the series score once decided),
  * then the season and the result or when it is scheduled.
  */
 export function describeSeasonMatch(match: SeasonMatchPageDto): PageDescription {
-  const home = match.homeTeamName ?? 'TBD';
-  const away = match.awayTeamName ?? 'TBD';
+  const home = match.homeTeamName ?? missingTeam(match);
+  const away = match.awayTeamName ?? missingTeam(match);
   let title = `${home} vs ${away}`;
   if (match.decidedBy === 'Games' && match.homeTeamScore != null && match.awayTeamScore != null)
     title = `${home} ${match.homeTeamScore}–${match.awayTeamScore} ${away}`;
@@ -173,6 +181,7 @@ export class SeasonMatchComponent {
   readonly canUndo = computed(() => this.seasonMatch()?.canUndo ?? false);
 
   /** A result is in (or a BYE decided the match), as the server says. */
+  readonly missingTeam = missingTeam;
   readonly isDecided = computed(() => (this.seasonMatch()?.decidedBy ?? null) !== null);
 
   /**

@@ -1,12 +1,12 @@
-import { CalendarMatch, isForfeit } from '../matchCalendar/calendarMonth';
+import { CalendarMatch, isForfeit, missingTeam } from '../matchCalendar/calendarMonth';
 import type { MatchDto } from './team.store';
 
 /** The team's matches with a time as its calendar shows them: who it plays, and how it went. A BYE is never played, so it is left out. */
-export function teamCalendarMatches(matches: readonly MatchDto[]): CalendarMatch[] {
+export function teamCalendarMatches(matches: readonly MatchDto[], archived: boolean): CalendarMatch[] {
   return matches.flatMap(match => match.scheduledTime === null || match.result === 'Bye' || match.otherResult === 'Bye' ? [] : [{
     seasonMatchID: match.seasonMatchID,
     time: match.scheduledTime,
-    sides: [{ name: `vs ${match.otherTeamName ?? 'TBD'}`, score: null, won: false }],
+    sides: [{ name: `vs ${match.otherTeamName ?? missingTeam(archived)}`, score: null, won: false }],
     outcome: outcomeOf(match),
     decided: match.result !== null || match.otherResult !== null,
     forfeit: isForfeit(match.result, match.otherResult),
