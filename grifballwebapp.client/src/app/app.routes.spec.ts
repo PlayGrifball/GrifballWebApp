@@ -4,7 +4,7 @@ import { HomeComponent } from './features/home/home.component';
 import { SeasonComponent } from './features/league/season/season.component';
 import { SignupsComponent } from './features/league/signups/signups.component';
 import { SignupFormComponent } from './features/league/signupForm/signupForm.component';
-import { TeamBuilderComponent } from './features/draft/teamBuilder/teamBuilder.component';
+import { DraftBoardComponent } from './features/draft/draftBoard/draftBoard.component';
 import { SeasonTeamsComponent } from './features/league/season/seasonTeams/seasonTeams.component';
 import { TeamComponent } from './features/league/season/team/team.component';
 import { SeasonLeaderboardsComponent } from './features/league/season/seasonLeaderboards/seasonLeaderboards.component';
@@ -247,7 +247,7 @@ describe('APP_ROUTES lazy loading', () => {
     'season/:seasonID/signups': SignupsComponent,
     'season/:seasonID/signupForm': SignupFormComponent,
     'season/:seasonID/teams': SeasonTeamsComponent,
-    'season/:seasonID/draft': TeamBuilderComponent,
+    'season/:seasonID/draft': DraftBoardComponent,
     'season/:seasonID/team/:teamID': TeamComponent,
     'season/:seasonID/leaderboards': SeasonLeaderboardsComponent,
     'season/:seasonID/playergrades': PlayerGradesComponent,

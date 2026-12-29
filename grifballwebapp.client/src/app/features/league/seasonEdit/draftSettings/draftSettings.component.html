@@ -1,0 +1,47 @@
+<section class="hud-panel hud-form-group" aria-labelledby="season-draft">
+  <h2 id="season-draft" class="hud-kicker">Draft</h2>
+  <mat-form-field appearance="outline">
+    <mat-label>Draft type</mat-label>
+    <mat-select [ngModel]="model().draftType" (ngModelChange)="patch({ draftType: $event })" name="draftType">
+      <mat-option value="Snake">Snake: the captains pick in turn</mat-option>
+      <mat-option value="Bid">Bid: the captains bid on the players</mat-option>
+    </mat-select>
+    <mat-hint>It can change until the draft starts.</mat-hint>
+  </mat-form-field>
+
+  @if (model().draftType === 'Bid') {
+  <div class="hud-field-grid">
+    <mat-form-field appearance="outline">
+      <mat-label>Money</mat-label>
+      <input matInput type="number" required min="0" max="1000000" [ngModel]="model().budget" (ngModelChange)="patch({ budget: $event })" name="budget">
+      <mat-hint>Each captain's, before their own value comes out of it.</mat-hint>
+    </mat-form-field>
+    <mat-form-field appearance="outline">
+      <mat-label>Team size</mat-label>
+      <input matInput type="number" required min="2" max="20" [ngModel]="model().teamSize" (ngModelChange)="patch({ teamSize: $event })" name="teamSize">
+      <mat-hint>The captain and the players bought.</mat-hint>
+    </mat-form-field>
+    <mat-form-field appearance="outline">
+      <mat-label>Lowest bid</mat-label>
+      <input matInput type="number" required min="1" max="1000000" [ngModel]="model().minimumBid" (ngModelChange)="patch({ minimumBid: $event })" name="minimumBid">
+      <mat-hint>A player with a higher value starts there.</mat-hint>
+    </mat-form-field>
+    <mat-form-field appearance="outline">
+      <mat-label>Lowest raise</mat-label>
+      <input matInput type="number" required min="1" max="1000000" [ngModel]="model().minimumRaise" (ngModelChange)="patch({ minimumRaise: $event })" name="minimumRaise">
+      <mat-hint>The least a bid adds to the last.</mat-hint>
+    </mat-form-field>
+    <mat-form-field appearance="outline">
+      <mat-label>Seconds a bid stands</mat-label>
+      <input matInput type="number" required min="10" max="604800" [ngModel]="model().bidSeconds" (ngModelChange)="patch({ bidSeconds: $event })" name="bidSeconds">
+      <mat-hint>Unbeaten this long, it wins the player.</mat-hint>
+    </mat-form-field>
+    <mat-form-field appearance="outline">
+      <mat-label>Extra picks</mat-label>
+      <input matInput type="number" required min="0" max="20" [ngModel]="model().extraPicks" (ngModelChange)="patch({ extraPicks: $event })" name="extraPicks">
+      <mat-hint>Players nobody bought that each team may pick after.</mat-hint>
+    </mat-form-field>
+  </div>
+  <p class="hud-muted">The players' and captains' values are set on the draft board, before the captains are locked.</p>
+  }
+</section>

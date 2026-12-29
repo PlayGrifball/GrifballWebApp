@@ -3,7 +3,7 @@ import { MatListModule } from '@angular/material/list';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, numberAttribute, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { TeamResponseDto } from '@api/models';
-import type { TeamsPlayerDto } from '@api/models';
+import type { BidTeamDto, CaptainDto, TeamsPlayerDto } from '@api/models';
 import { DndDropEvent, DndModule } from 'ngx-drag-drop';
 import { GrabbedPlayer, GrabbedThing, GrabbedThingTypes } from './personStatus';
 import { AccountService } from '@core/auth/account.service';
@@ -11,6 +11,8 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { SeasonTabsComponent } from '../../league';
 import { DraftHelperComponent } from '../draftHelper/draftHelper.component';
+import { BidDraftComponent } from '../bidDraft/bidDraft.component';
+import { BidDraftStore } from '../bidDraft/bidDraft.store';
 import { TeamBuilderStore } from './teamBuilder.store';
 import { DraftPresenceStore } from './draftPresence.store';
 import { AppLog } from '@core/telemetry/appLog';
@@ -28,6 +30,7 @@ import { SourceButtonComponent } from '@shared/sourceButton/sourceButton.compone
         MatCardModule,
         RouterLink,
         DraftHelperComponent,
+        BidDraftComponent,
         SkeletonComponent,
         SourceButtonComponent,
     ],
@@ -67,7 +70,17 @@ export class TeamBuilderComponent {
   readonly captainLocked = this.store.captainLocked;
   readonly teams = this.store.teams;
   readonly playerPool = this.store.playerPool;
-  readonly onDeck = this.store.onDeck;
+  /** The season's bid draft, where the page has one (DraftBoardComponent provides it). */
+  private readonly bids = inject(BidDraftStore, { optional: true });
+  /** The bid draft's board; null for a season drafted in turns. */
+  readonly bidDraft = computed(() => this.bids?.board() ?? null);
+  /** The players are up for bids: no one is on deck, and the pool is the bid draft's list. */
+  readonly bidding = computed(() => this.bidDraft()?.stage === 'Bidding');
+  /** Whose pick it is; a bid draft's is the server's to say (who began with the most money picks first). */
+  readonly onDeck = computed<CaptainDto | null>(() => {
+    const bids = this.bidDraft();
+    return bids ? this.teams().find(t => t.captain.personID === bids.onDeckCaptainID)?.captain ?? null : this.store.onDeck();
+  });
 
   private grabbedThing: GrabbedThing = GrabbedThing.AvailablePlayer;
 
@@ -78,7 +91,11 @@ export class TeamBuilderComponent {
     if (this.playerPool().length === 0)
       return "Player pool is empty";
     const onDeck = this.onDeck();
-    return onDeck ? onDeck.name + " is on deck" : "The draft starts once the captains are locked";
+    if (onDeck)
+      return onDeck.name + " is on deck";
+    if (this.bidding())
+      return "The players are up for bids";
+    return this.bidDraft()?.stage === 'Over' ? "The draft is over" : "The draft starts once the captains are locked";
   });
 
   /** The drag data for each pick (team and player), built once per change instead of per render. */
@@ -116,6 +133,10 @@ export class TeamBuilderComponent {
       const shown = this.shownSeasonID();
       untracked(() => this.presence.show(route, shown));
     });
+    effect(() => {
+      const shown = this.shownSeasonID();
+      untracked(() => this.bids?.open(shown));
+    });
     // A reload or a refused save can take the dragged element away, and then no dragend comes: what moved is no longer dragged
     effect(() => {
       const grabbed = this.grabbed();
@@ -131,6 +152,16 @@ export class TeamBuilderComponent {
 
   lockCaptainsButtonClicked(): void {
     this.store.toggleCaptainLock();
+  }
+
+  /** A captain's money in a bid draft; none for a season drafted in turns. */
+  money(teamID: number): BidTeamDto | undefined {
+    return this.bids?.teams().get(teamID);
+  }
+
+  /** Staff end the bidding, or open it again. */
+  endBidding(ended: boolean): void {
+    this.bids?.endBidding(ended);
   }
 
   onDragStart(item: GrabbedThingTypes, event: DragEvent, kind: GrabbedThing) {

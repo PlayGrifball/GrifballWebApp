@@ -12,6 +12,7 @@ import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatSelectModule } from '@angular/material/select';
 import { provideDatePickers } from '@shared/datePickers';
 import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
+import { DraftSettingsComponent } from './draftSettings/draftSettings.component';
 import { SeasonEditStore } from './seasonEdit.store';
 
 /** A new season: in the main league, its game still to choose. */
@@ -30,6 +31,7 @@ const newSeason = (): SeasonSettings => ({ leagueID: 1, gameVersionID: null, div
         MatCheckboxModule,
         MatSelectModule,
         SkeletonComponent,
+        DraftSettingsComponent,
     ],
     templateUrl: './seasonEdit.component.html',
     styleUrl: './seasonEdit.component.scss',
@@ -40,6 +42,8 @@ export class SeasonEditComponent implements OnInit {
   private readonly store = inject(SeasonEditStore);
 
   readonly seasonForm = viewChild.required<NgForm>('seasonForm');
+  /** The draft's section, which saves its own once the season is saved (a new one has no ID before). */
+  private readonly draftSettings = viewChild(DraftSettingsComponent);
 
   /** The :seasonID of the route (0: a new season). Angular keeps this page when only it changes, so a new one resets
    * the form to that season. */
@@ -102,6 +106,9 @@ export class SeasonEditComponent implements OnInit {
       return;
     }
 
-    this.store.save(this.model(), seasonID => this.patch({ seasonID }));
+    this.store.save(this.model(), seasonID => {
+      this.patch({ seasonID });
+      this.draftSettings()?.save(seasonID);
+    });
   }
 }

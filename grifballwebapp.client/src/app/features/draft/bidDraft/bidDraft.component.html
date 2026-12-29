@@ -1,0 +1,90 @@
+@if (board().stage === 'Bidding') {
+<h2 class="hud-h2">Players Up for Bids</h2>
+
+<p class="hud-muted">
+  Bids start at {{ rules().minimumBid }} and go up by {{ rules().minimumRaise }} or more. The highest bid wins the player once it has
+  stood for {{ rules().bidSeconds }} seconds. A captain keeps {{ rules().minimumBid }} for each place still to fill.
+</p>
+
+@if (isStaff()) {
+<mat-form-field appearance="outline" class="hud-field-inline" subscriptSizing="dynamic">
+  <mat-label>Bid for</mat-label>
+  <mat-select [value]="chosenCaptain()" (selectionChange)="chosenCaptain.set($event.value)">
+    @for (team of board().teams; track team.captainID) {
+    <mat-option [value]="team.captainID">{{ team.teamName }}</mat-option>
+    }
+  </mat-select>
+</mat-form-field>
+}
+
+@if (bidder(); as team) {
+<p class="money" role="status">
+  <strong>{{ team.teamName }}</strong>: {{ team.left }} left of {{ team.budget }}, {{ team.placesLeft }} {{ team.placesLeft === 1 ? 'place' : 'places' }} to fill,
+  next bid {{ team.highestNextBid }} at most
+</p>
+}
+
+<ul class="players">
+  @for (player of players(); track player.personID) {
+  <li class="player" [class.mine]="bidder() && player.teamID === bidder()?.teamID">
+    <div class="who">
+      <a class="hud-text-link" [routerLink]="['/profile', player.personID]">{{ player.name }}</a>
+      @if (player.value !== null) {
+      <span class="hud-label">Value {{ player.value }}</span>
+      }
+    </div>
+    <div class="highest">
+      @if (player.highestBid !== null) {
+      <span class="hud-num amount">{{ player.highestBid }}</span>
+      <span class="team">{{ teams().get(player.teamID ?? 0)?.teamName }}</span>
+      <span class="hud-label hud-label--accent left">{{ left(player) }}</span>
+      } @else {
+      <span class="hud-muted">No bid yet</span>
+      }
+    </div>
+    @if (bidder()) {
+    <div class="act">
+      @if (cannotBid(player); as reason) {
+      <span class="hud-label">{{ reason }}</span>
+      } @else {
+      <input class="number" type="number" [attr.aria-label]="'Your bid on ' + player.name" [min]="player.lowestBid" [step]="rules().minimumRaise"
+             [value]="amount(player)" (change)="type(player, $event)" (keyup.enter)="type(player, $event); bid(player)">
+      <button mat-flat-button type="button" [attr.aria-label]="'Bid on ' + player.name" (click)="bid(player)">Bid</button>
+      }
+      @if (isStaff() && player.highestBid !== null) {
+      <button mat-stroked-button type="button" [attr.aria-label]="'Take the bid on ' + player.name + ' away'" (click)="removeBid(player)">Take away</button>
+      }
+    </div>
+    } @else if (isStaff() && player.highestBid !== null) {
+    <div class="act">
+      <button mat-stroked-button type="button" [attr.aria-label]="'Take the bid on ' + player.name + ' away'" (click)="removeBid(player)">Take away</button>
+    </div>
+    }
+  </li>
+  }
+</ul>
+}
+
+@if (board().stage === 'Waiting' && isStaff()) {
+<h2 class="hud-h2">Player Values</h2>
+<p class="hud-muted">
+  A captain's value comes out of their {{ rules().budget }}. Any other player's is the lowest bid on them; leave it empty for {{ rules().minimumBid }}.
+</p>
+<ul class="players">
+  @for (player of board().players; track player.personID) {
+  <li class="player">
+    <div class="who">
+      {{ player.name }}
+      @if (player.isCaptain) {
+      <span class="hud-label hud-label--gold">Captain</span>
+      }
+    </div>
+    <div class="act">
+      <input class="number" type="number" min="0" [max]="rules().budget" [attr.aria-label]="'Value of ' + player.name"
+             [value]="value(player) ?? ''" (input)="typeValue(player, $event)">
+    </div>
+  </li>
+  }
+</ul>
+<button mat-flat-button type="button" [disabled]="!valuesChanged()" (click)="saveValues()">Save Values</button>
+}

@@ -13,6 +13,13 @@
 <button mat-flat-button color="primary" (click)="lockCaptainsButtonClicked()">
   {{captainLocked() ? 'Unlock Captains' : 'Lock Captains'}}
 </button>
+@if (bidDraft(); as bids) {
+@if (bids.stage === 'Bidding') {
+<button mat-stroked-button class="end-bidding" (click)="endBidding(true)">End Bidding</button>
+} @else if (bids.biddingEnded) {
+<button mat-stroked-button class="end-bidding" (click)="endBidding(false)">Reopen Bidding</button>
+}
+}
 }
 
 <p class="hud-label hud-label--accent" role="status">{{statusText()}}</p>
@@ -74,6 +81,10 @@
       <mat-card-subtitle>Captain: <a [routerLink]="['/profile', item.captain.personID]" draggable="false">{{ item.captain.name }}</a>@if (item.captain.region) {<span class="player-region"> · {{ item.captain.region }}</span>}</mat-card-subtitle>
     </mat-card-header>
 
+    @if (money(item.teamID); as money) {
+    <p class="money"><strong>{{ money.left }}</strong> left of {{ money.budget }}@if (money.placesLeft > 0) {<span> · {{ money.placesLeft }} {{ money.placesLeft === 1 ? 'place' : 'places' }}</span>}</p>
+    }
+
     <mat-card-content class="players-area" (dndDrop)="onDropPickInTeam($event, item)"
                       [dndDropzone]="['availablePlayer', 'player']"
                       [dndDisableIf]="DisableDraggingPlayerToTeam(item)"
@@ -88,7 +99,7 @@
            [dndType]="'player'"
            (dndStart)="onDragStart(player, $event, GrabbedThing.Player)"
             (dndEnd)="onDragEnd()">
-        {{ player.round }} {{ player.name }}@if (player.region) {<span class="player-region"> · {{ player.region }}</span>}
+        {{ player.round }} {{ player.name }}@if (player.region) {<span class="player-region"> · {{ player.region }}</span>}@if (player.winningBid != null) {<strong class="price"> · {{ player.winningBid }}</strong>}
       </div>
       }
     </mat-card-content>
@@ -97,6 +108,11 @@
 
 </div>
 
+@if (bidDraft(); as bids) {
+<app-bid-draft [board]="bids" />
+}
+
+@if (!bidding()) {
 <h2 class="hud-h2">Draft Pool</h2>
 
 @if (!draftSettled()) {
@@ -128,8 +144,9 @@
   </mat-list-item>
   }
 </mat-list>
+}
 
-@if (shownSeasonID() > 0 && draftLoaded()) {
+@if (shownSeasonID() > 0 && draftLoaded() && !bidding()) {
 <app-draft-helper [seasonID]="shownSeasonID()" [draftKey]="draftKey()" />
 }
 

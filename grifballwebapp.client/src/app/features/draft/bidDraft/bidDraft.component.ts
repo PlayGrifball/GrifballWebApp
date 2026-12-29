@@ -1,0 +1,143 @@
+import { isPlatformBrowser } from '@angular/common';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, linkedSignal, PLATFORM_ID, signal } from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatSelectModule } from '@angular/material/select';
+import { RouterLink } from '@angular/router';
+import type { BidDraftDto, BidPlayerDto } from '@api/models';
+import { AccountService } from '@core/auth/account.service';
+import { BidDraftStore } from './bidDraft.store';
+
+/** The time left as minutes and seconds ("1:05"), or hours too. */
+export function timeLeft(ms: number): string {
+  const seconds = Math.max(0, Math.ceil(ms / 1000));
+  const two = (n: number) => `${n}`.padStart(2, '0');
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor(seconds / 60) % 60;
+  return hours > 0 ? `${hours}:${two(minutes)}:${two(seconds % 60)}` : `${minutes}:${two(seconds % 60)}`;
+}
+
+/**
+ * The players of a bid draft: each one's highest bid and how long it has to stand, with a bid to make for a captain, or by
+ * staff for any. Before the draft starts, staff set what the players and captains are worth here.
+ */
+@Component({
+  selector: 'app-bid-draft',
+  imports: [MatButtonModule, MatFormFieldModule, MatSelectModule, RouterLink],
+  templateUrl: './bidDraft.component.html',
+  styleUrl: './bidDraft.component.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class BidDraftComponent {
+  private readonly store = inject(BidDraftStore);
+  private readonly account = inject(AccountService);
+
+  /** The bid draft shown: the store's, once there is one. */
+  readonly board = input.required<BidDraftDto>();
+
+  readonly isStaff = this.account.isEventOrganizer;
+  readonly rules = computed(() => this.board().settings);
+  readonly players = computed(() => this.board().players.filter(p => !p.isCaptain));
+  readonly teams = this.store.teams;
+
+  /** The viewer's own team, when they are a captain. */
+  private readonly ownTeam = computed(() => this.board().teams.find(t => t.captainID === this.account.personID()));
+  /** Staff's choice of the captain they bid for; else their own team, if they have one. */
+  readonly chosenCaptain = linkedSignal<number | undefined, number | null>({
+    source: () => this.ownTeam()?.captainID,
+    computation: (own, previous) => previous?.value ?? own ?? null,
+  });
+  /** The team the viewer's bids are for; none for someone who can't bid. */
+  readonly bidder = computed(() => this.isStaff()
+    ? this.board().teams.find(t => t.captainID === this.chosenCaptain())
+    : this.ownTeam());
+
+  /** What the viewer typed for each player, until their bid is made. */
+  private readonly typed = signal<ReadonlyMap<number, number>>(new Map());
+
+  /** This browser's time, each second while a bid is open. */
+  private readonly now = signal(Date.now());
+  private readonly hasOpenBids = computed(() => this.board().players.some(p => p.endsAt !== null));
+
+  /** What staff typed for the values, over the ones saved. */
+  private readonly values = signal<ReadonlyMap<number, number | null>>(new Map());
+  readonly valuesChanged = computed(() => this.values().size > 0);
+
+  constructor() {
+    if (isPlatformBrowser(inject(PLATFORM_ID))) {
+      let timer: ReturnType<typeof setInterval> | undefined;
+      effect(() => {
+        clearInterval(timer);
+        if (this.hasOpenBids())
+          timer = setInterval(() => this.now.set(Date.now()), 1000);
+      });
+      inject(DestroyRef).onDestroy(() => clearInterval(timer));
+    }
+  }
+
+  /** How long the player's highest bid still has to stand. */
+  left(player: BidPlayerDto): string {
+    if (player.highestBid === null)
+      return '';
+    if (player.endsAt === null)
+      return 'Paused';
+    const ms = new Date(player.endsAt).getTime() - this.now() - this.store.clockAhead();
+    return ms > 0 ? timeLeft(ms) : 'Time is up';
+  }
+
+  /** The bid to make on a player: what was typed, or the lowest they take. */
+  amount(player: BidPlayerDto): number {
+    return Math.max(this.typed().get(player.personID) ?? 0, player.lowestBid);
+  }
+
+  type(player: BidPlayerDto, event: Event): void {
+    const amount = (event.target as HTMLInputElement).valueAsNumber;
+    this.typed.update(typed => new Map(typed).set(player.personID, Number.isFinite(amount) ? amount : 0));
+  }
+
+  /** Why the viewer's team can't bid on the player now; empty: it can. */
+  cannotBid(player: BidPlayerDto): string {
+    const team = this.bidder();
+    if (!team)
+      return 'Choose a captain';
+    if (player.teamID === team.teamID)
+      return 'Highest bid';
+    if (team.placesLeft === 0)
+      return 'No place left';
+    if (player.lowestBid > team.highestNextBid)
+      return 'Not enough money';
+    return '';
+  }
+
+  bid(player: BidPlayerDto): void {
+    const team = this.bidder();
+    if (!team || this.cannotBid(player))
+      return;
+    this.store.bid(player.personID, this.amount(player), team.captainID);
+    this.typed.update(typed => {
+      const next = new Map(typed);
+      next.delete(player.personID);
+      return next;
+    });
+  }
+
+  removeBid(player: BidPlayerDto): void {
+    this.store.removeBid(player.personID);
+  }
+
+  /** A player's value as staff typed it, else as it is saved. */
+  value(player: BidPlayerDto): number | null {
+    const typed = this.values().get(player.personID);
+    return typed === undefined ? player.value : typed;
+  }
+
+  typeValue(player: BidPlayerDto, event: Event): void {
+    const value = (event.target as HTMLInputElement).valueAsNumber;
+    this.values.update(values => new Map(values).set(player.personID, Number.isFinite(value) ? value : null));
+  }
+
+  saveValues(): void {
+    const values = [...this.values()].map(([personID, value]) => ({ personID, value }));
+    this.store.setValues(values, () => this.values.set(new Map()));
+  }
+}
