@@ -234,7 +234,7 @@ public class BidDraftCommandsHandler
 /// <summary>The choices for a bid draft's player option: those still up, then the captains.</summary>
 public class DraftPlayerAutocomplete(BidDraftCommandsHandler bids) : IAutocompleteProvider<AutocompleteInteractionContext>
 {
-    public async ValueTask<IEnumerable<ApplicationCommandOptionChoiceProperties>?> GetChoicesAsync(ApplicationCommandInteractionDataOption option,
+    public async ValueTask<IEnumerable<ApplicationCommandOptionChoiceProperties>?> GetChoicesAsync(NetCord.ApplicationCommandInteractionDataOption option,
         AutocompleteInteractionContext context)
         => await bids.Choices(option.Value, context.User.Id, captains: false);
 }
@@ -242,7 +242,7 @@ public class DraftPlayerAutocomplete(BidDraftCommandsHandler bids) : IAutocomple
 /// <summary>The choices for a bid draft's captain option.</summary>
 public class DraftCaptainAutocomplete(BidDraftCommandsHandler bids) : IAutocompleteProvider<AutocompleteInteractionContext>
 {
-    public async ValueTask<IEnumerable<ApplicationCommandOptionChoiceProperties>?> GetChoicesAsync(ApplicationCommandInteractionDataOption option,
+    public async ValueTask<IEnumerable<ApplicationCommandOptionChoiceProperties>?> GetChoicesAsync(NetCord.ApplicationCommandInteractionDataOption option,
         AutocompleteInteractionContext context)
         => await bids.Choices(option.Value, context.User.Id, captains: true);
 }
