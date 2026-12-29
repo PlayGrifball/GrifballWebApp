@@ -335,9 +335,8 @@ export const APP_ROUTES: Routes = [
     path: 'court-models',
     loadComponent: () => import('./features/admin/courtModels/courtModels.component').then(m => m.CourtModelsComponent),
     title: 'Court Models',
-    // Commissioners or sysadmins, matching the API's role check
-    canActivate: [isStaffGuard],
-    data: COMMISSIONER_AREA
+    canActivate: [isSysAdminGuard],
+    data: SYSADMIN_AREA
   },
   {
     path: 'reschedule-request/:seasonMatchID',

@@ -11372,7 +11372,7 @@
         "tags": [
           "StaffCourtModels"
         ],
-        "summary": "Every map version replays were played on with where its court model stands, in the order the film job\n            renders them. Commissioners and sysadmins only.",
+        "summary": "Every map version replays were played on with where its court model stands, in the order the film job\n            renders them. Sysadmins only.",
         "operationId": "GetCourtModelQueue",
         "responses": {
           "200": {
@@ -11421,7 +11421,7 @@
         "tags": [
           "StaffCourtModels"
         ],
-        "summary": "Puts a map version at the very front of the queue, ahead of the ones asked for before. 404 when no replay\n            was played on it, 409 when it is being rendered or already finished. Commissioners and sysadmins only. A normal\n            staff write (it only orders the film job's own work), so a token may call it too.",
+        "summary": "Puts a map version at the very front of the queue, ahead of the ones asked for before. 404 when no replay\n            was played on it, 409 when it is being rendered or already finished. Sysadmins only. A normal\n            staff write (it only orders the film job's own work), so a token may call it too.",
         "operationId": "RenderCourtModelNext",
         "parameters": [
           {
@@ -11500,7 +11500,7 @@
         "tags": [
           "StaffCourtModels"
         ],
-        "summary": "Has a finished court model made once more, at the very front of the queue; the one it has is served until\n            the new one is done. 404 when no replay was played on the map version, 409 when its model is not finished.\n            Commissioners and sysadmins only. A normal staff write, so a token may call it too.",
+        "summary": "Has a finished court model made once more, at the very front of the queue; the one it has is served until\n            the new one is done. 404 when no replay was played on the map version, 409 when its model is not finished.\n            Sysadmins only. A normal staff write, so a token may call it too.",
         "operationId": "RenderCourtModelAgain",
         "parameters": [
           {
@@ -11579,7 +11579,7 @@
         "tags": [
           "StaffCourtModels"
         ],
-        "summary": "Takes back the staff's ask for a map version: it waits its own turn again (a finished one is not made\n            again). Nothing to do when it was not asked for. Commissioners and sysadmins only. A normal staff write, so a\n            token may call it too.",
+        "summary": "Takes back the staff's ask for a map version: it waits its own turn again (a finished one is not made\n            again). Nothing to do when it was not asked for. Sysadmins only. A normal staff write, so a\n            token may call it too.",
         "operationId": "CancelCourtModelRenderNext",
         "parameters": [
           {

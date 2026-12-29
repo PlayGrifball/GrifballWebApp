@@ -31,7 +31,7 @@ export class StaffCourtModelsService extends BaseService {
 
   /**
    * Every map version replays were played on with where its court model stands, in the order the film job
-   *             renders them. Commissioners and sysadmins only.
+   *             renders them. Sysadmins only.
    *
    *
    *
@@ -47,7 +47,7 @@ export class StaffCourtModelsService extends BaseService {
 
   /**
    * Every map version replays were played on with where its court model stands, in the order the film job
-   *             renders them. Commissioners and sysadmins only.
+   *             renders them. Sysadmins only.
    *
    *
    *
@@ -68,7 +68,7 @@ export class StaffCourtModelsService extends BaseService {
 
   /**
    * Puts a map version at the very front of the queue, ahead of the ones asked for before. 404 when no replay
-   *             was played on it, 409 when it is being rendered or already finished. Commissioners and sysadmins only. A normal
+   *             was played on it, 409 when it is being rendered or already finished. Sysadmins only. A normal
    *             staff write (it only orders the film job's own work), so a token may call it too.
    *
    *
@@ -85,7 +85,7 @@ export class StaffCourtModelsService extends BaseService {
 
   /**
    * Puts a map version at the very front of the queue, ahead of the ones asked for before. 404 when no replay
-   *             was played on it, 409 when it is being rendered or already finished. Commissioners and sysadmins only. A normal
+   *             was played on it, 409 when it is being rendered or already finished. Sysadmins only. A normal
    *             staff write (it only orders the film job's own work), so a token may call it too.
    *
    *
@@ -108,7 +108,7 @@ export class StaffCourtModelsService extends BaseService {
   /**
    * Has a finished court model made once more, at the very front of the queue; the one it has is served until
    *             the new one is done. 404 when no replay was played on the map version, 409 when its model is not finished.
-   *             Commissioners and sysadmins only. A normal staff write, so a token may call it too.
+   *             Sysadmins only. A normal staff write, so a token may call it too.
    *
    *
    *
@@ -125,7 +125,7 @@ export class StaffCourtModelsService extends BaseService {
   /**
    * Has a finished court model made once more, at the very front of the queue; the one it has is served until
    *             the new one is done. 404 when no replay was played on the map version, 409 when its model is not finished.
-   *             Commissioners and sysadmins only. A normal staff write, so a token may call it too.
+   *             Sysadmins only. A normal staff write, so a token may call it too.
    *
    *
    *
@@ -146,7 +146,7 @@ export class StaffCourtModelsService extends BaseService {
 
   /**
    * Takes back the staff's ask for a map version: it waits its own turn again (a finished one is not made
-   *             again). Nothing to do when it was not asked for. Commissioners and sysadmins only. A normal staff write, so a
+   *             again). Nothing to do when it was not asked for. Sysadmins only. A normal staff write, so a
    *             token may call it too.
    *
    *
@@ -163,7 +163,7 @@ export class StaffCourtModelsService extends BaseService {
 
   /**
    * Takes back the staff's ask for a map version: it waits its own turn again (a finished one is not made
-   *             again). Nothing to do when it was not asked for. Commissioners and sysadmins only. A normal staff write, so a
+   *             again). Nothing to do when it was not asked for. Sysadmins only. A normal staff write, so a
    *             token may call it too.
    *
    *
