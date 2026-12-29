@@ -26,6 +26,8 @@ export class SeasonSettings {
   copyAvailability: boolean = false;
   copySignups: boolean = false;
   copyTeams: boolean = false;
+  /** Also start the season's rules text from the season copied from: a draft copy, nothing shared. */
+  copyRules: boolean = false;
 }
 
 /** A season as the API sends it (dates as ISO strings), with real DateTimes; null (no such season) stays null. */

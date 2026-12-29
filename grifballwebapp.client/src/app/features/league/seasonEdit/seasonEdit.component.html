@@ -139,6 +139,7 @@
         <mat-checkbox [ngModel]="model().copyAvailability" (ngModelChange)="patch({ copyAvailability: $event })" name="copyAvailability">Copy Availability</mat-checkbox>
         <mat-checkbox [ngModel]="model().copySignups" (ngModelChange)="patch({ copySignups: $event })" name="copySignups">Copy Signups</mat-checkbox>
         <mat-checkbox [ngModel]="model().copyTeams" (ngModelChange)="patch({ copyTeams: $event })" name="copyTeams">Copy Teams</mat-checkbox>
+        <mat-checkbox [ngModel]="model().copyRules" (ngModelChange)="patch({ copyRules: $event })" name="copyRules">Copy Rules</mat-checkbox>
       </div>
       }
     </section>
@@ -150,6 +151,9 @@
       @if (model().seasonID > 0) {
       <a mat-stroked-button [routerLink]="['/seasonAvailability', model().seasonID]">
         Edit Availability
+      </a>
+      <a mat-stroked-button [routerLink]="['/seasonRulesEdit', model().seasonID]">
+        Edit Rules
       </a>
       }
     </div>
