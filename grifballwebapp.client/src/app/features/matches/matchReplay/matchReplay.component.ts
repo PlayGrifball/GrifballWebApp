@@ -198,6 +198,7 @@ export class MatchReplayComponent {
         scene.flight(this.flight);
         this.scene.set(scene);
         this.clips.stage.set({ scene, canvas });
+        this.hearing.court.set(this.courtMarks());
         this.hearing.scene.set(scene);
       }).catch(() => {
         // No WebGL here, or the view's code did not load: say so rather than leave an empty box
