@@ -42,6 +42,17 @@ internal static class StaffActionDescriptions
         e.Team.Captain is { } captain ? $"{TeamName(e.Team)}: captain is {UserLabel(captain.UserID)}" : $"{TeamName(e.Team)}: no captain");
     public static StaffActionEntry Of(TeamRosterChanged e) => ForTeam("Team roster changed", e.Team,
         $"{TeamName(e.Team)}: {Count(e.UserIDs.Count, "player")} changed");
+    public static StaffActionEntry Of(PlayerJoinedTeam e) => ForTeam("Player joined a team", e.Team,
+        $"{UserLabel(e.UserID)} to {TeamName(e.Team)}", e.UserID);
+    public static StaffActionEntry Of(PlayerLeftTeam e) => ForTeam("Player left a team", e.Team,
+        $"{UserLabel(e.UserID)} off {TeamName(e.Team)}: {Why(e.Why)}", e.UserID);
+    private static string Why(RosterLeave why) => why switch
+    {
+        RosterLeave.Traded => "traded",
+        RosterLeave.QuitSeasonEarly => "quit the season early",
+        RosterLeave.Banned => "banned",
+        _ => "removed by staff",
+    };
     public static StaffActionEntry Of(TeamDisbanded e) => ForTeam("Team disbanded", e.Team,
         $"{TeamName(e.Team)} with {Count(e.UserIDs.Count, "player")}", link: SeasonLink(e.Team.SeasonID));
     public static StaffActionEntry Of(PlayerDrafted e) => ForTeam("Player drafted", e.Team,
@@ -120,6 +131,8 @@ internal static class StaffActionDescriptions
         {
             switch (domainEvent)
             {
+                case PlayerJoinedTeam e: named.Add(e.UserID); break;
+                case PlayerLeftTeam e: named.Add(e.UserID); break;
                 case PlayerDrafted e: named.Add(e.UserID); break;
                 case PlayerUndrafted e: named.Add(e.UserID); break;
                 case PickMoved e: named.Add(e.UserID); break;

@@ -7,11 +7,11 @@ namespace GrifballWebApp.Domain.League;
 
 /// <summary>
 /// A season's team: the root of its roster (<see cref="TeamPlayers"/>, with its captain among them) and its timeslots
-/// (<see cref="TeamAvailability"/>). It begins one of two ways: the draft's (<see cref="Drafted"/>), a captain's team the
+/// (<see cref="TeamAvailability"/>), and of who was on it before (<see cref="FormerPlayers"/>). It begins one of two ways: the draft's (<see cref="Drafted"/>), a captain's team the
 /// draft fills (<see cref="Draft"/>, <see cref="MovePick"/>, <see cref="TradePick"/>), or the historical archive's
 /// (<see cref="Imported"/>), whose roster and record the import keeps as the archive gives them (<see cref="AddPlayer"/>,
-/// <see cref="RecordArchive"/>). Nothing outside it sets its fields: only its own methods, and EF (which uses the private
-/// setters).
+/// <see cref="RecordArchive"/>). Once the draft is over players come and go through <see cref="Join"/> and <see cref="Leave"/>,
+/// which keep when and why. Nothing outside it sets its fields: only its own methods, and EF (which uses the private setters).
 /// </summary>
 [AggregateRoot]
 public class Team : AuditableEntity
@@ -28,13 +28,13 @@ public class Team : AuditableEntity
     /// <summary>
     /// A captain's team of the draft: its roster is the captain alone, placed <paramref name="captainOrder"/> among the
     /// season's captains. A captain can't be set until the team and its roster are saved (each points at the other): save
-    /// it, then <see cref="SetCaptain"/>.
+    /// it, then <see cref="SetCaptain"/>. <paramref name="at"/> is when (UTC); null: not known.
     /// </summary>
-    public static Team Drafted(int seasonID, string teamName, int captainUserID, int captainOrder)
+    public static Team Drafted(int seasonID, string teamName, int captainUserID, int captainOrder, DateTime? at = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(teamName);
         var team = new Team { SeasonID = seasonID, TeamName = teamName };
-        team._teamPlayers.Add(TeamPlayer.On(team, captainUserID, draftCaptainOrder: captainOrder));
+        team._teamPlayers.Add(TeamPlayer.On(team, captainUserID, draftCaptainOrder: captainOrder).Joined(RosterJoin.Drafted, at));
         team.Raise(new TeamFormed(team));
         return team;
     }
@@ -90,6 +90,10 @@ public class Team : AuditableEntity
     // through its own methods; stat rows and titles are their own code's and the season's (EF uses the fields)
     public IReadOnlyCollection<TeamPlayer> TeamPlayers => _teamPlayers;
     private readonly HashSet<TeamPlayer> _teamPlayers = [];
+    /// <summary>The times players were on the team that are over (<see cref="Leave"/>): not its roster, but whose games for it
+    /// still count for it.</summary>
+    public IReadOnlyCollection<FormerTeamPlayer> FormerPlayers => _formerPlayers;
+    private readonly HashSet<FormerTeamPlayer> _formerPlayers = [];
     public IReadOnlyCollection<SeasonMatch> HomeMatches => _homeMatches;
     private readonly HashSet<SeasonMatch> _homeMatches = [];
     public IReadOnlyCollection<SeasonMatch> AwayMatches => _awayMatches;
@@ -226,21 +230,81 @@ public class Team : AuditableEntity
 
     /// <summary>
     /// The draft's pick of <paramref name="userID"/>: on the roster in the round after its last pick (the first, for the
-    /// first pick). Refused, nothing changed, when already on it.
+    /// first pick). Refused, nothing changed, when already on it. <paramref name="at"/> is when (UTC); null: not known.
     /// </summary>
-    public TeamRosterResult Draft(int userID)
+    public TeamRosterResult Draft(int userID, DateTime? at = null)
     {
         if (PlayerOf(userID) is not null)
             return TeamRosterResult.AlreadyOnTeam;
         var round = Picks.Select(p => p.DraftRound).Max() + 1 ?? 1;
-        _teamPlayers.Add(TeamPlayer.On(this, userID, draftRound: round));
+        _teamPlayers.Add(TeamPlayer.On(this, userID, draftRound: round).Joined(RosterJoin.Drafted, at));
         Raise(new PlayerDrafted(this, userID, round, CaptainPlayer?.UserID));
         return TeamRosterResult.Done;
     }
 
     /// <summary>
+    /// <paramref name="userID"/> joins the team after the draft, at <paramref name="at"/> (UTC): on the roster with no draft
+    /// round. A player who was on it before may come back. Refused, nothing changed, when already on it (the roster must be loaded).
+    /// </summary>
+    public TeamRosterResult Join(int userID, RosterJoin how, DateTime at)
+    {
+        RequireUtc(at);
+        if (PlayerOf(userID) is not null)
+            return TeamRosterResult.AlreadyOnTeam;
+        _teamPlayers.Add(TeamPlayer.On(this, userID).Joined(how, at));
+        Raise(new PlayerJoinedTeam(this, userID, how));
+        return TeamRosterResult.Done;
+    }
+
+    /// <summary>
+    /// <paramref name="userID"/> leaves the team at <paramref name="at"/> (UTC): off the roster, their time on it kept
+    /// (<see cref="FormerPlayers"/>), and the other players' draft rounds as they were. Refused, nothing changed, for a player
+    /// not on it (the roster must be loaded) or its captain (<see cref="TeamRosterResult.Captain"/>: make another player
+    /// captain first). A pick the draft takes back is not a leaving: that is <see cref="Undraft"/>.
+    /// </summary>
+    public TeamRosterResult Leave(int userID, RosterLeave why, DateTime at)
+    {
+        RequireUtc(at);
+        var player = PlayerOf(userID);
+        if (player is null)
+            return TeamRosterResult.NotOnTeam;
+        if (IsCaptainRow(player))
+            return TeamRosterResult.Captain;
+        _teamPlayers.Remove(player);
+        _formerPlayers.Add(FormerTeamPlayer.Of(this, player, why, at));
+        Raise(new PlayerLeftTeam(this, userID, why));
+        return TeamRosterResult.Done;
+    }
+
+    private static void RequireUtc(DateTime at)
+    {
+        if (at.Kind is not DateTimeKind.Utc)
+            throw new ArgumentException("A roster change's time is UTC", nameof(at));
+    }
+
+    /// <summary>
+    /// Another of the team's players becomes its captain after the draft, taking the captain's place among the season's captains
+    /// (its draft order); the captain before stays on the roster. Refused, nothing changed, for a player not on it (the
+    /// roster must be loaded).
+    /// </summary>
+    public TeamCaptainResult ChangeCaptain(int userID)
+    {
+        var before = CaptainPlayer;
+        var player = PlayerOf(userID);
+        if (player is null)
+            return TeamCaptainResult.NotOnRoster;
+        if (before is not null && !ReferenceEquals(before, player))
+        {
+            player.OrderedAsCaptain(before.DraftCaptainOrder);
+            before.OrderedAsCaptain(null);
+        }
+        return SetCaptain(userID);
+    }
+
+    /// <summary>
     /// Takes <paramref name="userID"/> off the roster, the captain too (who then is no captain). The other players' draft
-    /// rounds stay as they are: the draft's removal is <see cref="Undraft"/>.
+    /// rounds stay as they are, and nothing keeps that they were on it (the import, a team the draft takes apart): the
+    /// draft's removal is <see cref="Undraft"/>, and a player leaving after it <see cref="Leave"/>.
     /// </summary>
     public TeamRosterResult RemovePlayer(int userID)
     {
@@ -332,13 +396,20 @@ public class Team : AuditableEntity
     /// <summary>
     /// A user merge: <paramref name="fromUserID"/>'s place on the roster becomes <paramref name="toUserID"/>'s. Where both
     /// are on it the target keeps its own row, which becomes the captain's if the source's was (with its captain order when
-    /// it has none), and the source's goes. False: the source isn't on the team.
+    /// it has none), on the team since the earlier of the two joined, and the source's goes. The source's past times on the
+    /// team (<see cref="FormerPlayers"/>, which must be loaded) become the target's. False: the source isn't on it, nor was.
     /// </summary>
     public bool MergePlayer(int fromUserID, int toUserID)
     {
+        var past = _formerPlayers.Where(p => p.UserID == fromUserID).ToList();
+        past.ForEach(p => p.ReassignUser(toUserID));
         var from = PlayerOf(fromUserID);
         if (from is null)
-            return false;
+        {
+            if (past.Count > 0)
+                Raise(new TeamRosterChanged(this, [fromUserID, toUserID]));
+            return past.Count > 0;
+        }
         var to = PlayerOf(toUserID);
         if (to is null)
         {
@@ -353,6 +424,9 @@ public class Team : AuditableEntity
             if (to.DraftCaptainOrder is null)
                 to.OrderedAsCaptain(from.DraftCaptainOrder);
         }
+        // The games of both accounts are the target's now
+        if (from.JoinedBefore(to))
+            to.Joined(from.JoinedBy, from.JoinedAt);
         _teamPlayers.Remove(from);
         Raise(new TeamRosterChanged(this, [fromUserID, toUserID]));
         return true;
