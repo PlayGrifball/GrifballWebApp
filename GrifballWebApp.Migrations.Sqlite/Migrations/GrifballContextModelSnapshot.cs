@@ -15,7 +15,7 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261224074127_SpartanPictures";
+    public override string LastMigrationId => "20261229215133_AddSeasonRules";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -6269,6 +6269,70 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                 b.HasAnnotation("Grif:HistoryOf", "SeasonMatches");
             });
 
+        modelBuilder.Entity("GrifballWebApp.Domain.League.SeasonRules", b =>
+            {
+                b.Property<int>("SeasonID")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("Content")
+                    .IsRequired()
+                    .HasColumnType("TEXT")
+                    .UseCollation("NOCASE");
+
+                b.Property<DateTime>("PeriodEnd")
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("TEXT")
+                    .HasComputedColumnSql("'9999-12-31 23:59:59.9999999'", false);
+
+                b.Property<DateTime>("PeriodStart")
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("TEXT")
+                    .HasDefaultValueSql("rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.')");
+
+                b.Property<DateTime?>("PublishedAt")
+                    .HasColumnType("TEXT");
+
+                b.HasKey("SeasonID");
+
+                b.ToTable("SeasonRules", "Event", t =>
+                    {
+                        t.HasTrigger("SeasonRules_History_Delete");
+
+                        t.HasTrigger("SeasonRules_History_Update");
+                    });
+
+                b.HasAnnotation("Sqlite:UseSqlReturningClause", false);
+            });
+
+        modelBuilder.Entity("GrifballWebApp.Domain.League.SeasonRules.History", b =>
+            {
+                b.Property<string>("Content")
+                    .HasColumnType("TEXT")
+                    .HasColumnName("Content")
+                    .UseCollation("NOCASE");
+
+                b.Property<DateTime>("PeriodEnd")
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("PeriodStart")
+                    .HasColumnType("TEXT")
+                    .HasColumnName("PeriodStart");
+
+                b.Property<DateTime?>("PublishedAt")
+                    .HasColumnType("TEXT")
+                    .HasColumnName("PublishedAt");
+
+                b.Property<int?>("SeasonID")
+                    .HasColumnType("INTEGER")
+                    .HasColumnName("SeasonID");
+
+                b.HasIndex("SeasonID", "PeriodEnd");
+
+                b.ToTable("SeasonRulesHistory", "Event");
+
+                b.HasAnnotation("Grif:HistoryOf", "SeasonRules");
+            });
+
         modelBuilder.Entity("GrifballWebApp.Domain.League.SeasonSchedulingRules", b =>
             {
                 b.Property<int>("SeasonID")
@@ -11579,6 +11643,15 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                 b.Navigation("HomeTeam");
 
                 b.Navigation("Season");
+            });
+
+        modelBuilder.Entity("GrifballWebApp.Domain.League.SeasonRules", b =>
+            {
+                b.HasOne("GrifballWebApp.Domain.League.Season", null)
+                    .WithOne()
+                    .HasForeignKey("GrifballWebApp.Domain.League.SeasonRules", "SeasonID")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
             });
 
         modelBuilder.Entity("GrifballWebApp.Domain.League.SeasonSchedulingRules", b =>
