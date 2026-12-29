@@ -440,6 +440,48 @@ describe('SeasonComponent', () => {
       expect(scrollIntoView).toHaveBeenCalledTimes(3);
     });
 
+    describe('keeping the table in view while the page above it loads', () => {
+      let resized: (() => void) | null;
+      let disconnected: boolean;
+      let original: typeof ResizeObserver;
+
+      beforeEach(() => {
+        resized = null;
+        disconnected = false;
+        original = window.ResizeObserver;
+        window.ResizeObserver = class {
+          constructor(callback: () => void) { resized = callback; }
+          observe(): void { /* the spec sends the changes */ }
+          disconnect(): void { disconnected = true; }
+          unobserve(): void { /* not used */ }
+        } as unknown as typeof ResizeObserver;
+        summaries.get.and.returnValue(of(seasonSummary(5, { playerStatCount: 12 })));
+        fixture.componentRef.setInput('rankBy', 'kills');
+        fixture.detectChanges();
+        expect(scrollIntoView).toHaveBeenCalledTimes(1);
+      });
+
+      afterEach(() => {
+        window.ResizeObserver = original;
+        window.dispatchEvent(new Event('wheel'));
+      });
+
+      it('scrolls again, instantly, each time the page changes size after the first report', () => {
+        resized!();
+        expect(scrollIntoView).toHaveBeenCalledTimes(1);
+
+        resized!();
+        expect(scrollIntoView).toHaveBeenCalledTimes(2);
+        expect(scrollIntoView.calls.mostRecent().args[0]).toEqual({ behavior: 'auto', block: 'start' });
+      });
+
+      it('stops once the reader scrolls', () => {
+        resized!();
+        window.dispatchEvent(new Event('wheel'));
+        expect(disconnected).toBeTrue();
+      });
+    });
+
     it('hides the Leaderboards tab when a season has no player stats', () => {
       summaries.get.and.returnValue(of(seasonSummary(5, { playerStatCount: 0 })));
       fixture.detectChanges();

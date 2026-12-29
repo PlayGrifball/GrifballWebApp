@@ -1,4 +1,4 @@
-import { afterRenderEffect, ChangeDetectionStrategy, Component, computed, ElementRef, inject, input, numberAttribute, OnInit, viewChild } from '@angular/core';
+import { afterRenderEffect, ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, input, numberAttribute, OnInit, viewChild } from '@angular/core';
 import { RouterModule } from '@angular/router';
 import { StandingsRaceComponent } from './standingsRace/standingsRace.component';
 import { ScheduleListComponent } from "./scheduleList/scheduleList.component";
@@ -24,6 +24,9 @@ import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
 import { SeasonStore } from './season.store';
 import { describePage, pageDate, PageDescription, plural } from '@shared/pageMeta';
 import { SourceButtonComponent } from '@shared/sourceButton/sourceButton.component';
+
+/** How long a Full table arrival keeps the table in view while the page above it loads. */
+const FOLLOW_MS = 5000;
 
 /** The sections shown on the season page itself (the other tabs are their own pages). */
 export type SeasonView = 'overview' | 'schedule' | 'bracket';
@@ -86,6 +89,7 @@ function describeChampions(champions: SeasonSummaryDto['champions']): string | n
 })
 export class SeasonComponent implements OnInit {
   private readonly store = inject(SeasonStore);
+  private stopFollowing: (() => void) | null = null;
 
   /** The ?tab= query parameter. */
   readonly tab = input<string | null | undefined>();
@@ -169,9 +173,40 @@ export class SeasonComponent implements OnInit {
       if (this.scrolledForRankBy === key)
         return;
       this.scrolledForRankBy = key;
-      const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-      section.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+      this.scrollToAndFollow(section);
     });
+    inject(DestroyRef).onDestroy(() => this.stopFollowing?.());
+  }
+
+  /**
+   * Scrolls to the section, then again whenever the page's height changes (the sections above it fill in after the
+   * first scroll and push it down), until the reader scrolls, presses a key or touches the page, or a few seconds pass.
+   */
+  private scrollToAndFollow(section: HTMLElement): void {
+    this.stopFollowing?.();
+    const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    section.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+    if (typeof ResizeObserver === 'undefined')
+      return;
+
+    // The observer reports once when it starts watching: that is not a change
+    let started = false;
+    const observer = new ResizeObserver(() => {
+      if (started)
+        section.scrollIntoView({ behavior: 'auto', block: 'start' });
+      started = true;
+    });
+    observer.observe(document.body);
+    const readerActed = ['wheel', 'touchstart', 'keydown', 'pointerdown'];
+    const stop = () => {
+      observer.disconnect();
+      clearTimeout(timer);
+      readerActed.forEach(e => removeEventListener(e, stop));
+      this.stopFollowing = null;
+    };
+    const timer = setTimeout(stop, FOLLOW_MS);
+    readerActed.forEach(e => addEventListener(e, stop, { passive: true }));
+    this.stopFollowing = stop;
   }
 
   ngOnInit(): void {
