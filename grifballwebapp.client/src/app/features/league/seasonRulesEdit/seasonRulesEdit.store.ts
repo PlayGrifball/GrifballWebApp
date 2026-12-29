@@ -1,0 +1,107 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import { computed, inject, Injectable, signal } from '@angular/core';
+import { rxResource } from '@angular/core/rxjs-interop';
+import type { SeasonDto, SeasonRulesDto } from '@api/models';
+import { BlogService } from '@api/services/blog.service';
+import { EventOrganizerService } from '@api/services/event-organizer.service';
+import { SeasonRulesService } from '@api/services/season-rules.service';
+import { nullWhenNotFound } from '@core/http/nullWhenNotFound';
+import { AppLog } from '@core/telemetry/appLog';
+import { errorText } from '@shared/errorText';
+import { resourceView } from '@shared/resourceView';
+import { StoreInput } from '@shared/storeInput';
+import { catchError, finalize, map, Observable, of } from 'rxjs';
+
+/** A season's rules being written: loading them, saving, publishing and copying them from another season. One per page (the component provides it). */
+@Injectable()
+export class SeasonRulesEditStore {
+  private readonly api = inject(SeasonRulesService);
+  private readonly blog = inject(BlogService);
+  private readonly organizer = inject(EventOrganizerService);
+  private readonly log = inject(AppLog);
+
+  /** The route's season: the component's input. */
+  readonly seasonID = new StoreInput<number>();
+
+  private readonly loaded = resourceView(rxResource({
+    params: () => this.seasonID.value(),
+    stream: ({ params }) => this.api.getSeasonRules({ seasonID: params }).pipe(nullWhenNotFound()),
+  }), null);
+
+  /** The season, for its name; null when there is no such season. */
+  private readonly season = resourceView(rxResource({
+    params: () => this.seasonID.value(),
+    stream: ({ params }) => this.organizer.getSeason({ seasonID: params }).pipe(nullWhenNotFound()),
+  }), null as SeasonDto | null);
+
+  /** The other seasons, for "start from another season's rules" (empty if they fail to load). */
+  private readonly seasons = resourceView(rxResource({
+    params: () => this.seasonID.value(),
+    stream: () => this.organizer.getSeasons().pipe(catchError(error => {
+      this.log.error('Failed to load the seasons to copy rules from', error);
+      return of([] as SeasonDto[]);
+    })),
+  }), [] as SeasonDto[]);
+
+  /** The rules as the server has them (staff see a draft too); no content: none written yet. */
+  readonly rules = this.loaded.value;
+  readonly seasonName = computed(() => this.season.value()?.seasonName ?? null);
+  readonly firstLoad = this.loaded.firstLoad;
+  readonly failed = this.loaded.failing;
+  readonly otherSeasons = computed(() => this.seasons.value().filter(s => s.seasonID !== this.seasonID.value()));
+  /** There is no such season. */
+  readonly missing = computed(() => this.loaded.resolved() && this.loaded.value() === null);
+
+  private readonly _busy = signal(false);
+  /** A change is on its way. */
+  readonly busy = this._busy.asReadonly();
+  private readonly _error = signal('');
+  /** Why the last change failed. */
+  readonly error = this._error.asReadonly();
+
+  /** Saves the text (a new draft, or over the rules there); `saved` runs once it is. */
+  save(content: string, saved: () => void): void {
+    this.change(this.api.writeSeasonRules({ seasonID: this.seasonID.value()!, body: { content } }), 'Failed to save the rules', saved);
+  }
+
+  /** Saves the text, then publishes it: `done` runs once both are. */
+  saveAndPublish(content: string, saved: () => void, done: () => void): void {
+    const seasonID = this.seasonID.value()!;
+    this.change(this.api.writeSeasonRules({ seasonID, body: { content } }), 'Failed to save the rules', () => {
+      saved();
+      this.change(this.api.publishSeasonRules({ seasonID }), 'Failed to publish the rules', done);
+    });
+  }
+
+  publish(done: () => void): void {
+    this.change(this.api.publishSeasonRules({ seasonID: this.seasonID.value()! }), 'Failed to publish the rules', done);
+  }
+
+  unpublish(): void {
+    this.change(this.api.unpublishSeasonRules({ seasonID: this.seasonID.value()! }), 'Failed to take the rules back to a draft', () => undefined);
+  }
+
+  /** Takes another season's rules as this season's draft, in place of any it has; `done` runs once it is. */
+  copyFrom(fromSeasonID: number, done: () => void): void {
+    this.change(this.api.copySeasonRules({ seasonID: this.seasonID.value()!, body: { fromSeasonID } }), 'Failed to copy the rules', done);
+  }
+
+  /** Uploads an image and answers where it is read from (the blog's uploads). */
+  readonly uploadImage = (image: File): Observable<string> =>
+    this.blog.uploadBlogImage({ body: { image } }).pipe(map(uploaded => uploaded.url));
+
+  private change(call: Observable<SeasonRulesDto>, failure: string, done: () => void): void {
+    this._busy.set(true);
+    this._error.set('');
+    call.pipe(finalize(() => this._busy.set(false))).subscribe({
+      next: rules => {
+        this.loaded.set(rules);
+        done();
+      },
+      error: (error: HttpErrorResponse) => {
+        this._error.set(errorText(error, failure));
+        this.log.error(failure, error);
+      },
+    });
+  }
+}

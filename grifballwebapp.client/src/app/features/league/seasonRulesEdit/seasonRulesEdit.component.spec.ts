@@ -1,0 +1,130 @@
+import { provideHttpClient, withXhr } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import type { SeasonDto, SeasonRulesDto } from '@api/models';
+import { chooseOption, optionLabels } from '@shared/testing/matSelect';
+import { SeasonRulesEditComponent } from './seasonRulesEdit.component';
+
+const text = (words: string) => JSON.stringify({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: words }] }] });
+const season = (seasonID: number, seasonName: string) => ({ seasonID, seasonName }) as SeasonDto;
+const none: SeasonRulesDto = { seasonID: 12, isPublished: false, content: null, publishedAt: null };
+const draft: SeasonRulesDto = { ...none, content: text('Test draft') };
+const published: SeasonRulesDto = { seasonID: 12, isPublished: true, publishedAt: '2026-10-01T12:00:00Z', content: text('Test draft') };
+
+describe('SeasonRulesEditComponent', () => {
+  let fixture: ComponentFixture<SeasonRulesEditComponent>;
+  let component: SeasonRulesEditComponent;
+  let http: HttpTestingController;
+  const element = () => fixture.nativeElement as HTMLElement;
+  const buttons = () => Array.from(element().querySelectorAll('.hud-actions button, .hud-actions a'), b => b.textContent!.trim());
+
+  async function open(rules: SeasonRulesDto | null): Promise<void> {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(withXhr()), provideHttpClientTesting(), provideRouter([])] });
+    fixture = TestBed.createComponent(SeasonRulesEditComponent);
+    fixture.componentRef.setInput('seasonID', 12);
+    component = fixture.componentInstance;
+    http = TestBed.inject(HttpTestingController);
+    fixture.detectChanges();
+    if (rules === null)
+      http.expectOne('/api/seasons/12/rules').flush('', { status: 404, statusText: 'Not Found' });
+    else
+      http.expectOne('/api/seasons/12/rules').flush(rules);
+    http.expectOne('/api/seasons/12/settings').flush(season(12, 'Test season'));
+    http.expectOne('/api/seasons/settings').flush([season(12, 'Test season'), season(9, 'Older season')]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+  }
+
+  afterEach(() => http.verify());
+
+  it('starts a season with none from nothing, offering to write or to copy', async () => {
+    await open(none);
+
+    expect(element().querySelector('h1')!.textContent).toContain('Season rules');
+    expect(element().querySelector('.rules-status')!.textContent).toContain('Nothing is written yet');
+    expect(buttons()).toEqual(['Publish', 'Save draft', 'Preview']);
+  });
+
+  it('shows a draft with its text, and saves changes to it', async () => {
+    await open(draft);
+    expect(element().querySelector('.ProseMirror')!.textContent).toBe('Test draft');
+    expect(element().querySelector('.rules-status')!.textContent).toContain('A draft');
+
+    component.contentChanged(text('Changed'));
+    component.save();
+    const request = http.expectOne('/api/seasons/12/rules');
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toEqual({ content: text('Changed') });
+    request.flush({ ...draft, content: text('Changed') });
+
+    expect(component.unsaved()).toBeFalse();
+  });
+
+  it('saves then publishes, and then offers to unpublish them', async () => {
+    await open(draft);
+
+    component.publish();
+    http.expectOne('/api/seasons/12/rules').flush(draft);
+    http.expectOne('/api/seasons/12/rules/publish').flush(published);
+    fixture.detectChanges();
+
+    expect(buttons()).toEqual(['Save changes', 'View', 'Unpublish']);
+    expect(element().querySelector('.rules-status')!.textContent).toContain('Published');
+  });
+
+  it('takes published rules back to a draft', async () => {
+    await open(published);
+
+    component.unpublish();
+    http.expectOne('/api/seasons/12/rules/unpublish').flush(draft);
+    fixture.detectChanges();
+
+    expect(buttons()).toEqual(['Publish', 'Save draft', 'Preview']);
+  });
+
+  it("copies another season's rules, offered by name without this season, and starts the editor from them", async () => {
+    await open(none);
+    const select = element().querySelector('mat-select')!;
+    expect(optionLabels(fixture, select)).toEqual(['None', 'Older season']);
+
+    chooseOption(fixture, select, 'Older season');
+    component.copy();
+    const request = http.expectOne('/api/seasons/12/rules/copy');
+    expect(request.request.body).toEqual({ fromSeasonID: 9 });
+    request.flush({ ...none, content: text('From the older season') });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(element().querySelector('.ProseMirror')!.textContent).toBe('From the older season');
+  });
+
+  it("says why a save was refused, in place, and keeps the writing unsaved", async () => {
+    await open(draft);
+    component.contentChanged(text('Changed'));
+
+    component.save();
+    http.expectOne('/api/seasons/12/rules').flush({ title: 'Request refused', detail: 'The text is too long.' }, { status: 400, statusText: 'Bad Request' });
+    fixture.detectChanges();
+
+    expect(element().querySelector('[role="alert"]')!.textContent).toContain('The text is too long.');
+    expect(component.unsaved()).toBeTrue();
+  });
+
+  it('says there is no such season for one that is not there', async () => {
+    await open(null);
+
+    expect(element().textContent).toContain('There is no such season.');
+  });
+
+  it('asks before leaving with unsaved writing', async () => {
+    await open(draft);
+    const confirm = spyOn(window, 'confirm').and.returnValue(false);
+
+    expect(component.canLeave()).toBeTrue();
+    component.contentChanged(text('Changed'));
+
+    expect(component.canLeave()).toBeFalse();
+    expect(confirm).toHaveBeenCalledTimes(1);
+  });
+});

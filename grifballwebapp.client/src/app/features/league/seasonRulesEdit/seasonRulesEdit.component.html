@@ -1,0 +1,61 @@
+<div class="hud-page hud-page--narrow">
+  <div class="hud-page-head">
+    <a class="hud-kicker" [routerLink]="['/seasonEdit', seasonID()]">&gt; @if (seasonName(); as name) {{{name}}} @else {Season} · Season editor</a>
+    <h1 class="hud-title hud-title--md">Season rules</h1>
+  </div>
+
+  @if (firstLoad()) {
+    <app-skeleton label="the rules" shape="block" />
+  } @else if (failed()) {
+    <p class="hud-empty hud-empty--error" role="alert">The rules couldn't be loaded. Refresh the page to try again.</p>
+  } @else if (missing()) {
+    <p class="hud-empty">There is no such season.</p>
+  } @else {
+    <p class="hud-muted rules-status" role="status">
+      @if (rules()?.content == null) {
+        Nothing is written yet. Write the rules below, or start from another season's.
+      } @else if (isPublished()) {
+        Published: everyone can read them on the season's rules page. Saving changes them for everyone at once.
+      } @else {
+        A draft: only staff see them until they are published.
+      }
+    </p>
+
+    @if (otherSeasons().length > 0) {
+      <div class="rules-copy">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>Start from another season's rules</mat-label>
+          <mat-select [ngModel]="copyFrom()" (ngModelChange)="copyFrom.set($event)" name="copyFrom" [canSelectNullableOptions]="true">
+            <mat-option [value]="null">None</mat-option>
+            @for (option of otherSeasons(); track option.seasonID) {
+              <mat-option [value]="option.seasonID">{{option.seasonName}}</mat-option>
+            }
+          </mat-select>
+          <mat-hint>A copy: editing it never changes that season's.</mat-hint>
+        </mat-form-field>
+        <button mat-stroked-button type="button" [disabled]="busy() || copyFrom() === null" (click)="copy()">Copy</button>
+      </div>
+    }
+
+    <!-- A new number makes the editor again, from the rules as the server has them -->
+    @for (version of [editorVersion()]; track version) {
+      <app-rich-text-editor [content]="rules()?.content ?? ''" label="Season rules text" [upload]="uploadImage" (contentChange)="contentChanged($event)" />
+    }
+
+    @if (error()) {
+      <div class="hud-empty hud-empty--error" role="alert">{{ error() }}</div>
+    }
+
+    <div class="hud-actions">
+      @if (isPublished()) {
+        <button mat-flat-button type="button" [disabled]="busy() || uploading() || !unsaved()" (click)="save()">Save changes</button>
+        <a mat-stroked-button [routerLink]="['/season', seasonID(), 'rules']">View</a>
+        <button mat-stroked-button type="button" [disabled]="busy()" (click)="unpublish()">Unpublish</button>
+      } @else {
+        <button mat-flat-button type="button" [disabled]="busy() || uploading()" (click)="publish()">Publish</button>
+        <button mat-stroked-button type="button" [disabled]="busy() || uploading() || !unsaved()" (click)="save()">Save draft</button>
+        <a mat-stroked-button [routerLink]="['/season', seasonID(), 'rules']">Preview</a>
+      }
+    </div>
+  }
+</div>

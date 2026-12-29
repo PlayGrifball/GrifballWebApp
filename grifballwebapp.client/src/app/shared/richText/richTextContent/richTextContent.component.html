@@ -4,10 +4,10 @@
       <img [src]="block.src" [alt]="block.alt" loading="lazy" decoding="async"> <!-- //NOSONAR: an upload of unknown size, not a static asset -->
     }
     @case ('embed') {
-      <app-rich-text-embed [provider]="block.provider" [attr.id]="block.id" />
+      <app-rich-text-embed [provider]="block.provider" [id]="block.id" />
     }
     @case ('card') {
-      <app-rich-text-card [kind]="block.card" [attr.id]="block.id" />
+      <app-rich-text-card [kind]="block.card" [id]="block.id" />
     }
     @case ('list') {
       @if (block.ordered) {

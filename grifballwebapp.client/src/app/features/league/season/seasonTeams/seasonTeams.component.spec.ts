@@ -21,6 +21,7 @@ describe('SeasonTeamsComponent', () => {
 
   const mockSummary: SeasonSummaryDto = {
     seasonID: 7,
+    hasRules: false,
     seasonName: 'Autumn Classic',
     isHistorical: false,
     historicalSourceUrl: null,

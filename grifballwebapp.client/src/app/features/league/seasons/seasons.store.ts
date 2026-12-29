@@ -32,6 +32,10 @@ export class SeasonsStore {
   private readonly _years = signal<number[]>([]);
   readonly years = this._years.asReadonly();
 
+  /** The season running now (0: none, or not known yet): the page links to its rules. */
+  private readonly _currentSeasonID = signal(0);
+  readonly currentSeasonID = this._currentSeasonID.asReadonly();
+
   constructor() {
     inject(DestroyRef).onDestroy(() => this.request?.unsubscribe());
     // A season made, changed or announced: the list shown again, in place
@@ -39,6 +43,11 @@ export class SeasonsStore {
       if (this.shown)
         this.fetch(this.shown.filter, this.shown.options);
     });
+  }
+
+  /** Finds the season running now. Without it the page just has no link to its rules. */
+  loadCurrent(): void {
+    this.api.getCurrentSeasonId().subscribe({ next: seasonID => this._currentSeasonID.set(seasonID), error: () => undefined });
   }
 
   /** Loads the seasons the filter picks; `options`: they are every season, so the choices come from them too. */

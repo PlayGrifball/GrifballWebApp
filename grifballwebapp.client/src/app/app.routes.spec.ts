@@ -17,6 +17,8 @@ import { VerifyComponent } from './features/players/verify/verify.component';
 import { PasswordResetComponent } from './features/account/passwordReset/passwordReset.component';
 import { SeasonManagerComponent } from './features/league/seasonManager/seasonManager.component';
 import { SeasonEditComponent } from './features/league/seasonEdit/seasonEdit.component';
+import { SeasonRulesComponent } from './features/league/seasonRules/seasonRules.component';
+import { SeasonRulesEditComponent } from './features/league/seasonRulesEdit/seasonRulesEdit.component';
 import { SeasonAvailabilityComponent } from './features/league/seasonEdit/seasonAvailability/seasonAvailability.component';
 import { SYSADMIN_TOOLS, SysAdminComponent } from './features/admin/sysAdmin/sysAdmin.component';
 import { InfiniteClientComponent } from './features/admin/sysAdmin/infiniteClient/infiniteClient.component';
@@ -251,6 +253,7 @@ describe('APP_ROUTES lazy loading', () => {
     'season/:seasonID/team/:teamID': TeamComponent,
     'season/:seasonID/leaderboards': SeasonLeaderboardsComponent,
     'season/:seasonID/playergrades': PlayerGradesComponent,
+    'season/:seasonID/rules': SeasonRulesComponent,
     'seasonmatch/:seasonMatchID': SeasonMatchComponent,
     'match/:matchID': MatchDetailsComponent,
     'login': LoginComponent,
@@ -260,6 +263,7 @@ describe('APP_ROUTES lazy loading', () => {
     'seasonManager': SeasonManagerComponent,
     'seasonEdit/:seasonID': SeasonEditComponent,
     'seasonAvailability/:seasonID': SeasonAvailabilityComponent,
+    'seasonRulesEdit/:seasonID': SeasonRulesEditComponent,
     'sysadmin': SysAdminComponent,
     'sysadmin/historicalimport': HistoricalImportComponent,
     'sysadmin/jobs': JobsComponent,
@@ -325,7 +329,7 @@ describe('APP_ROUTES lazy loading', () => {
   it('guards every admin and organizer page', () => {
     const guarded = APP_ROUTES.filter(r => r.canActivate?.length).map(r => r.path);
     expect(guarded).toEqual(jasmine.arrayWithExactContents([
-      'seasonManager', 'seasonEdit/:seasonID', 'seasonAvailability/:seasonID',
+      'seasonManager', 'seasonEdit/:seasonID', 'seasonAvailability/:seasonID', 'seasonRulesEdit/:seasonID',
       'sysadmin', 'sysadmin/historicalimport', 'sysadmin/jobs', 'sysadmin/telemetry', 'infiniteclient', 'sysadmin/databasebackup',
       'usermanagement', 'usermanagement/createuser',
       'usermanagement/edituser/:userID', 'usermanagement/mergeuser',

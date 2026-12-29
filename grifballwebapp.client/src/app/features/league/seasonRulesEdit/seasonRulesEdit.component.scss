@@ -1,0 +1,23 @@
+:host {
+  display: block;
+}
+
+.rules-status {
+  margin: 0 0 12px;
+}
+
+.rules-copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+
+  mat-form-field {
+    flex: 1 1 280px;
+  }
+}
+
+app-rich-text-editor {
+  margin-bottom: 12px;
+}

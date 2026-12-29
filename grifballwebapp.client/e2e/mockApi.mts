@@ -544,7 +544,7 @@ const manualGame = {
 
 /** A season played in the app, as GetSeasonSummary answers. */
 const summary = (seasonID: number): SeasonSummaryDto => ({
-  ...seasonInfo(seasonID, { hasEnded: seasonID === 11 }), teamCount: 6, signupCount: 10, matchCount: 12, bracketMatchCount: 7, playerStatCount: 0, champions: [], awards: [],
+  ...seasonInfo(seasonID, { hasEnded: seasonID === 11 }), teamCount: 6, signupCount: 10, matchCount: 12, bracketMatchCount: 7, playerStatCount: 0, hasRules: seasonID === 12, champions: [], awards: [],
 });
 
 // Season 5 was backfilled from the historical archive: teams, rosters, stats and a title, but no signups, schedule or matches
@@ -575,6 +575,21 @@ const seasonListItem = (seasonID: number, seasonName: string, start: string, end
 const title = (seasonID: number, seasonName: string, tier: string, teamID: number): TitleDto => ({ seasonID, seasonName, tier, teamID });
 const leader = (rank: number, userID: number, gamertag: string, statValue: number, perGame: number | null): MetricLeaderDto =>
   ({ rank, userID, gamertag, statValue, gamesPlayed: 30, gamesDecidedByVote: 0, perGame, seasonsCount: 3, gameVersionName: null, secondaryStat: null });
+
+/** Season 12's rules: made-up test text with headings, to see the page and its heading links (the league's real rules are written on the site). */
+const seasonRules = {
+  seasonID: 12, isPublished: true, publishedAt: '2026-10-01T12:00:00Z',
+  content: JSON.stringify({ type: 'doc', content: [
+    { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'Test section one' }] },
+    { type: 'paragraph', content: [{ type: 'text', text: 'Test paragraph of text, to see how the page reads.' }] },
+    { type: 'bulletList', content: [
+      { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Test item' }] }] },
+      { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Another test item', marks: [{ type: 'bold' }] }] }] },
+    ] },
+    { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Test section two' }] },
+    { type: 'paragraph', content: [{ type: 'text', text: 'More test text.' }] },
+  ] }),
+};
 
 /** The blog's one post. */
 const blogPost = {
@@ -847,6 +862,9 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
                   teamCount: 3, playerCount: 12, teamNames: historicalTeams.map(t => t[1]), champions: [{ tier: 'Pro', teamID: 41, teamName: 'Relentless', roster: [] }] }),
               ],
             }),
+    '/api/seasons/12/rules': answer('getSeasonRules', seasonRules),
+    // Season 13 has no rules yet
+    '/api/seasons/13/rules': answer('getSeasonRules', { seasonID: 13, isPublished: false, content: null, publishedAt: null }),
     '/api/blog/posts': answer('getBlogPosts', [blogPost]),
     '/api/blog/posts/1': answer('getBlogPost', blogPost),
     '/api/blog/posts/1/comments': answer('getBlogComments', []),

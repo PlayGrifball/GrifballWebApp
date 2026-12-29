@@ -27,6 +27,7 @@ describe('SeasonsComponent', () => {
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(SeasonsComponent);
     fixture.detectChanges();
+    http.expectOne('/api/seasons/current').flush(12);
     http.expectOne(r => r.url === '/api/seasons' && r.params.get('pageSize') === '250' && !r.params.has('leagueID'))
       .flush({ totalCount: all.length, results: all });
     fixture.detectChanges();
@@ -38,6 +39,13 @@ describe('SeasonsComponent', () => {
   const names = () => Array.from(el().querySelectorAll('.season-card__name')).map(a => a.textContent!.trim());
   /** The filters, in order: league, game, format, year. */
   const selects = () => Array.from(el().querySelectorAll('mat-select'));
+
+  it("links the current season's rules, by the season running now", () => {
+    const link = el().querySelector<HTMLAnchorElement>('a.seasons-rules-link')!;
+
+    expect(link.textContent).toContain('current season');
+    expect(link.getAttribute('href')).toBe('/season/12/rules');
+  });
 
   it('lists every season, linked, with its current badge, champions and spreadsheet', () => {
     expect(names()).toEqual(['Autumn Brawl', 'Summer League 2010', 'Respawn Fall Series']);
