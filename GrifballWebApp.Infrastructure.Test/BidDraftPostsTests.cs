@@ -61,7 +61,7 @@ public class BidDraftPostsTests : SqliteContextFixture
         await Context.Outbox.ExecuteDeleteAsync();
     }
 
-    private Task Bid(User captain, User player, int amount)
+    private Task<string> Bid(User captain, User player, int amount)
         => Bids().BidAsync(_season.SeasonID, new PlaceBidDto { PersonID = player.Id, Amount = amount }, captain.Id);
 
     private async Task<(Team Team, BidDraft Draft)> Read(User captain)
