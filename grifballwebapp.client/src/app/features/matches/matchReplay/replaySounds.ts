@@ -136,8 +136,8 @@ export function readSounds(file: ArrayBuffer): SoundFile | null {
   const read = openGlb<{ bufferViews?: View[], extras?: { sounds?: Partial<SoundSheet> & { recordings?: [number, number][], music?: { seconds: number } } } }>(file);
   const { events, mix, recordings, music } = read?.json.extras?.sounds ?? {};
   if (!read || !events || !mix || !recordings || !read.json.bufferViews) return null;
-  const [file, piece] = read.json.bufferViews.map(({ byteOffset = 0, byteLength }) => read.binary.slice(byteOffset, byteOffset + byteLength));
-  return { sheet: { events, mix }, file, pieces: recordings, music: music && piece ? { recording: piece, seconds: music.seconds } : null };
+  const [all, piece] = read.json.bufferViews.map(({ byteOffset = 0, byteLength }) => read.binary.slice(byteOffset, byteOffset + byteLength));
+  return { sheet: { events, mix }, file: all, pieces: recordings, music: music && piece ? { recording: piece, seconds: music.seconds } : null };
 }
 
 /** Where the sounds go: those of the world, and what the announcer says. */
