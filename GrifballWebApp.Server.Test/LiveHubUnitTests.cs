@@ -431,6 +431,25 @@ public class LiveHubUnitTests : SqliteGrifballContextFixture
         await watchers.DidNotReceive().Changed(Arg.Any<string>());
     }
 
+    [TestCase(SiteRoles.Commissioner, false)]
+    [TestCase(SiteRoles.Sysadmin, true)]
+    public async Task TheSysadminsTopics_AreNotACommissioners(string role, bool allowed)
+    {
+        var access = new LiveTopicAccess(new SeasonVisibility(Db), Db);
+
+        using (Assert.EnterMultipleScope())
+        {
+            foreach (var topic in new[] { LiveTopics.StaffClaims, LiveTopics.StaffMerges, LiveTopics.StaffImports })
+                Assert.That(await access.MayWatch(topic, [role]), Is.EqualTo(allowed), topic);
+            foreach (var topic in new[] { LiveTopics.StaffUsers, LiveTopics.StaffVods, LiveTopics.StaffReschedules, LiveTopics.StaffStatFlags })
+                Assert.That(await access.MayWatch(topic, [role]), Is.True, topic);
+        }
+    }
+
+    [TestCase("/vod-review")]
+    [TestCase("/court-models")]
+    [TestCase("/audit-log")]
+    [TestCase("/stat-flags")]
     [TestCase("/usermanagement/merges")]
     [TestCase("/seasonManager")]
     [TestCase("/commissioner-dashboard")]

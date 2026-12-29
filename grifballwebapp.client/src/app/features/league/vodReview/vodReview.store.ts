@@ -40,7 +40,7 @@ export class VodReviewStore {
   readonly busy = this._busy.asReadonly();
 
   constructor() {
-    // A VOD found, matched, linked or dismissed (here or by another sysadmin): the list again, in place
+    // A VOD found, matched, linked or dismissed (here or by someone else on the staff): the list again, in place
     liveReload(() => [LiveTopics.staffVods], () => this.review.reload());
   }
 

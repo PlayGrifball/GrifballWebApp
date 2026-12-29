@@ -7,7 +7,7 @@ namespace GrifballWebApp.Server.Historical.Vods;
 
 /// <summary>
 /// The league's VODs: anyone sees those linked to a match, season, team or player; commissioners and sysadmins decide the ones the matcher
-/// wasn't sure of (the historical import page). Finding them is the worker's (the historical refresh), not a request's.
+/// wasn't sure of (the VOD review page). Finding them is the worker's (the historical refresh), not a request's.
 /// </summary>
 [ApiController]
 public class VodController : ControllerBase

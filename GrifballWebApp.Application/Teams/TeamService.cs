@@ -225,7 +225,7 @@ public class TeamService
 
             if (isCaptain is false)
             {
-                throw new TeamServiceException("You cannot make picks on behalf of another captain unless you are the commissioner");
+                throw new TeamServiceException("You cannot make picks on behalf of another captain unless you are a commissioner or sysadmin");
             }
 
             // Captains pick once the draft order is set; a commissioner or sysadmin may place a player any time.

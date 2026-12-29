@@ -5,7 +5,7 @@ import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
 import { courtModelKey, CourtModelsStore } from './courtModels.store';
 
 /**
- * Commissioners and sysadmins: the 3D model of every court replays were played on (the theater view's), in the order
+ * Sysadmins: the 3D model of every court replays were played on (the theater view's), in the order
  * the film job renders them (the most-played map first), with where each stands. A map version can be put at the
  * very front of that order, and a finished model made once more.
  */

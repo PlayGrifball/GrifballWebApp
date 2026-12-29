@@ -10,8 +10,8 @@ command's subcommands. The handlers are in `GrifballWebApp.Server/Commands`.
   gamertag.
 - **Personal commands** run as the site account linked to the caller's Discord account. A caller with no account, or no
   gamertag, gets the Verify Gamertag button (the bot's link to proving it on the site): the same flow as the queue's (`DiscordCaller`).
-- **Staff commands** need the role the site's endpoint names, held by that linked account. Some are the commissioner's
-  alone, as on the site. The bot makes no permission checks of its own. A Discord role grants nothing; only the site's
+- **Staff commands** need the role the site's endpoint names, held by that linked account: commissioners and
+  sysadmins, or sysadmins alone, as on the site. The bot makes no permission checks of its own. A Discord role grants nothing; only the site's
   Identity roles count.
 - Replies about the caller, and every `/admin` reply, are ephemeral: only the caller sees them, so staff commands work in
   any channel.

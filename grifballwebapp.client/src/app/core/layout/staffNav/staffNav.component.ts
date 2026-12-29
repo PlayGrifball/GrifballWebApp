@@ -9,14 +9,13 @@ interface StaffLink {
   path: string;
 }
 
-/** Each area's name and pages. A season's own pages (signups, draft, schedule) are linked from the Commissioner Dashboard. */
+/** Each area's name and pages: the staff's own only, never a public page (it would leave the area). A season's are linked from the Commissioner Dashboard. */
 const AREAS: Record<StaffArea, { title: string; links: readonly StaffLink[] }> = {
   commissioner: {
     title: 'Commissioner',
     links: [
       { title: 'Dashboard', path: '/commissioner-dashboard' },
       { title: 'Seasons', path: '/seasonManager' },
-      { title: 'Late League', path: '/late-league' },
       { title: 'Stat Flags', path: '/stat-flags' },
       { title: 'VOD Review', path: '/vod-review' },
       { title: 'Audit Log', path: '/audit-log' },

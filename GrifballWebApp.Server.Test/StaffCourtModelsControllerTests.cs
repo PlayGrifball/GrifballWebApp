@@ -15,7 +15,7 @@ namespace GrifballWebApp.Server.Test;
 public class StaffCourtModelsControllerUnitTests
 {
     [Test]
-    public void Controller_RequiresCommissionerOrSysadmin()
+    public void Controller_RequiresSysadmin()
         => Assert.That(ControllerTestHelpers.ClassAuthorize(typeof(StaffCourtModelsController))!.Roles, Is.EqualTo("Sysadmin"));
 
     [TestCase(nameof(StaffCourtModelsController.List))]
