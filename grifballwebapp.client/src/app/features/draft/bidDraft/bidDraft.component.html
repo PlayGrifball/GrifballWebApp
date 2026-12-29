@@ -3,7 +3,7 @@
 
 <p class="hud-muted">
   Bids start at {{ rules().minimumBid }} and go up by {{ rules().minimumRaise }} or more. The highest bid wins the player once it has
-  stood for {{ rules().bidSeconds }} seconds. A captain keeps {{ rules().minimumBid }} for each place still to fill.
+  stood for {{ bidTime() }}; a higher one starts the time over. A captain keeps {{ rules().minimumBid }} for each place still to fill.
 </p>
 
 @if (isStaff()) {

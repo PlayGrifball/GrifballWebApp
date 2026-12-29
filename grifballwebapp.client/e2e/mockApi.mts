@@ -272,7 +272,7 @@ const draftTeams: TeamResponseDto[] = [
   { teamID: 2, teamName: "Caboose42's Crew", captain: { name: 'Caboose42', personID: 202, order: 2, region: null }, players: [draftPlayer(302, 'Banshee Bri', 1)] },
 ];
 // A bid draft while its players are up for bids (/season/14/draft), and one before it starts, where staff set the values (/season/15/draft)
-const bidSettings: DraftSettingsDto = { draftType: 'Bid', budget: 600, teamSize: 4, minimumBid: 10, minimumRaise: 10, bidSeconds: 60, extraPicks: 1 };
+const bidSettings: DraftSettingsDto = { draftType: 'Bid', budget: 600, teamSize: 4, minimumBid: 10, minimumRaise: 10, bidSeconds: 300, extraPicks: 1 };
 const bidTeams: TeamResponseDto[] = [
   { teamID: 1, teamName: "MasterChief117's Crew", captain: { name: 'MasterChief117', personID: 117, order: 1, region: 'East North America' }, players: [{ ...draftPlayer(301, 'Plasma Pete', 1), winningBid: 210 }] },
   { teamID: 2, teamName: "Caboose42's Crew", captain: { name: 'Caboose42', personID: 202, order: 2, region: null }, players: [{ ...draftPlayer(302, 'Banshee Bri', 1), winningBid: 90 }, { ...draftPlayer(303, 'Sticky Stu', 2), winningBid: 10 }] },
@@ -295,7 +295,7 @@ const bidDraft = (seasonID: number, started: boolean): BidDraftDto => ({
     ]
     : bidTeams.map(t => bidMoney(t.teamID, t.captain.personID, t.teamName, { budget: 600 - 60 * t.teamID, spent: 0, bidsOut: 0, placesLeft: 3 })),
   players: [
-    bidPlayer(404, 'Elite Eli', started ? { highestBid: 340, lowestBid: 350, teamID: 2, endsAt: '2026-10-29T18:00:42Z' } : {}),
+    bidPlayer(404, 'Elite Eli', started ? { highestBid: 340, lowestBid: 350, teamID: 2, endsAt: '2026-10-29T18:04:42Z' } : {}),
     bidPlayer(405, 'Grunt Gus'),
     bidPlayer(406, 'Jackal Jo', { value: 150, lowestBid: 150 }),
     bidPlayer(402, 'Needler Nan', started ? { highestBid: 60, lowestBid: 70, teamID: 1, endsAt: '2026-10-29T18:00:08Z' } : {}),

@@ -106,7 +106,7 @@ public class BidDraftPostsTests : SqliteContextFixture
         var rendered = DiscordOnDeckMessages.Render(queued[0]);
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(queued[0].Content, Is.EqualTo($"CapA's Team bids 100 on Ace, won <t:{_time.GetUtcNow().AddSeconds(60).ToUnixTimeSeconds()}:R> unless someone bids 110 or more"));
+            Assert.That(queued[0].Content, Is.EqualTo($"CapA's Team bids 100 on Ace, won <t:{_time.GetUtcNow().AddMinutes(5).ToUnixTimeSeconds()}:R> unless someone bids 110 or more"));
             Assert.That(queued[0].Buttons, Is.EqualTo(new[] { new DraftButton($"draftbid:{_season.SeasonID}:{_ace.Id}", "Bid") }));
             Assert.That(rendered.Components!.OfType<ActionRowProperties>().Count(), Is.EqualTo(1));
             Assert.That(queued[1].Content, Is.EqualTo("The bid on Ace has been taken away"));
@@ -117,7 +117,7 @@ public class BidDraftPostsTests : SqliteContextFixture
     public async Task ASale_SaysItsPrice_AndNoOneIsOnDeckUntilTheBiddingIsOver()
     {
         await Bid(_capA, _ace, 100);
-        _time.Advance(TimeSpan.FromSeconds(60));
+        _time.Advance(TimeSpan.FromMinutes(5));
         await Bids().SellDueAsync();
         var (team, draft) = await Read(_capA);
         await Context.Outbox.ExecuteDeleteAsync();
@@ -163,7 +163,7 @@ public class BidDraftPostsTests : SqliteContextFixture
     public async Task TheJob_SellsWhatIsDue_EveryFiveSeconds()
     {
         await Bid(_capA, _ace, 100);
-        _time.Advance(TimeSpan.FromSeconds(60));
+        _time.Advance(TimeSpan.FromMinutes(5));
 
         await new DraftBidsJob(Bids(), new RepeatedFailures(TimeProvider.System, NullLogger<RepeatedFailures>.Instance)).Execute(Substitute.For<Quartz.IJobExecutionContext>());
 
@@ -193,7 +193,7 @@ public class BidDraftPostsTests : SqliteContextFixture
         {
             Assert.That(entries.Select(e => e.Summary), Is.EqualTo(new List<string>
             {
-                "Money 600, lowest bid 10, raise 10, 2 a team, 60 seconds a bid", "User #7 is worth 50", "User #7 has no value",
+                "Money 600, lowest bid 10, raise 10, 2 a team, 5 minutes a bid", "User #7 is worth 50", "User #7 has no value",
                 "CapA's Team bids 50 on User #7", "The bid on User #7", "The bidding is open again",
             }));
             Assert.That(entries.Select(e => e.Link), Is.All.EqualTo($"/season/{_season.SeasonID}/draft"));

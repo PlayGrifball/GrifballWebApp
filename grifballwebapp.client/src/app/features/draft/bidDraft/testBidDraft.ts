@@ -10,7 +10,7 @@ export const bidPlayer = (personID: number, name: string, changes: Partial<BidPl
  */
 export const bidDraft = (changes: Partial<BidDraftDto> = {}): BidDraftDto => ({
   seasonID: 5,
-  settings: { draftType: 'Bid', budget: 600, teamSize: 4, minimumBid: 10, minimumRaise: 10, bidSeconds: 60, extraPicks: 1 },
+  settings: { draftType: 'Bid', budget: 600, teamSize: 4, minimumBid: 10, minimumRaise: 10, bidSeconds: 300, extraPicks: 1 },
   stage: 'Bidding',
   biddingEnded: false,
   onDeckCaptainID: null,

@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import type { BidDraftDto, DraftLiveDto } from '@api/models';
 import { LiveService, type LiveMessage } from '@core/live/live.service';
+import { LIVE_RELOAD_MS, LIVE_SPREAD_MS } from '@core/live/liveReload';
 import { BidDraftStore } from './bidDraft.store';
 import { bidDraft } from './testBidDraft';
 
@@ -70,6 +71,19 @@ describe('BidDraftStore', () => {
     loading.flush(bidDraft());
 
     expect(store.board()!.stage).toBe('PickingTheRest');
+  });
+
+  it('loads the board again once the live connection is back', () => {
+    jasmine.clock().install();
+    try {
+      open();
+      watched[0].listener({ topic: null });
+      jasmine.clock().tick(LIVE_RELOAD_MS + LIVE_SPREAD_MS);
+      http.expectOne('/api/seasons/5/draft/bids').flush(bidDraft({ stage: 'Over' }));
+      expect(store.board()!.stage).toBe('Over');
+    } finally {
+      jasmine.clock().uninstall();
+    }
   });
 
   it("counts by the server's clock", () => {

@@ -128,10 +128,10 @@ public class AdminCommands : ApplicationCommandModule<ApplicationCommandContext>
             [SlashCommandParameter(Name = "team_size", Description = "Players a team buys up to, its captain counted")] int? teamSize = null,
             [SlashCommandParameter(Name = "lowest_bid", Description = "The lowest bid on a player")] int? lowestBid = null,
             [SlashCommandParameter(Name = "lowest_raise", Description = "The least a bid must add to the last")] int? lowestRaise = null,
-            [SlashCommandParameter(Name = "bid_seconds", Description = "How long the highest bid must stand to win")] int? bidSeconds = null,
+            [SlashCommandParameter(Name = "bid_minutes", Description = "How many minutes the highest bid must stand to win")] double? bidMinutes = null,
             [SlashCommandParameter(Name = "extra_picks", Description = "Players left over each team may pick after the bidding")] int? extraPicks = null,
             [SlashCommandParameter(Description = UpcomingSeasonDescription, AutocompleteProviderType = typeof(StaffSeasonAutocomplete))] string? season = null)
-            => _bids.Settings(Context.ToDiscordContext(), season, new DraftSettingsChange(type, money, teamSize, lowestBid, lowestRaise, bidSeconds, extraPicks));
+            => _bids.Settings(Context.ToDiscordContext(), season, new DraftSettingsChange(type, money, teamSize, lowestBid, lowestRaise, bidMinutes, extraPicks));
 
         [SubSlashCommand("value", "Set what a player is worth in a bid draft")]
         public Task Value(

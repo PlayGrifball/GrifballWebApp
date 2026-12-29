@@ -167,7 +167,7 @@ public class DiscordModuleRegistrationTests
                 + " [team_size: Nullable`1 = null \"Players a team buys up to, its captain counted\" autocomplete: none, preconditions: 0]"
                 + " [lowest_bid: Nullable`1 = null \"The lowest bid on a player\" autocomplete: none, preconditions: 0]"
                 + " [lowest_raise: Nullable`1 = null \"The least a bid must add to the last\" autocomplete: none, preconditions: 0]"
-                + " [bid_seconds: Nullable`1 = null \"How long the highest bid must stand to win\" autocomplete: none, preconditions: 0]"
+                + " [bid_minutes: Nullable`1 = null \"How many minutes the highest bid must stand to win\" autocomplete: none, preconditions: 0]"
                 + " [extra_picks: Nullable`1 = null \"Players left over each team may pick after the bidding\" autocomplete: none, preconditions: 0]"
                 + " [season: String = null \"The season (default: the next to start)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
             "/admin draft unlock \"Unlock the captains\" permissions: default, preconditions: 0"

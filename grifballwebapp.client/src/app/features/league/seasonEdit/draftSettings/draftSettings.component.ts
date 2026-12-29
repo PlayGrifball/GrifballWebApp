@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, input, linkedSignal, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
 import { ControlContainer, FormsModule, NgForm } from '@angular/forms';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
@@ -7,7 +7,7 @@ import type { DraftSettingsDto } from '@api/models';
 import { DraftSettingsStore } from './draftSettings.store';
 
 /** A new season's draft: in turns, and the rules a bid draft of it starts with (the server's defaults). */
-const newDraft = (): DraftSettingsDto => ({ draftType: 'Snake', budget: 600, teamSize: 4, minimumBid: 10, minimumRaise: 10, bidSeconds: 60, extraPicks: 1 });
+const newDraft = (): DraftSettingsDto => ({ draftType: 'Snake', budget: 600, teamSize: 4, minimumBid: 10, minimumRaise: 10, bidSeconds: 300, extraPicks: 1 });
 
 /** The season editor's draft section: in turns or by bids, and a bid draft's rules. Saved with the season ({@link save}). */
 @Component({
@@ -36,6 +36,13 @@ export class DraftSettingsComponent {
   patch(changes: Partial<DraftSettingsDto>): void {
     this.changed.set(true);
     this.model.update(model => ({ ...model, ...changes }));
+  }
+
+  /** How long a bid stands, in minutes; none typed: null. */
+  readonly bidMinutes = computed(() => this.model().bidSeconds / 60 || null);
+
+  setBidMinutes(minutes: number | null): void {
+    this.patch({ bidSeconds: Math.round((minutes ?? 0) * 60) });
   }
 
   /** Saves the settings of the season just saved, when any was changed. */

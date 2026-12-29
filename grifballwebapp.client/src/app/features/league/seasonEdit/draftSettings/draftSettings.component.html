@@ -32,9 +32,9 @@
       <mat-hint>The least a bid adds to the last.</mat-hint>
     </mat-form-field>
     <mat-form-field appearance="outline">
-      <mat-label>Seconds a bid stands</mat-label>
-      <input matInput type="number" required min="10" max="604800" [ngModel]="model().bidSeconds" (ngModelChange)="patch({ bidSeconds: $event })" name="bidSeconds">
-      <mat-hint>Unbeaten this long, it wins the player.</mat-hint>
+      <mat-label>Minutes a bid stands</mat-label>
+      <input matInput type="number" required min="0.5" max="10080" step="0.5" [ngModel]="bidMinutes()" (ngModelChange)="setBidMinutes($event)" name="bidMinutes">
+      <mat-hint>Unbeaten this long, it wins the player. A higher bid starts it over.</mat-hint>
     </mat-form-field>
     <mat-form-field appearance="outline">
       <mat-label>Extra picks</mat-label>

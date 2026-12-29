@@ -37,7 +37,7 @@ internal static class StaffActionDescriptions
     public static StaffActionEntry Of(SeasonCopiedFrom e) => ForSeason("Season copied from", e.Season, SeasonName(e.Season));
 
     public static StaffActionEntry Of(BidDraftRulesChanged e) => ForBidDraft("Bid draft changed", e.Draft,
-        $"Money {e.Draft.Budget}, lowest bid {e.Draft.MinimumBid}, raise {e.Draft.MinimumRaise}, {e.Draft.TeamSize} a team, {e.Draft.BidSeconds} seconds a bid");
+        $"Money {e.Draft.Budget}, lowest bid {e.Draft.MinimumBid}, raise {e.Draft.MinimumRaise}, {e.Draft.TeamSize} a team, {e.Draft.Rules.BidTime} a bid");
     public static StaffActionEntry Of(PlayerValueChanged e) => ForBidDraft("Player value changed", e.Draft,
         e.Value is int value ? $"{UserLabel(e.UserID)} is worth {value}" : $"{UserLabel(e.UserID)} has no value", e.UserID);
     public static StaffActionEntry Of(BidPlaced e) => ForBidDraft("Bid placed for a captain", e.Draft,

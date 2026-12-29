@@ -32,7 +32,7 @@ describe('SeasonEditComponent', () => {
     api.getSeasons.and.returnValue(of([season({ seasonID: 3, seasonName: 'Season 3' }), season()]));
 
     drafts = jasmine.createSpyObj<BidDraftService>('BidDraftService', ['getDraftSettings', 'setDraftSettings']);
-    drafts.getDraftSettings.and.returnValue(of({ draftType: 'Snake', budget: 600, teamSize: 4, minimumBid: 10, minimumRaise: 10, bidSeconds: 60, extraPicks: 1 }));
+    drafts.getDraftSettings.and.returnValue(of({ draftType: 'Snake', budget: 600, teamSize: 4, minimumBid: 10, minimumRaise: 10, bidSeconds: 300, extraPicks: 1 }));
     drafts.setDraftSettings.and.returnValue(of(undefined));
 
     await TestBed.configureTestingModule({

@@ -14,7 +14,7 @@ namespace GrifballWebApp.Server.Commands;
 
 /// <summary>What /admin draft settings changes: what is left out stays as it is.</summary>
 public sealed record DraftSettingsChange(DraftType? Type = null, int? Money = null, int? TeamSize = null, int? LowestBid = null, int? LowestRaise = null,
-    int? BidSeconds = null, int? ExtraPicks = null);
+    double? BidMinutes = null, int? ExtraPicks = null);
 
 /// <summary>
 /// The bid draft on Discord, through the site's service (<see cref="BidDraftService"/>): /draft board and /draft bid, the draft
@@ -174,14 +174,14 @@ public class BidDraftCommandsHandler
             TeamSize = change.TeamSize ?? now.TeamSize,
             MinimumBid = change.LowestBid ?? now.MinimumBid,
             MinimumRaise = change.LowestRaise ?? now.MinimumRaise,
-            BidSeconds = change.BidSeconds ?? now.BidSeconds,
+            BidSeconds = change.BidMinutes is { } minutes ? (int)Math.Round(Math.Clamp(minutes * 60, 0, int.MaxValue)) : now.BidSeconds,
             ExtraPicks = change.ExtraPicks ?? now.ExtraPicks,
         };
         await _bids.SetSettingsAsync(id, settings);
         await context.Reply(settings.DraftType is DraftType.Snake
             ? "The season is drafted in turns (snake)."
             : $"The season is drafted by bids: {settings.Budget} for each captain less their own value, bids from {settings.MinimumBid}, raises from {settings.MinimumRaise}, "
-                + $"{settings.TeamSize} players a team, {settings.BidSeconds} seconds a bid, {settings.ExtraPicks} more to pick of the players left.");
+                + $"{settings.TeamSize} players a team, {settings.Rules.BidTime} a bid, {settings.ExtraPicks} more to pick of the players left.");
     }
 
     public async Task SetValue(IDiscordInteractionContext context, string? season, string player, int? value)

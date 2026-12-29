@@ -150,7 +150,7 @@ public class BidDraftCommandsHandlerUnitTests : SqliteGrifballContextFixture
     public async Task Staff_SetTheSettingsAndValues_TakeABidAway_AndEndTheBidding()
     {
         await Seed(byBids: false, locked: false);
-        var settings = await Ran(StaffID, c => Handler().Settings(c.Context, Winter, new DraftSettingsChange(DraftType.Bid, Money: 400, ExtraPicks: 0)));
+        var settings = await Ran(StaffID, c => Handler().Settings(c.Context, Winter, new DraftSettingsChange(DraftType.Bid, Money: 400, BidMinutes: 1.5, ExtraPicks: 0)));
         var value = await Ran(StaffID, c => Handler().SetValue(c.Context, Winter, "CapA", 120));
         var none = await Ran(StaffID, c => Handler().SetValue(c.Context, Winter, "CapA", null));
         var unknown = await Ran(StaffID, c => Handler().SetValue(c.Context, Winter, "Nobody", 1));
@@ -164,7 +164,8 @@ public class BidDraftCommandsHandlerUnitTests : SqliteGrifballContextFixture
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(settings.Content(), Does.StartWith("The season is drafted by bids: 400 for each captain less their own value, bids from 10"));
+            Assert.That(settings.Content(), Does.StartWith("The season is drafted by bids: 400 for each captain less their own value, bids from 10")
+                .And.Contain("90 seconds a bid, 0 more"));
             Assert.That(value.Content(), Is.EqualTo("CapA is worth 120."));
             Assert.That(none.Content(), Is.EqualTo("CapA has no value now."));
             Assert.That(unknown.Content(), Is.EqualTo(BidDraftCommandsHandler.NoSuchPlayer));

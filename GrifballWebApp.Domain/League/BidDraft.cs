@@ -26,7 +26,16 @@ public enum BidDraftStage
 
 /// <summary>What staff set for a bid draft: money before a captain's own value, players a team bids for (its captain counted),
 /// the lowest bid, the lowest raise, how long the highest bid must stand, and how many of the players left over a team may pick.</summary>
-public sealed record BidDraftRules(int Budget, int TeamSize, int MinimumBid, int MinimumRaise, int BidSeconds, int ExtraPicks);
+public sealed record BidDraftRules(int Budget, int TeamSize, int MinimumBid, int MinimumRaise, int BidSeconds, int ExtraPicks)
+{
+    /// <summary>How long a bid stands, in words: "5 minutes", "1 minute", "90 seconds".</summary>
+    public string BidTime => (BidSeconds % 60, BidSeconds / 60) switch
+    {
+        (0, 1) => "1 minute",
+        (0, var minutes) => $"{minutes} minutes",
+        _ => $"{BidSeconds} seconds",
+    };
+}
 
 /// <summary>
 /// A captain's money: what they began with (their own value taken off), what their players cost, what their highest bids hold,
@@ -47,8 +56,8 @@ public sealed record BidMoney(int Budget, int Spent, int BidsOut, int PlacesLeft
 [AggregateRoot]
 public class BidDraft : RaisesDomainEvents
 {
-    /// <summary>The rules until staff change them: the league's 2025 bid seasons', whose timer's length is not on record.</summary>
-    public static readonly BidDraftRules DefaultRules = new(Budget: 600, TeamSize: 4, MinimumBid: 10, MinimumRaise: 10, BidSeconds: 60, ExtraPicks: 1);
+    /// <summary>The rules until staff change them: the league's 2025 bid seasons', with five minutes a bid.</summary>
+    public static readonly BidDraftRules DefaultRules = new(Budget: 600, TeamSize: 4, MinimumBid: 10, MinimumRaise: 10, BidSeconds: 300, ExtraPicks: 1);
 
     public const int MaxMoney = 1_000_000, MaxTeamSize = 20, MinBidSeconds = 10, MaxBidSeconds = 7 * 24 * 60 * 60;
 

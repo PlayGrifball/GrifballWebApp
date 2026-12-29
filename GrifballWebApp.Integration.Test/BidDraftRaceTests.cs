@@ -58,7 +58,7 @@ public class BidDraftRaceTests
 
         // The same bid by both captains at once
         var bids = await AtOnce((service, i) => service.BidAsync(id, new PlaceBidDto { PersonID = player.Id, Amount = 100 }, i % 2 == 0 ? capA.Id : capB.Id));
-        _time.Advance(TimeSpan.FromSeconds(60));
+        _time.Advance(TimeSpan.FromMinutes(5));
         var sales = await AtOnce((service, _) => service.SellDueAsync());
 
         await using var fresh = _context.NewContextLike();

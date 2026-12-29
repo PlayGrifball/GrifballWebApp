@@ -13,7 +13,7 @@ They are the season's settings (`BidDraft.Rules`), and start as the league ran i
 | Team size | 4 | The captain and the players they buy |
 | Lowest bid | 10 | On a player whose value isn't higher |
 | Lowest raise | 10 | The least a bid adds to the last |
-| Seconds a bid stands | 60 | Unbeaten this long, it wins the player; a higher bid starts the time over |
+| Minutes a bid stands | 5 | Unbeaten this long, it wins the player. A player's time starts at their first bid, and each higher bid starts the full time over |
 | Extra picks | 1 | Players nobody bought that each team may pick once the bidding is over |
 
 - **Values.** Staff give each player and captain a value on the draft board, before the captains are locked. A captain's comes

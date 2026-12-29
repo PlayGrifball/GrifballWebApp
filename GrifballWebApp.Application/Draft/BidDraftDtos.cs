@@ -17,7 +17,9 @@ public sealed class DraftSettingsDto
     /// <summary>How many of the players nobody bought each team may pick once the bidding is over.</summary>
     public int ExtraPicks { get; init; } = BidDraft.DefaultRules.ExtraPicks;
 
-    internal BidDraftRules Rules => new(Budget, TeamSize, MinimumBid, MinimumRaise, BidSeconds, ExtraPicks);
+    /// <summary>The bid draft's rules among them.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public BidDraftRules Rules => new(Budget, TeamSize, MinimumBid, MinimumRaise, BidSeconds, ExtraPicks);
 }
 
 /// <summary>A season's bid draft as its board shows it.</summary>

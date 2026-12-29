@@ -137,7 +137,7 @@ internal sealed class BidDraftServiceUnitTests : ApplicationDbContextTests
         {
             await _locks.Received(1).LockSeasonRowAsync(SeasonID, Arg.Any<CancellationToken>());
             Assert.That(answer, Is.EqualTo("Team1 has the highest bid now: 100"));
-            Assert.That((player.HighestBid, player.TeamID, player.LowestBid, player.EndsAt), Is.EqualTo(((int?)100, (int?)money.TeamID, 110, (DateTime?)_time.GetUtcNow().UtcDateTime.AddSeconds(60))));
+            Assert.That((player.HighestBid, player.TeamID, player.LowestBid, player.EndsAt), Is.EqualTo(((int?)100, (int?)money.TeamID, 110, (DateTime?)_time.GetUtcNow().UtcDateTime.AddMinutes(5))));
             Assert.That((money.BidsOut, money.Left, money.PlacesLeft, money.HighestNextBid), Is.EqualTo((100, 500, 2, 490)));
         }
     }
@@ -159,7 +159,7 @@ internal sealed class BidDraftServiceUnitTests : ApplicationDbContextTests
             Assert.That(await Refusal(() => Bid(P2, P3, 10)), Is.EqualTo("You are not a captain of this season"));
             Assert.That(await Refusal(() => Bid(CapB, P2, 10, by: CapA)), Does.StartWith("You cannot bid on behalf of another captain"));
             Assert.That(await Refusal(() => Bid(P2, P3, 10, by: Staff)), Is.EqualTo("Team not found"));
-            _time.Advance(TimeSpan.FromSeconds(60));
+            _time.Advance(TimeSpan.FromMinutes(5));
             Assert.That(await Refusal(() => Bid(CapB, P1, 200)), Is.EqualTo("The bidding on this player is over"));
         }
     }
@@ -182,7 +182,7 @@ internal sealed class BidDraftServiceUnitTests : ApplicationDbContextTests
         await Bid(CapA, P1, 100);
         await Bid(CapB, P1, 110);
         await Bid(CapA, P2, 10);
-        _time.Advance(TimeSpan.FromSeconds(59));
+        _time.Advance(TimeSpan.FromSeconds(299));
         var early = await _service.SellDueAsync();
         _time.Advance(TimeSpan.FromSeconds(1));
 
@@ -214,7 +214,7 @@ internal sealed class BidDraftServiceUnitTests : ApplicationDbContextTests
         {
             Assert.That(refused, Is.EqualTo("The draft has not started: the captains are not locked yet"));
             Assert.That(sold, Is.Zero);
-            Assert.That((await Board()).Players.Single(p => p.PersonID == P1).EndsAt, Is.EqualTo(_time.GetUtcNow().UtcDateTime.AddSeconds(60)));
+            Assert.That((await Board()).Players.Single(p => p.PersonID == P1).EndsAt, Is.EqualTo(_time.GetUtcNow().UtcDateTime.AddMinutes(5)));
         }
     }
 
@@ -282,7 +282,7 @@ internal sealed class BidDraftServiceUnitTests : ApplicationDbContextTests
         await _service.SetValuesAsync(SeasonID, [new PlayerValueDto { PersonID = CapB, Value = 500 }]);
         await _teams.LockCaptains(SeasonID, @lock: true);
         await Bid(CapA, P1, 300);
-        _time.Advance(TimeSpan.FromSeconds(60));
+        _time.Advance(TimeSpan.FromMinutes(5));
         await _service.SellDueAsync();
         Context.ChangeTracker.Clear();
 

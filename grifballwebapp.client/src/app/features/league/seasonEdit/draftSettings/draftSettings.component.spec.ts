@@ -51,15 +51,17 @@ describe('DraftSettingsComponent', () => {
   it("shows the season's draft, and saves it only once changed", async () => {
     await render(saved);
     expect(input('budget')!.value).toBe('400');
-    expect(input('bidSeconds')!.value).toBe('30');
+    expect(input('bidMinutes')!.value).toBe('0.5');
     fixture.componentInstance.draft().save(5);
 
     input('budget')!.value = '450';
     input('budget')!.dispatchEvent(new Event('input'));
+    input('bidMinutes')!.value = '1.5';
+    input('bidMinutes')!.dispatchEvent(new Event('input'));
     fixture.componentInstance.draft().save(5);
 
     const request = http.expectOne('/api/seasons/5/draft/settings');
-    expect(request.request.body).toEqual({ ...saved, budget: 450 });
+    expect(request.request.body).toEqual({ ...saved, budget: 450, bidSeconds: 90 });
     request.flush(null, { status: 204, statusText: 'No Content' });
     fixture.componentInstance.draft().save(5);
   });
@@ -72,6 +74,7 @@ describe('DraftSettingsComponent', () => {
     chooseOption(fixture, draftType(), 'Bid: the captains bid on the players');
     await render();
     expect(input('budget')!.value).toBe('600');
+    expect(input('bidMinutes')!.value).toBe('5');
     fixture.componentInstance.draft().save(8);
 
     http.expectOne('/api/seasons/8/draft/settings').flush({ detail: "The draft has started: its type can't change now" }, { status: 400, statusText: 'Bad Request' });

@@ -42,8 +42,14 @@ public class BidDraftAggregateTests
     {
         var draft = BidDraft.Of(SeasonID);
 
-        Assert.That((draft.SeasonID, draft.Rules, draft.BiddingEnded), Is.EqualTo((SeasonID, new BidDraftRules(600, 4, 10, 10, 60, 1), false)));
+        Assert.That((draft.SeasonID, draft.Rules, draft.BiddingEnded), Is.EqualTo((SeasonID, new BidDraftRules(600, 4, 10, 10, 300, 1), false)));
     }
+
+    [TestCase(300, "5 minutes")]
+    [TestCase(60, "1 minute")]
+    [TestCase(90, "90 seconds")]
+    public void BidTime_IsInWords(int seconds, string expected)
+        => Assert.That((BidDraft.DefaultRules with { BidSeconds = seconds }).BidTime, Is.EqualTo(expected));
 
     [Test]
     public void Change_TakesTheRules()
@@ -141,9 +147,9 @@ public class BidDraftAggregateTests
             Assert.That(draft.Bid(teams[0], teams, P1, 10, Start), Is.EqualTo(BidDraftResult.Done));
             Assert.That(draft.Bid(teams[0], teams, P1, 20, Start), Is.EqualTo(BidDraftResult.AlreadyHighest));
             Assert.That(draft.Bid(teams[1], teams, P1, 19, Start), Is.EqualTo(BidDraftResult.BidTooLow));
-            Assert.That(draft.Bid(teams[1], teams, P1, 20, Start.AddSeconds(59), CapB), Is.EqualTo(BidDraftResult.Done));
+            Assert.That(draft.Bid(teams[1], teams, P1, 20, Start.AddSeconds(299), CapB), Is.EqualTo(BidDraftResult.Done));
             Assert.That((draft.OpenBidOn(P1)!.HighestBid, draft.OpenBidOn(P1)!.TeamID, draft.OpenBidOn(P1)!.EndsAt),
-                Is.EqualTo(((int?)20, (int?)2, (DateTime?)Start.AddSeconds(119))));
+                Is.EqualTo(((int?)20, (int?)2, (DateTime?)Start.AddSeconds(599))));
             Assert.That(draft.MoneyOf(teams[0]).BidsOut, Is.Zero, "Outbid, the money is free again");
             Assert.That(Events(draft).OfType<BidPlaced>().Last(), Is.EqualTo(new BidPlaced(draft, teams[1], P1, 20, CapB)));
         }
@@ -156,7 +162,7 @@ public class BidDraftAggregateTests
         var teams = TwoTeams();
         draft.Bid(teams[0], teams, P1, 10, Start);
 
-        Assert.That(draft.Bid(teams[1], teams, P1, 500, Start.AddSeconds(60)), Is.EqualTo(BidDraftResult.PlayerSold));
+        Assert.That(draft.Bid(teams[1], teams, P1, 500, Start.AddMinutes(5)), Is.EqualTo(BidDraftResult.PlayerSold));
     }
 
     [Test]
@@ -187,10 +193,10 @@ public class BidDraftAggregateTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(draft.WonAt(Start.AddSeconds(59)), Is.Empty);
-            Assert.That(draft.Sell(P1, teams, Start.AddSeconds(59)), Is.False);
-            Assert.That(draft.Sell(P2, teams, Start.AddSeconds(60)), Is.False, "No bid on them");
-            Assert.That(draft.Sell(P1, teams, Start.AddSeconds(60)), Is.True);
+            Assert.That(draft.WonAt(Start.AddSeconds(299)), Is.Empty);
+            Assert.That(draft.Sell(P1, teams, Start.AddSeconds(299)), Is.False);
+            Assert.That(draft.Sell(P2, teams, Start.AddMinutes(5)), Is.False, "No bid on them");
+            Assert.That(draft.Sell(P1, teams, Start.AddMinutes(5)), Is.True);
             Assert.That((teams[0].PlayerOf(P1)!.WinningBid, teams[0].PlayerOf(P1)!.DraftRound), Is.EqualTo(((int?)120, (int?)1)));
             Assert.That(Events(teams[0]).OfType<PlayerDrafted>().Single().WinningBid, Is.EqualTo(120));
             Assert.That(draft.MoneyOf(teams[0]), Is.EqualTo(new BidMoney(600, 120, 0, 2, 470)));
@@ -207,9 +213,9 @@ public class BidDraftAggregateTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(draft.Sell(P1, [teams[1]], Start.AddSeconds(60)), Is.False);
+            Assert.That(draft.Sell(P1, [teams[1]], Start.AddMinutes(5)), Is.False);
             teams[1].Draft(P1);
-            Assert.That(draft.Sell(P1, teams, Start.AddSeconds(60)), Is.False);
+            Assert.That(draft.Sell(P1, teams, Start.AddMinutes(5)), Is.False);
         }
     }
 
@@ -221,7 +227,7 @@ public class BidDraftAggregateTests
         draft.Bid(teams[0], teams, P2, 10, Start.AddSeconds(5));
         draft.Bid(teams[1], teams, P1, 10, Start);
 
-        Assert.That(draft.WonAt(Start.AddSeconds(65)), Is.EqualTo(FirstThenSecond));
+        Assert.That(draft.WonAt(Start.AddSeconds(305)), Is.EqualTo(FirstThenSecond));
     }
 
     [Test]
@@ -251,7 +257,7 @@ public class BidDraftAggregateTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(paused, Is.EqualTo(((int?)10, (DateTime?)null, 0)));
-            Assert.That(draft.OpenBidOn(P1)!.EndsAt, Is.EqualTo(Start.AddHours(1).AddSeconds(60)));
+            Assert.That(draft.OpenBidOn(P1)!.EndsAt, Is.EqualTo(Start.AddHours(1).AddMinutes(5)));
             Assert.That(draft.Players.Single(p => p.UserID == P2).EndsAt, Is.Null, "No bid on them");
         }
     }

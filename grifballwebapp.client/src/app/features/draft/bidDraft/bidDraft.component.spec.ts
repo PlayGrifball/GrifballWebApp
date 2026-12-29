@@ -6,7 +6,7 @@ import { AccountService } from '@core/auth/account.service';
 import { chooseOption } from '@shared/testing/matSelect';
 import { BidDraftComponent, timeLeft } from './bidDraft.component';
 import { BidDraftStore } from './bidDraft.store';
-import { bidDraft } from './testBidDraft';
+import { bidDraft, bidPlayer } from './testBidDraft';
 
 describe('BidDraftComponent', () => {
   let fixture: ComponentFixture<BidDraftComponent>;
@@ -80,6 +80,18 @@ describe('BidDraftComponent', () => {
     expect(el().querySelector('mat-select')).toBeNull();
   });
 
+  it('bids what was typed, not more, when someone bids meanwhile', () => {
+    const board = bidDraft();
+    render(board, 2);
+    type('Your bid on Ace', '120', 'change');
+    fixture.componentRef.setInput('board', { ...board, players: [{ ...board.players[0], highestBid: 120, lowestBid: 130 }] });
+    fixture.detectChanges();
+
+    click('Bid on Ace');
+
+    expect(store.bid).toHaveBeenCalledOnceWith(11, 120, 2);
+  });
+
   it('has nothing to bid with on a player the captain leads, or with no place left', () => {
     render(bidDraft(), 1);
     expect(text(row('Ace'))).toContain('Highest bid');
@@ -120,6 +132,15 @@ describe('BidDraftComponent', () => {
       const board = bidDraft();
       render({ ...board, players: [{ ...board.players[0], endsAt: '2026-12-29T20:01:05Z' }] }, null);
       expect(text(row('Ace'))).toContain('1:05');
+      // A while with no bid, then one: counted from now
+      fixture.componentRef.setInput('board', { ...board, players: [bidPlayer(11, 'Ace')] });
+      fixture.detectChanges();
+      jasmine.clock().tick(20_000);
+      fixture.componentRef.setInput('board', { ...board, players: [{ ...board.players[0], endsAt: '2026-12-29T20:05:20Z' }] });
+      fixture.detectChanges();
+      expect(text(row('Ace'))).toContain('5:00');
+      fixture.componentRef.setInput('board', { ...board, players: [{ ...board.players[0], endsAt: '2026-12-29T20:01:25Z' }] });
+      fixture.detectChanges();
       jasmine.clock().tick(1000);
       fixture.detectChanges();
       expect(text(row('Ace'))).toContain('1:04');
@@ -147,6 +168,20 @@ describe('BidDraftComponent', () => {
   it('shows no one else the values to set', () => {
     render(bidDraft({ stage: 'Waiting' }), 2);
     expect(text(el())).toBe('');
+  });
+
+  it('says how long a bid stands', () => {
+    const board = bidDraft();
+    render(board, null);
+    const says = (bidSeconds: number) => {
+      fixture.componentRef.setInput('board', { ...board, settings: { ...board.settings, bidSeconds } });
+      fixture.detectChanges();
+      return text(el().querySelector('.hud-muted'));
+    };
+
+    expect(says(300)).toContain('stood for 5 minutes; a higher one starts the time over');
+    expect(says(60)).toContain('stood for 1 minute;');
+    expect(says(90)).toContain('stood for 90 seconds;');
   });
 
   it('writes the time left in minutes and seconds, and hours when it takes them', () => {

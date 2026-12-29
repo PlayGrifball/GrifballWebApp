@@ -37,6 +37,13 @@ export class BidDraftComponent {
 
   readonly isStaff = this.account.isEventOrganizer;
   readonly rules = computed(() => this.board().settings);
+  /** How long a bid stands, in words ("5 minutes"). */
+  readonly bidTime = computed(() => {
+    const seconds = this.rules().bidSeconds;
+    if (seconds % 60 > 0)
+      return `${seconds} seconds`;
+    return seconds === 60 ? '1 minute' : `${seconds / 60} minutes`;
+  });
   readonly players = computed(() => this.board().players.filter(p => !p.isCaptain));
   readonly teams = this.store.teams;
 
@@ -68,8 +75,11 @@ export class BidDraftComponent {
       let timer: ReturnType<typeof setInterval> | undefined;
       effect(() => {
         clearInterval(timer);
-        if (this.hasOpenBids())
-          timer = setInterval(() => this.now.set(Date.now()), 1000);
+        if (!this.hasOpenBids())
+          return;
+        // The first bid in a while: from the time it is now, not when the last one ended
+        this.now.set(Date.now());
+        timer = setInterval(() => this.now.set(Date.now()), 1000);
       });
       inject(DestroyRef).onDestroy(() => clearInterval(timer));
     }
@@ -85,14 +95,21 @@ export class BidDraftComponent {
     return ms > 0 ? timeLeft(ms) : 'Time is up';
   }
 
-  /** The bid to make on a player: what was typed, or the lowest they take. */
+  /** The bid to make on a player: just what was typed (never more, if someone bids meanwhile), or the lowest they take. */
   amount(player: BidPlayerDto): number {
-    return Math.max(this.typed().get(player.personID) ?? 0, player.lowestBid);
+    return this.typed().get(player.personID) ?? player.lowestBid;
   }
 
   type(player: BidPlayerDto, event: Event): void {
     const amount = (event.target as HTMLInputElement).valueAsNumber;
-    this.typed.update(typed => new Map(typed).set(player.personID, Number.isFinite(amount) ? amount : 0));
+    this.forget(player);
+    if (Number.isFinite(amount))
+      this.typed.update(typed => new Map(typed).set(player.personID, amount));
+  }
+
+  /** What was typed for a player goes: their bid is made, or nothing is typed now. */
+  private forget(player: BidPlayerDto): void {
+    this.typed.update(typed => new Map([...typed].filter(([personID]) => personID !== player.personID)));
   }
 
   /** Why the viewer's team can't bid on the player now; empty: it can. */
@@ -114,11 +131,7 @@ export class BidDraftComponent {
     if (!team || this.cannotBid(player))
       return;
     this.store.bid(player.personID, this.amount(player), team.captainID);
-    this.typed.update(typed => {
-      const next = new Map(typed);
-      next.delete(player.personID);
-      return next;
-    });
+    this.forget(player);
   }
 
   removeBid(player: BidPlayerDto): void {
