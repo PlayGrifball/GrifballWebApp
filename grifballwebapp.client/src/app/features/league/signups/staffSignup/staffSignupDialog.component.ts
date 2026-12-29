@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, linkedSignal, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, linkedSignal, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
@@ -44,6 +44,8 @@ export class StaffSignupDialogComponent {
   /** The text in the player search box. */
   readonly query = signal('');
   readonly detail = playerDetail;
+  /** The signup keeps a time the season no longer offers: the form says so. */
+  readonly hasNoLongerOffered = computed(() => this.model().timeslots.some(t => t.noLongerOffered));
 
   constructor() {
     if (this.data.player)

@@ -260,7 +260,8 @@ public class SeasonSignupAggregateTests
     [Test]
     public void AddByStaff_AfterSignupsClose_AddsTheSignup_AndSaysStaffDidIt()
     {
-        var outcome = SeasonSignup.AddByStaff(OpenSeason(), 7, Close.AddDays(3), Choices("  Late Hammers ", true, true, 1, 3));
+        var season = OpenSeason();
+        var outcome = SeasonSignup.AddByStaff(season, 7, Close.AddDays(3), Choices("  Late Hammers ", true, true, 1, 3));
 
         var signup = outcome.Signup!;
         using (Assert.EnterMultipleScope())
@@ -270,6 +271,7 @@ public class SeasonSignupAggregateTests
             Assert.That(signup.TeamName, Is.EqualTo("Late Hammers"));
             Assert.That(Timeslots(signup), Is.EqualTo(expectedArray5));
             Assert.That(EventsOf(signup), Is.EqualTo(new IDomainEvent[] { new PlayerSignedUp(signup, ByStaff: true) }));
+            Assert.That(signup.Season, Is.SameAs(season), "the audit entry names the season");
         }
     }
 

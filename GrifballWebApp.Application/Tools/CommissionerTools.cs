@@ -242,11 +242,14 @@ public class CommissionerTools
         [Description("Whether the player will captain a team.")] bool willCaptain = false,
         [Description("Whether the player, a captain, needs help drafting; ignored unless they will captain.")] bool needsDraftingHelp = false,
         [Description("The IDs of the season's timeslots the player can play; none if left out.")] int[]? timeslotIDs = null,
+        [Description("The IDs of timeslots the player has that the season no longer offers (get_player_signup marks them noLongerOffered) to take off: they stay unless named here.")] int[]? dropTimeslotIDs = null,
         [Description("The season's ID; left out, the next season to start, else the running one.")] int? seasonID = null,
         CancellationToken ct = default)
     {
         _caller.RequireRolesOf();
-        await _signups.ChangeSignupByStaff(await Request(seasonID, userID, teamName, willCaptain, needsDraftingHelp, timeslotIDs, ct), ct);
+        var request = await Request(seasonID, userID, teamName, willCaptain, needsDraftingHelp, timeslotIDs, ct);
+        request.Timeslots = [.. request.Timeslots, .. (dropTimeslotIDs ?? []).Except(timeslotIDs ?? []).Distinct().Select(id => new TimeslotDto { OptionID = id, IsChecked = false })];
+        await _signups.ChangeSignupByStaff(request, ct);
         return "The signup is saved.";
     }
 

@@ -37,6 +37,9 @@
     <app-skeleton label="the signup" shape="block" height="360px" />
     } @else {
     <app-signup-fields [(value)]="model" />
+    @if (hasNoLongerOffered()) {
+    <p class="hud-muted">The dashed times are no longer offered by the season: they stay on the signup unless you untick them.</p>
+    }
     }
     }
 

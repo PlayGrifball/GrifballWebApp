@@ -626,4 +626,25 @@ public class AdminCommandsHandlerActionsUnitTests : SqliteGrifballContextFixture
             Assert.That(left, Is.EqualTo(new List<int> { rostered.Id }));
         }
     }
+
+    [Test]
+    public async Task SignupAddAndEdit_ForAnArchiveSeason_AreRefusedBeforeTheFormOpens()
+    {
+        var (add, _) = await Caller(DiscordCaller.Roles.Commissioner);
+        var edit = Another(42);
+        var archived = Season.Seed(seasonName: "Old League", historicalSourceID: "wb/Stats", historicalSourceUrl: "https://sheets/wb");
+        Db.Seasons.Add(archived);
+        await AddUser(60, "OldPlayer");
+        await Db.SaveChangesAsync();
+        var handler = await Handler();
+
+        await handler.SignupAdd(add.Context, archived.SeasonID.ToString(), "OldPlayer");
+        await handler.SignupEdit(edit.Context, archived.SeasonID.ToString(), "OldPlayer");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(add.Message().Content, Is.EqualTo(GrifballWebApp.Application.Signups.SignupsService.ImportedSeason));
+            Assert.That(edit.Message().Content, Is.EqualTo(GrifballWebApp.Application.Signups.SignupsService.ImportedSeason));
+        }
+    }
 }

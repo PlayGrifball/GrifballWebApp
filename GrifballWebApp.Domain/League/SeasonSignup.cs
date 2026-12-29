@@ -68,7 +68,7 @@ public class SeasonSignup : AuditableEntity
         if (refused.Count > 0)
             return new(SignupResult.TimeslotsNotOffered, RefusedTimeslots: refused);
 
-        var signup = new SeasonSignup { SeasonID = season.SeasonID, UserID = userID };
+        var signup = new SeasonSignup { SeasonID = season.SeasonID, UserID = userID, Season = season };
         signup.Choose(choices, now);
         signup.Raise(new PlayerSignedUp(signup, ByStaff: true));
         return new(SignupResult.SignedUp, signup);

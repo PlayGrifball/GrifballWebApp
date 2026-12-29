@@ -5,6 +5,11 @@ import { DayOfWeek } from '../models/day-of-week';
 export interface SignupsTimeslotDto {
   dayOfWeek: DayOfWeek;
   isChecked: boolean;
+
+  /**
+   * Staff's form only: a time the player's signup keeps that the season no longer offers (it stays unless staff untick it).
+   */
+  noLongerOffered?: boolean | null;
   optionID: number;
   time: string;
 }

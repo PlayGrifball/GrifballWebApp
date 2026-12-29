@@ -23,4 +23,6 @@ public class TimeslotDto
     public DayOfWeek DayOfWeek { get; set; }
     public TimeOnly Time { get; set; }
     public bool IsChecked { get; set; }
+    /// <summary>Staff's form only: a time the player's signup keeps that the season no longer offers (it stays unless staff untick it).</summary>
+    public bool? NoLongerOffered { get; set; }
 }

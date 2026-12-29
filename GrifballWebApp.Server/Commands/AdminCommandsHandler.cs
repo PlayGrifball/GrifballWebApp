@@ -712,6 +712,11 @@ public class AdminCommandsHandler
             await context.EphemeralResponse(NoSuchPlayer);
             return;
         }
+        if (await _signups.IsImported(seasonID))
+        {
+            await context.EphemeralResponse(SignupsService.ImportedSeason);
+            return;
+        }
         var signup = await _signups.GetSignup(seasonID, 0, userID);
         if (adding && signup is not null)
         {
@@ -748,9 +753,6 @@ public class AdminCommandsHandler
         var form = SignupButtonHandler.SubmittedForm.Read(context.Components);
         var current = await _signups.GetSignupForStaff(seasonID, userID, 0);
         SignupButtonHandler.ApplyTicks(current.Timeslots, form);
-        var offered = current.Timeslots.Select(t => t.OptionID).ToHashSet();
-        // A time the season no longer offers keeps its value, as it does for the player's own form
-        var keptNotOffered = (await _signups.ChosenOptionIDs(seasonID, userID)).Where(id => !offered.Contains(id)).Select(id => new TimeslotDto { OptionID = id, IsChecked = true });
         var request = new SignupRequestDto
         {
             SeasonID = seasonID,
@@ -758,7 +760,7 @@ public class AdminCommandsHandler
             TeamName = form.TeamName,
             WillCaptain = form.WillCaptain,
             RequiresAssistanceDrafting = form.DraftHelp,
-            Timeslots = [.. current.Timeslots, .. keptNotOffered],
+            Timeslots = current.Timeslots,
         };
         if (adding)
             await _signups.AddSignupByStaff(request);

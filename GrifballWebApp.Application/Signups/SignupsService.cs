@@ -13,10 +13,14 @@ public class SignupsService
 {
     private readonly IApplicationDbContext _context;
     private readonly TimeProvider _time;
-    public SignupsService(IApplicationDbContext grifballContext, TimeProvider? time = null)
+    private readonly IDatabaseLocks? _locks;
+
+    /// <param name="locks">Staff's changes take the season's draft lock with it, as the draft's own changes do (none: nothing is locked, for a caller with no draft to race).</param>
+    public SignupsService(IApplicationDbContext grifballContext, TimeProvider? time = null, IDatabaseLocks? locks = null)
     {
         _time = time ?? TimeProvider.System;
         _context = grifballContext;
+        _locks = locks;
     }
     public Task<List<SignupResponseDto>> GetSignups(int seasonID, CancellationToken ct = default)
     {
@@ -34,6 +38,13 @@ public class SignupsService
                 Region = x.User.Region != null ? x.User.Region.RegionName : null,
             }).AsNoTracking().AsSplitQuery().ToListAsync(ct);
     }
+    /// <summary>The timeslot in the viewer's time zone: its time moved by the offset, and its day with it when that crosses midnight.</summary>
+    private static void Shift(TimeslotDto item, TimeSpan offset)
+    {
+        item.Time = item.Time.Add(offset, out var wrappedDays);
+        item.DayOfWeek = (DayOfWeek)MathMod((int)item.DayOfWeek + wrappedDays, 7);
+    }
+
     private static int MathMod(int a, int b)
     {
         return (Math.Abs(a * b) + a) % b;
@@ -66,8 +77,7 @@ public class SignupsService
         foreach (var item in timeslots)
         {
             item.IsChecked = chosen.Contains(item.OptionID);
-            item.Time = item.Time.Add(offsetTimespan, out var wrappedDays);
-            item.DayOfWeek = (DayOfWeek)MathMod((int)item.DayOfWeek + wrappedDays, 7);
+            Shift(item, offsetTimespan);
         }
 
         timeslots = timeslots.OrderBy(x => x.DayOfWeek).ToArray();
@@ -144,32 +154,53 @@ public class SignupsService
 
     /// <summary>
     /// The player's signup for the season as staff see it, with the season's timeslots checked where it has them (a player with
-    /// no signup yet gets none checked), for the form that adds or corrects it. Times are in the given offset in minutes, as
-    /// the player's own are.
+    /// no signup yet gets none checked), for the form that adds or corrects it. A timeslot the signup keeps from before the
+    /// season changed its times comes too, checked and marked <see cref="TimeslotDto.NoLongerOffered"/>, so a correction keeps it
+    /// unless staff take it off. Times are in the given offset in minutes, as the player's own are.
     /// </summary>
     /// <exception cref="SeasonRefusedException">Thrown (404) when there is no such season, or no such player with a gamertag</exception>
     public async Task<SignupResponseDto> GetSignupForStaff(int seasonID, int userID, int offset, CancellationToken ct = default)
     {
         if (!await _context.Seasons.AnyAsync(x => x.SeasonID == seasonID, ct))
             throw new SeasonRefusedException("There is no such season.", StatusCodes.Status404NotFound);
-        if (await GetSignup(seasonID, offset, userID, ct) is { } signup)
-            return signup;
+        if (await GetSignup(seasonID, offset, userID, ct) is not { } signup)
+            signup = new SignupResponseDto { SeasonID = seasonID, UserID = userID, PersonName = await PlayerName(userID, ct), Timeslots = await GetTimeslots(seasonID, offset, userID, ct) };
 
-        var name = await PlayerName(userID, ct);
-        return new SignupResponseDto { SeasonID = seasonID, UserID = userID, PersonName = name, Timeslots = await GetTimeslots(seasonID, offset, userID, ct) };
+        var offered = signup.Timeslots.Select(t => t.OptionID).ToHashSet();
+        var kept = (await ChosenOptionIDs(seasonID, userID, ct)).Where(id => !offered.Contains(id)).ToList();
+        if (kept.Count > 0)
+        {
+            var offsetTimespan = TimeSpan.FromMinutes(offset);
+            var noLongerOffered = await _context.Availability.Where(o => kept.Contains(o.AvailabilityOptionID))
+                .Select(o => new TimeslotDto { OptionID = o.AvailabilityOptionID, DayOfWeek = o.DayOfWeek, Time = o.Time, IsChecked = true, NoLongerOffered = true })
+                .ToListAsync(ct);
+            foreach (var item in noLongerOffered)
+                Shift(item, offsetTimespan);
+            signup.Timeslots = [.. signup.Timeslots, .. noLongerOffered.OrderBy(t => t.DayOfWeek)];
+        }
+        return signup;
     }
 
-    /// <summary>Staff add a signup for the player (<see cref="SeasonSignup.AddByStaff"/>).</summary>
+    /// <summary>Whether the season was imported from the historical archive, so its signups can't be changed here.</summary>
+    public Task<bool> IsImported(int seasonID, CancellationToken ct = default)
+        => _context.Seasons.Where(x => x.SeasonID == seasonID).AnyAsync(Season.ImportedFromArchive, ct);
+
+    /// <summary>
+    /// Staff add a signup for the player (<see cref="SeasonSignup.AddByStaff"/>), under the season's draft lock, as the draft's own
+    /// changes are. Two adds at once, or one beside the player's own signup, leave one the loser: told the player is signed up already.
+    /// </summary>
     /// <exception cref="SeasonRefusedException">Thrown when the season is imported, the player is not found or already signed up, or a timeslot isn't the season's</exception>
     /// <exception cref="SignupTeamNameTooLongException">Thrown for a captain's team name that is too long</exception>
     /// <exception cref="SignupNeedsGamertagException">Thrown when the player has no gamertag set</exception>
     public async Task AddSignupByStaff(SignupRequestDto dto, CancellationToken ct = default)
     {
+        await using var transaction = await _context.Database.BeginTransactionAsync(ct);
+        await LockSeason(dto.SeasonID, ct);
         var season = await SeasonOf(dto.SeasonID, ct);
         if (!await _context.Users.AnyAsync(u => u.Id == dto.UserID, ct))
             throw new SeasonRefusedException("There is no such player.", StatusCodes.Status404NotFound);
         if (await _context.SeasonSignups.AnyAsync(SeasonSignup.Of(dto.SeasonID, dto.UserID), ct))
-            throw new SeasonRefusedException("That player is already signed up for this season: correct their signup instead.", StatusCodes.Status409Conflict);
+            throw AlreadySignedUp();
 
         var outcome = SeasonSignup.AddByStaff(season, dto.UserID, _time.GetUtcNow().UtcDateTime, ChoicesOf(dto));
         // The season's rules first, then the player's gamertag (the player's, not the signup's rule)
@@ -178,29 +209,54 @@ public class SignupsService
             throw new SignupNeedsGamertagException();
 
         _context.SeasonSignups.Add(outcome.Signup!);
-        await _context.SaveChangesAsync(ct);
+        try
+        {
+            await _context.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException e) when (e is not DbUpdateConcurrencyException)
+        {
+            // One signup a player a season (a unique index): the player's own signup, which takes no lock, got in first
+            throw AlreadySignedUp();
+        }
+        await transaction.CommitAsync(ct);
     }
 
-    /// <summary>Staff correct the player's signup (<see cref="SeasonSignup.ChangeByStaff"/>).</summary>
+    private static SeasonRefusedException AlreadySignedUp()
+        => new("That player is already signed up for this season: correct their signup instead.", StatusCodes.Status409Conflict);
+
+    /// <summary>
+    /// Staff correct the player's signup (<see cref="SeasonSignup.ChangeByStaff"/>), under the season's draft lock: a captain added at the draft
+    /// reads the signup's team name under it. A timeslot the signup keeps from before the season changed its times stays when the request
+    /// doesn't name it (an unticked one named is taken off on purpose).
+    /// </summary>
     /// <exception cref="SeasonRefusedException">Thrown when the season is imported, the player has no signup, or a new timeslot isn't the season's</exception>
     /// <exception cref="SignupTeamNameTooLongException">Thrown for a captain's team name that is too long</exception>
     public async Task ChangeSignupByStaff(SignupRequestDto dto, CancellationToken ct = default)
     {
+        await using var transaction = await _context.Database.BeginTransactionAsync(ct);
+        await LockSeason(dto.SeasonID, ct);
         var season = await SeasonOf(dto.SeasonID, ct);
         var signup = await SignupOf(dto.SeasonID, dto.UserID, ct);
 
-        var outcome = signup.ChangeByStaff(season, ChoicesOf(dto));
+        var named = dto.Timeslots.Select(t => t.OptionID).ToHashSet();
+        var offered = season.SeasonAvailability.Select(a => a.AvailabilityOptionID).ToHashSet();
+        var kept = signup.SignupAvailability.Select(a => a.AvailabilityOptionID).Where(id => !offered.Contains(id) && !named.Contains(id));
+        var choices = ChoicesOf(dto);
+        var outcome = signup.ChangeByStaff(season, choices with { Timeslots = [.. choices.Timeslots, .. kept] });
         Refuse(outcome.Result, outcome.RefusedTimeslots, dto.SeasonID);
         await _context.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
     }
 
     /// <summary>
     /// Staff withdraw the player's signup (<see cref="SeasonSignup.WithdrawByStaff"/>): the signup goes, and the player may sign up again
-    /// while signups are open.
+    /// while signups are open. Under the season's draft lock, so a captain can't pick the player as they are withdrawn.
     /// </summary>
     /// <exception cref="SeasonRefusedException">Thrown when the season is imported, the player has no signup, or the player is on one of the season's teams (409: the roster change comes first)</exception>
     public async Task WithdrawSignupByStaff(int seasonID, int userID, CancellationToken ct = default)
     {
+        await using var transaction = await _context.Database.BeginTransactionAsync(ct);
+        await LockSeason(seasonID, ct);
         var season = await SeasonOf(seasonID, ct);
         var signup = await SignupOf(seasonID, userID, ct);
         var onATeam = await _context.Teams.AnyAsync(t => t.SeasonID == seasonID && t.TeamPlayers.Any(p => p.UserID == userID), ct);
@@ -208,7 +264,10 @@ public class SignupsService
         Refuse(signup.WithdrawByStaff(season, onATeam), null, seasonID);
         _context.SeasonSignups.Remove(signup);
         await _context.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
     }
+
+    private Task LockSeason(int seasonID, CancellationToken ct) => _locks?.LockSeasonRowAsync(seasonID, ct) ?? Task.CompletedTask;
 
     /// <summary>The timeslots the player's signup has, the season's still offering them or not; none without a signup.</summary>
     public Task<List<int>> ChosenOptionIDs(int seasonID, int userID, CancellationToken ct = default)

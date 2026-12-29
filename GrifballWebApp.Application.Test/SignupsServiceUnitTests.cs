@@ -1,3 +1,4 @@
+using GrifballWebApp.Application.Database;
 using GrifballWebApp.Application.EventOrganizer;
 using GrifballWebApp.Application.Signups;
 using GrifballWebApp.Application.Test.TestDoubles;
@@ -6,6 +7,7 @@ using GrifballWebApp.Domain.Players;
 using GrifballWebApp.Domain.Shared;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Time.Testing;
+using NSubstitute;
 
 namespace GrifballWebApp.Application.Test;
 
@@ -512,6 +514,93 @@ internal sealed class SignupsServiceUnitTests : ApplicationDbContextTests
             Assert.That(existing.TeamName, Is.EqualTo("Mine"));
             Assert.That(existing.Timeslots.Where(t => t.IsChecked).Select(t => t.OptionID), Is.EqualTo(OnlySaturdayLate));
             Assert.That(noPlayer!.Status, Is.EqualTo(404));
+        }
+    }
+
+    private SignupsService WithLocks(IDatabaseLocks locks, IApplicationDbContext? context = null) => new(context ?? Context, new FakeTimeProvider(Now), locks);
+
+    [Test]
+    public async Task TheStaffChanges_AllTakeTheSeasonsDraftLock_BeforeTheyReadTheRosterAndTheSignup()
+    {
+        await SeedSeason(open: false);
+        await SeedPlayer();
+        var locks = Substitute.For<IDatabaseLocks>();
+        var service = WithLocks(locks);
+
+        await service.AddSignupByStaff(Request(OnlySaturdayLate));
+        await service.ChangeSignupByStaff(Request(BothOffered));
+        await service.WithdrawSignupByStaff(SeasonID, PlayerID);
+
+        await locks.Received(3).LockSeasonRowAsync(SeasonID, Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task AddSignupByStaff_WhenThePlayersOwnSignupGotInFirst_IsToldThePlayerIsSignedUp_NotAServerError()
+    {
+        await SeedSeason(open: false);
+        await SeedPlayer();
+        await using var failing = Context.NewContextLike(new RefusingSaves(c => c.ChangeTracker.Entries<SeasonSignup>().Any(e => e.State == EntityState.Added), "UNIQUE constraint failed"));
+
+        var ex = await Assert.ThrowsAsync<SeasonRefusedException>(() => WithLocks(Substitute.For<IDatabaseLocks>(), failing).AddSignupByStaff(Request(OnlySaturdayLate)));
+
+        Assert.That(ex!.Status, Is.EqualTo(409));
+    }
+
+    [Test]
+    public async Task ChangeSignupByStaff_KeepsATimeTheSeasonNoLongerOffers_UnlessItIsNamedUnticked()
+    {
+        await SeedSeason(open: false);
+        await SeedPlayer();
+        Context.SeasonSignups.Add(SeasonSignup.Seed(SeasonID, PlayerID, SignedUpAt, timeslots: [SaturdayLate, NotOffered]));
+        await Context.SaveChangesAsync();
+        Context.ChangeTracker.Clear();
+
+        await _service.ChangeSignupByStaff(Request(BothOffered));
+        Context.ChangeTracker.Clear();
+        var kept = (await ReadSignup()).SignupAvailability.Select(a => a.AvailabilityOptionID).Order().ToList();
+
+        var request = Request(OnlySaturdayLate);
+        request.Timeslots = [.. request.Timeslots, new TimeslotDto { OptionID = NotOffered, IsChecked = false }];
+        await _service.ChangeSignupByStaff(request);
+        Context.ChangeTracker.Clear();
+        var taken = (await ReadSignup()).SignupAvailability.Select(a => a.AvailabilityOptionID).ToList();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(kept, Is.EqualTo(new List<int> { SaturdayLate, MondayEarly, NotOffered }));
+            Assert.That(taken, Is.EqualTo(OnlySaturdayLate));
+        }
+    }
+
+    [Test]
+    public async Task GetSignupForStaff_ShowsATimeTheSeasonNoLongerOffers_CheckedAndMarked()
+    {
+        await SeedSeason(open: false);
+        await SeedPlayer();
+        Context.SeasonSignups.Add(SeasonSignup.Seed(SeasonID, PlayerID, SignedUpAt, timeslots: [SaturdayLate, NotOffered]));
+        await Context.SaveChangesAsync();
+
+        var shown = await _service.GetSignupForStaff(SeasonID, PlayerID, 0);
+
+        var old = shown.Timeslots.Single(t => t.OptionID == NotOffered);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(shown.Timeslots, Has.Length.EqualTo(4));
+            Assert.That((old.IsChecked, old.NoLongerOffered, old.DayOfWeek), Is.EqualTo((true, (bool?)true, DayOfWeek.Friday)));
+            Assert.That(shown.Timeslots.Where(t => t.OptionID != NotOffered).Select(t => t.NoLongerOffered), Is.All.Null);
+        }
+    }
+
+    [Test]
+    public async Task IsImported_IsTheArchivesSeasonOnly()
+    {
+        await SeedSeason();
+        await SeedImportedSeason();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await _service.IsImported(ImportedSeasonID), Is.True);
+            Assert.That(await _service.IsImported(SeasonID), Is.False);
         }
     }
 }

@@ -173,7 +173,7 @@ public class SignupButtonHandler
     private static IOrderedEnumerable<TimeslotDto> InWeekOrder(IEnumerable<TimeslotDto> timeslots)
         => timeslots.OrderBy(t => ((int)t.DayOfWeek + 6) % 7).ThenBy(t => t.Time);
 
-    private static string TimeLabel(TimeslotDto timeslot) => $"{timeslot.DayOfWeek.ToString()[..3]} {timeslot.Time:HH\\:mm}";
+    private static string TimeLabel(TimeslotDto timeslot) => $"{timeslot.DayOfWeek.ToString()[..3]} {timeslot.Time:HH\\:mm}" + (timeslot.NoLongerOffered == true ? " (no longer offered)" : "");
 
     /// <summary>
     /// Saves what the signup modal sent. The times it showed become what was ticked; the player's other times keep their

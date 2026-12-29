@@ -411,4 +411,17 @@ describe('AvailabilityTableComponent', () => {
       expect(fixture.nativeElement.querySelector('table')).toBeNull();
     });
   });
+
+  it('marks a time the season no longer offers, with a note for the checkbox', () => {
+    fixture.componentRef.setInput('timeslots', [
+      { optionID: 1, dayOfWeek: 'Monday', time: '19:00:00', isChecked: true },
+      { optionID: 2, dayOfWeek: 'Monday', time: '20:00:00', isChecked: true, noLongerOffered: true },
+    ] satisfies SignupsTimeslotDto[]);
+    fixture.detectChanges();
+
+    const boxes = Array.from(fixture.nativeElement.querySelectorAll('mat-checkbox')) as HTMLElement[];
+    expect(boxes.map(b => b.classList.contains('no-longer-offered'))).toEqual([false, true]);
+    expect(boxes[1].getAttribute('title')).toContain('no longer offers');
+    expect(boxes[1].querySelector('input')!.getAttribute('aria-label')).toContain('(no longer offered)');
+  });
 });

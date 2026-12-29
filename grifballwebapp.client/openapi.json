@@ -25355,6 +25355,11 @@
           },
           "isChecked": {
             "type": "boolean"
+          },
+          "noLongerOffered": {
+            "type": "boolean",
+            "description": "Staff's form only: a time the player's signup keeps that the season no longer offers (it stays unless staff untick it).",
+            "nullable": true
           }
         },
         "additionalProperties": false
