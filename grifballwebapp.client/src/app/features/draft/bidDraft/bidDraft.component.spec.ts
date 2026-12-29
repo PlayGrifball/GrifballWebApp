@@ -35,7 +35,14 @@ describe('BidDraftComponent', () => {
   }
 
   const el = () => fixture.nativeElement as HTMLElement;
-  const text = (element: Element | null) => element!.textContent!.replace(/\s+/g, ' ').trim();
+  /** An element's text, each part of it apart. */
+  const text = (element: Element | null): string => {
+    const parts: string[] = [];
+    const walk = document.createTreeWalker(element!, NodeFilter.SHOW_TEXT);
+    while (walk.nextNode())
+      parts.push(walk.currentNode.textContent!);
+    return parts.join(' ').replace(/\s+/g, ' ').trim();
+  };
   const row = (name: string) => Array.from(el().querySelectorAll('.player')).find(r => text(r).startsWith(name))!;
   const click = (label: string) => {
     el().querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!.click();
@@ -61,7 +68,7 @@ describe('BidDraftComponent', () => {
   it("lets a captain bid with their money, the lowest bid unless they type another", () => {
     render(bidDraft(), 2);
 
-    expect(text(el().querySelector('.money'))).toBe('Blues: 600 left of 600, 3 places to fill, next bid 580 at most');
+    expect(text(el().querySelector('.money'))).toBe('Blues : 600 left of 600, 3 places to fill, next bid 580 at most');
     click('Bid on Ace');
     type('Your bid on Bee', '75', 'change');
     click('Bid on Bee');
@@ -117,6 +124,8 @@ describe('BidDraftComponent', () => {
       fixture.detectChanges();
       expect(text(row('Ace'))).toContain('1:04');
     } finally {
+      // Its timer is the mock clock's: cleared before that goes
+      fixture.destroy();
       jasmine.clock().uninstall();
     }
   });

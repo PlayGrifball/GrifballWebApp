@@ -1,4 +1,4 @@
-import { signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { provideRouter } from '@angular/router';
@@ -13,6 +13,13 @@ import { BidDraftStore } from '../bidDraft/bidDraft.store';
 import { bidDraft } from '../bidDraft/testBidDraft';
 import { DraftHelperComponent } from '../draftHelper/draftHelper.component';
 import { TeamBuilderComponent } from './teamBuilder.component';
+
+/** The draft helper, tested on its own. */
+@Component({ selector: 'app-draft-helper', template: '', changeDetection: ChangeDetectionStrategy.OnPush })
+class StubDraftHelper {
+  readonly seasonID = input<number>();
+  readonly draftKey = input<string>();
+}
 
 /** The draft board of a season drafted by bids; a snake one's is teamBuilder.component.spec.ts. */
 describe('TeamBuilderComponent, a bid draft', () => {
@@ -43,7 +50,7 @@ describe('TeamBuilderComponent, a bid draft', () => {
         { provide: AccountService, useValue: { isEventOrganizer: signal(true), personID: signal(99) } },
         { provide: LiveService, useValue: { presence: signal(null), draftDrags: new Subject(), viewing: () => undefined, watch: () => () => undefined, dragging: () => undefined, dragEnded: () => undefined } },
       ],
-    }).overrideComponent(TeamBuilderComponent, { remove: { imports: [DraftHelperComponent] } });
+    }).overrideComponent(TeamBuilderComponent, { remove: { imports: [DraftHelperComponent] }, add: { imports: [StubDraftHelper] } });
     fixture = TestBed.createComponent(TeamBuilderComponent);
     fixture.componentRef.setInput('seasonID', '5');
     fixture.detectChanges();
