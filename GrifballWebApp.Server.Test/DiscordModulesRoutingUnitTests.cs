@@ -180,7 +180,7 @@ public class DiscordModulesRoutingUnitTests : SqliteGrifballContextFixture
         _discordSetter.SetGamertagForDiscordUser(Arg.Any<ulong>(), Arg.Any<string?>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns((string?)null);
         var admin = new AdminCommandsHandler(caller, lookups, reschedules,
             new GrifballWebApp.Application.Commissioner.CommissionerDashboardService(reschedules, new GrifballWebApp.Application.EventOrganizer.EventOrganizerService(Db),
-                new GrifballWebApp.Application.StatFlags.StaffStatFlagService(Db)), seasonMatches, new MatchPlannerService(Db), brackets, teams,
+                new GrifballWebApp.Application.StatFlags.StaffStatFlagService(Db), new GrifballWebApp.Application.Commissioner.SeasonDashboardService(Db), new GrifballWebApp.Application.Audit.StaffActionService(Db), Db), seasonMatches, new MatchPlannerService(Db), brackets, teams,
             new ScheduleRecommendations(Db, _time), new GrifballWebApp.Infrastructure.Scheduler.ScheduleRecommendationRuns(new OnDemandJobs(schedulers, history)),
             new JobsService(schedulers, history, new RecurringJobs().AddOnDemand<SeasonMatchPullJob>("season-match-pull", "Pulls a match's games"), _time),
             new GamertagClaimService(Db, Substitute.For<IUserMergeService>(), null, _time), dataPull, urls);

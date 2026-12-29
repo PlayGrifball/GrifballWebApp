@@ -11,6 +11,8 @@ export type { AddPlayerToTeamRequestDto } from './models/add-player-to-team-requ
 export type { AdjustMmrRequest } from './models/adjust-mmr-request';
 export type { AntiforgeryTokenResponse } from './models/antiforgery-token-response';
 export type { ApplyScheduleRecommendationResponse } from './models/apply-schedule-recommendation-response';
+export type { AttentionItemDto } from './models/attention-item-dto';
+export type { AttentionSeverity } from './models/attention-severity';
 export type { AvailabilityTimeslotDto } from './models/availability-timeslot-dto';
 export type { BackupDownloadStatus } from './models/backup-download-status';
 export type { BackupExportStatus } from './models/backup-export-status';
@@ -48,6 +50,7 @@ export type { CreateAccessTokenRequest } from './models/create-access-token-requ
 export type { CreatedAccessTokenDto } from './models/created-access-token-dto';
 export type { CreateUserRequestDto } from './models/create-user-request-dto';
 export type { CustomSeedDto } from './models/custom-seed-dto';
+export type { DashboardSeasonDto } from './models/dashboard-season-dto';
 export type { DashboardSummaryDto } from './models/dashboard-summary-dto';
 export type { DayOfWeek } from './models/day-of-week';
 export type { DeploymentFinish } from './models/deployment-finish';
@@ -234,6 +237,8 @@ export type { SeasonAvailabilityDto } from './models/season-availability-dto';
 export type { SeasonAwardDto } from './models/season-award-dto';
 export type { SeasonAwardWinnerDto } from './models/season-award-winner-dto';
 export type { SeasonChampionDto } from './models/season-champion-dto';
+export type { SeasonCheckDto } from './models/season-check-dto';
+export type { SeasonDashboardDto } from './models/season-dashboard-dto';
 export type { SeasonDto } from './models/season-dto';
 export type { SeasonFormat } from './models/season-format';
 export type { SeasonInfoDto } from './models/season-info-dto';
@@ -252,6 +257,7 @@ export type { SeasonSchedulingRulesDto } from './models/season-scheduling-rules-
 export type { SeasonSignupTimesDto } from './models/season-signup-times-dto';
 export type { SeasonsLiveDto } from './models/seasons-live-dto';
 export type { SeasonSourceLink } from './models/season-source-link';
+export type { SeasonStage } from './models/season-stage';
 export type { SeasonSummaryDto } from './models/season-summary-dto';
 export type { SeasonTeamDto } from './models/season-team-dto';
 export type { SeasonTeamMemberDto } from './models/season-team-member-dto';

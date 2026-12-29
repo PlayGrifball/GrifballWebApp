@@ -147,7 +147,8 @@ public class DiscordModuleRegistrationTests
             "/admin claims reject \"Reject a claim\" permissions: default, preconditions: 0"
                 + " [claim: Int32 \"The claim's number\" autocomplete: none, preconditions: 0]"
                 + " [reason: String = null \"Why, for the claimant (default: asked in a form)\" autocomplete: none, preconditions: 0]",
-            "/admin dashboard \"Pending reschedules and overdue matches, counted\" permissions: default, preconditions: 0",
+            "/admin dashboard \"Where a season is, what it still needs, and what waits for staff\" permissions: default, preconditions: 0"
+                + " [season: String = null \"The season (default: the current one)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
             "/admin draft lock \"Lock the captains\" permissions: default, preconditions: 0"
                 + " [season: String = null \"The season (default: the next to start)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
             "/admin draft unlock \"Unlock the captains\" permissions: default, preconditions: 0"

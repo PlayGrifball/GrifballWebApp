@@ -48,14 +48,19 @@ public class StaffTools
         _merges = merges;
     }
 
-    [Description("The commissioner dashboard: the pending reschedule requests (each one's ID for decide_reschedule), the matches overdue to be "
-        + "played with how many hours late, the seasons still to start that won't be public by the time their signups open, and the counts. "
+    [Description("The commissioner dashboard: a season's stage, counts and checklist of what is still to do; what waits for staff in every season, "
+        + "most urgent first; the pending reschedule requests (each one's ID for decide_reschedule), the matches overdue to be "
+        + "played with how many hours late, the seasons still to start that won't be public by the time their signups open, the counts, and staff's latest changes. "
         + "Commissioners and sysadmins.")]
     [ToolRoles(SiteRoles.Commissioner, SiteRoles.Sysadmin)]
-    public async Task<CommissionerDashboardDto> GetCommissionerDashboard(CancellationToken ct = default)
+    public async Task<CommissionerDashboardDto> GetCommissionerDashboard(
+        [Description("The season's ID; left out, the running season, else the next to start, else the one that ended last.")] int? seasonID = null,
+        CancellationToken ct = default)
     {
         _caller.RequireRolesOf();
-        return await _dashboard.GetAsync(ct);
+        if (seasonID is int id && !await _visibility.CanSeeSeason(id, _caller.Viewer, ct))
+            throw new ToolException($"There is no season {id}: list_seasons has their IDs.");
+        return await _dashboard.GetAsync(seasonID, _caller.IsInAnyRole([SiteRoles.Sysadmin]), ct);
     }
 
     [Description("The possible duplicate users, as the claims page lists them: a placeholder (a gamertag from the archive) and another user (signed up, or a placeholder) "
