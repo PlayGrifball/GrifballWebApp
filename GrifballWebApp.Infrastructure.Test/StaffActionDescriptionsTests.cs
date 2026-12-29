@@ -129,6 +129,11 @@ public class StaffActionDescriptionsTests
     }
 
     [Test]
+    public void APlayerAddedSinceAnEarlierTime_SaysWhen()
+        => Assert.That(StaffActionDescriptions.Of(new PlayerJoinedTeam(Alpha(), 5, RosterJoin.AddedByStaff, new DateTime(2026, 11, 29, 18, 30, 0, DateTimeKind.Utc))).Summary,
+            Is.EqualTo("User #5 to Alpha, since 2026-11-29 18:30 UTC"));
+
+    [Test]
     public void ATeamWithoutAName_IsItsID()
         => Assert.That(StaffActionDescriptions.Of(new TeamFormed(Team.Seed(teamName: "", seasonID: 12, teamID: 41))).Summary, Is.EqualTo("Team 41"));
 

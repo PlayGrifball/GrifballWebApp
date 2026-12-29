@@ -51,8 +51,9 @@ public sealed record TeamCaptainChanged(Team Team) : IDomainEvent;
 /// </summary>
 public sealed record TeamRosterChanged(Team Team, IReadOnlyCollection<int> UserIDs) : IDomainEvent;
 
-/// <summary>A player joined the team after the draft (<see cref="Team.Join"/>): traded to it, or added by staff.</summary>
-public sealed record PlayerJoinedTeam(Team Team, int UserID, RosterJoin How) : IDomainEvent;
+/// <summary>A player joined the team after the draft (<see cref="Team.Join"/>, <see cref="Team.JoinSince"/>): traded to it, or
+/// added by staff. <paramref name="Since"/>: the earlier time (UTC) staff say they joined; null: as it was recorded.</summary>
+public sealed record PlayerJoinedTeam(Team Team, int UserID, RosterJoin How, DateTime? Since = null) : IDomainEvent;
 
 /// <summary>A player left the team after the draft (<see cref="Team.Leave"/>); it is in the team's history now.</summary>
 public sealed record PlayerLeftTeam(Team Team, int UserID, RosterLeave Why) : IDomainEvent;

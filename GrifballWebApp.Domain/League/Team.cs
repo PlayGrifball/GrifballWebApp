@@ -257,6 +257,32 @@ public class Team : AuditableEntity
     }
 
     /// <summary>
+    /// Staff add <paramref name="userID"/>, on the team since <paramref name="joinedAt"/> (UTC): now, or an earlier time, for a
+    /// player who has played for it already (what they played since then counts for it). Refused, nothing changed, when on it
+    /// already, for a time before the season's start (<paramref name="season"/>, the team's) or after <paramref name="now"/>, and
+    /// for one they were on a team of the season: this one (<see cref="FormerPlayers"/>, which must be loaded, as the roster) or
+    /// another, which they last left at <paramref name="leftAnotherTeamAt"/> (null: they were on none).
+    /// </summary>
+    public TeamRosterResult JoinSince(int userID, DateTime joinedAt, Season season, DateTime? leftAnotherTeamAt, DateTime now)
+    {
+        ArgumentNullException.ThrowIfNull(season);
+        if (season.SeasonID != SeasonID)
+            throw new ArgumentException("The season is the team's", nameof(season));
+        RequireUtc(joinedAt);
+        if (PlayerOf(userID) is not null)
+            return TeamRosterResult.AlreadyOnTeam;
+        if (joinedAt < season.SeasonStart)
+            return TeamRosterResult.BeforeSeason;
+        if (joinedAt > now)
+            return TeamRosterResult.InTheFuture;
+        if (joinedAt < leftAnotherTeamAt || _formerPlayers.Any(p => p.UserID == userID && joinedAt < p.LeftAt))
+            return TeamRosterResult.OnATeamThen;
+        _teamPlayers.Add(TeamPlayer.On(this, userID).Joined(RosterJoin.AddedByStaff, joinedAt));
+        Raise(new PlayerJoinedTeam(this, userID, RosterJoin.AddedByStaff, joinedAt < now ? joinedAt : null));
+        return TeamRosterResult.Done;
+    }
+
+    /// <summary>
     /// <paramref name="userID"/> leaves the team at <paramref name="at"/> (UTC): off the roster, their time on it kept
     /// (<see cref="FormerPlayers"/>), and the other players' draft rounds as they were. Refused, nothing changed, for a player
     /// not on it (the roster must be loaded) or its captain (<see cref="TeamRosterResult.Captain"/>: make another player
@@ -555,4 +581,10 @@ public enum TeamRosterResult
     Captain,
     /// <summary>The round is past the team's picks (or before the first).</summary>
     RoundOutOfRange,
+    /// <summary>The time given is before the season's start.</summary>
+    BeforeSeason,
+    /// <summary>The time given hasn't come.</summary>
+    InTheFuture,
+    /// <summary>The player was on a team of the season at the time given.</summary>
+    OnATeamThen,
 }

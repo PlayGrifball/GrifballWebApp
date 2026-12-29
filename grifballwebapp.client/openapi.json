@@ -9001,7 +9001,7 @@
         "tags": [
           "Roster"
         ],
-        "summary": "Puts a player on the team. Refused for one on a team of the season already.",
+        "summary": "Puts a player on the team, now or since an earlier time of the season. Refused for one on a team of the season already, or then.",
         "operationId": "AddRosterPlayer",
         "parameters": [
           {
@@ -9020,10 +9020,10 @@
               "schema": {
                 "allOf": [
                   {
-                    "$ref": "#/components/schemas/RosterPlayerRequestDto"
+                    "$ref": "#/components/schemas/AddRosterPlayerRequestDto"
                   }
                 ],
-                "description": "A player to add to a team's roster, or to make its captain."
+                "description": "A player to add to a team's roster."
               }
             }
           }
@@ -9171,7 +9171,7 @@
                     "$ref": "#/components/schemas/RosterPlayerRequestDto"
                   }
                 ],
-                "description": "A player to add to a team's roster, or to make its captain."
+                "description": "A player of a team to make its captain."
               }
             }
           }
@@ -15002,6 +15002,27 @@
           }
         },
         "additionalProperties": false
+      },
+      "AddRosterPlayerRequestDto": {
+        "required": [
+          "joinedAt",
+          "userID"
+        ],
+        "type": "object",
+        "properties": {
+          "userID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "joinedAt": {
+            "type": "string",
+            "description": "When they joined (UTC), for a player who has played for the team already; null: now.",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "A player to add to a team's roster."
       },
       "AdjustMmrRequest": {
         "required": [
@@ -23286,7 +23307,7 @@
           }
         },
         "additionalProperties": false,
-        "description": "A player to add to a team's roster, or to make its captain."
+        "description": "A player of a team to make its captain."
       },
       "RoundDto": {
         "required": [

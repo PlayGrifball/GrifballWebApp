@@ -67,6 +67,77 @@ public class TeamRosterHistoryTests
         }
     }
 
+    private static readonly DateTime SeasonStart = DraftDay.AddDays(5);
+    private static Season TheSeason(int seasonID = 5) => Season.Seed(seasonID: seasonID).WithDates(seasonStart: SeasonStart, seasonEnd: SeasonStart.AddDays(60));
+
+    [Test]
+    public void JoinSince_PutsThePlayerOnTheTeam_FromTheTimeGiven_AndSaysSo()
+    {
+        var result = _team.JoinSince(New, Later, TheSeason(), leftAnotherTeamAt: null, now: LaterStill);
+
+        var row = _team.PlayerOf(New)!;
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result, Is.EqualTo(TeamRosterResult.Done));
+            Assert.That((row.JoinedBy, row.JoinedAt), Is.EqualTo(((RosterJoin?)RosterJoin.AddedByStaff, (DateTime?)Later)));
+            Assert.That(Raised(), Is.EqualTo(new IDomainEvent[] { new PlayerJoinedTeam(_team, New, RosterJoin.AddedByStaff, Later) }));
+        }
+    }
+
+    [Test]
+    public void JoinSince_Now_IsAPlainJoin()
+    {
+        _team.JoinSince(New, Later, TheSeason(), leftAnotherTeamAt: Later, now: Later);
+
+        Assert.That(Raised(), Is.EqualTo(new IDomainEvent[] { new PlayerJoinedTeam(_team, New, RosterJoin.AddedByStaff) }));
+    }
+
+    [Test]
+    public void JoinSince_MayBeTheSeasonsVeryStart_OrTheMomentTheyLeftAnotherTeam()
+    {
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(_team.JoinSince(New, SeasonStart, TheSeason(), leftAnotherTeamAt: null, now: Later), Is.EqualTo(TeamRosterResult.Done));
+            Assert.That(_team.JoinSince(7, Later, TheSeason(), leftAnotherTeamAt: Later, now: LaterStill), Is.EqualTo(TeamRosterResult.Done));
+        }
+    }
+
+    [Test]
+    public void JoinSince_RefusesATimeThatCantBe()
+    {
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(_team.JoinSince(New, SeasonStart.AddTicks(-1), TheSeason(), null, LaterStill), Is.EqualTo(TeamRosterResult.BeforeSeason));
+            Assert.That(_team.JoinSince(New, LaterStill.AddTicks(1), TheSeason(), null, LaterStill), Is.EqualTo(TeamRosterResult.InTheFuture));
+            Assert.That(_team.JoinSince(New, Later, TheSeason(), Later.AddTicks(1), LaterStill), Is.EqualTo(TeamRosterResult.OnATeamThen));
+            Assert.That(_team.JoinSince(Pick, Later, TheSeason(), null, LaterStill), Is.EqualTo(TeamRosterResult.AlreadyOnTeam));
+            Assert.That(_team.PlayerOf(New), Is.Null, "Unchanged when refused");
+            Assert.That(Raised(), Is.Empty);
+        }
+    }
+
+    [Test]
+    public void JoinSince_RefusesATimeTheyWereOnThisTeamBefore()
+    {
+        _team.Leave(Pick, RosterLeave.QuitSeasonEarly, Later);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(_team.JoinSince(Pick, Later.AddDays(-1), TheSeason(), null, LaterStill), Is.EqualTo(TeamRosterResult.OnATeamThen));
+            Assert.That(_team.JoinSince(Pick, Later, TheSeason(), null, LaterStill), Is.EqualTo(TeamRosterResult.Done));
+        }
+    }
+
+    [Test]
+    public void JoinSince_RefusesAnotherSeason_AndATimeThatIsNotUtc()
+    {
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(() => _team.JoinSince(New, Later, TheSeason(seasonID: 6), null, LaterStill), Throws.ArgumentException);
+            Assert.That(() => _team.JoinSince(New, DateTime.SpecifyKind(Later, DateTimeKind.Unspecified), TheSeason(), null, LaterStill), Throws.ArgumentException);
+        }
+    }
+
     [Test]
     public void Leave_TakesThePlayerOff_AndKeepsTheirTimeOnTheTeam()
     {

@@ -1,4 +1,5 @@
 using DiscordInterface.Generated;
+using GrifballWebApp.Application.Extensions;
 using GrifballWebApp.Application.Seasons;
 using GrifballWebApp.Application.Teams;
 using GrifballWebApp.Domain.League;
@@ -22,12 +23,24 @@ public class RosterCommandsHandler(DiscordCaller caller, CommandLookups lookups,
 {
     public const string NoSuchTeam = TeamCommandsHandler.NoSuchTeam;
     public const string NoSuchPlayer = PlayerCommandsHandler.NoSuchPlayer;
+    public const string NoSuchTime = "I couldn't read that time. Use UTC like 2026-11-20 20:00.";
     public const string Added = "Added to the team.";
     public const string Removed = "Taken off the team. Their games for it still count for it.";
     public const string CaptainChanged = "The team has a new captain.";
 
-    public Task Add(IDiscordInteractionContext context, string team, string player)
-        => Change(context, team, player, (t, p) => rosters.AddAsync(t, p), Added);
+    /// <summary>Adds the player, since <paramref name="joined"/> (UTC, as typed) when given, else now.</summary>
+    public Task Add(IDiscordInteractionContext context, string team, string player, string? joined = null)
+    {
+        DateTime? since = null;
+        var readable = true;
+        if (joined is not null)
+        {
+            readable = CommandLookups.TryParseUtc(joined, out var at);
+            since = at;
+        }
+        return Change(context, team, player, (t, p) => rosters.AddAsync(t, p, since),
+            since is { } time ? $"Added to the team, since {time.DiscordTimeEmbed()}." : Added, readable ? null : NoSuchTime);
+    }
 
     public Task Remove(IDiscordInteractionContext context, string team, string player, RosterRemoveReason reason)
         => Change(context, team, player, (t, p) => rosters.RemoveAsync(t, p, reason switch
@@ -40,11 +53,16 @@ public class RosterCommandsHandler(DiscordCaller caller, CommandLookups lookups,
     public Task Captain(IDiscordInteractionContext context, string team, string player)
         => Change(context, team, player, (t, p) => rosters.ChangeCaptainAsync(t, p), CaptainChanged);
 
-    private async Task Change(IDiscordInteractionContext context, string team, string player, Func<int, int, Task> change, string done)
+    private async Task Change(IDiscordInteractionContext context, string team, string player, Func<int, int, Task> change, string done, string? refusal = null)
     {
         await context.Defer(ephemeral: true);
         if (await caller.Require(context, DiscordCaller.Roles.Staff) is null)
             return;
+        if (refusal is not null)
+        {
+            await context.Reply(refusal);
+            return;
+        }
         if (await lookups.Team(team, SeasonViewer.Staff) is not { } found)
         {
             await context.Reply(NoSuchTeam);

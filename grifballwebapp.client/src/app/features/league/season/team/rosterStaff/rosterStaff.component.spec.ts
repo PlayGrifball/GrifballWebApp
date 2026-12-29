@@ -29,6 +29,7 @@ describe('RosterStaffComponent', () => {
     fixture.componentRef.setInput('teamID', 7);
     fixture.componentRef.setInput('seasonID', 2);
     fixture.componentRef.setInput('teamName', 'Reds');
+    fixture.componentRef.setInput('seasonStart', '2026-01-01T00:00:00Z');
     fixture.componentRef.setInput('players', []);
     fixture.detectChanges();
   });
@@ -68,7 +69,7 @@ describe('RosterStaffComponent', () => {
     fixture.componentInstance.changed.subscribe(changed);
 
     el().querySelector('button')!.click();
-    expect(dialog.open.calls.mostRecent().args[1]!.data).toEqual({ teamID: 7, seasonID: 2, teamName: 'Reds', players: [] });
+    expect(dialog.open.calls.mostRecent().args[1]!.data).toEqual({ teamID: 7, seasonID: 2, teamName: 'Reds', seasonStart: '2026-01-01T00:00:00Z', players: [] });
     closed.next(false);
     expect(changed).not.toHaveBeenCalled();
 

@@ -65,7 +65,7 @@ export class RosterService extends BaseService {
   static readonly AddRosterPlayerPath = '/teams/{teamID}/roster';
 
   /**
-   * Puts a player on the team. Refused for one on a team of the season already.
+   * Puts a player on the team, now or since an earlier time of the season. Refused for one on a team of the season already, or then.
    *
    *
    *
@@ -80,7 +80,7 @@ export class RosterService extends BaseService {
   }
 
   /**
-   * Puts a player on the team. Refused for one on a team of the season already.
+   * Puts a player on the team, now or since an earlier time of the season. Refused for one on a team of the season already, or then.
    *
    *
    *

@@ -3,7 +3,7 @@
 
 
 /**
- * A player to add to a team's roster, or to make its captain.
+ * A player of a team to make its captain.
  */
 export interface RosterPlayerRequestDto {
   userID: number;

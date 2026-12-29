@@ -21,10 +21,12 @@ public class RosterTools(ToolCaller caller, SeasonVisibility visibility, RosterS
     public async Task<string> AddPlayerToRoster(
         [Description("The team's ID.")] int teamID,
         [Description("The player's user ID.")] int userID,
+        [Description("When they joined, in UTC (2026-11-20T20:00:00Z), for a player who has played for the team already: their games since then count for "
+            + "it. No earlier than the season's start; left out, now.")] DateTime? joinedAt = null,
         CancellationToken ct = default)
     {
         caller.RequireRolesOf();
-        await rosters.AddAsync(await Team(teamID, ct), userID, ct);
+        await rosters.AddAsync(await Team(teamID, ct), userID, joinedAt, ct);
         return "The player is on the team.";
     }
 
