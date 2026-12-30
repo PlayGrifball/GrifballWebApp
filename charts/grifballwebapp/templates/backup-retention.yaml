@@ -35,7 +35,8 @@ spec:
       # The availability group: the wait, then up to 30 s (listing) and 180 s (its pass) per replica, and a minute.
       activeDeadlineSeconds: {{ add (int $m.databaseWaitSeconds) (mul 210 (int .Values.mssql.availabilityGroup.replicas)) 60 }}
       {{- else }}
-      activeDeadlineSeconds: 600
+      {{- /* The wait for SQL Server, then 5 minutes for the deletes (at least 10 minutes in all). PostgreSQL's waits for no server. */}}
+      activeDeadlineSeconds: {{ if $pg }}600{{ else }}{{ max 600 (add (int $m.databaseWaitSeconds) 300) }}{{ end }}
       {{- end }}
       template:
         metadata:
@@ -200,6 +201,9 @@ spec:
                   value: {{ $r.onePerDay | default false | quote }}
                 - name: WAIT_SECONDS
                   value: {{ $m.databaseWaitSeconds | quote }}
+                {{- with include "grif.skipIfDownEnv" . | trim }}
+                {{- . | nindent 16 }}
+                {{- end }}
                 {{- if include "grif.mssqlAG" . }}
                 {{- $ag := .Values.mssql.availabilityGroup }}
                 {{- $hosts := list }}

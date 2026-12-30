@@ -5,7 +5,7 @@ const names = (hints: readonly { does: string }[]) => hints.map(hint => hint.doe
 
 describe('the player\'s keys', () => {
   it('ask for what the help says, and nothing with Ctrl, Alt or Command: those are the browser\'s', () => {
-    expect(['Space', 'ArrowLeft', 'KeyN', 'KeyF', 'Digit3', 'Slash'].map(code => pressed(code))).toEqual(['play', 'back', 'nextEvent', 'fullScreen', 'free', 'help']);
+    expect(['Space', 'ArrowLeft', 'KeyN', 'KeyF', 'Digit3', 'Slash', 'Digit7', 'Digit8', 'KeyP'].map(code => pressed(code))).toEqual(['play', 'back', 'nextEvent', 'fullScreen', 'free', 'help', 'helmet', 'visor', 'pose']);
     expect(pressed('KeyW')).toBeNull();
     expect([pressed('KeyF', { ctrlKey: true }), pressed('KeyF', { metaKey: true }), pressed('ArrowLeft', { altKey: true })]).toEqual([null, null, null]);
   });

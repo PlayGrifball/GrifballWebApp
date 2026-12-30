@@ -5,6 +5,7 @@ import { ReplayFeedComponent } from './replayFeed.component';
 import { ReplayFlight } from './replayFlight';
 import { ReplayHintsComponent } from './replayHints.component';
 import { ReplayIconComponent } from './replayIcon.component';
+import { ReplayLightComponent } from './replayLight.component';
 import { barHints, cameras, PlayerCommand } from './replayKeys';
 import { ReplayPlayback } from './replayPlayback';
 import { ReplayRosterComponent } from './replayRoster.component';
@@ -21,7 +22,7 @@ export type OverlayMenu = 'camera' | 'player' | 'speed' | 'clip' | 'settings';
  */
 @Component({
   selector: 'app-replay-overlay',
-  imports: [ReplayChoicesComponent, ReplayClipsComponent, ReplayFeedComponent, ReplayHintsComponent, ReplayIconComponent, ReplayRosterComponent, ReplayScoreComponent, ReplayTimelineComponent, ReplayTransportComponent],
+  imports: [ReplayChoicesComponent, ReplayClipsComponent, ReplayFeedComponent, ReplayHintsComponent, ReplayIconComponent, ReplayLightComponent, ReplayRosterComponent, ReplayScoreComponent, ReplayTimelineComponent, ReplayTransportComponent],
   templateUrl: './replayOverlay.component.html',
   styleUrl: './replayOverlay.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

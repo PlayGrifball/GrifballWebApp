@@ -31,6 +31,17 @@ describe('gameFrameView', () => {
     expect(names()).toEqual(['PointLight', 'first', 'Sprite', 'Line', 'always', 'last']);
   });
 
+  it('leaves out what is hidden from the camera but for its lights, and lists it again after', () => {
+    const { scene, view, names } = stage(), court = new THREE.Group();
+    court.add(box('wall', 0, -5), new THREE.SpotLight());
+    scene.add(court, box('player', 1, -5));
+    scene.updateMatrixWorld();
+    view.hide(court);
+    expect(names()).toEqual(['SpotLight', 'player']);
+    view.hide(null);
+    expect(names()).toEqual(['wall', 'SpotLight', 'player']);
+  });
+
   it('is the scene itself in all but that, and has all of its children outside a frame', () => {
     const { scene, view, camera } = stage();
     scene.background = new THREE.Color(0x123456);

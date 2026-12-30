@@ -4,6 +4,9 @@
     @if (!hidden()) {
       <app-replay-medals />
     }
+    @if (playback.posing()) {
+      <app-replay-posing />
+    }
   </div>
 
   @if (full() && !hidden()) {
