@@ -67,7 +67,7 @@ public sealed record BidPlaced(BidDraft Draft, Team Team, int UserID, int Amount
 /// <summary>The highest bid on <paramref name="UserID"/> was taken away, by staff or with its team.</summary>
 public sealed record BidRemoved(BidDraft Draft, int UserID) : IDomainEvent;
 
-/// <summary>Staff ended a bid draft's bidding, or opened it again (<see cref="BidDraft.BiddingEnded"/>).</summary>
+/// <summary>A bid draft's bidding ended, or opened again, by itself or by staff (<see cref="BidDraft.BiddingEnded"/>).</summary>
 public sealed record BiddingEndedChanged(BidDraft Draft) : IDomainEvent;
 
 /// <summary>The draft took <paramref name="UserID"/>'s pick off the team: back in the player pool.</summary>
