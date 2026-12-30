@@ -56,7 +56,11 @@ public sealed class BidDraftStaffActions(StaffActionLog log)
     public Task Handle(BidPlaced domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken)
         => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken, domainEvent.Team.IsCaptainedBy);
     public Task Handle(BidRemoved domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
-    public Task Handle(BiddingEndedChanged domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
+    // Ended by a sale: whoever it was made for (a bid, a pause) didn't end it
+    public Task Handle(BiddingEndedChanged domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken)
+        => commit.OfType<PlayerDrafted>().Any(e => e.WinningBid is not null && e.Team.SeasonID == domainEvent.Draft.SeasonID)
+            ? Task.CompletedTask
+            : log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
 }
 
 /// <summary>The log's teams and the draft: formed, renamed, their captain and roster, disbanded, players drafted, undrafted and picks moved.</summary>
@@ -70,9 +74,9 @@ public sealed class TeamStaffActions(StaffActionLog log)
     public Task Handle(TeamCaptainChanged domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
     public Task Handle(TeamRosterChanged domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
     public Task Handle(TeamDisbanded domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
-    // A captain's own pick is a player's action, not a staff one
+    // A captain's own pick is a player's action, not a staff one; a player sold went to the highest bid, whoever it was sold for
     public Task Handle(PlayerDrafted domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken)
-        => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken, actor => domainEvent.CaptainUserID == actor);
+        => domainEvent.WinningBid is not null ? Task.CompletedTask : log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken, actor => domainEvent.CaptainUserID == actor);
     public Task Handle(PlayerUndrafted domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken)
         => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken, actor => domainEvent.CaptainUserID == actor);
     public Task Handle(PickMoved domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken)
