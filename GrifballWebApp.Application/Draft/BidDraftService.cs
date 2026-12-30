@@ -137,20 +137,25 @@ public class BidDraftService(IApplicationDbContext context, IDatabaseLocks locks
             if (draft is null)
                 context.BidDrafts.Add(draft = BidDraft.Of(seasonID));
             if (settings.Rules != draft.Rules)
-            {
-                if (season.CaptainsLocked)
-                    throw new TeamServiceException(CaptainsAreLocked);
-                var teams = await context.Teams.WithRoster().Where(t => t.SeasonID == seasonID).ToListAsync(ct);
-                var changed = draft.Change(settings.Rules, teams);
-                if (changed is BidDraftResult.DoesNotFit)
-                    throw new TeamServiceException("What the teams have bought and bid already doesn't fit those settings");
-                if (changed is BidDraftResult.InvalidRules)
-                    throw new TeamServiceException("Those bid draft settings don't work: the money must cover the lowest bid for every place, "
-                        + $"a team has 2 to {BidDraft.MaxTeamSize} players, and a bid stands {BidDraft.MinBidSeconds} seconds to a week");
-            }
+                await ChangeRules(draft, settings.Rules, season.CaptainsLocked, ct);
         }
         await context.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
+    }
+
+    private async Task ChangeRules(BidDraft draft, BidDraftRules rules, bool captainsLocked, CancellationToken ct)
+    {
+        if (captainsLocked)
+            throw new TeamServiceException(CaptainsAreLocked);
+        var teams = await context.Teams.WithRoster().Where(t => t.SeasonID == draft.SeasonID).ToListAsync(ct);
+        switch (draft.Change(rules, teams))
+        {
+            case BidDraftResult.DoesNotFit:
+                throw new TeamServiceException("What the teams have bought and bid already doesn't fit those settings");
+            case BidDraftResult.InvalidRules:
+                throw new TeamServiceException("Those bid draft settings don't work: the money must cover the lowest bid for every place, "
+                    + $"a team has 2 to {BidDraft.MaxTeamSize} players, and a bid stands {BidDraft.MinBidSeconds} seconds to a week");
+        }
     }
 
     /// <summary>Staff set what players (signed up) are worth, all or none of them; only while the captains are unlocked.</summary>
