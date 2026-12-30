@@ -113,9 +113,10 @@ describe('LeaderboardsComponent', () => {
     ]);
     expect(card('rings')).toBeNull();
     expect(card('dynasties')).toBeNull();
-    expect(card('goalsPerGame').textContent).toContain('Min 50 GP');
+    expect(card('goalsPerGame').textContent).toContain('Min 50 games with stats');
+    expect(card('winPercent').textContent).toContain('Min 50 GP');
     expect(card('winPercent').textContent).toContain('80%');
-    expect(el().querySelector('.lb-rate-note')!.textContent).toContain('at least 50 games played');
+    expect(el().querySelector('.lb-rate-note')!.textContent).toContain('at least 50 games with a box score');
 
     const input = el().querySelector<HTMLInputElement>('.lb-search')!;
     input.value = 'kill';
