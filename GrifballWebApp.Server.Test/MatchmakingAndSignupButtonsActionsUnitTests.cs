@@ -163,4 +163,35 @@ public class MatchmakingAndSignupButtonsActionsUnitTests : SqliteGrifballContext
         await AssertSent(context, "Signups for this season are closed.");
         Assert.That(await Db.SeasonSignups.AnyAsync(), Is.False);
     }
+    private async Task<Season> SeasonWhereStaffBarred(string reason)
+    {
+        var season = await SeasonWithSignups(Now.AddDays(-1), Now.AddDays(5));
+        var player = await AddUser(1, "Alpha");
+        Db.SignupWithdrawals.Add(SignupWithdrawal.Record(season, player.Id, Now, reason)!);
+        await Db.SaveChangesAsync();
+        return season;
+    }
+
+    [Test]
+    public async Task SignupButton_ForAPlayerStaffBarred_SaysToAskACommissioner_WithTheReason()
+    {
+        var season = await SeasonWhereStaffBarred("No show to two games");
+        var context = ButtonContext(1);
+
+        await Signups().Signup(context, season.SeasonID);
+
+        await AssertSent(context, new SignupWithdrawnByStaffException("No show to two games").ForDiscord());
+        Assert.That(await Db.SeasonSignups.AnyAsync(), Is.False);
+    }
+
+    [Test]
+    public async Task TheSignupForm_ForAPlayerStaffBarred_IsNotOpened_ButTheirReasonIsSaid()
+    {
+        var season = await SeasonWhereStaffBarred("No show to two games");
+        var context = ButtonContext(1);
+
+        await Signups().OpenSignupDetails(context, season.SeasonID);
+
+        await AssertSent(context, new SignupWithdrawnByStaffException("No show to two games").ForDiscord());
+    }
 }

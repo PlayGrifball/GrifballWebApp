@@ -99,6 +99,49 @@ public class SignupNoticeHandlerTests : SqliteContextFixture
     }
 
     [Test]
+    public async Task ARetry_FindsTheMessageAnEarlierTrySent_AndDoesNotSendItAgain()
+    {
+        var id = await AddUser(withDiscord: true);
+        var sent = Substitute.For<IDiscordRestMessage>();
+        sent.Author.Id.Returns(BotId);
+        sent.Content.Returns("Hello");
+        sent.CreatedAt.Returns(new DateTimeOffset(QueuedAt, TimeSpan.Zero).AddSeconds(1));
+        _discord.GetMessagesAsync(DmChannel, Arg.Any<PaginationProperties<ulong>>(), Arg.Any<RestRequestProperties>()).Returns(_ => new[] { sent }.ToAsyncEnumerable());
+
+        var outcome = await Handler().HandleAsync(Message(id, "Hello", attempts: 2), Context, CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(outcome, Is.EqualTo(OutboxOutcome.Done));
+            await _discord.DidNotReceiveWithAnyArgs().SendMessageAsync(default, default!, default, default);
+        }
+    }
+
+    [Test]
+    public async Task ARetry_ThatFindsNothing_SendsTheMessage()
+    {
+        var id = await AddUser(withDiscord: true);
+
+        var outcome = await Handler().HandleAsync(Message(id, "Hello", attempts: 2), Context, CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(outcome, Is.EqualTo(OutboxOutcome.Done));
+            await _discord.Received(1).SendMessageAsync(DmChannel, Arg.Is<MessageProperties>(m => m.Content == "Hello"), Arg.Any<RestRequestProperties>(), Arg.Any<CancellationToken>());
+        }
+    }
+
+    [Test]
+    public void TheMessage_IsDroppedAfterADay_AndAFailureDoesNotHoldBackTheGroup()
+    {
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(Handler().MaxAge, Is.EqualTo(TimeSpan.FromHours(24)));
+            Assert.That(Handler().DeadLetterSkipsGroup, Is.False);
+        }
+    }
+
+    [Test]
     public void TheHandlerIsRegistered_ForItsKind()
     {
         var services = new ServiceCollection().AddSignupOutboxHandlers();

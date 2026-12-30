@@ -193,4 +193,25 @@ describe('SignupsStore', () => {
     expect(api.allowSignupByStaff).toHaveBeenCalledOnceWith({ seasonID: 3, userID: 8 });
     expect(store.withdrawals()).toEqual([]);
   });
+  it('keeps the reason lifting a withdrawal was refused', async () => {
+    spyOn(console, 'error');
+    api.allowSignupByStaff.and.returnValue(throwError(() => new HttpErrorResponse({ status: 404, error: { detail: 'They are not barred.' } })));
+    store.seasonID.use(signal(3));
+    await settle();
+
+    store.allow(8);
+
+    expect(store.withdrawError()).toBe('They are not barred.');
+  });
+
+  it('logs, and lists no one, when who cannot sign up again cannot be read', async () => {
+    spyOn(console, 'error');
+    api.getWithdrawals.and.returnValue(throwError(() => new Error('down')));
+    store.seasonID.use(signal(3));
+    store.forStaff.use(signal(true));
+    await settle();
+
+    expect(store.withdrawals()).toEqual([]);
+    expect(console.error).toHaveBeenCalled();
+  });
 });

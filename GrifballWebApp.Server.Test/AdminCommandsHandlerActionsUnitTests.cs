@@ -631,6 +631,74 @@ public class AdminCommandsHandlerActionsUnitTests : SqliteGrifballContextFixture
     }
 
     [Test]
+    public async Task SignupWithdraw_ByDefaultBarsThePlayerWithTheReason_AndAllowLiftsIt()
+    {
+        var (staff, _) = await Caller(DiscordCaller.Roles.Commissioner);
+        var allowing = Another(42);
+        var season = await AddSeason("Winter");
+        var player = await AddUser(60, "FreePlayer");
+        Db.Set<SeasonSignup>().Add(SeasonSignup.Seed(season.SeasonID, player.Id));
+        await Db.SaveChangesAsync();
+        var handler = await Handler();
+
+        await handler.SignupWithdraw(staff.Context, season.SeasonID.ToString(), "FreePlayer", reason: "No show to two games");
+        var barred = await Db.SignupWithdrawals.AsNoTracking().ToListAsync();
+        await handler.SignupAllow(allowing.Context, season.SeasonID.ToString(), "FreePlayer");
+        var lifted = await Db.SignupWithdrawals.AsNoTracking().ToListAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(staff.Content(), Does.Contain("can't sign up again this season"));
+            Assert.That(barred.Select(b => (b.UserID, b.Reason)), Is.EqualTo(new[] { (player.Id, (string?)"No show to two games") }));
+            Assert.That(allowing.Content(), Does.StartWith("FreePlayer can sign up for Winter again."));
+            Assert.That(lifted, Is.Empty);
+        }
+    }
+
+    [Test]
+    public async Task SignupWithdrawAndAllow_AreRefusedToOthers_AndForAnUnknownPlayer()
+    {
+        var (player, _) = await Caller(DiscordCaller.Roles.Player);
+        var season = await AddSeason("Winter");
+        await AddUser(43, "Commish", DiscordCaller.Roles.Commissioner);
+        var withdrawNobody = Another(43);
+        var allowNobody = Another(43);
+        var allowByPlayer = Another(42);
+        var handler = await Handler();
+
+        await handler.SignupWithdraw(player.Context, season.SeasonID.ToString(), "Commish");
+        await handler.SignupWithdraw(withdrawNobody.Context, season.SeasonID.ToString(), "Nobody");
+        await handler.SignupAllow(allowNobody.Context, season.SeasonID.ToString(), "Nobody");
+        await handler.SignupAllow(allowByPlayer.Context, season.SeasonID.ToString(), "Commish");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(player.Message().Content, Is.EqualTo(DiscordCaller.MissingRole(DiscordCaller.Roles.Staff)));
+            Assert.That(withdrawNobody.Message().Content, Is.EqualTo(AdminCommandsHandler.NoSuchPlayer));
+            Assert.That(allowNobody.Message().Content, Is.EqualTo(AdminCommandsHandler.NoSuchPlayer));
+            Assert.That(allowByPlayer.Message().Content, Is.EqualTo(DiscordCaller.MissingRole(DiscordCaller.Roles.Staff)));
+        }
+    }
+
+    [Test]
+    public async Task SignupAdd_FitsALongPlayerAndSeasonNameInTheModalTitle()
+    {
+        var (staff, _) = await Caller(DiscordCaller.Roles.Commissioner);
+        var season = await AddSeason("The Very Long Winter Championship League 2027");
+        await AddUser(60, "AnExtremelyLongGamertagIndeed");
+        var handler = await Handler();
+
+        await handler.SignupAdd(staff.Context, season.SeasonID.ToString(), "AnExtremelyLongGamertagIndeed");
+
+        var title = staff.Modal().Title;
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(title, Has.Length.LessThanOrEqualTo(45));
+            Assert.That(title, Does.StartWith("Add signup: An").And.Contain("…").And.EndWith("2027"));
+        }
+    }
+
+    [Test]
     public async Task SignupAddAndEdit_ForAnArchiveSeason_AreRefusedBeforeTheFormOpens()
     {
         var (add, _) = await Caller(DiscordCaller.Roles.Commissioner);

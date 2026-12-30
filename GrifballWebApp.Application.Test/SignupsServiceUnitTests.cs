@@ -1036,6 +1036,56 @@ internal sealed class SignupsServiceUnitTests : ApplicationDbContextTests
     }
 
     [Test]
+    public async Task ARequestBuiltFromNoSignup_ChangesNothing_WhenTheyHaveASignupByNow()
+    {
+        await SeedSeason();
+        await SeedLinkedPlayer();
+        await WithASignup(SaturdayLate);
+        var request = Request(OnlySaturdayLate, "Other");
+        request.BuiltFromNoSignup = true;
+
+        await _service.UpsertSignup(request);
+
+        Assert.That((await ReadSignup()).TeamName, Is.EqualTo("Old"), "the signup that was there is kept, not replaced by one built before it");
+    }
+
+    [Test]
+    public async Task TheSeasonsName_IsSaid_OrSeasonAndItsNumberWhenItHasNone()
+    {
+        await SeedSeason();
+        Context.Seasons.Add(Season.Seed(seasonName: "", seasonID: 77));
+        await Context.SaveChangesAsync();
+
+        var named = await _service.SeasonName(SeasonID);
+        var unnamed = await _service.SeasonName(77);
+        var missing = await _service.SeasonName(9999);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(named, Is.EqualTo("S1"));
+            Assert.That(unnamed, Is.EqualTo("Season 77"));
+            Assert.That(missing, Is.EqualTo("Season 9999"));
+        }
+    }
+
+    [Test]
+    public async Task AWithdrawalReasonOverThe300Characters_IsRefused_AndNothingIsWithdrawn()
+    {
+        await SeedSeason();
+        await SeedLinkedPlayer();
+        await WithASignup();
+
+        var ex = await Assert.ThrowsAsync<SeasonRefusedException>(() => _service.WithdrawSignupByStaff(SeasonID, PlayerID, canSignUpAgain: false, new string('x', 301)));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ex!.Message, Does.Contain("300"));
+            Assert.That(await Withdrawn(), Is.False);
+            Assert.That(await Context.SeasonSignups.AnyAsync(), Is.True);
+        }
+    }
+
+    [Test]
     public void AStaffReasonShownInDiscord_IsPlainText_NoPings_NoMarkdown()
     {
         var shown = PlainText.ForDiscord("**bold** @everyone <@123> _it_ [x](http://a) `c` ~~s~~ > q || spoiler ||");

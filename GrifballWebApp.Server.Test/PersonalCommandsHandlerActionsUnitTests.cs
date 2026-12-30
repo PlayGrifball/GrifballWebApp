@@ -206,6 +206,23 @@ public class PersonalCommandsHandlerActionsUnitTests : SqliteGrifballContextFixt
     }
 
     [Test]
+    public async Task Signup_ForAPlayerStaffBarred_SaysToAskACommissioner_WithTheReasonAsPlainText()
+    {
+        var season = await SignupsOpenSeason();
+        var (discord, caller) = await Caller(DiscordCaller.Roles.Player);
+        Db.SignupWithdrawals.Add(SignupWithdrawal.Record(season, caller.Id, Now.UtcDateTime, "**No** show @everyone")!);
+        await Db.SaveChangesAsync();
+
+        await Handler().Signup(discord.Context, "Winter", "Grifs", willCaptain: null, needsDraftHelp: null);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(discord.Content(), Does.Contain("ask a commissioner").And.Contain(@"\*\*No\*\* show"));
+            Assert.That(await Db.SeasonSignups.AnyAsync(), Is.False);
+        }
+    }
+
+    [Test]
     public async Task AvailabilityShow_ListsTheSeasonsTimes_ByDay()
     {
         var season = await SignupsOpenSeason();
