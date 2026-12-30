@@ -687,11 +687,11 @@ internal sealed class SignupsServiceUnitTests : ApplicationDbContextTests
         var locks = Substitute.For<IDatabaseLocks>();
         locks.LockSeasonRowAsync(SeasonID, Arg.Any<CancellationToken>()).Returns(async _ =>
         {
-            await using var captain = Context.NewContextLike();
+            // Through the service's own context: SQLite has one connection, and a second context would start a nested transaction
             var team = Team.Seed("Mine", SeasonID);
             team.AddPlayer(PlayerID);
-            captain.Teams.Add(team);
-            await captain.SaveChangesAsync();
+            Context.Teams.Add(team);
+            await Context.SaveChangesAsync();
         });
 
         var ex = await Assert.ThrowsAsync<SeasonRefusedException>(() => WithLocks(locks).WithdrawSignupByStaff(SeasonID, PlayerID));
