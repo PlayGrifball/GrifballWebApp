@@ -79,41 +79,6 @@ export class SignupsService extends BaseService {
     );
   }
 
-  /** Path part for operation `getWithdrawals()` */
-  static readonly GetWithdrawalsPath = '/seasons/{seasonID}/signups/withdrawn';
-
-  /**
-   * The players staff withdrew from the season and chose that they can't sign up again, newest first.
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `getWithdrawals()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  getWithdrawals$Response(params: GetWithdrawals$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<SignupWithdrawalDto>>> {
-    const obs = getWithdrawals(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * The players staff withdrew from the season and chose that they can't sign up again, newest first.
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `getWithdrawals$Response()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  getWithdrawals(params: GetWithdrawals$Params, context?: HttpContext): Observable<Array<SignupWithdrawalDto>> {
-    const resp = this.getWithdrawals$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<Array<SignupWithdrawalDto>>): Array<SignupWithdrawalDto> => r.body)
-    );
-  }
-
   /** Path part for operation `getTimeslots()` */
   static readonly GetTimeslotsPath = '/seasons/{seasonID}/signups/mine/timeslots';
 
@@ -216,41 +181,6 @@ export class SignupsService extends BaseService {
     const resp = this.upsertSignup$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<void>): void => r.body)
-    );
-  }
-
-  /** Path part for operation `getSignupStatus()` */
-  static readonly GetSignupStatusPath = '/seasons/{seasonID}/signups/mine/status';
-
-  /**
-   * Whether the signed-in player can't sign up again for the season (staff withdrew them and chose so): the signup form says so in place of the form.
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `getSignupStatus()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  getSignupStatus$Response(params: GetSignupStatus$Params, context?: HttpContext): Observable<StrictHttpResponse<SignupStatusDto>> {
-    const obs = getSignupStatus(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * Whether the signed-in player can't sign up again for the season (staff withdrew them and chose so): the signup form says so in place of the form.
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `getSignupStatus$Response()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  getSignupStatus(params: GetSignupStatus$Params, context?: HttpContext): Observable<SignupStatusDto> {
-    const resp = this.getSignupStatus$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<SignupStatusDto>): SignupStatusDto => r.body)
     );
   }
 
@@ -426,6 +356,76 @@ export class SignupsService extends BaseService {
     const resp = this.allowSignupByStaff$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<StaffSignupResultDto>): StaffSignupResultDto => r.body)
+    );
+  }
+
+  /** Path part for operation `getWithdrawals()` */
+  static readonly GetWithdrawalsPath = '/seasons/{seasonID}/signups/withdrawn';
+
+  /**
+   * The players staff withdrew from the season and chose that they can't sign up again, newest first.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `getWithdrawals()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getWithdrawals$Response(params: GetWithdrawals$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<SignupWithdrawalDto>>> {
+    const obs = getWithdrawals(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * The players staff withdrew from the season and chose that they can't sign up again, newest first.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `getWithdrawals$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getWithdrawals(params: GetWithdrawals$Params, context?: HttpContext): Observable<Array<SignupWithdrawalDto>> {
+    const resp = this.getWithdrawals$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<Array<SignupWithdrawalDto>>): Array<SignupWithdrawalDto> => r.body)
+    );
+  }
+
+  /** Path part for operation `getSignupStatus()` */
+  static readonly GetSignupStatusPath = '/seasons/{seasonID}/signups/mine/status';
+
+  /**
+   * Whether the signed-in player can't sign up again for the season (staff withdrew them and chose so): the signup form says so in place of the form.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `getSignupStatus()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getSignupStatus$Response(params: GetSignupStatus$Params, context?: HttpContext): Observable<StrictHttpResponse<SignupStatusDto>> {
+    const obs = getSignupStatus(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Whether the signed-in player can't sign up again for the season (staff withdrew them and chose so): the signup form says so in place of the form.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `getSignupStatus$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getSignupStatus(params: GetSignupStatus$Params, context?: HttpContext): Observable<SignupStatusDto> {
+    const resp = this.getSignupStatus$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<SignupStatusDto>): SignupStatusDto => r.body)
     );
   }
 

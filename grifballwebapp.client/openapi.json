@@ -11412,46 +11412,6 @@
         }
       }
     },
-    "/seasons/{seasonID}/signups/withdrawn": {
-      "get": {
-        "tags": [
-          "Signups"
-        ],
-        "summary": "The players staff withdrew from the season and chose that they can't sign up again, newest first.",
-        "operationId": "GetWithdrawals",
-        "parameters": [
-          {
-            "name": "seasonID",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/SignupWithdrawalDto"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "Bearer": []
-          }
-        ]
-      }
-    },
     "/seasons/{seasonID}/signups/mine/timeslots": {
       "get": {
         "tags": [
@@ -11634,53 +11594,6 @@
           },
           "403": {
             "description": "Forbidden",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "Bearer": []
-          }
-        ]
-      }
-    },
-    "/seasons/{seasonID}/signups/mine/status": {
-      "get": {
-        "tags": [
-          "Signups"
-        ],
-        "summary": "Whether the signed-in player can't sign up again for the season (staff withdrew them and chose so): the signup form says so in place of the form.",
-        "operationId": "GetSignupStatus",
-        "parameters": [
-          {
-            "name": "seasonID",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SignupStatusDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -11958,6 +11871,20 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/WithdrawSignupBodyDto"
+                  }
+                ],
+                "description": "How staff withdraw a player's signup: whether the player can sign up again this season. The caller chooses: no default."
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "OK",
@@ -12004,22 +11931,7 @@
           {
             "Bearer": []
           }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/WithdrawSignupBodyDto"
-                  }
-                ],
-                "description": "How staff withdraw a player's signup: whether the player can sign up again this season. The caller chooses: no default."
-              }
-            }
-          },
-          "required": true
-        }
+        ]
       }
     },
     "/seasons/{seasonID}/signups/{userID}/allow": {
@@ -12062,6 +11974,93 @@
           },
           "404": {
             "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/seasons/{seasonID}/signups/withdrawn": {
+      "get": {
+        "tags": [
+          "Signups"
+        ],
+        "summary": "The players staff withdrew from the season and chose that they can't sign up again, newest first.",
+        "operationId": "GetWithdrawals",
+        "parameters": [
+          {
+            "name": "seasonID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SignupWithdrawalDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/seasons/{seasonID}/signups/mine/status": {
+      "get": {
+        "tags": [
+          "Signups"
+        ],
+        "summary": "Whether the signed-in player can't sign up again for the season (staff withdrew them and chose so): the signup form says so in place of the form.",
+        "operationId": "GetSignupStatus",
+        "parameters": [
+          {
+            "name": "seasonID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignupStatusDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -26568,6 +26567,57 @@
         },
         "additionalProperties": false
       },
+      "SignupStatusDto": {
+        "required": [
+          "cannotSignUpAgain",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "cannotSignUpAgain": {
+            "type": "boolean",
+            "description": "Staff withdrew their signup and chose that they can't sign up again this season."
+          },
+          "reason": {
+            "type": "string",
+            "description": "The reason staff gave when they withdrew the player's signup, if they gave one: the player's own to see.",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "Whether the signed-in player can sign up for a season, for the signup form to say so in place of the form."
+      },
+      "SignupWithdrawalDto": {
+        "required": [
+          "personName",
+          "reason",
+          "timestamp",
+          "userID"
+        ],
+        "type": "object",
+        "properties": {
+          "userID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "personName": {
+            "type": "string",
+            "nullable": true
+          },
+          "timestamp": {
+            "type": "string",
+            "description": "When staff withdrew the signup.",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": "string",
+            "description": "The reason staff gave, if they did: staff's to see, and the player's own.",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "Whom the Signups page lists as unable to sign up again (staff only)."
+      },
       "SignupsTimeslotDto": {
         "required": [
           "dayOfWeek",
@@ -27300,6 +27350,20 @@
         },
         "additionalProperties": false,
         "description": "A player in the queue, for staff."
+      },
+      "StaffSignupResultDto": {
+        "required": [
+          "playerNotice"
+        ],
+        "type": "object",
+        "properties": {
+          "playerNotice": {
+            "type": "string",
+            "description": "\"They were sent a Discord message.\", or why they weren't told; empty when nothing changed."
+          }
+        },
+        "additionalProperties": false,
+        "description": "What staff are told after changing a player's signup: whether the player was sent a message, and why not."
       },
       "Stage": {
         "required": [
@@ -29192,6 +29256,25 @@
         },
         "additionalProperties": false
       },
+      "WithdrawSignupBodyDto": {
+        "required": [
+          "canSignUpAgain",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "canSignUpAgain": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why, for the player to see (and staff): at most 300 characters, refused when longer; none when staff give none.",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "How staff withdraw a player's signup: whether the player can sign up again this season. The caller chooses: no default."
+      },
       "WriteBlogCommentRequest": {
         "required": [
           "body"
@@ -29372,89 +29455,6 @@
           }
         },
         "additionalProperties": false
-      },
-      "SignupStatusDto": {
-        "required": [
-          "cannotSignUpAgain",
-          "reason"
-        ],
-        "type": "object",
-        "properties": {
-          "cannotSignUpAgain": {
-            "type": "boolean",
-            "description": "Staff withdrew their signup and chose that they can't sign up again this season."
-          },
-          "reason": {
-            "type": "string",
-            "nullable": true,
-            "description": "The reason staff gave when they withdrew the player's signup, if they gave one: the player's own to see."
-          }
-        },
-        "additionalProperties": false,
-        "description": "Whether the signed-in player can sign up for a season, for the signup form to say so in place of the form."
-      },
-      "SignupWithdrawalDto": {
-        "required": [
-          "personName",
-          "reason",
-          "timestamp",
-          "userID"
-        ],
-        "type": "object",
-        "properties": {
-          "userID": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "personName": {
-            "type": "string",
-            "nullable": true
-          },
-          "timestamp": {
-            "type": "string",
-            "format": "date-time",
-            "description": "When staff withdrew the signup."
-          },
-          "reason": {
-            "type": "string",
-            "nullable": true,
-            "description": "The reason staff gave, if they did: staff's to see, and the player's own."
-          }
-        },
-        "additionalProperties": false,
-        "description": "Whom the Signups page lists as unable to sign up again (staff only)."
-      },
-      "StaffSignupResultDto": {
-        "required": [
-          "playerNotice"
-        ],
-        "type": "object",
-        "properties": {
-          "playerNotice": {
-            "type": "string",
-            "description": "\"They were sent a Discord message.\", or why they weren't told; empty when nothing changed."
-          }
-        },
-        "additionalProperties": false,
-        "description": "What staff are told after changing a player's signup: whether the player was sent a message, and why not."
-      },
-      "WithdrawSignupBodyDto": {
-        "required": [
-          "canSignUpAgain"
-        ],
-        "type": "object",
-        "properties": {
-          "canSignUpAgain": {
-            "type": "boolean"
-          },
-          "reason": {
-            "type": "string",
-            "nullable": true,
-            "description": "Why, for the player to see (and staff): at most 300 characters, refused when longer; none when staff give none."
-          }
-        },
-        "additionalProperties": false,
-        "description": "How staff withdraw a player's signup: whether the player can sign up again this season. The caller chooses: no default."
       }
     },
     "securitySchemes": {

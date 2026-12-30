@@ -13,7 +13,7 @@ import { WithdrawSignupBodyDto } from '../../models/withdraw-signup-body-dto';
 export interface WithdrawSignupByStaff$Params {
   seasonID: number;
   userID: number;
-      body: WithdrawSignupBodyDto
+      body?: WithdrawSignupBodyDto
 }
 
 export function withdrawSignupByStaff(http: HttpClient, rootUrl: string, params: WithdrawSignupByStaff$Params, context?: HttpContext): Observable<StrictHttpResponse<StaffSignupResultDto>> {
