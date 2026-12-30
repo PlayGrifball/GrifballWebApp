@@ -110,10 +110,13 @@ public static class PlayerGameStatsQuery
                 GameVersionID = InfiniteGameVersionID,
                 Source = GameSource.Infinite,
                 IsPlayoffs = p.MatchTeam.Match.SeriesGame.SeasonMatch.BracketMatch != null,
-                // The side of the season match whose roster the player is on
-                TeamID = context.Teams.Rosters().Any(tp => tp.TeamID == p.MatchTeam.Match.SeriesGame.SeasonMatch.HomeTeamID && tp.UserID == p.XboxUser.User!.Id)
+                // The side of the season match whose roster the player was on when the game was played: a game stays with that
+                // team when they leave it, join the other, or come back (one whose time isn't known, with who is on it now)
+                TeamID = context.Teams.Memberships().Any(tp => tp.TeamID == p.MatchTeam.Match.SeriesGame.SeasonMatch.HomeTeamID && tp.UserID == p.XboxUser.User!.Id
+                    && (tp.From == null || p.MatchTeam.Match.StartTime == null || tp.From <= p.MatchTeam.Match.StartTime) && (tp.Until == null || tp.Until > p.MatchTeam.Match.StartTime))
                     ? p.MatchTeam.Match.SeriesGame.SeasonMatch.HomeTeamID
-                    : context.Teams.Rosters().Any(tp => tp.TeamID == p.MatchTeam.Match.SeriesGame.SeasonMatch.AwayTeamID && tp.UserID == p.XboxUser.User!.Id)
+                    : context.Teams.Memberships().Any(tp => tp.TeamID == p.MatchTeam.Match.SeriesGame.SeasonMatch.AwayTeamID && tp.UserID == p.XboxUser.User!.Id
+                        && (tp.From == null || p.MatchTeam.Match.StartTime == null || tp.From <= p.MatchTeam.Match.StartTime) && (tp.Until == null || tp.Until > p.MatchTeam.Match.StartTime))
                         ? p.MatchTeam.Match.SeriesGame.SeasonMatch.AwayTeamID
                         : null,
                 Won = p.MatchTeam.Outcome == Outcomes.Won,

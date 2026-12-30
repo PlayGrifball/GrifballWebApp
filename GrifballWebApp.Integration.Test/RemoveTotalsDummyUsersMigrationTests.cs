@@ -81,12 +81,17 @@ public class RemoveTotalsDummyUsersMigrationTests
         _context.UserRoles.Add(new UserRole { UserId = withRole.Id, RoleId = 3 });
         _context.UserClaims.Add(new UserClaim { UserId = withClaim.Id, ClaimType = "note", ClaimValue = "keep" });
 
-        var team = Team.Seed(seasonID: season.SeasonID, teamName: "A");
-        team.SeedPlayer(user: total);
-        _context.Teams.Add(team);
-        await _context.SaveChangesAsync();
-
-        team.SetCaptain(total.Id);
+        // Its team as that model had it: not when its player joined
+        await using (var old = BeforeSeasonSourceLinksContext.On(_context))
+        {
+            var captained = Team.Seed(seasonID: season.SeasonID, teamName: "A");
+            captained.SeedPlayer(total.Id);
+            old.Teams.Add(captained);
+            await old.SaveChangesAsync();
+            captained.SetCaptain(total.Id);
+            await old.SaveChangesAsync();
+        }
+        var team = await _context.Teams.SingleAsync(t => t.SeasonID == season.SeasonID);
         _context.PlayerSeasonStats.Add(PlayerSeasonStat.Seed(new StatSheetTotals { Gamertag = "Total", GamesPlayed = 1 },
             seasonID: season.SeasonID, userID: total.Id, gameVersionID: 1, teamID: team.TeamID));
         _context.Set<PlayerChampionship>().Add(PlayerChampionship.Seed(seasonID: season.SeasonID, teamID: team.TeamID,

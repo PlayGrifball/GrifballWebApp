@@ -24,6 +24,8 @@ const season: SeasonDashboardDto = {
     { title: 'Everyone who signed up is on a team', done: false, detail: '3 without a team', link: '/season/12/draft', optional: false },
     { title: 'Rules published', done: false, detail: null, link: '/seasonRulesEdit/12', optional: true },
   ],
+  shortTeams: [],
+  rosterChanges: [],
 };
 
 describe('CommissionerDashboardComponent', () => {
@@ -383,6 +385,29 @@ describe('CommissionerDashboardComponent', () => {
     expect(rows[0].querySelector('a')!.getAttribute('href')).toBe('/season/12');
     expect(rows[1].querySelector('a')).toBeNull();
     expect(rows[1].textContent).toContain('User 8');
+  });
+
+  it("shows the season's short teams and its latest roster changes", async () => {
+    const el = await show({ season: { ...season,
+      shortTeams: [{ teamID: 4, teamName: 'Reds', playerCount: 3, missing: 1 }],
+      rosterChanges: [
+        { teamID: 4, teamName: 'Reds', userID: 9, gamertag: 'Tucker', at: '2026-12-28T00:00:00Z', joinedBy: null, leftBecause: 'QuitSeasonEarly' },
+        { teamID: 5, teamName: 'Blues', userID: 10, gamertag: 'Sarge', at: '2026-12-27T00:00:00Z', joinedBy: 'Traded', leftBecause: null },
+      ] } });
+
+    const short = el.querySelector('[aria-labelledby="cd-short-title"] a')!;
+    expect(short.getAttribute('href')).toBe('/season/12/team/4');
+    expect(short.textContent).toContain('3 players, 1 short');
+    const changes = Array.from(el.querySelectorAll('[aria-labelledby="cd-roster-title"] li'));
+    expect(changes.map(li => li.querySelector('.cd-roster-change')!.textContent!.trim())).toEqual(['Tucker left: quit the season early', 'Sarge joined by a trade']);
+    expect(changes[1].querySelector('a')!.getAttribute('href')).toBe('/season/12/team/5');
+  });
+
+  it('has neither for a season without them', async () => {
+    const el = await show({ season });
+
+    expect(el.querySelector('#cd-short-title')).toBeNull();
+    expect(el.querySelector('#cd-roster-title')).toBeNull();
   });
 
   it('puts the season picked, and the list opened, in the URL', async () => {

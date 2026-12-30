@@ -26,6 +26,8 @@ import { missingTeam } from '@shared/missingTeam';
 import { teamCalendarMatches } from './teamCalendar';
 import { SourceButtonComponent } from '@shared/sourceButton/sourceButton.component';
 import { TeamSpartansComponent } from '../../../players';
+import { RosterStaffComponent } from './rosterStaff/rosterStaff.component';
+import { leftText } from './leftText';
 
 /** The team as search results and link previews show it: its name and season, record, titles and roster. */
 export function describeTeam(team: TeamDto): PageDescription {
@@ -63,6 +65,7 @@ export function describeTeam(team: TeamDto): PageDescription {
         SourceButtonComponent,
         TeamSpartansComponent,
         MatchCalendarComponent,
+        RosterStaffComponent,
     ],
     templateUrl: './team.component.html',
     styleUrl: './team.component.scss',
@@ -80,6 +83,8 @@ export class TeamComponent {
   readonly calendarPath = computed(() => `teams/${this.teamID()}/calendar.ics`);
 
   readonly team = this.store.team;
+  /** Why a player left, for the list of former players. */
+  readonly leftText = leftText;
   /** The season's summary, only for whether it has player stats (the Leaderboards tab); none while it loads or if it fails. */
   private readonly summary = rxResource({
     params: () => this.seasonID(),
@@ -126,7 +131,14 @@ export class TeamComponent {
 
   /** The team's availability is shown to those signed in (its API is theirs alone); it says who may change it. */
   readonly signedIn = this.account.isLoggedIn;
+  /** Staff change the roster here while it is open to them (the server says: once its draft is over or the season has started). */
+  readonly canChangeRoster = computed(() => this.account.isEventOrganizer() && (this.team()?.rosterOpen ?? false));
   displayedColumns: string[] = ['otherTeam', 'score', 'result', 'scheduledTime', 'matchPage'];
+
+  /** The roster was changed here: the team again. */
+  reload(): void {
+    this.store.reload();
+  }
 
   constructor() {
     this.store.teamID.use(this.teamID);

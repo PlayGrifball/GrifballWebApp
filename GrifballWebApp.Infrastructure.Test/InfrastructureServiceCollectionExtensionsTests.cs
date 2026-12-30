@@ -221,6 +221,7 @@ public class InfrastructureServiceCollectionExtensionsTests
             typeof(GrifballWebApp.Domain.League.TeamFormed),
             typeof(GrifballWebApp.Domain.League.TeamRenamed), typeof(GrifballWebApp.Domain.League.TeamCaptainChanged),
             typeof(GrifballWebApp.Domain.League.TeamRosterChanged), typeof(GrifballWebApp.Domain.League.TeamDisbanded),
+            typeof(GrifballWebApp.Domain.League.PlayerJoinedTeam), typeof(GrifballWebApp.Domain.League.PlayerLeftTeam),
             typeof(GrifballWebApp.Domain.League.PlayerDrafted), typeof(GrifballWebApp.Domain.League.PlayerUndrafted),
             typeof(GrifballWebApp.Domain.League.PickMoved), typeof(GrifballWebApp.Domain.Archive.StatFlagCleared),
             typeof(GrifballWebApp.Domain.Archive.StatFlagDismissed), typeof(GrifballWebApp.Domain.Archive.StatFlagReopened),

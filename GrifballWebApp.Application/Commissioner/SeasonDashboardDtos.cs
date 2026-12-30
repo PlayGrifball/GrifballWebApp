@@ -1,3 +1,5 @@
+using GrifballWebApp.Application.Teams;
+
 namespace GrifballWebApp.Application.Commissioner;
 
 /// <summary>Where a season is: its phase, with a running season's playoffs told apart from its regular matches.</summary>
@@ -36,6 +38,20 @@ public class SeasonDashboardDto : DashboardSeasonDto
     public required int DecidedMatchCount { get; init; }
     /// <summary>What the stage needs, in the order it is done; empty for a season from the archive.</summary>
     public required List<SeasonCheckDto> Checklist { get; init; }
+    /// <summary>The season's latest roster changes after the draft, the latest first.</summary>
+    public List<RosterChangeDto> RosterChanges { get; init; } = [];
+    /// <summary>Once the season has started: the teams with fewer players than most of its teams have.</summary>
+    public List<ShortTeamDto> ShortTeams { get; init; } = [];
+}
+
+/// <summary>A team short of players, compared with the other teams of its season (a season has no roster size of its own).</summary>
+public class ShortTeamDto
+{
+    public required int TeamID { get; init; }
+    public required string TeamName { get; init; }
+    public required int PlayerCount { get; init; }
+    /// <summary>How many fewer players than most of the season's teams.</summary>
+    public required int Missing { get; init; }
 }
 
 /// <summary>One thing a season's stage needs done.</summary>

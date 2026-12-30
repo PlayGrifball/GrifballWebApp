@@ -74,6 +74,8 @@ export class TeamBuilderComponent {
   /** The draft is in, or failed to load: the skeletons go either way. */
   protected readonly draftSettled = this.store.settled;
   readonly captainLocked = this.store.captainLocked;
+  /** The draft is over: the board only shows the teams; rosters are changed on the team page. */
+  readonly draftOver = this.store.draftOver;
   readonly teams = this.store.teams;
   readonly playerPool = this.store.playerPool;
   readonly onDeck = this.store.onDeck;
@@ -81,6 +83,8 @@ export class TeamBuilderComponent {
   private grabbedThing: GrabbedThing = GrabbedThing.AvailablePlayer;
 
   readonly statusText = computed(() => {
+    if (this.draftOver())
+      return "The draft is over";
     // If there are no teams then it is no ones turn yet
     if (this.teams().length === 0)
       return "No Teams Added";
@@ -291,6 +295,8 @@ export class TeamBuilderComponent {
   DisableDraggingTeams(): boolean {
     // return true if CaptainsLocked or missing EventManager role
 
+    if (this.draftOver())
+      return true;
     if (this.captainLocked())
       return true;
     if (!this.accountService.isEventOrganizer())
@@ -300,11 +306,15 @@ export class TeamBuilderComponent {
   }
 
   DisableDraggingPlayerFromTeam(): boolean {
+    if (this.draftOver())
+      return true;
     // Only event organizer can drag players from team 
     return !this.accountService.isEventOrganizer();
   }
 
   DisableDraggingPlayerToTeam(teamDto: TeamResponseDto): boolean {
+    if (this.draftOver())
+      return true;
     // Eent organizer can drag players to team whenever
     if (this.accountService.isEventOrganizer()) {
       return false;
@@ -325,7 +335,8 @@ export class TeamBuilderComponent {
   }
 
   DisableDraggingPlayerFromPool(playerDto: TeamsPlayerDto): boolean {
-    return false; // Should only be true if has EventManager, OR has Player role & is captain & is their turn to pick
+    // Should only be true if has EventManager, OR has Player role & is captain & is their turn to pick, or the draft is over
+    return this.draftOver();
   }
 
 }

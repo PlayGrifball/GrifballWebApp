@@ -46,6 +46,23 @@
 // A player linked to their profile: a tap target of at least 44px
 a.team-player__name { display: flex; align-items: center; min-height: 44px; }
 
+.team-former { margin: 20px 0 4px; }
+
+.team-former-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 14px;
+  }
+
+  li + li { border-top: 1px solid var(--hud-hairline); }
+}
+
 .team-record__note {
   color: var(--hud-muted);
   font-size: 12px;

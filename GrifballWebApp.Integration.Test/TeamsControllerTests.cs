@@ -49,12 +49,12 @@ public class TeamsControllerTests
     [Test]
     public async Task DraftHelper_ThePoolInDetail_AndTheOnDeckTeamsSuggestions_OrNoneWithoutATeam()
     {
-        var season = await _context.AddSeason(captainsLocked: true);
+        var season = await _context.AddDraftSeason(captainsLocked: true);
         var cap = await _context.AddUser("cap", "Cap");
         var p = await _context.AddUser("p", gamertag: "PoolGuy");
         await _context.AddSignup(season, cap);
         await _context.AddSignup(season, p);
-        var empty = await _context.AddSeason("Empty");
+        var empty = await _context.AddDraftSeason("Empty");
         var team = await _context.AddTeam(season, "Team", cap, 1);
 
         var pool = await _controller.GetDraftPoolDetails(season.SeasonID, Helper(), CancellationToken.None);
@@ -78,7 +78,7 @@ public class TeamsControllerTests
     [Test]
     public async Task GetTeams_And_GetPlayerPool_Should_ReturnServiceData()
     {
-        var season = await _context.AddSeason();
+        var season = await _context.AddDraftSeason();
         var cap = await _context.AddUser("cap", "Cap");
         var p = await _context.AddUser("p", gamertag: "PoolGuy");
         await _context.AddSignup(season, cap);
@@ -98,7 +98,7 @@ public class TeamsControllerTests
     [Test]
     public async Task CaptainEndpoints_Should_Add_Resort_And_Remove()
     {
-        var season = await _context.AddSeason();
+        var season = await _context.AddDraftSeason();
         var c1 = await _context.AddUser("c1", "C1");
         var c2 = await _context.AddUser("c2", "C2");
         await _context.AddSignup(season, c1, "One");
@@ -121,7 +121,7 @@ public class TeamsControllerTests
     [Test]
     public async Task PlayerEndpoints_Should_Add_Move_And_Remove()
     {
-        var season = await _context.AddSeason();
+        var season = await _context.AddDraftSeason();
         var commish = await _context.AddUser("commish", commissioner: true);
         var capA = await _context.AddUser("capA");
         var capB = await _context.AddUser("capB");
@@ -148,7 +148,7 @@ public class TeamsControllerTests
     [Test]
     public async Task LockEndpoints_Should_ToggleCaptainsLocked()
     {
-        var season = await _context.AddSeason();
+        var season = await _context.AddDraftSeason();
 
         await _controller.LockCaptains(season.SeasonID, CancellationToken.None);
         Assert.That(await new TeamsController(new TeamService(_context.NewContextLike(), Substitute.For<IDatabaseLocks>())).AreCaptainsLocked(season.SeasonID, CancellationToken.None), Is.True);

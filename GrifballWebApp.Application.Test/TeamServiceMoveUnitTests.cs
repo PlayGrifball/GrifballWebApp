@@ -45,7 +45,7 @@ internal sealed class TeamServiceMoveUnitTests : ApplicationDbContextTests
     /// <summary>A season, users 1-5 signed up (team names as given), and commissioner 9.</summary>
     private async Task SeedSignups(string? teamNameA = null, string? teamNameB = null)
     {
-        Context.Seasons.Add(Season.Seed(seasonName: "S1", seasonID: SeasonID));
+        Context.Seasons.Add(Season.Seed(seasonName: "S1", seasonID: SeasonID).WithDates(seasonStart: DateTime.UtcNow.AddDays(30), seasonEnd: DateTime.UtcNow.AddDays(60)));
         foreach (var id in new[] { CaptainA, CaptainB, PickA1, PickA2, PickB1, CommissionerID })
             Context.Users.Add(User.Seed(userName: $"user{id}", displayName: $"User{id}", id: id));
         await Context.SaveChangesAsync();

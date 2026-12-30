@@ -32,6 +32,8 @@ export class TeamBuilderStore {
   private readonly _shownSeasonID = signal(0);
   readonly shownSeasonID = this._shownSeasonID.asReadonly();
   readonly captainLocked = signal(true);
+  /** The draft is over (a game is reported, a roster was changed, or the captains are locked and everyone signed up is on a team): the board changes no team; staff change rosters on the team page. */
+  readonly draftOver = signal(false);
   readonly teams = signal<TeamResponseDto[]>([]);
   readonly playerPool = signal<TeamsPlayerDto[]>([]);
   /**
@@ -83,10 +85,11 @@ export class TeamBuilderStore {
           teams: part(this.draft.getTeams({ seasonID })),
           pool: part(this.draft.getPlayerPool({ seasonID })),
           locked: part(this.draft.areCaptainsLocked({ seasonID })),
+          over: part(this.draft.isDraftOver({ seasonID })),
         }).pipe(whileCurrent(seasonID, this.shownSeasonID), map(snapshot => ({ ...snapshot, savesStarted, taken })));
       }),
       takeUntilDestroyed(),
-    ).subscribe(({ teams, pool, locked, savesStarted, taken }) => {
+    ).subscribe(({ teams, pool, locked, over, savesStarted, taken }) => {
       // A live change brought a newer draft while this was loading: it is shown already
       if (taken !== this.taken)
         return;
@@ -106,7 +109,9 @@ export class TeamBuilderStore {
       }
       if (locked !== undefined)
         this.captainLocked.set(locked);
-      if (teams === undefined || pool === undefined || locked === undefined)
+      if (over !== undefined)
+        this.draftOver.set(over);
+      if (teams === undefined || pool === undefined || locked === undefined || over === undefined)
         this.snackBarService.open('Failed to load the draft', 'Close');
     });
     this.destroyRef.onDestroy(() => this.destroyed = true);
@@ -125,6 +130,7 @@ export class TeamBuilderStore {
     this.playerPool.set([]);
     this.state.set('loading');
     this.captainLocked.set(true);
+    this.draftOver.set(false);
     if (seasonID === 0) {
       this.seasons.getCurrentSeasonId()
         .pipe(whileCurrent(seasonID, this.routeSeasonID))
@@ -173,6 +179,7 @@ export class TeamBuilderStore {
     this.playerPool.set(draft.pool);
     this.state.set('loaded');
     this.captainLocked.set(draft.captainsLocked);
+    this.draftOver.set(draft.draftOver);
     return true;
   }
 

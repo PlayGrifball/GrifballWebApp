@@ -7,6 +7,7 @@ using GrifballWebApp.Domain.League;
 using GrifballWebApp.Domain.Players;
 using GrifballWebApp.Infrastructure.HaloInfinite;
 using GrifballWebApp.Infrastructure.SeasonMatchPage;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
 using Quartz;
@@ -73,6 +74,22 @@ public class SeasonMatchPullJobDbTests : SqliteContextFixture
         var user = User.Seed(userName: $"user{xboxId}", displayName: $"User {xboxId}");
         user.TieToXbox(XboxUser.FromXbox(xboxId, $"GT{xboxId}"));
         return user;
+    }
+
+    [TestCase(1, true)]
+    [TestCase(3, false)]
+    public async Task TheScheduledPull_StillLooksThroughAPlayerWhoLeftLately(int daysSince, bool looked)
+    {
+        await SeedAsync();
+        var left = SeasonStart.AddDays(10);
+        var home = await Context.Teams.Include(t => t.TeamPlayers).SingleAsync(t => t.TeamName == "Home");
+        home.Leave((await Context.Users.SingleAsync(u => u.XboxUserID == 101)).Id, RosterLeave.QuitSeasonEarly, left);
+        await Context.SaveChangesAsync();
+        Context.ChangeTracker.Clear();
+
+        var players = await new ActiveSeasonPullJob(Context, _dataPull, new FakeTimeProvider(new DateTimeOffset(left.AddDays(daysSince)))).PlayersInActiveSeasons();
+
+        Assert.That(players, Is.EquivalentTo(looked ? Everyone() : Everyone().Where(x => x != 101)));
     }
 
     [Test]

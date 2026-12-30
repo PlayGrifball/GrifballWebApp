@@ -31,6 +31,7 @@ const line = (overrides: Partial<DeploymentHistoryDto> = {}): DeploymentHistoryD
   recordFromSource: false,
   finish: 'RegularSeason',
   championshipTiers: [],
+  leftAt: null,
   ...overrides,
 });
 

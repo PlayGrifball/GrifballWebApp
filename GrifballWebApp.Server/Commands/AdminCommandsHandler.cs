@@ -148,6 +148,8 @@ public class AdminCommandsHandler
         };
         if (shown is { Checklist.Count: > 0 })
             fields.AddRange(ChecklistFields(shown));
+        if (shown is { RosterChanges.Count: > 0 })
+            fields.Add(new() { Name = "Roster changes", Value = CommandReplies.FieldLines([.. shown.RosterChanges.Select(c => RosterLine(c, shown.SeasonID, _urls))], "None yet.") });
         await context.Reply(embed.WithFields(fields));
     }
 
@@ -164,6 +166,20 @@ public class AdminCommandsHandler
         if (optional.Count > 0)
             fields.Add(new() { Name = "Optional", Value = CommandReplies.FieldLines(optional, "") });
         return fields;
+    }
+
+    /// <summary>A roster change in a line, its team linked.</summary>
+    internal static string RosterLine(RosterChangeDto change, int seasonID, UrlService urls)
+    {
+        var team = change.TeamName.LinkMarkdown(urls.Team(seasonID, change.TeamID));
+        return $"{change.Gamertag} " + change.LeftBecause switch
+        {
+            null when change.JoinedBy is Domain.League.RosterJoin.Traded => $"traded to {team}",
+            null => $"joined {team}",
+            Domain.League.RosterLeave.QuitSeasonEarly => $"off {team}: quit the season early",
+            Domain.League.RosterLeave.Banned => $"off {team}: banned",
+            _ => $"off {team}: removed by staff",
+        };
     }
 
     private static string SeasonLine(SeasonDashboardDto season)

@@ -60,8 +60,8 @@ public class TeamServiceDraftTests
     [Test]
     public async Task GetTeams_Should_OrderByCaptainOrder_ExcludeCaptainFromPlayers_And_FallBackOnNames()
     {
-        var season = await _context.AddSeason();
-        var otherSeason = await _context.AddSeason("Other");
+        var season = await _context.AddDraftSeason();
+        var otherSeason = await _context.AddDraftSeason("Other");
         var capA = await _context.AddUser("capA", "Cap A Display", gamertag: "CapA GT");
         var capB = await _context.AddUser("capB", "Cap B Display", discordName: "capb_discord");
         var gt = await _context.AddUser("gtUser", "GT Display", gamertag: "Gamer", discordName: "gamer_discord");
@@ -101,7 +101,7 @@ public class TeamServiceDraftTests
     [Test]
     public async Task AddCaptain_Should_Throw_When_PlayerNotSignedUp()
     {
-        var season = await _context.AddSeason();
+        var season = await _context.AddDraftSeason();
         var user = await _context.AddUser("u1", "U1");
 
         var ex = await Assert.ThrowsAsync<TeamServiceException>(() =>
@@ -117,7 +117,7 @@ public class TeamServiceDraftTests
     [Test]
     public async Task AddCaptain_Should_Throw_When_PlayerAlreadyCaptain()
     {
-        var season = await _context.AddSeason();
+        var season = await _context.AddDraftSeason();
         var cap = await _context.AddUser("cap", "Cap");
         await _context.AddSignup(season, cap);
         await _context.AddTeam(season, "Cap Team", cap, 1);
@@ -131,7 +131,7 @@ public class TeamServiceDraftTests
     [Test]
     public async Task AddCaptain_Should_Throw_When_PlayerAlreadyOnATeam()
     {
-        var season = await _context.AddSeason();
+        var season = await _context.AddDraftSeason();
         var cap = await _context.AddUser("cap", "Cap");
         var player = await _context.AddUser("player", "Player");
         await _context.AddSignup(season, player);
@@ -150,7 +150,7 @@ public class TeamServiceDraftTests
     [Test]
     public async Task AddCaptain_Should_UseSignupTeamName_InsertAtOrder_ResequenceOthers()
     {
-        var season = await _context.AddSeason();
+        var season = await _context.AddDraftSeason();
         var cap1 = await _context.AddUser("cap1", "Cap 1");
         var cap2 = await _context.AddUser("cap2", "Cap 2");
         var newCap = await _context.AddUser("newcap", "New Captain");
@@ -178,7 +178,7 @@ public class TeamServiceDraftTests
     [Test]
     public async Task AddCaptain_Should_NameTeamAfterDisplayName_When_SignupHasNoTeamName()
     {
-        var season = await _context.AddSeason();
+        var season = await _context.AddDraftSeason();
         var cap = await _context.AddUser("capuser", "Disp");
         await _context.AddSignup(season, cap);
 
@@ -196,7 +196,7 @@ public class TeamServiceDraftTests
     [Test]
     public async Task AddCaptain_FallbackTeamName_PrefersGamertag_OverDisplayName()
     {
-        var season = await _context.AddSeason();
+        var season = await _context.AddDraftSeason();
         var cap = await _context.AddUser("capuser", "Disp", gamertag: "RealGT", discordName: "disc");
         var capNoDisplay = await _context.AddUser("capuser2", null, gamertag: "OtherGT");
         await _context.AddSignup(season, cap);
@@ -213,7 +213,7 @@ public class TeamServiceDraftTests
     [Test]
     public async Task AddCaptain_Should_AddRandomSuffix_When_FallbackTeamNameTaken()
     {
-        var season = await _context.AddSeason();
+        var season = await _context.AddDraftSeason();
         var otherCap = await _context.AddUser("other", "Someone");
         await _context.AddTeam(season, "Disp's Team", otherCap, 1);
         var cap = await _context.AddUser("capuser", "Disp");
@@ -234,7 +234,7 @@ public class TeamServiceDraftTests
     [Test]
     public async Task AddCaptain_Resort_Should_Throw_When_NotACaptain()
     {
-        var season = await _context.AddSeason();
+        var season = await _context.AddDraftSeason();
         var user = await _context.AddUser("u", "U");
         await _context.AddSignup(season, user);
 
@@ -246,7 +246,7 @@ public class TeamServiceDraftTests
     [Test]
     public async Task AddCaptain_Resort_Should_MoveCaptain()
     {
-        var season = await _context.AddSeason();
+        var season = await _context.AddDraftSeason();
         var c1 = await _context.AddUser("c1", "C1");
         var c2 = await _context.AddUser("c2", "C2");
         var c3 = await _context.AddUser("c3", "C3");
@@ -269,7 +269,7 @@ public class TeamServiceDraftTests
     [Test]
     public async Task RemoveCaptain_Should_Throw_When_NotACaptain()
     {
-        var season = await _context.AddSeason();
+        var season = await _context.AddDraftSeason();
         var user = await _context.AddUser("u", "U");
 
         var ex = await Assert.ThrowsAsync<TeamServiceException>(() =>
@@ -282,7 +282,7 @@ public class TeamServiceDraftTests
     [Test]
     public async Task RemovePlayerFromTeam_Should_Remove_And_ResequenceRounds()
     {
-        var season = await _context.AddSeason();
+        var season = await _context.AddDraftSeason();
         var cap = await _context.AddUser("cap", "Cap");
         var p1 = await _context.AddUser("p1", "P1");
         var p2 = await _context.AddUser("p2", "P2");
@@ -303,7 +303,7 @@ public class TeamServiceDraftTests
     [Test]
     public async Task RemovePlayerFromTeam_Should_Throw_When_PlayerNotOnTeam()
     {
-        var season = await _context.AddSeason();
+        var season = await _context.AddDraftSeason();
         var cap = await _context.AddUser("cap", "Cap");
         var p1 = await _context.AddUser("p1", "P1");
         await _context.AddTeam(season, "T", cap, 1);
@@ -316,7 +316,7 @@ public class TeamServiceDraftTests
     [Test]
     public async Task RemovePlayerFromTeam_Should_NotRemoveCaptain()
     {
-        var season = await _context.AddSeason();
+        var season = await _context.AddDraftSeason();
         var cap = await _context.AddUser("cap", "Cap");
         await _context.AddTeam(season, "T", cap, 1);
 
@@ -329,18 +329,20 @@ public class TeamServiceDraftTests
 
     private async Task<(Season season, User capA, User capB, Team teamA, Team teamB)> TwoTeamDraft()
     {
-        var season = await _context.AddSeason(captainsLocked: true); // The draft has started
+        var season = await _context.AddDraftSeason(captainsLocked: true); // The draft has started
         var capA = await _context.AddUser("capA", "Cap A");
         var capB = await _context.AddUser("capB", "Cap B");
         var teamA = await _context.AddTeam(season, "Team A", capA, 1);
         var teamB = await _context.AddTeam(season, "Team B", capB, 2);
+        // Someone signed up has no team yet: the draft is not over
+        await _context.AddSignup(season, await _context.AddUser("spare", "Spare"));
         return (season, capA, capB, teamA, teamB);
     }
 
     [Test]
     public async Task CaptainName_OfACaptainWithNoName_IsAnotherCaptain()
     {
-        var season = await _context.AddSeason(captainsLocked: true);
+        var season = await _context.AddDraftSeason(captainsLocked: true);
         var team = await _context.AddTeam(season, "Nameless", await _context.AddUser("nameless"), 1);
 
         Assert.That(await _service.CaptainName(team), Is.EqualTo("another captain"), "Never their login name");
@@ -476,14 +478,14 @@ public class TeamServiceDraftTests
     [Test]
     public async Task OnDeck_Should_ReturnNull_When_NoTeams()
     {
-        var season = await _context.AddSeason();
+        var season = await _context.AddDraftSeason();
         Assert.That(await _service.OnDeck(season.SeasonID, CancellationToken.None), Is.Null);
     }
 
     [Test]
     public async Task OnDeck_Should_PickFewestPlayers_ThenLowestCaptainOrder()
     {
-        var season = await _context.AddSeason();
+        var season = await _context.AddDraftSeason();
         var c1 = await _context.AddUser("c1");
         var c2 = await _context.AddUser("c2");
         var c3 = await _context.AddUser("c3");
@@ -505,7 +507,7 @@ public class TeamServiceDraftTests
     public async Task OnDeck_Should_SkipATeamWithNoCaptain()
     {
         // A team whose captain was removed: no one to pick for it, and fewest players of all
-        var season = await _context.AddSeason();
+        var season = await _context.AddDraftSeason();
         var c1 = await _context.AddUser("c1");
         await _context.AddTeam(season, "T1", c1, 1);
         _context.Teams.Add(Team.Seed(seasonID: season.SeasonID, teamName: "Leaderless"));
@@ -521,7 +523,7 @@ public class TeamServiceDraftTests
     [Test]
     public async Task MovePlayerToTeam_BetweenTeams_Should_ResequenceBothTeams_And_Publish()
     {
-        var season = await _context.AddSeason();
+        var season = await _context.AddDraftSeason();
         var capA = await _context.AddUser("capA");
         var capB = await _context.AddUser("capB");
         var a1 = await _context.AddUser("a1");
@@ -546,7 +548,7 @@ public class TeamServiceDraftTests
     [Test]
     public async Task MovePlayerToTeam_WithinTeam_Should_Reorder()
     {
-        var season = await _context.AddSeason();
+        var season = await _context.AddDraftSeason();
         var cap = await _context.AddUser("cap");
         var p1 = await _context.AddUser("p1");
         var p2 = await _context.AddUser("p2");
@@ -562,7 +564,7 @@ public class TeamServiceDraftTests
     [Test]
     public async Task MovePlayerToTeam_WithinTeam_Should_Throw_When_PlayerNotOnTeam()
     {
-        var season = await _context.AddSeason();
+        var season = await _context.AddDraftSeason();
         var cap = await _context.AddUser("cap");
         var p1 = await _context.AddUser("p1");
         await _context.AddTeam(season, "A", cap, 1);
@@ -575,7 +577,7 @@ public class TeamServiceDraftTests
     [Test]
     public async Task MovePlayerToTeam_BetweenTeams_Should_Throw_When_PlayerNotOnPreviousTeam()
     {
-        var season = await _context.AddSeason();
+        var season = await _context.AddDraftSeason();
         var capA = await _context.AddUser("capA");
         var capB = await _context.AddUser("capB");
         var p1 = await _context.AddUser("p1");
@@ -590,7 +592,7 @@ public class TeamServiceDraftTests
     [Test]
     public async Task MovePlayerToTeam_Should_Throw_When_NewTeamDoesNotExist()
     {
-        var season = await _context.AddSeason();
+        var season = await _context.AddDraftSeason();
         var capA = await _context.AddUser("capA");
         var notCap = await _context.AddUser("notCap");
         var p1 = await _context.AddUser("p1");
@@ -624,7 +626,7 @@ public class TeamServiceDraftTests
     [Test]
     public async Task LockCaptains_Should_Persist()
     {
-        var season = await _context.AddSeason();
+        var season = await _context.AddDraftSeason();
         Assert.That(await _service.AreCaptainsLocked(season.SeasonID), Is.False);
 
         await _service.LockCaptains(season.SeasonID, true);

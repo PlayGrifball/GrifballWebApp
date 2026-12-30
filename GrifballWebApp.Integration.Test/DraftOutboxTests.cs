@@ -49,7 +49,7 @@ public class DraftOutboxTests
         _outbox = new OutboxTestDriver(_context, new DiscordRestClient(rest), new DiscordOptions { DraftChannel = DraftChannel });
         _teams = new TeamService(_context, new ContextDatabaseLocks(_context));
 
-        _season = await _context.AddSeason();
+        _season = await _context.AddDraftSeason();
         _cap = await _context.AddUser("cap", "Cap Display");
         // Linked to Discord the way the bot and the profile page link accounts: a DiscordUserID, no claim.
         _cap.LinkDiscord(GrifballWebApp.Domain.Players.DiscordUser.FromDiscord(111222333, "capdisc"));

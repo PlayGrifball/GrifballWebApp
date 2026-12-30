@@ -257,8 +257,8 @@ public class UserMergeService : IUserMergeService
             : _context.Set<T>().Where(e => EF.Property<int>(e, property) == userId).LoadAsync(ct);
 
     /// <summary>
-    /// One user can't be on two teams in a season, and which of the two the merged user should keep is a commissioner's
-    /// call: refused before anything changes.
+    /// One user can't be on two teams of a season at the same time, now or earlier (<see cref="TeamQueries.Memberships"/>), and
+    /// which of the two the merged user should keep is a commissioner's call: refused before anything changes.
     /// </summary>
     private async Task ThrowIfOnDifferentTeamsInASeason(int mergeToId, int mergeFromId, CancellationToken ct)
     {
@@ -271,6 +271,23 @@ public class UserMergeService : IUserMergeService
         var clash = target.FirstOrDefault(t => source.Any(s => s.SeasonID == t.SeasonID && s.TeamID != t.TeamID));
         if (clash is not null)
             throw new MergeConflictException($"Both users are on different teams in season {clash.SeasonName}. Remove one of them from their team first.");
+        await ThrowIfOnDifferentTeamsAtTheSameTime(mergeToId, mergeFromId, ct);
+    }
+
+    /// <summary>Taking one of them off their team keeps that they were on it, so times that are over can clash too.</summary>
+    private async Task ThrowIfOnDifferentTeamsAtTheSameTime(int mergeToId, int mergeFromId, CancellationToken ct)
+    {
+        var times = await _context.Teams.Memberships().Where(m => m.UserID == mergeToId || m.UserID == mergeFromId)
+            .Join(_context.Teams, m => m.TeamID, t => t.TeamID, (m, t) => new { m.UserID, m.TeamID, m.SeasonID, m.From, m.Until, t.TeamName, t.Season.SeasonName })
+            .ToListAsync(ct);
+        var clash = (from kept in times.Where(t => t.UserID == mergeToId)
+                     from gone in times.Where(t => t.UserID == mergeFromId)
+                     where kept.SeasonID == gone.SeasonID && kept.TeamID != gone.TeamID
+                         && (kept.From is null || gone.Until is null || kept.From < gone.Until) && (gone.From is null || kept.Until is null || gone.From < kept.Until)
+                     select new { kept, gone }).FirstOrDefault();
+        if (clash is not null)
+            throw new MergeConflictException($"The two were on different teams of season {clash.kept.SeasonName} at the same time: {clash.kept.TeamName} and {clash.gone.TeamName}.",
+                $"To merge them all the same, turn off Transfer Team Players on the merge page: the one kept stays with their own teams, and the other's time on {clash.gone.TeamName} is not taken over.");
     }
 
     /// <summary>
@@ -390,12 +407,13 @@ public class UserMergeService : IUserMergeService
     }
 
     /// <summary>
-    /// The source's team memberships move to the target. Where both are on the same team the target keeps its own row
+    /// The source's team memberships, those over too, move to the target. Where both are on the same team the target keeps its own row
     /// (which becomes the captain's if the source's was), and the source's goes: (UserID, TeamID) is unique.
     /// </summary>
     private async Task TransferTeamPlayers(int mergeToId, int mergeFromId, CancellationToken ct)
     {
-        var teams = await _context.Teams.WithRoster().Where(t => t.TeamPlayers.Any(tp => tp.UserID == mergeFromId)).ToListAsync(ct);
+        var teams = await _context.Teams.WithRosterHistory()
+            .Where(t => t.TeamPlayers.Any(tp => tp.UserID == mergeFromId) || t.FormerPlayers.Any(tp => tp.UserID == mergeFromId)).ToListAsync(ct);
         // Where both are on a team the target's spot is kept and the source's goes: its provenance moves to the kept one
         var goneToKept = new Dictionary<string, string>();
         foreach (var team in teams)
@@ -613,7 +631,13 @@ public class MergeOptions
 }
 
 /// <summary>The two users can't be merged as they are, e.g. both are on different teams in one season.</summary>
-public class MergeConflictException(string message) : Exception(message);
+/// <param name="message">What clashes: a player joining their own accounts reads it too.</param>
+/// <param name="sysadminAdvice">What a sysadmin can do about it, where they merge; null for nothing more.</param>
+public class MergeConflictException(string message, string? sysadminAdvice = null) : Exception(message)
+{
+    /// <summary>What clashes, and what a sysadmin can do: for where they merge.</summary>
+    public string ForSysadmins => sysadminAdvice is null ? Message : $"{Message} {sysadminAdvice}";
+}
 
 /// <summary>
 /// A user with historical stats or championships can't be deleted (the foreign keys are restricted): merge it
