@@ -660,6 +660,38 @@ public class DiscordTransportTests
         }
     }
 
+    [TestCase("draft bid", "player", "Transport Bidder")]
+    [TestCase("draft bid", "captain", "Transport Bid Captain")]
+    [TestCase("admin draft value", "player", "Transport Bidder")]
+    public async Task Autocomplete_OnABidDraft_OffersTheSeasonPicked(string path, string option, string expected)
+    {
+        // Not the next season to start (it has started), so only the option filled in leads to it
+        var seasonID = await _host.WithContextAsync(async context =>
+        {
+            if (await context.Seasons.Where(s => s.SeasonName == "Transport Bids").Select(s => (int?)s.SeasonID).FirstOrDefaultAsync() is int seeded)
+                return seeded;
+            var season = Season.Seed(seasonName: "Transport Bids").WithDates(seasonStart: new DateTime(2025, 1, 1), seasonEnd: new DateTime(2025, 3, 1));
+            var captain = User.Seed(userName: "TransportBidCaptain", displayName: "Transport Bid Captain");
+            var bidder = User.Seed(userName: "TransportBidder", displayName: "Transport Bidder");
+            context.Seasons.Add(season);
+            context.Users.AddRange(captain, bidder);
+            await context.SaveChangesAsync();
+            context.SeasonSignups.AddRange(SeasonSignup.Seed(season.SeasonID, captain.Id, timestamp: new DateTime(2024, 12, 1)),
+                SeasonSignup.Seed(season.SeasonID, bidder.Id, timestamp: new DateTime(2024, 12, 1)));
+            season.ChooseDraftType(DraftType.Bid, hasPicks: false);
+            var team = Team.Drafted(season.SeasonID, "Transport Bid Team", captain.Id, 1);
+            context.Teams.Add(team);
+            await context.SaveChangesAsync();
+            team.SetCaptain(captain.Id);
+            await context.SaveChangesAsync();
+            return season.SeasonID;
+        });
+
+        var requests = await _host.SendAsync(DiscordInteractionJson.SubCommandAutocomplete(path, option, "Transport Bid", 6202, ("season", $"id:{seasonID}")));
+
+        Assert.That(requests[0].Data.GetProperty("choices").EnumerateArray().Select(c => c.GetProperty("name").GetString()), Does.Contain(expected));
+    }
+
     [Test]
     public async Task SlashCommand_Signup_WithNothingGiven_RespondsWithTheSignupModal()
     {

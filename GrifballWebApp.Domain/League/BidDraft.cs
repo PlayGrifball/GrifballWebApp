@@ -85,8 +85,11 @@ public class BidDraft : RaisesDomainEvents
     public int BidSeconds { get; private set; }
     /// <summary>How many of the players nobody bought each team may pick when the bidding is over.</summary>
     public int ExtraPicks { get; private set; }
-    /// <summary>Staff ended the bidding before every team was full (<see cref="EndBidding"/>).</summary>
+    /// <summary>The bidding is over before every team was full: staff ended it (<see cref="EndBidding"/>), or no one could bid any more
+    /// (<see cref="EndIfNoOneCanBid"/>).</summary>
     public bool BiddingEnded { get; private set; }
+    /// <summary>It was staff who ended it: it stays so until they open it again (<see cref="ReopenIfSomeoneCanBid"/>).</summary>
+    public bool EndedByStaff { get; private set; }
 
     /// <summary>The players with a value or a bid on them. Read-only: only its methods change them (EF uses the field).</summary>
     public IReadOnlyCollection<BidDraftPlayer> Players => _players;
@@ -322,6 +325,17 @@ public class BidDraft : RaisesDomainEvents
         if (!wasBidding)
             Raise(new BiddingEndedChanged(this));
         return false;
+    }
+
+    /// <summary>
+    /// A player who was bought is off their team: bidding that had ended by itself opens again when a team can pay for one of
+    /// <paramref name="pool"/> (the players on no team). True: it is open again. Never for bidding that staff ended.
+    /// </summary>
+    public bool ReopenIfSomeoneCanBid(IReadOnlyCollection<Team> teams, IReadOnlyCollection<int> pool) => false;
+
+    /// <summary>The season's teams are replaced by others: no bids, and the bidding not ended. The rules and the values stay.</summary>
+    public void StartOver()
+    {
     }
 
     /// <summary>Whether a team with a place to buy can pay for one of <paramref name="pool"/>.</summary>

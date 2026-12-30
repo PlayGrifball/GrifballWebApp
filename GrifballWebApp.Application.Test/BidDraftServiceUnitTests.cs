@@ -270,6 +270,81 @@ internal sealed class BidDraftServiceUnitTests : ApplicationDbContextTests
         Assert.That((full, (await Board()).Stage), Is.EqualTo((BidDraftStage.PickingTheRest, BidDraftStage.Bidding)));
     }
 
+    /// <summary>How many times the last change said the bidding ended or opened (its events are kept: nothing sends them here).</summary>
+    private int TimesToldOfTheBidding()
+        => Context.ChangeTracker.Entries<BidDraft>().Single().Entity.DomainEvents.OfType<BiddingEndedChanged>().Count();
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task APickRemovedOrMoved_ThatOpensTheBiddingAgain_SaysSo(bool moved)
+    {
+        await StartDraft(teamSize: 2);
+        await Pick(CapA, P1);
+        await Pick(CapB, P2);
+
+        await (moved ? Move(CapA, CapB, P1) : Remove(CapA, P1));
+
+        var told = TimesToldOfTheBidding();
+        Assert.That(((await Board()).Stage, told), Is.EqualTo((BidDraftStage.Bidding, 1)));
+    }
+
+    private Task Move(int from, int to, int player) => _teams.MovePlayerToTeam(new MovePlayerToTeamRequestDto
+    {
+        SeasonID = SeasonID, PreviousCaptainID = from, NewCaptainID = to, PersonID = player, RoundNumber = 1,
+    });
+
+    /// <summary>Cap A buys P1 for 300, and the bidding ends: by itself, as P2 and P3 are worth more than either captain can pay then, or by staff first.</summary>
+    private async Task EndedAfterASale(bool byStaff)
+    {
+        await StartDraft(locked: false);
+        await _service.SetValuesAsync(SeasonID, [new PlayerValueDto { PersonID = CapB, Value = 200 },
+            new PlayerValueDto { PersonID = P2, Value = 500 }, new PlayerValueDto { PersonID = P3, Value = byStaff ? 100 : 500 }]);
+        await _teams.LockCaptains(SeasonID, @lock: true);
+        await Bid(CapA, P1, 300);
+        _time.Advance(TimeSpan.FromMinutes(5));
+        await _service.SellDueAsync();
+        if (byStaff)
+            await _service.EndBiddingAsync(SeasonID, ended: true);
+        Assert.That((await Board()).Stage, Is.EqualTo(BidDraftStage.PickingTheRest));
+    }
+
+    [TestCase(false, false, BidDraftStage.Bidding)]
+    [TestCase(true, false, BidDraftStage.Bidding)]
+    [TestCase(false, true, BidDraftStage.PickingTheRest)]
+    [TestCase(true, true, BidDraftStage.PickingTheRest)]
+    public async Task ABoughtPlayerTakenOffATeam_OpensBiddingThatEndedByItself_NotWhatStaffEnded(bool moved, bool byStaff, BidDraftStage expected)
+    {
+        await EndedAfterASale(byStaff);
+
+        await (moved ? Move(CapA, CapB, P1) : Remove(CapA, P1));
+
+        Assert.That((await Board()).Stage, Is.EqualTo(expected));
+    }
+
+    [Test]
+    public async Task APlayerPickedForNoMoneyTakenOff_LeavesTheBiddingEnded()
+    {
+        await EndedAfterASale(byStaff: false);
+        await Pick(CapA, P2);
+
+        await Remove(CapA, P2);
+
+        Assert.That((await Board()).Stage, Is.EqualTo(BidDraftStage.PickingTheRest));
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task WhilePaused_ABoughtPlayerWhoseTeamGoes_OrTheyLeave_OpensTheBiddingOnceLocked(bool teamGoes)
+    {
+        await EndedAfterASale(byStaff: false);
+        await _teams.LockCaptains(SeasonID, @lock: false);
+
+        await (teamGoes ? _teams.RemoveCaptain(new RemoveCaptainDto { SeasonID = SeasonID, PersonID = CapA }) : Remove(CapA, P1));
+        await _teams.LockCaptains(SeasonID, @lock: true);
+
+        Assert.That((await Board()).Stage, Is.EqualTo(BidDraftStage.Bidding));
+    }
+
     [Test]
     public async Task AddCaptain_WhilePaused_TakesTheBidOnThemAway()
     {
@@ -359,15 +434,19 @@ internal sealed class BidDraftServiceUnitTests : ApplicationDbContextTests
         Assert.That(refused, Is.EqualTo("That team can't afford this player, bought for 300"));
     }
 
-    [Test]
-    public async Task CopyingAnotherSeasonsTeams_TakesTheOpenBidsOfThoseReplaced()
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task CopyingAnotherSeasonsTeams_StartsTheDraftOver(bool ended)
     {
         var now = _time.GetUtcNow().UtcDateTime;
         (await Context.Seasons.SingleAsync()).ScheduleSeeded(now.AddDays(-20), now.AddDays(-1), now, now.AddDays(5), now.AddDays(60));
         Context.Seasons.Add(Season.Seed(seasonName: "S2", seasonID: 2));
         await Context.SaveChangesAsync();
         await StartDraft();
-        await Bid(CapA, P1, 100);
+        if (ended)
+            await _service.EndBiddingAsync(SeasonID, ended: true);
+        else
+            await Bid(CapA, P1, 100);
         await _teams.LockCaptains(SeasonID, @lock: false);
         Context.ChangeTracker.Clear();
         _locks.ClearReceivedCalls();
@@ -384,6 +463,7 @@ internal sealed class BidDraftServiceUnitTests : ApplicationDbContextTests
         {
             Assert.That(board.Teams, Is.Empty);
             Assert.That(board.Players.Select(p => p.HighestBid), Is.All.Null);
+            Assert.That(board.BiddingEnded, Is.False);
             await _locks.Received(1).LockSeasonRowAsync(SeasonID, Arg.Any<CancellationToken>());
         }
     }

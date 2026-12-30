@@ -554,6 +554,99 @@ public class BidDraftAggregateTests
     }
 
     [Test]
+    public void MergePlayer_TakesTheBidOnTheAccountThatIsTheCaptainNow()
+    {
+        var draft = BidDraft.Of(SeasonID);
+        var teams = TwoTeams();
+        draft.SetValue(P1, 50, []);
+        draft.Bid(teams[1], teams, P1, 100, Start);
+
+        // Cap A's account goes into P1's, which team 2 leads on
+        draft.MergePlayer(CapA, P1, captainUserID: CapA);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(draft.Players, Is.Empty);
+            Assert.That(draft.MoneyOf(teams[1]).BidsOut, Is.Zero);
+            Assert.That(Events(draft).OfType<BidRemoved>().Select(e => e.UserID), Is.EqualTo(OnlyFirst));
+        }
+    }
+
+    [Test]
+    public void WhoEndedTheBidding_IsRemembered()
+    {
+        var draft = BidDraft.Of(SeasonID);
+        var teams = TwoTeams();
+        draft.EndIfNoOneCanBid(teams, []);
+        var byItself = (draft.BiddingEnded, draft.EndedByStaff);
+        draft.ReopenBidding();
+        draft.EndBidding();
+        var byStaff = (draft.BiddingEnded, draft.EndedByStaff);
+        draft.MergePlayer(P1, P2);
+        var merged = draft.EndedByStaff;
+        draft.ReopenBidding();
+        var reopened = (draft.BiddingEnded, draft.EndedByStaff);
+        draft.EndBidding();
+        draft.Clear();
+        var cleared = (draft.BiddingEnded, draft.EndedByStaff);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(byItself, Is.EqualTo((true, false)));
+            Assert.That(byStaff, Is.EqualTo((true, true)));
+            Assert.That(merged, Is.True);
+            Assert.That(reopened, Is.EqualTo((false, false)));
+            Assert.That(cleared, Is.EqualTo((false, false)));
+        }
+    }
+
+    [TestCase(false, 10, true)]
+    [TestCase(false, 600, false)]
+    [TestCase(true, 10, false)]
+    public void ReopenIfSomeoneCanBid_IsForBiddingThatEndedByItself(bool byStaff, int value, bool opens)
+    {
+        var draft = BidDraft.Of(SeasonID);
+        var teams = TwoTeams();
+        draft.SetValue(P3, value, teams);
+        Buy(draft, teams, teams[0], P1, 100);
+        Buy(draft, teams, teams[1], P2, 100);
+        if (byStaff)
+            draft.EndBidding();
+        else
+            draft.EndIfNoOneCanBid(teams, []);
+        var before = Events(draft).Count;
+
+        var opened = draft.ReopenIfSomeoneCanBid(teams, [P3]);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((opened, draft.BiddingEnded), Is.EqualTo((opens, !opens)));
+            Assert.That(Events(draft).Skip(before), Is.EqualTo(opens ? new List<IDomainEvent> { new BiddingEndedChanged(draft) } : []));
+        }
+    }
+
+    [Test]
+    public void StartOver_LeavesTheRulesAndTheValues()
+    {
+        var draft = BidDraft.Of(SeasonID);
+        var teams = TwoTeams();
+        draft.SetValue(P2, 20, teams);
+        draft.EndBidding();
+        draft.StartOver();
+        var ended = (draft.BiddingEnded, draft.EndedByStaff);
+        draft.Bid(teams[0], teams, P1, 60, Start);
+
+        draft.StartOver();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ended, Is.EqualTo((false, false)));
+            Assert.That(draft.Players.Select(p => (p.UserID, p.Value, p.HighestBid)), Is.EqualTo(new List<(int, int?, int?)> { (P2, 20, null) }));
+            Assert.That(Events(draft).OfType<BidRemoved>().Select(e => e.UserID), Is.EqualTo(OnlyFirst));
+        }
+    }
+
+    [Test]
     public void MergePlayer_MovesTheValueAndTheBid_UnlessTheAccountKeptHasItsOwn()
     {
         var draft = BidDraft.Of(SeasonID);

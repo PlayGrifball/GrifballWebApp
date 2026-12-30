@@ -123,6 +123,45 @@ describe('BidDraftComponent', () => {
     expect(store.bid).not.toHaveBeenCalled();
   });
 
+  it('holds the number after a bid too, at the lowest once the board is in, until the box is left', () => {
+    const board = bidDraft();
+    const lowest = (lowestBid: number) => {
+      fixture.componentRef.setInput('board', { ...board, players: [{ ...board.players[0], highestBid: lowestBid - 10, lowestBid }] });
+      fixture.detectChanges();
+      return aceBid().value;
+    };
+    render(board, 2);
+    aceBid().dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+    type('Your bid on Ace', '120', 'input');
+    aceBid().dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter' }));
+    fixture.detectChanges();
+    expect(aceBid().value).toBe('120');
+
+    // Refused, and the board says why: 160 now. Then someone else bids
+    expect(lowest(160)).toBe('160');
+    expect(lowest(260)).toBe('160');
+    aceBid().dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter' }));
+    expect(store.bid.calls.allArgs()).toEqual([[11, 120, 2], [11, 160, 2]]);
+
+    aceBid().dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    fixture.detectChanges();
+    expect(aceBid().value).toBe('260');
+  });
+
+  it('starts from the lowest again after leading on a player and being outbid', () => {
+    const board = bidDraft();
+    render(board, 2);
+    aceBid().dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+    aceBid().dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter' }));
+    // Theirs now: the box is gone, and with it the focus
+    fixture.componentRef.setInput('board', { ...board, players: [{ ...board.players[0], teamID: 2, highestBid: 110, lowestBid: 120 }] });
+    fixture.detectChanges();
+    expect(aceBid()).toBeNull();
+    outbid(board);
+
+    expect(aceBid().value).toBe('210');
+  });
+
   it('holds the number still from the moment the box is entered until it is left', () => {
     const board = bidDraft();
     render(board, 2);

@@ -400,6 +400,73 @@ internal sealed class UserMergeServiceUnitTests : ApplicationDbContextTests
         Assert.That((await Context.BidDrafts.Include(d => d.Players).SingleAsync()).ValueOf(to.Id), Is.EqualTo(expected));
     }
 
+    /// <summary>A season of a bid draft, and a team captained by each of <paramref name="captains"/>.</summary>
+    private async Task<(Season Season, List<Team> Teams)> BidSeason(params User[] captains)
+    {
+        var season = Season.Seed(seasonName: "Bids").WithDates(seasonStart: DateTime.UtcNow, seasonEnd: DateTime.UtcNow.AddDays(30));
+        Context.Seasons.Add(season);
+        await Context.SaveChangesAsync();
+        var teams = captains.Select((c, i) => Team.Drafted(season.SeasonID, $"Team {i}", c.Id, i + 1)).ToList();
+        Context.Teams.AddRange(teams);
+        Context.BidDrafts.Add(BidDraft.Of(season.SeasonID));
+        await Context.SaveChangesAsync();
+        foreach (var (team, captain) in teams.Zip(captains))
+            team.SetCaptain(captain.Id);
+        await Context.SaveChangesAsync();
+        return (season, teams);
+    }
+
+    private async Task<User> Another(string name)
+    {
+        var user = User.Seed(userName: name, displayName: name);
+        Context.Users.Add(user);
+        await Context.SaveChangesAsync();
+        return user;
+    }
+
+    [Test]
+    public async Task Merge_OfACaptainIntoAPlayerWithABidOnThem_WhilePaused_TakesTheBidAway()
+    {
+        var (to, from) = await TwoUsers();
+        var (_, teams) = await BidSeason(from, await Another("rival"));
+        // The captains aren't locked: only the other team's bid says the draft has started
+        var draft = await Context.BidDrafts.Include(d => d.Players).SingleAsync();
+        draft.Bid(teams[1], teams, to.Id, 100, DateTime.UtcNow);
+        draft.Pause();
+        Context.SeasonSignups.Add(SeasonSignup.Seed(draft.SeasonID, from.Id, timestamp: DateTime.UtcNow));
+        await Context.SaveChangesAsync();
+
+        await _service.Merge(to.Id, from.Id);
+
+        Context.ChangeTracker.Clear();
+        Assert.That((await Context.BidDrafts.Include(d => d.Players).SingleAsync()).Players, Is.Empty);
+    }
+
+    [Test]
+    public async Task Merge_OfAPlayerSoldToAnotherTeamJustBeforeTheLock_IsRefused_AndNothingIsLeftOpen()
+    {
+        var (to, from) = await TwoUsers();
+        var (season, teams) = await BidSeason(to, await Another("rival"));
+        Context.SeasonSignups.Add(SeasonSignup.Seed(season.SeasonID, from.Id, timestamp: DateTime.UtcNow));
+        await Context.SaveChangesAsync();
+        var locks = Substitute.For<GrifballWebApp.Application.Database.IDatabaseLocks>();
+        // The sale that held the lock finishes as the merge waits for it
+        locks.LockSeasonRowAsync(season.SeasonID, Arg.Any<CancellationToken>()).Returns(async _ =>
+        {
+            teams[1].Draft(from.Id, 100);
+            await Context.SaveChangesAsync();
+        });
+
+        var refused = await Assert.ThrowsAsync<MergeConflictException>(() => new UserMergeService(Context, Substitute.For<ICurrentUserService>(), locks: locks).Merge(to.Id, from.Id));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(refused!.Message, Does.StartWith("Both users are on different teams in season Bids"));
+            Assert.That(Context.Database.CurrentTransaction, Is.Null);
+            Assert.That(await Context.Users.CountAsync(u => u.Id == from.Id), Is.EqualTo(1));
+        }
+    }
+
     [Test]
     public async Task Signups_ForTheSameSeason_KeepTheTargets()
     {
