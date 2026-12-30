@@ -159,10 +159,10 @@
   </mat-list-item>
   }
 </mat-list>
-}
 
-@if (shownSeasonID() > 0 && draftLoaded() && !bidding()) {
+@if (shownSeasonID() > 0 && draftLoaded()) {
 <app-draft-helper [seasonID]="shownSeasonID()" [draftKey]="draftKey()" />
+}
 }
 }
 

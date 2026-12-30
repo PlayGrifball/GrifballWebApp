@@ -1,6 +1,7 @@
 using GrifballWebApp.Application.DomainEvents;
 using GrifballWebApp.Application.Draft;
 using GrifballWebApp.Application.Outbox;
+using GrifballWebApp.Application.Queries;
 using GrifballWebApp.Application.Teams;
 using GrifballWebApp.Domain.League;
 using GrifballWebApp.Domain.Shared;

@@ -52,8 +52,8 @@ public class BidDraftService(IApplicationDbContext context, IDatabaseLocks locks
         var names = await context.Users.AsNoTracking().Where(u => shown.Contains(u.Id)).Select(User.Named).ToDictionaryAsync(n => n.UserID, n => n.Name, ct);
         string Name(int userID) => names.GetValueOrDefault(userID) ?? "Unknown Spartan";
         var stage = board.Stage;
-        // A game was reported or a roster changed with players left: no one picks them any more
-        if (stage is BidDraftStage.PickingTheRest && await RosterRules.DraftIsOverAsync(context, seasonID, Now, ct))
+        // A game was reported or a roster changed with players left: no one picks them any more, nor sets anything
+        if (stage is BidDraftStage.PickingTheRest or BidDraftStage.Waiting && await RosterRules.DraftIsOverAsync(context, seasonID, Now, ct))
             stage = BidDraftStage.Over;
         return new BidDraftDto
         {

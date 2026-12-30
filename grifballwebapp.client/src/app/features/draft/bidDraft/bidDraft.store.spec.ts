@@ -82,6 +82,8 @@ describe('BidDraftStore', () => {
     watched[0].listener({ topic: 'draft:5', data: draft });
     watched[0].listener({ topic: 'draft:5', data: { ...draft, seasonID: 6, bids: bidDraft({ stage: 'Over' }) } });
     loading.flush(bidDraft());
+    // The careers, once: with the board pushed
+    http.expectOne('/api/seasons/5/draft/pool-details').flush(careers);
 
     expect(store.board()!.stage).toBe('PickingTheRest');
   });

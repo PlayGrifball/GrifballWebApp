@@ -25,7 +25,14 @@ describe('BidSetupComponent', () => {
   }
 
   const el = () => fixture.nativeElement as HTMLElement;
-  const text = (element: Element | null) => (element?.textContent ?? '').replace(/\s+/g, ' ').trim();
+  /** An element's text, each part of it apart. */
+  const text = (element: Element | null): string => {
+    const parts: string[] = [];
+    const walk = document.createTreeWalker(element!, NodeFilter.SHOW_TEXT);
+    while (walk.nextNode())
+      parts.push(walk.currentNode.textContent!);
+    return parts.join(' ').replace(/\s+/g, ' ').trim();
+  };
   const box = (label: string) => el().querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
   const type = (label: string, value: string) => {
     box(label).value = value;
