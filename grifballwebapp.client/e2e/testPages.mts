@@ -1085,7 +1085,7 @@ export const OVERLAYS: Overlay[] = [
         : route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ seasonID: 12, isPublished: false, content: null, publishedAt: null, version: null }) }));
       await page.locator('app-rich-text-editor .ProseMirror').click();
       await page.keyboard.type('A rule written before signing out.');
-      await page.getByRole('button', { name: 'Save draft' }).click();
+      await page.getByRole('button', { name: 'Save changes' }).click();
       const notice = page.locator('.rules-unreadable');
       await expect(notice).toContainText('signed out');
       return notice;
