@@ -1026,7 +1026,7 @@ export const OVERLAYS: Overlay[] = [
     setup: async page => {
       await page.route('**/api/seasons/13/signups/mine/status', route => route.fulfill({ status: 200, contentType: 'application/json',
         body: JSON.stringify({ cannotSignUpAgain: true, reason: 'No show to the first two games' }) }));
-      await page.reload({ waitUntil: 'networkidle' });
+      await open(page, page.url().slice(SITE.length));
       const note = page.getByText("can't sign up again this season");
       await expect(note).toBeVisible();
       await expect(page.getByText('No show to the first two games')).toBeVisible();
