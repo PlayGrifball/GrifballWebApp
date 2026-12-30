@@ -30,7 +30,8 @@ public sealed class DraftDiscordPosts(GrifballContext context, IOutbox outbox, T
                 CaptainID = domainEvent.CaptainUserID ?? 0,
                 PersonID = domainEvent.UserID,
             }, helper, cancellationToken, domainEvent.WinningBid, ended: EndsTheBidding(commit, seasonID));
-        if (domainEvent.WinningBid is not null && await IsPublic(seasonID, cancellationToken))
+        // Sold, placed or picked: their message (if a bid ever made one) says so
+        if (await IsPublic(seasonID, cancellationToken) && await context.Seasons.AnyAsync(s => s.SeasonID == seasonID && s.DraftType == DraftType.Bid, cancellationToken))
             await outbox.EnqueueBidAsync(seasonID, domainEvent.UserID, cancellationToken);
     }
 

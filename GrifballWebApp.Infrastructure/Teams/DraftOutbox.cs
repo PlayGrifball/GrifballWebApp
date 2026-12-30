@@ -279,7 +279,10 @@ public sealed class DraftBidHandler(IDiscordRestClient discord, IOptions<Discord
             return (new DraftMessage($"**{name}**: {(sold.WinningBid is int price ? $"sold to {sold.TeamName} for {price}" : $"picked by {sold.TeamName}")}", []), State.Sold);
 
         var draft = await context.BidDrafts.AsNoTracking().Include(d => d.Players.Where(p => p.UserID == userId)).FirstOrDefaultAsync(d => d.SeasonID == seasonId, ct);
-        List<DraftButton> button = [new DraftButton(DiscordButtonContants.DraftBidWithParams(seasonId, userId), "Bid")];
+        // None to press once the season is drafted in turns
+        List<DraftButton> button = await context.Seasons.AnyAsync(s => s.SeasonID == seasonId && s.DraftType == DraftType.Bid, ct)
+            ? [new DraftButton(DiscordButtonContants.DraftBidWithParams(seasonId, userId), "Bid")]
+            : [];
         if (draft?.OpenBidOn(userId) is not { } bid)
             return (new DraftMessage($"**{name}**: no bid", [], button), State.NoBid);
         var team = await context.Teams.AsNoTracking().Where(t => t.TeamID == bid.TeamID).Select(t => t.TeamName).FirstOrDefaultAsync(ct) ?? "a team";

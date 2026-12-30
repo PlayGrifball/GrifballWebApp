@@ -174,6 +174,8 @@ public class BidDraft : RaisesDomainEvents
     {
         if (_players.Count == 0 && !BiddingEnded)
             return;
+        foreach (var player in _players.Where(p => p.HighestBid is not null))
+            Raise(new BidRemoved(this, player.UserID));
         _players.Clear();
         BiddingEnded = false;
         Raise(new BidDraftRulesChanged(this));
