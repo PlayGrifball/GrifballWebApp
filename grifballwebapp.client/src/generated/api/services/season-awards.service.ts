@@ -75,7 +75,8 @@ export class SeasonAwardsService extends BaseService {
   static readonly GetSuggestedSeasonAwardsPath = '/seasons/{seasonID}/awards/suggestions';
 
   /**
-   * What the season's leaders could be given: for each stat the season counts, its leaders under the award name the league's past seasons used for it. A stat the past awards never named has none. Staff decide what is given.
+   * What the season's leaders could be given: for each stat the season counts, its leaders under the award name the league's past
+   * seasons used for it. A stat the past awards never named has none. Staff decide what is given.
    *
    *
    *
@@ -90,7 +91,8 @@ export class SeasonAwardsService extends BaseService {
   }
 
   /**
-   * What the season's leaders could be given: for each stat the season counts, its leaders under the award name the league's past seasons used for it. A stat the past awards never named has none. Staff decide what is given.
+   * What the season's leaders could be given: for each stat the season counts, its leaders under the award name the league's past
+   * seasons used for it. A stat the past awards never named has none. Staff decide what is given.
    *
    *
    *
@@ -138,76 +140,6 @@ export class SeasonAwardsService extends BaseService {
     const resp = this.giveSeasonAward$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<void>): void => r.body)
-    );
-  }
-
-  /** Path part for operation `publishSeasonAwards()` */
-  static readonly PublishSeasonAwardsPath = '/seasons/{seasonID}/awards/publish';
-
-  /**
-   * Publishes the drafts named (all of them when none are) to the season's page and the winners' profiles, and tells Discord.
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `publishSeasonAwards()` instead.
-   *
-   * This method sends `application/json` and handles request body of type `application/json`.
-   */
-  publishSeasonAwards$Response(params: PublishSeasonAwards$Params, context?: HttpContext): Observable<StrictHttpResponse<SeasonAwardsChangedDto>> {
-    const obs = publishSeasonAwards(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * Publishes the drafts named (all of them when none are) to the season's page and the winners' profiles, and tells Discord.
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `publishSeasonAwards$Response()` instead.
-   *
-   * This method sends `application/json` and handles request body of type `application/json`.
-   */
-  publishSeasonAwards(params: PublishSeasonAwards$Params, context?: HttpContext): Observable<SeasonAwardsChangedDto> {
-    const resp = this.publishSeasonAwards$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<SeasonAwardsChangedDto>): SeasonAwardsChangedDto => r.body)
-    );
-  }
-
-  /** Path part for operation `withdrawSeasonAwards()` */
-  static readonly WithdrawSeasonAwardsPath = '/seasons/{seasonID}/awards/withdraw';
-
-  /**
-   * Takes the published awards named (all of staff's when none are) back to drafts: only staff see them again.
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `withdrawSeasonAwards()` instead.
-   *
-   * This method sends `application/json` and handles request body of type `application/json`.
-   */
-  withdrawSeasonAwards$Response(params: WithdrawSeasonAwards$Params, context?: HttpContext): Observable<StrictHttpResponse<SeasonAwardsChangedDto>> {
-    const obs = withdrawSeasonAwards(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * Takes the published awards named (all of staff's when none are) back to drafts: only staff see them again.
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `withdrawSeasonAwards$Response()` instead.
-   *
-   * This method sends `application/json` and handles request body of type `application/json`.
-   */
-  withdrawSeasonAwards(params: WithdrawSeasonAwards$Params, context?: HttpContext): Observable<SeasonAwardsChangedDto> {
-    const resp = this.withdrawSeasonAwards$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<SeasonAwardsChangedDto>): SeasonAwardsChangedDto => r.body)
     );
   }
 
@@ -313,6 +245,76 @@ export class SeasonAwardsService extends BaseService {
     const resp = this.arrangeSeasonAwards$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<void>): void => r.body)
+    );
+  }
+
+  /** Path part for operation `publishSeasonAwards()` */
+  static readonly PublishSeasonAwardsPath = '/seasons/{seasonID}/awards/publish';
+
+  /**
+   * Publishes the drafts named (all of them when none are) to the season's page and the winners' profiles, and tells Discord.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `publishSeasonAwards()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  publishSeasonAwards$Response(params: PublishSeasonAwards$Params, context?: HttpContext): Observable<StrictHttpResponse<SeasonAwardsChangedDto>> {
+    const obs = publishSeasonAwards(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Publishes the drafts named (all of them when none are) to the season's page and the winners' profiles, and tells Discord.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `publishSeasonAwards$Response()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  publishSeasonAwards(params: PublishSeasonAwards$Params, context?: HttpContext): Observable<SeasonAwardsChangedDto> {
+    const resp = this.publishSeasonAwards$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<SeasonAwardsChangedDto>): SeasonAwardsChangedDto => r.body)
+    );
+  }
+
+  /** Path part for operation `withdrawSeasonAwards()` */
+  static readonly WithdrawSeasonAwardsPath = '/seasons/{seasonID}/awards/withdraw';
+
+  /**
+   * Takes the published awards named (all of staff's when none are) back to drafts: only staff see them again.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `withdrawSeasonAwards()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  withdrawSeasonAwards$Response(params: WithdrawSeasonAwards$Params, context?: HttpContext): Observable<StrictHttpResponse<SeasonAwardsChangedDto>> {
+    const obs = withdrawSeasonAwards(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Takes the published awards named (all of staff's when none are) back to drafts: only staff see them again.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `withdrawSeasonAwards$Response()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  withdrawSeasonAwards(params: WithdrawSeasonAwards$Params, context?: HttpContext): Observable<SeasonAwardsChangedDto> {
+    const resp = this.withdrawSeasonAwards$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<SeasonAwardsChangedDto>): SeasonAwardsChangedDto => r.body)
     );
   }
 

@@ -7,6 +7,10 @@ import { AwardCandidates } from '../models/award-candidates';
  * An award the players vote on.
  */
 export interface AwardBallotDto {
+
+  /**
+   * Whether a player or a team can win it.
+   */
   candidates: AwardCandidates;
   name: string;
 }

@@ -10,13 +10,21 @@ import { RequestBuilder } from '../../request-builder';
 import { SeasonAwardRequestDto } from '../../models/season-award-request-dto';
 
 export interface ChangeSeasonAward$Params {
+
+/**
+ * The season.
+ */
   seasonID: number;
 
 /**
  * The award's name now.
  */
-  name: string;
-      body?: SeasonAwardRequestDto
+  name?: string;
+  
+    /**
+     * What it is to be.
+     */
+    body?: SeasonAwardRequestDto
 }
 
 export function changeSeasonAward(http: HttpClient, rootUrl: string, params: ChangeSeasonAward$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {

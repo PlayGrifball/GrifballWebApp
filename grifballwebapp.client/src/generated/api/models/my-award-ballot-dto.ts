@@ -5,9 +5,13 @@ import { AwardCandidateDto } from '../models/award-candidate-dto';
 import { AwardCandidates } from '../models/award-candidates';
 
 /**
- * An open award as its voter sees it: who they may choose, and who they chose (theirs alone).
+ * An open award as its voter sees it: who they may choose, and who they chose (theirs alone, never anyone else's).
  */
 export interface MyAwardBallotDto {
+
+  /**
+   * Who an award voted on may go to: the season's players, or its teams.
+   */
   candidates: AwardCandidates;
   myTeamID: number | null;
   myUserID: number | null;

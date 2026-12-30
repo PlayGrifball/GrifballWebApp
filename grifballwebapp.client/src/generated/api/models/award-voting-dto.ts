@@ -5,15 +5,19 @@ import { AwardBallotDto } from '../models/award-ballot-dto';
 import { AwardVotingStage } from '../models/award-voting-stage';
 
 /**
- * A season's award voting as staff set it up. Never a count.
+ * A season's award voting as staff set it up: its awards, where it is and when it closes. Never a count: nobody sees one while voting is open.
  */
 export interface AwardVotingDto {
   awards: Array<AwardBallotDto>;
 
   /**
-   * When voting closes by itself; null before it opens.
+   * When voting closes by itself (open voting: staff may change it); null before it opens.
    */
   closesAt: string | null;
   openedAt: string | null;
+
+  /**
+   * Where a season's award voting is: not opened, open until staff or the closing time end it, or closed (its results are drafts).
+   */
   stage: AwardVotingStage;
 }

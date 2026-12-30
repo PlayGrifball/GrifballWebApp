@@ -3,9 +3,9 @@
 }
 
 .vote-filter {
-  display: grid;
-  gap: 4px;
-  margin-bottom: 16px;
+  display: block;
+  max-width: 420px;
+  margin-bottom: 8px;
 }
 
 .vote-award {
@@ -27,9 +27,5 @@
 }
 
 .vote-option {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 0;
   overflow-wrap: anywhere;
 }

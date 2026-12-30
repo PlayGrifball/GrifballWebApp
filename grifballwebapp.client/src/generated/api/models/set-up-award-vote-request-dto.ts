@@ -7,6 +7,10 @@ import { AwardCandidates } from '../models/award-candidates';
  * An award to put to the vote.
  */
 export interface SetUpAwardVoteRequestDto {
+
+  /**
+   * Who an award voted on may go to: the season's players, or its teams.
+   */
   candidates: AwardCandidates;
   name: string;
 }

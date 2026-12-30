@@ -30,10 +30,10 @@
       @switch (v.stage) {
         @case ('NotOpened') {
           <form class="awards-vote-form" (submit)="setUpVote($event)">
-            <label class="awards-field">
-              Award to vote on
-              <input type="text" [formControl]="voteName" [maxlength]="nameMax" />
-            </label>
+            <mat-form-field appearance="outline" class="awards-field">
+              <mat-label>Award to vote on</mat-label>
+              <input matInput type="text" [formControl]="voteName" [maxlength]="nameMax" />
+            </mat-form-field>
             <mat-radio-group class="awards-field" aria-label="Who can win the award" [value]="voteKind()" (change)="setVoteKind($event.value)">
               <mat-radio-button value="Player">A player wins it</mat-radio-button>
               <mat-radio-button value="Team">A team wins it</mat-radio-button>
@@ -51,10 +51,10 @@
 
       @if (v.stage !== 'Closed' && (v.awards.length || v.stage === 'Open')) {
         <div class="awards-vote-form">
-          <label class="awards-field">
-            {{v.stage === 'Open' ? 'Closes at' : 'Voting closes at'}}
-            <input type="datetime-local" [formControl]="closes" />
-          </label>
+          <mat-form-field appearance="outline" class="awards-field">
+            <mat-label>{{v.stage === 'Open' ? 'Closes at' : 'Voting closes at'}}</mat-label>
+            <input matInput type="datetime-local" [formControl]="closes" />
+          </mat-form-field>
           <div class="hud-actions">
             @if (v.stage === 'NotOpened') {
               <button type="button" class="hud-btn hud-btn--primary" [disabled]="busy() || closes.invalid || !v.awards.length" (click)="openVoting()">Open voting</button>
@@ -116,10 +116,10 @@
   @if (formOpen()) {
     <form class="hud-panel hud-form-group" (submit)="save($event)" aria-labelledby="award-form-title">
       <h2 id="award-form-title" class="hud-kicker">{{editing() === null ? 'New award' : 'Change ' + editing()}}</h2>
-      <label class="awards-field">
-        Name
-        <input type="text" [formControl]="name" [maxlength]="nameMax" required />
-      </label>
+      <mat-form-field appearance="outline" class="awards-field">
+        <mat-label>Name</mat-label>
+        <input matInput type="text" [formControl]="name" [maxlength]="nameMax" required />
+      </mat-form-field>
 
       <h3 class="hud-label">Winners</h3>
       @if (winners().length === 0) {
@@ -129,7 +129,7 @@
         @for (row of winners(); track $index; let first = $first; let last = $last) {
           <li class="awards-winner-row">
             <span class="awards-winner-row__name">{{row.label}}</span>
-            <input #valueInput type="text" class="awards-winner-row__value" [value]="row.value" [attr.maxlength]="valueMax" (input)="setValue($index, valueInput.value)" [attr.aria-label]="'Value for ' + row.label" placeholder="Value (optional)" />
+            <mat-form-field appearance="outline" class="awards-winner-row__value"><input matInput #valueInput type="text" [value]="row.value" [attr.maxlength]="valueMax" (input)="setValue($index, valueInput.value)" [attr.aria-label]="'Value for ' + row.label" placeholder="Value (optional)" /></mat-form-field>
             <button type="button" class="hud-btn" [disabled]="first" (click)="moveWinner($index, -1)" [attr.aria-label]="'Move ' + row.label + ' up'">Up</button>
             <button type="button" class="hud-btn" [disabled]="last" (click)="moveWinner($index, 1)" [attr.aria-label]="'Move ' + row.label + ' down'">Down</button>
             <button type="button" class="hud-btn" (click)="removeWinner($index)" [attr.aria-label]="'Remove ' + row.label">Remove</button>

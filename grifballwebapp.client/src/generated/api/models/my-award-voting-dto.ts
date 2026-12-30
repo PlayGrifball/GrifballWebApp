@@ -5,15 +5,23 @@ import { AwardVotingStage } from '../models/award-voting-stage';
 import { MyAwardBallotDto } from '../models/my-award-ballot-dto';
 
 /**
- * A season's voting as one of its viewers sees it.
+ * A season's voting as one of its viewers sees it: whether it is open, when it closes, whether they may vote, and the awards with their own choices.
  */
 export interface MyAwardVotingDto {
+
+  /**
+   * Empty unless voting is open.
+   */
   awards: Array<MyAwardBallotDto>;
 
   /**
-   * They are on a team's roster of the season (captains too).
+   * They are on a team's roster of the season (captains too): free agents, substitutes and those who only signed up are not.
    */
   canVote: boolean;
   closesAt: string | null;
+
+  /**
+   * Where a season's award voting is: not opened, open until staff or the closing time end it, or closed (its results are drafts).
+   */
   stage: AwardVotingStage;
 }

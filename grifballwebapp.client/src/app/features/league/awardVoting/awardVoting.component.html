@@ -20,10 +20,10 @@
         <p class="hud-muted" role="status">Only the season's players, those on a team's roster, vote. You can look at the ballot, not cast a vote.</p>
       }
 
-      <label class="vote-filter">
-        Find a player
-        <input type="text" [value]="filter()" (input)="setFilter($event)" />
-      </label>
+      <mat-form-field appearance="outline" class="vote-filter">
+        <mat-label>Find a player</mat-label>
+        <input matInput type="text" [value]="filter()" (input)="setFilter($event)" />
+      </mat-form-field>
 
       @for (award of v.awards; track award.name) {
         <fieldset class="hud-panel vote-award" [disabled]="!v.canVote || saving() === award.name">
@@ -31,10 +31,7 @@
           <ul class="vote-options">
             @for (option of optionsOf(award); track option.userID ?? 'team' + option.teamID) {
               <li>
-                <label class="vote-option">
-                  <input type="radio" [name]="award.name" [checked]="isChosen(award, option)" (change)="choose(award, option)" />
-                  <span>{{option.name}}@if (option.userID != null && option.teamName) { <span class="hud-muted"> ({{option.teamName}})</span>}</span>
-                </label>
+                <mat-radio-button class="vote-option" [name]="award.name" [checked]="isChosen(award, option)" (change)="choose(award, option)">{{option.name}}@if (option.userID != null && option.teamName) { <span class="hud-muted"> ({{option.teamName}})</span>}</mat-radio-button>
               </li>
             } @empty {
               <li class="hud-muted">Nobody matches.</li>

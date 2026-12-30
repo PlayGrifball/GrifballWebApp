@@ -59,6 +59,9 @@ public sealed class OutboxTestDriver : IAsyncDisposable
             .AddSingleton(Microsoft.Extensions.Options.Options.Create(discordOptions))
             .AddSingleton(Microsoft.Extensions.Options.Options.Create(Options))
             .AddSingleton<TimeProvider>(Time)
+            // The announcements that link to the site (the awards, the voting) read its address
+            .AddSingleton<Microsoft.Extensions.Configuration.IConfiguration>(new Microsoft.Extensions.Configuration.ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?> { ["BaseUrl"] = "https://grif.test" }).Build())
             .AddSingleton<OutboxProcessor>()
             .AddMatchmakingOutboxHandlers()
             .AddRescheduleOutboxHandlers()

@@ -2,6 +2,7 @@ import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
 import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatInputModule } from '@angular/material/input';
 import { MatRadioModule } from '@angular/material/radio';
 import { MatSelectModule } from '@angular/material/select';
 import { RouterLink } from '@angular/router';
@@ -41,7 +42,7 @@ export function rowOf(winner: SeasonAwardWinnerDto): WinnerRow {
   selector: 'app-season-awards-edit',
   templateUrl: './seasonAwardsEdit.component.html',
   styleUrl: './seasonAwardsEdit.component.scss',
-  imports: [DatePipe, ReactiveFormsModule, MatFormFieldModule, MatRadioModule, MatSelectModule, RouterLink, SearchBoxComponent, SkeletonComponent],
+  imports: [DatePipe, ReactiveFormsModule, MatFormFieldModule, MatInputModule, MatRadioModule, MatSelectModule, RouterLink, SearchBoxComponent, SkeletonComponent],
   providers: [SeasonAwardsEditStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

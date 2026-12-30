@@ -10,11 +10,7 @@ import { RequestBuilder } from '../../request-builder';
 
 export interface RemoveSeasonAwardVote$Params {
   seasonID: number;
-
-/**
- * The award's name.
- */
-  name: string;
+  name?: string;
 }
 
 export function removeSeasonAwardVote(http: HttpClient, rootUrl: string, params: RemoveSeasonAwardVote$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {

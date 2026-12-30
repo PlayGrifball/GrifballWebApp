@@ -1,5 +1,8 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input, numberAttribute, signal } from '@angular/core';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatInputModule } from '@angular/material/input';
+import { MatRadioModule } from '@angular/material/radio';
 import { RouterLink } from '@angular/router';
 import type { AwardCandidateDto, MyAwardBallotDto } from '@api/models';
 import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
@@ -19,7 +22,7 @@ export function isChosen(award: MyAwardBallotDto, option: AwardCandidateDto): bo
   selector: 'app-award-voting',
   templateUrl: './awardVoting.component.html',
   styleUrl: './awardVoting.component.scss',
-  imports: [DatePipe, RouterLink, SkeletonComponent],
+  imports: [DatePipe, MatFormFieldModule, MatInputModule, MatRadioModule, RouterLink, SkeletonComponent],
   providers: [AwardVotingStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
