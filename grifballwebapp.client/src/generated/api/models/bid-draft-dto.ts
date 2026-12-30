@@ -5,13 +5,41 @@ import { BidDraftStage } from '../models/bid-draft-stage';
 import { BidPlayerDto } from '../models/bid-player-dto';
 import { BidTeamDto } from '../models/bid-team-dto';
 import { DraftSettingsDto } from '../models/draft-settings-dto';
+
+/**
+ * A season's bid draft as its board shows it.
+ */
 export interface BidDraftDto {
+
+  /**
+   * Staff ended the bidding: they may open it again.
+   */
   biddingEnded: boolean;
+
+  /**
+   * The server's time as this was read, which the bids' ends are counted down from.
+   */
   now: string;
+
+  /**
+   * The captain whose pick it is of the players left over; null: no one's.
+   */
   onDeckCaptainID: number | null;
+
+  /**
+   * The players on no team, then the captains (for their values).
+   */
   players: Array<BidPlayerDto>;
   seasonID: number;
+
+  /**
+   * How a season is drafted, and a bid draft's rules: what the season editor shows and saves.
+   */
   settings: DraftSettingsDto;
+
+  /**
+   * Where a season's bid draft is (M:GrifballWebApp.Domain.League.BidDraft.StageOf(System.Collections.Generic.IReadOnlyCollection{GrifballWebApp.Domain.League.Team},System.Boolean)).
+   */
   stage: BidDraftStage;
   teams: Array<BidTeamDto>;
 }

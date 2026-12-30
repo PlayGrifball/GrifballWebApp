@@ -6,10 +6,15 @@ import { TeamResponseDto } from '../models/team-response-dto';
 import { TeamsPlayerDto } from '../models/teams-player-dto';
 
 /**
- * A season's draft as its page shows it: what its three reads give (the teams, the player pool, the lock).
+ * A season's draft as its page shows it: what its reads give (the teams, the player pool, the lock, and a bid draft's
+ *             bids and money; null for a season drafted in turns).
  */
 export interface DraftLiveDto {
-  bids?: BidDraftDto;
+
+  /**
+   * A season's bid draft as its board shows it.
+   */
+  bids?: BidDraftDto | null;
   captainsLocked: boolean;
   pool: Array<TeamsPlayerDto>;
   seasonID: number;

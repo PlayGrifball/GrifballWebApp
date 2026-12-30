@@ -46,10 +46,12 @@ public class RemoveTotalsDummyUsersMigrationTests
         var mine = migrations.Single(m => m.EndsWith("_RemoveTotalsDummyUsers"));
         await migrator.MigrateAsync(migrations[migrations.IndexOf(mine) - 1]);
 
+        // Seeded with the model of the day: bid drafts came later
+        await using var old = BeforeBidDraftsContext.On(_context);
         var xbox = XboxUser.FromXbox(2535400000000002, "Total");
         var discord = DiscordUser.FromDiscord(9001, "Total");
-        _context.XboxUsers.Add(xbox);
-        _context.DiscordUsers.Add(discord);
+        old.XboxUsers.Add(xbox);
+        old.DiscordUsers.Add(discord);
 
         var summaries = Labels.Select(Placeholder).ToList();
         var total = summaries[0];
@@ -67,39 +69,39 @@ public class RemoveTotalsDummyUsersMigrationTests
         var withDiscord = User.Seed(userName: "historical:Playoff Total", normalizedUserName: "HISTORICAL:PLAYOFF TOTAL",
             displayName: "Playoff Total", isDummyUser: true, discordUser: discord);
 
-        _context.Users.AddRange(summaries.Concat(kept).Concat([signedInto, withRole, withClaim, renamed, modifiedByStaff, withXbox, withDiscord, nonDummy]));
-        _context.UserLogins.Add(new UserLogin { User = nonDummy, LoginProvider = User.XboxLoginProvider, ProviderKey = xbox.XboxUserID.ToString() });
+        old.Users.AddRange(summaries.Concat(kept).Concat([signedInto, withRole, withClaim, renamed, modifiedByStaff, withXbox, withDiscord, nonDummy]));
+        old.UserLogins.Add(new UserLogin { User = nonDummy, LoginProvider = User.XboxLoginProvider, ProviderKey = xbox.XboxUserID.ToString() });
 
         var season = Season.Seed(seasonName: "S1", historicalSourceID: "test/s1", gameVersionID: 1);
         var mmSeason = MatchmakingSeason.Seed("MM1", gameVersionID: 1);
-        _context.Seasons.Add(season);
-        _context.MatchmakingSeasons.Add(mmSeason);
-        await _context.SaveChangesAsync();
+        old.Seasons.Add(season);
+        old.MatchmakingSeasons.Add(mmSeason);
+        await old.SaveChangesAsync();
 
         ((IAuditStamp)modifiedByStaff).ModifiedByID = nonDummy.Id;
-        _context.UserLogins.Add(new UserLogin { UserId = signedInto.Id, LoginProvider = "Discord", ProviderKey = "7" });
-        _context.UserRoles.Add(new UserRole { UserId = withRole.Id, RoleId = 3 });
-        _context.UserClaims.Add(new UserClaim { UserId = withClaim.Id, ClaimType = "note", ClaimValue = "keep" });
+        old.UserLogins.Add(new UserLogin { UserId = signedInto.Id, LoginProvider = "Discord", ProviderKey = "7" });
+        old.UserRoles.Add(new UserRole { UserId = withRole.Id, RoleId = 3 });
+        old.UserClaims.Add(new UserClaim { UserId = withClaim.Id, ClaimType = "note", ClaimValue = "keep" });
 
         var team = Team.Seed(seasonID: season.SeasonID, teamName: "A");
         team.SeedPlayer(user: total);
-        _context.Teams.Add(team);
-        await _context.SaveChangesAsync();
+        old.Teams.Add(team);
+        await old.SaveChangesAsync();
 
         team.SetCaptain(total.Id);
-        _context.PlayerSeasonStats.Add(PlayerSeasonStat.Seed(new StatSheetTotals { Gamertag = "Total", GamesPlayed = 1 },
+        old.PlayerSeasonStats.Add(PlayerSeasonStat.Seed(new StatSheetTotals { Gamertag = "Total", GamesPlayed = 1 },
             seasonID: season.SeasonID, userID: total.Id, gameVersionID: 1, teamID: team.TeamID));
-        _context.Set<PlayerChampionship>().Add(PlayerChampionship.Seed(seasonID: season.SeasonID, teamID: team.TeamID,
+        old.Set<PlayerChampionship>().Add(PlayerChampionship.Seed(seasonID: season.SeasonID, teamID: team.TeamID,
             userID: total.Id, tier: "Pro", gamertagUsed: "Total", isCaptain: true, gameVersionID: 1));
         season.RecordArchivedAwards([new SeasonAwardWinner("MVP", "Total", total.Id, team, "10")]);
-        _context.MatchmakingLadderRanks.Add(MatchmakingLadderRank.Seed(new LadderStanding { Gamertag = "Total", Position = 1 },
+        old.MatchmakingLadderRanks.Add(MatchmakingLadderRank.Seed(new LadderStanding { Gamertag = "Total", Position = 1 },
             matchmakingSeasonID: mmSeason.MatchmakingSeasonID, userID: total.Id));
         var game = RecordedGame.Seed("test/g1", gameVersionID: 1, seasonID: season.SeasonID);
         game.SeedPlayer(new RecordedPlayerLine(total.Id, 1, "Total", 1, 0, 0));
-        _context.RecordedGames.Add(game);
-        _context.GamertagClaims.Add(GamertagClaim.ClaimedByUser(nonDummy.Id, null, "Total", "TOTAL", total.Id, null, null));
-        _context.XuidLookups.Add(new XuidLookup { UserID = total.Id, LookedUpAt = DateTime.UtcNow, Status = XuidLookupStatus.NotFound });
-        await _context.SaveChangesAsync();
+        old.RecordedGames.Add(game);
+        old.GamertagClaims.Add(GamertagClaim.ClaimedByUser(nonDummy.Id, null, "Total", "TOTAL", total.Id, null, null));
+        old.XuidLookups.Add(new XuidLookup { UserID = total.Id, LookedUpAt = DateTime.UtcNow, Status = XuidLookupStatus.NotFound });
+        await old.SaveChangesAsync();
         _context.ChangeTracker.Clear();
 
         await migrator.MigrateAsync();

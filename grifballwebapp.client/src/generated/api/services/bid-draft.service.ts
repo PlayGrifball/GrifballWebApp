@@ -39,6 +39,10 @@ export class BidDraftService extends BaseService {
   static readonly GetDraftSettingsPath = '/seasons/{seasonID}/draft/settings';
 
   /**
+   * How the season is drafted, and a bid draft's rules (the defaults until set).
+   *
+   *
+   *
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
    * To access only the response body, use `getDraftSettings()` instead.
    *
@@ -50,6 +54,10 @@ export class BidDraftService extends BaseService {
   }
 
   /**
+   * How the season is drafted, and a bid draft's rules (the defaults until set).
+   *
+   *
+   *
    * This method provides access only to the response body.
    * To access the full response (for headers, for example), `getDraftSettings$Response()` instead.
    *
@@ -66,6 +74,10 @@ export class BidDraftService extends BaseService {
   static readonly SetDraftSettingsPath = '/seasons/{seasonID}/draft/settings';
 
   /**
+   * Chooses how the season is drafted (until its draft starts) and sets a bid draft's rules (while the captains are unlocked).
+   *
+   *
+   *
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
    * To access only the response body, use `setDraftSettings()` instead.
    *
@@ -77,6 +89,10 @@ export class BidDraftService extends BaseService {
   }
 
   /**
+   * Chooses how the season is drafted (until its draft starts) and sets a bid draft's rules (while the captains are unlocked).
+   *
+   *
+   *
    * This method provides access only to the response body.
    * To access the full response (for headers, for example), `setDraftSettings$Response()` instead.
    *
@@ -93,6 +109,10 @@ export class BidDraftService extends BaseService {
   static readonly GetBidDraftPath = '/seasons/{seasonID}/draft/bids';
 
   /**
+   * The bid draft's board: the captains' money and the players still up; a 204 for a season drafted in turns.
+   *
+   *
+   *
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
    * To access only the response body, use `getBidDraft()` instead.
    *
@@ -104,6 +124,10 @@ export class BidDraftService extends BaseService {
   }
 
   /**
+   * The bid draft's board: the captains' money and the players still up; a 204 for a season drafted in turns.
+   *
+   *
+   *
    * This method provides access only to the response body.
    * To access the full response (for headers, for example), `getBidDraft$Response()` instead.
    *
@@ -120,6 +144,10 @@ export class BidDraftService extends BaseService {
   static readonly PlaceBidPath = '/seasons/{seasonID}/draft/bids';
 
   /**
+   * A bid on a player, by a captain for their own team or by staff for a captain.
+   *
+   *
+   *
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
    * To access only the response body, use `placeBid()` instead.
    *
@@ -131,6 +159,10 @@ export class BidDraftService extends BaseService {
   }
 
   /**
+   * A bid on a player, by a captain for their own team or by staff for a captain.
+   *
+   *
+   *
    * This method provides access only to the response body.
    * To access the full response (for headers, for example), `placeBid$Response()` instead.
    *
@@ -147,6 +179,10 @@ export class BidDraftService extends BaseService {
   static readonly SetPlayerValuesPath = '/seasons/{seasonID}/draft/values';
 
   /**
+   * Sets what players are worth: a captain's value comes out of their money, any other player's is the lowest bid on them.
+   *
+   *
+   *
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
    * To access only the response body, use `setPlayerValues()` instead.
    *
@@ -158,6 +194,10 @@ export class BidDraftService extends BaseService {
   }
 
   /**
+   * Sets what players are worth: a captain's value comes out of their money, any other player's is the lowest bid on them.
+   *
+   *
+   *
    * This method provides access only to the response body.
    * To access the full response (for headers, for example), `setPlayerValues$Response()` instead.
    *
@@ -174,6 +214,10 @@ export class BidDraftService extends BaseService {
   static readonly RemoveBidPath = '/seasons/{seasonID}/draft/bids/remove';
 
   /**
+   * Takes the highest bid on a player away: no bid on them then.
+   *
+   *
+   *
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
    * To access only the response body, use `removeBid()` instead.
    *
@@ -185,6 +229,10 @@ export class BidDraftService extends BaseService {
   }
 
   /**
+   * Takes the highest bid on a player away: no bid on them then.
+   *
+   *
+   *
    * This method provides access only to the response body.
    * To access the full response (for headers, for example), `removeBid$Response()` instead.
    *
@@ -201,6 +249,10 @@ export class BidDraftService extends BaseService {
   static readonly EndBiddingPath = '/seasons/{seasonID}/draft/bidding/end';
 
   /**
+   * Ends the bidding: the captains pick the players left in turn. Refused while a bid is open.
+   *
+   *
+   *
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
    * To access only the response body, use `endBidding()` instead.
    *
@@ -212,6 +264,10 @@ export class BidDraftService extends BaseService {
   }
 
   /**
+   * Ends the bidding: the captains pick the players left in turn. Refused while a bid is open.
+   *
+   *
+   *
    * This method provides access only to the response body.
    * To access the full response (for headers, for example), `endBidding$Response()` instead.
    *
@@ -228,6 +284,10 @@ export class BidDraftService extends BaseService {
   static readonly ReopenBiddingPath = '/seasons/{seasonID}/draft/bidding/reopen';
 
   /**
+   * Opens the bidding again after it was ended.
+   *
+   *
+   *
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
    * To access only the response body, use `reopenBidding()` instead.
    *
@@ -239,6 +299,10 @@ export class BidDraftService extends BaseService {
   }
 
   /**
+   * Opens the bidding again after it was ended.
+   *
+   *
+   *
    * This method provides access only to the response body.
    * To access the full response (for headers, for example), `reopenBidding$Response()` instead.
    *
