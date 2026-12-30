@@ -129,8 +129,10 @@ public class TradeService
         var byID = seasons.DistinctBy(s => s.SeasonID).ToDictionary(s => s.SeasonID);
         var ids = byID.Keys.ToList();
         var open = await RosterRules.OpenToStaffAsync(_context, ids, now, ct);
-        var inPlayoffs = await _context.Seasons.Where(s => ids.Contains(s.SeasonID)).Where(Season.ReachedPlayoffs).Select(s => s.SeasonID).ToListAsync(ct);
-        return byID.Values.ToDictionary(s => s.SeasonID, s => new TradeSeason(s, open.Contains(s.SeasonID), inPlayoffs.Contains(s.SeasonID), now));
+        var theirs = _context.Seasons.Where(s => ids.Contains(s.SeasonID));
+        var inPlayoffs = await theirs.Where(Season.ReachedPlayoffs).Select(s => s.SeasonID).ToListAsync(ct);
+        var played = await theirs.Where(Season.PlayoffsPlayed).Select(s => s.SeasonID).ToListAsync(ct);
+        return byID.Values.ToDictionary(s => s.SeasonID, s => new TradeSeason(s, open.Contains(s.SeasonID), inPlayoffs.Contains(s.SeasonID), now, played.Contains(s.SeasonID)));
     }
 
     /// <summary>The season's trades <paramref name="viewer"/> may see, newest first (<see cref="Shown"/>).</summary>

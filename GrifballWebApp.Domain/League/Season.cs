@@ -722,6 +722,14 @@ public class Season : AuditableEntity
                 && m.HomeTeamResult != SeasonMatchResult.Bye && m.AwayTeamResult != SeasonMatchResult.Bye));
 
     /// <summary>
+    /// The seasons whose playoffs are being played, or were, for queries: a match of the bracket has a game or a result (a BYE is
+    /// no match), whatever the season's dates say (a game may be played up to <see cref="BeforeStart"/> before its start).
+    /// </summary>
+    public static readonly Expression<Func<Season, bool>> PlayoffsPlayed = s =>
+        s.SeasonMatches.Any(m => m.BracketMatch != null && (m.SeriesGames.Count > 0 || m.HomeTeamResult != null || m.AwayTeamResult != null)
+            && m.HomeTeamResult != SeasonMatchResult.Bye && m.AwayTeamResult != SeasonMatchResult.Bye);
+
+    /// <summary>
     /// The seasons whose draft is over at <paramref name="now"/>, for queries: a game of it is reported, or its captains are locked, the draft has
     /// begun and everyone who signed up is on a team. The season's start alone doesn't end it: a draft still running keeps its board. Over, the
     /// draft board changes no team (a roster change staff made, a trade or someone leaving keeps it over: <c>RosterRules</c>). Staff change rosters

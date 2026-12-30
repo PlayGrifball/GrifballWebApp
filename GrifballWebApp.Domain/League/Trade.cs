@@ -250,10 +250,10 @@ public class Trade : AuditableEntity
 }
 
 /// <summary>
-/// A season at a time, as its trades need it: <paramref name="ReachedPlayoffs"/> is <see cref="Season.ReachedPlayoffs"/>, and
-/// <paramref name="RostersOpen"/> whether staff may change its rosters (<c>RosterRules</c>), which only queries answer without loading the whole season.
+/// A season at a time, as its trades need it: <paramref name="ReachedPlayoffs"/> is <see cref="Season.ReachedPlayoffs"/>,
+/// <paramref name="PlayoffsPlayed"/> <see cref="Season.PlayoffsPlayed"/>, and <paramref name="RostersOpen"/> whether staff may change its rosters (<c>RosterRules</c>), which only queries answer without loading the whole season.
 /// </summary>
-public sealed record TradeSeason(Season Season, bool RostersOpen, bool ReachedPlayoffs, DateTime Now)
+public sealed record TradeSeason(Season Season, bool RostersOpen, bool ReachedPlayoffs, DateTime Now, bool PlayoffsPlayed = false)
 {
     /// <summary>Why the season takes no trades, or null when it does: while its rosters are open to changes, until its playoffs start.</summary>
     public string? WhyClosed => Season switch
@@ -261,7 +261,8 @@ public sealed record TradeSeason(Season Season, bool RostersOpen, bool ReachedPl
         { IsImported: true } => Trade.SeasonImported,
         _ when Season.HasEndedAt(Now) => Trade.SeasonEnded,
         _ when !RostersOpen => Trade.DraftNotOver,
-        _ when ReachedPlayoffs && Season.IsRunningAt(Now) => Trade.PlayoffsStarted,
+        // Played, whatever the start date says; with only its regular matches done, a season still to start isn't in its playoffs
+        _ when PlayoffsPlayed || (ReachedPlayoffs && Season.IsRunningAt(Now)) => Trade.PlayoffsStarted,
         _ => null,
     };
 }

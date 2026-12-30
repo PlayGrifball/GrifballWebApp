@@ -35,10 +35,10 @@ public class TradeCommands : ApplicationCommandModule<ApplicationCommandContext>
     public Task Answer(
         [SlashCommandParameter(Description = OwnTradeNumber)] int trade,
         [SlashCommandParameter(Description = "Accept it (false declines it)")] bool accept)
-        => _handler.Answer(Context.ToDiscordContext(), trade, !accept);
+        => _handler.Answer(Context.ToDiscordContext(), trade, accept);
 
     [SubSlashCommand("withdraw", "Take back a trade your team offered, until it is decided (captains)")]
-    public Task Withdraw([SlashCommandParameter(Description = OwnTradeNumber)] int trade) => _handler.Answer(Context.ToDiscordContext(), trade, false);
+    public Task Withdraw([SlashCommandParameter(Description = OwnTradeNumber)] int trade) => _handler.Withdraw(Context.ToDiscordContext(), trade);
 
     [SubSlashCommand("list", "A season's trades")]
     public Task List([SlashCommandParameter(Description = "The season (default: the current one)", AutocompleteProviderType = typeof(SeasonAutocomplete))] string? season = null)

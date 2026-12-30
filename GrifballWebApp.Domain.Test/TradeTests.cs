@@ -81,6 +81,7 @@ public class TradeTests
             Assert.That(new TradeSeason(over, RostersOpen: true, ReachedPlayoffs: false, Now).WhyClosed, Is.EqualTo(Trade.SeasonEnded));
             Assert.That(new TradeSeason(archived, RostersOpen: true, ReachedPlayoffs: false, Now).WhyClosed, Is.EqualTo(Trade.SeasonImported));
             Assert.That(new TradeSeason(_season, RostersOpen: true, ReachedPlayoffs: true, _season.SeasonStart.AddDays(-1)).WhyClosed, Is.Null, "a bracket made before the season starts isn't its playoffs yet");
+            Assert.That(new TradeSeason(_season, RostersOpen: true, ReachedPlayoffs: true, _season.SeasonStart.AddHours(-12), PlayoffsPlayed: true).WhyClosed, Is.EqualTo(Trade.PlayoffsStarted), "one of its games the evening before");
         }
     }
 
