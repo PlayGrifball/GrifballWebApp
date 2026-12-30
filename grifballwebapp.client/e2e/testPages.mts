@@ -993,6 +993,18 @@ export const OVERLAYS: Overlay[] = [
     },
   },
   {
+    name: 'change roster dialog, a player who did not sign up', role: 'admin', path: '/season/12/team/1', sheet: 'season-team',
+    setup: async page => {
+      await page.getByRole('button', { name: 'Change roster' }).click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByRole('searchbox', { name: 'Search all players' }).fill('master');
+      await dialog.getByRole('combobox', { name: 'Players found' }).click();
+      await page.getByRole('option', { name: 'MasterChief117' }).click();
+      await expect(dialog.getByText("They didn't sign up for this season.")).toBeVisible();
+      return dialog;
+    },
+  },
+  {
     name: 'change roster dialog, taking a player off', role: 'admin', path: '/season/12/team/1', sheet: 'season-team',
     setup: async page => {
       await page.getByRole('button', { name: 'Change roster' }).click();

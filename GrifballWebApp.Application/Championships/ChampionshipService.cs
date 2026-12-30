@@ -1,28 +1,3 @@
-
-    /// <summary>
-    /// A roster corrected with an earlier date (a join or a leave dated back) corrects <paramref name="userID"/>'s title and no one
-    /// else's: they hold it if they were on the champions' team when its final was played, and not if they weren't. The others who held
-    /// it keep it, whoever has joined or left since, and a title stays when the champion's roster is no longer the roster at the final
-    /// (a merge that left someone's time on the team behind, a final decided before its scheduled time). Nothing without a decided
-    /// bracket; a bracket whose champion holds no title yet is awarded from it (<see cref="AwardFromBracketAsync"/>). Saves.
-    /// </summary>
-    public async Task<ChampionshipChanges?> CorrectTitleOfAsync(int seasonID, int userID, CancellationToken ct = default)
-    {
-        var bracket = await _context.SeasonMatches.AsNoTracking().Include(m => m.BracketMatch)
-            .Where(m => m.SeasonID == seasonID && m.BracketMatch != null).ToListAsync(ct);
-        if (DecidingMatchOf(bracket) is not { WinnerTeamID: int champion } final)
-            return null;
-        var season = await _context.Seasons.WithChampionships().SingleAsync(s => s.SeasonID == seasonID, ct);
-        if (season.IsImported)
-            return null;
-        var team = await _context.Teams.SingleAsync(t => t.TeamID == champion, ct);
-        if (!season.IsChampion(team))
-            return await AwardFromBracketAsync(seasonID, ct);
-        var then = (await RosterAsync(champion, await PlayedAtAsync(final, ct), ct)).Find(m => m.UserID == userID);
-        var changes = season.CorrectTitleOf(userID, then!);
-        await _context.SaveChangesAsync(ct);
-        return changes;
-    }
 using GrifballWebApp.Application.Database;
 using GrifballWebApp.Domain.League;
 using GrifballWebApp.Domain.Players;
@@ -87,6 +62,31 @@ public class ChampionshipService
         return DecidingMatchOf(bracket) is { WinnerTeamID: int champion } final
             ? await RecordChampionsAsync(seasonID, champion, await PlayedAtAsync(final, ct), ct)
             : await RecordChampionsAsync(seasonID, null, ct: ct);
+    }
+
+    /// <summary>
+    /// A roster corrected with an earlier date (a join or a leave dated back) corrects <paramref name="userID"/>'s title and no one
+    /// else's: they hold it if they were on the champions' team when its final was played, and not if they weren't. The others who held
+    /// it keep it, whoever has joined or left since, and a title stays when the champion's roster is no longer the roster at the final
+    /// (a merge that left someone's time on the team behind, a final decided before its scheduled time). Nothing without a decided
+    /// bracket; a bracket whose champion holds no title yet is awarded from it (<see cref="AwardFromBracketAsync"/>). Saves.
+    /// </summary>
+    public async Task<ChampionshipChanges?> CorrectTitleOfAsync(int seasonID, int userID, CancellationToken ct = default)
+    {
+        var bracket = await _context.SeasonMatches.AsNoTracking().Include(m => m.BracketMatch)
+            .Where(m => m.SeasonID == seasonID && m.BracketMatch != null).ToListAsync(ct);
+        if (DecidingMatchOf(bracket) is not { WinnerTeamID: int champion } final)
+            return null;
+        var season = await _context.Seasons.WithChampionships().SingleAsync(s => s.SeasonID == seasonID, ct);
+        if (season.IsImported)
+            return null;
+        var team = await _context.Teams.SingleAsync(t => t.TeamID == champion, ct);
+        if (!season.IsChampion(team))
+            return await AwardFromBracketAsync(seasonID, ct);
+        var then = (await RosterAsync(champion, await PlayedAtAsync(final, ct), ct)).Find(m => m.UserID == userID);
+        var changes = season.CorrectTitleOf(userID, then!);
+        await _context.SaveChangesAsync(ct);
+        return changes;
     }
 
     /// <summary>
