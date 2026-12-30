@@ -107,7 +107,7 @@ public partial class BlogService
         var image = BlogImage.Upload(content, _time.GetUtcNow().UtcDateTime);
         _context.BlogImages.Add(image);
         await _context.SaveChangesAsync(ct);
-        return new BlogImageDto { BlogImageID = image.BlogImageID, Url = BlogContent.ImagePath + image.BlogImageID };
+        return new BlogImageDto { BlogImageID = image.BlogImageID, Url = RichTextContent.ImagePath + image.BlogImageID };
     }
 
     /// <summary>An image's bytes, or null when there is none.</summary>
@@ -117,7 +117,7 @@ public partial class BlogService
             .FirstOrDefaultAsync(ct);
 
     /// <summary>
-    /// Deletes the images no post holds that were uploaded more than <paramref name="olderThan"/> ago (a writer's upload waits that
+    /// Deletes the images no post or season's rules hold that were uploaded more than <paramref name="olderThan"/> ago (a writer's upload waits that
     /// long for the post that will hold it). Returns how many went.
     /// </summary>
     public async Task<int> RemoveUnusedImagesAsync(TimeSpan olderThan, CancellationToken ct = default)
@@ -127,7 +127,8 @@ public partial class BlogService
         if (old.Count == 0)
             return 0;
 
-        var used = (await _context.BlogPosts.Select(p => p.Content).ToListAsync(ct))
+        // The images in a post, and in a season's rules (written in the same editor, with the same uploads)
+        var used = (await _context.BlogPosts.Select(p => p.Content).Concat(_context.SeasonRules.Select(r => r.Content)).ToListAsync(ct))
             .SelectMany(content => ImageAddress().Matches(content).Select(m => Guid.Parse(m.Groups[1].Value)))
             .ToHashSet();
         var unused = old.Where(id => !used.Contains(id)).ToList();
@@ -198,7 +199,7 @@ public partial class BlogService
                 new XElement(atom + "published", Rfc3339(p.PublishedAt!.Value)),
                 new XElement(atom + "updated", Rfc3339(p.ModifiedAt)),
                 AuthorName(p.CreatedByID, names) is { } author ? new XElement(atom + "author", new XElement(atom + "name", author)) : null,
-                new XElement(atom + "summary", BlogContent.Excerpt(p.Content, 400)))));
+                new XElement(atom + "summary", RichTextContent.Excerpt(p.Content, 400)))));
         return new XDocument(new XDeclaration("1.0", "utf-8", null), feed).ToString(SaveOptions.DisableFormatting);
     }
 
@@ -237,8 +238,8 @@ public partial class BlogService
     {
         BlogPostID = post.BlogPostID,
         Title = post.Title,
-        Excerpt = BlogContent.Excerpt(post.Content),
-        ImageUrl = BlogContent.FirstImage(post.Content),
+        Excerpt = RichTextContent.Excerpt(post.Content),
+        ImageUrl = RichTextContent.FirstImage(post.Content),
         AuthorName = AuthorName(post.CreatedByID, names),
         PublishedAt = post.PublishedAt,
     };

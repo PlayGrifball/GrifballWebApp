@@ -27,6 +27,8 @@ describe('SeasonsComponent', () => {
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(SeasonsComponent);
     fixture.detectChanges();
+    http.expectOne('/api/seasons/current').flush(12);
+    http.expectOne('/api/seasons/12/rules').flush({ seasonID: 12, isPublished: true, content: '{"type":"doc"}', publishedAt: null });
     http.expectOne(r => r.url === '/api/seasons' && r.params.get('pageSize') === '250' && !r.params.has('leagueID'))
       .flush({ totalCount: all.length, results: all });
     fixture.detectChanges();
@@ -38,6 +40,13 @@ describe('SeasonsComponent', () => {
   const names = () => Array.from(el().querySelectorAll('.season-card__name')).map(a => a.textContent!.trim());
   /** The filters, in order: league, game, format, year. */
   const selects = () => Array.from(el().querySelectorAll('mat-select'));
+
+  it("links the current season's rules once it has published some, by the season running now", () => {
+    const link = el().querySelector<HTMLAnchorElement>('a.seasons-rules-link')!;
+
+    expect(link.textContent).toContain('current season');
+    expect(link.getAttribute('href')).toBe('/season/12/rules');
+  });
 
   it('lists every season, linked, with its current badge, champions and spreadsheet', () => {
     expect(names()).toEqual(['Autumn Brawl', 'Summer League 2010', 'Respawn Fall Series']);
@@ -132,7 +141,7 @@ describe('SeasonsComponent', () => {
     expect(fixture.componentInstance.selectedYear()).toBe(2010);
 
     chooseOption(fixture, year, 'All years');
-    http.expectOne(r => !r.params.has('year')).flush({ totalCount: all.length, results: all });
+    http.expectOne(r => r.url === '/api/seasons' && !r.params.has('year')).flush({ totalCount: all.length, results: all });
     fixture.detectChanges();
     expect(names()).toHaveSize(3);
   });
@@ -204,7 +213,8 @@ describe('SeasonsComponent opened from a league or game label', () => {
     fixture.componentRef.setInput('format', 'Tournament');
     fixture.detectChanges();
 
-    http.expectOne(r => !r.params.has('leagueID') && !r.params.has('format'))
+    http.expectOne('/api/seasons/current').flush(0);
+    http.expectOne(r => r.url === '/api/seasons' && !r.params.has('leagueID') && !r.params.has('format'))
       .flush({ totalCount: 2, results: [season(12), season(7, { leagueID: 2, leagueName: 'GWL' })] });
     http.expectOne(r => r.params.get('leagueID') === '2' && r.params.get('format') === 'Tournament')
       .flush({ totalCount: 1, results: [season(7, { seasonName: 'Respawn Fall Series', leagueID: 2, leagueName: 'GWL' })] });
@@ -226,7 +236,8 @@ describe('SeasonsComponent opened from a league or game label', () => {
     fixture.componentRef.setInput('year', '2010');
     fixture.detectChanges();
 
-    http.expectOne(r => !r.params.has('year'))
+    http.expectOne('/api/seasons/current').flush(0);
+    http.expectOne(r => r.url === '/api/seasons' && !r.params.has('year'))
       .flush({ totalCount: 2, results: [season(12), season(5, { seasonName: 'Summer League 2010', year: 2010 })] });
     http.expectOne(r => r.params.get('year') === '2010')
       .flush({ totalCount: 1, results: [season(5, { seasonName: 'Summer League 2010', year: 2010 })] });

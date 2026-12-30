@@ -72,6 +72,7 @@ public class ProgramStartupTests
         "GrifballWebApp.Server.Commands.AdminCommands+Match",
         "GrifballWebApp.Server.Commands.AdminCommands+Rating",
         "GrifballWebApp.Server.Commands.AdminCommands+Roster",
+        "GrifballWebApp.Server.Commands.AdminCommands+Rules",
         "GrifballWebApp.Server.Commands.AdminCommands+Schedule",
         "GrifballWebApp.Server.Commands.AdminCommands+Season",
         "GrifballWebApp.Server.Commands.AdminCommands+Strike",

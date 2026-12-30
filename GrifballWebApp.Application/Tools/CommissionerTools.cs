@@ -4,10 +4,12 @@ using GrifballWebApp.Application.Identity;
 using GrifballWebApp.Application.MatchPlanner;
 using GrifballWebApp.Application.Jobs;
 using GrifballWebApp.Application.Reschedule;
+using GrifballWebApp.Application.Rules;
 using GrifballWebApp.Application.Scheduler;
 using GrifballWebApp.Application.SeasonMatchPage;
 using GrifballWebApp.Application.Seasons;
 using GrifballWebApp.Application.Teams;
+using GrifballWebApp.Application.EventOrganizer;
 
 namespace GrifballWebApp.Application.Tools;
 
@@ -29,11 +31,13 @@ public class CommissionerTools
     private readonly TeamService _teams;
     private readonly ScheduleRecommendations _recommendations;
     private readonly IScheduleRecommendationRuns _runs;
+    private readonly SeasonRulesService _rules;
 
     public CommissionerTools(ToolCaller caller, SeasonService seasons, SeasonVisibility visibility, RescheduleService reschedules,
         SeasonMatchService seasonMatches, MatchPlannerService matchPlanner, IBracketService brackets, TeamService teams,
-        ScheduleRecommendations recommendations, IScheduleRecommendationRuns runs)
+        ScheduleRecommendations recommendations, IScheduleRecommendationRuns runs, SeasonRulesService rules)
     {
+        _rules = rules;
         _recommendations = recommendations;
         _runs = runs;
         _caller = caller;
@@ -188,6 +192,28 @@ public class CommissionerTools
         _caller.RequireRolesOf();
         var warnings = await _teams.LockCaptains(await Season(seasonID, SeasonPurpose.Upcoming, ct), locked, ct: ct);
         return locked ? "The captains are locked." + (warnings.Count > 0 ? $" Check: {string.Join(' ', warnings)}" : "") : "The captains are unlocked.";
+    }
+
+    [Description("Publishes a season's rules, written on the site (the rules editor), so everyone can read them on its rules page; or takes them back to a draft "
+        + "only staff see. Refused for a season with no rules written yet. Commissioners and sysadmins.")]
+    [ToolRoles(SiteRoles.Commissioner, SiteRoles.Sysadmin)]
+    public async Task<string> PublishSeasonRules(
+        [Description("True to publish, false to take them back to a draft.")] bool publish = true,
+        [Description("The season's ID; left out, the next to start, else the running one.")] int? seasonID = null,
+        CancellationToken ct = default)
+    {
+        _caller.RequireRolesOf();
+        var id = await Season(seasonID, SeasonPurpose.Upcoming, ct);
+        try
+        {
+            await _rules.PublishCurrentAsync(id, publish, ct);
+        }
+        catch (Exception e) when (e is SeasonRefusedException or SeasonRulesConflictException)
+        {
+            // The service's own word for it, as the site says it
+            throw new ToolException(e.Message);
+        }
+        return publish ? "The rules are published." : "The rules are a draft again, only staff see them.";
     }
 
     [Description("Starts working out a season's schedule recommendation (when each unscheduled match could be played, from the teams' "

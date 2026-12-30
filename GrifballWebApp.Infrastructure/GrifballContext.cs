@@ -71,6 +71,7 @@ public class GrifballContext :
     public virtual DbSet<ChatChoice> ChatChoices { get; set; }
     public virtual DbSet<SeasonSchedulingRules> SeasonSchedulingRules { get; set; }
     public virtual DbSet<BidDraft> BidDrafts { get; set; }
+    public virtual DbSet<SeasonRules> SeasonRules { get; set; }
     public virtual DbSet<VoiceConsent> VoiceConsents { get; set; }
     public virtual DbSet<Vod> Vods { get; set; }
     public virtual DbSet<SeasonMatch> SeasonMatches { get; set; }
@@ -222,6 +223,7 @@ public class GrifballContext :
         builder.ApplyConfiguration(new SeasonSchedulingRulesConfiguration());
         builder.ApplyConfiguration(new BidDraftConfiguration());
         builder.ApplyConfiguration(new BidDraftPlayerConfiguration());
+        builder.ApplyConfiguration(new SeasonRulesConfiguration());
         builder.ApplyConfiguration(new VoiceConsentConfiguration());
         builder.ApplyConfiguration(new VodConfiguration());
         builder.ApplyConfiguration(new VodTeamConfiguration());

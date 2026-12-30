@@ -126,6 +126,7 @@ internal sealed class FakeApplicationDbContext :
     public DbSet<ChatChoice> ChatChoices { get; set; } = null!;
     public DbSet<SeasonSchedulingRules> SeasonSchedulingRules { get; set; } = null!;
     public DbSet<BidDraft> BidDrafts { get; set; } = null!;
+    public DbSet<SeasonRules> SeasonRules { get; set; } = null!;
     public DbSet<VoiceConsent> VoiceConsents { get; set; } = null!;
     public DbSet<BlogPost> BlogPosts { get; set; } = null!;
     public DbSet<BlogImage> BlogImages { get; set; } = null!;
@@ -240,6 +241,7 @@ internal sealed class FakeApplicationDbContext :
         builder.ApplyConfiguration(new SeasonSchedulingRulesConfiguration());
         builder.ApplyConfiguration(new BidDraftConfiguration());
         builder.ApplyConfiguration(new BidDraftPlayerConfiguration());
+        builder.ApplyConfiguration(new SeasonRulesConfiguration());
         builder.ApplyConfiguration(new VoiceConsentConfiguration());
         builder.ApplyConfiguration(new VodConfiguration());
         builder.ApplyConfiguration(new VodTeamConfiguration());

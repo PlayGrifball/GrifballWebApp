@@ -70,6 +70,7 @@ the channel, so it uses the public view whoever asks (`ToolCaller.InPublic`, #43
 | `suggest_draft_picks` | The draft's suggested picks for a team (the one on deck by default; the next season to start), each with its score and why |
 | `get_bid_draft` | A bid draft as its board shows it: the rules, each captain's money, and the players still up with their highest bids (the next season to start by default) |
 | `get_season_bracket` | The playoff bracket |
+| `get_season_rules` | A season's rules as Markdown, with the link to the page (staff also get a draft, marked); none yet says so ([season rules](season-rules.md)) |
 | `get_team` | A team's season, record, titles and roster |
 | `get_team_matches` | A team's matches and results |
 | `get_team_history` | A franchise's seasons, records and titles |
@@ -127,6 +128,7 @@ done by someone (a schedule applied, a job paused) is the token's user name (`To
 | `place_bid` | Player, Commissioner, Sysadmin | A bid on a player: a captain's own, or staff's for a captain (this server alone: the chats give a player no tool that changes data) |
 | `remove_bid` | Commissioner, Sysadmin | Takes the highest bid on a player away |
 | `set_bidding_ended` | Commissioner, Sysadmin | Ends a bid draft's bidding, or opens it again |
+| `publish_season_rules` | Commissioner, Sysadmin | Publishes a season's rules, or takes them back to a draft (they are written on the site) |
 | `add_player_to_roster` | Commissioner, Sysadmin | Puts a player on a team once its draft is over or its season has started, now or since an earlier time of the season; one who didn't sign up is added all the same, and the answer says so |
 | `remove_player_from_roster` | Commissioner, Sysadmin | Takes a player off a team, with why (quit, banned, removed), now or since an earlier time; their games for it still count for it |
 | `change_team_captain` | Commissioner, Sysadmin | Makes another of a team's players its captain |

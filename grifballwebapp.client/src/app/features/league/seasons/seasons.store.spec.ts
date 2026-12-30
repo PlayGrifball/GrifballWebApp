@@ -50,6 +50,43 @@ describe('SeasonsStore', () => {
 
   const list = () => http.expectOne(r => r.url === '/api/seasons');
 
+  describe('the current season\'s rules', () => {
+    it('links them once the season running has published some', () => {
+      store.loadCurrentRules();
+      http.expectOne('/api/seasons/current').flush(12);
+      http.expectOne('/api/seasons/12/rules').flush({ seasonID: 12, isPublished: true, content: '{"type":"doc"}', publishedAt: null });
+
+      expect(store.currentRulesSeasonID()).toBe(12);
+    });
+
+    it('links nothing for a draft as staff get it, with its text', () => {
+      store.loadCurrentRules();
+      http.expectOne('/api/seasons/current').flush(12);
+      http.expectOne('/api/seasons/12/rules').flush({ seasonID: 12, isPublished: false, content: '{"type":"doc"}', publishedAt: null, version: 'v1' });
+
+      expect(store.currentRulesSeasonID()).toBe(0);
+    });
+
+    it('links nothing while there are none (to start), a draft is none, and no season running is none', () => {
+      store.loadCurrentRules();
+      http.expectOne('/api/seasons/current').flush(12);
+      http.expectOne('/api/seasons/12/rules').flush({ seasonID: 12, isPublished: false, content: null, publishedAt: null });
+      expect(store.currentRulesSeasonID()).toBe(0);
+
+      store.loadCurrentRules();
+      http.expectOne('/api/seasons/current').flush(0);
+      http.expectNone('/api/seasons/0/rules');
+      expect(store.currentRulesSeasonID()).toBe(0);
+    });
+
+    it('links nothing when it cannot find out', () => {
+      store.loadCurrentRules();
+      http.expectOne('/api/seasons/current').flush('', { status: 500, statusText: 'Server Error' });
+
+      expect(store.currentRulesSeasonID()).toBe(0);
+    });
+  });
+
   it('loads every season, with the choices from them', () => {
     store.load(all, true);
     const request = list();

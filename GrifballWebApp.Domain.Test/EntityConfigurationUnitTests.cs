@@ -367,6 +367,23 @@ public partial class EntityConfigurationUnitTests
     }
 
     [Test]
+    public void SeasonRulesConfiguration_OneASeason_ItsOwnTable()
+    {
+        var entity = Configured(new SeasonRulesConfiguration());
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(TableOf(entity), Is.EqualTo(("Event", "SeasonRules")));
+            Assert.That(entity.IsTemporal(), Is.True);
+            Assert.That(KeyOf(entity), Is.EqualTo(new List<string> { nameof(SeasonRules.SeasonID) }));
+            Assert.That(ValueGeneratedOf(entity, nameof(SeasonRules.SeasonID)), Is.EqualTo(ValueGenerated.Never), "The season's");
+            Assert.That(entity.GetForeignKeys().Single().PrincipalEntityType.ClrType, Is.EqualTo(typeof(Season)));
+            Assert.That(entity.GetForeignKeys().Single().DeleteBehavior, Is.EqualTo(DeleteBehavior.Cascade), "Gone with its season");
+            Assert.That(entity.FindProperty(nameof(SeasonRules.Version))!.IsConcurrencyToken, Is.True, "A save is made against the version it read");
+        }
+    }
+
+    [Test]
     public void RecordedGameConfiguration_TableKeyChecksAndForeignKeys()
     {
         var entity = Configured(new RecordedGameConfiguration());

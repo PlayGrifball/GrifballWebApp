@@ -9,6 +9,11 @@ export interface SeasonDto {
    * The season to copy availability, signups or teams from (by ID: names are only unique per league).
    */
   copyFromSeasonID: number | null;
+
+  /**
+   * Also start the season's rules text from GrifballWebApp.Application.EventOrganizer.SeasonDto.CopyFromSeasonID's: a copy as an unpublished draft, in place of any it has.
+   */
+  copyRules: boolean;
   copySignups: boolean;
   copyTeams: boolean;
 
@@ -37,6 +42,11 @@ export interface SeasonDto {
    * When the season is announced (Discord events channel); null keeps it unannounced.
    */
   publicAt: string | null;
+
+  /**
+   * Allows GrifballWebApp.Application.EventOrganizer.SeasonDto.CopyRules to replace rules the season already has (published or not) with the copy, a draft. Without it, a season with rules refuses the copy: nothing is replaced by accident.
+   */
+  replaceRules: boolean;
   seasonEnd: string;
   seasonID: number;
   seasonName: string;

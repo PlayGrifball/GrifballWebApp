@@ -1,7 +1,8 @@
 import { DestroyRef, inject, Injectable, signal } from '@angular/core';
 import type { SeasonListItemDto } from '@api/models';
 import { SeasonService } from '@api/services/season.service';
-import { Subscription } from 'rxjs';
+import { SeasonRulesService } from '@api/services/season-rules.service';
+import { of, Subscription, switchMap } from 'rxjs';
 import type { SeasonListFilter } from '../api/seasons';
 import { liveReload } from '@core/live/liveReload';
 import { LiveTopics } from '@core/live/liveTopics';
@@ -16,6 +17,7 @@ export const SEASONS_PAGE_SIZE = 250;
 @Injectable()
 export class SeasonsStore {
   private readonly api = inject(SeasonService);
+  private readonly rules = inject(SeasonRulesService);
   private request?: Subscription;
   /** The list shown: its filter, and whether it is every season (the choices come from it). */
   private shown?: { filter: SeasonListFilter; options: boolean };
@@ -32,6 +34,10 @@ export class SeasonsStore {
   private readonly _years = signal<number[]>([]);
   readonly years = this._years.asReadonly();
 
+  /** The season running now, when it has published rules (0: none, or not known yet): the page links to them, and to nothing before there are any. */
+  private readonly _currentRulesSeasonID = signal(0);
+  readonly currentRulesSeasonID = this._currentRulesSeasonID.asReadonly();
+
   constructor() {
     inject(DestroyRef).onDestroy(() => this.request?.unsubscribe());
     // A season made, changed or announced: the list shown again, in place
@@ -39,6 +45,13 @@ export class SeasonsStore {
       if (this.shown)
         this.fetch(this.shown.filter, this.shown.options);
     });
+  }
+
+  /** Finds the season running now and whether it has published rules. Without them the page just has no link. */
+  loadCurrentRules(): void {
+    this.api.getCurrentSeasonId().pipe(
+      switchMap(seasonID => seasonID > 0 ? this.rules.getSeasonRules({ seasonID }) : of(null)),
+    ).subscribe({ next: rules => this._currentRulesSeasonID.set(rules?.isPublished ? rules.seasonID : 0), error: () => undefined });
   }
 
   /** Loads the seasons the filter picks; `options`: they are every season, so the choices come from them too. */

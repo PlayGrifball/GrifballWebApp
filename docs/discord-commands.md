@@ -26,8 +26,8 @@ agents' tools use too):
 
 | Purpose | Commands | Season |
 |---|---|---|
-| Current | `/season info\|standings\|schedule\|stats\|grades\|bracket`, `/admin bracket seed` | The running one, else the one that ended last, else the next to start |
-| Upcoming | `/season signups\|draft`, `/draft`, `/signup`, `/availability show`, `/admin draft` | The next to start, else the running one, else the one that ended last |
+| Current | `/season info\|standings\|schedule\|stats\|grades\|bracket\|rules`, `/admin bracket seed` | The running one, else the one that ended last, else the next to start |
+| Upcoming | `/season signups\|draft`, `/draft`, `/signup`, `/availability show`, `/admin draft`, `/admin rules` | The next to start, else the running one, else the one that ended last |
 | Active | `/admin schedule show\|run`, `/admin dashboard` | The running one, else the next to start, else the one that ended last |
 
 **A season not announced yet** (it hasn't started and its `PublicAt` hasn't passed) is a commissioner's and sysadmin's
@@ -49,7 +49,7 @@ test sends every registered command and fails one whose first answer isn't a def
 
 | Command | What it shows |
 |---|---|
-| `/season list\|info\|standings\|schedule\|stats\|grades\|signups\|bracket\|draft` | A season's pages; with no season named, the one its purpose means (see above) |
+| `/season list\|info\|standings\|schedule\|stats\|grades\|signups\|bracket\|rules\|draft` | A season's pages; with no season named, the one its purpose means (see above) |
 | `/draft board` | A bid draft's captains with their money, and its open bids ([Bid drafts](bid-drafts.md)); with no season named, the next to start |
 | `/team info\|roster\|history\|matches\|vods` | A team's page |
 | `/player profile\|stats\|commendations\|history\|vods` | A player's profile; with no player named, the caller's own (needs their gamertag) |
@@ -86,6 +86,7 @@ test sends every registered command and fails one whose first answer isn't a def
 |---|---|
 | `/admin dashboard\|overdue`, `/reschedule pending\|decide` | Commissioner or Sysadmin. `dashboard` is the site's Commissioner Dashboard for a `season`: its stage and counts, what waits for staff, and what the season still needs, each linked to its page |
 | `/admin match report\|forfeit\|undo\|time` | Commissioner or Sysadmin |
+| `/admin rules publish\|unpublish` | Commissioner or Sysadmin. Shows a season's rules to everyone, or takes them back to a draft. The text is written on the site ([season rules](season-rules.md)); `/season rules` shows the published text, a long one cut with a link |
 | `/admin season generate`, `/admin bracket create\|seed`, `/admin draft lock\|unlock` | Commissioner or Sysadmin. Generate and create name their season and are refused once a match is played (on the site too): they replace the matches |
 | `/admin draft settings\|value\|remove-bid\|end-bidding\|reopen-bidding` | Commissioner or Sysadmin. `settings` sets how the season is drafted and a bid draft's rules (what is left out stays), `value` what a player or captain is worth, `remove-bid` takes the highest bid on a player away, and the last two end the bidding or open it again |
 | `/admin schedule show\|run\|apply` | Commissioner or Sysadmin |

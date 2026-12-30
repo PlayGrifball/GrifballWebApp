@@ -326,10 +326,11 @@ const commissionerDashboard: CommissionerDashboardDto = {
   seasons: [{ seasonID: 13, seasonName: 'Winter Campaign' }, { seasonID: 12, seasonName: 'Autumn Brawl' }, { seasonID: 11, seasonName: 'Summer Smash' }],
   season: { seasonID: 12, seasonName: 'Autumn Brawl', stage: 'RegularSeason', nextLabel: 'Season ends', nextAt: '2026-11-30T00:00:00Z', signupCount: 24,
     willCaptainCount: 7, teamCount: 6, matchCount: 30, decidedMatchCount: 17, checklist: [
-      { title: 'Everyone who signed up is on a team', done: true, detail: null, link: '/season/12/draft' },
-      { title: 'Matches created', done: true, detail: null, link: '/season/12?tab=schedule' },
-      { title: 'Every match has a time', done: false, detail: '2 without a time', link: '/season/12?tab=schedule' },
-      { title: 'Every team has its players', done: false, detail: 'Sticky Situation is short', link: '/season/12/team/6' },
+      { title: 'Everyone who signed up is on a team', done: true, detail: null, link: '/season/12/draft', optional: false },
+      { title: 'Matches created', done: true, detail: null, link: '/season/12?tab=schedule', optional: false },
+      { title: 'Every match has a time', done: false, detail: '2 without a time', link: '/season/12?tab=schedule', optional: false },
+      { title: 'Every team has its players', done: false, detail: 'Sticky Situation is short', link: '/season/12/team/6', optional: false },
+      { title: 'Rules published', done: false, detail: null, link: '/seasonRulesEdit/12', optional: true },
     ],
     shortTeams: [{ teamID: 6, teamName: 'Sticky Situation', playerCount: 3, missing: 1 }],
     rosterChanges: rosterChanges },
@@ -370,7 +371,7 @@ const seasonInfo = (seasonID: number, changes: Partial<SeasonInfoDto> = {}): Sea
 // The season editor's form (/seasonEdit/12), in the shape GetSeasons lists them
 const season = (seasonID: number): SeasonDto => ({ seasonID, seasonName: seasonNames[seasonID], publicAt: null, signupsOpen: '2026-08-01T00:00:00Z',
   signupsClose: '2026-08-31T00:00:00Z', draftStart: '2026-09-02T00:00:00Z', seasonStart: '2026-09-07T00:00:00Z', seasonEnd: '2026-11-30T00:00:00Z', signupsCount: 24,
-  gameVersionID: 6, leagueID: 1, division: null, format: 'LeagueSeason', copyFromSeasonID: null, copyAvailability: false, copySignups: false, copyTeams: false });
+  gameVersionID: 6, leagueID: 1, division: null, format: 'LeagueSeason', copyFromSeasonID: null, copyAvailability: false, copySignups: false, copyTeams: false, copyRules: false, replaceRules: false });
 
 // A user as User Management edits and merges them (/usermanagement/edituser/2, /usermanagement/mergeuser/2/3)
 const roleNames = ['Sysadmin', 'Commissioner', 'Player'];
@@ -596,7 +597,7 @@ const manualGame = {
 
 /** A season played in the app, as GetSeasonSummary answers. */
 const summary = (seasonID: number): SeasonSummaryDto => ({
-  ...seasonInfo(seasonID, { hasEnded: seasonID === 11 }), teamCount: 6, signupCount: 10, matchCount: 12, bracketMatchCount: 7, scheduledBracketMatchCount: 1, playerStatCount: 0, champions: [], awards: [],
+  ...seasonInfo(seasonID, { hasEnded: seasonID === 11 }), teamCount: 6, signupCount: 10, matchCount: 12, bracketMatchCount: 7, scheduledBracketMatchCount: 1, playerStatCount: 0, hasRules: seasonID === 12, champions: [], awards: [],
 });
 
 // Season 5 was backfilled from the historical archive: teams, rosters, stats and a title, but no signups, schedule or matches
@@ -627,6 +628,25 @@ const seasonListItem = (seasonID: number, seasonName: string, start: string, end
 const title = (seasonID: number, seasonName: string, tier: string, teamID: number): TitleDto => ({ seasonID, seasonName, tier, teamID });
 const leader = (rank: number, userID: number, gamertag: string, statValue: number, perGame: number | null): MetricLeaderDto =>
   ({ rank, userID, gamertag, statValue, gamesPlayed: 30, gamesDecidedByVote: 0, perGame, seasonsCount: 3, gameVersionName: null, secondaryStat: null });
+
+/** Season 12's rules: made-up test text with headings, to see the page and its heading links (the league's real rules are written on the site). */
+const seasonRules = {
+  seasonID: 12, isPublished: true, publishedAt: '2026-10-01T12:00:00Z', version: '0b6f3c1e-8a53-4a57-9d0d-2f4b7a1c9e10',
+  content: JSON.stringify({ type: 'doc', content: [
+    { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'Test section one' }] },
+    { type: 'paragraph', content: [{ type: 'text', text: 'Test paragraph of text, to see how the page reads.' }] },
+    { type: 'bulletList', content: [
+      { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Test item' }] }] },
+      { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Another test item', marks: [{ type: 'bold' }] }] }] },
+    ] },
+    { type: 'orderedList', content: [
+      { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'First numbered test item' }] }] },
+      { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Second numbered test item' }] }] },
+    ] },
+    { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Test section two' }] },
+    { type: 'paragraph', content: [{ type: 'text', text: 'More test text.' }] },
+  ] }),
+};
 
 /** The blog's one post. */
 const blogPost = {
@@ -899,6 +919,11 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
                   teamCount: 3, playerCount: 12, teamNames: historicalTeams.map(t => t[1]), champions: [{ tier: 'Pro', teamID: 41, teamName: 'Relentless', roster: [] }] }),
               ],
             }),
+    '/api/seasons/12/rules': answer('getSeasonRules', seasonRules),
+    // Season 11 has a draft (as staff get it), so a copy into season 12, which has rules of its own, shows its warning
+    '/api/seasons/11/rules': answer('getSeasonRules', { ...seasonRules, seasonID: 11, isPublished: false, publishedAt: null, version: 'c1d2e3f4-0000-4000-8000-000000000011' }),
+    // Season 13 has no rules yet
+    '/api/seasons/13/rules': answer('getSeasonRules', { seasonID: 13, isPublished: false, content: null, publishedAt: null, version: null }),
     '/api/blog/posts': answer('getBlogPosts', [blogPost]),
     '/api/blog/posts/1': answer('getBlogPost', blogPost),
     '/api/blog/posts/1/comments': answer('getBlogComments', []),
@@ -968,7 +993,7 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
     ...Object.fromEntries(Object.keys(seasonNames).map(id => [`/api/seasons/${id}/summary`, answer('getSeasonSummary', summary(Number(id)))])),
     '/api/seasons/5/summary': answer('getSeasonSummary', {
               ...historicalSeason, teamCount: 3, signupCount: 0,
-              matchCount: 0, bracketMatchCount: 0, scheduledBracketMatchCount: 0, playerStatCount: historicalStats.length,
+              matchCount: 0, bracketMatchCount: 0, scheduledBracketMatchCount: 0, playerStatCount: historicalStats.length, hasRules: false,
               champions: [{ tier: 'Pro', teamID: 41, teamName: 'Relentless', roster: [
                 { userID: 501, gamertag: 'Legendary', isCaptain: true }, { userID: 502, gamertag: 'Old Timer', isCaptain: false }] }],
               awards: [],

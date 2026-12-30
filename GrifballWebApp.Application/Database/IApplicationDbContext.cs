@@ -58,6 +58,7 @@ public interface IApplicationDbContext
     DbSet<ChatChoice> ChatChoices { get; }
     DbSet<SeasonSchedulingRules> SeasonSchedulingRules { get; }
     DbSet<BidDraft> BidDrafts { get; }
+    DbSet<SeasonRules> SeasonRules { get; }
     DbSet<VoiceConsent> VoiceConsents { get; }
     DbSet<Vod> Vods { get; }
     DbSet<SeasonMatch> SeasonMatches { get; }

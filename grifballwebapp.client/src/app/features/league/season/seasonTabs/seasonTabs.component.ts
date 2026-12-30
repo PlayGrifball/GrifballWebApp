@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
-export type SeasonTab = 'overview' | 'schedule' | 'bracket' | 'teams' | 'leaderboards' | 'grades' | 'signups';
+export type SeasonTab = 'overview' | 'schedule' | 'bracket' | 'teams' | 'leaderboards' | 'grades' | 'signups' | 'rules';
 
 interface TabLink {
   id: SeasonTab;
@@ -31,9 +31,12 @@ export class SeasonTabsComponent {
   readonly active = input.required<SeasonTab>();
   /** Whether the season has player stats; false hides the Leaderboards tab unless it is already the active page. */
   readonly showLeaderboards = input(true);
+  /** Whether the season has published rules; false hides the Rules tab unless it is already the active page. */
+  readonly showRules = input(false);
 
   readonly tabs = computed<TabLink[]>(() => {
     const season = ['/season', this.seasonID()];
+    const includeRules = this.active() === 'rules' || this.showRules();
     const includeLeaderboards = this.active() === 'leaderboards' || this.showLeaderboards();
     return [
       { id: 'overview', title: 'Overview', link: season },
@@ -43,6 +46,7 @@ export class SeasonTabsComponent {
       ...(includeLeaderboards ? [{ id: 'leaderboards' as const, title: 'Leaderboards', link: [...season, 'leaderboards'] }] : []),
       { id: 'grades', title: 'Player grades', link: [...season, 'playergrades'] },
       { id: 'signups', title: 'Signups', link: [...season, 'signups'] },
+      ...(includeRules ? [{ id: 'rules' as const, title: 'Rules', link: [...season, 'rules'] }] : []),
     ];
   });
 }

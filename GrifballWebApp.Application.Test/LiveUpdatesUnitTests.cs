@@ -419,6 +419,7 @@ internal sealed class LiveUpdatesUnitTests : ApplicationDbContextTests
         yield return Case(new TeamMoneyChanged(BidDraft.Of(5), Team.Seed("Reds", 5, 3), 380), "draft:5");
         yield return Case(new BiddingEndedChanged(BidDraft.Of(5)), "draft:5");
         yield return Case(new DraftBidsClosed(BidDraft.Of(5)), "draft:5");
+        yield return Case(new SeasonRulesChanged(SeasonRules.Draft(5, "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Hi\"}]}]}"), SeasonRulesChange.Published), "season:5");
         yield return Case(new ScheduleRecommendationChanged(ScheduleRecommendation.Propose(5, null, 0.5, 1, [])), "season:5");
 
         // Late League

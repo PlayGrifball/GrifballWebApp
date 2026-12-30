@@ -451,6 +451,16 @@ export type { GetMatchPullStatus$Params as GetMatchPullStatus$Params } from './f
 export { getMatchPullStatus as getMatchPullStatus } from './fn/season-match/get-match-pull-status';
 export type { PullMatches$Params as PullMatches$Params } from './fn/season-match/pull-matches';
 export { pullMatches as pullMatches } from './fn/season-match/pull-matches';
+export type { GetSeasonRules$Params as GetSeasonRules$Params } from './fn/season-rules/get-season-rules';
+export { getSeasonRules as getSeasonRules } from './fn/season-rules/get-season-rules';
+export type { WriteSeasonRules$Params as WriteSeasonRules$Params } from './fn/season-rules/write-season-rules';
+export { writeSeasonRules as writeSeasonRules } from './fn/season-rules/write-season-rules';
+export type { PublishSeasonRules$Params as PublishSeasonRules$Params } from './fn/season-rules/publish-season-rules';
+export { publishSeasonRules as publishSeasonRules } from './fn/season-rules/publish-season-rules';
+export type { UnpublishSeasonRules$Params as UnpublishSeasonRules$Params } from './fn/season-rules/unpublish-season-rules';
+export { unpublishSeasonRules as unpublishSeasonRules } from './fn/season-rules/unpublish-season-rules';
+export type { CopySeasonRules$Params as CopySeasonRules$Params } from './fn/season-rules/copy-season-rules';
+export { copySeasonRules as copySeasonRules } from './fn/season-rules/copy-season-rules';
 export type { Medals$Params as Medals$Params } from './fn/seed/medals';
 export { medals as medals } from './fn/seed/medals';
 export type { GetSignups$Params as GetSignups$Params } from './fn/signups/get-signups';

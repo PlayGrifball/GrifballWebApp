@@ -20,6 +20,7 @@ public enum SitePage
     Game,
     Profile,
     XboxAccount,
+    SeasonRules,
 }
 
 /// <summary>
@@ -39,11 +40,11 @@ public class LinkTools
         _visibility = visibility;
     }
 
-    [Description("The link to a page of the league's site, from the IDs the other tools give: a season's page (and its signups, draft and player grades), a team's page in a season "
+    [Description("The link to a page of the league's site, from the IDs the other tools give: a season's page (and its signups, draft, rules and player grades), a team's page in a season "
         + "or its history, a season match, a recorded game, a player's profile, an Xbox account, Late League, the seasons list or the leaderboards. "
         + "Give the link in your reply exactly as this returns it; never write a site link of your own.")]
     public async Task<string> GetSiteLink([Description("Which page.")] SitePage page,
-        [Description("The season's ID: for Season, SeasonSignups, SeasonDraft, PlayerGrades and Team.")] int? seasonID = null,
+        [Description("The season's ID: for Season, SeasonSignups, SeasonDraft, SeasonRules, PlayerGrades and Team.")] int? seasonID = null,
         [Description("The team's ID: for Team and TeamHistory.")] int? teamID = null,
         [Description("The season match's ID: for SeasonMatch.")] int? seasonMatchID = null,
         [Description("The player's user ID: for Profile.")] int? userID = null,
@@ -56,7 +57,7 @@ public class LinkTools
         var urls = _caller.RelativeLinks ? UrlService.Relative : _urls;
         switch (page)
         {
-            case SitePage.Season or SitePage.SeasonSignups or SitePage.SeasonDraft or SitePage.PlayerGrades:
+            case SitePage.Season or SitePage.SeasonSignups or SitePage.SeasonDraft or SitePage.PlayerGrades or SitePage.SeasonRules:
                 Require(await _visibility.CanSeeSeason(Need(seasonID, nameof(seasonID)), _caller.Viewer, ct), $"season {seasonID}");
                 break;
             case SitePage.Team:
@@ -80,6 +81,7 @@ public class LinkTools
             SitePage.SeasonSignups => urls.ViewSignups(Need(seasonID, nameof(seasonID))),
             SitePage.SeasonDraft => urls.Draft(Need(seasonID, nameof(seasonID))),
             SitePage.PlayerGrades => urls.Grades(Need(seasonID, nameof(seasonID))),
+            SitePage.SeasonRules => urls.SeasonRules(Need(seasonID, nameof(seasonID))),
             SitePage.Team => urls.Team(Need(seasonID, nameof(seasonID)), Need(teamID, nameof(teamID))),
             SitePage.TeamHistory => urls.TeamHistory(Need(teamID, nameof(teamID))),
             SitePage.SeasonMatch => urls.SeasonMatch(Need(seasonMatchID, nameof(seasonMatchID))),

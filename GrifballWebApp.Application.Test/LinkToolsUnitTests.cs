@@ -65,6 +65,7 @@ internal sealed class LinkToolsUnitTests : ApplicationDbContextTests
             Assert.That(await tools.GetSiteLink(SitePage.SeasonSignups, seasonID: 12), Is.EqualTo("https://grif.test/season/12/signups"));
             Assert.That(await tools.GetSiteLink(SitePage.SeasonDraft, seasonID: 12), Is.EqualTo("https://grif.test/season/12/draft"));
             Assert.That(await tools.GetSiteLink(SitePage.PlayerGrades, seasonID: 12), Is.EqualTo("https://grif.test/season/12/playergrades"));
+            Assert.That(await tools.GetSiteLink(SitePage.SeasonRules, seasonID: 12), Is.EqualTo("https://grif.test/season/12/rules"));
             Assert.That(await tools.GetSiteLink(SitePage.Team, seasonID: 12, teamID: 5), Is.EqualTo("https://grif.test/season/12/team/5"));
             Assert.That(await tools.GetSiteLink(SitePage.TeamHistory, teamID: 5), Is.EqualTo("https://grif.test/history/team/5"));
             Assert.That(await tools.GetSiteLink(SitePage.SeasonMatch, seasonMatchID: _seasonMatchID), Is.EqualTo($"https://grif.test/seasonmatch/{_seasonMatchID}"));
