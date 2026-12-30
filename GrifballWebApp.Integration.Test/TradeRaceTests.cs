@@ -1,3 +1,4 @@
+using GrifballWebApp.Application.Teams;
 using GrifballWebApp.Application.Trades;
 using GrifballWebApp.Domain.League;
 using GrifballWebApp.Infrastructure;
@@ -34,6 +35,36 @@ public class TradeRaceTests
                 return e.Message;
             }
         }));
+
+    /// <summary>The database's own answer, for a season at each point: closed in its draft, open once it starts, closed again with only its bracket left.</summary>
+    [Test]
+    public async Task Trades_AreOpen_WhileStaffMayChangeRosters_UntilThePlayoffs()
+    {
+        var now = DateTime.UtcNow;
+        var season = await _context.AddSeason();
+        season.ScheduleSeeded(now.AddDays(-30), now.AddDays(-20), now.AddDays(-15), now.AddDays(5), now.AddDays(30));
+        var teams = new List<Team>();
+        foreach (var name in new[] { "A", "B" })
+            teams.Add(await _context.AddTeam(season, name, await _context.AddUser($"cap{name}", $"Cap {name}"), teams.Count + 1));
+        _context.SeasonSignups.Add(SeasonSignup.Seed(season.SeasonID, (await _context.AddUser("late", "Late")).Id));
+        await _context.SaveChangesAsync();
+        async Task<(string? Closed, bool Staff)> At(DateTime start)
+        {
+            season.ScheduleSeeded(now.AddDays(-30), now.AddDays(-20), now.AddDays(-15), start, now.AddDays(30));
+            await _context.SaveChangesAsync();
+            await using var fresh = _context.NewContextLike();
+            var page = await new TradeService(fresh, new ContextDatabaseLocks(fresh)).TeamAsync(teams[0].TeamID, TradeViewer.Staff);
+            return (page!.WhyClosed, await RosterRules.StaffMayChangeAsync(fresh, season.SeasonID, now));
+        }
+
+        var drafting = await At(now.AddDays(5));
+        var started = await At(now.AddDays(-1));
+        _context.SeasonMatches.Add(SeasonMatch.Seed(season.SeasonID, teams[0].TeamID, teams[1].TeamID,
+            bracketMatch: MatchBracketInfo.Seed(roundNumber: 1, matchNumber: 1, homeTeamSeedNumber: 1, awayTeamSeedNumber: 2)));
+        var playoffs = await At(now.AddDays(-1));
+
+        Assert.That((drafting, started, playoffs), Is.EqualTo((((string?)Trade.DraftNotOver, false), ((string?)null, true), ((string?)Trade.PlayoffsStarted, true))));
+    }
 
     [Test]
     public async Task ApprovalsAtOnce_OfOneTrade_AndOfTwoForTheSamePlayer_MoveThePlayersOnce()
