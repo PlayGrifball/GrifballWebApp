@@ -840,15 +840,21 @@ a replica since scaled away or replaced, its msdb lost with it).
 {{- define "grif.mssqlGroupRetentionSql" -}}
 DECLARE @path nvarchar(4000), @n int = 0;
 EXEC master.sys.xp_create_subdir N'\$$(BACKUP_DIR)';
+/* The folder goes into temp tables first: joined to msdb directly, SQL Server may read all of it again for every
+   backup in its history. */
+SELECT full_filesystem_path AS path, file_or_directory_name AS name, last_write_time INTO #bak
+FROM sys.dm_os_enumerate_filesystem(N'\$$(BACKUP_DIR)', N'\$$(DB_NAME)_*.bak') WHERE is_directory = 0;
+SELECT full_filesystem_path AS path, file_or_directory_name AS name, last_write_time INTO #trn
+FROM sys.dm_os_enumerate_filesystem(N'\$$(BACKUP_DIR)', N'\$$(DB_NAME)_log_*.trn') WHERE is_directory = 0;
 DECLARE @orphans bit = CASE WHEN N'\$$(ALL)' = N'1' AND EXISTS (SELECT 1 FROM sys.dm_hadr_availability_replica_states
   WHERE is_local = 1 AND role_desc = N'PRIMARY') THEN 1 ELSE 0 END;
-SELECT f.full_filesystem_path AS path, CAST(f.last_write_time AS datetime) AS started
+SELECT f.path, CAST(f.last_write_time AS datetime) AS started
 INTO #orphan
-FROM sys.dm_os_enumerate_filesystem(N'\$$(BACKUP_DIR)', N'\$$(DB_NAME)_*.bak') f
-WHERE @orphans = 1 AND f.is_directory = 0
-  AND f.file_or_directory_name = CONCAT(N'\$$(DB_NAME)_', RIGHT(f.file_or_directory_name, 19))
-  AND RIGHT(f.file_or_directory_name, 19) LIKE N'[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][_][0-9][0-9][0-9][0-9][0-9][0-9].bak'
-  AND NOT EXISTS (SELECT 1 FROM #known k WHERE k.path = f.full_filesystem_path);
+FROM #bak f
+WHERE @orphans = 1
+  AND f.name = CONCAT(N'\$$(DB_NAME)_', RIGHT(f.name, 19))
+  AND RIGHT(f.name, 19) LIKE N'[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][_][0-9][0-9][0-9][0-9][0-9][0-9].bak'
+  AND NOT EXISTS (SELECT 1 FROM #known k WHERE k.path = f.path);
 INSERT #known SELECT path, started FROM #orphan;
 SELECT path, started,
        CASE WHEN newest > \$$(KEEP_LAST)
@@ -862,8 +868,7 @@ FROM (SELECT path, started,
 DECLARE old CURSOR LOCAL FAST_FORWARD FOR
   SELECT p.path FROM #plan p
   WHERE p.gone = 1
-    AND EXISTS (SELECT 1 FROM sys.dm_os_enumerate_filesystem(N'\$$(BACKUP_DIR)', N'\$$(DB_NAME)_*.bak') f
-                WHERE f.full_filesystem_path = p.path AND f.is_directory = 0)
+    AND EXISTS (SELECT 1 FROM #bak f WHERE f.path = p.path)
     AND (EXISTS (SELECT 1 FROM msdb.dbo.backupmediafamily m WHERE m.physical_device_name = p.path)
          OR EXISTS (SELECT 1 FROM #orphan o WHERE o.path = p.path));
 OPEN old; FETCH NEXT FROM old INTO @path;
@@ -880,20 +885,19 @@ PRINT CONCAT(N'Deleted ', @n, N' backup(s); the group keeps its newest ', \$$(KE
 DECLARE @base datetime = CASE WHEN N'\$$(ALL)' = N'1' THEN (SELECT MIN(started) FROM #plan WHERE gone = 0) END;
 SET @n = 0;
 DECLARE oldlog CURSOR LOCAL FAST_FORWARD FOR
-  SELECT f.full_filesystem_path
-  FROM sys.dm_os_enumerate_filesystem(N'\$$(BACKUP_DIR)', N'\$$(DB_NAME)_log_*.trn') f
-  WHERE f.is_directory = 0
-    AND ((EXISTS (SELECT 1 FROM msdb.dbo.backupmediafamily m
-                  JOIN msdb.dbo.backupset s ON s.media_set_id = m.media_set_id AND s.type = 'L'
-                  WHERE m.physical_device_name = f.full_filesystem_path)
-          AND NOT EXISTS (SELECT 1 FROM msdb.dbo.backupmediafamily m
-                          JOIN msdb.dbo.backupset s ON s.media_set_id = m.media_set_id
-                          WHERE m.physical_device_name = f.full_filesystem_path AND s.backup_finish_date >= @base))
-         /* An orphaned one (the primary, every replica answered): last written before @base. */
-         OR (@orphans = 1 AND f.last_write_time < @base
-             AND f.file_or_directory_name = CONCAT(N'\$$(DB_NAME)_log_', RIGHT(f.file_or_directory_name, 19))
-             AND RIGHT(f.file_or_directory_name, 19) LIKE N'[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][_][0-9][0-9][0-9][0-9][0-9][0-9].trn'
-             AND NOT EXISTS (SELECT 1 FROM #knownlog k WHERE k.path = f.full_filesystem_path)));
+  SELECT f.path
+  FROM #trn f
+  WHERE (EXISTS (SELECT 1 FROM msdb.dbo.backupmediafamily m
+                 JOIN msdb.dbo.backupset s ON s.media_set_id = m.media_set_id AND s.type = 'L'
+                 WHERE m.physical_device_name = f.path)
+         AND NOT EXISTS (SELECT 1 FROM msdb.dbo.backupmediafamily m
+                         JOIN msdb.dbo.backupset s ON s.media_set_id = m.media_set_id
+                         WHERE m.physical_device_name = f.path AND s.backup_finish_date >= @base))
+     /* An orphaned one (the primary, every replica answered): last written before @base. */
+     OR (@orphans = 1 AND f.last_write_time < @base
+         AND f.name = CONCAT(N'\$$(DB_NAME)_log_', RIGHT(f.name, 19))
+         AND RIGHT(f.name, 19) LIKE N'[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][_][0-9][0-9][0-9][0-9][0-9][0-9].trn'
+         AND NOT EXISTS (SELECT 1 FROM #knownlog k WHERE k.path = f.path));
 IF @base IS NOT NULL
 BEGIN
   OPEN oldlog; FETCH NEXT FROM oldlog INTO @path;
@@ -907,7 +911,7 @@ BEGIN
 END
 ELSE PRINT N'Log backups kept: not every replica answered, or the group keeps no full backup.';
 DEALLOCATE oldlog;
-PRINT CONCAT(N'Deleted ', @n, N' log backup(s) older than every full backup the group keeps.');"
+PRINT CONCAT(N'Deleted ', @n, N' log backup(s) older than every full backup the group keeps.');
 {{- end }}
 
 {{/*

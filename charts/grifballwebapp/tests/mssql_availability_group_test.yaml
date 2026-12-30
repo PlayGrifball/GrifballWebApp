@@ -512,6 +512,21 @@ tests:
       - matchRegex:
           path: "spec.jobTemplate.spec.template.spec.containers[0].args[0]"
           pattern: '\n\s*timeout -s KILL 180 sqlcmd -S "\$h,\$DB_PORT"'
+      # The SQL names every backup in the folder, so it's a file: as an argument it passed Linux's 128 KiB at about
+      # 1,200 files, and every run after that deleted nothing.
+      - matchRegex:
+          path: "spec.jobTemplate.spec.template.spec.containers[0].args[0]"
+          pattern: 'cat > /tmp/retention\.sql <<SQL\n[\s\S]*\n\$known\n[\s\S]*\nSQL\n[\s\S]*-i /tmp/retention\.sql'
+      - contains:
+          path: "spec.jobTemplate.spec.template.spec.containers[0].volumeMounts"
+          content: { name: tmp, mountPath: /tmp }
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.volumes
+          content: { name: tmp, emptyDir: { sizeLimit: 16Mi } }
+      # A replica that didn't answer, or whose cleanup failed, fails the job once the others are done.
+      - matchRegex:
+          path: "spec.jobTemplate.spec.template.spec.containers[0].args[0]"
+          pattern: '\[ -z "\$failed" \] \|\| exit 1'
       # Only well-formed rows go into the SQL; anything else counts as no answer.
       - matchRegex:
           path: "spec.jobTemplate.spec.template.spec.containers[0].args[0]"

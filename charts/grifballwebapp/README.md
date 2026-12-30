@@ -351,7 +351,8 @@ environment's on a shared export are never touched. A log backup goes once it en
 group keeps. When every replica answers, the primary also deletes, by the same rules, orphans: backups named as the
 chart names them (`<database>_YYYYMMDD_HHMMSS.bak`, `<database>_log_YYYYMMDD_HHMMSS.trn`) in this release's folder that
 no replica recorded, left by a replica since scaled away or replaced. With a replica not answering, log backups and
-orphans are kept that run, and a replica that takes the connection but never answers costs 30 s.
+orphans are kept that run, and a replica that takes the connection but never answers costs 30 s. The Job then fails,
+after the other replicas' cleanup, so that one that has stopped working is noticed.
 
 **Scaling.** Changing `replicas` (2 to 9) adds or removes replicas: the controller adds a new pod to the group once its
 SQL Server is up (it joins and is seeded), and takes the ones past the last pod out of the group, then deletes their

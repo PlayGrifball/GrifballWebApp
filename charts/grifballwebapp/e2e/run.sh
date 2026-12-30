@@ -833,6 +833,42 @@ else
   expect "Deleted $(( before - 2 )) backup(s)" "$work/retention.txt"
   echo "Kept the newest backup and the stray file; deleted the other $(( before - 2 ))."
 
+  if [[ "$scenario" = bundled ]]; then
+    step "Backup retention, the availability group's: the same with weeks of log backups in the folder"
+    # The group's CronJob, rendered beside the release's own and pointed at its one server. Its SQL names every
+    # backup in the folder: 1,500 recorded log backups are more than one command-line argument holds (128 KiB).
+    helm template grif "$chart" -n "$ns" -f "$work/values.yaml" "${images[@]}" -s templates/backup-retention.yaml \
+      --set mssql.availabilityGroup.enabled=true --set migrations.backup.log.enabled=true \
+      | sed -e 's/^  name: grif-backup-retention$/  name: grif-group-retention/' \
+            -e '/- name: REPLICA_HOSTS/{n;s/value: .*/value: sqlserver/;}' > "$work/group-retention.yaml"
+    grep -q "value: sqlserver$" "$work/group-retention.yaml" || fail "the group's retention has no REPLICA_HOSTS"
+    kubectl -n "$ns" apply -f "$work/group-retention.yaml"
+    kubectl -n "$sql_ns" exec "deploy/$sql_deploy" -- sh -c \
+      "for i in \$(seq 1000 2499); do echo junk > $dir/GrifballWebApp_log_20260101_00\$i.trn; done"
+    sql "DECLARE @sets TABLE (id int);
+      INSERT msdb.dbo.backupmediaset (media_family_count) OUTPUT inserted.media_set_id INTO @sets
+      SELECT TOP 1500 1 FROM sys.all_objects;
+      INSERT msdb.dbo.backupmediafamily (media_set_id, family_sequence_number, physical_device_name, mirror)
+      SELECT id, 1, CONCAT(N'$dir/GrifballWebApp_log_20260101_00', 999 + ROW_NUMBER() OVER (ORDER BY id), N'.trn'), 0 FROM @sets;" >/dev/null
+    for n in 3 4; do
+      sql "BACKUP DATABASE GrifballWebApp TO DISK = N'$dir/GrifballWebApp_2026010${n}_000000.bak' WITH FORMAT, INIT;" >/dev/null
+      sleep 2
+    done
+    kubectl -n "$ns" create job group-retention-now --from=cronjob/grif-group-retention
+    wait_for 300 sh -c "kubectl -n $ns get job group-retention-now -o jsonpath='{.status.succeeded}' | grep -q 1" \
+      || { kubectl -n "$ns" logs job/group-retention-now >&2 || true; fail "the group's retention job didn't succeed"; }
+    kubectl -n "$ns" logs job/group-retention-now | tee "$work/group-retention.txt"
+    expect "Deleted 2 backup(s); the group keeps its newest 1" "$work/group-retention.txt"
+    # Recorded, but not as log backups that ended before the backup kept: left alone.
+    expect "Deleted 0 log backup(s)" "$work/group-retention.txt"
+    left=$(kubectl -n "$sql_ns" exec "deploy/$sql_deploy" -- sh -c "ls $dir/GrifballWebApp_*.bak")
+    echo "$left"
+    [[ "$left" = "$dir/GrifballWebApp_20200101_000000.bak"$'\n'"$dir/GrifballWebApp_20260104_000000.bak" ]] \
+      || fail "expected only the newest backup and the stray file left"
+    kubectl -n "$ns" delete cronjob grif-group-retention
+    echo "Kept the newest backup and the stray file, with 1,500 log backups listed."
+  fi
+
   step "Restore: the database dropped, a deploy with restore on brings back the newest backup"
   sql "CREATE TABLE GrifballWebApp.dbo.E2eMarker (V nvarchar(20)); INSERT INTO GrifballWebApp.dbo.E2eMarker VALUES (N'restored');"
   marked=$(backup_now backup-marked)

@@ -96,37 +96,49 @@ spec:
                   # across the whole group (keepLast, keepDays, onePerDay). Then each deletes the others it recorded
                   # writing (never another's, nor a file no replica wrote), and the log backups that ended before the
                   # oldest full backup the group keeps: only once every replica answered, else they're kept this run.
-                  known="" all=1 answered=""
+                  known="" all=1 answered="" failed=""
                   for h in $REPLICA_HOSTS; do
                     # timeout: a replica that takes the connection but never answers (a hung node) costs 30 s, not
                     # the run; sqlcmd's own login and query timeouts don't fire then. KILL, as sqlcmd takes SIGTERM
                     # for Ctrl+C (a warning, and success). Only well-formed rows count as an answer.
                     rows=$(timeout -s KILL 30 sqlcmd -S "$h,$DB_PORT" -U "$DB_USER" -N -C -b -h -1 -W -v BACKUP_DIR="$BACKUP_DIR" DB_NAME="$DB_NAME" \
-                      -Q "SET NOCOUNT ON; SELECT CONCAT(N'INSERT #known VALUES (N''', REPLACE(f.full_filesystem_path, N'''', N''''''), N''', ''', CONVERT(varchar(23), s.backup_start_date, 126), N''');')
-                      FROM sys.dm_os_enumerate_filesystem(N'\$$(BACKUP_DIR)', N'\$$(DB_NAME)_*.bak') f
-                      JOIN msdb.dbo.backupmediafamily m ON m.physical_device_name = f.full_filesystem_path
-                      JOIN msdb.dbo.backupset s ON s.media_set_id = m.media_set_id AND s.type = 'D'
-                      WHERE f.is_directory = 0;
-                      SELECT CONCAT(N'INSERT #knownlog VALUES (N''', REPLACE(f.full_filesystem_path, N'''', N''''''), N''');')
-                      FROM sys.dm_os_enumerate_filesystem(N'\$$(BACKUP_DIR)', N'\$$(DB_NAME)_log_*.trn') f
-                      WHERE f.is_directory = 0
-                        AND EXISTS (SELECT 1 FROM msdb.dbo.backupmediafamily m WHERE m.physical_device_name = f.full_filesystem_path)") \
+                      -Q "SET NOCOUNT ON;
+                      /* The folder goes into temp tables first: joined to msdb directly, SQL Server may read all of
+                         it again for every backup in its history (minutes, with a few thousand files). */
+                      SELECT full_filesystem_path AS path INTO #bak
+                      FROM sys.dm_os_enumerate_filesystem(N'\$$(BACKUP_DIR)', N'\$$(DB_NAME)_*.bak') WHERE is_directory = 0;
+                      SELECT full_filesystem_path AS path INTO #trn
+                      FROM sys.dm_os_enumerate_filesystem(N'\$$(BACKUP_DIR)', N'\$$(DB_NAME)_log_*.trn') WHERE is_directory = 0;
+                      SELECT CONCAT(N'INSERT #known VALUES (N''', REPLACE(f.path, N'''', N''''''), N''', ''', CONVERT(varchar(23), s.backup_start_date, 126), N''');')
+                      FROM #bak f
+                      JOIN msdb.dbo.backupmediafamily m ON m.physical_device_name = f.path
+                      JOIN msdb.dbo.backupset s ON s.media_set_id = m.media_set_id AND s.type = 'D';
+                      SELECT CONCAT(N'INSERT #knownlog VALUES (N''', REPLACE(f.path, N'''', N''''''), N''');')
+                      FROM #trn f
+                      WHERE EXISTS (SELECT 1 FROM msdb.dbo.backupmediafamily m WHERE m.physical_device_name = f.path)") \
                       && ! printf '%s\n' "$rows" | grep -v -E '^INSERT #known(log)? VALUES ' | grep -q . \
-                      || { echo "$h didn't answer: log backups kept this run"; all=""; continue; }
+                      || { echo "$h didn't answer: log backups kept this run"; all=""; failed=1; continue; }
                     answered="$answered $h"
                     known="$known
                   $rows"
                   done
                   for h in $answered; do
                     echo "$h:"
-                    timeout -s KILL 180 sqlcmd -S "$h,$DB_PORT" -U "$DB_USER" -N -C -b -h -1 -W \
-                      -v BACKUP_DIR="$BACKUP_DIR" DB_NAME="$DB_NAME" KEEP_LAST="$KEEP_LAST" KEEP_DAYS="$KEEP_DAYS" ALL="$all" \
-                      -Q "SET NOCOUNT ON;
+                    # A file, not -Q: the SQL names every backup there is, and Linux caps one argument at 128 KiB
+                    # (about 1,200 files here; the log backups alone are 96 a day).
+                    cat > /tmp/retention.sql <<SQL
+                  SET NOCOUNT ON;
                   CREATE TABLE #known (path nvarchar(4000), started datetime);
                   CREATE TABLE #knownlog (path nvarchar(4000));
                   $known
-                  {{- include "grif.mssqlGroupRetentionSql" . | nindent 18 }} || echo "$h didn't answer: its backups kept this run"
+                  {{- include "grif.mssqlGroupRetentionSql" . | nindent 18 }}
+                  SQL
+                    timeout -s KILL 180 sqlcmd -S "$h,$DB_PORT" -U "$DB_USER" -N -C -b -h -1 -W \
+                      -v BACKUP_DIR="$BACKUP_DIR" DB_NAME="$DB_NAME" KEEP_LAST="$KEEP_LAST" KEEP_DAYS="$KEEP_DAYS" ALL="$all" \
+                      -i /tmp/retention.sql || { echo "$h's cleanup failed: backups may be left this run"; failed=1; }
                   done
+                  # Failed only now, after every replica had its turn: a cleanup that stops working must be noticed.
+                  [ -z "$failed" ] || exit 1
                   {{- else }}
                   # A new pod's address may reach SQL Server only seconds after it starts (network policy
                   # controllers admit it late), so wait for it as the migration Job does.
@@ -217,12 +229,22 @@ spec:
                 {{- with $m.extraEnv }}
                 {{- toYaml . | nindent 16 }}
                 {{- end }}
+              {{- if include "grif.mssqlAG" . }}
+              volumeMounts:
+                - name: tmp
+                  mountPath: /tmp
+              {{- end }}
               {{- end }}
               resources:
                 {{- include "grif.migrationSmallResources" . | nindent 16 }}
           {{- if $pg }}
           volumes:
             {{- include "grif.pgBackupVolume" . | nindent 12 }}
+          {{- else if include "grif.mssqlAG" . }}
+          volumes:
+            # Each replica's cleanup SQL: the root filesystem is read-only.
+            - name: tmp
+              emptyDir: { sizeLimit: 16Mi }
           {{- end }}
           {{- with $m.nodeSelector }}
           nodeSelector:
