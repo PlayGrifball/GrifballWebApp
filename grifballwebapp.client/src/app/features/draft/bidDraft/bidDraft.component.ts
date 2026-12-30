@@ -59,8 +59,10 @@ export class BidDraftComponent {
     ? this.board().teams.find(t => t.captainID === this.chosenCaptain())
     : this.ownTeam());
 
-  /** What the viewer typed for each player, until their bid is made. */
-  private readonly typed = signal<ReadonlyMap<number, number>>(new Map());
+  /** What the viewer typed for each player, until their bid is made; null: they emptied the box. */
+  private readonly typed = signal<ReadonlyMap<number, number | null>>(new Map());
+  /** The player whose bid the viewer is at (its box or its button), and the number it had when they came to it. */
+  private readonly held = signal<{ personID: number, amount: number } | null>(null);
 
   /** This browser's time, each second while a bid is open. */
   private readonly now = signal(Date.now());
@@ -95,21 +97,39 @@ export class BidDraftComponent {
     return ms > 0 ? timeLeft(ms) : 'Time is up';
   }
 
-  /** The bid to make on a player: just what was typed (never more, if someone bids meanwhile), or the lowest they take. */
-  amount(player: BidPlayerDto): number {
-    return this.typed().get(player.personID) ?? player.lowestBid;
+  /**
+   * The bid to make on a player: just what was typed, null for an emptied box. Nothing typed: the lowest they take, which stays as
+   * it was while the viewer is at it, whoever bids meanwhile.
+   */
+  amount(player: BidPlayerDto): number | null {
+    const typed = this.typed().get(player.personID);
+    if (typed !== undefined)
+      return typed;
+    const held = this.held();
+    return held?.personID === player.personID ? held.amount : player.lowestBid;
   }
 
   type(player: BidPlayerDto, event: Event): void {
     const amount = (event.target as HTMLInputElement).valueAsNumber;
-    this.forget(player);
-    if (Number.isFinite(amount))
-      this.typed.update(typed => new Map(typed).set(player.personID, amount));
+    this.typed.update(typed => new Map(typed).set(player.personID, Number.isFinite(amount) ? amount : null));
   }
 
-  /** What was typed for a player goes: their bid is made, or nothing is typed now. */
+  /** The viewer came to a player's bid (from its box to its button is no news). */
+  hold(player: BidPlayerDto): void {
+    if (this.held()?.personID !== player.personID)
+      this.held.set({ personID: player.personID, amount: player.lowestBid });
+  }
+
+  /** They left it: the number follows the bids again, unless one was typed. */
+  letGo(event: FocusEvent): void {
+    if (!(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null))
+      this.held.set(null);
+  }
+
+  /** What was typed for a player goes: their bid is made. */
   private forget(player: BidPlayerDto): void {
     this.typed.update(typed => new Map([...typed].filter(([personID]) => personID !== player.personID)));
+    this.held.set(null);
   }
 
   /** Why the viewer's team can't bid on the player now; empty: it can. */
@@ -128,9 +148,10 @@ export class BidDraftComponent {
 
   bid(player: BidPlayerDto): void {
     const team = this.bidder();
-    if (!team || this.cannotBid(player))
+    const amount = this.amount(player);
+    if (!team || amount === null || this.cannotBid(player))
       return;
-    this.store.bid(player.personID, this.amount(player), team.captainID);
+    this.store.bid(player.personID, amount, team.captainID);
     this.forget(player);
   }
 

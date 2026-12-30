@@ -43,13 +43,13 @@
       }
     </div>
     @if (bidder()) {
-    <div class="act">
+    <div class="act" (focusin)="hold(player)" (focusout)="letGo($event)">
       @if (cannotBid(player); as reason) {
       <span class="hud-label">{{ reason }}</span>
       } @else {
       <input class="number" type="number" [attr.aria-label]="'Your bid on ' + player.name" [min]="player.lowestBid" [step]="rules().minimumRaise"
-             [value]="amount(player)" (change)="type(player, $event)" (keyup.enter)="type(player, $event); bid(player)">
-      <button mat-flat-button type="button" [attr.aria-label]="'Bid on ' + player.name" (click)="bid(player)">Bid</button>
+             [value]="amount(player) ?? ''" [placeholder]="player.lowestBid" (input)="type(player, $event)" (keyup.enter)="bid(player)">
+      <button mat-flat-button type="button" [disabled]="amount(player) === null" [attr.aria-label]="'Bid on ' + player.name" (click)="bid(player)">Bid</button>
       }
       @if (isStaff() && player.highestBid !== null) {
       <button mat-button type="button" [attr.aria-label]="'Take the bid on ' + player.name + ' away'" (click)="removeBid(player)">Take away</button>
