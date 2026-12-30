@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace GrifballWebApp.Migrations.SqlServer.Migrations;
 
 /// <inheritdoc />
-public partial class _20261230120056_AddStaffSeasonAwards : Migration
+public partial class _20261230133423_AddStaffSeasonAwards : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -59,6 +59,10 @@ public partial class _20261230120056_AddStaffSeasonAwards : Migration
                 Name = table.Column<string>(type: "nvarchar(100)", maxLength: 100, nullable: false),
                 Candidates = table.Column<int>(type: "int", nullable: false),
                 Position = table.Column<int>(type: "int", nullable: false),
+                PeriodEnd = table.Column<DateTime>(type: "datetime2", nullable: false)
+                    .Annotation("SqlServer:TemporalIsPeriodEndColumn", true),
+                PeriodStart = table.Column<DateTime>(type: "datetime2", nullable: false)
+                    .Annotation("SqlServer:TemporalIsPeriodStartColumn", true),
                 CreatedByID = table.Column<int>(type: "int", nullable: true),
                 ModifiedByID = table.Column<int>(type: "int", nullable: true),
                 CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
@@ -74,7 +78,12 @@ public partial class _20261230120056_AddStaffSeasonAwards : Migration
                     principalTable: "Seasons",
                     principalColumn: "SeasonID",
                     onDelete: ReferentialAction.Cascade);
-            });
+            })
+            .Annotation("SqlServer:IsTemporal", true)
+            .Annotation("SqlServer:TemporalHistoryTableName", "SeasonAwardBallotsHistory")
+            .Annotation("SqlServer:TemporalHistoryTableSchema", "Event")
+            .Annotation("SqlServer:TemporalPeriodEndColumnName", "PeriodEnd")
+            .Annotation("SqlServer:TemporalPeriodStartColumnName", "PeriodStart");
 
         migrationBuilder.CreateTable(
             name: "SeasonAwardVotes",
@@ -87,6 +96,10 @@ public partial class _20261230120056_AddStaffSeasonAwards : Migration
                 VoterUserID = table.Column<int>(type: "int", nullable: false),
                 CandidateUserID = table.Column<int>(type: "int", nullable: true),
                 CandidateTeamID = table.Column<int>(type: "int", nullable: true),
+                PeriodEnd = table.Column<DateTime>(type: "datetime2", nullable: false)
+                    .Annotation("SqlServer:TemporalIsPeriodEndColumn", true),
+                PeriodStart = table.Column<DateTime>(type: "datetime2", nullable: false)
+                    .Annotation("SqlServer:TemporalIsPeriodStartColumn", true),
                 CreatedByID = table.Column<int>(type: "int", nullable: true),
                 ModifiedByID = table.Column<int>(type: "int", nullable: true),
                 CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
@@ -123,7 +136,12 @@ public partial class _20261230120056_AddStaffSeasonAwards : Migration
                     principalTable: "Users",
                     principalColumn: "Id",
                     onDelete: ReferentialAction.Restrict);
-            });
+            })
+            .Annotation("SqlServer:IsTemporal", true)
+            .Annotation("SqlServer:TemporalHistoryTableName", "SeasonAwardVotesHistory")
+            .Annotation("SqlServer:TemporalHistoryTableSchema", "Event")
+            .Annotation("SqlServer:TemporalPeriodEndColumnName", "PeriodEnd")
+            .Annotation("SqlServer:TemporalPeriodStartColumnName", "PeriodStart");
 
         migrationBuilder.CreateIndex(
             name: "IX_SeasonAwardBallots_SeasonID_Name",
@@ -163,11 +181,21 @@ public partial class _20261230120056_AddStaffSeasonAwards : Migration
     {
         migrationBuilder.DropTable(
             name: "SeasonAwardVotes",
-            schema: "Event");
+            schema: "Event")
+            .Annotation("SqlServer:IsTemporal", true)
+            .Annotation("SqlServer:TemporalHistoryTableName", "SeasonAwardVotesHistory")
+            .Annotation("SqlServer:TemporalHistoryTableSchema", "Event")
+            .Annotation("SqlServer:TemporalPeriodEndColumnName", "PeriodEnd")
+            .Annotation("SqlServer:TemporalPeriodStartColumnName", "PeriodStart");
 
         migrationBuilder.DropTable(
             name: "SeasonAwardBallots",
-            schema: "Event");
+            schema: "Event")
+            .Annotation("SqlServer:IsTemporal", true)
+            .Annotation("SqlServer:TemporalHistoryTableName", "SeasonAwardBallotsHistory")
+            .Annotation("SqlServer:TemporalHistoryTableSchema", "Event")
+            .Annotation("SqlServer:TemporalPeriodEndColumnName", "PeriodEnd")
+            .Annotation("SqlServer:TemporalPeriodStartColumnName", "PeriodStart");
 
         migrationBuilder.DropColumn(
             name: "AwardVotingClosedAt",

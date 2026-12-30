@@ -12,8 +12,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace GrifballWebApp.Migrations.SqlServer.Migrations;
 
 [DbContext(typeof(GrifballContext))]
-[Migration("20261230120056_AddStaffSeasonAwards")]
-partial class _20261230120056_AddStaffSeasonAwards
+[Migration("20261230133423_AddStaffSeasonAwards")]
+partial class _20261230133423_AddStaffSeasonAwards
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -3647,6 +3647,16 @@ partial class _20261230120056_AddStaffSeasonAwards
                     .HasMaxLength(100)
                     .HasColumnType("nvarchar(100)");
 
+                b.Property<DateTime>("PeriodEnd")
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("datetime2")
+                    .HasColumnName("PeriodEnd");
+
+                b.Property<DateTime>("PeriodStart")
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("datetime2")
+                    .HasColumnName("PeriodStart");
+
                 b.Property<int>("Position")
                     .HasColumnType("int");
 
@@ -3659,6 +3669,17 @@ partial class _20261230120056_AddStaffSeasonAwards
                     .IsUnique();
 
                 b.ToTable("SeasonAwardBallots", "Event");
+
+                b.ToTable(tb => tb.IsTemporal(ttb =>
+                        {
+                            ttb.UseHistoryTable("SeasonAwardBallotsHistory", "Event");
+                            ttb
+                                .HasPeriodStart("PeriodStart")
+                                .HasColumnName("PeriodStart");
+                            ttb
+                                .HasPeriodEnd("PeriodEnd")
+                                .HasColumnName("PeriodEnd");
+                        }));
             });
 
         modelBuilder.Entity("GrifballWebApp.Domain.League.SeasonAwardVote", b =>
@@ -3687,6 +3708,16 @@ partial class _20261230120056_AddStaffSeasonAwards
                 b.Property<int?>("ModifiedByID")
                     .HasColumnType("int");
 
+                b.Property<DateTime>("PeriodEnd")
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("datetime2")
+                    .HasColumnName("PeriodEnd");
+
+                b.Property<DateTime>("PeriodStart")
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("datetime2")
+                    .HasColumnName("PeriodStart");
+
                 b.Property<int>("SeasonAwardBallotID")
                     .HasColumnType("int");
 
@@ -3708,6 +3739,17 @@ partial class _20261230120056_AddStaffSeasonAwards
                     {
                         t.HasCheckConstraint("CK_Event_SeasonAwardVotes_PlayerOrTeam", "(CandidateUserID IS NOT NULL AND CandidateTeamID IS NULL) OR (CandidateUserID IS NULL AND CandidateTeamID IS NOT NULL)");
                     });
+
+                b.ToTable(tb => tb.IsTemporal(ttb =>
+                        {
+                            ttb.UseHistoryTable("SeasonAwardVotesHistory", "Event");
+                            ttb
+                                .HasPeriodStart("PeriodStart")
+                                .HasColumnName("PeriodStart");
+                            ttb
+                                .HasPeriodEnd("PeriodEnd")
+                                .HasColumnName("PeriodEnd");
+                        }));
             });
 
         modelBuilder.Entity("GrifballWebApp.Domain.League.SeasonMatch", b =>

@@ -16,7 +16,7 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261230120134_AddStaffSeasonAwards";
+    public override string LastMigrationId => "20261230133500_AddStaffSeasonAwards";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -6017,6 +6017,16 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                     .HasColumnType("character varying(100)")
                     .UseCollation("case_insensitive");
 
+                b.Property<DateTime>("PeriodEnd")
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("timestamp with time zone")
+                    .HasComputedColumnSql("'infinity'::timestamp with time zone", true);
+
+                b.Property<DateTime>("PeriodStart")
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("timestamp with time zone")
+                    .HasDefaultValueSql("transaction_timestamp()");
+
                 b.Property<int>("Position")
                     .HasColumnType("integer");
 
@@ -6029,6 +6039,62 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.ToTable("SeasonAwardBallots", "Event");
+            });
+
+        modelBuilder.Entity("GrifballWebApp.Domain.League.SeasonAwardBallot.History", b =>
+            {
+                b.Property<int?>("Candidates")
+                    .HasColumnType("integer")
+                    .HasColumnName("Candidates");
+
+                b.Property<DateTime?>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("CreatedAt");
+
+                b.Property<int?>("CreatedByID")
+                    .HasColumnType("integer")
+                    .HasColumnName("CreatedByID");
+
+                b.Property<DateTime?>("ModifiedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("ModifiedAt");
+
+                b.Property<int?>("ModifiedByID")
+                    .HasColumnType("integer")
+                    .HasColumnName("ModifiedByID");
+
+                b.Property<string>("Name")
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)")
+                    .HasColumnName("Name")
+                    .UseCollation("case_insensitive");
+
+                b.Property<DateTime>("PeriodEnd")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTime>("PeriodStart")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("PeriodStart");
+
+                b.Property<int?>("Position")
+                    .HasColumnType("integer")
+                    .HasColumnName("Position");
+
+                b.Property<int?>("SeasonAwardBallotID")
+                    .HasColumnType("integer")
+                    .HasColumnName("SeasonAwardBallotID");
+
+                b.Property<int?>("SeasonID")
+                    .HasColumnType("integer")
+                    .HasColumnName("SeasonID");
+
+                b.HasIndex("SeasonAwardBallotID", "PeriodEnd");
+
+                b.HasIndex("SeasonID", "PeriodEnd");
+
+                b.ToTable("SeasonAwardBallotsHistory", "Event");
+
+                b.HasAnnotation("Grif:HistoryOf", "SeasonAwardBallots");
             });
 
         modelBuilder.Entity("GrifballWebApp.Domain.League.SeasonAwardVote", b =>
@@ -6057,6 +6123,16 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                 b.Property<int?>("ModifiedByID")
                     .HasColumnType("integer");
 
+                b.Property<DateTime>("PeriodEnd")
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("timestamp with time zone")
+                    .HasComputedColumnSql("'infinity'::timestamp with time zone", true);
+
+                b.Property<DateTime>("PeriodStart")
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("timestamp with time zone")
+                    .HasDefaultValueSql("transaction_timestamp()");
+
                 b.Property<int>("SeasonAwardBallotID")
                     .HasColumnType("integer");
 
@@ -6078,6 +6154,66 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                     {
                         t.HasCheckConstraint("CK_Event_SeasonAwardVotes_PlayerOrTeam", "(\"CandidateUserID\" IS NOT NULL AND \"CandidateTeamID\" IS NULL) OR (\"CandidateUserID\" IS NULL AND \"CandidateTeamID\" IS NOT NULL)");
                     });
+            });
+
+        modelBuilder.Entity("GrifballWebApp.Domain.League.SeasonAwardVote.History", b =>
+            {
+                b.Property<int?>("CandidateTeamID")
+                    .HasColumnType("integer")
+                    .HasColumnName("CandidateTeamID");
+
+                b.Property<int?>("CandidateUserID")
+                    .HasColumnType("integer")
+                    .HasColumnName("CandidateUserID");
+
+                b.Property<DateTime?>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("CreatedAt");
+
+                b.Property<int?>("CreatedByID")
+                    .HasColumnType("integer")
+                    .HasColumnName("CreatedByID");
+
+                b.Property<DateTime?>("ModifiedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("ModifiedAt");
+
+                b.Property<int?>("ModifiedByID")
+                    .HasColumnType("integer")
+                    .HasColumnName("ModifiedByID");
+
+                b.Property<DateTime>("PeriodEnd")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTime>("PeriodStart")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("PeriodStart");
+
+                b.Property<int?>("SeasonAwardBallotID")
+                    .HasColumnType("integer")
+                    .HasColumnName("SeasonAwardBallotID");
+
+                b.Property<int?>("SeasonAwardVoteID")
+                    .HasColumnType("integer")
+                    .HasColumnName("SeasonAwardVoteID");
+
+                b.Property<int?>("VoterUserID")
+                    .HasColumnType("integer")
+                    .HasColumnName("VoterUserID");
+
+                b.HasIndex("CandidateTeamID", "PeriodEnd");
+
+                b.HasIndex("CandidateUserID", "PeriodEnd");
+
+                b.HasIndex("SeasonAwardBallotID", "PeriodEnd");
+
+                b.HasIndex("SeasonAwardVoteID", "PeriodEnd");
+
+                b.HasIndex("VoterUserID", "PeriodEnd");
+
+                b.ToTable("SeasonAwardVotesHistory", "Event");
+
+                b.HasAnnotation("Grif:HistoryOf", "SeasonAwardVotes");
             });
 
         modelBuilder.Entity("GrifballWebApp.Domain.League.SeasonMatch", b =>

@@ -7,7 +7,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace GrifballWebApp.Migrations.Postgres.Migrations;
 
 /// <inheritdoc />
-public partial class _20261230120134_AddStaffSeasonAwards : Migration
+public partial class _20261230133500_AddStaffSeasonAwards : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -99,6 +99,8 @@ public partial class _20261230120134_AddStaffSeasonAwards : Migration
                 Name = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false, collation: "case_insensitive"),
                 Candidates = table.Column<int>(type: "integer", nullable: false),
                 Position = table.Column<int>(type: "integer", nullable: false),
+                PeriodEnd = table.Column<DateTime>(type: "timestamp with time zone", nullable: false, computedColumnSql: "'infinity'::timestamp with time zone", stored: true),
+                PeriodStart = table.Column<DateTime>(type: "timestamp with time zone", nullable: false, defaultValueSql: "transaction_timestamp()"),
                 CreatedByID = table.Column<int>(type: "integer", nullable: true),
                 ModifiedByID = table.Column<int>(type: "integer", nullable: true),
                 CreatedAt = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
@@ -117,6 +119,48 @@ public partial class _20261230120134_AddStaffSeasonAwards : Migration
             });
 
         migrationBuilder.CreateTable(
+            name: "SeasonAwardBallotsHistory",
+            schema: "Event",
+            columns: table => new
+            {
+                Candidates = table.Column<int>(type: "integer", nullable: true),
+                CreatedAt = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                CreatedByID = table.Column<int>(type: "integer", nullable: true),
+                ModifiedAt = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                ModifiedByID = table.Column<int>(type: "integer", nullable: true),
+                Name = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: true, collation: "case_insensitive"),
+                PeriodEnd = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                PeriodStart = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                Position = table.Column<int>(type: "integer", nullable: true),
+                SeasonAwardBallotID = table.Column<int>(type: "integer", nullable: true),
+                SeasonID = table.Column<int>(type: "integer", nullable: true)
+            },
+            constraints: table =>
+            {
+            });
+
+        migrationBuilder.CreateTable(
+            name: "SeasonAwardVotesHistory",
+            schema: "Event",
+            columns: table => new
+            {
+                CandidateTeamID = table.Column<int>(type: "integer", nullable: true),
+                CandidateUserID = table.Column<int>(type: "integer", nullable: true),
+                CreatedAt = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                CreatedByID = table.Column<int>(type: "integer", nullable: true),
+                ModifiedAt = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                ModifiedByID = table.Column<int>(type: "integer", nullable: true),
+                PeriodEnd = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                PeriodStart = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                SeasonAwardBallotID = table.Column<int>(type: "integer", nullable: true),
+                SeasonAwardVoteID = table.Column<int>(type: "integer", nullable: true),
+                VoterUserID = table.Column<int>(type: "integer", nullable: true)
+            },
+            constraints: table =>
+            {
+            });
+
+        migrationBuilder.CreateTable(
             name: "SeasonAwardVotes",
             schema: "Event",
             columns: table => new
@@ -127,6 +171,8 @@ public partial class _20261230120134_AddStaffSeasonAwards : Migration
                 VoterUserID = table.Column<int>(type: "integer", nullable: false),
                 CandidateUserID = table.Column<int>(type: "integer", nullable: true),
                 CandidateTeamID = table.Column<int>(type: "integer", nullable: true),
+                PeriodEnd = table.Column<DateTime>(type: "timestamp with time zone", nullable: false, computedColumnSql: "'infinity'::timestamp with time zone", stored: true),
+                PeriodStart = table.Column<DateTime>(type: "timestamp with time zone", nullable: false, defaultValueSql: "transaction_timestamp()"),
                 CreatedByID = table.Column<int>(type: "integer", nullable: true),
                 ModifiedByID = table.Column<int>(type: "integer", nullable: true),
                 CreatedAt = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
@@ -173,6 +219,18 @@ public partial class _20261230120134_AddStaffSeasonAwards : Migration
             unique: true);
 
         migrationBuilder.CreateIndex(
+            name: "IX_SeasonAwardBallotsHistory_SeasonAwardBallotID_PeriodEnd",
+            schema: "Event",
+            table: "SeasonAwardBallotsHistory",
+            columns: new[] { "SeasonAwardBallotID", "PeriodEnd" });
+
+        migrationBuilder.CreateIndex(
+            name: "IX_SeasonAwardBallotsHistory_SeasonID_PeriodEnd",
+            schema: "Event",
+            table: "SeasonAwardBallotsHistory",
+            columns: new[] { "SeasonID", "PeriodEnd" });
+
+        migrationBuilder.CreateIndex(
             name: "IX_SeasonAwardVotes_CandidateTeamID",
             schema: "Event",
             table: "SeasonAwardVotes",
@@ -196,13 +254,59 @@ public partial class _20261230120134_AddStaffSeasonAwards : Migration
             schema: "Event",
             table: "SeasonAwardVotes",
             column: "VoterUserID");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_SeasonAwardVotesHistory_CandidateTeamID_PeriodEnd",
+            schema: "Event",
+            table: "SeasonAwardVotesHistory",
+            columns: new[] { "CandidateTeamID", "PeriodEnd" });
+
+        migrationBuilder.CreateIndex(
+            name: "IX_SeasonAwardVotesHistory_CandidateUserID_PeriodEnd",
+            schema: "Event",
+            table: "SeasonAwardVotesHistory",
+            columns: new[] { "CandidateUserID", "PeriodEnd" });
+
+        migrationBuilder.CreateIndex(
+            name: "IX_SeasonAwardVotesHistory_SeasonAwardBallotID_PeriodEnd",
+            schema: "Event",
+            table: "SeasonAwardVotesHistory",
+            columns: new[] { "SeasonAwardBallotID", "PeriodEnd" });
+
+        migrationBuilder.CreateIndex(
+            name: "IX_SeasonAwardVotesHistory_SeasonAwardVoteID_PeriodEnd",
+            schema: "Event",
+            table: "SeasonAwardVotesHistory",
+            columns: new[] { "SeasonAwardVoteID", "PeriodEnd" });
+
+        migrationBuilder.CreateIndex(
+            name: "IX_SeasonAwardVotesHistory_VoterUserID_PeriodEnd",
+            schema: "Event",
+            table: "SeasonAwardVotesHistory",
+            columns: new[] { "VoterUserID", "PeriodEnd" });
+
+        migrationBuilder.Sql("CALL public.grif_enable_versioning('\"Event\".\"SeasonAwardBallots\"');");
+
+        migrationBuilder.Sql("CALL public.grif_enable_versioning('\"Event\".\"SeasonAwardVotes\"');");
     }
 
     /// <inheritdoc />
     protected override void Down(MigrationBuilder migrationBuilder)
     {
+        migrationBuilder.Sql("CALL public.grif_disable_versioning('\"Event\".\"SeasonAwardVotes\"');");
+
+        migrationBuilder.Sql("CALL public.grif_disable_versioning('\"Event\".\"SeasonAwardBallots\"');");
+
+        migrationBuilder.DropTable(
+            name: "SeasonAwardBallotsHistory",
+            schema: "Event");
+
         migrationBuilder.DropTable(
             name: "SeasonAwardVotes",
+            schema: "Event");
+
+        migrationBuilder.DropTable(
+            name: "SeasonAwardVotesHistory",
             schema: "Event");
 
         migrationBuilder.DropTable(
