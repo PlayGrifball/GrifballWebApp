@@ -35,6 +35,26 @@ They are the season's settings (`BidDraft.Rules`), and start as the league ran i
   open it again (`BidDraft.EndedByStaff`). A player with a bid on them who is made a captain has it taken away.
 - **Merged accounts.** What a player is worth and the bid on them go to the account kept, but a captain's money stays what it was once
   the draft has started.
+- **Undoing a merge** (`UserMergeAuditService.Undo`) puts a bid back as it was, but its time starts over (as when the captains are
+  locked again), under the season's draft lock: no sale of it happens at once because its old end time has long passed. A merge that
+  is refused after the draft locks are held, because a sale finished meanwhile, throws `MergeRacedException` (not
+  `MergeConflictException`, which callers take to mean nothing changed): the rollback is left to whoever began the transaction.
+
+## On the draft board
+
+- **Order.** A captain sees their own team's highest bids first, then the open bids by the time left, then the players without a
+  bid by name; staff and visitors the same without the first group. The cards are put in that order again only while nothing on the
+  board is being touched or typed in (a finger down, a bid's box with the focus, a question open), so none jumps under a finger.
+- **Search.** A box finds a gamertag among the players listed.
+- **The question.** A bid isn't sent at once: "Bid 120 on Ace?" with Bid and Cancel and what is left afterwards (Enter in the box
+  asks, the focus goes to Bid, Escape cancels). The question follows the board: when the bid can no longer be made it says why
+  and Bid is off. After a bid the number in the box is held (see the next point) while the box has the focus.
+- **Lead lost.** A captain whose team loses the lead on a player sees a notice at once, wherever they are on the board (announced to
+  screen readers): the player, the new bid, the time left, and a button to the player's card. It goes when dismissed or when the
+  team leads again. Not on Discord yet.
+- **The team's money** (left, places, highest next bid) stays in view while scrolling on a phone.
+- **Before the captains are locked,** staff see what doesn't fit, in numbers ("38 players for 42 places", no captains, captains with
+  no value); locking is still allowed.
 
 ## Where it runs
 
