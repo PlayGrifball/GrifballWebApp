@@ -227,4 +227,59 @@ internal sealed class SeasonAwardVotingServiceUnitTests : ApplicationDbContextTe
             Assert.That(closed!.Message, Is.EqualTo("Voting on awards is closed."));
         }
     }
+
+    [Test]
+    public async Task Staff_CanCount_VotingWhoseTimeHasPassed_WhenTheJobHasNot()
+    {
+        await OpenAsync();
+        await _service.CastAsync(1, 1, ForPlayer("MVP", 2));
+        _time.Advance(TimeSpan.FromDays(3));
+
+        await _service.CloseAsync(1);
+
+        var awards = await new SeasonAwardService(Context, new GrifballWebApp.Application.Stats.SeasonStatsService(Context, _time), _locks).GetAsync(1);
+        Assert.That(awards.Select(a => (a.Name, a.IsPublished)), Is.EqualTo(new List<(string, bool)> { ("MVP", false) }));
+    }
+
+    [Test]
+    public async Task TheStateSaysWhenVotingClosed_AndWhetherItWasCounted()
+    {
+        await OpenAsync();
+        await _service.CloseAsync(1);
+
+        var json = System.Text.Json.JsonSerializer.Serialize(await _service.GetAsync(1), new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+
+        Assert.That(json, Does.Contain("\"closedAt\":\"2026-06-01T12:00:00").And.Contain("\"isCounted\":true"));
+    }
+
+    [Test]
+    public async Task OneSeasonThatCannotBeCounted_DoesNotStopTheOthers_AndNamesThatTieAreTold_Apart()
+    {
+        Context.Seasons.Add(Season.Seed(seasonName: "Twins", seasonID: 2));
+        Context.Teams.AddRange(Team.Seed(teamName: "Gold", seasonID: 2, teamID: 20), Team.Seed(teamName: "Green", seasonID: 2, teamID: 21));
+        Context.Users.AddRange(User.Seed(userName: "t1", displayName: "Twin", id: 5), User.Seed(userName: "t2", displayName: "Twin", id: 6));
+        await Context.SaveChangesAsync();
+        Context.Set<TeamPlayer>().AddRange(TeamPlayer.Seed(teamID: 20, userID: 5), TeamPlayer.Seed(teamID: 21, userID: 6));
+        await Context.SaveChangesAsync();
+        foreach (var season in new[] { 1, 2 })
+        {
+            await _service.SetUpAsync(season, new SetUpAwardVoteRequestDto { Name = "MVP", Candidates = AwardCandidates.Player });
+            await _service.OpenAsync(season, Now.AddDays(2));
+        }
+        await _service.CastAsync(2, 5, ForPlayer("MVP", 6));
+        await _service.CastAsync(2, 6, ForPlayer("MVP", 5));
+        await _service.CastAsync(1, 1, ForPlayer("MVP", 2));
+        _time.Advance(TimeSpan.FromDays(3));
+
+        var counted = 0;
+        Assert.DoesNotThrowAsync(async () => counted = await _service.CloseDueAsync());
+
+        var awards = new SeasonAwardService(Context, new GrifballWebApp.Application.Stats.SeasonStatsService(Context, _time), _locks);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(counted, Is.EqualTo(2));
+            Assert.That((await awards.GetAsync(2)).Single().Winners.Select(w => w.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count(), Is.EqualTo(2));
+            Assert.That((await awards.GetAsync(1)).Single().Winners.Single().Name, Is.EqualTo("Bravo"));
+        }
+    }
 }

@@ -41,11 +41,33 @@ describe('AwardVotingComponent', () => {
     expect(radios.map(r => r.checked)).toEqual([false, true, false]);
   });
 
-  it('votes for the option picked', () => {
+  it('only picks on a change (arrow keys move through the options), and casts the vote on Save', () => {
     voting.set(open(true));
     fixture.detectChanges();
-    el().querySelectorAll<HTMLInputElement>('input[type=radio]')[0].dispatchEvent(new Event('change'));
-    expect(store.cast).toHaveBeenCalledWith(open(true).awards[0], open(true).awards[0].options[0]);
+    const radios = () => Array.from(el().querySelectorAll<HTMLInputElement>('input[type=radio]'));
+
+    radios()[0].dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(store.cast).not.toHaveBeenCalled();
+    expect(radios().map(r => r.checked)).toEqual([true, false, false]);
+
+    const save = el().querySelector<HTMLButtonElement>('button[aria-label="Save your vote for MVP"]')!;
+    save.click();
+    expect(store.cast).toHaveBeenCalledOnceWith(open(true).awards[0], open(true).awards[0].options[0], jasmine.any(Function));
+  });
+
+  it('shows the saved vote again when the vote is refused', () => {
+    voting.set(open(true));
+    store.cast.and.callFake(((...args: unknown[]) => (args[2] as ((saved: boolean) => void) | undefined)?.(false)) as never);
+    fixture.detectChanges();
+    const radios = () => Array.from(el().querySelectorAll<HTMLInputElement>('input[type=radio]'));
+
+    radios()[0].dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    el().querySelector<HTMLButtonElement>('button[aria-label="Save your vote for MVP"]')!.click();
+    fixture.detectChanges();
+
+    expect(radios().map(r => r.checked)).toEqual([false, true, false]);
   });
 
   it('finds a player by what is typed', () => {

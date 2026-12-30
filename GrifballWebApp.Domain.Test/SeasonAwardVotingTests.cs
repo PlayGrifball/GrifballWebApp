@@ -316,4 +316,47 @@ public class SeasonAwardVotingTests
 
         Assert.That(_season.MergeVotes(8, 9), Is.Zero);
     }
+
+    [Test]
+    public void CloseVoting_CountsVotingWhoseTimeHasPassed_NotYetCountedByTheJob()
+    {
+        Open(("MVP", AwardCandidates.Player));
+        Vote(1, "MVP", user: 3);
+
+        var result = _season.CloseVoting(Closes.AddHours(5), _roll);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result, Is.EqualTo(AwardVotingResult.Done));
+            Assert.That(_season.AwardVotingClosedAt, Is.EqualTo(Closes), "Closed at its closing time, as the job does");
+            Assert.That(_season.Awards.Select(a => (a.Name, a.WinnerName, a.IsDraft)), Is.EqualTo(new List<(string, string, bool)> { ("MVP", "Charlie", true) }));
+        }
+    }
+
+    [Test]
+    public void ATieOfPlayersListedByTheSameName_IsCountedWithNamesThatDiffer()
+    {
+        var twins = new VotingRoll(
+            new Dictionary<int, VotingPlayer> { [1] = new("Twin", _red), [2] = new("Twin", _blue) },
+            new Dictionary<int, Team> { [1] = _red, [2] = _blue });
+        Open(("MVP", AwardCandidates.Player));
+        _season.CastVote(1, "MVP", 2, null, twins, Now.AddHours(1));
+        _season.CastVote(2, "MVP", 1, null, twins, Now.AddHours(1));
+
+        _season.CloseVoting(Now.AddDays(1), twins);
+
+        Assert.That(_season.Awards.Select(a => a.WinnerName).Distinct(StringComparer.OrdinalIgnoreCase).Count(), Is.EqualTo(2));
+    }
+
+    [Test]
+    public void Votes_AreSecret_ButTheWinnersAreDrafts_NoLiveTopicNamesThem()
+    {
+        Open(("MVP", AwardCandidates.Player));
+        Vote(1, "MVP", user: 3);
+        _season.CloseVoting(Now.AddHours(2), _roll);
+
+        var changed = Events(_season).OfType<SeasonAwardsChanged>().Single();
+
+        Assert.That(changed.UserIDs, Is.Null.Or.Empty, "A draft is staff's alone: the winners' live topics are public, so they are not named");
+    }
 }

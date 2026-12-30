@@ -305,4 +305,23 @@ public class SeasonStaffAwardTests
             Assert.That(Events(season).OfType<SeasonAwardsChanged>().Single().UserIDs, Is.EquivalentTo(new List<int> { 1, 3 }));
         }
     }
+
+    [Test]
+    public void ADraftNamesNoPlayerInItsEvent_ButAPublishedAwardsChangeDoes()
+    {
+        var season = Season.Seed("Spring", seasonID: 7);
+        season.GiveAward("MVP", [new SeasonAwardWinner("MVP", "Alpha", 1, null)]);
+        season.ChangeAward("MVP", "MVP", [new SeasonAwardWinner("MVP", "Bravo", 2, null)]);
+        season.PublishAwards();
+        season.ChangeAward("MVP", "MVP", [new SeasonAwardWinner("MVP", "Charlie", 3, null)]);
+
+        var changes = Events(season).OfType<SeasonAwardsChanged>().ToList();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(changes[0].UserIDs, Is.Null.Or.Empty, "Given as a draft");
+            Assert.That(changes[1].UserIDs, Is.Null.Or.Empty, "Changed as a draft");
+            Assert.That(changes[2].UserIDs, Is.EquivalentTo(new List<int> { 2, 3 }), "Changed once published: its old and new winners");
+        }
+    }
 }

@@ -370,4 +370,17 @@ internal sealed class SeasonDashboardServiceUnitTests : ApplicationDbContextTest
             Assert.That((await Get())!.Checklist.Last().Link, Is.EqualTo($"/seasonAwardsEdit/{added.SeasonID}"));
         }
     }
+
+    [Test]
+    public async Task Ended_WithAwardsPutToTheVoteButNeverOpened_StillAsksForThem_AndSaysWhichStepIsMissing()
+    {
+        var added = await AddSeason(-200);
+        var loaded = await Context.Seasons.WithVoting().SingleAsync(s => s.SeasonID == added.SeasonID);
+        loaded.SetUpVoting("MVP", AwardCandidates.Player);
+        await Context.SaveChangesAsync();
+
+        var last = Checks((await Get())!).Last();
+
+        Assert.That((last.Item2, last.Item3), Is.EqualTo((false, (string?)"voting not opened")));
+    }
 }

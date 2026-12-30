@@ -226,4 +226,66 @@ public class AwardCommandsUnitTests : SqliteGrifballContextFixture
         Db.ChangeTracker.Clear();
         Assert.That(await Db.Set<SeasonAwardVote>().CountAsync(), Is.Zero);
     }
+
+    [Test]
+    public async Task ATeamAward_IsNotVotedForByAPlayersPickedId_AndNamesTheChoice()
+    {
+        await OpenBothAwards();
+        var bravo = await Db.Users.AsNoTracking().SingleAsync(u => u.UserName == "Bravo" || u.DisplayName == "Bravo");
+        // A player picked from the list arrives as id:<userID>: for a team award that must not be read as a team's ID
+        var clash = Player(1);
+        await Votes().Cast(clash.Context, SeasonName, "Best Team",  id:{bravo.Id}");
+        var typed = Player(1);
+        await Votes().Cast(typed.Context, SeasonName, "Best Team", "Blue");
+
+        Db.ChangeTracker.Clear();
+        var votes = await Db.Set<SeasonAwardVote>().AsNoTracking().ToListAsync();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(Said(clash), Does.Not.Contain("is in"));
+            Assert.That(Said(typed), Does.Contain("Blue").And.Contain("is in"), "The reply names the choice");
+            Assert.That(votes.Select(v => v.CandidateTeamID), Is.EqualTo(new List<int?> { _blue.TeamID }));
+        }
+    }
+
+    [Test]
+    public async Task ATeamAward_AcceptsTheSeasonsOwnTeam_WhenALaterSeasonHasOneOfTheSameName()
+    {
+        await OpenBothAwards();
+        var later = await AddSeason("Spring");
+        await AddTeam(later, "Red");
+
+        var discord = Player(1);
+        await Votes().Cast(discord.Context, SeasonName, "Best Team", "Red");
+
+        Assert.That(Said(discord), Does.Contain("Red").And.Contain("is in"));
+    }
+
+    [Test]
+    public async Task Give_PrefersTheSeasonsTeamOfThatExactName_ToAPlayerWhoseGamertagContainsIt_AndNamesTheWinners()
+    {
+        await AddUser(5, "Blueberry");
+        var give = Staff();
+        await Awards().Give(give.Context, SeasonName, "Best Team", "Blue", null);
+        var list = Staff();
+        await Awards().List(list.Context, SeasonName);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(Said(give), Does.Contain("Winners: Blue"));
+            Assert.That(list.Embed().Description, Does.Contain("**Best Team**: Blue").And.Not.Contain("Blueberry"));
+        }
+    }
+
+    [Test]
+    public async Task Close_WithoutConfirmation_ExplainsAndChangesNothing()
+    {
+        await OpenBothAwards();
+
+        var discord = Staff();
+        await Awards().Close(discord.Context, SeasonName);
+
+        Assert.That((Said(discord), (await Voting().GetAsync(_season.SeasonID)).Stage), Is.EqualTo((Said(discord), AwardVotingStage.Open)));
+        Assert.That(Said(discord), Does.Contain("for good").And.Contain("confirm"));
+    }
 }

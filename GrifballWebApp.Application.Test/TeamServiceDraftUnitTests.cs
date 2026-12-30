@@ -136,9 +136,51 @@ internal sealed class TeamServiceDraftUnitTests : ApplicationDbContextTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(ex!.Message, Does.StartWith("Award voting has opened"));
+            Assert.That(ex!.Message, Does.StartWith("Award voting is open"));
             Assert.That(await Context.Teams.CountAsync(), Is.EqualTo(1));
         }
+    }
+
+    private async Task<Team> ACaptainedTeam()
+    {
+        await SeedSeasonUser(1, "alice");
+        Context.Add(SeasonSignup.Seed(SeasonID, 1));
+        await Context.SaveChangesAsync();
+        await _service.AddCaptain(new CaptainPlacementDto { SeasonID = SeasonID, PersonID = 1, OrderNumber = 1 }, resortOnly: false);
+        return await Context.Teams.SingleAsync();
+    }
+
+    [Test]
+    public async Task RemoveCaptain_AfterTheVotesAreCounted_GoesOn_AndTheVotesForTheTeamGo()
+    {
+        var team = await ACaptainedTeam();
+        var season = await Context.Seasons.Include(s => s.Awards).Include(s => s.Ballots).ThenInclude(b => b.Votes).FirstAsync(s => s.SeasonID == SeasonID);
+        var roll = new VotingRoll(new Dictionary<int, VotingPlayer> { [1] = new("alice", team) }, new Dictionary<int, Team> { [team.TeamID] = team });
+        var now = DateTime.UtcNow;
+        season.SetUpVoting("Best Team", AwardCandidates.Team);
+        season.OpenVoting(now.AddDays(1), now);
+        season.CastVote(1, "Best Team", null, team.TeamID, roll, now);
+        // Counted with nobody on the roll: no winner, so no award names the team, but the vote for it stays
+        season.CloseVoting(now, new VotingRoll(new Dictionary<int, VotingPlayer>(), roll.Teams));
+        await Context.SaveChangesAsync();
+        Context.ChangeTracker.Clear();
+
+        await _service.RemoveCaptain(new RemoveCaptainDto { SeasonID = SeasonID, PersonID = 1 });
+
+        Assert.That(await Context.Teams.CountAsync(), Is.Zero);
+    }
+
+    [Test]
+    public async Task RemoveCaptain_OfATeamAnAwardNames_IsRefusedInWords()
+    {
+        var team = await ACaptainedTeam();
+        var season = await Context.Seasons.Include(s => s.Awards).Include(s => s.Ballots).FirstAsync(s => s.SeasonID == SeasonID);
+        season.GiveAward("Best Team", [new SeasonAwardWinner("Best Team", "Team", null, team)]);
+        await Context.SaveChangesAsync();
+
+        var ex = await Assert.ThrowsAsync<TeamServiceException>(() => _service.RemoveCaptain(new RemoveCaptainDto { SeasonID = SeasonID, PersonID = 1 }));
+
+        Assert.That(ex!.Message, Does.Contain("Best Team").And.Contain("names this team"));
     }
 
     [Test]

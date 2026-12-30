@@ -68,6 +68,20 @@ public class SeasonAwardsPostsTests : SqliteContextFixture
             .Returns(_ => new[] { message }.ToAsyncEnumerable());
     }
 
+    private void BotPostedWith(string content, string description)
+    {
+        var embed = Substitute.For<IDiscordEmbed>();
+        embed.Description.Returns(description);
+        var message = Substitute.For<IDiscordRestMessage>();
+        message.Id.Returns(56UL);
+        message.Author.Id.Returns(BotId);
+        message.Content.Returns(content);
+        message.Embeds.Returns([embed]);
+        message.CreatedAt.Returns(new DateTimeOffset(Now).AddSeconds(2));
+        _discord.GetMessagesAsync(EventsChannel, Arg.Any<PaginationProperties<ulong>>(), Arg.Any<RestRequestProperties>())
+            .Returns(_ => new[] { message }.ToAsyncEnumerable());
+    }
+
     private async Task<Season> AddSeason(bool isPublic)
     {
         var season = Season.Seed(seasonName: "Winter", seasonID: 12);
@@ -218,5 +232,25 @@ public class SeasonAwardsPostsTests : SqliteContextFixture
     public void EachHandler_HasItsKind()
     {
         Assert.That((AwardsHandler().Kind, VotingHandler().Kind), Is.EqualTo((EventsOutbox.SeasonAwards, EventsOutbox.AwardVoting)));
+    }
+
+    [Test]
+    public async Task AwardsRetried_AreNotTakenForAnotherAwardsPostOfTheSameSeason()
+    {
+        BotPostedWith("Winter awards: https://grif.test/season/12", "**Rookie**: Bravo");
+
+        await AwardsHandler().HandleAsync(Message(EventsOutbox.SeasonAwards, new SeasonAwardsAnnouncement(12, "Winter", ["**MVP**: Alpha"]), attempts: 2), Context, CancellationToken.None);
+
+        await _discord.Received(1).SendMessageAsync(EventsChannel, Arg.Any<MessageProperties>(), Arg.Any<RestRequestProperties>(), Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task AwardsRetried_FindTheirOwnPost_ByItsWinnersToo()
+    {
+        BotPostedWith("Winter awards: https://grif.test/season/12", "**MVP**: Alpha");
+
+        await AwardsHandler().HandleAsync(Message(EventsOutbox.SeasonAwards, new SeasonAwardsAnnouncement(12, "Winter", ["**MVP**: Alpha"]), attempts: 2), Context, CancellationToken.None);
+
+        await _discord.DidNotReceiveWithAnyArgs().SendMessageAsync(default, default!, default, default);
     }
 }
