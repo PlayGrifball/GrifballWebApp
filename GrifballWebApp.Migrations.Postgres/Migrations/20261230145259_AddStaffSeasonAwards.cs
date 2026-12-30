@@ -7,7 +7,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace GrifballWebApp.Migrations.Postgres.Migrations;
 
 /// <inheritdoc />
-public partial class _20261230133500_AddStaffSeasonAwards : Migration
+public partial class _20261230145259_AddStaffSeasonAwards : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
