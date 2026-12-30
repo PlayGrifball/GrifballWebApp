@@ -13,6 +13,8 @@ using GrifballWebApp.Domain.Shared;
 using GrifballWebApp.Domain.Test;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.AI;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
 
@@ -264,6 +266,122 @@ internal sealed class TradeServiceUnitTests : ApplicationDbContextTests
         {
             Assert.That(await Context.Teams.AnyAsync(t => t.TeamID == Blues), Is.False);
             Assert.That(await Context.Trades.AnyAsync(), Is.False);
+        }
+    }
+
+    // The review's findings (#902)
+
+    [Test]
+    public async Task Trades_CloseOnceABracketMatchHasAGame_BeforeAnyResult()
+    {
+        await AddMatch(bracket: false, played: false);
+        await AddMatch(bracket: true, played: false);
+        var bracketMatch = await Context.SeasonMatches.SingleAsync(m => m.BracketMatch != null);
+        bracketMatch.AddGame(Domain.Archive.RecordedGame.Seed("playoffs/1", seasonID: SeasonID), 1);
+        await Context.SaveChangesAsync();
+        Context.ChangeTracker.Clear();
+
+        Assert.That((await _service.TeamAsync(Reds, TradeViewer.Staff))!.WhyClosed, Is.EqualTo(Trade.PlayoffsStarted), "1-0 in a playoff series, a regular match never played");
+    }
+
+    /// <summary>The Greens, whose captain is <see cref="Staff"/>.</summary>
+    private const int Greens = 30, Green = 8;
+
+    private async Task AddGreens()
+    {
+        Context.Users.Add(User.Seed(userName: "green", displayName: "Green", id: Green));
+        await Context.SaveChangesAsync();
+        await AddTeam("Greens", Greens, Staff, Green);
+        Context.ChangeTracker.Clear();
+    }
+
+    [Test]
+    public async Task AnOfferThatCantHappenAnyMore_BlocksNoOtherTeams()
+    {
+        await AddGreens();
+        await Offer();
+        // Red is on the Greens now: the Reds' offer of them is dead, and the Greens' captain can't even see it
+        var teams = await Context.Teams.Include(t => t.TeamPlayers).ToListAsync();
+        teams.Single(t => t.TeamID == Reds).Leave(Red, RosterLeave.Traded, Now);
+        teams.Single(t => t.TeamID == Greens).Join(Red, RosterJoin.Traded, Now);
+        await Context.SaveChangesAsync();
+        Context.ChangeTracker.Clear();
+
+        Assert.That(async () => await Offer(by: Staff), Throws.Nothing);
+    }
+
+    [Test]
+    public async Task NotesTooLong_AreRefused_AndTheTradeStillWaits()
+    {
+        var id = await Accepted();
+
+        var refused = await Refused(() => _service.DecideAsync(id, Approval(new string('x', Trade.NotesMaxLength + 1)), Staff));
+
+        Context.ChangeTracker.Clear();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(refused, Is.EqualTo((StatusCodes.Status400BadRequest, "Notes are at most 1000 characters.")));
+            Assert.That((await Saved(id)).Status, Is.EqualTo(TradeStatus.Accepted));
+        }
+    }
+
+    [Test]
+    public async Task Trades_OpenOnceTheDraftIsOver()
+    {
+        async Task<string?> Closed() => (await _service.TeamAsync(Reds, new TradeViewer(RedCap, false)))!.WhyClosed;
+        // The draft has started, the season not yet; everyone signed up is on a team but one
+        var season = await Context.Seasons.SingleAsync();
+        season.ScheduleSeeded(Now.AddDays(-30), Now.AddDays(-20), Now.AddDays(-1), Now.AddDays(5), Now.AddDays(60));
+        season.LockCaptains(true);
+        foreach (var user in new[] { Red, Blue, Staff })
+            Context.SeasonSignups.Add(SeasonSignup.Seed(SeasonID, user));
+        await Context.SaveChangesAsync();
+        Context.ChangeTracker.Clear();
+        var drafting = await Closed();
+        var refused = await Refused(() => Offer());
+        (await Context.Teams.Include(t => t.TeamPlayers).SingleAsync(t => t.TeamID == Reds)).Draft(Staff);
+        await Context.SaveChangesAsync();
+        Context.ChangeTracker.Clear();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(drafting, Is.EqualTo("The draft isn't over yet: trades open once it is."));
+            Assert.That(refused, Is.EqualTo((StatusCodes.Status400BadRequest, drafting)));
+            Assert.That(await Closed(), Is.Null, "the last pick is made");
+        }
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task ANewCaptain_ClosesTheTeamsOpenTrades_AsBothCaptainsNoLongerAgree(bool accepted)
+    {
+        var id = accepted ? await Accepted() : await Offer();
+        Context.ChangeTracker.Clear();
+
+        await new RosterService(Context, _locks, _time).ChangeCaptainAsync(Blues, Blue);
+
+        Context.ChangeTracker.Clear();
+        Assert.That((await Saved(id)).IsOpen, Is.False);
+    }
+
+    [Test]
+    public async Task InAChat_ARefusedTradeSaysWhy()
+    {
+        await using var services = new ServiceCollection().AddSingleton(_service).BuildServiceProvider();
+        var tools = GrifTools.AIFunctions(services.GetRequiredService<IServiceScopeFactory>(), new ToolCaller(Red, [SiteRoles.Player]),
+            GrifTools.PrivateChat, approveChanges: false).Cast<AIFunction>().ToList();
+
+        var answer = await tools.Single(t => t.Name == "offer_trade").InvokeAsync(new AIFunctionArguments
+        {
+            ["seasonID"] = SeasonID,
+            ["playerUserID"] = Red,
+            ["otherPlayerUserID"] = Blue,
+        });
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(answer?.ToString(), Is.EqualTo($"Refused: {TradeService.NotYourTeam}"));
+            Assert.That(tools.Select(t => t.Name), Does.Contain("get_team_trades"), "how a chat finds a trade's ID, and the players'");
         }
     }
 

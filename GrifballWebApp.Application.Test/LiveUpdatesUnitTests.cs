@@ -29,7 +29,7 @@ internal sealed class LiveUpdatesUnitTests : ApplicationDbContextTests
     private static readonly string[] NoRoles = [];
     private static readonly string[] Commissioner = [SiteRoles.Commissioner];
     private static readonly string[] PlayerRole = [SiteRoles.Player];
-    private static readonly string[] ADraftPick = ["season:5", "teams:5", "team:3", "bracket:5", "draft:5", "player:7"];
+    private static readonly string[] ADraftPick = ["season:5", "teams:5", "team:3", "bracket:5", "draft:5", "player:7", "staff:trades"];
     private static readonly string[] AResult = ["seasons", "season:5", "bracket:5", "teams:5", "seasonmatch:11", "team:1", "team:2"];
     private static readonly string[] ASpot = ["queue", "queue:me@7"];
     private static readonly string[] HandlersInOrder = ["failing", "own", "every", "failing", "own", "every"];
@@ -380,11 +380,11 @@ internal sealed class LiveUpdatesUnitTests : ApplicationDbContextTests
         yield return Case(new TeamFormed(team), "season:5 teams:5 team:3 bracket:5 draft:5");
         yield return Case(new TeamDisbanded(team, [7, 8]), "season:5 teams:5 team:3 bracket:5 draft:5 player:7 player:8");
         yield return Case(new TeamRenamed(team), "season:5 teams:5 team:3 bracket:5 draft:5");
-        yield return Case(new TeamCaptainChanged(team), "season:5 teams:5 team:3 bracket:5 draft:5");
-        yield return Case(new TeamRosterChanged(team, [7, 7]), "season:5 teams:5 team:3 bracket:5 draft:5 player:7");
+        yield return Case(new TeamCaptainChanged(team), "season:5 teams:5 team:3 bracket:5 draft:5 staff:trades");
+        yield return Case(new TeamRosterChanged(team, [7, 7]), "season:5 teams:5 team:3 bracket:5 draft:5 player:7 staff:trades");
         yield return Case(new PlayerDrafted(team, 7, 1, 2), "season:5 teams:5 team:3 bracket:5 draft:5 player:7");
-        yield return Case(new PlayerJoinedTeam(team, 7, RosterJoin.AddedByStaff), "season:5 teams:5 team:3 bracket:5 draft:5 player:7");
-        yield return Case(new PlayerLeftTeam(team, 7, RosterLeave.Banned), "season:5 teams:5 team:3 bracket:5 draft:5 player:7");
+        yield return Case(new PlayerJoinedTeam(team, 7, RosterJoin.AddedByStaff), "season:5 teams:5 team:3 bracket:5 draft:5 player:7 staff:trades");
+        yield return Case(new PlayerLeftTeam(team, 7, RosterLeave.Banned), "season:5 teams:5 team:3 bracket:5 draft:5 player:7 staff:trades");
         yield return Case(new PlayerUndrafted(team, 7, 2), "season:5 teams:5 team:3 bracket:5 draft:5 player:7");
         yield return Case(new PickMoved(team, other, 7, 1, 2, 3), "season:5 teams:5 team:3 bracket:5 draft:5 player:7 team:4");
         yield return Case(new TeamTimeslotsChanged(team), "season:5 team:3");

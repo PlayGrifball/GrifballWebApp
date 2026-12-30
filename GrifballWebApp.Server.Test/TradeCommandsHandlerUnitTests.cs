@@ -194,6 +194,29 @@ public class TradeCommandsHandlerUnitTests : SqliteGrifballContextFixture
     }
 
     [Test]
+    public async Task Mine_PutsTheTradesToAnswerFirst_BeforeTheCaptainsOwnLaterOffers()
+    {
+        var toAnswer = await Offered();
+        for (var i = 0; i < 5; i++)
+        {
+            var player = await AddUser((ulong)(100 + i), $"Extra{i}");
+            var blues = await Db.Teams.Include(t => t.TeamPlayers).SingleAsync(t => t.TeamID == _blues.TeamID);
+            blues.Draft(player.Id);
+            await Db.SaveChangesAsync();
+            await _trades.OfferAsync(_season.SeasonID, new OfferTradeDto { PlayerUserID = player.Id, OtherPlayerUserID = _users[Red] }, _users[BlueCap]);
+            Db.ChangeTracker.Clear();
+        }
+
+        var mine = await Run(BlueCap, d => Handler().Mine(d.Context));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(mine.Embed().Description, Does.StartWith($"**#{toAnswer}**"));
+            Assert.That(Buttons(mine).Take(2), Is.EqualTo(AnswerButtons));
+        }
+    }
+
+    [Test]
     public async Task Decline_And_Withdraw_EndIt()
     {
         var declined = await Offered();

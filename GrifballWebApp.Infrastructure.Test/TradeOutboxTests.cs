@@ -140,6 +140,44 @@ public class TradeOutboxTests : SqliteContextFixture
     }
 
     [Test]
+    public async Task ThePost_IsEnded_LongAfterItsOutboxRowIsGone()
+    {
+        var trade = await Offered();
+        var posted = Substitute.For<IDiscordRestMessage>();
+        posted.Id.Returns(PostID);
+        _discord.SendMessageAsync(Trades, Arg.Any<MessageProperties>(), Arg.Any<RestRequestProperties>(), Arg.Any<CancellationToken>()).Returns(posted);
+        await PostHandler().HandleAsync(Message(TradeOutbox.Post, new TradePostPayload(trade.TradeID, "Offer", TradeButtons.Answer)), Context, CancellationToken.None);
+        await Context.SaveChangesAsync();
+
+        // No outbox row of the post is left: sent ones are cleaned up after a week
+        await new TradeCloseHandler(_discord).HandleAsync(Message(TradeOutbox.Close, new TradeClosePayload(trade.TradeID, "Declined.")), Context, CancellationToken.None);
+
+        await _discord.Received(1).ModifyMessageAsync(Trades, PostID, Arg.Any<Action<IDiscordMessageOptions>>(), Arg.Any<RestRequestProperties>(), Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task TheOfferingCaptain_IsMentioned_WhenTheirTradeMoves()
+    {
+        var mention = $"<@{5000 + _season.Season.SeasonID}>";
+        var declined = await Offered();
+        declined.Answer(false, CaptainOf(_blues), _season);
+        await _posts.Handle(new TradeChanged(declined), [], CancellationToken.None);
+        var accepted = await Offered();
+        accepted.Answer(true, CaptainOf(_blues), _season);
+        await _posts.Handle(new TradeChanged(accepted), [], CancellationToken.None);
+        accepted.Decide(true, (await AddUser("Staff")).Id, null, _season);
+        await _posts.Handle(new TradeChanged(accepted), [], CancellationToken.None);
+
+        var posts = (await Queued()).Where(q => q.Kind == TradeOutbox.Post).Select(q => q.Content).ToList();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(posts, Has.Count.EqualTo(3), "declined, accepted, approved");
+            Assert.That(posts, Has.All.Contain(mention));
+        }
+    }
+
+    [Test]
     public async Task ATradeThatComesToNothing_SaysHow()
     {
         var declined = await Offered();

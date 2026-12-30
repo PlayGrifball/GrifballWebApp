@@ -413,6 +413,52 @@ public class DiscordModulesRoutingUnitTests : SqliteGrifballContextFixture
         AssertReplied(result, expected);
     }
 
+    /// <summary>A trade offered to the team the caller captains (or offered by it), accepted already when staff are to decide it: each
+    /// button, pressed through its module, ends it its own way.</summary>
+    [TestCase("tradeaccept", false, false, TradeStatus.Accepted)]
+    [TestCase("tradedecline", false, false, TradeStatus.Declined)]
+    [TestCase("tradewithdraw", true, false, TradeStatus.Withdrawn)]
+    [TestCase("tradeapprove", null, true, TradeStatus.Approved)]
+    public async Task ATradeButton_DoesWhatItSays(string button, bool? callersOffer, bool accepted, TradeStatus expected)
+    {
+        await Seed();
+        // The season has started, so its trades are open
+        var season = await Db.Seasons.SingleAsync();
+        season.ScheduleSeeded(Now.AddDays(-30), Now.AddDays(-20), Now.AddDays(-10), Now.AddDays(-5), Now.AddDays(60));
+        await Db.SaveChangesAsync();
+        var caller = int.Parse(_seeded["{caller}"], System.Globalization.CultureInfo.InvariantCulture);
+        async Task<Team> TeamOf(string name, int captain, ulong player)
+        {
+            var team = Team.Drafted(season.SeasonID, name, captain, 1);
+            team.Draft((await AddUser(player, $"Player{player}")).Id);
+            Db.Teams.Add(team);
+            await Db.SaveChangesAsync();
+            team.SetCaptain(captain);
+            await Db.SaveChangesAsync();
+            return team;
+        }
+        var someone = (await AddUser(8001, "Someone")).Id;
+        var theirs = await TeamOf("Theirs", someone, 8002);
+        var other = await TeamOf("Other", callersOffer is null ? (await AddUser(8003, "Else")).Id : caller, 8004);
+        var (from, to) = callersOffer is true ? (other, theirs) : (theirs, other);
+        var when = new TradeSeason(season, false, Now);
+        var trade = Trade.Offer(when, from, from.Picks.Single().UserID, to, to.Picks.Single().UserID, from.Captain.UserID).Trade!;
+        if (accepted)
+            trade.Answer(true, to.Captain.UserID, when);
+        Db.Trades.Add(trade);
+        await Db.SaveChangesAsync();
+        Db.ChangeTracker.Clear();
+        var interaction = new ButtonInteraction(DiscordInteractionJson.Button($"{button}:{trade.TradeID}", CallerDiscordID), null, SendResponse, Rest());
+
+        var result = await ButtonModules.ExecuteAsync(new ButtonInteractionContext(interaction, null!), Services());
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result, Is.Not.InstanceOf<IFailResult>(), (result as IFailResult)?.Message);
+            Assert.That(await Db.Trades.AsNoTracking().Where(t => t.TradeID == trade.TradeID).Select(t => t.Status).SingleAsync(), Is.EqualTo(expected));
+        }
+    }
+
     [TestCase("votetokick:999", "This match does not exist")]
     [TestCase("draftpick:{season}:{caller}:0", "Hey <@909090>, This player has not signed up")]
     public async Task AStringMenu_ReachesItsHandlerMethod_WithItsArguments(string customId, string expected)
