@@ -110,6 +110,10 @@ public class TeamService
             if (isAlreadyOnTeam)
                 throw new TeamServiceException("Player is already on a team");
 
+            // A bid draft paused with a bid on them open: no one buys a captain
+            if (await _context.BidDraftBoardAsync(dto.SeasonID, ct) is { } bids)
+                bids.Draft.RemoveBid(dto.PersonID);
+
             // The name the signup asked for, else "<name>'s Team"; either way unique in the season (a unique index)
             var teamName = signup.TeamNameAtDraft(await PersonName(dto.PersonID, ct));
             var teamNameTaken = await _context.Teams.AnyAsync(x => x.TeamName == teamName && x.SeasonID == dto.SeasonID, ct);
