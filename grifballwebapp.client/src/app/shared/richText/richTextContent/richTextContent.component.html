@@ -1,0 +1,58 @@
+@for (block of blocks(); track $index) {
+  @switch (block.kind) {
+    @case ('image') {
+      <img [src]="block.src" [alt]="block.alt" loading="lazy" decoding="async"> <!-- //NOSONAR: an upload of unknown size, not a static asset -->
+    }
+    @case ('embed') {
+      <app-rich-text-embed [provider]="block.provider" [id]="block.id" />
+    }
+    @case ('card') {
+      <app-rich-text-card [kind]="block.card" [id]="block.id" />
+    }
+    @case ('list') {
+      @if (block.ordered) {
+        <ol>
+          @for (item of block.items; track $index) {
+            <li>@for (paragraph of item; track $index) {<p><ng-container *ngTemplateOutlet="runs; context: { $implicit: paragraph }" /></p>}</li>
+          }
+        </ol>
+      } @else {
+        <ul>
+          @for (item of block.items; track $index) {
+            <li>@for (paragraph of item; track $index) {<p><ng-container *ngTemplateOutlet="runs; context: { $implicit: paragraph }" /></p>}</li>
+          }
+        </ul>
+      }
+    }
+    @default {
+      @switch (block.tag) {
+        @case ('h2') { <h2 [attr.id]="block.id"><ng-container *ngTemplateOutlet="runs; context: { $implicit: block.runs }" />@if (block.id) {<ng-container *ngTemplateOutlet="anchor; context: { $implicit: block.id, name: block.name }" />}</h2> }
+        @case ('h3') { <h3 [attr.id]="block.id"><ng-container *ngTemplateOutlet="runs; context: { $implicit: block.runs }" />@if (block.id) {<ng-container *ngTemplateOutlet="anchor; context: { $implicit: block.id, name: block.name }" />}</h3> }
+        @case ('h4') { <h4 [attr.id]="block.id"><ng-container *ngTemplateOutlet="runs; context: { $implicit: block.runs }" />@if (block.id) {<ng-container *ngTemplateOutlet="anchor; context: { $implicit: block.id, name: block.name }" />}</h4> }
+        @default { <p><ng-container *ngTemplateOutlet="runs; context: { $implicit: block.runs }" /></p> }
+      }
+    }
+  }
+}
+
+<!-- The runs of a block; an empty one is a blank line -->
+<ng-template #runs let-runs>
+  @for (run of runs; track $index) {
+    @if (run.lineBreak) {
+      <br>
+    } @else if (run.href) {
+      <a class="hud-text-link" [href]="run.href" rel="noopener noreferrer" (click)="open($event, run.href)"><ng-container *ngTemplateOutlet="text; context: { $implicit: run }" /></a>
+    } @else {
+      <ng-container *ngTemplateOutlet="text; context: { $implicit: run }" />
+    }
+  } @empty {
+    <br>
+  }
+</ng-template>
+
+<!-- On one line: a line break between these tags would show as a space in the middle of a word -->
+<ng-template #text let-run><span [class.bold]="run.bold" [class.italic]="run.italic" [style.font-size]="run.fontSize" [style.font-family]="run.fontFamily">{{ run.text }}</span></ng-template>
+
+<!-- A heading's own link, for pointing at that part of the page -->
+<ng-template #anchor let-id let-name="name"><!-- The page's own address with the fragment: a bare '#id' would follow the document's base address to the home page -->
+<a class="anchor" routerLink="." [fragment]="id" [attr.aria-label]="'Link to ' + name">#</a></ng-template>

@@ -151,13 +151,25 @@ public class AdminCommandsHandler
             },
         };
         if (shown is { Checklist.Count: > 0 })
-        {
-            var left = shown.Checklist.Where(c => !c.Done).Select(c => c.Title.LinkMarkdown(_urls.Page(c.Link)) + (c.Detail is null ? "" : $" · {c.Detail}")).ToList();
-            fields.Add(new() { Name = "Still to do", Value = CommandReplies.FieldLines(left, "Everything this stage needs is done.") });
-        }
+            fields.AddRange(ChecklistFields(shown));
         if (shown is { RosterChanges.Count: > 0 })
             fields.Add(new() { Name = "Roster changes", Value = CommandReplies.FieldLines([.. shown.RosterChanges.Select(c => RosterLine(c, shown.SeasonID, _urls))], "None yet.") });
         await context.Reply(embed.WithFields(fields));
+    }
+
+    /// <summary>The season's checklist: what is still to do, and apart from it what is optional (as the site's checklist says).</summary>
+    private List<NetCord.Rest.EmbedFieldProperties> ChecklistFields(SeasonDashboardDto season)
+    {
+        string Line(SeasonCheckDto c) => c.Title.LinkMarkdown(_urls.Page(c.Link)) + (c.Detail is null ? "" : $" · {c.Detail}");
+        var left = season.Checklist.Where(c => !c.Done && !c.Optional).Select(Line).ToList();
+        var fields = new List<NetCord.Rest.EmbedFieldProperties>
+        {
+            new() { Name = "Still to do", Value = CommandReplies.FieldLines(left, "Everything this stage needs is done.") },
+        };
+        var optional = season.Checklist.Where(c => !c.Done && c.Optional).Select(Line).ToList();
+        if (optional.Count > 0)
+            fields.Add(new() { Name = "Optional", Value = CommandReplies.FieldLines(optional, "") });
+        return fields;
     }
 
     /// <summary>A roster change in a line, its team linked.</summary>

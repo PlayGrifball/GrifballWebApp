@@ -13,7 +13,7 @@ describe('SeasonSettingsApiService', () => {
   const t = DateTime.fromISO('2026-05-01T19:00:00');
   const dto = (overrides: Partial<Record<string, unknown>> = {}) => ({
     seasonID: 4, seasonName: 'Season 4', gameVersionID: 6, leagueID: 1, division: null, format: 'LeagueSeason',
-    copyFromSeasonID: null, copyAvailability: false, copySignups: false, copyTeams: false, signupsCount: 0,
+    copyFromSeasonID: null, copyAvailability: false, copySignups: false, copyTeams: false, copyRules: false, replaceRules: false, signupsCount: 0,
     publicAt: null,
     signupsOpen: t.toISO(), signupsClose: t.toISO(), draftStart: t.toISO(), seasonStart: t.toISO(), seasonEnd: t.toISO(),
     ...overrides,

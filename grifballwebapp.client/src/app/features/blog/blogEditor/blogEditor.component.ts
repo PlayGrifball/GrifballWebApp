@@ -5,7 +5,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { Router, RouterLink } from '@angular/router';
 import type { BlogPostDto } from '@api/models';
 import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
-import { RichTextEditorComponent } from '../richTextEditor/richTextEditor.component';
+import { RichTextEditorComponent } from '@shared/richText/richTextEditor/richTextEditor.component';
 import { BlogEditorStore } from './blogEditor.store';
 
 /** The route's post ID; none on /blog/new. */

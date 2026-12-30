@@ -110,6 +110,34 @@ public class StaffActionDescriptionsTests
     }
 
     [Test]
+    public void SeasonRulesEvents_SayWhatHappenedToWhichSeasonsRules_AndLinkToThem()
+    {
+        var rules = SeasonRules.Draft(12, """{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Test"}]}]}""");
+
+        StaffActionEntry[] entries =
+        [
+            StaffActionDescriptions.Of(new SeasonRulesChanged(rules, SeasonRulesChange.Written)),
+            StaffActionDescriptions.Of(new SeasonRulesChanged(rules, SeasonRulesChange.Published)),
+            StaffActionDescriptions.Of(new SeasonRulesChanged(rules, SeasonRulesChange.Unpublished)),
+            StaffActionDescriptions.Of(new SeasonRulesChanged(rules, SeasonRulesChange.CopiedFrom, 9)),
+        ];
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(entries.Select(e => e.Action), Is.EqualTo(new List<string>
+            {
+                "Season rules written", "Season rules published", "Season rules unpublished", "Season rules copied",
+            }));
+            Assert.That(entries.Select(e => e.Summary), Is.EqualTo(new List<string>
+            {
+                "Season 12: rules written", "Season 12: rules published", "Season 12: rules taken back to a draft", "Season 12: rules copied from season 9",
+            }));
+            Assert.That(entries.Select(e => e.Subject), Is.All.EqualTo("seasonrules:12"));
+            Assert.That(entries.Select(e => e.Link), Is.All.EqualTo("/season/12/rules"));
+        }
+    }
+
+    [Test]
     public void ASeasonWithoutAName_IsItsID()
         => Assert.That(StaffActionDescriptions.Of(new SeasonEdited(Season.Seed(seasonName: " ", seasonID: 7))).Summary, Is.EqualTo("Season 7"));
 

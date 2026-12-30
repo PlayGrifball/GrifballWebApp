@@ -16,7 +16,7 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261230143159_StaffSignupWithdrawals";
+    public override string LastMigrationId => "20261230143717_AddSeasonRules";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -3766,6 +3766,48 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                         }));
             });
 
+        modelBuilder.Entity("GrifballWebApp.Domain.League.SeasonRules", b =>
+            {
+                b.Property<int>("SeasonID")
+                    .HasColumnType("int");
+
+                b.Property<string>("Content")
+                    .IsRequired()
+                    .HasColumnType("nvarchar(max)");
+
+                b.Property<DateTime>("PeriodEnd")
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("datetime2")
+                    .HasColumnName("PeriodEnd");
+
+                b.Property<DateTime>("PeriodStart")
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("datetime2")
+                    .HasColumnName("PeriodStart");
+
+                b.Property<DateTime?>("PublishedAt")
+                    .HasColumnType("datetime2");
+
+                b.Property<Guid>("Version")
+                    .IsConcurrencyToken()
+                    .HasColumnType("uniqueidentifier");
+
+                b.HasKey("SeasonID");
+
+                b.ToTable("SeasonRules", "Event");
+
+                b.ToTable(tb => tb.IsTemporal(ttb =>
+                        {
+                            ttb.UseHistoryTable("SeasonRulesHistory", "Event");
+                            ttb
+                                .HasPeriodStart("PeriodStart")
+                                .HasColumnName("PeriodStart");
+                            ttb
+                                .HasPeriodEnd("PeriodEnd")
+                                .HasColumnName("PeriodEnd");
+                        }));
+            });
+
         modelBuilder.Entity("GrifballWebApp.Domain.League.SeasonSchedulingRules", b =>
             {
                 b.Property<int>("SeasonID")
@@ -3994,70 +4036,6 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                 b.ToTable(tb => tb.IsTemporal(ttb =>
                         {
                             ttb.UseHistoryTable("SignupAvailabilityHistory", "Event");
-                            ttb
-                                .HasPeriodStart("PeriodStart")
-                                .HasColumnName("PeriodStart");
-                            ttb
-                                .HasPeriodEnd("PeriodEnd")
-                                .HasColumnName("PeriodEnd");
-                        }));
-            });
-
-        modelBuilder.Entity("GrifballWebApp.Domain.League.SignupWithdrawal", b =>
-            {
-                var signupWithdrawalID = b.Property<int>("SignupWithdrawalID")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("int");
-
-                SqlServerPropertyBuilderExtensions.UseIdentityColumn(signupWithdrawalID);
-
-                b.Property<DateTime>("CreatedAt")
-                    .HasColumnType("datetime2");
-
-                b.Property<int?>("CreatedByID")
-                    .HasColumnType("int");
-
-                b.Property<DateTime>("ModifiedAt")
-                    .HasColumnType("datetime2");
-
-                b.Property<int?>("ModifiedByID")
-                    .HasColumnType("int");
-
-                b.Property<DateTime>("PeriodEnd")
-                    .ValueGeneratedOnAddOrUpdate()
-                    .HasColumnType("datetime2")
-                    .HasColumnName("PeriodEnd");
-
-                b.Property<DateTime>("PeriodStart")
-                    .ValueGeneratedOnAddOrUpdate()
-                    .HasColumnType("datetime2")
-                    .HasColumnName("PeriodStart");
-
-                b.Property<string>("Reason")
-                    .HasMaxLength(300)
-                    .HasColumnType("nvarchar(300)");
-
-                b.Property<int>("SeasonID")
-                    .HasColumnType("int");
-
-                b.Property<DateTime>("Timestamp")
-                    .HasColumnType("datetime2");
-
-                b.Property<int>("UserID")
-                    .HasColumnType("int");
-
-                b.HasKey("SignupWithdrawalID");
-
-                b.HasIndex("SeasonID");
-
-                b.HasIndex("UserID", "SeasonID")
-                    .IsUnique();
-
-                b.ToTable("SignupWithdrawals", "Event");
-
-                b.ToTable(tb => tb.IsTemporal(ttb =>
-                        {
-                            ttb.UseHistoryTable("SignupWithdrawalsHistory", "Event");
                             ttb
                                 .HasPeriodStart("PeriodStart")
                                 .HasColumnName("PeriodStart");
@@ -7370,6 +7348,15 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                 b.Navigation("Season");
             });
 
+        modelBuilder.Entity("GrifballWebApp.Domain.League.SeasonRules", b =>
+            {
+                b.HasOne("GrifballWebApp.Domain.League.Season", null)
+                    .WithOne()
+                    .HasForeignKey("GrifballWebApp.Domain.League.SeasonRules", "SeasonID")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
         modelBuilder.Entity("GrifballWebApp.Domain.League.SeasonSchedulingRules", b =>
             {
                 b.HasOne("GrifballWebApp.Domain.League.Season", null)
@@ -7440,25 +7427,6 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                 b.Navigation("AvailabilityOption");
 
                 b.Navigation("SeasonSignup");
-            });
-
-        modelBuilder.Entity("GrifballWebApp.Domain.League.SignupWithdrawal", b =>
-            {
-                b.HasOne("GrifballWebApp.Domain.League.Season", "Season")
-                    .WithMany()
-                    .HasForeignKey("SeasonID")
-                    .OnDelete(DeleteBehavior.Cascade)
-                    .IsRequired();
-
-                b.HasOne("GrifballWebApp.Domain.Players.User", "User")
-                    .WithMany()
-                    .HasForeignKey("UserID")
-                    .OnDelete(DeleteBehavior.Cascade)
-                    .IsRequired();
-
-                b.Navigation("Season");
-
-                b.Navigation("User");
             });
 
         modelBuilder.Entity("GrifballWebApp.Domain.League.Team", b =>
