@@ -151,6 +151,28 @@ public class StaffToolsUnitTests : SqliteGrifballContextFixture
     }
 
     [Test]
+    public async Task TheRemoveTool_SaysItClosedARunningDraftBoard_WhenItWasTheFirstChange_AndNoTeamHasNoBoard()
+    {
+        var season = Season.Seed(seasonName: "Running").WithDates(seasonStart: DateTime.UtcNow.AddDays(-5), seasonEnd: DateTime.UtcNow.AddDays(30), publicAt: DateTime.UtcNow.AddDays(-9));
+        Db.Seasons.Add(season);
+        await Db.SaveChangesAsync();
+        var team = await AddTeam(season, "Grifs");
+        var picked = await AddUser(601, "Picked");
+        (await Db.Teams.Include(t => t.TeamPlayers).SingleAsync(t => t.TeamID == team.TeamID)).Draft(picked.Id);
+        await Db.SaveChangesAsync();
+        var rosters = new RosterService(Db, new GrifballWebApp.Infrastructure.ContextDatabaseLocks(Db), TimeProvider.System);
+
+        var removed = await new RosterTools(Commissioner, Visibility(), rosters).RemovePlayerFromRoster(team.TeamID, picked.Id, "quit");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(removed, Is.EqualTo($"The player is off the team. {RosterService.ClosedTheBoard}"));
+            Assert.That(await rosters.DraftBoardIsOpenAsync(team.TeamID), Is.False, "Closed now");
+            Assert.That(await rosters.DraftBoardIsOpenAsync(999999), Is.False, "No team, no board");
+        }
+    }
+
+    [Test]
     public async Task TheDashboard_IsTheSitesDashboard_ForStaff()
     {
         var dashboard = await Staff(Sysadmin).GetCommissionerDashboard();

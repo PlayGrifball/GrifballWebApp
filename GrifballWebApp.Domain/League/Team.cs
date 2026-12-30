@@ -172,9 +172,7 @@ public class Team : AuditableEntity
     public IEnumerable<TeamPlayer> Picks => _teamPlayers.Where(p => !IsCaptainRow(p)).OrderBy(p => p.DraftRound);
 
     /// <summary>The picks the draft board moves and numbers: not a player traded to the team or added by staff, nor the captain before a change of captain, who have no round.</summary>
-    private IEnumerable<TeamPlayer> BoardPicks => Picks.Where(p => p.DraftRound is not null && !JoinedAfterTheDraft(p));
-
-    private static bool JoinedAfterTheDraft(TeamPlayer player) => player.JoinedBy is RosterJoin.Traded or RosterJoin.AddedByStaff;
+    private IEnumerable<TeamPlayer> BoardPicks => Picks.Where(p => p.DraftRound is not null);
 
     /// <summary>Why <paramref name="userID"/> isn't one of the board's picks.</summary>
     private TeamRosterResult NotAPick(int userID) => PlayerOf(userID) switch

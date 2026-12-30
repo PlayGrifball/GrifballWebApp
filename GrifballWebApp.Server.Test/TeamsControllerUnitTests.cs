@@ -81,4 +81,13 @@ public class TeamsControllerDatabaseUnitTests : SqliteGrifballContextFixture
 
         Assert.That(await controller.AreCaptainsLocked(season.SeasonID, CancellationToken.None), Is.False);
     }
+
+    [Test]
+    public async Task IsDraftOver_AndCanDraftReopen_AreFalse_ForASeasonWhoseDraftIsOn()
+    {
+        var season = await AddSeason("Winter");
+        var controller = Controller();
+
+        Assert.That((await controller.IsDraftOver(season.SeasonID, CancellationToken.None), await controller.CanDraftReopen(season.SeasonID, CancellationToken.None)), Is.EqualTo((false, false)));
+    }
 }
