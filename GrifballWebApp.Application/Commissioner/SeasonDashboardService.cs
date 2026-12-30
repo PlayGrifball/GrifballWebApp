@@ -46,18 +46,7 @@ public class SeasonDashboardService
         if (season is null)
             return null;
 
-        var counts = await _context.Seasons.AsNoTracking().Where(s => s.SeasonID == season.SeasonID)
-            .Select(s => new Counts(
-                s.SeasonSignups.Count,
-                s.SeasonSignups.Count(x => x.WillCaptain),
-                s.Teams.Count,
-                s.SeasonAvailability.Any(),
-                s.PlayerChampionships.Any(),
-                s.Awards.Any(),
-                s.Awards.Where(a => a.IsDraft).Select(a => a.Name).Distinct().Count(),
-                s.Ballots.Any(),
-                s.AwardVotingOpenedAt != null && s.AwardVotingClosedAt == null && s.AwardVotingClosesAt > now ? s.AwardVotingClosesAt : null))
-            .FirstAsync(ct);
+        var counts = await CountsOf(season.SeasonID, now, ct);
         var matches = await _context.SeasonMatches.AsNoTracking().Where(m => m.SeasonID == season.SeasonID)
             .Where(m => m.HomeTeamResult != SeasonMatchResult.Bye && m.AwayTeamResult != SeasonMatchResult.Bye)
             .Select(m => new MatchState(
@@ -90,6 +79,20 @@ public class SeasonDashboardService
             ShortTeams = shortTeams,
         };
     }
+
+    private async Task<Counts> CountsOf(int seasonID, DateTime now, CancellationToken ct)
+        => await _context.Seasons.AsNoTracking().Where(s => s.SeasonID == seasonID)
+            .Select(s => new Counts(
+                s.SeasonSignups.Count,
+                s.SeasonSignups.Count(x => x.WillCaptain),
+                s.Teams.Count,
+                s.SeasonAvailability.Any(),
+                s.PlayerChampionships.Any(),
+                s.Awards.Any(),
+                s.Awards.Where(a => a.IsDraft).Select(a => a.Name).Distinct().Count(),
+                s.Ballots.Any(),
+                s.AwardVotingOpenedAt != null && s.AwardVotingClosedAt == null && s.AwardVotingClosesAt > now ? s.AwardVotingClosesAt : null))
+            .FirstAsync(ct);
 
     private sealed record Counts(int Signups, int WillCaptain, int Teams, bool HasTimeslots, bool HasChampions, bool HasAwards, int DraftAwards, bool HasBallots, DateTime? VotingClosesAt);
 
