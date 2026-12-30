@@ -35,7 +35,7 @@ public static class RichTextMarkdown
                     ? Math.Clamp(number, 1, RichTextContent.MaxHeadingLevel)
                     : 1;
                 // The text of the heading alone: bold marks add nothing to a heading
-                return new string('#', level) + " " + Inlines(block, siteUrl, marks: false);
+                return new string('#', level) + " " + Inlines(block, siteUrl, marks: false, breaks: false);
             case "bulletList" or "orderedList":
                 var ordered = Type(block) == "orderedList";
                 var position = 0;
@@ -43,7 +43,7 @@ public static class RichTextMarkdown
                 foreach (var item in Children(block))
                 {
                     position++;
-                    var paragraphs = Children(item).Select(p => Inlines(p, siteUrl, marks: true)).Where(p => p.Length > 0);
+                    var paragraphs = Children(item).Select(p => Inlines(p, siteUrl, marks: true, breaks: false)).Where(p => p.Length > 0);
                     lines.Add((ordered ? $"{position}. " : "- ") + string.Join(" ", paragraphs));
                 }
                 return string.Join("\n", lines);
@@ -54,7 +54,7 @@ public static class RichTextMarkdown
             case "siteCard":
                 return Card(block, siteUrl);
             default:
-                return Inlines(block, siteUrl, marks: true);
+                return Inlines(block, siteUrl, marks: true, breaks: true);
         }
     }
 
@@ -75,14 +75,15 @@ public static class RichTextMarkdown
 
     private static string Capitalized(string? text) => string.IsNullOrEmpty(text) ? "" : char.ToUpperInvariant(text[0]) + text[1..];
 
-    private static string Inlines(JsonElement block, string? siteUrl, bool marks)
+    /// <param name="breaks">Whether a hard break is a line break: not in a heading or a list item, which a line break would end.</param>
+    private static string Inlines(JsonElement block, string? siteUrl, bool marks, bool breaks)
     {
         var text = new StringBuilder();
         foreach (var inline in Children(block))
         {
             if (Type(inline) == "hardBreak")
             {
-                text.Append('\n');
+                text.Append(breaks ? '\n' : ' ');
                 continue;
             }
 
@@ -91,8 +92,22 @@ public static class RichTextMarkdown
                 run = Marked(inline, run, siteUrl);
             text.Append(run);
         }
-        return text.ToString().Trim();
+        return AtLineStart(text.ToString().Trim());
     }
+
+    /// <summary>What starts a list in Markdown ("- ", "+ ", "1. ", "1) ") at the start of a line of the writer's own text, escaped so it stays text.</summary>
+    private static string AtLineStart(string text)
+        => string.Join('\n', text.Split('\n').Select(line =>
+        {
+            var trimmed = line.TrimStart();
+            var indent = line.Length - trimmed.Length;
+            var marker = 0;
+            while (marker < trimmed.Length && char.IsAsciiDigit(trimmed[marker]))
+                marker++;
+            if (marker > 0 && marker + 1 < trimmed.Length && trimmed[marker] is '.' or ')' && trimmed[marker + 1] == ' ')
+                return line[..indent] + trimmed[..marker] + "\\" + trimmed[marker..];
+            return trimmed.Length > 1 && trimmed[0] is '-' or '+' && trimmed[1] == ' ' ? line[..indent] + "\\" + trimmed : line;
+        }));
 
     private static string Marked(JsonElement inline, string run, string? siteUrl)
     {
@@ -117,7 +132,9 @@ public static class RichTextMarkdown
         return run;
     }
 
-    private static string Absolute(string href, string? siteUrl) => href.StartsWith('/') && siteUrl is not null ? siteUrl.TrimEnd('/') + href : href;
+    /// <summary>The address as a link's target: its parentheses made percent codes, so one inside it can't end the link early.</summary>
+    private static string Absolute(string href, string? siteUrl)
+        => (href.StartsWith('/') && siteUrl is not null ? siteUrl.TrimEnd('/') + href : href).Replace("(", "%28", StringComparison.Ordinal).Replace(")", "%29", StringComparison.Ordinal);
 
     /// <summary>What would be Markdown in the writer's own text, shown as written.</summary>
     private static string Escaped(string text)

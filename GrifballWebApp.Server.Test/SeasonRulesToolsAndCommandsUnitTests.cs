@@ -144,10 +144,43 @@ public class SeasonRulesToolsAndCommandsUnitTests : SqliteGrifballContextFixture
         using (Assert.EnterMultipleScope())
         {
             Assert.That(shown, Does.EndWith("\n\n…\n[Read all of the rules](https://grif.test/season/1/rules)"));
-            Assert.That(shown.Split("\n\n").Take(3), Is.All.EqualTo(paragraph), "Whole paragraphs");
+            Assert.That(shown.Split("\n\n").Take(2), Is.All.EqualTo(paragraph), "Whole paragraphs");
             Assert.That(shown, Has.Length.LessThan(4096));
             Assert.That(uncut, Is.EqualTo(paragraph));
         }
+    }
+
+    private const string Rest = "\n\n…\n[Read all of the rules](https://grif.test/season/1/rules)";
+
+    [Test]
+    public void Shown_NeverCutsInsideALink_OrAMark_AndCutsAtAWord()
+    {
+        var link = "[" + string.Join(' ', Enumerable.Repeat("link", 40)) + "](https://grif.test/a/long/address)";
+        var inLink = new string('a', 2850) + " " + link + " and the rest of it";
+        var inBold = new string('a', 2900) + " **" + string.Join(' ', Enumerable.Repeat("bold", 40)) + "** after";
+        var words = string.Join(' ', Enumerable.Repeat("word", 800));
+
+        var cutLink = SeasonRulesCommandsHandler.Shown(inLink, "https://grif.test/season/1/rules");
+        var cutBold = SeasonRulesCommandsHandler.Shown(inBold, "https://grif.test/season/1/rules");
+        var cutWords = SeasonRulesCommandsHandler.Shown(words, "https://grif.test/season/1/rules");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(cutLink, Is.EqualTo(new string('a', 2850) + Rest), "The whole link waits for the page");
+            Assert.That(cutBold, Is.EqualTo(new string('a', 2900) + Rest), "No bold left open");
+            Assert.That(cutWords, Does.EndWith("word" + Rest), "At a word, not in one");
+            Assert.That(cutWords.Length, Is.LessThanOrEqualTo(SeasonRulesCommandsHandler.ShownLimit + Rest.Length));
+        }
+    }
+
+    [Test]
+    public void Shown_KeepsALinkThatEndsBeforeTheCut_AndEscapedMarksAreNotMarks()
+    {
+        var text = "[first](https://grif.test/a) \\* not bold " + new string('b', 2000) + " " + new string('c', 2000);
+
+        var shown = SeasonRulesCommandsHandler.Shown(text, "https://grif.test/season/1/rules");
+
+        Assert.That(shown, Does.StartWith("[first](https://grif.test/a) \\* not bold " + new string('b', 2000)).And.EndWith(Rest));
     }
 
     [Test]

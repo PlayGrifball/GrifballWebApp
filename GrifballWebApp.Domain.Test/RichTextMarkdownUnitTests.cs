@@ -63,4 +63,34 @@ public class RichTextMarkdownUnitTests
     [Test]
     public void ABlankParagraph_IsLeftOut()
         => Assert.That(RichTextMarkdown.From(Doc(Paragraph(Text("One")) + ",{\"type\":\"paragraph\"}," + Paragraph(Text("Two")))), Is.EqualTo("One\n\nTwo"));
+
+    [Test]
+    public void ALeadingListMarker_OfTheWritersText_IsShownAsText()
+    {
+        var content = Doc(Paragraph(Text("- not a list")) + "," + Paragraph(Text("+ nor this")) + "," + Paragraph(Text("1. nor 2) this")) + "," + Paragraph(Text("2) nor this")) + "," + Paragraph(Text("-5 is fine, and so is 1.5")));
+
+        Assert.That(RichTextMarkdown.From(content), Is.EqualTo("\\- not a list\n\n\\+ nor this\n\n1\\. nor 2) this\n\n2\\) nor this\n\n-5 is fine, and so is 1.5"));
+    }
+
+    [Test]
+    public void ALineAfterABreak_IsEscapedToo()
+        => Assert.That(RichTextMarkdown.From(Doc(Paragraph(Text("One") + ",{\"type\":\"hardBreak\"}," + Text("- two")))), Is.EqualTo("One\n\\- two"));
+
+    [Test]
+    public void AParenthesisInALinksAddress_CannotEndTheLinkEarly()
+    {
+        var content = Doc(Paragraph(Text("page", "{\"type\":\"link\",\"attrs\":{\"href\":\"https://example.com/a_(b)\"}}")));
+
+        Assert.That(RichTextMarkdown.From(content), Is.EqualTo("[page](https://example.com/a_%28b%29)"));
+    }
+
+    [Test]
+    public void AHardBreak_InAHeadingOrAListItem_IsASpace_SoItsLineIsNotEnded()
+    {
+        var withBreak = Paragraph(Text("one") + ",{\"type\":\"hardBreak\"}," + Text("two"));
+        var content = Doc("{\"type\":\"heading\",\"attrs\":{\"level\":2},\"content\":[" + Text("a") + ",{\"type\":\"hardBreak\"}," + Text("b") + "]},"
+            + "{\"type\":\"bulletList\",\"content\":[{\"type\":\"listItem\",\"content\":[" + withBreak + "]}]}");
+
+        Assert.That(RichTextMarkdown.From(content), Is.EqualTo("## a b\n\n- one two"));
+    }
 }
