@@ -179,7 +179,8 @@ public class Team : AuditableEntity
     {
         null => TeamRosterResult.NotOnTeam,
         var player when IsCaptainRow(player) => TeamRosterResult.Captain,
-        _ => TeamRosterResult.JoinedAfterTheDraft,
+        var player when player.JoinedBy is RosterJoin.Traded or RosterJoin.AddedByStaff => TeamRosterResult.JoinedAfterTheDraft,
+        _ => TeamRosterResult.FormerCaptain,
     };
 
     /// <summary>Renames the team; refused, nothing changed, for a blank name or one longer than its column.</summary>
@@ -633,7 +634,7 @@ public enum TeamRosterResult
     BeforeTheyJoined,
     /// <summary>The player was traded to the team or added by staff: not a pick the draft board moves or takes back.</summary>
     JoinedAfterTheDraft,
-    /// <summary>The player was the team's captain before a change of captain: no pick either, with no draft round.</summary>
+    /// <summary>The player has no draft round and joined with the draft (the team's captain before a change of captain): no pick either.</summary>
     FormerCaptain,
     /// <summary>The player was on a team of the season at the time given.</summary>
     OnATeamThen,

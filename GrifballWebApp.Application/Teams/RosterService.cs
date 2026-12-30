@@ -20,10 +20,10 @@ public class RosterService(IApplicationDbContext context, IDatabaseLocks locks, 
     /// What the reply says when adding or taking off a player closed a draft board that still worked (<see cref="DraftBoardIsOpenAsync"/>, asked
     /// before the change), as the site's dialog says it beforehand: the first change of the roster ends the draft board for good.
     /// </summary>
-    public const string ClosedTheBoard = "This closed the draft board for good: players are still waiting to be picked, and picks and moves are made on the team's page from now on.";
+    public const string ClosedTheBoard = "This closed the draft board for good: picks and moves are made on the team's page from now on.";
 
     /// <summary>
-    /// Whether the draft board of the team's season still works, with players waiting to be picked: adding a player or taking one off now
+    /// Whether the draft board of the team's season still works: adding a player or taking one off now
     /// closes it for good (<see cref="ClosedTheBoard"/>). A change of captain doesn't. Ask before the change.
     /// </summary>
     public async Task<bool> DraftBoardIsOpenAsync(int teamID, CancellationToken ct = default)

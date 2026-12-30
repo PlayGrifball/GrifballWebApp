@@ -36,7 +36,6 @@ export class TeamBuilderStore {
   readonly draftOver = signal(false);
   /** Unlocking the captains would reopen the draft (it is over, with no game reported and no roster changed): staff are told to do it only then. */
   readonly ending = signal<DraftEnd | null>(null);
-  readonly canReopen = computed(() => this.ending() === 'Reopenable');
   readonly teams = signal<TeamResponseDto[]>([]);
   readonly playerPool = signal<TeamsPlayerDto[]>([]);
   /**
@@ -91,8 +90,8 @@ export class TeamBuilderStore {
           // How it ends (whether unlocking would reopen it) is asked only of a draft that is over
           over: part(this.draft.isDraftOver({ seasonID }).pipe(
             switchMap(over => over
-              ? this.draft.getDraftEnding({ seasonID }).pipe(catchError(() => of<DraftEnd>('ForGood')), map(ending => ({ over, ending })))
-              : of({ over, ending: 'Running' as DraftEnd })))),
+              ? this.draft.getDraftEnding({ seasonID }).pipe(catchError(() => of(null)), map(ending => ({ over, ending })))
+              : of({ over, ending: 'Running' as DraftEnd | null })))),
         }).pipe(whileCurrent(seasonID, this.shownSeasonID), map(snapshot => ({ ...snapshot, savesStarted, taken })));
       }),
       takeUntilDestroyed(),
@@ -120,7 +119,8 @@ export class TeamBuilderStore {
         this.draftOver.set(over.over);
         this.ending.set(over.ending);
       }
-      if (teams === undefined || pool === undefined || locked === undefined || over === undefined)
+      // A draft over whose ending could not be read is not "closed for good": the page says it could not load it
+      if (teams === undefined || pool === undefined || locked === undefined || over === undefined || over.ending === null)
         this.snackBarService.open('Failed to load the draft', 'Close');
     });
     this.destroyRef.onDestroy(() => this.destroyed = true);

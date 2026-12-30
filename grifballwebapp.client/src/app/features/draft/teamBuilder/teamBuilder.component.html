@@ -19,13 +19,18 @@
 
 @if (draftOver()) {
 <p class="hud-muted draft-over">
-  The draft is over, so this board no longer changes any team. A commissioner changes a roster on its team's page (Change roster) from the
+  The draft is over, so this board no longer changes any team.
+  @if (ending() === 'Archive') {
+  This season is from the archive: its rosters are those of its sheets.
+  } @else {
+  A commissioner changes a roster on its team's page (Change roster) from the
   <a class="hud-text-link" [routerLink]="['/season', shownSeasonID(), 'teams']">Teams &amp; Rosters</a> page.
   @if (accountService.isEventOrganizer()) {
-  @if (canReopen()) {
+  @if (ending() === 'Reopenable') {
   To fix a pick instead, unlock the captains: that works until a game is reported or a roster is changed there.
-  } @else {
-  This board is closed for good: a game was reported, a roster was changed, or the season is from the archive.
+  } @else if (ending() === 'ForGood') {
+  This board is closed for good: a game was reported or a roster was changed.
+  }
   }
   }
 </p>
