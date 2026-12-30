@@ -19,6 +19,11 @@ export interface TeamDto {
   recordFromSource: boolean;
 
   /**
+   * Staff change its roster here: the season has started, or a game of it is reported. Before, on the draft board; never the archive's.
+   */
+  rosterOpen: boolean;
+
+  /**
    * What a season is, the same on every page that shows one, imported from the historical archive or played in the app
    * alike. A DTO that is a season (GrifballWebApp.Application.Seasons.SeasonSummaryDto, GrifballWebApp.Application.Seasons.SeasonListItemDto) derives from it and is
    * projected by M:GrifballWebApp.Application.Seasons.SeasonInfoDto.Select``1(System.DateTime,System.Linq.Expressions.Expression{System.Func{GrifballWebApp.Domain.League.Season,``0}}); one about a season (a stat line, a title, a team) has it as its Season, loaded

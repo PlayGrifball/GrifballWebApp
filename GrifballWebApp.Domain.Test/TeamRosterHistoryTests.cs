@@ -93,11 +93,13 @@ public class TeamRosterHistoryTests
     }
 
     [Test]
-    public void JoinSince_MayBeTheSeasonsVeryStart_OrTheMomentTheyLeftAnotherTeam()
+    public void JoinSince_MayBeADayBeforeTheSeason_AsItsGames_OrTheMomentTheyLeftAnotherTeam_OrNowHoweverEarly()
     {
+        var early = SeasonStart.AddDays(-10);
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(_team.JoinSince(New, SeasonStart, TheSeason(), leftAnotherTeamAt: null, now: Later), Is.EqualTo(TeamRosterResult.Done));
+            Assert.That(_team.JoinSince(8, early, TheSeason(), leftAnotherTeamAt: null, now: early), Is.EqualTo(TeamRosterResult.Done), "Now");
+            Assert.That(_team.JoinSince(New, SeasonStart.AddDays(-1), TheSeason(), leftAnotherTeamAt: null, now: Later), Is.EqualTo(TeamRosterResult.Done));
             Assert.That(_team.JoinSince(7, Later, TheSeason(), leftAnotherTeamAt: Later, now: LaterStill), Is.EqualTo(TeamRosterResult.Done));
         }
     }
@@ -107,7 +109,7 @@ public class TeamRosterHistoryTests
     {
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(_team.JoinSince(New, SeasonStart.AddTicks(-1), TheSeason(), null, LaterStill), Is.EqualTo(TeamRosterResult.BeforeSeason));
+            Assert.That(_team.JoinSince(New, SeasonStart.AddDays(-1).AddTicks(-1), TheSeason(), null, LaterStill), Is.EqualTo(TeamRosterResult.BeforeSeason));
             Assert.That(_team.JoinSince(New, LaterStill.AddTicks(1), TheSeason(), null, LaterStill), Is.EqualTo(TeamRosterResult.InTheFuture));
             Assert.That(_team.JoinSince(New, Later, TheSeason(), Later.AddTicks(1), LaterStill), Is.EqualTo(TeamRosterResult.OnATeamThen));
             Assert.That(_team.JoinSince(Pick, Later, TheSeason(), null, LaterStill), Is.EqualTo(TeamRosterResult.AlreadyOnTeam));
@@ -151,6 +153,86 @@ public class TeamRosterHistoryTests
             Assert.That((past.UserID, past.JoinedBy, past.JoinedAt, past.LeftBecause, past.LeftAt, past.DraftRound),
                 Is.EqualTo((Pick, (RosterJoin?)RosterJoin.Drafted, (DateTime?)DraftDay, RosterLeave.QuitSeasonEarly, Later, (int?)1)));
             Assert.That(Raised(), Is.EqualTo(new IDomainEvent[] { new PlayerLeftTeam(_team, Pick, RosterLeave.QuitSeasonEarly) }));
+        }
+    }
+
+    [Test]
+    public void LeaveOn_TakesThePlayerOff_FromTheTimeGiven_AndSaysSo()
+    {
+        var result = _team.LeaveOn(Pick, RosterLeave.Banned, Later, TheSeason(), LaterStill);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result, Is.EqualTo(TeamRosterResult.Done));
+            Assert.That(_team.FormerPlayers.Select(p => (p.UserID, p.LeftAt, p.LeftBecause)), Is.EqualTo(new[] { (Pick, Later, RosterLeave.Banned) }));
+            Assert.That(Raised(), Is.EqualTo(new IDomainEvent[] { new PlayerLeftTeam(_team, Pick, RosterLeave.Banned, Later) }));
+        }
+    }
+
+    [Test]
+    public void LeaveOn_Now_IsAPlainLeaving()
+    {
+        _team.LeaveOn(Pick, RosterLeave.Banned, Later, TheSeason(), Later);
+
+        Assert.That(Raised(), Is.EqualTo(new IDomainEvent[] { new PlayerLeftTeam(_team, Pick, RosterLeave.Banned) }));
+    }
+
+    [Test]
+    public void LeaveOn_RefusesATimeThatCantBe_TheCaptain_AndAPlayerNotOnTheTeam()
+    {
+        _team.JoinSince(New, Later, TheSeason(), null, LaterStill);
+        var archived = Team.Imported(5, "Blues");
+        archived.AddPlayer(Pick);
+        Raised();
+        ((IHasDomainEvents)_team).ClearDomainEvents();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(_team.LeaveOn(New, RosterLeave.Banned, Later.AddTicks(-1), TheSeason(), LaterStill), Is.EqualTo(TeamRosterResult.BeforeTheyJoined));
+            Assert.That(_team.LeaveOn(New, RosterLeave.Banned, LaterStill.AddTicks(1), TheSeason(), LaterStill), Is.EqualTo(TeamRosterResult.InTheFuture));
+            Assert.That(archived.LeaveOn(Pick, RosterLeave.Banned, SeasonStart.AddDays(-2), TheSeason(), LaterStill), Is.EqualTo(TeamRosterResult.BeforeTheyJoined),
+                "When they joined isn't known: the season's first games");
+            Assert.That(_team.LeaveOn(Cap, RosterLeave.Banned, Later, TheSeason(), LaterStill), Is.EqualTo(TeamRosterResult.Captain));
+            Assert.That(_team.LeaveOn(99, RosterLeave.Banned, Later, TheSeason(), LaterStill), Is.EqualTo(TeamRosterResult.NotOnTeam));
+            Assert.That(() => _team.LeaveOn(New, RosterLeave.Banned, Later, TheSeason(seasonID: 6), LaterStill), Throws.ArgumentException);
+            Assert.That(_team.PlayerOf(New), Is.Not.Null, "Unchanged when refused");
+            Assert.That(Raised(), Is.Empty);
+        }
+    }
+
+    [Test]
+    public void Draft_OfAPlayerWhoLeftATeam_CountsFromThePick()
+    {
+        _team.Draft(New, Later, leftATeam: true);
+
+        var row = _team.PlayerOf(New)!;
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((row.JoinedBy, row.JoinedAt, row.DraftRound), Is.EqualTo(((RosterJoin?)RosterJoin.DraftedAfterLeaving, (DateTime?)Later, (int?)2)));
+            Assert.That(() => _team.Draft(7, leftATeam: true), Throws.ArgumentException, "It needs when");
+        }
+    }
+
+    [Test]
+    public void TheDraftBoard_LeavesPlayersStaffAdded_AndTheirRoundsAlone()
+    {
+        _team.Join(New, RosterJoin.AddedByStaff, Later);
+        _team.Draft(4, Later);
+        _team.Draft(5, Later);
+        var other = Team.Drafted(5, "Blues", 20, 1);
+        other.Join(21, RosterJoin.Traded, Later);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(_team.MovePick(5, 1), Is.EqualTo(TeamRosterResult.Done));
+            Assert.That(_team.MovePick(5, 4), Is.EqualTo(TeamRosterResult.RoundOutOfRange), "Three picks: the added player is none");
+            Assert.That(_team.TradePick(4, other, 1), Is.EqualTo(TeamRosterResult.Done));
+            Assert.That(_team.TeamPlayers.OrderBy(p => p.UserID).Select(p => (p.UserID, p.DraftRound)), Is.EqualTo(new[] { (Cap, (int?)null), (Pick, 2), (New, null), (5, 1) }));
+            Assert.That((other.PlayerOf(4)!.DraftRound, other.PlayerOf(21)!.DraftRound), Is.EqualTo(((int?)1, (int?)null)));
+            Assert.That(_team.Undraft(New), Is.EqualTo(TeamRosterResult.JoinedAfterTheDraft));
+            Assert.That(_team.MovePick(New, 1), Is.EqualTo(TeamRosterResult.JoinedAfterTheDraft));
+            Assert.That(_team.TradePick(New, other, 1), Is.EqualTo(TeamRosterResult.JoinedAfterTheDraft));
+            Assert.That(_team.MovePick(Cap, 1), Is.EqualTo(TeamRosterResult.Captain));
         }
     }
 

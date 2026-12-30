@@ -107,6 +107,7 @@ function roster(teamID: number): TeamDto {
         ...(teamID === 1 && i === 2 ? { draftRound: null, joinedAt: '2026-10-12T19:00:00Z', joinedBy: 'AddedByStaff' as const }
           : { draftRound: i + 1, joinedAt: '2026-09-02T00:00:00Z', joinedBy: 'Drafted' as const }) })),
     ],
+    rosterOpen: true,
     formerPlayers: teamID === 1 ? [
       { userID: 120, gamertag: 'Ghost Gary', joinedAt: '2026-09-02T00:00:00Z', leftAt: '2026-10-11T18:30:00Z', traded: false },
       { userID: 121, gamertag: 'Wraith Wendy', joinedAt: '2026-09-02T00:00:00Z', leftAt: '2026-09-28T21:00:00Z', traded: true },
@@ -987,7 +988,7 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
                 { teamPlayerID: 4101, userID: 501, gamertag: 'Legendary', draftCaptainOrder: null, draftRound: null, isCaptain: true, region: null, joinedAt: null, joinedBy: null },
                 { teamPlayerID: 4102, userID: 502, gamertag: 'Old Timer', draftCaptainOrder: null, draftRound: null, isCaptain: false, region: null, joinedAt: null, joinedBy: null },
               ],
-              formerPlayers: [],
+              formerPlayers: [], rosterOpen: false,
             }),
     '/api/teams/41/matches': answer('matches', []),
     '/api/seasons/12/standings': answer('getTeamStandings', teams.map(([teamID, name], i) => ({ teamID, teamName: name, wins: 7 - i - (i > 2 ? 1 : 0), losses: i + 1, recordFromSource: false, finish: null }))),

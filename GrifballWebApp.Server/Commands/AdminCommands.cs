@@ -148,8 +148,9 @@ public class AdminCommands : ApplicationCommandModule<ApplicationCommandContext>
         public Task Remove(
             [SlashCommandParameter(Description = TeamDescription, AutocompleteProviderType = typeof(TeamAutocomplete))] string team,
             [SlashCommandParameter(Description = "The player", AutocompleteProviderType = typeof(PlayerAutocomplete))] string player,
-            [SlashCommandParameter(Description = "Why they leave")] RosterRemoveReason reason)
-            => _handler.Remove(Context.ToDiscordContext(), team, player, reason);
+            [SlashCommandParameter(Description = "Why they leave")] RosterRemoveReason reason,
+            [SlashCommandParameter(Description = "When they left in UTC, like 2026-11-20 20:00, if earlier (default: now)")] string? left = null)
+            => _handler.Remove(Context.ToDiscordContext(), team, player, reason, left);
 
         [SubSlashCommand("captain", "Make another of a team's players its captain")]
         public Task Captain(

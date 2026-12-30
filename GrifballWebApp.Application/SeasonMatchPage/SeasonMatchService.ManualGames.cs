@@ -245,9 +245,9 @@ public partial class SeasonMatchService
     }
 
     /// <summary>
-    /// Checks what was entered; returns its players' users, by ID. A rostered player plays for their team's side; a
-    /// player on neither roster (a sub, or one who has left the team) only stays on a game they were already on, when
-    /// it is edited.
+    /// Checks what was entered; returns its players' users, by ID. A player of a team plays for its side, one who has
+    /// left it since too; a player never on either (a sub) only stays on a game they were already on, when it is edited
+    /// (<see cref="CheckRosters"/>).
     /// </summary>
     private async Task<Dictionary<int, User>> ValidateManualGame(ManualGameRequestDto dto, SeasonMatch seasonMatch, RecordedGame? editing, CancellationToken ct)
     {

@@ -58,8 +58,9 @@ export class ChangeRosterDialogStore {
     this.send(this.rosters.addRosterPlayer({ teamID, body: { userID, joinedAt } }), done);
   }
 
-  remove(teamID: number, userID: number, reason: RosterLeave, done: () => void): void {
-    this.send(this.rosters.removeRosterPlayer({ teamID, body: { userID, reason } }), done);
+  /** `leftAt`: when they left, in UTC; null for now. */
+  remove(teamID: number, userID: number, reason: RosterLeave, leftAt: string | null, done: () => void): void {
+    this.send(this.rosters.removeRosterPlayer({ teamID, body: { userID, reason, leftAt } }), done);
   }
 
   changeCaptain(teamID: number, userID: number, done: () => void): void {

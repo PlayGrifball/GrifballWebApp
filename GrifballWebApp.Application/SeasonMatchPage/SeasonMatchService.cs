@@ -149,7 +149,7 @@ public partial class SeasonMatchService
     }
 
     /// <summary>Before the season starts that its games can still be: a day, for a game played early.</summary>
-    public static readonly TimeSpan BeforeSeason = TimeSpan.FromDays(1);
+    public static readonly TimeSpan BeforeSeason = Season.BeforeStart;
 
     /// <summary>After the season ends that its games can still be: a week, for a match played late.</summary>
     public static readonly TimeSpan AfterSeason = TimeSpan.FromDays(7);

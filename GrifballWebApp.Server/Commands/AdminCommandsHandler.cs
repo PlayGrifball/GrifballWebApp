@@ -163,6 +163,7 @@ public class AdminCommandsHandler
         return $"{change.Gamertag} " + change.LeftBecause switch
         {
             null when change.JoinedBy is Domain.League.RosterJoin.Traded => $"traded to {team}",
+            null when change.JoinedBy is Domain.League.RosterJoin.DraftedAfterLeaving => $"drafted to {team}",
             null => $"joined {team}",
             Domain.League.RosterLeave.QuitSeasonEarly => $"off {team}: quit the season early",
             Domain.League.RosterLeave.Banned => $"off {team}: banned",

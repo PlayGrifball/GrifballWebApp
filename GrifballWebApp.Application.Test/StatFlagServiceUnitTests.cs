@@ -738,7 +738,7 @@ internal sealed class StatFlagServiceUnitTests : ApplicationDbContextTests
     [Test]
     public async Task CheckSeriesGamesAsync_AWaypointGamesRosterNoLongerMatchesEitherTeam_IsFlaggedAsUndecidable()
     {
-        // #548, fourth review: a trade or a merge since means the game's players are on neither roster any more -
+        // #548, fourth review: a merge since can leave the game's players on neither roster of when it was played -
         // the series can't be checked, and that's flagged by name rather than silently skipped
         var seeded = await SeedAsync(Context, bestOf: 1);
         var waypoint = await AddMatchAsync(Context, 1, InSeason, OtherXbox[..4], Outcomes.Won, OtherXbox[4..8], Outcomes.Lost);
@@ -752,7 +752,7 @@ internal sealed class StatFlagServiceUnitTests : ApplicationDbContextTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(flag.Reason, Does.Contain("Game 1"));
-            Assert.That(flag.Reason, Does.Contain("can't be checked"));
+            Assert.That(flag.Reason, Does.Contain("can't be checked").And.Not.Contain("trade"), "a traded player still counts for their old games");
         }
     }
 

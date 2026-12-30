@@ -6,18 +6,19 @@ using Microsoft.EntityFrameworkCore;
 namespace GrifballWebApp.Application.Teams;
 
 /// <summary>
-/// Staff's changes of a team's roster once its season has started: a player added (since an earlier time, for one who has played already), one taken off with a reason, another
-/// captain. The team page, /admin roster and the agents' tools all use it. Each keeps when and why (<see cref="Team.JoinSince"/>,
-/// <see cref="Team.Leave"/>); a refusal is a <see cref="TeamServiceException"/>, its message for whoever asked. Before the
-/// season starts, the draft board (<see cref="TeamService"/>) changes the teams. Free agents and substitutes are never put on
+/// Staff's changes of a team's roster once its season has started or a game of it is reported (<see cref="RosterRules"/>): a
+/// player added (since an earlier time, for one who has played already), one taken off with a reason (and when, if earlier),
+/// another captain. The team page, /admin roster and the agents' tools all use it. Each keeps when and why (<see cref="Team.JoinSince"/>,
+/// <see cref="Team.LeaveOn"/>); a refusal is a <see cref="TeamServiceException"/>, its message for whoever asked. Before
+/// then, the draft board (<see cref="TeamService"/>) changes the teams. Free agents and substitutes are never put on
 /// a roster: they play the matches they are needed for.
 /// </summary>
 public class RosterService(IApplicationDbContext context, IDatabaseLocks locks, TimeProvider time)
 {
     /// <summary>
     /// Puts the player on the team; refused for one on a team of the season already. <paramref name="joinedAt"/> (UTC): when they
-    /// joined, for a player who has played for it already, whose games since then count for it; null: now. Refused before the
-    /// season's start, in the future, or while they were on a team of the season (<see cref="Team.JoinSince"/>).
+    /// joined, for a player who has played for it already, whose games since then count for it; null: now. Refused more than a
+    /// day before the season's start (as its games are), in the future, or while they were on a team of the season (<see cref="Team.JoinSince"/>).
     /// </summary>
     public Task AddAsync(int teamID, int userID, DateTime? joinedAt = null, CancellationToken ct = default) => ChangeAsync(teamID, async (team, season) =>
     {
@@ -35,7 +36,7 @@ public class RosterService(IApplicationDbContext context, IDatabaseLocks locks, 
             case TeamRosterResult.AlreadyOnTeam:
                 throw new TeamServiceException("That player is on the team already");
             case TeamRosterResult.BeforeSeason:
-                throw new TeamServiceException("A player can't have joined before the season started");
+                throw new TeamServiceException("A player can't have joined more than a day before the season started: no game of it can be that early");
             case TeamRosterResult.InTheFuture:
                 throw new TeamServiceException("The time they joined can't be in the future");
             case TeamRosterResult.OnATeamThen:
@@ -48,16 +49,20 @@ public class RosterService(IApplicationDbContext context, IDatabaseLocks locks, 
 
     /// <summary>
     /// Takes the player off the team, for one of the reasons staff may give (<see cref="RosterLeave.Traded"/> is a trade's);
-    /// refused for its captain.
+    /// refused for its captain. <paramref name="leftAt"/> (UTC): when they left, for one who has played for another team since;
+    /// null: now. Refused before they joined, or in the future (<see cref="Team.LeaveOn"/>).
     /// </summary>
-    public Task RemoveAsync(int teamID, int userID, RosterLeave why, CancellationToken ct = default) => ChangeAsync(teamID, (team, _) =>
+    public Task RemoveAsync(int teamID, int userID, RosterLeave why, DateTime? leftAt = null, CancellationToken ct = default) => ChangeAsync(teamID, (team, season) =>
     {
         if (why is not (RosterLeave.QuitSeasonEarly or RosterLeave.Banned or RosterLeave.RemovedByStaff))
             throw new TeamServiceException("Say why they leave: they quit the season early, were banned, or were removed");
-        return team.Leave(userID, why, Now) switch
+        var now = Now;
+        return team.LeaveOn(userID, why, leftAt is { } at ? Utc(at) : now, season, now) switch
         {
             TeamRosterResult.NotOnTeam => throw new TeamServiceException("That player is not on the team"),
             TeamRosterResult.Captain => throw new TeamServiceException("That player is the captain: make another player captain first"),
+            TeamRosterResult.InTheFuture => throw new TeamServiceException("The time they left can't be in the future"),
+            TeamRosterResult.BeforeTheyJoined => throw new TeamServiceException("That player can't have left before they joined the team"),
             _ => Task.CompletedTask,
         };
     }, ct);
@@ -84,7 +89,7 @@ public class RosterService(IApplicationDbContext context, IDatabaseLocks locks, 
         var season = await context.Seasons.AsNoTracking().SingleAsync(s => s.SeasonID == seasonID, ct);
         if (season.IsImported)
             throw new TeamServiceException("This season is from the archive: its rosters are those of its sheets");
-        if (season.SeasonStart > Now)
+        if (!await RosterRules.StaffMayChangeAsync(context, seasonID, Now, ct))
             throw new TeamServiceException("The season hasn't started: change its teams on the draft board");
         var team = await context.Teams.WithRosterHistory().SingleOrDefaultAsync(t => t.TeamID == teamID, ct)
             ?? throw new TeamServiceException("There is no such team");

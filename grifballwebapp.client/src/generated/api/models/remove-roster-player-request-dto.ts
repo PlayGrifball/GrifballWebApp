@@ -9,6 +9,11 @@ import { RosterLeave } from '../models/roster-leave';
 export interface RemoveRosterPlayerRequestDto {
 
   /**
+   * When they left (UTC), for a player who has played for another team since; null: now.
+   */
+  leftAt: string | null;
+
+  /**
    * Why they leave: QuitSeasonEarly, Banned or RemovedByStaff (a trade has its own way).
    */
   reason: RosterLeave;

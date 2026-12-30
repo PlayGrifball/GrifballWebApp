@@ -100,7 +100,7 @@ export class RosterService extends BaseService {
   static readonly RemoveRosterPlayerPath = '/teams/{teamID}/roster/remove';
 
   /**
-   * Takes a player off the team, keeping when and why; their games for it stay its. Refused for the captain.
+   * Takes a player off the team, now or since an earlier time, keeping when and why; their games for it stay its. Refused for the captain.
    *
    *
    *
@@ -115,7 +115,7 @@ export class RosterService extends BaseService {
   }
 
   /**
-   * Takes a player off the team, keeping when and why; their games for it stay its. Refused for the captain.
+   * Takes a player off the team, now or since an earlier time, keeping when and why; their games for it stay its. Refused for the captain.
    *
    *
    *

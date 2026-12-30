@@ -31,7 +31,8 @@ function localInput(time: DateTime): string {
   return time.toFormat("yyyy-MM-dd'T'HH:mm");
 }
 
-/** Staff change a team's roster: a player added (now, or since an earlier time of the season), one taken off with a reason, or another captain. Closes with true once saved. */
+/** Staff change a team's roster: a player added (now, or since an earlier time of the season), one taken off with a reason (and when, if
+ * earlier), or another captain. Closes with true once saved. */
 @Component({
   selector: 'app-change-roster-dialog',
   imports: [MatButtonModule, MatDialogModule, MatFormFieldModule, MatInputModule, MatRadioModule, MatSelectModule],
@@ -50,10 +51,10 @@ export class ChangeRosterDialogComponent {
   readonly userID = signal<number | null>(null);
   readonly reason = signal<RosterLeave | null>(null);
   readonly query = signal('');
-  /** When an added player joined: the datetime-local input's value (local time), '' for now. */
-  readonly joined = signal('');
-  /** The times that input offers: from the season's start to now. */
-  readonly earliest = localInput(DateTime.fromISO(this.data.seasonStart).toLocal());
+  /** When the player joined, or left: the datetime-local input's value (local time), '' for now. */
+  readonly at = signal('');
+  /** The times that input offers, to now: from a day before the season's start, as early as a game of it can be. */
+  readonly earliest = localInput(DateTime.fromISO(this.data.seasonStart).toLocal().minus({ days: 1 }));
   readonly latest = localInput(DateTime.now());
 
   readonly saving = this.store.saving;
@@ -77,6 +78,7 @@ export class ChangeRosterDialogComponent {
     this.action.set(action);
     this.userID.set(null);
     this.reason.set(null);
+    this.at.set('');
   }
 
   find(text: string): void {
@@ -92,17 +94,17 @@ export class ChangeRosterDialogComponent {
     const { teamID } = this.data;
     const reason = this.reason();
     if (this.action() === 'add')
-      this.store.add(teamID, userID, this.joinedAt(), done);
+      this.store.add(teamID, userID, this.pickedTime(), done);
     else if (this.action() === 'captain')
       this.store.changeCaptain(teamID, userID, done);
     else if (reason)
-      this.store.remove(teamID, userID, reason, done);
+      this.store.remove(teamID, userID, reason, this.pickedTime(), done);
   }
 
   /** The time picked, as the API takes it; null for none, or one half typed. */
-  private joinedAt(): string | null {
-    const joined = DateTime.fromISO(this.joined());
-    return joined.isValid ? joined.toUTC().toISO() : null;
+  private pickedTime(): string | null {
+    const at = DateTime.fromISO(this.at());
+    return at.isValid ? at.toUTC().toISO() : null;
   }
 
   cancel(): void {

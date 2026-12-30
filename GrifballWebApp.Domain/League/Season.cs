@@ -155,6 +155,12 @@ public class Season : AuditableEntity
     /// <summary>Imported from the historical archive (<see cref="ImportedFromArchive"/>): only the import changes it.</summary>
     public bool IsImported => IsImportedRule(this);
 
+    /// <summary>How long before the season starts a game of it can be played: a day, for one played early.</summary>
+    public static readonly TimeSpan BeforeStart = TimeSpan.FromDays(1);
+
+    /// <summary>The earliest a game of the season can be played (<see cref="BeforeStart"/>), and so a player join a team after its draft.</summary>
+    public DateTime EarliestGame => SeasonStart - BeforeStart;
+
     /// <summary>The tier the season's champions win (<see cref="RecordChampions"/>): its division, <see cref="DefaultChampionTier"/> without one.</summary>
     public string ChampionTier => string.IsNullOrWhiteSpace(Division) ? DefaultChampionTier : Division;
 
@@ -328,7 +334,19 @@ public class Season : AuditableEntity
     /// game order and decides nothing).
     /// </summary>
     public ChampionshipChanges RecordChampions(Team team, IReadOnlyCollection<ChampionMember> roster)
-        => IsImported ? null : SetChampions(ChampionTier, team, roster, GameVersionID);
+    {
+        if (IsImported)
+            return null;
+        // Champions still: who won the title doesn't change with the team's roster since
+        return IsChampion(team) ? new ChampionshipChanges(0, 0, 0) : SetChampions(ChampionTier, team, roster, GameVersionID);
+    }
+
+    /// <summary>Whether <paramref name="team"/> holds the season's title (<see cref="ChampionTier"/>) already, alone.</summary>
+    public bool IsChampion(Team team)
+    {
+        var titles = _playerChampionships.Where(c => string.Equals(c.Tier, ChampionTier.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+        return team is not null && titles.Count > 0 && titles.TrueForAll(c => c.TeamID == team.TeamID);
+    }
 
     /// <summary>
     /// Records a title of the archive's champions record: <paramref name="team"/> (one of the season's) won

@@ -5,5 +5,5 @@
 /**
  * How a player joined a team's roster (GrifballWebApp.Domain.League.TeamPlayer.JoinedBy). Saved as its number.
  */
-export type RosterJoin = 'Drafted' | 'Traded' | 'AddedByStaff';
+export type RosterJoin = 'Drafted' | 'Traded' | 'AddedByStaff' | 'DraftedAfterLeaving';
 

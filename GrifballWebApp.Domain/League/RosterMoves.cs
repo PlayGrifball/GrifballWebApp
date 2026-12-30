@@ -9,6 +9,9 @@ public enum RosterJoin
     Traded = 2,
     /// <summary>Put on it by a commissioner or sysadmin, after the draft.</summary>
     AddedByStaff = 3,
+    /// <summary>Picked on the draft board after leaving a team of the season: on this one since the pick, not from the season's
+    /// start as <see cref="Drafted"/> is, for their games until then were another team's.</summary>
+    DraftedAfterLeaving = 4,
 }
 
 /// <summary>Why a player left a team's roster (<see cref="FormerTeamPlayer.LeftBecause"/>). Saved as its number.</summary>
