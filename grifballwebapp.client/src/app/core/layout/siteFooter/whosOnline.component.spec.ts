@@ -76,6 +76,8 @@ describe('presenceLabel', () => {
     expect(presenceLabel('/season/4/draft', 'Season 5')).toBe('Season 5 draft');
     expect(presenceLabel('/season/4/teams', 'Season 5')).toBe('Season 5 teams');
     expect(presenceLabel('/season/4/signupForm', 'Season 5')).toBe('Signing up for Season 5');
+    expect(presenceLabel('/season/4/rules', 'Season 5')).toBe('Season 5 rules');
+    expect(presenceLabel('/season/4/rules')).toBe('A season’s rules');
     expect(presenceLabel('/seasonAvailability/4', 'Season 5')).toBe('Season 5 availability');
     expect(presenceLabel('/season/4/team/9', 'Reds (Season 5)')).toBe('Reds (Season 5)');
     expect(presenceLabel('/history/team/9', 'Reds (Season 5)')).toBe('History of Reds (Season 5)');

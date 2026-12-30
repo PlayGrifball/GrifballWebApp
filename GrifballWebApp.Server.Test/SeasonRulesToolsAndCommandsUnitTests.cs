@@ -121,6 +121,81 @@ public class SeasonRulesToolsAndCommandsUnitTests : SqliteGrifballContextFixture
         }
     }
 
+    private SeasonRulesCommandsHandler Handler()
+        => new(new DiscordCaller(Db), new CommandLookups(Db, null!, new GrifballWebApp.Application.XboxAccounts.XboxAccountService(Db), new SeasonVisibility(Db, _time)), Seasons(), RulesService(), _urls);
+
+    [Test]
+    public async Task Show_GivesTheRulesToTheChannel_AsAnEmbedLinkingToThePage_AndSaysWhenThereAreNone()
+    {
+        var withRules = await AddSeason("Winter");
+        var without = await AddSeason("Spring");
+        await Write(withRules.SeasonID);
+        await RulesService().PublishCurrentAsync(withRules.SeasonID, true);
+        var shown = new CommandContextRecorder();
+        var none = new CommandContextRecorder();
+
+        await Handler().Show(shown.Context, "Winter");
+        await Handler().Show(none.Context, "Spring");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(shown.DeferredPublicly(), Is.True);
+            Assert.That((shown.Embed().Title, shown.Embed().Url), Is.EqualTo(("Winter rules", $"https://grif.test/season/{withRules.SeasonID}/rules")));
+            Assert.That(shown.Embed().Description, Is.EqualTo("# Part one\n\nTest text"));
+            Assert.That(none.Embed().Description, Is.EqualTo($"Spring {SeasonRulesCommandsHandler.NoRulesYet}"));
+            Assert.That(without.SeasonID, Is.Not.EqualTo(withRules.SeasonID));
+        }
+    }
+
+    [Test]
+    public async Task Show_AnUnknownSeason_IsToldSo_AndNothingIsShown()
+    {
+        var discord = new CommandContextRecorder();
+
+        await Handler().Show(discord.Context, "No such season");
+
+        Assert.That(discord.Content(), Is.EqualTo(CommandLookups.NoSuchSeason));
+    }
+
+    [Test]
+    public async Task Publish_IsStaffs_AndTakesTheRulesBackToADraft_ForTheirEyesAlone()
+    {
+        var season = await AddSeason("Winter");
+        await Write(season.SeasonID);
+        await AddUser(42, "Staffer", "Commissioner");
+        await AddUser(43, "Player", "Player");
+        var staff = new CommandContextRecorder(42);
+        var back = new CommandContextRecorder(42);
+        var player = new CommandContextRecorder(43);
+
+        await Handler().Publish(player.Context, "Winter", publish: true);
+        var publishedByPlayer = (await RulesService().GetAsync(season.SeasonID, staff: false)).IsPublished;
+        await Handler().Publish(staff.Context, "Winter", publish: true);
+        var published = (await RulesService().GetAsync(season.SeasonID, staff: false)).IsPublished;
+        await Handler().Publish(back.Context, "Winter", publish: false);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(player.Content(), Is.EqualTo(DiscordCaller.MissingRole(DiscordCaller.Roles.Staff)));
+            Assert.That((publishedByPlayer, published), Is.EqualTo((false, true)));
+            Assert.That(staff.DeferredPublicly(), Is.False);
+            Assert.That(staff.Content(), Is.EqualTo($"Winter's rules are published: https://grif.test/season/{season.SeasonID}/rules"));
+            Assert.That(back.Content(), Is.EqualTo("Winter's rules are a draft again: only staff see them."));
+            Assert.That((await RulesService().GetAsync(season.SeasonID, staff: false)).IsPublished, Is.False);
+        }
+    }
+
+    [Test]
+    public async Task Publish_ASeasonStaffCannotFind_IsToldSo()
+    {
+        await AddUser(42, "Staffer", "Sysadmin");
+        var discord = new CommandContextRecorder(42);
+
+        await Handler().Publish(discord.Context, "No such season", publish: true);
+
+        Assert.That(discord.Content(), Is.EqualTo(CommandLookups.NoSuchSeason));
+    }
+
     [Test]
     public void TheTools_AreForTheirRoles_AndAreOnTheChatsShortList()
     {
@@ -161,17 +236,20 @@ public class SeasonRulesToolsAndCommandsUnitTests : SqliteGrifballContextFixture
         var link = "[" + string.Join(' ', Enumerable.Repeat("link", 40)) + "](https://grif.test/a/long/address)";
         var inLink = new string('a', 2850) + " " + link + " and the rest of it";
         var inBold = new string('a', 2900) + " **" + string.Join(' ', Enumerable.Repeat("bold", 40)) + "** after";
+        var inItalic = new string('a', 2900) + " *" + string.Join(' ', Enumerable.Repeat("slanted", 40)) + "* after";
         var words = string.Join(' ', Enumerable.Repeat("word", 800));
 
         var cutLink = SeasonRulesCommandsHandler.Shown(inLink, "https://grif.test/season/1/rules");
         var cutBold = SeasonRulesCommandsHandler.Shown(inBold, "https://grif.test/season/1/rules");
         var cutWords = SeasonRulesCommandsHandler.Shown(words, "https://grif.test/season/1/rules");
+        var cutItalic = SeasonRulesCommandsHandler.Shown(inItalic, "https://grif.test/season/1/rules");
 
         using (Assert.EnterMultipleScope())
         {
             Assert.That(cutLink, Is.EqualTo(new string('a', 2850) + Rest), "The whole link waits for the page");
             Assert.That(cutBold, Is.EqualTo(new string('a', 2900) + Rest), "No bold left open");
             Assert.That(cutWords, Does.EndWith("word" + Rest), "At a word, not in one");
+            Assert.That(cutItalic, Is.EqualTo(new string('a', 2900) + Rest), "No italic left open");
             Assert.That(cutWords, Has.Length.LessThanOrEqualTo(SeasonRulesCommandsHandler.ShownLimit + Rest.Length));
         }
     }

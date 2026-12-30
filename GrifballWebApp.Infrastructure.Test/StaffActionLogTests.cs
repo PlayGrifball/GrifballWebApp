@@ -299,6 +299,7 @@ public class StaffActionLogTests : SqliteContextFixture
         await seasons.Handle(new SeasonTimeslotsChanged(season), commit, ct);
         await seasons.Handle(new CaptainsLockChanged(season), commit, ct);
         await seasons.Handle(new SeasonCopiedFrom(season), commit, ct);
+        await seasons.Handle(new SeasonRulesChanged(Domain.League.SeasonRules.Draft(12, """{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Test"}]}]}"""), SeasonRulesChange.Written), commit, ct);
         await matches.Handle(new SeasonMatchCreated(match), commit, ct);
         await matches.Handle(new SeasonMatchCanceled(match), commit, ct);
         await matches.Handle(new SeasonMatchScheduled(match), commit, ct);
@@ -325,7 +326,7 @@ public class StaffActionLogTests : SqliteContextFixture
         var entries = await Logged();
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(entries, Has.Count.EqualTo(30));
+            Assert.That(entries, Has.Count.EqualTo(31));
             Assert.That(entries.Select(a => a.ActorUserID), Is.All.EqualTo(staff.Id));
             Assert.That(entries.Select(a => a.Action).Distinct().Count(), Is.GreaterThanOrEqualTo(25), "Each event its own action name");
             Assert.That(entries.Select(a => a.Link), Is.All.Not.Null.And.Matches<string>(link => link!.StartsWith('/')));

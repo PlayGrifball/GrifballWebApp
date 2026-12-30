@@ -326,6 +326,12 @@ describe('APP_ROUTES lazy loading', () => {
     expect(route('vod-review').data).toEqual({ staffArea: 'commissioner' });
   });
 
+  it('asks the rules editor whether it may be left', () => {
+    const guard = APP_ROUTES.find(r => r.path === 'seasonRulesEdit/:seasonID')!.canDeactivate![0] as (editor: { canLeave(): boolean }) => boolean;
+
+    expect([guard({ canLeave: () => true }), guard({ canLeave: () => false })]).toEqual([true, false]);
+  });
+
   it('guards every admin and organizer page', () => {
     const guarded = APP_ROUTES.filter(r => r.canActivate?.length).map(r => r.path);
     expect(guarded).toEqual(jasmine.arrayWithExactContents([
