@@ -67,6 +67,18 @@ public class StaffActionDescriptionsTests
     }
 
     [Test]
+    public void AWithdrawalsWholeReason_SurvivesIntoTheAuditLogsRow_OfTheLongestAllowed()
+    {
+        var signup = SeasonSignup.Seed(Winter());
+        var reason = new string('r', SignupWithdrawal.MaxReasonLength - 1) + "!";
+
+        var entry = StaffActionDescriptions.Of(new SignupWithdrawn(signup, ByStaff: true, CannotSignUpAgain: true, Reason: reason));
+        var row = StaffAction.Record(7, At, entry.Action, entry.Summary, entry.Link);
+
+        Assert.That(row.Summary, Does.EndWith(reason + ")"), "the row holds the reason whole, to its last character");
+    }
+
+    [Test]
     public void SeasonEvents_NameTheSeason_AndLinkToIt()
     {
         var season = Winter();

@@ -108,6 +108,24 @@ public class GlobalExceptionHandlerTests
     }
 
     [Test]
+    public async Task TryHandleAsync_AStaffsReasonForABlock_IsToldToThePlayer_ButNotWrittenToTheLog()
+    {
+        var (handler, logger) = Create();
+        var context = new DefaultHttpContext();
+        context.Response.Body = new MemoryStream();
+
+        await handler.TryHandleAsync(context, new GrifballWebApp.Application.Signups.SignupWithdrawnByStaffException("No show to two games"), CancellationToken.None);
+
+        context.Response.Body.Position = 0;
+        var problem = await JsonSerializer.DeserializeAsync<ProblemDetails>(context.Response.Body, WebJson);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(problem!.Detail, Does.Contain("ask a commissioner").And.Contain("Reason from staff: No show to two games"));
+            Assert.That(Entries(logger).Single().Message, Does.Contain("ask a commissioner").And.Not.Contain("No show"), "what staff wrote about a person stays out of the log");
+        }
+    }
+
+    [Test]
     public async Task TryHandleAsync_WhenClientDisconnected_LogsWarningAndWritesNothing()
     {
         var (handler, logger) = Create();

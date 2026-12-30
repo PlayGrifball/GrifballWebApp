@@ -167,6 +167,19 @@ public class SignupsControllerDatabaseUnitTests : SqliteGrifballContextFixture
     }
 
     [Test]
+    public async Task AddingABlockedPlayerBack_OnTheSite_SaysTheBlockIsLifted_AndWhyTheyWereBlocked()
+    {
+        var season = await AddSeason("Winter");
+        var user = await AddUser(discordUserId: 1, gamertag: "Grifter1");
+        Db.Set<GrifballWebApp.Domain.League.SignupWithdrawal>().Add(GrifballWebApp.Domain.League.SignupWithdrawal.Record(season, user.Id, DateTime.UtcNow, "No show")!);
+        await Db.SaveChangesAsync();
+
+        var added = await Controller().AddSignupByStaff(season.SeasonID, user.Id, new SignupBodyDto { WillCaptain = false }, CancellationToken.None);
+
+        Assert.That(added.PlayerNotice, Does.Contain("couldn't sign up again this season").And.Contain("No show").And.Contain("lifted"));
+    }
+
+    [Test]
     public async Task GetSignupStatus_SaysWhetherTheCallerCantSignUpAgain_AndNeedsASignedInUser()
     {
         var season = await AddSeason("Winter");

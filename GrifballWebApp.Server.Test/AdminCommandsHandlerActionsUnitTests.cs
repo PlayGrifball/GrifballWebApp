@@ -846,6 +846,27 @@ public class AdminCommandsHandlerActionsUnitTests : SqliteGrifballContextFixture
     }
 
     [Test]
+    public async Task SaveSignup_AddingABlockedPlayerBack_SaysTheBlockIsLifted_AndWhyTheyWereBlocked_AsPlainText()
+    {
+        await Caller(DiscordCaller.Roles.Commissioner);
+        var (season, offered, _) = await ASeasonWithTimes("Winter");
+        var player = await AddUser(60, "LatePlayer");
+        Db.SignupWithdrawals.Add(GrifballWebApp.Domain.League.SignupWithdrawal.Record(season, player.Id, DateTime.UtcNow, "No show @everyone")!);
+        await Db.SaveChangesAsync();
+        var handler = await Handler();
+
+        await handler.SaveSignup(Submit(out var reply, season.SeasonID, player.Id, adding: true, "Late Ones", [], offered, [offered[0]]), season.SeasonID, player.Id, adding: true);
+
+        var said = RepliedWith(reply);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(said, Does.Contain("couldn't sign up again this season").And.Contain("lifted").And.Contain("No show"));
+            Assert.That(said.Contains("@everyone", StringComparison.Ordinal), Is.False, "no ping from staff's own words");
+            Assert.That(await Db.SignupWithdrawals.AnyAsync(), Is.False);
+        }
+    }
+
+    [Test]
     public async Task SaveSignup_ForASeasonWithMoreTimesThanTheFormShows_SaysSo_AndWhereToSetThem()
     {
         await Caller(DiscordCaller.Roles.Commissioner);

@@ -1085,6 +1085,194 @@ internal sealed class SignupsServiceUnitTests : ApplicationDbContextTests
         }
     }
 
+    // Review of the owner's additions: a block already there, a player with both, the order of the messages, what staff are told
+
+    private async Task SeedBlock(string? reason = "Old reason")
+    {
+        var season = await Context.Seasons.FindAsync(SeasonID);
+        Context.SignupWithdrawals.Add(SignupWithdrawal.Record(season!, PlayerID, SignedUpAt, reason)!);
+        await Context.SaveChangesAsync();
+        Context.ChangeTracker.Clear();
+    }
+
+    private Task<List<SignupWithdrawal>> Blocks() => Context.SignupWithdrawals.AsNoTracking().Where(w => w.SeasonID == SeasonID && w.UserID == PlayerID).ToListAsync();
+
+    private List<string?> GroupKeys() => _outbox.ReceivedCalls()
+        .Where(c => c.GetMethodInfo().Name == nameof(IOutbox.EnqueueAsync))
+        .Select(c => (string?)c.GetArguments()[2]).ToList();
+
+    [Test]
+    public async Task Withdrawing_WithTheyCanSignUpAgain_LiftsABlockThatIsAlreadyThere()
+    {
+        await SeedSeason();
+        await SeedLinkedPlayer();
+        await WithASignup();
+        await SeedBlock();
+
+        await WithOutbox().WithdrawSignupByStaff(SeasonID, PlayerID, canSignUpAgain: true);
+        await _service.UpsertSignup(Request(OnlySaturdayLate, "Crew"));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await Blocks(), Is.Empty, "the player was told they can sign up again, and can");
+            Assert.That(await Context.SeasonSignups.AnyAsync(s => s.UserID == PlayerID), Is.True);
+        }
+    }
+
+    [Test]
+    public async Task Withdrawing_WithTheyCantSignUpAgain_UpdatesTheReasonAndTimeOfABlockThatIsAlreadyThere()
+    {
+        await SeedSeason();
+        await SeedLinkedPlayer();
+        await WithASignup();
+        await SeedBlock("Old reason");
+
+        await WithOutbox().WithdrawSignupByStaff(SeasonID, PlayerID, canSignUpAgain: false, reason: "New reason");
+
+        var blocks = await Blocks();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(blocks, Has.Count.EqualTo(1));
+            Assert.That(blocks[0].Reason, Is.EqualTo("New reason"));
+            Assert.That(blocks[0].Timestamp, Is.EqualTo(Now));
+        }
+    }
+
+    [Test]
+    public async Task Withdrawing_WithTheyCantSignUpAgain_AndNoReason_ClearsTheOldReasonOfABlockThere()
+    {
+        await SeedSeason();
+        await SeedLinkedPlayer();
+        await WithASignup();
+        await SeedBlock("Old reason");
+
+        await WithOutbox().WithdrawSignupByStaff(SeasonID, PlayerID, canSignUpAgain: false);
+
+        Assert.That((await Blocks()).Single().Reason, Is.Null, "the page and the list say what the message says");
+    }
+
+    [Test]
+    public async Task APlayerWithASignupAndABlock_IsNotToldTheyCantSignUp_AndIsNotOnStaffsList()
+    {
+        await SeedSeason();
+        await SeedLinkedPlayer();
+        await WithASignup();
+        await SeedBlock();
+
+        var status = await _service.GetSignupStatus(SeasonID, PlayerID);
+        var listed = await _service.GetWithdrawals(SeasonID);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(status.CannotSignUpAgain, Is.False);
+            Assert.That(status.Reason, Is.Null, "nothing of the reason is shown to someone the block doesn't hold");
+            Assert.That(listed, Is.Empty);
+        }
+    }
+
+    [Test]
+    public async Task APlayerWithOnlyABlock_IsToldTheyCantSignUp_AndIsOnStaffsList()
+    {
+        await SeedSeason();
+        await SeedLinkedPlayer();
+        await SeedBlock("Old reason");
+
+        var status = await _service.GetSignupStatus(SeasonID, PlayerID);
+        var listed = await _service.GetWithdrawals(SeasonID);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((status.CannotSignUpAgain, status.Reason), Is.EqualTo((true, (string?)"Old reason")));
+            Assert.That(listed.Select(w => w.UserID), Is.EqualTo(new[] { PlayerID }));
+        }
+    }
+
+    [Test]
+    public async Task StaffSeeTheBlock_WhateverTheSignup()
+    {
+        await SeedSeason();
+        await SeedLinkedPlayer();
+        await WithASignup();
+        await SeedBlock("Old reason");
+
+        var block = await _service.GetBlock(SeasonID, PlayerID);
+        var none = await _service.GetBlock(OtherSeasonID, PlayerID);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((block.CannotSignUpAgain, block.Reason), Is.EqualTo((true, (string?)"Old reason")));
+            Assert.That(none.CannotSignUpAgain, Is.False);
+        }
+    }
+
+    [Test]
+    public async Task TheMessagesToOnePlayerForASeason_ShareAGroup_SoTheyArriveInOrder()
+    {
+        await SeedSeason();
+        await SeedLinkedPlayer();
+        await WithASignup();
+        var service = WithOutbox();
+
+        await service.WithdrawSignupByStaff(SeasonID, PlayerID, canSignUpAgain: false);
+        await service.AllowSignupAgain(SeasonID, PlayerID);
+        await service.AddSignupByStaff(Request(OnlySaturdayLate));
+
+        var groups = GroupKeys();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(groups, Has.Count.EqualTo(3));
+            Assert.That(groups[0], Is.Not.Null.And.Not.Empty);
+            Assert.That(groups.Distinct().Count(), Is.EqualTo(1), "withdrawn, allowed and added again: one player, one season, one line");
+        }
+    }
+
+    [Test]
+    public async Task TheMessageToAPlayer_IsInAGroupOfItsOwnSeasonAndPlayer()
+    {
+        await SeedSeason();
+        await SeedLinkedPlayer();
+        await WithASignup();
+        await WithOutbox().WithdrawSignupByStaff(SeasonID, PlayerID, canSignUpAgain: true);
+        var inSeason = GroupKeys().Single();
+        _outbox.ClearReceivedCalls();
+
+        Context.Users.Add(User.Seed(userName: "other", displayName: "Other", xboxUser: XboxUser.FromXbox(501, "Other"), discordUser: DiscordUser.FromDiscord(778, "other#1"), id: PlayerID + 1));
+        await Context.SaveChangesAsync();
+        Context.SeasonSignups.Add(SeasonSignup.Seed(SeasonID, PlayerID + 1, SignedUpAt));
+        await Context.SaveChangesAsync();
+        await WithOutbox().WithdrawSignupByStaff(SeasonID, PlayerID + 1, canSignUpAgain: true);
+
+        Assert.That(GroupKeys().Single(), Is.Not.EqualTo(inSeason), "another player's messages don't wait for this one's");
+    }
+
+    [Test]
+    public void StaffAreToldTheMessageIsOnItsWay_NotThatItWasSent()
+    {
+        var said = PlayerNotices.Say(PlayerNotice.Told);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(said, Does.Contain("on its way"));
+            Assert.That(said, Does.Contain("private messages are closed"));
+            Assert.That(said, Does.Not.Contain("were sent"));
+        }
+    }
+
+    [Test]
+    public void TheNoteThatABlockWasLifted_SaysWhyTheyWereBlocked()
+    {
+        var withReason = PlayerNotices.BlockLifted(new SignupStatusDto { CannotSignUpAgain = true, Reason = "No show" });
+        var withoutReason = PlayerNotices.BlockLifted(new SignupStatusDto { CannotSignUpAgain = true });
+        var none = PlayerNotices.BlockLifted(new SignupStatusDto());
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(withReason, Does.Contain("couldn't sign up again this season").And.Contain("No show").And.Contain("lifted"));
+            Assert.That(withoutReason, Does.Contain("lifted").And.Not.Contain("reason"));
+            Assert.That(none, Is.Empty);
+        }
+    }
+
     [Test]
     public void AStaffReasonShownInDiscord_IsPlainText_NoPings_NoMarkdown()
     {

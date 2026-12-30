@@ -36,6 +36,42 @@ public class SignupWithdrawalAggregateTests
     }
 
     [Test]
+    public void Renew_TakesTheNewReasonAndTime_AndSaysSo()
+    {
+        var season = Season.Seed(seasonName: "Winter", seasonID: 5);
+        var withdrawal = SignupWithdrawal.Record(season, 7, Now, "Old")!;
+        var later = Now.AddDays(2);
+
+        withdrawal.Renew(later, "  New reason  ");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((withdrawal.Timestamp, withdrawal.Reason), Is.EqualTo((later, (string?)"New reason")));
+            Assert.That(EventsOf(withdrawal).Last(), Is.EqualTo(new SignupWithdrawalRecorded(withdrawal)));
+        }
+    }
+
+    [Test]
+    public void Renew_WithNoReason_ClearsTheOldOne()
+    {
+        var withdrawal = SignupWithdrawal.Record(Season.Seed(seasonName: "Winter", seasonID: 5), 7, Now, "Old")!;
+
+        withdrawal.Renew(Now.AddDays(1), "   ");
+
+        Assert.That(withdrawal.Reason, Is.Null);
+    }
+
+    [Test]
+    public void Renew_WithAReasonOverTheLimit_IsRefused_AndKeepsTheOldOne()
+    {
+        var withdrawal = SignupWithdrawal.Record(Season.Seed(seasonName: "Winter", seasonID: 5), 7, Now, "Old")!;
+
+        Assert.Throws<ArgumentException>(() => withdrawal.Renew(Now.AddDays(1), new string('x', SignupWithdrawal.MaxReasonLength + 1)));
+
+        Assert.That(withdrawal.Reason, Is.EqualTo("Old"));
+    }
+
+    [Test]
     public void Lift_SaysThePlayerCanSignUpAgain()
     {
         var withdrawal = SignupWithdrawal.Seed(5, 7, Now);

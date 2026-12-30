@@ -741,6 +741,26 @@ public class StaffToolsUnitTests : SqliteGrifballContextFixture
     }
 
     [Test]
+    public async Task AddingABlockedPlayerBack_SaysTheBlockIsLifted_WithWhy_AndGetPlayerSignupShowsTheBlockBefore()
+    {
+        var season = await AddSeason("Winter");
+        var player = await AddUser(70, "LatePlayer");
+        Db.SignupWithdrawals.Add(GrifballWebApp.Domain.League.SignupWithdrawal.Record(season, player.Id, DateTime.UtcNow, "No show")!);
+        await Db.SaveChangesAsync();
+
+        var before = await Staff(Commissioner).GetPlayerSignup(player.Id, season.SeasonID);
+        var added = await Commissioners(Commissioner).AddSeasonSignup(player.Id, seasonID: season.SeasonID);
+        var after = await Staff(Commissioner).GetPlayerSignup(player.Id, season.SeasonID);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((before.CannotSignUpAgain, before.BlockReason), Is.EqualTo((true, (string?)"No show")));
+            Assert.That(added, Does.Contain("couldn't sign up again this season").And.Contain("No show").And.Contain("lifted"));
+            Assert.That((after.CannotSignUpAgain, after.BlockReason), Is.EqualTo((false, (string?)null)));
+        }
+    }
+
+    [Test]
     public async Task TheStaffSignupTools_SayWhetherThePlayerWasTold()
     {
         var season = await AddSeason("Winter");
