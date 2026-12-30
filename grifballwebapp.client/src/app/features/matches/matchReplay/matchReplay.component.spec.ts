@@ -310,7 +310,7 @@ describe('MatchReplayComponent', () => {
     // Ana alone is alive at 0:12, and the ball lies where she left it
     const [moments, ball] = scenes[0].show.calls.mostRecent().args;
     expect(moments.map(m => m.player.name)).toEqual(['Ana']);
-    expect(ball).toEqual({ x: 100, y: 0 });
+    expect(ball).toEqual({ x: 100, y: 0, z: null, turn: null });
     expect(scenes[0].look).toHaveBeenCalledWith('orbit', null);
     expect(scenes[0].score.calls.mostRecent().args[0]).toEqual([1, 0]);
     // The flat view's own options are not offered here
