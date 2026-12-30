@@ -6,6 +6,7 @@ using GrifballWebApp.Domain.League;
 using GrifballWebApp.Domain.Players;
 using GrifballWebApp.Domain.Shared;
 using GrifballWebApp.Infrastructure;
+using GrifballWebApp.Infrastructure.Teams;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
@@ -87,6 +88,40 @@ public class BidDraftRaceTests
     }
 
     private static async Task<string> Refusal(Func<Task> change) => (await Assert.ThrowsAsync<TeamServiceException>(async () => await change()))!.Message;
+
+    /// <summary>The captains a private message about the player was queued for, in order.</summary>
+    private async Task<List<int>> CaptainsTold(int seasonID, int personID)
+    {
+        var captains = await _context.Teams.AsNoTracking().Where(t => t.SeasonID == seasonID).Select(t => t.Captain.UserID).ToListAsync();
+        var groups = await _context.Outbox.AsNoTracking().Where(m => m.Kind == DraftOutbid.Kind).OrderBy(m => m.Id).Select(m => m.GroupKey!).ToListAsync();
+        return groups.ConvertAll(g => captains.Single(c => g == DraftOutbid.Group(seasonID, personID, c)));
+    }
+
+    [Test]
+    public async Task ABidThatBeatsAnother_QueuesAPrivateMessage_ForThatCaptainAlone_InItsOwnTransaction()
+    {
+        var (id, capA, capB, player) = await StartDraft();
+        var bids = Bids(_context);
+        Task Bid(User captain, int amount) => bids.BidAsync(id, new PlaceBidDto { PersonID = player.Id, Amount = amount }, captain.Id);
+
+        await Bid(capA, 100);
+        var first = await CaptainsTold(id, player.Id);
+        await Bid(capB, 110);
+        var beaten = await CaptainsTold(id, player.Id);
+        var refused = await Refusal(() => Bid(capA, 111));
+        var afterARefusal = await CaptainsTold(id, player.Id);
+        await bids.RemoveBidAsync(id, player.Id);
+        var takenAway = await CaptainsTold(id, player.Id);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(first, Is.Empty, "A first bid beats no one");
+            Assert.That(beaten, Is.EqualTo(new List<int> { capA.Id }));
+            Assert.That(refused, Does.StartWith("The lowest bid on this player is"));
+            Assert.That(afterARefusal, Is.EqualTo(beaten));
+            Assert.That(takenAway, Is.EqualTo(beaten), "Staff took the bid away: no message, and none sent yet to set right");
+        }
+    }
 
     [Test]
     public async Task ALowerBid_ByAContextThatReadTheBoardBeforeAHigherOne_IsRefused()
