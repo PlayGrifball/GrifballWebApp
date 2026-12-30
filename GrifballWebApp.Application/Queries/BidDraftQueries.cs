@@ -13,6 +13,9 @@ public sealed record BidDraftBoard(BidDraft Draft, IReadOnlyCollection<Team> Tea
     /// <summary>Whose pick it is of the players left over; null while they are up for bids.</summary>
     public Team? OnDeck => Draft.OnDeck(Teams);
 
+    /// <summary>Whether the players are up for bids, its captains locked or not.</summary>
+    public bool IsBidding => Draft.IsBidding(Teams);
+
     /// <summary>The team <paramref name="captainID"/> captains; null: none.</summary>
     public Team? TeamOf(int captainID) => Teams.FirstOrDefault(t => t.IsCaptainedBy(captainID));
 }
@@ -68,10 +71,11 @@ public static class BidDraftQueries
     /// Ends the bidding of a draft under way when no one can bid any more (<see cref="BidDraft.EndIfNoOneCanBid"/>): after each change
     /// that may leave it so, before it is saved. Nothing for a season drafted in turns.
     /// </summary>
-    public static async Task EndIfNoOneCanBidAsync(this IApplicationDbContext context, BidDraftBoard? board, CancellationToken ct = default)
+    /// <param name="wasBidding">Whether the players were up before the change: one that takes a pick away may put them up again.</param>
+    public static async Task EndIfNoOneCanBidAsync(this IApplicationDbContext context, BidDraftBoard? board, bool wasBidding = true, CancellationToken ct = default)
     {
         if (board is { CaptainsLocked: true })
-            board.Draft.EndIfNoOneCanBid(board.Teams, await context.BidDraftPoolAsync(board, ct));
+            board.Draft.EndIfNoOneCanBid(board.Teams, await context.BidDraftPoolAsync(board, ct), wasBidding);
     }
 
     /// <summary>The players of the draft on no team: signed up, and not on <paramref name="board"/>'s rosters as they are now.</summary>

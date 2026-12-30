@@ -228,7 +228,7 @@ public class BidDraftService(IApplicationDbContext context, IDatabaseLocks locks
         var board = await LockedBoard(seasonID, ct);
         if (board.Draft.RemoveBid(personID) is BidDraftResult.NoBid)
             throw new TeamServiceException("There is no open bid on this player");
-        await context.EndIfNoOneCanBidAsync(board, ct);
+        await context.EndIfNoOneCanBidAsync(board, ct: ct);
         await context.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
     }
@@ -302,7 +302,7 @@ public class BidDraftService(IApplicationDbContext context, IDatabaseLocks locks
         var sold = board.Draft.Sell(userID, board.Teams, Now);
         if (!sold)
             board.Draft.RemoveBid(userID);
-        await context.EndIfNoOneCanBidAsync(board, ct);
+        await context.EndIfNoOneCanBidAsync(board, ct: ct);
         await context.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return sold;

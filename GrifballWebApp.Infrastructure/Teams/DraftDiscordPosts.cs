@@ -34,7 +34,7 @@ public sealed class DraftDiscordPosts(GrifballContext context, IOutbox outbox, T
             await outbox.EnqueueBidAsync(seasonID, domainEvent.UserID, cancellationToken);
     }
 
-    /// <summary>The bidding ended in the same change, which says what comes next itself.</summary>
+    /// <summary>The bidding ended, or opened again, in the same change, which says what comes next itself.</summary>
     private static bool EndsTheBidding(IReadOnlyList<IDomainEvent> commit, int seasonID)
         => commit.OfType<BiddingEndedChanged>().Any(e => e.Draft.SeasonID == seasonID);
 
@@ -65,7 +65,7 @@ public sealed class DraftDiscordPosts(GrifballContext context, IOutbox outbox, T
                 SeasonID = seasonID,
                 CaptainID = domainEvent.CaptainUserID ?? 0,
                 PersonID = domainEvent.UserID,
-            }, helper, cancellationToken);
+            }, helper, cancellationToken, ended: EndsTheBidding(commit, seasonID));
     }
 
     public async Task Handle(PickMoved domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken)
@@ -79,7 +79,7 @@ public sealed class DraftDiscordPosts(GrifballContext context, IOutbox outbox, T
                 NewCaptainID = domainEvent.ToCaptainUserID ?? 0,
                 PersonID = domainEvent.UserID,
                 RoundNumber = domainEvent.Round,
-            }, helper, cancellationToken);
+            }, helper, cancellationToken, ended: EndsTheBidding(commit, seasonID));
     }
 
     public async Task Handle(CaptainsLockChanged domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken)

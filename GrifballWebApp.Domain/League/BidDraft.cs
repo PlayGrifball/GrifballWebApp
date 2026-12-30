@@ -305,15 +305,21 @@ public class BidDraft : RaisesDomainEvents
 
     /// <summary>
     /// The bidding ends by itself once no bid is open and no team can make one: no one of <paramref name="pool"/> (the players on no
-    /// team) is left, or none a team with a place could pay for. True: it ended now.
+    /// team) is left, or none a team with a place could pay for. True: it ended now. When it was not on before the change
+    /// (<paramref name="wasBidding"/>), a pick that went having freed a place, and goes on, the players are up again.
     /// </summary>
     public bool EndIfNoOneCanBid(IReadOnlyCollection<Team> teams, IReadOnlyCollection<int> pool, bool wasBidding = true)
     {
-        _ = wasBidding;
-        if (!IsBidding(teams) || _players.Any(p => p.HighestBid is not null) || AnyoneCanBid(teams, pool))
+        if (!IsBidding(teams))
             return false;
-        Ended(true);
-        return true;
+        if (_players.All(p => p.HighestBid is null) && !AnyoneCanBid(teams, pool))
+        {
+            Ended(true);
+            return true;
+        }
+        if (!wasBidding)
+            Raise(new BiddingEndedChanged(this));
+        return false;
     }
 
     /// <summary>Whether a team with a place to buy can pay for one of <paramref name="pool"/>.</summary>

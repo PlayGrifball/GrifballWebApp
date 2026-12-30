@@ -188,10 +188,13 @@ public class TeamService
         using var transaction = await _context.Database.BeginTransactionAsync(ct);
         await LockSeasonDraft(dto.SeasonID, ct);
         var team = await CaptainsTeam(seasonID: dto.SeasonID, captainID: dto.CaptainID, ct);
+        var bids = await _context.BidDraftBoardAsync(dto.SeasonID, ct);
+        var wasBidding = bids?.IsBidding is true;
 
         // The pick goes, and the picks after it move up a round
         if (team?.Undraft(dto.PersonID) is not TeamRosterResult.Done)
             throw new TeamServiceException("Player is not on this team");
+        await _context.EndIfNoOneCanBidAsync(bids, wasBidding, ct);
 
         // The draft channel hears of it in the same transaction (the event's DraftDiscordPosts, before it commits)
         await _context.SaveChangesAsync(ct);
@@ -237,7 +240,7 @@ public class TeamService
 
         // Always added at the end, or round 1 (a player on a team of the season was refused above)
         team.Draft(dto.PersonID);
-        await _context.EndIfNoOneCanBidAsync(bids, ct);
+        await _context.EndIfNoOneCanBidAsync(bids, ct: ct);
 
         // The draft channel hears of it in the same transaction (the event's DraftDiscordPosts, before it commits)
         await _context.SaveChangesAsync(ct);
@@ -304,6 +307,7 @@ public class TeamService
 
         TeamRosterResult result;
         BidDraftBoard? bids = null;
+        var wasBidding = false;
         // If we are moving between teams
         if (dto.NewCaptainID != dto.PreviousCaptainID)
         {
@@ -313,6 +317,7 @@ public class TeamService
             if (team is null)
                 throw new TeamServiceException("New team does not exist");
             bids = await _context.BidDraftBoardAsync(dto.SeasonID, ct);
+            wasBidding = bids?.IsBidding is true;
             RefuseWithoutAPlace(team, bids);
             if (oldTeam.PlayerOf(dto.PersonID)?.WinningBid is int price && bids?.Draft.CanAfford(team, price) is false)
                 throw new TeamServiceException($"That team can't afford this player, bought for {price}");
@@ -329,7 +334,7 @@ public class TeamService
             throw new TeamServiceException("Round number is out of range");
         if (result is not TeamRosterResult.Done)
             throw new TeamServiceException("Player is not on that team");
-        await _context.EndIfNoOneCanBidAsync(bids, ct);
+        await _context.EndIfNoOneCanBidAsync(bids, wasBidding, ct);
 
         // The draft channel hears of it in the same transaction (the event's DraftDiscordPosts, before it commits)
         await _context.SaveChangesAsync(ct);
@@ -413,7 +418,7 @@ public class TeamService
                 bids.Draft.Resume(_time.GetUtcNow().UtcDateTime);
             else
                 bids.Draft.Pause();
-            await _context.EndIfNoOneCanBidAsync(bids, ct);
+            await _context.EndIfNoOneCanBidAsync(bids, ct: ct);
             await _context.SaveChangesAsync(ct);
         }
         await transaction.CommitAsync(ct);

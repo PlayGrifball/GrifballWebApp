@@ -49,6 +49,7 @@ public static class DraftOutbox
     public static Task EnqueuePostAsync(this IOutbox outbox, int seasonId, string content, CancellationToken ct)
         => outbox.EnqueueAsync(Post, new DraftPostPayload(seasonId, content), Group(seasonId), ct);
 
+    /// <param name="ended">The bidding of a bid draft ended, or opened again, with the change, which says what comes next (as in the two below).</param>
     public static async Task EnqueuePlayerAddedAsync(this IOutbox outbox, GrifballContext context, TeamService teams, AddPlayerToTeamRequestDto dto, DraftHelperService? helper, CancellationToken ct, int? winningBid = null, bool ended = false)
     {
         await outbox.EnqueuePostAsync(dto.SeasonID, $"{await Name(context, dto.PersonID, ct)} has been added to {await Name(context, dto.CaptainID, ct)}'s team{(winningBid is int price ? $" for {price}" : "")}", ct);
@@ -56,16 +57,18 @@ public static class DraftOutbox
             await outbox.EnqueueOnDeckAsync(context, teams, dto.SeasonID, helper, ct);
     }
 
-    public static async Task EnqueuePlayerRemovedAsync(this IOutbox outbox, GrifballContext context, TeamService teams, RemovePlayerFromTeamRequestDto dto, DraftHelperService? helper, CancellationToken ct)
+    public static async Task EnqueuePlayerRemovedAsync(this IOutbox outbox, GrifballContext context, TeamService teams, RemovePlayerFromTeamRequestDto dto, DraftHelperService? helper, CancellationToken ct, bool ended = false)
     {
         await outbox.EnqueuePostAsync(dto.SeasonID, $"{await Name(context, dto.PersonID, ct)} has returned to the player pool", ct);
-        await outbox.EnqueueOnDeckAsync(context, teams, dto.SeasonID, helper, ct);
+        if (!ended)
+            await outbox.EnqueueOnDeckAsync(context, teams, dto.SeasonID, helper, ct);
     }
 
-    public static async Task EnqueuePlayerMovedAsync(this IOutbox outbox, GrifballContext context, TeamService teams, MovePlayerToTeamRequestDto dto, DraftHelperService? helper, CancellationToken ct)
+    public static async Task EnqueuePlayerMovedAsync(this IOutbox outbox, GrifballContext context, TeamService teams, MovePlayerToTeamRequestDto dto, DraftHelperService? helper, CancellationToken ct, bool ended = false)
     {
         await outbox.EnqueuePostAsync(dto.SeasonID, $"{await Name(context, dto.PersonID, ct)} has been moved from {await Name(context, dto.PreviousCaptainID, ct)}'s team to {await Name(context, dto.NewCaptainID, ct)}'s team", ct);
-        await outbox.EnqueueOnDeckAsync(context, teams, dto.SeasonID, helper, ct);
+        if (!ended)
+            await outbox.EnqueueOnDeckAsync(context, teams, dto.SeasonID, helper, ct);
     }
 
     /// <param name="ended">The bidding of a bid draft ended with the lock (no one could bid), which says what comes next.</param>
