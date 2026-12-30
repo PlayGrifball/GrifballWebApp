@@ -37,6 +37,12 @@ ul, ol {
 
 li p { margin: 0; }
 
+// The site's base styles take a list's markers off; text that points at its own items (rules: "see rule 3") gives them back
+:host(.list-markers) {
+  ul { list-style: disc; }
+  ol { list-style: decimal; }
+}
+
 .anchor {
   margin-left: 0.4em;
   font-size: 0.7em;

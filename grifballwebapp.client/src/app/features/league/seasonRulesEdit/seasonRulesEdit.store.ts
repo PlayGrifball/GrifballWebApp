@@ -12,7 +12,7 @@ import { AppLog } from '@core/telemetry/appLog';
 import { errorText } from '@shared/errorText';
 import { resourceView } from '@shared/resourceView';
 import { StoreInput } from '@shared/storeInput';
-import { catchError, finalize, map, Observable, of } from 'rxjs';
+import { catchError, finalize, map, Observable, of, switchMap, tap } from 'rxjs';
 
 /** A season's rules being written: loading them, saving, publishing and copying them from another season. One per page (the component provides it). */
 @Injectable()
@@ -45,11 +45,20 @@ export class SeasonRulesEditStore {
     })),
   }), [] as SeasonDto[]);
 
-  /** The rules as the server has them now (staff see a draft too); no content: none written yet. */
-  readonly rules = this.loaded.value;
+  /** The last rules read for a season: what stays on the page while a later read fails. */
+  private readonly lastRead = signal<SeasonRulesDto | null>(null);
+
+  /** The rules as the server has them now (staff see a draft too); no content: none written yet. A read that fails keeps the last ones. */
+  readonly rules = computed(() => {
+    if (this.loaded.hasValue())
+      return this.loaded.value();
+    const last = this.lastRead();
+    return last !== null && last.seasonID === this.seasonID.value() ? last : null;
+  });
   readonly seasonName = computed(() => this.season.value()?.seasonName ?? null);
   readonly firstLoad = this.loaded.firstLoad;
-  readonly failed = this.loaded.failing;
+  /** The rules could not be read at all. A later read that fails is not this: the page, and the text typed in it, stay. */
+  readonly failed = computed(() => this.loaded.failing() && this.held()?.seasonID !== this.seasonID.value());
   readonly otherSeasons = computed(() => this.seasons.value().filter(s => s.seasonID !== this.seasonID.value()));
   /** There is no such season. */
   readonly missing = computed(() => this.loaded.resolved() && this.loaded.value() === null);
@@ -79,6 +88,10 @@ export class SeasonRulesEditStore {
       if (seasonID !== undefined && this.loaded.resolved() && untracked(() => this.held()?.seasonID !== seasonID))
         untracked(() => this.held.set({ seasonID, version: this.loaded.value()?.version ?? null }));
     });
+    effect(() => {
+      if (this.loaded.hasValue() && this.loaded.value() !== null)
+        this.lastRead.set(this.loaded.value());
+    });
     // Others' changes come to the page by themselves
     liveReload(() => { const seasonID = this.seasonID.value(); return seasonID ? [LiveTopics.season(seasonID)] : []; }, () => this.loaded.reload());
   }
@@ -96,10 +109,15 @@ export class SeasonRulesEditStore {
   /** Saves the text, then publishes it: `done` runs once both are. */
   saveAndPublish(content: string, saved: () => void, done: () => void): void {
     const seasonID = this.seasonID.value()!;
-    this.change(this.api.writeSeasonRules({ seasonID, body: { content, version: this.version() } }), 'Failed to save the rules', () => {
-      saved();
-      this.change(this.api.publishSeasonRules({ seasonID, body: { version: this.version() } }), 'Failed to publish the rules', done);
-    });
+    // One chain in one change: busy stays on from the save to the answer of the publish, so no button comes back in between
+    const chain = this.api.writeSeasonRules({ seasonID, body: { content, version: this.version() } }).pipe(
+      tap(rules => {
+        this.take(rules);
+        saved();
+      }),
+      switchMap(() => this.api.publishSeasonRules({ seasonID, body: { version: this.version() } })),
+    );
+    this.change(chain, 'Failed to save and publish the rules', done);
   }
 
   publish(done: () => void): void {
@@ -123,13 +141,18 @@ export class SeasonRulesEditStore {
     return this.held()?.version ?? null;
   }
 
+  /** What a save, publish or copy answered is the rules now, and what the next save is made against. */
+  private take(rules: SeasonRulesDto): void {
+    this.loaded.set(rules);
+    this.held.set({ seasonID: rules.seasonID, version: rules.version });
+  }
+
   private change(call: Observable<SeasonRulesDto>, failure: string, done: () => void): void {
     this._busy.set(true);
     this._error.set('');
     call.pipe(finalize(() => this._busy.set(false))).subscribe({
       next: rules => {
-        this.loaded.set(rules);
-        this.held.set({ seasonID: rules.seasonID, version: rules.version });
+        this.take(rules);
         done();
       },
       error: (error: HttpErrorResponse) => {

@@ -1062,6 +1062,18 @@ export const OVERLAYS: Overlay[] = [
     },
   },
   {
+    // Copy Rules ticked for a season that has rules of its own: the warning, and the box to replace them
+    name: 'season editor, copy rules warning', role: 'admin', path: '/seasonEdit/12', sheet: 'season-editor',
+    setup: async page => {
+      await page.getByRole('combobox', { name: 'Copy from' }).click();
+      await page.getByRole('option', { name: 'Summer Smash' }).click();
+      await page.getByRole('checkbox', { name: 'Copy Rules' }).check();
+      const panel = page.locator('section[aria-labelledby="season-copy"]');
+      await expect(panel.getByRole('alert')).toContainText('already has rules');
+      return panel;
+    },
+  },
+  {
     name: 'availability, time picker', role: 'admin', path: '/seasonAvailability/12', sheet: 'season-editor',
     setup: async page => {
       await page.locator('mtx-datetimepicker-toggle button').first().click();

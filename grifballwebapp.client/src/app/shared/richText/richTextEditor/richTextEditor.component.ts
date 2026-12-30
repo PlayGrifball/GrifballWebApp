@@ -40,6 +40,7 @@ const NOTHING: Selection = { bold: false, italic: false, fontSize: '', fontFamil
   templateUrl: './richTextEditor.component.html',
   styleUrl: './richTextEditor.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '[class.list-markers]': 'listMarkers()' },
 })
 export class RichTextEditorComponent {
   /** The document to start from, as JSON; empty for a new one. Read once, when the editor is made. */
@@ -48,6 +49,8 @@ export class RichTextEditorComponent {
   readonly upload = input.required<(image: File) => Observable<string>>();
   /** What the text box is called to a screen reader. */
   readonly label = input('Post text');
+  /** Shows a list's bullets or numbers while writing (as the page that shows the text does). */
+  readonly listMarkers = input(false);
   /** The document as JSON, after each change. */
   readonly contentChange = output<string>();
 

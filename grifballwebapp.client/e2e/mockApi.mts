@@ -589,6 +589,10 @@ const seasonRules = {
       { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Test item' }] }] },
       { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Another test item', marks: [{ type: 'bold' }] }] }] },
     ] },
+    { type: 'orderedList', content: [
+      { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'First numbered test item' }] }] },
+      { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Second numbered test item' }] }] },
+    ] },
     { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Test section two' }] },
     { type: 'paragraph', content: [{ type: 'text', text: 'More test text.' }] },
   ] }),
@@ -866,6 +870,8 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
               ],
             }),
     '/api/seasons/12/rules': answer('getSeasonRules', seasonRules),
+    // Season 11 has a draft (as staff get it), so a copy into season 12, which has rules of its own, shows its warning
+    '/api/seasons/11/rules': answer('getSeasonRules', { ...seasonRules, seasonID: 11, isPublished: false, publishedAt: null, version: 'c1d2e3f4-0000-4000-8000-000000000011' }),
     // Season 13 has no rules yet
     '/api/seasons/13/rules': answer('getSeasonRules', { seasonID: 13, isPublished: false, content: null, publishedAt: null, version: null }),
     '/api/blog/posts': answer('getBlogPosts', [blogPost]),

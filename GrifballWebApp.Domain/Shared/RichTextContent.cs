@@ -331,10 +331,27 @@ public static partial class RichTextContent
         return content.ValueKind == JsonValueKind.Array ? [.. content.EnumerateArray()] : throw Invalid();
     }
 
-    private static RichTextRuleException Empty() => new("The text needs some words or an image.");
-    private static RichTextRuleException Invalid() => new("The text couldn't be read.");
-    private static RichTextRuleException TooLong() => new("The text is too long.");
+    private static RichTextRuleException Empty() => new("The text needs some words or an image.", RichTextRefusal.Empty);
+    private static RichTextRuleException Invalid() => new("The text couldn't be read.", RichTextRefusal.Unreadable);
+    private static RichTextRuleException TooLong() => new("The text is too long.", RichTextRefusal.TooLong);
+}
+
+/// <summary>Why a document was refused, for a context that has words of its own for the three most common reasons (the blog's "post").</summary>
+public enum RichTextRefusal
+{
+    /// <summary>Some other reason: its message is as good as any.</summary>
+    Other,
+    /// <summary>No text or image in it.</summary>
+    Empty,
+    /// <summary>It isn't a document, or holds what a document may not.</summary>
+    Unreadable,
+    /// <summary>Longer than <see cref="RichTextContent.MaxLength"/>.</summary>
+    TooLong,
 }
 
 /// <summary>A rich text document its rules refuse (<see cref="RichTextContent.Clean"/>); the message is written for the writer.</summary>
-public class RichTextRuleException(string message) : Exception(message);
+public class RichTextRuleException(string message, RichTextRefusal reason = RichTextRefusal.Other) : Exception(message)
+{
+    /// <summary>Why it was refused.</summary>
+    public RichTextRefusal Reason { get; } = reason;
+}

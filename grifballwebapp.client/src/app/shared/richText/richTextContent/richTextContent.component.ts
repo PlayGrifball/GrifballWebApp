@@ -1,6 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { afterNextRender, ChangeDetectionStrategy, Component, computed, effect, inject, Injector, input, untracked } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { EmbedProvider, parseDocument, RichTextBlock, RichTextInline, SiteCardKind } from '../richText';
 import { RichTextCardComponent } from '../richTextCard/richTextCard.component';
 import { RichTextEmbedComponent } from '../richTextEmbed/richTextEmbed.component';
@@ -19,7 +20,7 @@ export interface Run {
 /** A block as the page draws it. A post's headings sit below the page's own title: its level 1 is a second-level heading. */
 export type Block =
   | { kind: 'image', src: string, alt: string }
-  | { kind: 'text', tag: 'p' | 'h2' | 'h3' | 'h4', runs: Run[], id: string | null }
+  | { kind: 'text', tag: 'p' | 'h2' | 'h3' | 'h4', runs: Run[], id: string | null, name?: string }
   | { kind: 'list', ordered: boolean, items: Run[][][] }
   | { kind: 'embed', provider: EmbedProvider, id: string }
   | { kind: 'card', card: SiteCardKind, id: number };
@@ -76,7 +77,7 @@ function withAnchors(blocks: Block[]): Block[] {
     while (used.has(id))
       id = `${base}-${n++}`;
     used.add(id);
-    return { ...block, id };
+    return { ...block, id, name: block.runs.map(run => run.text).join('') };
   });
 }
 
@@ -87,9 +88,13 @@ function withAnchors(blocks: Block[]): Block[] {
   templateUrl: './richTextContent.component.html',
   styleUrl: './richTextContent.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '[class.list-markers]': 'listMarkers()' },
 })
 export class RichTextContentComponent {
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+  private readonly injector = inject(Injector);
+  private readonly fragment = toSignal(this.route.fragment);
 
   /** The post's content, a JSON document. */
   readonly content = input.required<string>();
@@ -97,10 +102,22 @@ export class RichTextContentComponent {
   /** Gives each heading an address and a link to it, so a part of the text can be linked to. */
   readonly anchors = input(false);
 
+  /** Shows a list's bullets or numbers (the site's base styles take them off): for text that refers to its own items, as rules do. */
+  readonly listMarkers = input(false);
+
   readonly blocks = computed<Block[]>(() => {
     const blocks = parseDocument(this.content()).content.map(toBlock);
     return this.anchors() ? withAnchors(blocks) : blocks;
   });
+
+  constructor() {
+    // A link to a heading from another page: the router scrolls once, when the navigation ends, and the text may not be drawn yet
+    effect(() => {
+      const fragment = this.fragment();
+      if (this.anchors() && fragment && this.blocks().length > 0)
+        untracked(() => afterNextRender(() => document.getElementById(fragment)?.scrollIntoView(), { injector: this.injector }));
+    });
+  }
 
   /** A link to a page of this site opens in the app; a click that asks for a new tab or window stays the browser's. */
   open(event: MouseEvent, href: string): void {

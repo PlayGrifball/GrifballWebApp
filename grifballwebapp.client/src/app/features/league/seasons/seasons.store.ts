@@ -51,7 +51,7 @@ export class SeasonsStore {
   loadCurrentRules(): void {
     this.api.getCurrentSeasonId().pipe(
       switchMap(seasonID => seasonID > 0 ? this.rules.getSeasonRules({ seasonID }) : of(null)),
-    ).subscribe({ next: rules => this._currentRulesSeasonID.set(rules?.content ? rules.seasonID : 0), error: () => undefined });
+    ).subscribe({ next: rules => this._currentRulesSeasonID.set(rules?.isPublished ? rules.seasonID : 0), error: () => undefined });
   }
 
   /** Loads the seasons the filter picks; `options`: they are every season, so the choices come from them too. */

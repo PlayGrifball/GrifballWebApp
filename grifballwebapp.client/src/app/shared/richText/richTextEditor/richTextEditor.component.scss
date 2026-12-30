@@ -52,6 +52,12 @@ input {
   color: var(--hud-accent);
 }
 
+// The site's base styles take a list's markers off; where the text points at its own items, they are given back
+:host(.list-markers) .text ::ng-deep .ProseMirror {
+  ul { list-style: disc; }
+  ol { list-style: decimal; }
+}
+
 // The editor's own elements, which it makes itself
 .text ::ng-deep .ProseMirror {
   min-height: 320px;

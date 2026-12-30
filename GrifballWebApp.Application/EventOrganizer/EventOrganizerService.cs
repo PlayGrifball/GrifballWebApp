@@ -162,10 +162,13 @@ public class EventOrganizerService
         var rules = new Rules.SeasonRulesService(_context, _time);
         if (!await rules.HasAsync(fromSeasonID, ct))
             return;
-        if (!replace && await rules.HasAsync(seasonID, ct))
-            throw new SeasonRefusedException(RulesWouldBeReplaced);
-        await rules.CopyIntoAsync(seasonID, fromSeasonID, ct);
-        await _context.SaveChangesAsync(ct);
+        // The season's own rules are read once, and what is checked is what is changed: rules saved meanwhile are a conflict, not replaced
+        await rules.CopyIntoAsync(seasonID, fromSeasonID, own =>
+        {
+            if (own is not null && !replace)
+                throw new SeasonRefusedException(RulesWouldBeReplaced);
+        }, ct);
+        await rules.SaveAsync(seasonID, ct);
     }
 
     /// <summary>Copies what the editor ticked (availability, signups, teams with their captains) from another season.</summary>

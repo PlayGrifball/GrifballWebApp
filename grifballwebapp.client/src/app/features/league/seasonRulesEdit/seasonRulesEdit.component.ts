@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, numberAttribute, signal, untracked, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, linkedSignal, numberAttribute, signal, untracked, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -46,6 +46,8 @@ export class SeasonRulesEditComponent {
   readonly copyFrom = signal<number | null>(null);
   /** The editor reads its text once, when it is made: a new number makes it again, from the text the server has. */
   readonly editorVersion = signal(0);
+  /** The text the editor was made with: what the screen shows until something is typed, whatever the server has by now. */
+  readonly shown = linkedSignal({ source: this.editorVersion, computation: () => untracked(() => this.rules()?.content ?? '') });
   /** The editor's document, once it has changed it. */
   private content: string | null = null;
   private readonly changes = signal(0);
@@ -79,9 +81,9 @@ export class SeasonRulesEditComponent {
     this.changes.update(n => n + 1);
   }
 
-  /** The text to save: the editor's, else what the server has. */
+  /** The text to save: the editor's, else what the editor was made with (the screen's, not what the server has by now). */
   private text(): string {
-    return this.content ?? this.rules()?.content ?? '';
+    return this.content ?? this.shown();
   }
 
   save(): void {
@@ -127,6 +129,9 @@ export class SeasonRulesEditComponent {
 
   /** Keeps the text written here: the next save overwrites theirs. */
   keepMine(): void {
+    // The text on the screen is the writer's now, typed or not: saved and published as it is, replacing theirs
+    this.content ??= this.shown();
+    this.changes.update(n => n + 1);
     this.store.adopt();
   }
 

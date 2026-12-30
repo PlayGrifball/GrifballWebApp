@@ -48,7 +48,7 @@ public static class RichTextMarkdown
                 }
                 return string.Join("\n", lines);
             case "image":
-                return Attribute(block, "alt") is { Length: > 0 } alt ? $"[Image: {alt}]" : "[Image]";
+                return Attribute(block, "alt") is { Length: > 0 } alt ? $"[Image: {Escaped(alt.ReplaceLineEndings(" "))}]" : "[Image]";
             case "embed":
                 return "[Video]";
             case "siteCard":
@@ -79,20 +79,81 @@ public static class RichTextMarkdown
     private static string Inlines(JsonElement block, string? siteUrl, bool marks, bool breaks)
     {
         var text = new StringBuilder();
+        var raw = new StringBuilder();
+        var open = new Style(false, false, null);
+
+        // Neighbors with the same marks are one run (so two bold ones aren't "****"); a mark that ends where another begins is kept
+        // apart by an invisible space, or "**a***b*" would be read any way
+        void Flush()
+        {
+            if (raw.Length == 0)
+                return;
+            var piece = Rendered(raw.ToString(), open, siteUrl);
+            if (text.Length > 0 && text[^1] == '*' && piece.StartsWith('*'))
+                text.Append('\u200b');
+            text.Append(piece);
+            raw.Clear();
+        }
+
         foreach (var inline in Children(block))
         {
             if (Type(inline) == "hardBreak")
             {
+                Flush();
                 text.Append(breaks ? '\n' : ' ');
                 continue;
             }
 
-            var run = Escaped(String(inline, "text") ?? "");
-            if (marks)
-                run = Marked(inline, run, siteUrl);
-            text.Append(run);
+            var style = marks ? StyleOf(inline) : new Style(false, false, null);
+            if (style != open)
+            {
+                Flush();
+                open = style;
+            }
+            raw.Append(String(inline, "text") ?? "");
         }
+        Flush();
         return AtLineStart(text.ToString().Trim());
+    }
+
+    /// <summary>The marks that decide how a run is written; a size or a font changes nothing in Markdown.</summary>
+    private readonly record struct Style(bool Bold, bool Italic, string? Href);
+
+    private static Style StyleOf(JsonElement inline)
+    {
+        if (!inline.TryGetProperty("marks", out var listed) || listed.ValueKind != JsonValueKind.Array)
+            return new Style(false, false, null);
+        bool bold = false, italic = false;
+        string? href = null;
+        foreach (var mark in listed.EnumerateArray())
+        {
+            switch (Type(mark))
+            {
+                case "bold": bold = true; break;
+                case "italic": italic = true; break;
+                case "link": href = Attribute(mark, "href") ?? href; break;
+            }
+        }
+        return new Style(bold, italic, href);
+    }
+
+    /// <summary>A run as Markdown: its text shown as written, then a link, bold and italic around it (whitespace stays outside the markers: "** text**" isn't bold).</summary>
+    private static string Rendered(string raw, Style style, string? siteUrl)
+    {
+        var run = Escaped(raw);
+        var trimmed = run.Trim();
+        if (trimmed.Length == 0)
+            return run;
+        var before = run[..(run.Length - run.TrimStart().Length)];
+        var after = run[run.TrimEnd().Length..];
+        if (style.Href is { } href)
+            // A link whose text is its own address is that address: nothing in it to escape, and no masked link for Discord to doubt
+            trimmed = raw.Trim() == href ? Absolute(href, siteUrl) : $"[{trimmed}]({Absolute(href, siteUrl)})";
+        if (style.Bold)
+            trimmed = $"**{trimmed}**";
+        if (style.Italic)
+            trimmed = $"*{trimmed}*";
+        return before + trimmed + after;
     }
 
     /// <summary>What starts a list in Markdown ("- ", "+ ", "1. ", "1) ") at the start of a line of the writer's own text, escaped so it stays text.</summary>
@@ -108,29 +169,6 @@ public static class RichTextMarkdown
                 return line[..indent] + trimmed[..marker] + "\\" + trimmed[marker..];
             return trimmed.Length > 1 && trimmed[0] is '-' or '+' && trimmed[1] == ' ' ? line[..indent] + "\\" + trimmed : line;
         }));
-
-    private static string Marked(JsonElement inline, string run, string? siteUrl)
-    {
-        if (run.Length == 0 || !inline.TryGetProperty("marks", out var listed) || listed.ValueKind != JsonValueKind.Array)
-            return run;
-        foreach (var mark in listed.EnumerateArray())
-        {
-            // Whitespace stays outside the markers: "** text**" isn't bold in Markdown
-            var trimmed = run.Trim();
-            if (trimmed.Length == 0)
-                return run;
-            var before = run[..(run.Length - run.TrimStart().Length)];
-            var after = run[run.TrimEnd().Length..];
-            run = Type(mark) switch
-            {
-                "bold" => $"{before}**{trimmed}**{after}",
-                "italic" => $"{before}*{trimmed}*{after}",
-                "link" when Attribute(mark, "href") is { } href => $"{before}[{trimmed}]({Absolute(href, siteUrl)}){after}",
-                _ => run,
-            };
-        }
-        return run;
-    }
 
     /// <summary>The address as a link's target: its parentheses made percent codes, so one inside it can't end the link early.</summary>
     private static string Absolute(string href, string? siteUrl)

@@ -17,7 +17,7 @@
       <app-data-notice message="These rules are a draft: only staff see them until they are published." />
     }
     <article class="rules-text" aria-label="The season's rules">
-      <app-rich-text-content [content]="text" [anchors]="true" />
+      <app-rich-text-content [content]="text" [anchors]="true" [listMarkers]="true" />
     </article>
     @if (rules()?.publishedAt; as published) {
       <p class="hud-muted rules-date">Published {{published | date:'mediumDate'}}</p>

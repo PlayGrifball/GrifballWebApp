@@ -49,7 +49,7 @@
 
     <!-- A new number makes the editor again, from the rules as the server has them -->
     @for (version of [editorVersion()]; track version) {
-      <app-rich-text-editor [content]="rules()?.content ?? ''" label="Season rules text" [upload]="uploadImage" (contentChange)="contentChanged($event)" />
+      <app-rich-text-editor [content]="shown()" label="Season rules text" [listMarkers]="true" [upload]="uploadImage" (contentChange)="contentChanged($event)" />
     }
 
     @if (error()) {

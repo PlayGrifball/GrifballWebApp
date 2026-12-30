@@ -30,6 +30,25 @@ public class BlogPost : AuditableEntity
     /// <summary>When it was first published (UTC); null while it is a draft.</summary>
     public DateTime? PublishedAt { get; private set; }
 
+    /// <summary>The content as the rich text rules clean it, refused (<see cref="BlogRuleException"/>) in the blog's own words: it is a post.</summary>
+    private static string CleanContent(string? content)
+    {
+        try
+        {
+            return RichTextContent.Clean(content);
+        }
+        catch (RichTextRuleException refused)
+        {
+            throw new BlogRuleException(refused.Reason switch
+            {
+                RichTextRefusal.Empty => "A post needs some text or an image.",
+                RichTextRefusal.Unreadable => "The post's content couldn't be read.",
+                RichTextRefusal.TooLong => "The post is too long.",
+                _ => refused.Message,
+            });
+        }
+    }
+
     /// <summary>
     /// Changes the title and the content, published or not. Refuses (<see cref="BlogRuleException"/>) a blank or too long
     /// title, and a content <see cref="RichTextContent.Clean"/> refuses.
@@ -41,7 +60,7 @@ public class BlogPost : AuditableEntity
             throw new BlogRuleException("A post needs a title.");
         if (trimmed.Length > TitleMaxLength)
             throw new BlogRuleException($"A title is {TitleMaxLength} characters at most.");
-        var cleaned = RichTextContent.Clean(content);
+        var cleaned = CleanContent(content);
         Title = trimmed;
         Content = cleaned;
     }

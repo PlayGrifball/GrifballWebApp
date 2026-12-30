@@ -69,7 +69,7 @@ public sealed class SeasonRulesService(IApplicationDbContext context, TimeProvid
     public const string NoRulesToCopy = "That season has no rules to copy.";
     public const string CopyFromItself = "A season's rules can't be copied from the season itself.";
     public const string NoRulesYet = "This season has no rules yet: write them first.";
-    public const string Conflict = "Someone else changed these rules. Nothing was saved: your text is kept here.";
+    public const string Conflict = "Someone else changed these rules. Nothing was saved.";
 
     private readonly TimeProvider _time = time ?? TimeProvider.System;
 
@@ -104,7 +104,7 @@ public sealed class SeasonRulesService(IApplicationDbContext context, TimeProvid
         }
         else
             rules.Edit(content);
-        await SaveAsync(ct);
+        await SaveAsync(seasonID, ct);
         return ToDto(rules);
     }
 
@@ -113,7 +113,7 @@ public sealed class SeasonRulesService(IApplicationDbContext context, TimeProvid
     {
         var rules = await ChangingAsync(seasonID, version, ct);
         Change(rules, published);
-        await SaveAsync(ct);
+        await SaveAsync(seasonID, ct);
         return ToDto(rules);
     }
 
@@ -126,7 +126,7 @@ public sealed class SeasonRulesService(IApplicationDbContext context, TimeProvid
         await RequireSeasonAsync(seasonID, ct);
         var rules = await context.SeasonRules.SingleOrDefaultAsync(r => r.SeasonID == seasonID, ct) ?? throw new SeasonRefusedException(NoRulesYet);
         Change(rules, published);
-        await SaveAsync(ct);
+        await SaveAsync(seasonID, ct);
         return ToDto(rules);
     }
 
@@ -137,23 +137,25 @@ public sealed class SeasonRulesService(IApplicationDbContext context, TimeProvid
     public async Task<SeasonRulesDto> CopyAsync(int seasonID, int fromSeasonID, Guid? version, CancellationToken ct = default)
     {
         await RequireSeasonAsync(seasonID, ct);
-        RequireVersion(await context.SeasonRules.AsNoTracking().SingleOrDefaultAsync(r => r.SeasonID == seasonID, ct), version);
-        var rules = await CopyIntoAsync(seasonID, fromSeasonID, ct);
-        await SaveAsync(ct);
+        // The row the version is checked against is the row that is changed: one read, so a save landing between two can't be replaced
+        var rules = await CopyIntoAsync(seasonID, fromSeasonID, own => RequireVersion(own, version), ct);
+        await SaveAsync(seasonID, ct);
         return ToDto(rules);
     }
 
     /// <summary>
     /// The copy, made and tracked but not saved: for a save that makes more (a season's, with its copied teams). The season is
-    /// the caller's to have saved.
+    /// the caller's to have saved. The season's own rules are read once, tracked; <paramref name="mayReplace"/> sees that row
+    /// (null: none yet) and refuses by throwing, before anything is changed.
     /// </summary>
-    public async Task<SeasonRules> CopyIntoAsync(int seasonID, int fromSeasonID, CancellationToken ct = default)
+    public async Task<SeasonRules> CopyIntoAsync(int seasonID, int fromSeasonID, Action<SeasonRules?> mayReplace, CancellationToken ct = default)
     {
         if (seasonID == fromSeasonID)
             throw new SeasonRefusedException(CopyFromItself);
+        var rules = await context.SeasonRules.SingleOrDefaultAsync(r => r.SeasonID == seasonID, ct);
+        mayReplace(rules);
         var source = await context.SeasonRules.AsNoTracking().SingleOrDefaultAsync(r => r.SeasonID == fromSeasonID, ct)
             ?? throw new SeasonRefusedException(NoRulesToCopy);
-        var rules = await context.SeasonRules.SingleOrDefaultAsync(r => r.SeasonID == seasonID, ct);
         if (rules is null)
         {
             rules = SeasonRules.CopyOf(seasonID, source);
@@ -191,17 +193,27 @@ public sealed class SeasonRulesService(IApplicationDbContext context, TimeProvid
             throw new SeasonRulesConflictException();
     }
 
-    /// <summary>Saves; a change made meanwhile by someone else (the row's version, or a first draft made at the same time) is a conflict.</summary>
-    private async Task SaveAsync(CancellationToken ct)
+    /// <summary>
+    /// Saves (also the changes of a copy made with <see cref="CopyIntoAsync"/>). A lost race is a conflict: the row was changed meanwhile (its version is no longer the one the save is made against),
+    /// or a first draft was made at the same time (the season's key is taken, and the row is there now). Any other failed save, a
+    /// database that timed out or deadlocked, stays the failure it is.
+    /// </summary>
+    public async Task SaveAsync(int seasonID, CancellationToken ct = default)
     {
         try
         {
             await context.SaveChangesAsync(ct);
         }
-        catch (DbUpdateException)
+        catch (DbUpdateConcurrencyException)
         {
-            // A concurrency conflict is one; so is a second first draft (the season's key is taken)
             throw new SeasonRulesConflictException();
+        }
+        catch (DbUpdateException failed)
+        {
+            var wasFirstDraft = failed.Entries.Any(e => e.Entity is SeasonRules && e.State == EntityState.Added);
+            if (wasFirstDraft && await context.SeasonRules.AsNoTracking().AnyAsync(r => r.SeasonID == seasonID, ct))
+                throw new SeasonRulesConflictException();
+            throw;
         }
     }
 

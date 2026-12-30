@@ -46,9 +46,12 @@ export class SeasonEditStore {
     params: () => this.copyFromSeasonID.value() || undefined,
     stream: ({ params }) => this.rules.getSeasonRules({ seasonID: params }).pipe(catchError(() => of(null))),
   }), null);
+  /** The season the form is of now (a new season has its ID once saved, while the route still says 0): its own rules are looked for. */
+  readonly formSeasonID = new StoreInput<number>();
+
   private readonly ownRules = resourceView(rxResource({
     params: () => {
-      const seasonID = this.seasonID.value();
+      const seasonID = this.formSeasonID.value();
       return seasonID && seasonID > 0 ? seasonID : undefined;
     },
     stream: ({ params }) => this.rules.getSeasonRules({ seasonID: params }).pipe(catchError(() => of(null))),
@@ -86,7 +89,11 @@ export class SeasonEditStore {
   /** Saves the season; `saved` gets its ID (a new one's, once made). A failure is logged. */
   save(season: SeasonSettings, saved: (seasonID: number) => void): void {
     this.api.upsertSeason(season).subscribe({
-      next: seasonID => saved(seasonID),
+      next: seasonID => {
+        saved(seasonID);
+        // What the save changed (a copy of rules made): the next save is asked about what is there now
+        this.ownRules.reload();
+      },
       error: result => this.log.error('Failed to save the season', result),
     });
   }

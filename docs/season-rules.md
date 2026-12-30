@@ -32,8 +32,10 @@ there are no rules yet.
   or take the other's version. `/admin rules` and `publish_season_rules` publish the rules as they are.
 - The season form's "Copy Rules" is off for a season copied from that has no rules; and it never replaces rules the season has
   unasked: it warns and needs "Replace this season's rules" ticked (`SeasonDto.ReplaceRules`), the server refusing otherwise.
-- Headings on the page have an address of their own (`#rules-of-play`) and a link, so a part of the rules can be linked to.
+- Headings on the page have an address of their own (`#section-rules-of-play`) and a link, so a part of the rules can be linked to.
+  Opened from a link on another page, it scrolls to the heading once the text is drawn, and each link names its heading for screen readers.
   The page is rendered by the server like every other.
+- Lists show their bullets and numbers on the rules page and in its editor ("see rule 3"); the blog's lists look as they did (`listMarkers` on the rich text content and editor).
 
 ## API
 

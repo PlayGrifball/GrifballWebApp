@@ -90,6 +90,8 @@ export class TeamComponent {
     const summary = this.summary.hasValue() ? this.summary.value() : null;
     return summary == null || summary.playerStatCount > 0;
   });
+  /** The Rules tab: only for a season with published rules, as on the season pages. */
+  readonly showRules = computed(() => this.summary.hasValue() && this.summary.value()?.hasRules === true);
   readonly teamFirstLoad = this.store.teamFirstLoad;
   readonly matches = this.store.matches;
   /** The matches have loaded: a backfilled or ended season without any says so. */

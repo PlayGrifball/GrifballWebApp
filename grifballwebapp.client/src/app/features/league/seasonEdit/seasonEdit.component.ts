@@ -99,6 +99,7 @@ export class SeasonEditComponent implements OnInit {
   constructor() {
     this.store.seasonID.use(this.seasonID);
     this.store.copyFromSeasonID.use(computed(() => this.model().copyFromSeasonID));
+    this.store.formSeasonID.use(computed(() => this.model().seasonID));
   }
 
   ngOnInit(): void {
@@ -116,6 +117,7 @@ export class SeasonEditComponent implements OnInit {
     const model = this.model();
     const copying = model.copyRules && this.sourceHasRules();
     const settings = copying === model.copyRules && (copying || !model.replaceRules) ? model : { ...model, copyRules: copying, replaceRules: copying && model.replaceRules };
-    this.store.save(settings, seasonID => this.patch({ seasonID }));
+    // The rules are copied by this save and no other: the form doesn't ask for it again (the season's own rules are read again)
+    this.store.save(settings, seasonID => this.patch({ seasonID, copyRules: false, replaceRules: false }));
   }
 }
