@@ -116,6 +116,14 @@ describe('BidDraftComponent', () => {
     expect(store.bid).toHaveBeenCalledOnceWith(12, 10, 2);
   });
 
+  it('counts no time for a player without a bid', () => {
+    render(bidDraft(), null);
+    const [, bee] = fixture.componentInstance.players();
+
+    expect(fixture.componentInstance.left(bee)).toBe('');
+    expect(fixture.componentInstance.cannotBid(bee)).toBe('Choose a captain');
+  });
+
   it('says a paused bid is paused, and one whose time is up so', () => {
     const board = bidDraft();
     const [ace, bee] = board.players;

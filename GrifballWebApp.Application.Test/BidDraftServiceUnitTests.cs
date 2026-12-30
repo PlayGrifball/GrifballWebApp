@@ -490,6 +490,30 @@ internal sealed class BidDraftServiceUnitTests : ApplicationDbContextTests
     }
 
     [Test]
+    public async Task OnceEnded_NoOneBids_AndTheHelperSuggestsNoOneWhileTheyDid()
+    {
+        await StartDraft();
+        var helped = await new DraftHelperService(Context, null!).SuggestAsync(SeasonID);
+        await _service.EndBiddingAsync(SeasonID, ended: true);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(helped, Is.Null, "No one is on deck while the players are up for bids");
+            Assert.That(await Refusal(() => Bid(CapA, P1, 10)), Is.EqualTo("The bidding is over"));
+        }
+    }
+
+    [Test]
+    public async Task AnImportedSeason_KeepsItsDraftType()
+    {
+        var imported = Season.Imported("a/b", "Old", 1, null, null, null, SeasonFormat.LeagueSeason);
+        Context.Seasons.Add(imported);
+        await Context.SaveChangesAsync();
+
+        Assert.That(await Refusal(() => _service.SetSettingsAsync(imported.SeasonID, BidSettings())), Does.StartWith("That season was imported"));
+    }
+
+    [Test]
     public async Task PlayerUp_IsThePlayersNameAndLowestBid_WhileTheyAreOnNoTeam()
     {
         var snake = await _service.PlayerUpAsync(SeasonID, P1);

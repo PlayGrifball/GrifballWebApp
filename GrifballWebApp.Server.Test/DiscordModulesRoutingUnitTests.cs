@@ -421,6 +421,18 @@ public class DiscordModulesRoutingUnitTests : SqliteGrifballContextFixture
         AssertReplied(result, expected);
     }
 
+    [Test]
+    public async Task TheBidForm_ReachesItsHandlerMethod_WithWhatWasTyped()
+    {
+        await Seed();
+        var services = Services();
+        var interaction = new ModalInteraction(DiscordInteractionJson.Modal(Fill("draftbid:{season}:{caller}"), BidDraftCommandsHandler.AmountInput, "120", CallerDiscordID), null, SendResponse, Rest());
+
+        var result = await ModalModules.ExecuteAsync(new ModalInteractionContext(interaction, null!), services);
+
+        AssertReplied(result, "!This season isn't drafted by bids");
+    }
+
     [TestCase("Profile")]
     [TestCase("Pull games")]
     public async Task AUserCommand_ReachesItsHandlerMethod_WithTheClickedUser(string name)
