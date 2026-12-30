@@ -32,7 +32,7 @@ internal static class ContextCrossings
         },
         ["Blog"] = new()
         {
-            ["Shared"] = ["AggregateRootAttribute", "AuditableEntity", "RichTextContent"],
+            ["Shared"] = ["AggregateRootAttribute", "AuditableEntity", "RichTextContent", "RichTextRefusal", "RichTextRuleException"],
         },
         ["Halo"] = new()
         {

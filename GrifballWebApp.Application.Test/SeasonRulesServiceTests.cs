@@ -281,6 +281,7 @@ internal sealed class SeasonRulesRaceTests : ApplicationDbContextTests
         _failing.Fail = true;
         var firstDraft = await Assert.ThrowsAsync<Microsoft.EntityFrameworkCore.DbUpdateException>(() => Service.WriteAsync(season.SeasonID, Text, null));
         _failing.Fail = false;
+        Context.ChangeTracker.Clear();
         var written = await Service.WriteAsync(season.SeasonID, Text, null);
         _failing.Fail = true;
 
