@@ -11,7 +11,7 @@ export interface SeasonDto {
   copyFromSeasonID: number | null;
 
   /**
-   * Also start the season's rules text from SeasonDto.CopyFromSeasonID's: a copy as an unpublished draft, in place of any it has.
+   * Also start the season's rules text from GrifballWebApp.Application.EventOrganizer.SeasonDto.CopyFromSeasonID's: a copy as an unpublished draft, in place of any it has.
    */
   copyRules: boolean;
   copySignups: boolean;
@@ -44,7 +44,7 @@ export interface SeasonDto {
   publicAt: string | null;
 
   /**
-   * Allows CopyRules to replace rules the season already has (published or not) with the copy, a draft. Without it, a season with rules refuses the copy: nothing is replaced by accident.
+   * Allows GrifballWebApp.Application.EventOrganizer.SeasonDto.CopyRules to replace rules the season already has (published or not) with the copy, a draft. Without it, a season with rules refuses the copy: nothing is replaced by accident.
    */
   replaceRules: boolean;
   seasonEnd: string;

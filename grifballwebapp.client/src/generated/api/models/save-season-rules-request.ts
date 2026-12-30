@@ -8,12 +8,12 @@
 export interface SaveSeasonRulesRequest {
 
   /**
-   * The rich text, a JSON document as SeasonRulesDto.Content.
+   * The rich text, a JSON document as GrifballWebApp.Application.Rules.SeasonRulesDto.Content.
    */
   content: string | null;
 
   /**
-   * The version the text was written from (SeasonRulesDto.Version); null when there were no rules yet.
+   * The version the text was written from (GrifballWebApp.Application.Rules.SeasonRulesDto.Version); null when there were no rules yet.
    */
   version: string | null;
 }

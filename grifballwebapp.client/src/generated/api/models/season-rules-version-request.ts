@@ -8,7 +8,7 @@
 export interface SeasonRulesVersionRequest {
 
   /**
-   * The version the page showed (SeasonRulesDto.Version).
+   * The version the page showed (GrifballWebApp.Application.Rules.SeasonRulesDto.Version).
    */
   version: string | null;
 }

@@ -100,43 +100,6 @@ export class SeasonRulesService extends BaseService {
     );
   }
 
-  /** Path part for operation `copySeasonRules()` */
-  static readonly CopySeasonRulesPath = '/seasons/{seasonID}/rules/copy';
-
-  /**
-   * Starts a season's rules from another season's: a copy of the text as an unpublished draft, in place of any the season has.
-   * Editing one never changes the other. Staff only.
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `copySeasonRules()` instead.
-   *
-   * This method sends `application/json` and handles request body of type `application/json`.
-   */
-  copySeasonRules$Response(params: CopySeasonRules$Params, context?: HttpContext): Observable<StrictHttpResponse<SeasonRulesDto>> {
-    const obs = copySeasonRules(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * Starts a season's rules from another season's: a copy of the text as an unpublished draft, in place of any the season has.
-   * Editing one never changes the other. Staff only.
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `copySeasonRules$Response()` instead.
-   *
-   * This method sends `application/json` and handles request body of type `application/json`.
-   */
-  copySeasonRules(params: CopySeasonRules$Params, context?: HttpContext): Observable<SeasonRulesDto> {
-    const resp = this.copySeasonRules$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<SeasonRulesDto>): SeasonRulesDto => r.body)
-    );
-  }
-
   /** Path part for operation `publishSeasonRules()` */
   static readonly PublishSeasonRulesPath = '/seasons/{seasonID}/rules/publish';
 
@@ -202,6 +165,43 @@ export class SeasonRulesService extends BaseService {
    */
   unpublishSeasonRules(params: UnpublishSeasonRules$Params, context?: HttpContext): Observable<SeasonRulesDto> {
     const resp = this.unpublishSeasonRules$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<SeasonRulesDto>): SeasonRulesDto => r.body)
+    );
+  }
+
+  /** Path part for operation `copySeasonRules()` */
+  static readonly CopySeasonRulesPath = '/seasons/{seasonID}/rules/copy';
+
+  /**
+   * Starts a season's rules from another season's: a copy of the text as an unpublished draft, in place of any the season has.
+   * Editing one never changes the other. Staff only.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `copySeasonRules()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  copySeasonRules$Response(params: CopySeasonRules$Params, context?: HttpContext): Observable<StrictHttpResponse<SeasonRulesDto>> {
+    const obs = copySeasonRules(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Starts a season's rules from another season's: a copy of the text as an unpublished draft, in place of any the season has.
+   * Editing one never changes the other. Staff only.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `copySeasonRules$Response()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  copySeasonRules(params: CopySeasonRules$Params, context?: HttpContext): Observable<SeasonRulesDto> {
+    const resp = this.copySeasonRules$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<SeasonRulesDto>): SeasonRulesDto => r.body)
     );
