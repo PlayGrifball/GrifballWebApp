@@ -78,6 +78,7 @@ public class TeamService
     {
         using var transaction = await _context.Database.BeginTransactionAsync(ct);
         await LockSeasonDraft(dto.SeasonID, ct);
+        await ThrowIfAwardVotingOpened(dto.SeasonID, ct);
         await ThrowIfCaptainsLocked(dto.SeasonID, ct);
         // Grab the season's captained teams, in the captains' order
         var captainedTeams = await CaptainedTeams(dto.SeasonID, ct);
@@ -306,6 +307,13 @@ public class TeamService
     /// from the start, so one season's changes, and every other write, already run one at a time.
     /// </summary>
     private Task LockSeasonDraft(int seasonID, CancellationToken ct) => _locks.LockSeasonRowAsync(seasonID, ct);
+
+    /// <summary>A team goes with its captain, and once the season's players vote on awards a team may have votes: it stays.</summary>
+    private async Task ThrowIfAwardVotingOpened(int seasonID, CancellationToken ct)
+    {
+        if (await _context.Seasons.AnyAsync(s => s.SeasonID == seasonID && s.AwardVotingOpenedAt != null, ct))
+            throw new TeamServiceException("Award voting has opened for this season: its teams can't be removed");
+    }
 
     /// <summary>Captains can't be added, moved or removed once they are locked (the draft order is set): unlock them first.</summary>
     private async Task ThrowIfCaptainsLocked(int seasonID, CancellationToken ct)

@@ -121,6 +121,27 @@ internal sealed class TeamServiceDraftUnitTests : ApplicationDbContextTests
     }
 
     [Test]
+    public async Task RemoveCaptain_AfterAwardVotingOpened_Throws_AndKeepsTheTeam()
+    {
+        await SeedSeasonUser(1, "alice");
+        Context.Add(SeasonSignup.Seed(SeasonID, 1));
+        await Context.SaveChangesAsync();
+        await _service.AddCaptain(new CaptainPlacementDto { SeasonID = SeasonID, PersonID = 1, OrderNumber = 1 }, resortOnly: false);
+        var season = await Context.Seasons.Include(s => s.Awards).Include(s => s.Ballots).FirstAsync(s => s.SeasonID == SeasonID);
+        season.SetUpVoting("MVP", AwardCandidates.Player);
+        season.OpenVoting(DateTime.UtcNow.AddDays(1), DateTime.UtcNow);
+        await Context.SaveChangesAsync();
+
+        var ex = await Assert.ThrowsAsync<TeamServiceException>(() => _service.RemoveCaptain(new RemoveCaptainDto { SeasonID = SeasonID, PersonID = 1 }));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ex!.Message, Does.StartWith("Award voting has opened"));
+            Assert.That(await Context.Teams.CountAsync(), Is.EqualTo(1));
+        }
+    }
+
+    [Test]
     public async Task RemoveCaptain_Captain_RemovesTeam()
     {
         await SeedSeasonUser(1, "alice");
