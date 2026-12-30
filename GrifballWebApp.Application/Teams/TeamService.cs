@@ -440,7 +440,8 @@ public class TeamService
             .ToListAsync(ct);
     }
 
-    public async Task LockCaptains(int seasonID, bool @lock, CancellationToken ct = default)
+    /// <summary>Locks or unlocks the captains. What a bid draft's staff are told before locking (<see cref="BidDraft.CheckBeforeLocking"/>), as lines; none otherwise.</summary>
+    public async Task<IReadOnlyList<string>> LockCaptains(int seasonID, bool @lock, CancellationToken ct = default)
     {
         // A bid draft's players won by now are sold before it is paused
         await new BidDraftService(_context, _locks, _time).SellDueAsync(seasonID, ct);
@@ -470,6 +471,7 @@ public class TeamService
             await _context.SaveChangesAsync(ct);
         }
         await transaction.CommitAsync(ct);
+        return [];
     }
 
     public async Task<bool> AreCaptainsLocked(int seasonID, CancellationToken ct = default)

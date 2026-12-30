@@ -395,6 +395,33 @@ internal sealed class BidDraftServiceUnitTests : ApplicationDbContextTests
     }
 
     [Test]
+    public async Task LockCaptains_SaysWhatDoesNotFit_InNumbers_AndLocksAllTheSame()
+    {
+        await StartDraft(locked: false);
+
+        var warnings = await _teams.LockCaptains(SeasonID, @lock: true);
+        var unlocking = await _teams.LockCaptains(SeasonID, @lock: false);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(warnings, Is.EqualTo(new[] { "3 players for 6 places.", "2 captains have no value." }));
+            Assert.That(unlocking, Is.Empty);
+            Assert.That((await Board()).Stage, Is.EqualTo(BidDraftStage.Waiting));
+        }
+        Assert.That(await _teams.LockCaptains(SeasonID, @lock: true), Is.Not.Empty);
+        Assert.That((await Board()).Stage, Is.EqualTo(BidDraftStage.Bidding));
+    }
+
+    [Test]
+    public async Task LockCaptains_WithEveryPlaceFillableAndEveryCaptainValued_SaysNothing()
+    {
+        await StartDraft(teamSize: 2, locked: false);
+        await _service.SetValuesAsync(SeasonID, [new PlayerValueDto { PersonID = CapA, Value = 100 }, new PlayerValueDto { PersonID = CapB, Value = 100 }]);
+
+        Assert.That(await _teams.LockCaptains(SeasonID, @lock: true), Is.Empty);
+    }
+
+    [Test]
     public async Task AddCaptain_WhilePaused_TakesTheBidOnThemAway()
     {
         await StartDraft();

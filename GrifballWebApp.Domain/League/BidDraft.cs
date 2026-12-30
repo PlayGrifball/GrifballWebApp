@@ -323,6 +323,13 @@ public class BidDraft : RaisesDomainEvents
         return true;
     }
 
+    /// <summary>
+    /// What staff are told before they lock the captains, in numbers: no captains, fewer <paramref name="playersLeft"/> (signed up, on no
+    /// team) than places the teams have to fill, captains with no value. Nothing: all fits. Locking is allowed all the same.
+    /// </summary>
+    public IReadOnlyList<string> CheckBeforeLocking(IReadOnlyCollection<Team> teams, int playersLeft)
+        => [];
+
     private BidDraftResult Ended(bool ended)
     {
         if (BiddingEnded == ended)
