@@ -86,7 +86,7 @@
     </mat-card-header>
 
     @if (money(item.teamID); as money) {
-    <p class="money"><span><strong>{{ money.left }}</strong> left of {{ money.budget }}</span> @if (money.placesLeft > 0) {<span>{{ money.placesLeft }} {{ money.placesLeft === 1 ? 'place' : 'places' }}</span>}</p>
+    <p class="money"><span><strong>{{ money.left }}</strong> left of {{ money.budget }}</span>&ngsp;@if (money.placesLeft > 0) {<span>{{ money.placesLeft }} {{ money.placesLeft === 1 ? 'place' : 'places' }}</span>}</p>
     }
 
     <mat-card-content class="players-area" (dndDrop)="onDropPickInTeam($event, item)"
