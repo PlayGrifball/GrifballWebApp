@@ -27,7 +27,7 @@ public class TradeTests
         return team;
     }
 
-    private TradeSeason When(bool playoffs = false) => new(_season, DraftOver: true, ReachedPlayoffs: playoffs, Now);
+    private TradeSeason When(bool playoffs = false) => new(_season, RostersOpen: true, ReachedPlayoffs: playoffs, Now);
 
     private TradeOfferResult Offer(int player = Red, int other = Blue, int by = RedCap, bool playoffs = false)
         => Trade.Offer(When(playoffs), _reds, player, _blues, other, by);
@@ -77,10 +77,10 @@ public class TradeTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(Offer(playoffs: true).Why, Is.EqualTo(Trade.PlayoffsStarted));
-            Assert.That(new TradeSeason(_season, DraftOver: false, ReachedPlayoffs: false, Now).WhyClosed, Is.EqualTo(Trade.DraftNotOver));
-            Assert.That(new TradeSeason(over, DraftOver: true, ReachedPlayoffs: false, Now).WhyClosed, Is.EqualTo(Trade.SeasonEnded));
-            Assert.That(new TradeSeason(archived, DraftOver: true, ReachedPlayoffs: false, Now).WhyClosed, Is.EqualTo(Trade.SeasonImported));
-            Assert.That(new TradeSeason(_season, DraftOver: true, ReachedPlayoffs: true, _season.SeasonStart.AddDays(-1)).WhyClosed, Is.Null, "a bracket made before the season starts isn't its playoffs yet");
+            Assert.That(new TradeSeason(_season, RostersOpen: false, ReachedPlayoffs: false, Now).WhyClosed, Is.EqualTo(Trade.DraftNotOver));
+            Assert.That(new TradeSeason(over, RostersOpen: true, ReachedPlayoffs: false, Now).WhyClosed, Is.EqualTo(Trade.SeasonEnded));
+            Assert.That(new TradeSeason(archived, RostersOpen: true, ReachedPlayoffs: false, Now).WhyClosed, Is.EqualTo(Trade.SeasonImported));
+            Assert.That(new TradeSeason(_season, RostersOpen: true, ReachedPlayoffs: true, _season.SeasonStart.AddDays(-1)).WhyClosed, Is.Null, "a bracket made before the season starts isn't its playoffs yet");
         }
     }
 

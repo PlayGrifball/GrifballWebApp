@@ -36,7 +36,7 @@ function seed(): { teams: Team[]; pool: Player[] } {
 }
 
 /** Logs in as a synthetic commissioner and mocks every API and SignalR call the page makes. */
-async function openTeamBuilder(page: Page, opts: { captainsLocked?: boolean; refuse?: string } = {}): Promise<Call[]> {
+async function openTeamBuilder(page: Page, opts: { captainsLocked?: boolean; draftOver?: boolean; refuse?: string } = {}): Promise<Call[]> {
   const data = seed();
   const calls: Call[] = [];
 
@@ -65,6 +65,7 @@ async function openTeamBuilder(page: Page, opts: { captainsLocked?: boolean; ref
     if (path === `/api/seasons/${SEASON_ID}/draft/teams`) return json(typed('getTeams', data.teams));
     if (path === `/api/seasons/${SEASON_ID}/draft/player-pool`) return json(typed('getPlayerPool', data.pool));
     if (path === `/api/seasons/${SEASON_ID}/draft/captains/locked`) return json(typed('areCaptainsLocked', opts.captainsLocked ?? true));
+    if (path === `/api/seasons/${SEASON_ID}/draft/over`) return json(typed('isDraftOver', opts.draftOver ?? false));
     if (path.startsWith(`/api/seasons/${SEASON_ID}/draft/`) && request.method() === 'POST') {
       const body = request.postDataJSON();
       calls.push({ path, body });
@@ -86,7 +87,9 @@ async function openTeamBuilder(page: Page, opts: { captainsLocked?: boolean; ref
 
   await page.goto(`/season/${SEASON_ID}/draft`);
   await expect(teamCard(page, 'Red Team')).toBeVisible();
-  await expect(poolItem(page, 'Pool Alex')).toBeVisible();
+  // A draft that is over shows no pool: nothing to wait for there
+  if (!opts.draftOver)
+    await expect(poolItem(page, 'Pool Alex')).toBeVisible();
   return calls;
 }
 
@@ -235,4 +238,15 @@ test('puts the draft back and says why when the server refuses a pick', async ({
   await expect(page.getByText('Draft change not saved: It is not your turn to be making a draft pick')).toBeVisible();
   await expect.poll(() => rosterOf(page, 'Blue Team')).toEqual([]);
   await expect.poll(() => poolNames(page)).toEqual(['Pool Alex', 'Pool Blair', 'Pool Casey']);
+});
+
+test('says the draft is over and lets nothing be dragged once it is', async ({ page }) => {
+  const calls = await openTeamBuilder(page, { draftOver: true });
+
+  await expect(page.getByText('The draft is over, so this board no longer changes any team.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Teams & Rosters' }).last()).toHaveAttribute('href', `/season/${SEASON_ID}/teams`);
+  // The pool and the helper's suggested picks are not shown: no one picks next
+  await expect(page.getByRole('heading', { name: 'Draft Pool' })).toHaveCount(0);
+  await expect(poolItem(page, 'Pool Blair')).toHaveCount(0);
+  expect(calls).toEqual([]);
 });

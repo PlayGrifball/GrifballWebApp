@@ -64,7 +64,7 @@ describe('TeamComponent', () => {
     players: [
       { teamPlayerID: 1, userID: 10, gamertag: 'Captain Grif', draftCaptainOrder: 1, draftRound: null, isCaptain: false, region: null, joinedAt: null, joinedBy: null },
       { teamPlayerID: 2, userID: 11, gamertag: 'Simmons', draftCaptainOrder: null, draftRound: 2, isCaptain: false, region: null, joinedAt: null, joinedBy: null },
-    ], formerPlayers: [], rosterOpen: true, recordFromSource: false, titles: []
+    ], formerPlayers: [], rosterOpen: true, draftOpen: false, recordFromSource: false, titles: []
   };
 
   const match = (overrides: Partial<MatchDto>): MatchDto => ({
@@ -261,13 +261,13 @@ describe('TeamComponent', () => {
       players: [{ teamPlayerID: 3, userID: 12, gamertag: 'Sarge', draftCaptainOrder: null, draftRound: null, isCaptain: false, region: null, joinedAt: '2026-02-03T12:00:00Z', joinedBy: 'AddedByStaff' },
         { teamPlayerID: 4, userID: 13, gamertag: 'Donut', draftCaptainOrder: null, draftRound: null, isCaptain: false, region: null, joinedAt: '2026-02-04T12:00:00Z', joinedBy: 'Traded' }],
       formerPlayers: [
-        { userID: 14, gamertag: 'Tucker', joinedAt: null, leftAt: '2026-02-02T12:00:00Z', traded: false },
-        { userID: 15, gamertag: 'Caboose', joinedAt: null, leftAt: '2026-02-01T12:00:00Z', traded: true },
+        { userID: 14, gamertag: 'Tucker', joinedAt: null, leftAt: '2026-02-02T12:00:00Z', leftBecause: 'QuitSeasonEarly' },
+        { userID: 15, gamertag: 'Caboose', joinedAt: null, leftAt: '2026-02-01T12:00:00Z', leftBecause: 'Traded' },
       ] }, []);
 
     expect(Array.from(el().querySelectorAll('.team-player')).map(p => p.lastElementChild!.textContent!.trim())).toEqual(['Joined Feb 3', 'Traded Feb 4']);
     expect(Array.from(el().querySelectorAll('.team-former-list li')).map(li => Array.from(li.children).map(c => c.textContent!.trim())))
-      .toEqual([['Tucker', 'Left Feb 2, 2026'], ['Caboose', 'Traded Feb 1, 2026']]);
+      .toEqual([['Tucker', 'Quit the season early Feb 2, 2026'], ['Caboose', 'Traded Feb 1, 2026']]);
   });
 
   it('lets staff change the roster while it is open to them, and reads the team again when they did', async () => {
@@ -452,7 +452,7 @@ describe('TeamComponent', () => {
     const url = 'https://docs.google.com/spreadsheets/d/x';
     const historical: TeamDto = {
       teamName: 'Relentless', wins: 9, losses: 1, tbd: 0, season: seasonInfo(2, { isHistorical: true, historicalSourceUrl: url }),
-      recordFromSource: true, titles: ['Pro'], formerPlayers: [], rosterOpen: false,
+      recordFromSource: true, titles: ['Pro'], formerPlayers: [], rosterOpen: false, draftOpen: false,
       players: [
         { teamPlayerID: 5, userID: 30, gamertag: 'Captain R', draftCaptainOrder: null, draftRound: null, isCaptain: true, region: null, joinedAt: null, joinedBy: null },
         { teamPlayerID: 6, userID: 31, gamertag: 'Runner', draftCaptainOrder: null, draftRound: null, isCaptain: false, region: null, joinedAt: null, joinedBy: null },

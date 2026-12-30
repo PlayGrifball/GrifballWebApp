@@ -17,7 +17,7 @@ public class Trade : AuditableEntity
     public const int NotesMaxLength = 1000;
 
     public const string PlayoffsStarted = "The playoffs have started: no more trades this season.";
-    public const string DraftNotOver = "The draft isn't over yet: trades open once it is.";
+    public const string DraftNotOver = "The draft isn't over yet: trades open once it is, or once the season starts.";
     public const string SeasonEnded = "The season is over.";
     public const string SeasonImported = "The season was imported from the historical archive.";
 
@@ -251,16 +251,16 @@ public class Trade : AuditableEntity
 
 /// <summary>
 /// A season at a time, as its trades need it: <paramref name="ReachedPlayoffs"/> is <see cref="Season.ReachedPlayoffs"/>, and
-/// <paramref name="DraftOver"/> <see cref="Season.DraftOverAt"/>, which only a query answers without loading the whole season.
+/// <paramref name="RostersOpen"/> whether staff may change its rosters (<c>RosterRules</c>), which only queries answer without loading the whole season.
 /// </summary>
-public sealed record TradeSeason(Season Season, bool DraftOver, bool ReachedPlayoffs, DateTime Now)
+public sealed record TradeSeason(Season Season, bool RostersOpen, bool ReachedPlayoffs, DateTime Now)
 {
-    /// <summary>Why the season takes no trades, or null when it does: from the end of its draft until its playoffs start.</summary>
+    /// <summary>Why the season takes no trades, or null when it does: while its rosters are open to changes, until its playoffs start.</summary>
     public string? WhyClosed => Season switch
     {
         { IsImported: true } => Trade.SeasonImported,
         _ when Season.HasEndedAt(Now) => Trade.SeasonEnded,
-        _ when !DraftOver => Trade.DraftNotOver,
+        _ when !RostersOpen => Trade.DraftNotOver,
         _ when ReachedPlayoffs && Season.IsRunningAt(Now) => Trade.PlayoffsStarted,
         _ => null,
     };

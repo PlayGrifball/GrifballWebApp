@@ -13007,6 +13007,38 @@
         }
       }
     },
+    "/seasons/{seasonID}/draft/over": {
+      "get": {
+        "tags": [
+          "Teams"
+        ],
+        "summary": "Whether the season's draft is over: the draft board changes no team from then on, staff change rosters on the team's page instead.",
+        "operationId": "IsDraftOver",
+        "parameters": [
+          {
+            "name": "seasonID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/seasons/{seasonID}/standings": {
       "get": {
         "tags": [
@@ -17324,6 +17356,7 @@
       "DraftLiveDto": {
         "required": [
           "captainsLocked",
+          "draftOver",
           "pool",
           "seasonID",
           "teams"
@@ -17347,6 +17380,9 @@
             }
           },
           "captainsLocked": {
+            "type": "boolean"
+          },
+          "draftOver": {
             "type": "boolean"
           }
         },
@@ -17796,7 +17832,7 @@
           "gamertag",
           "joinedAt",
           "leftAt",
-          "traded",
+          "leftBecause",
           "userID"
         ],
         "type": "object",
@@ -17819,12 +17855,17 @@
             "description": "When the player left (UTC).",
             "format": "date-time"
           },
-          "traded": {
-            "type": "boolean"
+          "leftBecause": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RosterLeave"
+              }
+            ],
+            "description": "Why the player left: traded, quit the season early, banned or removed by staff. Public: who made the change is the staff audit log's."
           }
         },
         "additionalProperties": false,
-        "description": "A time a player was on the team, now over. Why they left is staff's to know, unless they were traded\n            (Teams.RosterChangeDto has it)."
+        "description": "A time a player was on the team, now over, and why it ended: public, as is when.\n            Who made the change is the staff audit log's alone."
       },
       "GameCareerSummaryDto": {
         "required": [
@@ -23864,14 +23905,13 @@
           }
         },
         "additionalProperties": false,
-        "description": "A player joining a team after the draft, or leaving it, as staff see it: with why they left, which the team's public\npage doesn't say."
+        "description": "A player joining a team after the draft, or leaving it, as staff see it, in the order they were made. The team's public\npage shows why those who left did, too."
       },
       "RosterJoin": {
         "enum": [
           "Drafted",
           "Traded",
-          "AddedByStaff",
-          "DraftedAfterLeaving"
+          "AddedByStaff"
         ],
         "type": "string",
         "description": "How a player joined a team's roster (GrifballWebApp.Domain.League.TeamPlayer.JoinedBy). Saved as its number."
@@ -27331,6 +27371,7 @@
       },
       "TeamDto": {
         "required": [
+          "draftOpen",
           "formerPlayers",
           "losses",
           "players",
@@ -27393,7 +27434,11 @@
           },
           "rosterOpen": {
             "type": "boolean",
-            "description": "Staff change its roster here: the season has started, or a game of it is reported. Before, on the draft board; never the archive's."
+            "description": "Staff change its roster here (Change roster) and players are traded: the season's draft is over, or the season has started. Never the archive's."
+          },
+          "draftOpen": {
+            "type": "boolean",
+            "description": "The draft board still works for the season: its draft is not over. Staff are told that using Change roster closes it for good."
           }
         },
         "additionalProperties": false

@@ -1,5 +1,6 @@
 using GrifballWebApp.Application.Database;
 using GrifballWebApp.Application.Queries;
+using GrifballWebApp.Application.Teams;
 using GrifballWebApp.Domain.League;
 using GrifballWebApp.Domain.Players;
 using Microsoft.EntityFrameworkCore;
@@ -127,11 +128,9 @@ public class TradeService
         var now = Now;
         var byID = seasons.DistinctBy(s => s.SeasonID).ToDictionary(s => s.SeasonID);
         var ids = byID.Keys.ToList();
-        Task<List<int>> Those(System.Linq.Expressions.Expression<Func<Season, bool>> rule)
-            => _context.Seasons.Where(s => ids.Contains(s.SeasonID)).Where(rule).Select(s => s.SeasonID).ToListAsync(ct);
-        var drafted = await Those(Season.DraftOverAt(now));
-        var inPlayoffs = await Those(Season.ReachedPlayoffs);
-        return byID.Values.ToDictionary(s => s.SeasonID, s => new TradeSeason(s, drafted.Contains(s.SeasonID), inPlayoffs.Contains(s.SeasonID), now));
+        var open = await RosterRules.OpenToStaffAsync(_context, ids, now, ct);
+        var inPlayoffs = await _context.Seasons.Where(s => ids.Contains(s.SeasonID)).Where(Season.ReachedPlayoffs).Select(s => s.SeasonID).ToListAsync(ct);
+        return byID.Values.ToDictionary(s => s.SeasonID, s => new TradeSeason(s, open.Contains(s.SeasonID), inPlayoffs.Contains(s.SeasonID), now));
     }
 
     /// <summary>The season's trades <paramref name="viewer"/> may see, newest first (<see cref="Shown"/>).</summary>

@@ -27,6 +27,8 @@ import { getPlayerPool } from '../fn/teams/get-player-pool';
 import { GetPlayerPool$Params } from '../fn/teams/get-player-pool';
 import { getTeams } from '../fn/teams/get-teams';
 import { GetTeams$Params } from '../fn/teams/get-teams';
+import { isDraftOver } from '../fn/teams/is-draft-over';
+import { IsDraftOver$Params } from '../fn/teams/is-draft-over';
 import { lockCaptains } from '../fn/teams/lock-captains';
 import { LockCaptains$Params } from '../fn/teams/lock-captains';
 import { movePlayerToTeam } from '../fn/teams/move-player-to-team';
@@ -502,6 +504,41 @@ export class TeamsService extends BaseService {
    */
   areCaptainsLocked(params: AreCaptainsLocked$Params, context?: HttpContext): Observable<boolean> {
     const resp = this.areCaptainsLocked$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<boolean>): boolean => r.body)
+    );
+  }
+
+  /** Path part for operation `isDraftOver()` */
+  static readonly IsDraftOverPath = '/seasons/{seasonID}/draft/over';
+
+  /**
+   * Whether the season's draft is over: the draft board changes no team from then on, staff change rosters on the team's page instead.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `isDraftOver()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  isDraftOver$Response(params: IsDraftOver$Params, context?: HttpContext): Observable<StrictHttpResponse<boolean>> {
+    const obs = isDraftOver(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Whether the season's draft is over: the draft board changes no team from then on, staff change rosters on the team's page instead.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `isDraftOver$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  isDraftOver(params: IsDraftOver$Params, context?: HttpContext): Observable<boolean> {
+    const resp = this.isDraftOver$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<boolean>): boolean => r.body)
     );

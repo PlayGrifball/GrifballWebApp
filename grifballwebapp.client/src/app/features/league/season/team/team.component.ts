@@ -28,6 +28,7 @@ import { teamCalendarMatches } from './teamCalendar';
 import { SourceButtonComponent } from '@shared/sourceButton/sourceButton.component';
 import { TeamSpartansComponent } from '../../../players';
 import { RosterStaffComponent } from './rosterStaff/rosterStaff.component';
+import { leftText } from './leftText';
 
 /** The team as search results and link previews show it: its name and season, record, titles and roster. */
 export function describeTeam(team: TeamDto): PageDescription {
@@ -84,6 +85,8 @@ export class TeamComponent {
   readonly calendarPath = computed(() => `teams/${this.teamID()}/calendar.ics`);
 
   readonly team = this.store.team;
+  /** Why a player left, for the list of former players. */
+  readonly leftText = leftText;
   /** The season's summary, only for whether it has player stats (the Leaderboards tab); none while it loads or if it fails. */
   private readonly summary = rxResource({
     params: () => this.seasonID(),
@@ -133,7 +136,7 @@ export class TeamComponent {
     const me = this.account.personID();
     return me !== null && (this.team()?.players.some(p => p.userID === me && p.isCaptain) ?? false);
   });
-  /** Staff change the roster here while it is open to them (the server says: once the season has started, or a game of it is reported). */
+  /** Staff change the roster here while it is open to them (the server says: once its draft is over or the season has started). */
   readonly canChangeRoster = computed(() => this.account.isEventOrganizer() && (this.team()?.rosterOpen ?? false));
   displayedColumns: string[] = ['otherTeam', 'score', 'result', 'scheduledTime', 'matchPage'];
 

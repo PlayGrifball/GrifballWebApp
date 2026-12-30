@@ -54,7 +54,7 @@ public class TradeTools(ToolCaller caller, TradeService trades, SeasonService se
 public class CaptainTools(ToolCaller caller, TradeService trades)
 {
     [Description("Offers a trade as a team's captain: one of your players for one of another team's of the same season (get_team_trades lists both, with their user IDs). "
-        + "The other captain answers it, then a commissioner decides. Not for a captain, not before the draft is over, and not once the playoffs start.")]
+        + "The other captain answers it, then a commissioner decides. Not for a captain, not before the draft is over or the season has started, and not once the playoffs start.")]
     public async Task<string> OfferTrade(
         [Description("The season's ID.")] int seasonID,
         [Description("Your player's user ID.")] int playerUserID,

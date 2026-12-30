@@ -12,7 +12,7 @@ export const SITE = `http://localhost:${process.env.E2E_PORT ?? 4300}`;
 // for signing in, which a signed-in user has no use for.
 export const PUBLIC = [
   '/', '/season/12', '/season/12?tab=schedule', '/season/12?tab=bracket', '/season/12/signups',
-  '/season/13/draft', '/season/12/teams', '/season/12/trades', '/season/12/team/1', '/season/12/playergrades', '/seasonmatch/31',
+  '/season/13/draft', '/season/12/draft', '/season/12/teams', '/season/12/trades', '/season/12/team/1', '/season/12/playergrades', '/seasonmatch/31',
   '/match/0f8fad5b-d9cb-469f-a165-70867728950e',
   // A Waypoint match the site has no record of (a link to it from elsewhere): its "not found"
   '/match/00000000-0000-0000-0000-000000000000',
@@ -1002,6 +1002,18 @@ export const OVERLAYS: Overlay[] = [
       await page.getByRole('button', { name: 'Change roster' }).click();
       const dialog = page.getByRole('dialog');
       await expect(dialog.getByRole('radio', { name: 'Add a player' })).toBeChecked();
+      return dialog;
+    },
+  },
+  {
+    name: 'change roster dialog, a player who did not sign up', role: 'admin', path: '/season/12/team/1', sheet: 'season-team',
+    setup: async page => {
+      await page.getByRole('button', { name: 'Change roster' }).click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByRole('searchbox', { name: 'Search all players' }).fill('master');
+      await dialog.getByRole('combobox', { name: 'Players found' }).click();
+      await page.getByRole('option', { name: 'MasterChief117' }).click();
+      await expect(dialog.getByText("They didn't sign up for this season.")).toBeVisible();
       return dialog;
     },
   },

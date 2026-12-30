@@ -399,7 +399,7 @@ internal sealed class LiveUpdatesUnitTests : ApplicationDbContextTests
         yield return Case(new SeasonMatchResultChanged(match), "seasons season:5 bracket:5 teams:5 seasonmatch:11 team:3 team:4");
         yield return Case(new SeasonMatchDecided(match, SeasonMatchDecision.Games), "seasons season:5 bracket:5 teams:5 seasonmatch:11 team:3 team:4");
         yield return Case(new SeasonMatchReopened(match), "seasons season:5 bracket:5 teams:5 seasonmatch:11 team:3 team:4");
-        yield return Case(new SeriesGamesChanged(match), "seasons season:5 bracket:5 teams:5 seasonmatch:11 team:3 team:4");
+        yield return Case(new SeriesGamesChanged(match), "seasons season:5 bracket:5 teams:5 seasonmatch:11 team:3 team:4 draft:5");
 
         // Its signups, reschedules, VODs, stats and schedules
         yield return Case(new PlayerSignedUp(signup), "signups:5 draft:5 season:5 player:7");
@@ -476,7 +476,7 @@ internal sealed class LiveUpdatesUnitTests : ApplicationDbContextTests
             return team;
         }
         var season = Season.Seed(seasonName: "S", seasonID: 5).WithDates(Now.AddDays(-30), Now.AddDays(-20), Now.AddDays(-10), Now.AddDays(-5), Now.AddDays(30));
-        return Trade.Offer(new TradeSeason(season, DraftOver: true, ReachedPlayoffs: false, Now), TeamOf(3, 1, 2), 2, TeamOf(4, 7, 8), 8, 1).Trade!;
+        return Trade.Offer(new TradeSeason(season, RostersOpen: true, ReachedPlayoffs: false, Now), TeamOf(3, 1, 2), 2, TeamOf(4, 7, 8), 8, 1).Trade!;
     }
 
     [TestCaseSource(nameof(EveryEvent))]

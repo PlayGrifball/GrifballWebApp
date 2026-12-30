@@ -19,7 +19,7 @@ namespace GrifballWebApp.Server.Commands;
 /// </summary>
 public class TradeCommandsHandler
 {
-    public const string NoSuchPlayer = "I found no single player for that who can be traded: pick one from the list. Only a team's captain can offer, once the draft is over and until the playoffs start.";
+    public const string NoSuchPlayer = "I found no single player for that who can be traded: pick one from the list. Only a team's captain can offer, once the draft is over or the season has started, and until the playoffs start.";
     public const string NoTradeWaiting = "No trade with that number waits for a decision: /trade pending lists the ones that do.";
     public const string NotesInput = "notes";
 

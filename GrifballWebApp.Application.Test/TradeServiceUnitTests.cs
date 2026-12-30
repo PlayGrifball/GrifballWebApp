@@ -345,9 +345,28 @@ internal sealed class TradeServiceUnitTests : ApplicationDbContextTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(drafting, Is.EqualTo("The draft isn't over yet: trades open once it is."));
+            Assert.That(drafting, Is.EqualTo(Trade.DraftNotOver));
             Assert.That(refused, Is.EqualTo((StatusCodes.Status400BadRequest, drafting)));
             Assert.That(await Closed(), Is.Null, "the last pick is made");
+        }
+    }
+
+    [Test]
+    public async Task OnceTheSeasonStarts_TradesAreOpen_ThoughSomeoneIsUnpicked_AndAnApprovedOneClosesTheDraftBoard()
+    {
+        Context.SeasonSignups.Add(SeasonSignup.Seed(SeasonID, Staff));
+        await Context.SaveChangesAsync();
+        Context.ChangeTracker.Clear();
+
+        var id = await Accepted();
+        var before = await RosterRules.DraftIsOverAsync(Context, SeasonID, Now);
+        await _service.DecideAsync(id, Approval(), Staff);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(before, Is.False, "the draft goes on");
+            Assert.That((await Saved(id)).Status, Is.EqualTo(TradeStatus.Approved));
+            Assert.That(await RosterRules.DraftIsOverAsync(Context, SeasonID, Now), Is.True, "a trade is a roster change");
         }
     }
 

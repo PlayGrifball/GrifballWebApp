@@ -72,7 +72,7 @@ public class TradeOutboxTests : SqliteContextFixture
         }
         _reds = await AddTeam("Reds", 5000);
         _blues = await AddTeam("Blues", 6000);
-        _season = new TradeSeason(season, DraftOver: true, ReachedPlayoffs: false, Now);
+        _season = new TradeSeason(season, RostersOpen: true, ReachedPlayoffs: false, Now);
     }
 
     private static int CaptainOf(Team team) => team.Captain.UserID;

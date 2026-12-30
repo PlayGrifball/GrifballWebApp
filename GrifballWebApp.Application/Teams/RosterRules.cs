@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using GrifballWebApp.Application.Database;
 using GrifballWebApp.Domain.League;
 using Microsoft.EntityFrameworkCore;
@@ -5,26 +6,44 @@ using Microsoft.EntityFrameworkCore;
 namespace GrifballWebApp.Application.Teams;
 
 /// <summary>
-/// Where a season's rosters are changed: on the draft board until its first game is reported (<see cref="TeamService"/>, which
-/// keeps no history), and by staff on the team's page, in Discord and by the agents' tools (<see cref="RosterService"/>, which
-/// does) from the season's start, that first game or the first change they made, whichever is first: a player they added, or a trade,
-/// isn't the draft board's to take back, so it stays open though the season's start is moved later or its only game undone.
+/// Where a season's teams are changed, by one rule, so that one place always works. The draft board (<see cref="TeamService"/>, which keeps no
+/// history) works until the draft is over (<see cref="DraftIsOverAsync"/>). Staff's Change roster (<see cref="RosterService"/>, which does: the
+/// team page, /admin roster, the agents' tools) and trades work once the draft is over or the season has started
+/// (<see cref="StaffMayChangeAsync"/>). From the start until the first roster change both work, while players are still unpicked; that first change
+/// closes the board for good.
 /// </summary>
 public static class RosterRules
 {
-    /// <summary>A game of the season is reported: its draft is over.</summary>
-    public static Task<bool> GamesHaveBegunAsync(IApplicationDbContext context, int seasonID, CancellationToken ct = default)
-        => context.SeasonMatches.AnyAsync(m => m.SeasonID == seasonID && m.SeriesGames.Any(), ct);
+    /// <summary>
+    /// Whether the season's draft is over at <paramref name="now"/> (<see cref="Season.DraftOverAt"/>), or a roster change has been made:
+    /// a player staff added, a trade, or one who has left a team. Those aren't the draft board's to take back, so the draft stays over
+    /// whoever signs up or leaves later. Before any of that, a late signup turns it back on (the board drafts them), and staff unlock the
+    /// captains to reopen it, until a game is reported. The season's start doesn't end it.
+    /// </summary>
+    public static Task<bool> DraftIsOverAsync(IApplicationDbContext context, int seasonID, DateTime now, CancellationToken ct = default)
+        => DraftIsOver(context.Seasons.Where(s => s.SeasonID == seasonID), now).AnyAsync(ct);
 
-    /// <summary>Whether staff may change the season's rosters at <paramref name="now"/>: never those of the archive, its sheets'.</summary>
-    public static async Task<bool> StaffMayChangeAsync(IApplicationDbContext context, int seasonID, DateTime now, CancellationToken ct = default)
+    /// <summary>
+    /// Whether staff may change the season's rosters (and players be traded) at <paramref name="now"/>: the draft is over, or the season has
+    /// started. Never those of the archive, its sheets'.
+    /// </summary>
+    public static Task<bool> StaffMayChangeAsync(IApplicationDbContext context, int seasonID, DateTime now, CancellationToken ct = default)
+        => OpenToStaff(context.Seasons.Where(s => s.SeasonID == seasonID), now).AnyAsync(ct);
+
+    /// <summary>Those of <paramref name="seasonIDs"/> whose rosters staff may change (<see cref="StaffMayChangeAsync"/>).</summary>
+    public static Task<List<int>> OpenToStaffAsync(IApplicationDbContext context, IReadOnlyCollection<int> seasonIDs, DateTime now, CancellationToken ct = default)
+        => OpenToStaff(context.Seasons.Where(s => seasonIDs.Contains(s.SeasonID)), now).ToListAsync(ct);
+
+    private static IQueryable<int> OpenToStaff(IQueryable<Season> seasons, DateTime now)
     {
-        var start = await context.Seasons.Where(s => s.SeasonID == seasonID && s.HistoricalSourceID == null).Select(s => (DateTime?)s.SeasonStart).FirstOrDefaultAsync(ct);
-        return start is DateTime starts && (starts <= now || await GamesHaveBegunAsync(context, seasonID, ct) || await ChangedAsync(context, seasonID, ct));
+        var ours = seasons.Where(s => s.HistoricalSourceID == null);
+        return ours.Where(Season.StartedAt(now)).Select(s => s.SeasonID).Union(DraftIsOver(ours, now));
     }
 
+    private static IQueryable<int> DraftIsOver(IQueryable<Season> seasons, DateTime now)
+        => seasons.Where(Season.DraftOverAt(now)).Select(s => s.SeasonID).Union(seasons.Where(Changed).Select(s => s.SeasonID));
+
     /// <summary>A player of the season was added by staff, traded, or has left a team.</summary>
-    private static Task<bool> ChangedAsync(IApplicationDbContext context, int seasonID, CancellationToken ct)
-        => context.Teams.AnyAsync(t => t.SeasonID == seasonID
-            && (t.FormerPlayers.Any() || t.TeamPlayers.Any(p => p.JoinedBy == RosterJoin.AddedByStaff || p.JoinedBy == RosterJoin.Traded)), ct);
+    private static readonly Expression<Func<Season, bool>> Changed = s => s.Teams.Any(t =>
+        t.FormerPlayers.Any() || t.TeamPlayers.Any(p => p.JoinedBy == RosterJoin.AddedByStaff || p.JoinedBy == RosterJoin.Traded));
 }

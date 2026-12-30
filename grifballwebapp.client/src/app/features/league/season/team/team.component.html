@@ -82,13 +82,13 @@
                     @for (player of team()!.formerPlayers; track $index) {
                         <li>
                             <a [routerLink]="['/profile', player.userID]" class="team-player__name hud-text-link">{{player.gamertag}}</a>
-                            <span class="hud-muted">{{player.traded ? 'Traded' : 'Left'}} {{player.leftAt | date: 'mediumDate'}}</span>
+                            <span class="hud-muted">{{leftText(player.leftBecause)}} {{player.leftAt | date: 'mediumDate'}}</span>
                         </li>
                     }
                 </ul>
             }
             @if (canChangeRoster()) {
-                <app-roster-staff [teamID]="teamID()" [seasonID]="seasonID()" [teamName]="team()!.teamName" [seasonStart]="team()!.season.start" [players]="team()!.players" (changed)="reload()" />
+                <app-roster-staff [teamID]="teamID()" [seasonID]="seasonID()" [teamName]="team()!.teamName" [seasonStart]="team()!.season.start" [draftOpen]="team()!.draftOpen" [players]="team()!.players" (changed)="reload()" />
             }
             @if (signedIn() && team() && !team()!.season.isHistorical && !team()!.season.hasEnded) {
                 <app-team-availability [teamID]="teamID()" />

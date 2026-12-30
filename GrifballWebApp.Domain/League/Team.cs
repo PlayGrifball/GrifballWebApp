@@ -243,17 +243,14 @@ public class Team : AuditableEntity
 
     /// <summary>
     /// The draft's pick of <paramref name="userID"/>: on the roster in the round after its last pick (the first, for the
-    /// first pick). Refused, nothing changed, when already on it. <paramref name="at"/> is when (UTC); null: not known. <paramref name="leftATeam"/>: they were on a
-    /// team of the season before, so they are on this one from the pick on, not from the start (which needs <paramref name="at"/>).
+    /// first pick). Refused, nothing changed, when already on it. <paramref name="at"/> is when (UTC); null: not known.
     /// </summary>
-    public TeamRosterResult Draft(int userID, DateTime? at = null, bool leftATeam = false)
+    public TeamRosterResult Draft(int userID, DateTime? at = null)
     {
-        if (leftATeam && at is null)
-            throw new ArgumentException("A pick of a player who left a team counts from when it was made", nameof(at));
         if (PlayerOf(userID) is not null)
             return TeamRosterResult.AlreadyOnTeam;
         var round = Picks.Select(p => p.DraftRound).Max() + 1 ?? 1;
-        _teamPlayers.Add(TeamPlayer.On(this, userID, draftRound: round).Joined(leftATeam ? RosterJoin.DraftedAfterLeaving : RosterJoin.Drafted, at));
+        _teamPlayers.Add(TeamPlayer.On(this, userID, draftRound: round).Joined(RosterJoin.Drafted, at));
         Raise(new PlayerDrafted(this, userID, round, CaptainPlayer?.UserID));
         return TeamRosterResult.Done;
     }

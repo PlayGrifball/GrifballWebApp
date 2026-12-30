@@ -108,9 +108,11 @@ function roster(teamID: number): TeamDto {
           : { draftRound: i + 1, joinedAt: '2026-09-02T00:00:00Z', joinedBy: 'Drafted' as const }) })),
     ],
     rosterOpen: true,
+    // Its draft still has players waiting to be picked: Change roster says it closes the draft board
+    draftOpen: teamID === 1,
     formerPlayers: teamID === 1 ? [
-      { userID: 120, gamertag: 'Ghost Gary', joinedAt: '2026-09-02T00:00:00Z', leftAt: '2026-10-11T18:30:00Z', traded: false },
-      { userID: 121, gamertag: 'Wraith Wendy', joinedAt: '2026-09-02T00:00:00Z', leftAt: '2026-09-28T21:00:00Z', traded: true },
+      { userID: 120, gamertag: 'Ghost Gary', joinedAt: '2026-09-02T00:00:00Z', leftAt: '2026-10-11T18:30:00Z', leftBecause: 'QuitSeasonEarly' },
+      { userID: 121, gamertag: 'Wraith Wendy', joinedAt: '2026-09-02T00:00:00Z', leftAt: '2026-09-28T21:00:00Z', leftBecause: 'Traded' },
     ] : [],
   };
 }
@@ -1007,7 +1009,7 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
                 { teamPlayerID: 4101, userID: 501, gamertag: 'Legendary', draftCaptainOrder: null, draftRound: null, isCaptain: true, region: null, joinedAt: null, joinedBy: null },
                 { teamPlayerID: 4102, userID: 502, gamertag: 'Old Timer', draftCaptainOrder: null, draftRound: null, isCaptain: false, region: null, joinedAt: null, joinedBy: null },
               ],
-              formerPlayers: [], rosterOpen: false,
+              formerPlayers: [], rosterOpen: false, draftOpen: false,
             }),
     '/api/teams/41/matches': answer('matches', []),
     '/api/seasons/12/standings': answer('getTeamStandings', teams.map(([teamID, name], i) => ({ teamID, teamName: name, wins: 7 - i - (i > 2 ? 1 : 0), losses: i + 1, recordFromSource: false, finish: null }))),
@@ -1041,6 +1043,10 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
     '/api/teams/1/roster/changes': answer('getRosterChanges', [...rosterChanges,
       { teamID: 1, teamName: 'Red Rampage', userID: 121, gamertag: 'Wraith Wendy', at: '2026-09-28T21:00:00Z', joinedBy: null, leftBecause: 'Traded' }]),
     '/api/seasons/12/draft/player-pool': answer('getPlayerPool', draftPool),
+    // Autumn Brawl's draft is over: its board says so and shows no pool or suggested picks
+    '/api/seasons/12/draft/teams': answer('getTeams', draftTeams),
+    '/api/seasons/12/draft/captains/locked': answer('areCaptainsLocked', true),
+    '/api/seasons/12/draft/over': answer('isDraftOver', true),
     '/api/teams/1/matches': answer('matches', [
               { seasonMatchID: 21, scheduledTime: '2026-10-21T23:00:00Z', bestOf: 3, score: 2, result: 'Won', otherTeamID: 3, otherTeamName: 'Hammer Bros', otherScore: 1, otherResult: 'Loss', playoffs: false, timesRescheduled: 1 },
               { seasonMatchID: 31, scheduledTime: '2026-10-30T23:00:00Z', bestOf: 3, score: null, result: null, otherTeamID: 2, otherTeamName: 'Blue Bombers', otherScore: null, otherResult: null, playoffs: false, timesRescheduled: 0 },
@@ -1105,6 +1111,7 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
     '/api/seasons/13/draft/teams': answer('getTeams', draftTeams),
     '/api/seasons/13/draft/player-pool': answer('getPlayerPool', draftPool),
     '/api/seasons/13/draft/captains/locked': answer('areCaptainsLocked', true),
+    '/api/seasons/13/draft/over': answer('isDraftOver', false),
     // The draft helper: the pool in detail (a career for the first two, the rest new) and the picks for the team on deck
     '/api/seasons/13/draft/pool-details': answer('getDraftPoolDetails', draftPool.map((p, i) => ({
       userID: p.personID, name: p.name, region: p.region ?? null, willCaptain: false,

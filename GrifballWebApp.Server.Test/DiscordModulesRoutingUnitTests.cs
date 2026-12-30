@@ -175,7 +175,7 @@ public class DiscordModulesRoutingUnitTests : SqliteGrifballContextFixture
         brackets.GetBracketsAsync(Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns(new BracketDto { WinnerRounds = [], LoserRounds = [] });
         var dataPull = Substitute.For<IDataPullService>();
         var seasonMatches = new SeasonMatchService(Db, dataPull, brackets, new ChampionshipService(Db));
-        var teams = new TeamService(Db, Substitute.For<IDatabaseLocks>());
+        var teams = new TeamService(Db, Substitute.For<IDatabaseLocks>(), _time);
         var reschedules = new RescheduleService(Db, Substitute.For<IOutbox>());
         var suggestions = new RescheduleSuggestions(lookups, new GrifballWebApp.Application.Scheduling.SchedulingService(Db, _time));
         var signups = new SignupsService(Db, _time);
@@ -289,7 +289,7 @@ public class DiscordModulesRoutingUnitTests : SqliteGrifballContextFixture
     [TestCase("admin bracket seed", "season=Winter", "The bracket is seeded by the standings.")]
     [TestCase("admin draft lock", "season=Winter", "The captains are locked.")]
     [TestCase("admin draft unlock", "season=Winter", "The captains are unlocked.")]
-    [TestCase("admin roster add", "team=Grifs|player=Staffer", "!The season hasn't started: change its teams on the draft board")]
+    [TestCase("admin roster add", "team=Grifs|player=Staffer", "!The draft isn't over yet: change the teams on the draft board")]
     [TestCase("admin roster remove", "team=Nobody's|player=Staffer|reason=0", RosterCommandsHandler.NoSuchTeam)]
     [TestCase("admin roster captain", "team=Grifs|player=Nobody", RosterCommandsHandler.NoSuchPlayer)]
     [TestCase("admin schedule show", "season=Winter", "Schedule (queued)")]
@@ -448,7 +448,7 @@ public class DiscordModulesRoutingUnitTests : SqliteGrifballContextFixture
         var theirs = await TeamOf("Theirs", someone, 8002);
         var other = await TeamOf("Other", callersOffer is null ? (await AddUser(8003, "Else")).Id : caller, 8004);
         var (from, to) = callersOffer is true ? (other, theirs) : (theirs, other);
-        var when = new TradeSeason(season, DraftOver: true, ReachedPlayoffs: false, Now);
+        var when = new TradeSeason(season, RostersOpen: true, ReachedPlayoffs: false, Now);
         var trade = Trade.Offer(when, from, from.Picks.Single().UserID, to, to.Picks.Single().UserID, from.Captain.UserID).Trade!;
         if (accepted)
             trade.Answer(true, to.Captain.UserID, when);

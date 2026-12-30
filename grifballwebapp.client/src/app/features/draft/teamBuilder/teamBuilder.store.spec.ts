@@ -46,12 +46,13 @@ describe('TeamBuilderStore', () => {
     // No spread: a reload runs LIVE_RELOAD_MS after a change
     spyOn(Math, 'random').and.returnValue(0);
     api = jasmine.createSpyObj<TeamsService>('TeamsService', [
-      'getTeams', 'getPlayerPool', 'areCaptainsLocked', 'lockCaptains', 'unlockCaptains', 'addCaptain', 'resortCaptain',
+      'getTeams', 'getPlayerPool', 'areCaptainsLocked', 'isDraftOver', 'lockCaptains', 'unlockCaptains', 'addCaptain', 'resortCaptain',
       'removeCaptain', 'addPlayerToTeam', 'movePlayerToTeam', 'removePlayerFromTeam',
     ]);
     api.getTeams.and.returnValue(of([team(1, 'Cap')]));
     api.getPlayerPool.and.returnValue(of([player(2, 'Pool')]));
     api.areCaptainsLocked.and.returnValue(of(false));
+    api.isDraftOver.and.returnValue(of(false));
     seasons = jasmine.createSpyObj<SeasonService>('SeasonService', ['getCurrentSeasonId']);
     snackBar = jasmine.createSpyObj<MatSnackBar>('MatSnackBar', ['open']);
     live = new FakeLive();
@@ -77,7 +78,7 @@ describe('TeamBuilderStore', () => {
   };
   /** Season 5's draft as the live hub pushes it. */
   const pushed = (overrides: Partial<DraftLiveDto> = {}): DraftLiveDto =>
-    ({ seasonID: 5, teams: [team(1, 'Cap'), team(3, 'New')], pool: [], captainsLocked: true, ...overrides });
+    ({ seasonID: 5, teams: [team(1, 'Cap'), team(3, 'New')], pool: [], captainsLocked: true, draftOver: false, ...overrides });
   const push = (draft: DraftLiveDto) => live.send({ topic: 'draft:5', data: draft });
   /** Long enough for any reload a change could start. */
   const waitOut = () => jasmine.clock().tick(LIVE_RELOAD_MS + LIVE_SPREAD_MS);
@@ -90,6 +91,27 @@ describe('TeamBuilderStore', () => {
     expect(store.playerPool().map(p => p.name)).toEqual(['Pool']);
     expect(store.captainLocked()).toBeFalse();
     expect(store.onDeck()).withContext('No one on deck before the captains are locked').toBeNull();
+  });
+
+  it('knows the draft is over from the server, and from a pushed draft', () => {
+    api.isDraftOver.and.returnValue(of(true));
+    store.show(5);
+    expect(api.isDraftOver).toHaveBeenCalledWith({ seasonID: 5 });
+    expect(store.draftOver()).toBeTrue();
+
+    TestBed.tick();
+    push(pushed({ draftOver: false }));
+    expect(store.draftOver()).toBeFalse();
+    push(pushed({ draftOver: true }));
+    expect(store.draftOver()).toBeTrue();
+  });
+
+  it('says the draft is not over, and not loaded, when it cannot be read', () => {
+    api.isDraftOver.and.returnValue(throwError(() => new Error('down')));
+    store.show(5);
+
+    expect(store.draftOver()).toBeFalse();
+    expect(snackBar.open).toHaveBeenCalledWith('Failed to load the draft', 'Close');
   });
 
   it('lets only the store change the season shown', () => {

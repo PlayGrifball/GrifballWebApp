@@ -10,8 +10,8 @@ import { rosterChangeText } from './rosterChangeText';
 import { RosterStaffStore } from './rosterStaff.store';
 
 /**
- * Staff's part of a team's page once its season has started: changing its roster (a player added or taken off, another
- * captain), and the changes made so far with why each player left, which the page's own "Former players" doesn't say.
+ * Staff's part of a team's page once its draft is over or its season has started: changing its roster (a player added or taken off, another
+ * captain), and the changes made so far, in the order they were made (the page's own "Former players" lists those who left, with why).
  */
 @Component({
   selector: 'app-roster-staff',
@@ -31,6 +31,8 @@ export class RosterStaffComponent {
   readonly teamName = input.required<string>();
   /** When the season started, as the API sends it: no player joined before. */
   readonly seasonStart = input.required<string>();
+  /** The draft board still works: the dialog says that changing the roster closes it for good. */
+  readonly draftOpen = input(false);
   readonly players = input.required<TeamPagePlayerDto[]>();
   /** The roster was changed: the page reads the team again. */
   readonly changed = output<void>();
@@ -45,7 +47,7 @@ export class RosterStaffComponent {
   }
 
   open(): void {
-    const data: ChangeRosterDialogData = { teamID: this.teamID(), seasonID: this.seasonID(), teamName: this.teamName(), seasonStart: this.seasonStart(), players: this.players() };
+    const data: ChangeRosterDialogData = { teamID: this.teamID(), seasonID: this.seasonID(), teamName: this.teamName(), seasonStart: this.seasonStart(), draftOpen: this.draftOpen(), players: this.players() };
     this.dialog.open<ChangeRosterDialogComponent, ChangeRosterDialogData, boolean>(ChangeRosterDialogComponent, { data, width: '520px', maxWidth: '95vw' })
       .afterClosed().pipe(takeUntilDestroyed(this.destroyRef)).subscribe(saved => {
         if (saved) {

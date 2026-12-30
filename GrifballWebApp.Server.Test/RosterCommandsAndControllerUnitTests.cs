@@ -56,6 +56,9 @@ public class RosterCommandsAndControllerUnitTests : SqliteGrifballContextFixture
     {
         var (team, one, two) = await ATeam();
         var handler = Handler();
+        // One of them signed up for the season, the other did not
+        Db.SeasonSignups.Add(SeasonSignup.Seed(team.SeasonID, one.Id));
+        await Db.SaveChangesAsync();
 
         var replies = new[]
         {
@@ -74,7 +77,7 @@ public class RosterCommandsAndControllerUnitTests : SqliteGrifballContextFixture
         var saved = await Db.Teams.Include(t => t.TeamPlayers).Include(t => t.FormerPlayers).SingleAsync(t => t.TeamID == team.TeamID);
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(replies, Is.EqualTo(new List<string?> { RosterCommandsHandler.Added, RosterCommandsHandler.Added, RosterCommandsHandler.CaptainChanged, RosterCommandsHandler.Removed }));
+            Assert.That(replies, Is.EqualTo(new List<string?> { RosterCommandsHandler.Added, $"{RosterCommandsHandler.Added} {RosterService.NotSignedUp}", RosterCommandsHandler.CaptainChanged, RosterCommandsHandler.Removed }));
             Assert.That(saved.IsCaptainedBy(one.Id), Is.True);
             Assert.That(saved.FormerPlayers.OrderBy(p => p.LeftAt).Select(p => (p.UserID, p.LeftBecause)), Is.EqualTo(new[]
             {
@@ -187,7 +190,6 @@ public class RosterCommandsAndControllerUnitTests : SqliteGrifballContextFixture
 
     [TestCase(RosterJoin.Traded, null, "Tucker traded to [Reds](https://grif.test/season/3/team/4)")]
     [TestCase(RosterJoin.AddedByStaff, null, "Tucker joined [Reds](https://grif.test/season/3/team/4)")]
-    [TestCase(RosterJoin.DraftedAfterLeaving, null, "Tucker drafted to [Reds](https://grif.test/season/3/team/4)")]
     [TestCase(null, RosterLeave.QuitSeasonEarly, "Tucker off [Reds](https://grif.test/season/3/team/4): quit the season early")]
     [TestCase(null, RosterLeave.Banned, "Tucker off [Reds](https://grif.test/season/3/team/4): banned")]
     [TestCase(null, RosterLeave.RemovedByStaff, "Tucker off [Reds](https://grif.test/season/3/team/4): removed by staff")]

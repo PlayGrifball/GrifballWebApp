@@ -7,7 +7,7 @@ using GrifballWebApp.Domain.League;
 namespace GrifballWebApp.Application.Tools;
 
 /// <summary>
-/// Staff's changes of a team's roster once its season has started, as the team page and /admin roster make them
+/// Staff's changes of a team's roster once its draft is over or its season has started, as the team page and /admin roster make them
 /// (<see cref="RosterService"/>). A refusal of the service (on another team, the captain) is the answer.
 /// </summary>
 public class RosterTools(ToolCaller caller, SeasonVisibility visibility, RosterService rosters)
@@ -15,21 +15,26 @@ public class RosterTools(ToolCaller caller, SeasonVisibility visibility, RosterS
     private async Task<int> Team(int teamID, CancellationToken ct)
         => await visibility.CanSeeTeam(teamID, caller.Viewer, ct) ? teamID : throw new ToolException($"There is no team {teamID}: search finds teams by name.");
 
-    /// <summary>Makes the change and answers <paramref name="done"/>; the service's refusal is the tool's, so that a chat says why.</summary>
-    private static async Task<string> Change(Func<Task> change, string done)
+    /// <summary>Makes the change and answers what it says; the service's refusal is the tool's, so that a chat says why.</summary>
+    private static async Task<string> Change(Func<Task<string>> change)
     {
         try
         {
-            await change();
+            return await change();
         }
         catch (TeamServiceException e)
         {
             throw new ToolException(e.Message);
         }
-        return done;
     }
 
-    [Description("Puts a player on a team's roster once its season has started, as the team page does. Not for a free agent or a substitute: they play "
+    private static Func<Task<string>> Answer(Func<Task> change, string done) => async () =>
+    {
+        await change();
+        return done;
+    };
+
+    [Description("Puts a player on a team's roster once its draft is over or its season has started, as the team page does. Anyone with an account on no other team of the season: one who didn't sign up is added all the same, and the answer says so. Not for a free agent or a substitute: they play "
         + "the matches they are needed for and are never on a roster. A trade is not this either. Commissioners and sysadmins.")]
     [ToolRoles(SiteRoles.Commissioner, SiteRoles.Sysadmin)]
     public async Task<string> AddPlayerToRoster(
@@ -41,10 +46,12 @@ public class RosterTools(ToolCaller caller, SeasonVisibility visibility, RosterS
     {
         caller.RequireRolesOf();
         var team = await Team(teamID, ct);
-        return await Change(() => rosters.AddAsync(team, userID, joinedAt, ct), "The player is on the team.");
+        return await Change(async () => await rosters.AddAsync(team, userID, joinedAt, ct)
+            ? "The player is on the team."
+            : $"The player is on the team. {RosterService.NotSignedUp}");
     }
 
-    [Description("Takes a player off a team's roster once its season has started, as the team page does. Their games for the team still count for it. "
+    [Description("Takes a player off a team's roster once its draft is over or its season has started, as the team page does. Their games for the team still count for it. "
         + "The captain can't be taken off: change the captain first (change_team_captain). Commissioners and sysadmins.")]
     [ToolRoles(SiteRoles.Commissioner, SiteRoles.Sysadmin)]
     public async Task<string> RemovePlayerFromRoster(
@@ -64,10 +71,10 @@ public class RosterTools(ToolCaller caller, SeasonVisibility visibility, RosterS
             _ => throw new ToolException("Say why: quit, banned or removed."),
         };
         var team = await Team(teamID, ct);
-        return await Change(() => rosters.RemoveAsync(team, userID, why, leftAt, ct), "The player is off the team.");
+        return await Change(Answer(() => rosters.RemoveAsync(team, userID, why, leftAt, ct), "The player is off the team."));
     }
 
-    [Description("Makes another of a team's players its captain once its season has started, as the team page does; the captain before stays on the team. "
+    [Description("Makes another of a team's players its captain once its draft is over or its season has started, as the team page does; the captain before stays on the team. "
         + "Commissioners and sysadmins.")]
     [ToolRoles(SiteRoles.Commissioner, SiteRoles.Sysadmin)]
     public async Task<string> ChangeTeamCaptain(
@@ -77,6 +84,6 @@ public class RosterTools(ToolCaller caller, SeasonVisibility visibility, RosterS
     {
         caller.RequireRolesOf();
         var team = await Team(teamID, ct);
-        return await Change(() => rosters.ChangeCaptainAsync(team, userID, ct), "The team has a new captain.");
+        return await Change(Answer(() => rosters.ChangeCaptainAsync(team, userID, ct), "The team has a new captain."));
     }
 }

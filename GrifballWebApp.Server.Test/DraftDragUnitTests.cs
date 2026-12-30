@@ -50,7 +50,7 @@ public class DraftDragUnitTests : SqliteGrifballContextFixture
     /// <summary>A season with one captain, on deck, and whether the captains are locked.</summary>
     private async Task<(Season Season, User Captain, DraftDrag Pick)> Draft(bool locked)
     {
-        var season = await AddSeason("Drafting");
+        var season = await AddDraftSeason("Drafting");
         var captain = await AddUser(11, "On Deck");
         Db.Add(SeasonSignup.Seed(season.SeasonID, captain.Id, teamName: "Reds"));
         await Db.SaveChangesAsync();
@@ -77,7 +77,7 @@ public class DraftDragUnitTests : SqliteGrifballContextFixture
     [Test]
     public async Task ACommissionersDrag_IsShownToTheOthersOnThatDraft_UnderTheirShownName()
     {
-        var season = await AddSeason("Drafting");
+        var season = await AddDraftSeason("Drafting");
         var commissioner = await AddUser(10, "The Boss");
         var hub = Hub(commissioner.Id, SiteRoles.Commissioner);
         await hub.Watch([LiveTopics.Draft(season.SeasonID)]);
@@ -145,7 +145,7 @@ public class DraftDragUnitTests : SqliteGrifballContextFixture
     [TestCase("disconnected")]
     public async Task AShownDrag_IsEndedForTheOthers_Once(string how)
     {
-        var season = await AddSeason("Drafting");
+        var season = await AddDraftSeason("Drafting");
         var commissioner = await AddUser(10, "The Boss");
         var hub = Hub(commissioner.Id, SiteRoles.Commissioner);
         var topic = LiveTopics.Draft(season.SeasonID);
@@ -223,7 +223,7 @@ public class DraftDragUnitTests : SqliteGrifballContextFixture
     [Test]
     public async Task TheBackplaneDown_WatchingAndDraggingStillWork()
     {
-        var season = await AddSeason("Drafting");
+        var season = await AddDraftSeason("Drafting");
         var commissioner = await AddUser(10, "The Boss");
         var hub = Hub(commissioner.Id, SiteRoles.Commissioner);
         var down = new InvalidOperationException("the backplane is down");
@@ -244,7 +244,7 @@ public class DraftDragUnitTests : SqliteGrifballContextFixture
     [Test]
     public async Task Unwatching_ADraft_LeavesItsGroup()
     {
-        var season = await AddSeason("Drafting");
+        var season = await AddDraftSeason("Drafting");
         var hub = Hub(null);
         var topic = LiveTopics.Draft(season.SeasonID);
         await hub.Watch([topic, LiveTopics.Queue]);
