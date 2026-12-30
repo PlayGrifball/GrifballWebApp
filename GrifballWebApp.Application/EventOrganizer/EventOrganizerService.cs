@@ -169,13 +169,11 @@ public class EventOrganizerService
 
         if (dto.CopyTeams)
         {
-            // The teams it had go: their open bids first, and their captains (a team and its captain's row each point at the other)
-            var bids = await _context.BidDrafts.Include(d => d.Players).FirstOrDefaultAsync(d => d.SeasonID == season.SeasonID, ct);
+            // The teams it had go: their open bids first (a bid draft starts over), and their captains (a team and its captain's row
+            // each point at the other)
+            (await _context.BidDrafts.Include(d => d.Players).FirstOrDefaultAsync(d => d.SeasonID == season.SeasonID, ct))?.StartOver();
             foreach (var team in season.Teams)
-            {
-                bids?.RemoveBidsOf(team.TeamID);
                 team.ClearCaptain();
-            }
             await _context.SaveChangesAsync(ct);
             var captains = season.CopyTeamsFrom(copyFrom);
             await _context.SaveChangesAsync(ct);

@@ -78,6 +78,18 @@ public static class BidDraftQueries
             board.Draft.EndIfNoOneCanBid(board.Teams, await context.BidDraftPoolAsync(board, ct), wasBidding);
     }
 
+    /// <summary>
+    /// After a pick is off its team, or on another, before it is saved: bidding that ended by itself opens again when the player was
+    /// bought (<paramref name="bought"/>: <see cref="BidDraft.ReopenIfSomeoneCanBid"/>), and bidding that a free place has put on again
+    /// is told of or ended (<see cref="EndIfNoOneCanBidAsync"/>).
+    /// </summary>
+    public static async Task AfterAPickLeftAsync(this IApplicationDbContext context, BidDraftBoard? board, bool wasBidding, bool bought, CancellationToken ct = default)
+    {
+        if (board is null || (bought && board.Draft.ReopenIfSomeoneCanBid(board.Teams, await context.BidDraftPoolAsync(board, ct))))
+            return;
+        await context.EndIfNoOneCanBidAsync(board, wasBidding, ct);
+    }
+
     /// <summary>The players of the draft on no team: signed up, and not on <paramref name="board"/>'s rosters as they are now.</summary>
     public static async Task<List<int>> BidDraftPoolAsync(this IApplicationDbContext context, BidDraftBoard board, CancellationToken ct = default)
     {

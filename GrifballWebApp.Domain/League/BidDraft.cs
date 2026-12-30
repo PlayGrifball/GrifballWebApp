@@ -180,7 +180,7 @@ public class BidDraft : RaisesDomainEvents
         foreach (var player in _players.Where(p => p.HighestBid is not null))
             Raise(new BidRemoved(this, player.UserID));
         _players.Clear();
-        BiddingEnded = false;
+        (BiddingEnded, EndedByStaff) = (false, false);
         Raise(new BidDraftRulesChanged(this));
     }
 
@@ -293,11 +293,16 @@ public class BidDraft : RaisesDomainEvents
     {
         if (_players.Any(p => p.HighestBid is not null))
             return BidDraftResult.BidsOpen;
+        EndedByStaff = true;
         return Ended(true);
     }
 
-    /// <summary>Staff open the bidding again, after <see cref="EndBidding"/>.</summary>
-    public BidDraftResult ReopenBidding() => Ended(false);
+    /// <summary>Staff open the bidding again, however it ended.</summary>
+    public BidDraftResult ReopenBidding()
+    {
+        EndedByStaff = false;
+        return Ended(false);
+    }
 
     private BidDraftResult Ended(bool ended)
     {
@@ -331,11 +336,20 @@ public class BidDraft : RaisesDomainEvents
     /// A player who was bought is off their team: bidding that had ended by itself opens again when a team can pay for one of
     /// <paramref name="pool"/> (the players on no team). True: it is open again. Never for bidding that staff ended.
     /// </summary>
-    public bool ReopenIfSomeoneCanBid(IReadOnlyCollection<Team> teams, IReadOnlyCollection<int> pool) => false;
+    public bool ReopenIfSomeoneCanBid(IReadOnlyCollection<Team> teams, IReadOnlyCollection<int> pool)
+    {
+        if (!BiddingEnded || EndedByStaff || !AnyoneCanBid(teams, pool))
+            return false;
+        Ended(false);
+        return true;
+    }
 
     /// <summary>The season's teams are replaced by others: no bids, and the bidding not ended. The rules and the values stay.</summary>
     public void StartOver()
     {
+        foreach (var userID in _players.Where(p => p.HighestBid is not null).Select(p => p.UserID).ToList())
+            RemoveBid(userID);
+        ReopenBidding();
     }
 
     /// <summary>Whether a team with a place to buy can pay for one of <paramref name="pool"/>.</summary>

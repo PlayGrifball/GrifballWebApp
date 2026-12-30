@@ -24,14 +24,15 @@ They are the season's settings (`BidDraft.Rules`), and start as the league ran i
 - **Pausing.** Unlocking the captains pauses every open bid, also one whose time runs out in that moment: no one bids, and the open
   bids' time starts over once the captains are locked again; the board still shows them, and staff can take one away. A bid whose time was up before is sold first. The rules and the values
   change only while unlocked, and not to what the players bought and the open bids no longer fit. Changing the draft type clears the
-  values and the bids.
+  values and the bids, and copying another season's teams takes the bids and starts the bidding over.
 - **The end.** The bidding ends once every team is full, by itself once no bid is open and no team with a place can pay for a player
   left, or when staff end it (not while a bid is open).
 - **The players left.** After it, the captains pick them in turn for no money: the team with the fewest players first, then the
   captain who began with the most money, then the captains' order. Staff can't put a player on a team past its places either.
 - **Staff** may bid for a captain, take a bid away, end the bidding and open it again, and still move or remove any pick. A player
-  taken off a team is up again, and their price is the captain's to spend again; the bidding opens again if a team can pay for a
-  player left. A player with a bid on them who is made a captain has it taken away.
+  taken off a team is up again, and their price is the captain's to spend again; bidding that ended by itself (or
+  with every team full) opens again if a team can pay for a player left, while bidding that staff ended stays ended until they
+  open it again (`BidDraft.EndedByStaff`). A player with a bid on them who is made a captain has it taken away.
 - **Merged accounts.** What a player is worth and the bid on them go to the account kept, but a captain's money stays what it was once
   the draft has started.
 
