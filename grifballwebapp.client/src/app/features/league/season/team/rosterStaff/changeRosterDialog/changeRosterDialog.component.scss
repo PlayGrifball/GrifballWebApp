@@ -1,0 +1,15 @@
+.cr {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+
+  p { margin: 0; }
+}
+
+.cr-actions {
+  display: flex;
+  flex-direction: column;
+}
+
+.cr-error { overflow-wrap: anywhere; }
+.cr-warning { font-weight: 600; }

@@ -11,7 +11,7 @@ namespace GrifballWebApp.Application.Live;
 
 /// <summary>A season's draft as its page shows it: what its reads give (the teams, the player pool, the lock, and a bid draft's
 /// bids and money; null for a season drafted in turns).</summary>
-public sealed record DraftLiveDto(int SeasonID, List<TeamResponseDto> Teams, List<PlayerDto> Pool, bool CaptainsLocked,
+public sealed record DraftLiveDto(int SeasonID, List<TeamResponseDto> Teams, List<PlayerDto> Pool, bool CaptainsLocked, bool DraftOver,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] BidDraftDto? Bids = null);
 
 /// <summary>
@@ -72,7 +72,7 @@ public class LiveSnapshots(TeamService teams, SeasonService seasons, TeamStandin
         return kind switch
         {
             LiveTopics.DraftKind => new DraftLiveDto(id, await teams.GetTeams(id, ct), await teams.GetPlayerPool(id, ct),
-                await teams.AreCaptainsLocked(id, ct), await teams.GetBidDraft(id, ct)),
+                await teams.AreCaptainsLocked(id, ct), await teams.IsDraftOver(id, ct), await teams.GetBidDraft(id, ct)),
             LiveTopics.SeasonKind => new SeasonLiveDto(id, await seasons.GetSeasonSummary(id, ct), await standings.GetTeamStandings(id, ct),
                 await planner.GetScheduledMatches(id, ct), await planner.GetUnscheduledMatches(id, ct),
                 await planner.GetSeasonCalendar(id, ct), await seasons.GetSeasonPlayerStats(id, null, ct)),

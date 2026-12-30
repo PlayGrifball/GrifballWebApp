@@ -59,6 +59,18 @@ describe('SeasonMatchStore', () => {
 
   afterEach(() => http.verify());
 
+  it('keeps those who left a team for the games entered by hand, each once, apart from its roster', () => {
+    setUp();
+    open(page());
+    const left = (userID: number, gamertag: string) => ({ userID, gamertag, joinedAt: null, leftAt: '2026-02-01T00:00:00Z', leftBecause: 'QuitSeasonEarly' });
+    http.expectOne('/api/teams/10').flush({ ...team('Home'), formerPlayers: [left(1, 'Back again'), left(2, 'Gone'), left(2, 'Gone')] });
+    http.expectOne('/api/teams/20').flush(team('Away'));
+
+    expect(store.homeRoster().map(p => p.gamertag)).toEqual(['Home captain']);
+    expect(store.homeEverOn().map(p => p.gamertag)).toEqual(['Home captain', 'Gone (left the team)']);
+    expect(store.awayEverOn().map(p => p.gamertag)).toEqual(['Away captain']);
+  });
+
   it('loads a match, then both rosters, and is ready once all three are in', () => {
     setUp();
     open(page());

@@ -109,7 +109,7 @@ done by someone (a schedule applied, a job paused) is the token's user name (`To
 
 | Tool | Roles | What it does |
 | --- | --- | --- |
-| `get_commissioner_dashboard` | Commissioner, Sysadmin | A season's stage, counts and checklist (the running one unless named), what waits for staff, pending reschedules, overdue matches, seasons that won't be public by their signups, and staff's latest changes |
+| `get_commissioner_dashboard` | Commissioner, Sysadmin | A season's stage, counts and checklist (the running one unless named), what waits for staff, pending reschedules, overdue matches, seasons that won't be public by their signups, the season's roster changes and teams short a player, and staff's latest changes |
 | `list_pending_gamertag_claims` | Sysadmin | The claims waiting for a decision, of one kind or every kind, with the user approving each would merge it into |
 | `list_duplicate_users` | Sysadmin | Possible duplicate users, as the claims page lists them |
 | `list_user_merges` | Sysadmin | The merges of users, newest first, with their IDs |
@@ -127,6 +127,9 @@ done by someone (a schedule applied, a job paused) is the token's user name (`To
 | `place_bid` | Player, Commissioner, Sysadmin | A bid on a player: a captain's own, or staff's for a captain (this server alone: the chats give a player no tool that changes data) |
 | `remove_bid` | Commissioner, Sysadmin | Takes the highest bid on a player away |
 | `set_bidding_ended` | Commissioner, Sysadmin | Ends a bid draft's bidding, or opens it again |
+| `add_player_to_roster` | Commissioner, Sysadmin | Puts a player on a team once its draft is over or its season has started, now or since an earlier time of the season; one who didn't sign up is added all the same, and the answer says so |
+| `remove_player_from_roster` | Commissioner, Sysadmin | Takes a player off a team, with why (quit, banned, removed), now or since an earlier time; their games for it still count for it |
+| `change_team_captain` | Commissioner, Sysadmin | Makes another of a team's players its captain |
 | `decide_gamertag_claim` | Sysadmin | Approves or rejects a gamertag claim |
 | `reopen_gamertag_claim` | Sysadmin | Takes a claim's rejection back: it's pending again |
 | `set_user_gamertag` | Sysadmin | Sets a user's gamertag by site user ID or Discord ID, with the rules a verification follows (a player proves theirs: `/verify`). A Discord user with no account gets one made (give `discordUsername`), or takes over the account signed in with their Discord or a placeholder linked to them |

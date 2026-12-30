@@ -31,7 +31,7 @@ public class TeamAggregateDatabaseTests
     [Test]
     public async Task TheDatabase_RefusesHalfARecord()
     {
-        var season = await _context.AddSeason();
+        var season = await _context.AddDraftSeason();
         // Past the private setters, as only something outside the class could (raw SQL, a bad migration)
         await using var ctx = _context.NewContextLike();
         var entry = ctx.Teams.Add(Team.Imported(season.SeasonID, "Relentless"));
@@ -43,7 +43,7 @@ public class TeamAggregateDatabaseTests
     [Test]
     public async Task ACaptainedTeam_IsSavedInTwoSteps_AndFoundByItsCaptain()
     {
-        var season = await _context.AddSeason();
+        var season = await _context.AddDraftSeason();
         var cap = await _context.AddUser("cap");
         var team = Team.Drafted(season.SeasonID, "Reds", cap.Id, 1);
         _context.Teams.Add(team);
@@ -68,7 +68,7 @@ public class TeamAggregateDatabaseTests
     [Test]
     public async Task TheRulesQueries_AgreeWithTheLoadedTeams()
     {
-        var season = await _context.AddSeason();
+        var season = await _context.AddDraftSeason();
         var cap = await _context.AddUser("cap");
         var pick = await _context.AddUser("pick");
         var other = await _context.AddUser("other");
@@ -113,7 +113,7 @@ public class TeamAggregateDatabaseTests
     [Test]
     public async Task ATrade_MovesTheSavedRow_ToTheOtherTeam()
     {
-        var season = await _context.AddSeason();
+        var season = await _context.AddDraftSeason();
         var capA = await _context.AddUser("capA");
         var capB = await _context.AddUser("capB");
         var pick = await _context.AddUser("pick");
@@ -132,7 +132,7 @@ public class TeamAggregateDatabaseTests
     [Test]
     public async Task TheDraft_RefusesAMoveOrRemoval_ForACaptainWithNoTeam()
     {
-        var season = await _context.AddSeason();
+        var season = await _context.AddDraftSeason();
         var noTeam = await _context.AddUser("noTeam");
         var p1 = await _context.AddUser("p1");
         var service = new TeamService(_context, new ContextDatabaseLocks(_context));
@@ -147,7 +147,7 @@ public class TeamAggregateDatabaseTests
     [Test]
     public async Task MovePlayerToTeam_RefusesARoundPastThePicks()
     {
-        var season = await _context.AddSeason();
+        var season = await _context.AddDraftSeason();
         var cap = await _context.AddUser("cap");
         var p1 = await _context.AddUser("p1");
         await _context.AddTeam(season, "A", cap, 1, p1);
@@ -161,7 +161,7 @@ public class TeamAggregateDatabaseTests
     [Test]
     public async Task AMerge_OfACaptainOntoATeammate_MovesTheCaptaincy()
     {
-        var season = await _context.AddSeason();
+        var season = await _context.AddDraftSeason();
         var placeholder = await _context.AddUser("placeholder");
         var real = await _context.AddUser("real");
         var team = await _context.AddTeam(season, "A", placeholder, 3, real);

@@ -242,7 +242,7 @@ public class TeamServiceTests
     public async Task RemoveCaptain_Should_ResequenceRemainingCaptains_And_ReturnTeamToPool_When_SecondOfFourIsRemoved()
     {
         // Arrange: four captains in draft order 1-4, and captain #2 has drafted one player.
-        var season = Season.Seed(seasonName: "Test Season").WithDates(seasonStart: DateTime.UtcNow, seasonEnd: DateTime.UtcNow.AddDays(30));
+        var season = Season.Seed(seasonName: "Test Season").WithDates(seasonStart: DateTime.UtcNow.AddDays(10), seasonEnd: DateTime.UtcNow.AddDays(40));
         _context.Seasons.Add(season);
         await _context.SaveChangesAsync();
 

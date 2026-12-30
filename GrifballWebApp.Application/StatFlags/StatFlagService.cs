@@ -305,18 +305,18 @@ public class StatFlagService
 
     /// <summary>Whether <paramref name="seasonMatch"/>'s games add up to its result, decided by games at all. A
     /// Waypoint game's side is worked out the same way reporting one does (SeasonMatchService.WaypointWinners,
-    /// SeriesRosters/SeriesSides - fourth review: a series with one used to be skipped entirely). A game whose
-    /// players match neither roster any more (a trade or a merge since) can't be decided; flagged for that by name,
+    /// SeriesPlayers/SeriesSides - fourth review: a series with one used to be skipped entirely). A game whose
+    /// players match neither roster of when it was played (a merge of accounts since, say) can't be decided; flagged for that by name,
     /// rather than silently skipped.</summary>
     private async Task<List<Finding>> SeriesFindingsAsync(SeasonMatch seasonMatch, CancellationToken ct)
     {
         if (seasonMatch.SeriesGames.Count == 0 || seasonMatch.DecidedBy is not SeasonMatchDecision.Games)
             return [];
-        var rosters = await SeriesRosters.LoadAsync(_context, seasonMatch.HomeTeamID, seasonMatch.AwayTeamID, ct);
-        var (home, away, undecidable) = SeriesWins(seasonMatch, rosters);
+        var players = await SeriesPlayers.LoadAsync(_context, seasonMatch.HomeTeamID, seasonMatch.AwayTeamID, ct);
+        var (home, away, undecidable) = SeriesWins(seasonMatch, players);
         if (undecidable.Count > 0)
             return [new Finding(StatFlagRule.SeriesDoesNotMatchGames, null,
-                $"Game {string.Join(", ", undecidable)} (from Waypoint) no longer matches either roster (a trade or a merge since): the series can't be checked against its games")];
+                $"Game {string.Join(", ", undecidable)} (from Waypoint) matches neither team's roster when it was played (a merge of accounts since, say): the series can't be checked against its games")];
         if (home == (seasonMatch.HomeTeamScore ?? 0) && away == (seasonMatch.AwayTeamScore ?? 0))
             return [];
         return [new Finding(StatFlagRule.SeriesDoesNotMatchGames, null,
@@ -415,11 +415,11 @@ public class StatFlagService
     /// side the import never resolved to a season team (a null TeamID): such a side still won or lost by its
     /// position, not by a team ID that was never there. Ambiguous (neither arrangement matches, a null TeamID on one
     /// or both sides) defaults to unswapped, the same default the import falls back to. A Waypoint game's side is
-    /// decided by <see cref="SeriesSides.Of{T}"/> against <paramref name="rosters"/> (fourth review), the same rule
+    /// decided by <see cref="SeriesSides.Of{T}"/> against <paramref name="players"/> (fourth review), the same rule
     /// reporting one scores it by; a game whose teams match neither roster is returned in <c>Undecidable</c> by its
     /// number, counted toward neither side.
     /// </summary>
-    private static (int Home, int Away, List<int> Undecidable) SeriesWins(SeasonMatch seasonMatch, SeriesRosters rosters)
+    private static (int Home, int Away, List<int> Undecidable) SeriesWins(SeasonMatch seasonMatch, SeriesPlayers players)
     {
         var home = 0;
         var away = 0;
@@ -428,7 +428,7 @@ public class StatFlagService
         {
             if (g.Match is { } match)
             {
-                var wins = WaypointGameWins(match, rosters);
+                var wins = WaypointGameWins(match, players.At(match.StartTime));
                 if (wins is null)
                 {
                     undecidable.Add(g.GameNumber);

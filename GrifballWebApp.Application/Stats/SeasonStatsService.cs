@@ -1,4 +1,5 @@
 using GrifballWebApp.Application.Database;
+using GrifballWebApp.Application.Queries;
 using GrifballWebApp.Domain.League;
 using GrifballWebApp.Domain.Shared;
 using Microsoft.EntityFrameworkCore;
@@ -122,9 +123,10 @@ public class SeasonStatsService
         var teamNames = await _context.Teams.AsNoTracking().Where(t => teamIDs.Contains(t.TeamID))
             .ToDictionaryAsync(t => t.TeamID, t => t.TeamName, ct);
 
+        var joined = await JoinedAsync(totals, ct);
         return totals
             .GroupBy(t => (t.SeasonID, t.UserID, t.IsPlayoffs))
-            .SelectMany(phase => phase.OrderBy(t => t.TeamID).Select((t, index) =>
+            .SelectMany(phase => phase.OrderBy(t => t.TeamID is not null).ThenBy(t => joined.GetValueOrDefault((t.UserID, t.TeamID ?? 0))).ThenBy(t => t.TeamID).Select((t, index) =>
             {
                 var line = new SeasonStatLine
                 {
@@ -139,6 +141,22 @@ public class SeasonStatsService
                 return line;
             }))
             .ToList();
+    }
+
+    /// <summary>
+    /// When each player with games for more than one team in a phase first joined each (<see cref="DateTime.MinValue"/>: on it
+    /// from the start), which their stints are numbered by. Read only when there are such players: few seasons have one.
+    /// </summary>
+    private async Task<Dictionary<(int UserID, int TeamID), DateTime>> JoinedAsync(List<GameTotals> totals, CancellationToken ct)
+    {
+        var moved = totals.Where(t => t.TeamID is not null).GroupBy(t => (t.SeasonID, t.UserID, t.IsPlayoffs)).Where(g => g.Count() > 1).ToList();
+        if (moved.Count == 0)
+            return [];
+        var userIDs = moved.Select(g => g.Key.UserID).Distinct().ToList();
+        var teamIDs = moved.SelectMany(g => g.Select(t => t.TeamID!.Value)).Distinct().ToList();
+        var times = await _context.Teams.Where(t => teamIDs.Contains(t.TeamID)).Memberships().Where(m => userIDs.Contains(m.UserID))
+            .Select(m => new { m.UserID, m.TeamID, m.From }).ToListAsync(ct);
+        return times.GroupBy(m => (m.UserID, m.TeamID)).ToDictionary(g => g.Key, g => g.Min(m => m.From ?? DateTime.MinValue));
     }
 }
 

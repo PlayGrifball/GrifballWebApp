@@ -375,6 +375,11 @@ public class StaffActionLogTests : SqliteContextFixture
         await teams.Handle(new TeamCaptainChanged(team), commit, ct);
         await teams.Handle(new TeamRosterChanged(team, [1]), commit, ct);
         await teams.Handle(new TeamDisbanded(team, [1]), commit, ct);
+        await teams.Handle(new PlayerJoinedTeam(team, 6, RosterJoin.AddedByStaff), commit, ct);
+        await teams.Handle(new PlayerLeftTeam(team, 6, RosterLeave.Banned), commit, ct);
+        // A trade's moves write nothing: the trade has its own entry
+        await teams.Handle(new PlayerJoinedTeam(team, 7, RosterJoin.Traded), commit, ct);
+        await teams.Handle(new PlayerLeftTeam(team, 8, RosterLeave.Traded), commit, ct);
         await teams.Handle(new PlayerDrafted(team, 5, 1, null), commit, ct);
         await teams.Handle(new PlayerUndrafted(team, 5, null), commit, ct);
         await teams.Handle(new PickMoved(team, team, 5, 2, null, null), commit, ct);
@@ -388,7 +393,7 @@ public class StaffActionLogTests : SqliteContextFixture
         var entries = await Logged();
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(entries, Has.Count.EqualTo(30));
+            Assert.That(entries, Has.Count.EqualTo(32));
             Assert.That(entries.Select(a => a.ActorUserID), Is.All.EqualTo(staff.Id));
             Assert.That(entries.Select(a => a.Action).Distinct().Count(), Is.GreaterThanOrEqualTo(25), "Each event its own action name");
             Assert.That(entries.Select(a => a.Link), Is.All.Not.Null.And.Matches<string>(link => link!.StartsWith('/')));

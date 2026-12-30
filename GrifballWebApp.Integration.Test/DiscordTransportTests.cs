@@ -343,8 +343,16 @@ public class DiscordTransportTests
     {
         await LinkedUser(5401, "Drafter");
 
-        // Season 1, captain 2, menu 0; player 999999 never signed up, so the pick is refused
-        var requests = await _host.SendAsync(DiscordInteractionJson.StringMenu("draftpick:1:2:0", 5401, "999999"));
+        // A season whose draft is on, captain 2, menu 0; player 999999 never signed up, so the pick is refused
+        var drafting = await _host.WithContextAsync(async context =>
+        {
+            var season = Season.Seed(seasonName: "Transport Draft").WithDates(publicAt: DateTime.UtcNow.AddDays(-30), signupsOpen: DateTime.UtcNow.AddDays(-20), signupsClose: DateTime.UtcNow.AddDays(-10),
+                draftStart: DateTime.UtcNow.AddDays(-5), seasonStart: DateTime.UtcNow.AddDays(30), seasonEnd: DateTime.UtcNow.AddDays(60));
+            context.Seasons.Add(season);
+            await context.SaveChangesAsync();
+            return season;
+        });
+        var requests = await _host.SendAsync(DiscordInteractionJson.StringMenu($"draftpick:{drafting.SeasonID}:2:0", 5401, "999999"));
 
         Assert.That(Routes(requests), Is.EqualTo(new[] { Callback, EditOriginal }));
         using (Assert.EnterMultipleScope())
@@ -514,6 +522,9 @@ public class DiscordTransportTests
         new object[] { "admin draft reopen-bidding", Array.Empty<(string, string)>() },
         new object[] { "draft board", Array.Empty<(string, string)>() },
         new object[] { "draft bid", new[] { ("player", "Nobody"), ("amount", "10") } },
+        new object[] { "admin roster add", new[] { ("team", "Missing"), ("player", "Nobody") } },
+        new object[] { "admin roster remove", new[] { ("team", "Missing"), ("player", "Nobody"), ("reason", "0") } },
+        new object[] { "admin roster captain", new[] { ("team", "Missing"), ("player", "Nobody") } },
         new object[] { "admin schedule show", Array.Empty<(string, string)>() },
         new object[] { "admin schedule run", Array.Empty<(string, string)>() },
         new object[] { "admin schedule apply", new[] { ("recommendation", "1") } },

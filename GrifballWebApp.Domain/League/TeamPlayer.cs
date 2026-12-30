@@ -55,6 +55,25 @@ public class TeamPlayer : AuditableEntity
     /// <summary>What the team paid for the player in a bid draft (<see cref="BidDraft.Sell"/>); null: not bought.</summary>
     public int? WinningBid { get; private set; }
 
+    /// <summary>When the player joined the team (UTC); null: not known (the archive's rosters, and those from before it was kept).</summary>
+    public DateTime? JoinedAt { get; private set; }
+    /// <summary>How the player joined the team; null: not known, as <see cref="JoinedAt"/>.</summary>
+    public RosterJoin? JoinedBy { get; private set; }
+
+    /// <summary>How the player joined, and when.</summary>
+    internal TeamPlayer Joined(RosterJoin? how, DateTime? at)
+    {
+        JoinedBy = how;
+        JoinedAt = at;
+        return this;
+    }
+
+    /// <summary>The time their games for the team start to count: null, always, unless they joined after the draft.</summary>
+    private DateTime? CountsFrom => JoinedBy is RosterJoin.Drafted ? null : JoinedAt;
+
+    /// <summary>The player's games for the team count from before <paramref name="other"/>'s.</summary>
+    internal bool JoinedBefore(TeamPlayer other) => other.CountsFrom is { } theirs && (CountsFrom is not { } mine || mine < theirs);
+
     /// <summary>An archived draft's pick of the player (<see cref="Team.RecordArchivedDraft"/>); nulls: not picked.</summary>
     internal void Picked(int? round, int? pick)
     {
@@ -76,7 +95,8 @@ public class TeamPlayer : AuditableEntity
     /// <summary>A user merge: the row is <paramref name="userID"/>'s now.</summary>
     internal void ReassignUser(int userID) => UserID = userID;
 
-    /// <summary>A copy of the row for <paramref name="newTeam"/> (<see cref="Team.Copy"/>): not its captain until the copy says so.</summary>
+    /// <summary>A copy of the row for <paramref name="newTeam"/> (<see cref="Team.Copy"/>): not its captain until the copy says so,
+    /// and when they joined the original is not kept.</summary>
     internal TeamPlayer Copy(Team newTeam) => new()
     {
         Team = newTeam,

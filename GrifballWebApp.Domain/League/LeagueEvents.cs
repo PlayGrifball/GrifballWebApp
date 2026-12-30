@@ -47,7 +47,7 @@ public sealed record TeamCaptainChanged(Team Team) : IDomainEvent;
 /// <summary>
 /// The team's roster changed for <paramref name="UserIDs"/> outside the draft: a player put on it (the import's roster) or
 /// taken off it, or a merge. The draft's own moves are <see cref="PlayerDrafted"/>, <see cref="PlayerUndrafted"/> and
-/// <see cref="PickMoved"/>.
+/// <see cref="PickMoved"/>, and those after it <see cref="PlayerJoinedTeam"/> and <see cref="PlayerLeftTeam"/>.
 /// </summary>
 public sealed record TeamRosterChanged(Team Team, IReadOnlyCollection<int> UserIDs) : IDomainEvent;
 
@@ -69,6 +69,15 @@ public sealed record BidRemoved(BidDraft Draft, int UserID) : IDomainEvent;
 
 /// <summary>A bid draft's bidding ended, or opened again, by itself or by staff (<see cref="BidDraft.BiddingEnded"/>).</summary>
 public sealed record BiddingEndedChanged(BidDraft Draft) : IDomainEvent;
+
+/// <summary>A player joined the team after the draft (<see cref="Team.Join"/>, <see cref="Team.JoinSince"/>): traded to it, or
+/// added by staff. <paramref name="Since"/>: the earlier time (UTC) staff say they joined; null: as it was recorded.</summary>
+public sealed record PlayerJoinedTeam(Team Team, int UserID, RosterJoin How, DateTime? Since = null) : IDomainEvent;
+
+/// <summary>A player left the team after the draft (<see cref="Team.Leave"/>, <see cref="Team.LeaveOn"/>); it is in the team's
+/// history now. <paramref name="On"/>: the earlier time (UTC) staff say they left; null: as it was recorded.</summary>
+public sealed record PlayerLeftTeam(Team Team, int UserID, RosterLeave Why, DateTime? On = null) : IDomainEvent;
+
 
 /// <summary>The draft took <paramref name="UserID"/>'s pick off the team: back in the player pool.</summary>
 public sealed record PlayerUndrafted(Team Team, int UserID, int? CaptainUserID) : IDomainEvent;

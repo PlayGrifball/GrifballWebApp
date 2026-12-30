@@ -1,0 +1,20 @@
+<section class="rs hud-panel" aria-labelledby="rs-title">
+  <h2 id="rs-title" class="hud-label">Roster changes, for staff</h2>
+  @if (firstLoad()) {
+  <app-skeleton label="the roster changes" [count]="2" />
+  } @else if (failed()) {
+  <p class="hud-muted" role="alert">The roster changes couldn't be loaded. Refresh the page to try again.</p>
+  } @else if (changes().length === 0) {
+  <p class="hud-muted">None since the draft.</p>
+  } @else {
+  <ul class="rs-list">
+    @for (change of changes(); track $index) {
+    <li>
+      <span><strong>{{ change.gamertag }}</strong> {{ text(change) }}</span>
+      <span class="hud-muted">{{ change.at | date: 'mediumDate' }}</span>
+    </li>
+    }
+  </ul>
+  }
+  <button mat-stroked-button type="button" (click)="open()">Change roster</button>
+</section>

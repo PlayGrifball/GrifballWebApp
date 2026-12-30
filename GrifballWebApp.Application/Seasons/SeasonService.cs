@@ -270,9 +270,9 @@ public class SeasonService
         var page = await query.PaginationResult(filter, ct);
 
         var ids = page.Results.Select(s => s.SeasonID).ToList();
-        // A season's players: its rosters', its stats' and its games' (a player can have stats without a team)
-        var rostered = await _context.Teams.Rosters().Where(tp => ids.Contains(tp.Team.SeasonID))
-            .Select(tp => new { tp.Team.SeasonID, tp.UserID }).ToListAsync(ct);
+        // A season's players: its rosters' (those who left too), its stats' and its games' (a player can have stats without a team)
+        var rostered = await _context.Teams.Memberships().Where(tp => ids.Contains(tp.SeasonID))
+            .Select(tp => new { tp.SeasonID, tp.UserID }).ToListAsync(ct);
         var withStats = await _context.PlayerSeasonStats.AsNoTracking().Where(s => ids.Contains(s.SeasonID))
             .Select(s => new { s.SeasonID, s.UserID }).ToListAsync(ct);
         var inGames = await PlayerGameStatsQuery.Query(_context).Where(g => ids.Contains(g.SeasonID))

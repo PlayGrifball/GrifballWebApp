@@ -16,7 +16,7 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261230093620_AddBidDrafts";
+    public override string LastMigrationId => "20261229205912_RosterHistory";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -4457,30 +4457,42 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                 b.HasAnnotation("Grif:HistoryOf", "QueuedPlayers");
             });
 
-        modelBuilder.Entity("GrifballWebApp.Domain.League.BidDraft", b =>
+        modelBuilder.Entity("GrifballWebApp.Domain.League.FormerTeamPlayer", b =>
             {
-                b.Property<int>("SeasonID")
+                var formerTeamPlayerID = b.Property<int>("FormerTeamPlayerID")
+                    .ValueGeneratedOnAdd()
                     .HasColumnType("integer");
 
-                b.Property<int>("BidSeconds")
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(formerTeamPlayerID);
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<int?>("CreatedByID")
                     .HasColumnType("integer");
 
-                b.Property<bool>("BiddingEnded")
-                    .HasColumnType("boolean");
-
-                b.Property<int>("Budget")
+                b.Property<int?>("DraftPick")
                     .HasColumnType("integer");
 
-                b.Property<bool>("EndedByStaff")
-                    .HasColumnType("boolean");
-
-                b.Property<int>("ExtraPicks")
+                b.Property<int?>("DraftRound")
                     .HasColumnType("integer");
 
-                b.Property<int>("MinimumBid")
+                b.Property<DateTime?>("JoinedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<int?>("JoinedBy")
                     .HasColumnType("integer");
 
-                b.Property<int>("MinimumRaise")
+                b.Property<DateTime>("LeftAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<int>("LeftBecause")
+                    .HasColumnType("integer");
+
+                b.Property<DateTime>("ModifiedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<int?>("ModifiedByID")
                     .HasColumnType("integer");
 
                 b.Property<DateTime>("PeriodEnd")
@@ -4493,119 +4505,66 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                     .HasColumnType("timestamp with time zone")
                     .HasDefaultValueSql("transaction_timestamp()");
 
-                b.Property<int>("TeamSize")
-                    .HasColumnType("integer");
-
-                b.HasKey("SeasonID");
-
-                b.ToTable("BidDrafts", "Event");
-            });
-
-        modelBuilder.Entity("GrifballWebApp.Domain.League.BidDraft.History", b =>
-            {
-                b.Property<int?>("BidSeconds")
-                    .HasColumnType("integer")
-                    .HasColumnName("BidSeconds");
-
-                b.Property<bool?>("BiddingEnded")
-                    .HasColumnType("boolean")
-                    .HasColumnName("BiddingEnded");
-
-                b.Property<int?>("Budget")
-                    .HasColumnType("integer")
-                    .HasColumnName("Budget");
-
-                b.Property<bool?>("EndedByStaff")
-                    .HasColumnType("boolean")
-                    .HasColumnName("EndedByStaff");
-
-                b.Property<int?>("ExtraPicks")
-                    .HasColumnType("integer")
-                    .HasColumnName("ExtraPicks");
-
-                b.Property<int?>("MinimumBid")
-                    .HasColumnType("integer")
-                    .HasColumnName("MinimumBid");
-
-                b.Property<int?>("MinimumRaise")
-                    .HasColumnType("integer")
-                    .HasColumnName("MinimumRaise");
-
-                b.Property<DateTime>("PeriodEnd")
-                    .HasColumnType("timestamp with time zone");
-
-                b.Property<DateTime>("PeriodStart")
-                    .HasColumnType("timestamp with time zone")
-                    .HasColumnName("PeriodStart");
-
-                b.Property<int?>("SeasonID")
-                    .HasColumnType("integer")
-                    .HasColumnName("SeasonID");
-
-                b.Property<int?>("TeamSize")
-                    .HasColumnType("integer")
-                    .HasColumnName("TeamSize");
-
-                b.HasIndex("SeasonID", "PeriodEnd");
-
-                b.ToTable("BidDraftsHistory", "Event");
-
-                b.HasAnnotation("Grif:HistoryOf", "BidDrafts");
-            });
-
-        modelBuilder.Entity("GrifballWebApp.Domain.League.BidDraftPlayer", b =>
-            {
-                b.Property<int>("SeasonID")
+                b.Property<int>("TeamID")
                     .HasColumnType("integer");
 
                 b.Property<int>("UserID")
                     .HasColumnType("integer");
 
-                b.Property<DateTime?>("EndsAt")
-                    .HasColumnType("timestamp with time zone");
-
-                b.Property<int?>("HighestBid")
-                    .HasColumnType("integer");
-
-                b.Property<DateTime>("PeriodEnd")
-                    .ValueGeneratedOnAddOrUpdate()
-                    .HasColumnType("timestamp with time zone")
-                    .HasComputedColumnSql("'infinity'::timestamp with time zone", true);
-
-                b.Property<DateTime>("PeriodStart")
-                    .ValueGeneratedOnAddOrUpdate()
-                    .HasColumnType("timestamp with time zone")
-                    .HasDefaultValueSql("transaction_timestamp()");
-
-                b.Property<int?>("TeamID")
-                    .HasColumnType("integer");
-
-                b.Property<int?>("Value")
-                    .HasColumnType("integer");
-
-                b.HasKey("SeasonID", "UserID");
-
-                b.HasIndex("EndsAt");
+                b.HasKey("FormerTeamPlayerID");
 
                 b.HasIndex("TeamID");
 
-                b.HasIndex("UserID");
+                b.HasIndex("UserID", "TeamID");
 
-                b.ToTable("BidDraftPlayers", "Event", t =>
-                    {
-                        t.HasCheckConstraint("CK_Event_BidDraftPlayers_BidHasTeam", "(\"HighestBid\" IS NULL AND \"TeamID\" IS NULL AND \"EndsAt\" IS NULL) OR (\"HighestBid\" IS NOT NULL AND \"TeamID\" IS NOT NULL)");
-                    });
+                b.ToTable("FormerTeamPlayers", "Event");
             });
 
-        modelBuilder.Entity("GrifballWebApp.Domain.League.BidDraftPlayer.History", b =>
+        modelBuilder.Entity("GrifballWebApp.Domain.League.FormerTeamPlayer.History", b =>
             {
-                b.Property<DateTime?>("EndsAt")
+                b.Property<DateTime?>("CreatedAt")
                     .HasColumnType("timestamp with time zone")
-                    .HasColumnName("EndsAt");
+                    .HasColumnName("CreatedAt");
 
-                b.Property<int?>("HighestBid")
+                b.Property<int?>("CreatedByID")
                     .HasColumnType("integer")
-                    .HasColumnName("HighestBid");
+                    .HasColumnName("CreatedByID");
+
+                b.Property<int?>("DraftPick")
+                    .HasColumnType("integer")
+                    .HasColumnName("DraftPick");
+
+                b.Property<int?>("DraftRound")
+                    .HasColumnType("integer")
+                    .HasColumnName("DraftRound");
+
+                b.Property<int?>("FormerTeamPlayerID")
+                    .HasColumnType("integer")
+                    .HasColumnName("FormerTeamPlayerID");
+
+                b.Property<DateTime?>("JoinedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("JoinedAt");
+
+                b.Property<int?>("JoinedBy")
+                    .HasColumnType("integer")
+                    .HasColumnName("JoinedBy");
+
+                b.Property<DateTime?>("LeftAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("LeftAt");
+
+                b.Property<int?>("LeftBecause")
+                    .HasColumnType("integer")
+                    .HasColumnName("LeftBecause");
+
+                b.Property<DateTime?>("ModifiedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("ModifiedAt");
+
+                b.Property<int?>("ModifiedByID")
+                    .HasColumnType("integer")
+                    .HasColumnName("ModifiedByID");
 
                 b.Property<DateTime>("PeriodEnd")
                     .HasColumnType("timestamp with time zone");
@@ -4613,10 +4572,6 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                 b.Property<DateTime>("PeriodStart")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("PeriodStart");
-
-                b.Property<int?>("SeasonID")
-                    .HasColumnType("integer")
-                    .HasColumnName("SeasonID");
 
                 b.Property<int?>("TeamID")
                     .HasColumnType("integer")
@@ -4626,19 +4581,15 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                     .HasColumnType("integer")
                     .HasColumnName("UserID");
 
-                b.Property<int?>("Value")
-                    .HasColumnType("integer")
-                    .HasColumnName("Value");
+                b.HasIndex("FormerTeamPlayerID", "PeriodEnd");
 
                 b.HasIndex("TeamID", "PeriodEnd");
 
                 b.HasIndex("UserID", "PeriodEnd");
 
-                b.HasIndex("SeasonID", "UserID", "PeriodEnd");
+                b.ToTable("FormerTeamPlayersHistory", "Event");
 
-                b.ToTable("BidDraftPlayersHistory", "Event");
-
-                b.HasAnnotation("Grif:HistoryOf", "BidDraftPlayers");
+                b.HasAnnotation("Grif:HistoryOf", "FormerTeamPlayers");
             });
 
         modelBuilder.Entity("GrifballWebApp.Domain.League.MatchBracketInfo", b =>
@@ -5716,11 +5667,6 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                 b.Property<DateTime>("DraftStart")
                     .HasColumnType("timestamp with time zone");
 
-                b.Property<int>("DraftType")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("integer")
-                    .HasDefaultValue(0);
-
                 b.Property<int>("Format")
                     .ValueGeneratedOnAdd()
                     .HasColumnType("integer")
@@ -5827,10 +5773,6 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                 b.Property<DateTime?>("DraftStart")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("DraftStart");
-
-                b.Property<int?>("DraftType")
-                    .HasColumnType("integer")
-                    .HasColumnName("DraftType");
 
                 b.Property<int?>("Format")
                     .HasColumnType("integer")
@@ -6937,6 +6879,12 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                 b.Property<int?>("DraftRound")
                     .HasColumnType("integer");
 
+                b.Property<DateTime?>("JoinedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<int?>("JoinedBy")
+                    .HasColumnType("integer");
+
                 b.Property<DateTime>("ModifiedAt")
                     .HasColumnType("timestamp with time zone");
 
@@ -6957,9 +6905,6 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                     .HasColumnType("integer");
 
                 b.Property<int>("UserID")
-                    .HasColumnType("integer");
-
-                b.Property<int?>("WinningBid")
                     .HasColumnType("integer");
 
                 b.HasKey("TeamPlayerID");
@@ -6994,6 +6939,14 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                     .HasColumnType("integer")
                     .HasColumnName("DraftRound");
 
+                b.Property<DateTime?>("JoinedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("JoinedAt");
+
+                b.Property<int?>("JoinedBy")
+                    .HasColumnType("integer")
+                    .HasColumnName("JoinedBy");
+
                 b.Property<DateTime?>("ModifiedAt")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("ModifiedAt");
@@ -7020,10 +6973,6 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                 b.Property<int?>("UserID")
                     .HasColumnType("integer")
                     .HasColumnName("UserID");
-
-                b.Property<int?>("WinningBid")
-                    .HasColumnType("integer")
-                    .HasColumnName("WinningBid");
 
                 b.HasIndex("TeamID", "PeriodEnd");
 
@@ -11203,33 +11152,23 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                 b.Navigation("User");
             });
 
-        modelBuilder.Entity("GrifballWebApp.Domain.League.BidDraft", b =>
+        modelBuilder.Entity("GrifballWebApp.Domain.League.FormerTeamPlayer", b =>
             {
-                b.HasOne("GrifballWebApp.Domain.League.Season", null)
-                    .WithOne()
-                    .HasForeignKey("GrifballWebApp.Domain.League.BidDraft", "SeasonID")
-                    .OnDelete(DeleteBehavior.Cascade)
-                    .IsRequired();
-            });
-
-        modelBuilder.Entity("GrifballWebApp.Domain.League.BidDraftPlayer", b =>
-            {
-                b.HasOne("GrifballWebApp.Domain.League.BidDraft", null)
-                    .WithMany("Players")
-                    .HasForeignKey("SeasonID")
-                    .OnDelete(DeleteBehavior.Cascade)
-                    .IsRequired();
-
-                b.HasOne("GrifballWebApp.Domain.League.Team", null)
-                    .WithMany()
+                b.HasOne("GrifballWebApp.Domain.League.Team", "Team")
+                    .WithMany("FormerPlayers")
                     .HasForeignKey("TeamID")
-                    .OnDelete(DeleteBehavior.Restrict);
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                b.HasOne("GrifballWebApp.Domain.Players.User", null)
+                b.HasOne("GrifballWebApp.Domain.Players.User", "User")
                     .WithMany()
                     .HasForeignKey("UserID")
-                    .OnDelete(DeleteBehavior.Restrict)
+                    .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
+
+                b.Navigation("Team");
+
+                b.Navigation("User");
             });
 
         modelBuilder.Entity("GrifballWebApp.Domain.League.MatchBracketInfo", b =>
@@ -11983,11 +11922,6 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                 b.Navigation("PlayerStats");
             });
 
-        modelBuilder.Entity("GrifballWebApp.Domain.League.BidDraft", b =>
-            {
-                b.Navigation("Players");
-            });
-
         modelBuilder.Entity("GrifballWebApp.Domain.League.MatchBracketInfo", b =>
             {
                 b.Navigation("InverseAwayTeamNextMatchBracketInfo");
@@ -12032,6 +11966,8 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
         modelBuilder.Entity("GrifballWebApp.Domain.League.Team", b =>
             {
                 b.Navigation("AwayMatches");
+
+                b.Navigation("FormerPlayers");
 
                 b.Navigation("HomeMatches");
 

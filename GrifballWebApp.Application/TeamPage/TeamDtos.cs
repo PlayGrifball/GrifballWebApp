@@ -14,6 +14,26 @@ public class TeamDto
     public required int Losses { get; set; }
     public required int TBD { get; set; }
     public required PlayerDto[] Players { get; set; }
+    /// <summary>The players no longer on it, the last to leave first: one line for each time on the team.</summary>
+    public FormerPlayerDto[] FormerPlayers { get; set; } = [];
+    /// <summary>Staff change its roster here (Change roster) and players are traded: the season's draft is over, or the season has started. Never the archive's.</summary>
+    public bool RosterOpen { get; set; }
+    /// <summary>The draft board still works for the season: its draft is not over. Staff are told that using Change roster closes it for good.</summary>
+    public bool DraftOpen { get; set; }
+}
+
+/// <summary>A time a player was on the team, now over, and why it ended: public, as is when.
+/// Who made the change is the staff audit log's alone.</summary>
+public class FormerPlayerDto
+{
+    public required int UserID { get; set; }
+    public required string Gamertag { get; set; }
+    /// <summary>When the player joined (UTC); null: not known.</summary>
+    public DateTime? JoinedAt { get; set; }
+    /// <summary>When the player left (UTC).</summary>
+    public required DateTime LeftAt { get; set; }
+    /// <summary>Why the player left: traded, quit the season early, banned or removed by staff. Public: who made the change is the staff audit log's.</summary>
+    public required RosterLeave LeftBecause { get; set; }
 }
 
 public class PlayerDto
@@ -30,6 +50,10 @@ public class PlayerDto
     public bool IsCaptain { get; set; }
     /// <summary>Where the player plays from.</summary>
     public string? Region { get; set; }
+    /// <summary>When the player joined (UTC); null: not known.</summary>
+    public DateTime? JoinedAt { get; set; }
+    /// <summary>How the player joined; null: not known.</summary>
+    public RosterJoin? JoinedBy { get; set; }
 }
 
 public class MatchDto

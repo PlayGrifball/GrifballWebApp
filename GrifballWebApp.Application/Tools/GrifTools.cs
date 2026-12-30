@@ -118,7 +118,7 @@ public static class GrifTools
     public static readonly Type[] QueuingHaloPulls = [typeof(HaloPullTools)];
 
     /// <summary>The classes of staff's tools that change the league's data (<see cref="ToolEffect.ChangesData"/>), each tool for its roles.</summary>
-    public static readonly Type[] ChangingData = [typeof(CommissionerTools), typeof(SysadminTools), typeof(BidDraftActionTools)];
+    public static readonly Type[] ChangingData = [typeof(CommissionerTools), typeof(RosterTools), typeof(SysadminTools), typeof(BidDraftActionTools)];
 
     /// <summary>The classes of captains' tools that change data: the MCP server's alone, as the chats give a player none.</summary>
     public static readonly Type[] Captains = [typeof(BidTools)];

@@ -25,6 +25,9 @@ internal sealed class BeforeSeasonSourceLinksContext(DbContextOptions<GrifballCo
         modelBuilder.Entity<User>().Ignore(u => u.ProfilePicture);
         modelBuilder.Entity<User>().Ignore(u => u.Theme);
         modelBuilder.Entity<User>().Ignore(u => u.LowPriorityGames);
+        // And than when and how a player joined a team
+        modelBuilder.Entity<TeamPlayer>().Ignore(p => p.JoinedAt);
+        modelBuilder.Entity<TeamPlayer>().Ignore(p => p.JoinedBy);
     }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

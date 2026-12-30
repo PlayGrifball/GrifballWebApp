@@ -47,6 +47,8 @@ public static class LiveChanges
         TeamRenamed e => OfTeam(e.Team, []),
         TeamCaptainChanged e => OfTeam(e.Team, []),
         TeamRosterChanged e => OfTeam(e.Team, e.UserIDs),
+        PlayerJoinedTeam e => OfTeam(e.Team, [e.UserID]),
+        PlayerLeftTeam e => OfTeam(e.Team, [e.UserID]),
         PlayerDrafted e => OfTeam(e.Team, [e.UserID]),
         PlayerUndrafted e => OfTeam(e.Team, [e.UserID]),
         PickMoved e => OfTeam(e.From, [e.UserID]).Concat(All(T.Team(e.To.TeamID))),
@@ -66,7 +68,8 @@ public static class LiveChanges
         SeasonMatchResultChanged e => OfMatch(e.Match),
         SeasonMatchDecided e => OfMatch(e.Match),
         SeasonMatchReopened e => OfMatch(e.Match),
-        SeriesGamesChanged e => OfMatch(e.Match),
+        // A game reported or undone ends or reopens the draft (RosterRules): the draft board and the team pages hear of it too
+        SeriesGamesChanged e => OfMatch(e.Match).Concat(All(T.Draft(e.Match.SeasonID))),
 
         // Its signups: the staff's pages, the draft's pool, the player's own
         PlayerSignedUp e => OfSignup(e.Signup),

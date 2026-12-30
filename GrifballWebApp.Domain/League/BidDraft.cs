@@ -273,7 +273,7 @@ public class BidDraft : RaisesDomainEvents
             return false;
         player.ClearBid();
         DropIfEmpty(userID);
-        return team.Draft(userID, price) is TeamRosterResult.Done;
+        return team.Draft(userID, price, now) is TeamRosterResult.Done;
     }
 
     /// <summary>The captains were unlocked: the open bids stand, their time stopped.</summary>

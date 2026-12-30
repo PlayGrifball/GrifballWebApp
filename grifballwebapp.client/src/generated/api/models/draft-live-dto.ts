@@ -16,6 +16,7 @@ export interface DraftLiveDto {
    */
   bids?: BidDraftDto | null;
   captainsLocked: boolean;
+  draftOver: boolean;
   pool: Array<TeamsPlayerDto>;
   seasonID: number;
   teams: Array<TeamResponseDto>;
