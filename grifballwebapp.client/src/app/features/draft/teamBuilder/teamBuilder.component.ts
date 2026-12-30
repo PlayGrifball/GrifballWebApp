@@ -2,8 +2,8 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatListModule } from '@angular/material/list';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, numberAttribute, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import type { TeamResponseDto } from '@api/models';
-import type { BidTeamDto, CaptainDto, TeamsPlayerDto } from '@api/models';
+import type { BidDraftDto, TeamResponseDto } from '@api/models';
+import type { BidDraftDto, BidTeamDto, CaptainDto, TeamsPlayerDto } from '@api/models';
 import { DndDropEvent, DndModule } from 'ngx-drag-drop';
 import { GrabbedPlayer, GrabbedThing, GrabbedThingTypes } from './personStatus';
 import { AccountService } from '@core/auth/account.service';
@@ -95,8 +95,16 @@ export class TeamBuilderComponent {
       return onDeck.name + " is on deck";
     if (this.bidding())
       return "The players are up for bids";
-    return this.bidDraft()?.stage === 'Over' ? "The draft is over" : "The draft starts once the captains are locked";
+    const bids = this.bidDraft();
+    if (bids?.stage === 'Over')
+      return "The draft is over";
+    return bids && this.underWay(bids) ? "The draft is paused until the captains are locked" : "The draft starts once the captains are locked";
   });
+
+  /** A bid draft that has begun: a player has a bid or was bought, or the bidding has ended. */
+  private underWay(bids: BidDraftDto): boolean {
+    return bids.biddingEnded || bids.teams.some(t => t.bidsOut > 0 || t.spent > 0);
+  }
 
   /** The drag data for each pick (team and player), built once per change instead of per render. */
   readonly draggedPicks = computed(() => new Map(this.teams().flatMap(team =>

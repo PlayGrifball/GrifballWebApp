@@ -1,4 +1,4 @@
-@if (board().stage === 'Bidding') {
+@if (bidding()) {
 <h2 class="hud-h2">Players Up for Bids</h2>
 
 <p class="hud-muted">
@@ -23,7 +23,12 @@
   next bid {{ team.highestNextBid }} at most
 </p>
 }
+} @else if (players().length > 0) {
+<h2 class="hud-h2">Open Bids</h2>
+<p class="hud-muted">The draft is paused. Each bid's time starts over once the captains are locked.</p>
+}
 
+@if (players().length > 0) {
 <ul class="players">
   @for (player of players(); track player.personID) {
   <li class="player" [class.mine]="bidder() && player.teamID === bidder()?.teamID">
@@ -42,7 +47,7 @@
       <span class="hud-muted">No bid yet</span>
       }
     </div>
-    @if (bidder()) {
+    @if (bidding() && bidder()) {
     <div class="act" (focusin)="hold(player)" (focusout)="letGo($event)">
       @if (cannotBid(player); as reason) {
       <span class="hud-label">{{ reason }}</span>

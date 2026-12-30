@@ -44,7 +44,14 @@ export class BidDraftComponent {
       return `${seconds} seconds`;
     return seconds === 60 ? '1 minute' : `${seconds / 60} minutes`;
   });
-  readonly players = computed(() => this.board().players.filter(p => !p.isCaptain));
+  readonly bidding = computed(() => this.board().stage === 'Bidding');
+  /** The players listed: those up for bids, or, of a draft paused, those with a bid on them. */
+  readonly players = computed(() => {
+    const players = this.board().players.filter(p => !p.isCaptain);
+    if (this.bidding())
+      return players;
+    return this.board().stage === 'Waiting' ? players.filter(p => p.highestBid !== null) : [];
+  });
   readonly teams = this.store.teams;
 
   /** The viewer's own team, when they are a captain. */
