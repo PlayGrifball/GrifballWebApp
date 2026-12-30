@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
+import { ApplicationRef, ChangeDetectionStrategy, Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { provideHttpClient } from '@angular/common/http';
@@ -239,6 +239,7 @@ describe('RichTextContentComponent', () => {
 
       harness.routeDebugElement!.componentInstance.content.set(doc.replace('Part two', 'Part two, changed'));
       harness.detectChanges();
+      TestBed.inject(ApplicationRef).tick();
       await new Promise(resolve => setTimeout(resolve));
 
       expect(scrolled).toEqual(['section-part-two']);
