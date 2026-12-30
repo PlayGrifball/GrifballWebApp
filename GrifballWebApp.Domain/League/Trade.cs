@@ -35,7 +35,7 @@ public class Trade : AuditableEntity
         ArgumentNullException.ThrowIfNull(otherTeam);
         if (!team.IsCaptainedBy(byUserID))
             return new(null, TradeResult.NotTheCaptain, null);
-        if (WhyNotPossible(season, team, playerUserID, otherTeam, otherPlayerUserID) is { } why)
+        if (Refusal(season, team, playerUserID, otherTeam, otherPlayerUserID) is { } why)
             return new(null, TradeResult.NotPossible, why);
 
         var trade = new Trade
@@ -106,9 +106,9 @@ public class Trade : AuditableEntity
     /// Why this trade can't happen now, or null when it can: the season takes no more trades, or a player has left their team
     /// or captains it. Both teams' rosters must be loaded.
     /// </summary>
-    public string? WhyNotPossible(TradeSeason season) => WhyNotPossible(season, Team, PlayerUserID, OtherTeam, OtherPlayerUserID);
+    public string? WhyNotPossible(TradeSeason season) => Refusal(season, Team, PlayerUserID, OtherTeam, OtherPlayerUserID);
 
-    private static string? WhyNotPossible(TradeSeason season, Team team, int playerUserID, Team otherTeam, int otherPlayerUserID)
+    private static string? Refusal(TradeSeason season, Team team, int playerUserID, Team otherTeam, int otherPlayerUserID)
     {
         if (season.WhyClosed is { } closed)
             return closed;

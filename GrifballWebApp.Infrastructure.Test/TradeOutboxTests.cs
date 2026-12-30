@@ -54,7 +54,7 @@ public class TradeOutboxTests : SqliteContextFixture
 
     private async Task Seed(DateTime? publicAt, int startsIn = -10)
     {
-        var season = Season.Seed(seasonName: "Winter").WithDates(Now.AddDays(startsIn - 20), Now.AddDays(startsIn - 10), Now.AddDays(startsIn - 5), Now.AddDays(startsIn), Now.AddDays(startsIn + 60), publicAt);
+        var season = Season.Seed(seasonName: $"Season starting in {startsIn} days").WithDates(Now.AddDays(startsIn - 20), Now.AddDays(startsIn - 10), Now.AddDays(startsIn - 5), Now.AddDays(startsIn), Now.AddDays(startsIn + 60), publicAt);
         Context.Seasons.Add(season);
         await Context.SaveChangesAsync();
         async Task<Team> AddTeam(string name, long captainDiscordID)
@@ -90,7 +90,7 @@ public class TradeOutboxTests : SqliteContextFixture
     {
         await Context.SaveChangesAsync();
         return [.. (await Context.Outbox.AsNoTracking().OrderBy(m => m.Id).ToListAsync())
-            .Select(m => (m.Kind, m.GroupKey, JsonDocument.Parse(m.Payload).RootElement.EnumerateObject().Single(p => p.Name.Equals("content", StringComparison.OrdinalIgnoreCase)).Value.GetString()!))];
+            .Select(m => (m.Kind, m.GroupKey, JsonElement.Parse(m.Payload).EnumerateObject().Single(p => p.Name.Equals("content", StringComparison.OrdinalIgnoreCase)).Value.GetString()!))];
     }
 
     private static OutboxMessage Message(string kind, object payload, int attempts = 1) => new()

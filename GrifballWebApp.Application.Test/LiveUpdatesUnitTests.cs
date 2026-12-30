@@ -407,6 +407,8 @@ internal sealed class LiveUpdatesUnitTests : ApplicationDbContextTests
         yield return Case(new SignupWithdrawn(signup), "signups:5 draft:5 season:5 player:7");
         yield return Case(new RescheduleRequested(reschedule), "seasonmatch:11 staff:reschedules");
         yield return Case(new RescheduleChanged(reschedule), "seasonmatch:11 staff:reschedules");
+        yield return Case(new TradeOffered(ATrade()), "trades:5 staff:trades");
+        yield return Case(new TradeChanged(ATrade()), "trades:5 staff:trades");
         yield return Case(new VodChanged(Vod.Seed("v1", "Reds v Blues", Now, VodMatchStatus.Confirmed, seasonID: 5, seasonMatchID: 11)), "staff:vods season:5 seasonmatch:11", "VodChanged of a match");
         yield return Case(new VodChanged(Vod.Seed("v2", "Something else", Now, VodMatchStatus.NeedsReview)), "staff:vods", "VodChanged of no match");
         yield return Case(new PlayerSeasonStatsChanged(PlayerSeasonStat.Seed(totals, seasonID: 5, userID: 7)), "season:5 player:7");
@@ -459,6 +461,21 @@ internal sealed class LiveUpdatesUnitTests : ApplicationDbContextTests
         yield return Case(new StatFlagDismissed(StatFlag.Found(StatFlagRule.NegativeStat, null, 41, null, null, "reason", Now)), "staff:statflags");
         yield return Case(new StatFlagReopened(StatFlag.Found(StatFlagRule.NegativeStat, null, 41, null, null, "reason", Now)), "staff:statflags");
         yield return Case(new StatFlagCleared(StatFlag.Found(StatFlagRule.NegativeStat, null, 41, null, null, "reason", Now)), "staff:statflags");
+    }
+
+    /// <summary>A trade offered between two teams of season 5.</summary>
+    private static Trade ATrade()
+    {
+        static Team TeamOf(int teamID, int captain, int player)
+        {
+            var team = Team.Drafted(5, $"Team {teamID}", captain, 1);
+            team.TeamID = teamID;
+            team.SetCaptain(captain);
+            team.Draft(player);
+            return team;
+        }
+        var season = Season.Seed(seasonName: "S", seasonID: 5).WithDates(Now.AddDays(-30), Now.AddDays(-20), Now.AddDays(-10), Now.AddDays(-5), Now.AddDays(30));
+        return Trade.Offer(new TradeSeason(season, false, Now), TeamOf(3, 1, 2), 2, TeamOf(4, 7, 8), 8, 1).Trade!;
     }
 
     [TestCaseSource(nameof(EveryEvent))]

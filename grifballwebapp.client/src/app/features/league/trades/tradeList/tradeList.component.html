@@ -14,7 +14,7 @@
     <div class="tl-sides">
       @for (side of [trade.team, trade.otherTeam]; track side.teamID; let first = $first) {
       <p class="tl-side">
-        <a class="hud-text-link tl-player" [routerLink]="['/profile', side.playerUserID]">{{ side.player }}</a>
+        <a class="hud-text-link tl-player" [routerLink]="['/profile', side.playerUserID]">{{ side.player }}</a>&ngsp;
         <span class="hud-muted">from <a class="hud-text-link" [routerLink]="['/season', trade.seasonID, 'team', side.teamID]">{{ side.teamName }}</a></span>
       </p>
       @if (first) {

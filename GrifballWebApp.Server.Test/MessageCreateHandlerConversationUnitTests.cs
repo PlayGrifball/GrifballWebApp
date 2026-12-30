@@ -471,7 +471,7 @@ public class MessageCreateHandlerConversationUnitTests : SqliteGrifballContextFi
     }
 
     [Test]
-    public async Task HandleAsync_APlayerInADm_GetsNoStaffTools()
+    public async Task HandleAsync_APlayerInADm_GetsACaptainsTools_AndNoStaffTools()
     {
         await AddUser(AuthorId, "Player1", GrifballWebApp.Application.Identity.SiteRoles.Player);
         DmHolds();
@@ -480,7 +480,7 @@ public class MessageCreateHandlerConversationUnitTests : SqliteGrifballContextFi
         await Handler(model).HandleAsync(DirectMessage());
 
         AssertNothingLogged();
-        Assert.That(ToolNames(model), Is.EquivalentTo(GrifTools.Chat.Concat(GrifTools.PrivateOnly)));
+        Assert.That(ToolNames(model), Is.EquivalentTo(GrifTools.Chat.Concat(GrifTools.PrivateOnly).Concat(GrifTools.Methods(typeof(CaptainTools)).Select(GrifTools.Name))));
     }
 
     [Test]

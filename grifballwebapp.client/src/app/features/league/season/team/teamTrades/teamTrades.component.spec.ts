@@ -3,6 +3,8 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import type { TeamTradesDto } from '@api/models';
+import { LiveMessage, LiveService } from '@core/live/live.service';
+import { LIVE_RELOAD_MS, LIVE_SPREAD_MS } from '@core/live/liveReload';
 import { noMaterialAnimations } from '@shared/testing/noMaterialAnimations';
 import { trade } from '../../../trades/tradeList/trade.stub';
 import { TeamTradesComponent } from './teamTrades.component';
@@ -10,6 +12,8 @@ import { TeamTradesComponent } from './teamTrades.component';
 describe('TeamTradesComponent', () => {
   let fixture: ComponentFixture<TeamTradesComponent>;
   let http: HttpTestingController;
+  let changed: (message: LiveMessage) => void;
+  let watched: (readonly string[])[];
   const el = () => fixture.nativeElement as HTMLElement;
   const captains: TeamTradesDto = {
     isCaptain: true, whyClosed: null, trades: [],
@@ -21,7 +25,15 @@ describe('TeamTradesComponent', () => {
   };
 
   beforeEach(() => {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]), noMaterialAnimations] });
+    watched = [];
+    const live = {
+      watch: (topics: readonly string[], listener: (message: LiveMessage) => void) => {
+        watched.push(topics);
+        changed = listener;
+        return () => undefined;
+      },
+    };
+    TestBed.configureTestingModule({ providers: [{ provide: LiveService, useValue: live }, provideHttpClient(), provideHttpClientTesting(), provideRouter([]), noMaterialAnimations] });
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(TeamTradesComponent);
     fixture.componentRef.setInput('teamID', 10);
@@ -77,6 +89,28 @@ describe('TeamTradesComponent', () => {
     http.expectOne('/api/seasons/2/trades').flush({ detail: 'Already offered.' }, { status: 409, statusText: 'Conflict' });
     fixture.detectChanges();
     expect(el().querySelector('[role=alert]')!.textContent).toBe('Already offered.');
+  });
+
+  it('loads again when a trade or a roster of the season changes', async () => {
+    await answer(captains);
+    expect(watched).toEqual([['trades:2', 'teams:2']]);
+    jasmine.clock().install();
+    try {
+      changed({ topic: 'trades:2' });
+      jasmine.clock().tick(LIVE_RELOAD_MS + LIVE_SPREAD_MS);
+    } finally {
+      jasmine.clock().uninstall();
+    }
+    fixture.detectChanges();
+    await answer({ ...captains, isCaptain: false, trades: [], teams: [] });
+    expect(el().querySelector('section')).toBeNull();
+  });
+
+  it("says so when they can't be loaded", async () => {
+    http.expectOne('/api/teams/10/trades').flush('x', { status: 500, statusText: 'Server Error' });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(el().querySelector('[role=alert]')!.textContent).toContain("couldn't be loaded");
   });
 
   it('says why the season takes no trades, in place of the form', async () => {

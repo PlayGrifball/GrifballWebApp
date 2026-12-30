@@ -281,11 +281,12 @@ public static class GrifTools
     /// </summary>
     private static AITool WaitingForApproval(AIFunction function, bool waits) => waits ? new ApprovalRequiredAIFunction(function) : function;
 
-    /// <summary>Whether <paramref name="caller"/>'s roles allow any tool that changes data: a change to approve, so a choice of how.</summary>
-    public static bool MayChangeData(ToolCaller caller) => ChangingDataTools.Any(m => Allows(m, caller));
+    /// <summary>Whether <paramref name="caller"/>'s roles allow any of staff's tools that change data: changes to approve, so a choice of
+    /// how. Not a captain's (<see cref="CaptainTools"/>): those few always wait for their approval.</summary>
+    public static bool MayChangeData(ToolCaller caller) => StaffsChangingDataTools.Any(m => Allows(m, caller));
 
-    /// <summary>The tools that change data, found once.</summary>
-    private static readonly MethodInfo[] ChangingDataTools = ChangingData.SelectMany(Methods).ToArray();
+    /// <summary>Staff's tools that change data, found once.</summary>
+    private static readonly MethodInfo[] StaffsChangingDataTools = ChangingData.Except([typeof(CaptainTools)]).SelectMany(Methods).ToArray();
 
     /// <summary>
     /// The tag on a chat tool call's <c>execute_tool</c> span that says how it went: <c>ok</c>, <c>refused</c> (a
