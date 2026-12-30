@@ -112,7 +112,7 @@ public class BidDraftAggregateTests
         var draft = BidDraft.Of(SeasonID);
         Team[] teams = [TeamOf(1, CapA, 1), TeamOf(2, CapB, 2), TeamOf(3, CapC, 3)];
         draft.SetMoney(teams[0], 380);
-        // The season's amount typed is an empty box
+        // A number typed stays that number, the season's amount too: only an empty box follows it
         draft.SetMoney(teams[1], 600);
 
         draft.Change(BidDraft.DefaultRules with { Budget = 500 }, teams);
@@ -121,7 +121,7 @@ public class BidDraftAggregateTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(moved, Is.EqualTo(new List<int> { 380, 500, 500 }));
+            Assert.That(moved, Is.EqualTo(new List<int> { 380, 600, 500 }));
             Assert.That(draft.MoneyOf(teams[0]).Budget, Is.EqualTo(500), "Emptied, it is the season's amount again");
         }
     }
@@ -232,7 +232,7 @@ public class BidDraftAggregateTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(draft.SetValue(P1, -1, []), Is.EqualTo(BidDraftResult.InvalidValue));
-            Assert.That(draft.SetValue(P1, 601, []), Is.EqualTo(BidDraftResult.InvalidValue));
+            Assert.That(draft.SetValue(P1, 581, []), Is.EqualTo(BidDraftResult.InvalidValue));
             Assert.That(draft.SetValue(CapA, 60, TwoTeams()), Is.EqualTo(BidDraftResult.IsCaptain), "A captain has no value");
             Assert.That(draft.SetValue(P1, 60, []), Is.EqualTo(BidDraftResult.Done));
             Assert.That(draft.SetValue(P1, 60, []), Is.EqualTo(BidDraftResult.Done));
@@ -431,7 +431,7 @@ public class BidDraftAggregateTests
     }
 
     [Test]
-    public void AValue_IsNoMoreThanTheHighestBidOnThem_NorThanTheMostATeamHas()
+    public void AValue_IsNoMoreThanTheHighestBidOnThem_NorThanTheHighestFirstBidOfATeam()
     {
         var draft = BidDraft.Of(SeasonID);
         var teams = TwoTeams();
@@ -442,8 +442,10 @@ public class BidDraftAggregateTests
         {
             Assert.That(draft.SetValue(P2, 101, teams), Is.EqualTo(BidDraftResult.DoesNotFit), "Their highest bid is 100");
             Assert.That(draft.SetValue(P2, 100, teams), Is.EqualTo(BidDraftResult.Done));
-            Assert.That(draft.SetValue(P1, 700, teams), Is.EqualTo(BidDraftResult.Done));
-            Assert.That(draft.SetValue(P1, 701, teams), Is.EqualTo(BidDraftResult.InvalidValue));
+            // 700, less 10 for each of the two other places
+            Assert.That(draft.SetValue(P1, 681, teams), Is.EqualTo(BidDraftResult.InvalidValue));
+            Assert.That(draft.SetValue(P1, 680, teams), Is.EqualTo(BidDraftResult.Done));
+            Assert.That(draft.SetValue(P1, 681, []), Is.EqualTo(BidDraftResult.InvalidValue), "The season's 600 while there are no teams");
         }
     }
 
@@ -474,8 +476,10 @@ public class BidDraftAggregateTests
     public void TheBidding_EndsOnceNoOneCanBid()
     {
         var draft = BidDraft.Of(SeasonID);
-        draft.SetValue(P1, 590, []);
+        draft.SetValue(P1, 580, []);
         var teams = TwoTeams();
+        foreach (var team in teams)
+            draft.SetMoney(team, 590);
 
         using (Assert.EnterMultipleScope())
         {
@@ -483,7 +487,7 @@ public class BidDraftAggregateTests
             draft.Bid(teams[0], teams, P2, 10, Start);
             Assert.That(draft.EndIfNoOneCanBid(teams, []), Is.False, "A bid is open");
             draft.RemoveBid(P2);
-            // Three places to fill: 580 is the most anyone can bid
+            // Three places to fill: 570 is the most anyone can bid
             Assert.That(draft.EndIfNoOneCanBid(teams, OnlyFirst), Is.True);
             Assert.That(draft.BiddingEnded, Is.True);
             Assert.That(draft.EndIfNoOneCanBid(teams, OnlyFirst), Is.False, "It has already");
@@ -800,7 +804,7 @@ public class BidDraftAggregateTests
     }
 
     [TestCase(false, 10, true)]
-    [TestCase(false, 600, false)]
+    [TestCase(false, 500, false)]
     [TestCase(true, 10, false)]
     public void ReopenIfSomeoneCanBid_IsForBiddingThatEndedByItself(bool byStaff, int value, bool opens)
     {

@@ -121,7 +121,7 @@ internal sealed class BidDraftServiceUnitTests : ApplicationDbContextTests
 
         await Value(P1, 50);
         var board = await Board();
-        var tooHigh = await Refusal(() => Value(P1, 601));
+        var tooHigh = await Refusal(() => Value(P1, 581));
         var stranger = await Refusal(() => Value(NotSignedUp, 10));
         var captain = await Refusal(() => Value(CapA, 10));
         await _teams.LockCaptains(SeasonID, @lock: true);
@@ -131,7 +131,7 @@ internal sealed class BidDraftServiceUnitTests : ApplicationDbContextTests
             Assert.That(board.Players.Single(p => p.PersonID == P1).LowestBid, Is.EqualTo(50));
             Assert.That(board.Players.Select(p => p.PersonID), Is.EqualTo(Pool));
             Assert.That(board.Stage, Is.EqualTo(BidDraftStage.Waiting));
-            Assert.That(tooHigh, Is.EqualTo("A player's value is 0 to 600"));
+            Assert.That(tooHigh, Is.EqualTo("A player's value is 0 to 580"));
             Assert.That(stranger, Is.EqualTo("This player has not signed up"));
             Assert.That(captain, Is.EqualTo("A captain has no value: set their team's money instead"));
             Assert.That(await Refusal(() => _service.SetValuesAsync(SeasonID, [])), Is.EqualTo(BidDraftService.CaptainsAreLocked));
@@ -156,6 +156,55 @@ internal sealed class BidDraftServiceUnitTests : ApplicationDbContextTests
             Assert.That(less, Is.EqualTo("A team's money is 0 to 1000000"));
             Assert.That(await Refusal(() => Money(CapA, 400)), Is.EqualTo(BidDraftService.CaptainsAreLocked));
             Assert.That(await Refusal(() => Money(CapA, null)), Is.EqualTo(BidDraftService.CaptainsAreLocked));
+            Assert.That(await Refusal(() => Money(CapB, 500)), Is.EqualTo(BidDraftService.CaptainsAreLocked), "The season's amount typed is that number from then on, a change");
+        }
+    }
+
+    [Test]
+    public async Task ThePlayersNoTeamCanPayFor_AreNamedBeforeLocking()
+    {
+        await StartDraft(teamSize: 2, locked: false);
+        await Value(P1, 400);
+        await Value(P2, 350);
+        await Value(P3, 300);
+        await Money(CapA, 300);
+        await Money(CapB, 320);
+        const string named = "No team can pay for User3 (400), User4 (350): the most a team can bid is 320.";
+
+        var board = await Board();
+        var warnings = await _teams.LockCaptains(SeasonID, @lock: true);
+
+        Assert.That((board.BeforeLocking.LastOrDefault(), warnings.LastOrDefault()), Is.EqualTo((named, named)));
+    }
+
+    [Test]
+    public async Task APickForACaptainsTurn_IsRefusedOnceTheTurnHasPassed_StaffsToo()
+    {
+        await StartDraft(teamSize: 2);
+        await _service.EndBiddingAsync(SeasonID, ended: true);
+        // As the board's Pick button sends it
+        AddPlayerToTeamRequestDto ForTheTurnOf(int captain, int player) => System.Text.Json.JsonSerializer.Deserialize<AddPlayerToTeamRequestDto>(
+            $$"""{"seasonID":{{SeasonID}},"captainID":{{captain}},"personID":{{player}},"onDeckOnly":true}""", System.Text.Json.JsonSerializerOptions.Web)!;
+        await _teams.AddPlayerToTeam(ForTheTurnOf(CapA, P1), CapA);
+
+        var passed = await Record(() => _teams.AddPlayerToTeam(ForTheTurnOf(CapA, P2), Staff));
+        await _service.EndBiddingAsync(SeasonID, ended: false);
+        var bidding = await Record(() => _teams.AddPlayerToTeam(ForTheTurnOf(CapB, P3), Staff));
+
+        Assert.That((passed, bidding), Is.EqualTo(("It is User2's turn to pick now", "No one is on deck now")));
+    }
+
+    /// <summary>What <paramref name="change"/> was refused with; null: it wasn't.</summary>
+    private static async Task<string?> Record(Func<Task> change)
+    {
+        try
+        {
+            await change();
+            return null;
+        }
+        catch (TeamServiceException e)
+        {
+            return e.Message;
         }
     }
 
@@ -217,12 +266,12 @@ internal sealed class BidDraftServiceUnitTests : ApplicationDbContextTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That((shown.SeasonID, shown.SeasonName), Is.EqualTo((LastSeason, "Spring")));
-            // Traded since, P1 was bought all the same; and no one is worth more than the 600 a team has
-            Assert.That(shown.Prices.Select(p => (p.PersonID, p.Name, p.Price)), Is.EqualTo(new[] { (P1, "User3", 120), (P2, "User4", 600) }));
+            // Traded since, P1 was bought all the same; and no one is worth more than the 580 a team can bid first
+            Assert.That(shown.Prices.Select(p => (p.PersonID, p.Name, p.Price)), Is.EqualTo(new[] { (P1, "User3", 120), (P2, "User4", 580) }));
             Assert.That(shown.Money.Select(m => (m.CaptainID, m.Name, m.Money)), Is.EqualTo(new[] { (CapB, "User2", 380) }));
             Assert.That(unchanged, Is.All.Null, "Shown, nothing is saved");
             Assert.That(filled.Prices.Select(p => p.PersonID), Is.EqualTo(new List<int> { P2 }));
-            Assert.That(board.Players.Select(p => p.Value), Is.EqualTo(new List<int?> { 50, 600, null }));
+            Assert.That(board.Players.Select(p => p.Value), Is.EqualTo(new List<int?> { 50, 580, null }));
             Assert.That(board.Teams.Select(t => t.Budget), Is.All.EqualTo(600), "A captain's money then is only a hint");
         }
         await _teams.LockCaptains(SeasonID, @lock: true);

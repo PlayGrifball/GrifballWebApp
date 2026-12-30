@@ -220,6 +220,34 @@ public class DraftOutbidTests : SqliteContextFixture
         Assert.That(JsonSerializer.Deserialize<DraftOutbidResult>(message.Result!, OutboxJson.Options), Is.EqualTo(new DraftOutbidResult(DmChannel, 900, false)));
     }
 
+    [TestCase(HttpStatusCode.InternalServerError)]
+    [TestCase(HttpStatusCode.Forbidden)]
+    public async Task AnEarlierMessageThatCannotBeDeleted_KeepsTheNewOneSentOnce(HttpStatusCode status)
+    {
+        await BidAsync(_redsTeam, 100);
+        await BidAsync(_bluesTeam, 350);
+        await EarlierMessageAsync(_reds.Id);
+        _discord.DeleteMessageAsync(Arg.Any<ulong>(), Arg.Any<ulong>(), Arg.Any<RestRequestProperties>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new RestException(status, "Failed", new RestError(0, "Failed", null)));
+        var message = Message(_reds.Id);
+
+        OutboxOutcome? outcome = null;
+        try
+        {
+            outcome = await Handler().HandleAsync(message, Context, CancellationToken.None);
+        }
+        catch (RestException)
+        {
+            // The dispatcher would try again, and send it again
+        }
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(outcome, Is.EqualTo(OutboxOutcome.Done));
+            Assert.That(JsonSerializer.Deserialize<DraftOutbidResult>(message.Result!, OutboxJson.Options), Is.EqualTo(new DraftOutbidResult(DmChannel, 900, false)));
+        }
+    }
+
     [Test]
     public async Task ASeasonDraftedInTurnsNow_SendsNothing_AndTheMessageWaitsTenMinutesAtMost()
     {

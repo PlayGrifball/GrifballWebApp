@@ -45,11 +45,12 @@ describe('BidSetupComponent', () => {
     fixture.detectChanges();
   };
 
-  it("has a box for each captain, at the season's amount until staff type another, and saves the changed ones", () => {
+  it("has a box for each captain, empty at the season's amount until staff type a number, and saves the changed ones", () => {
     const board = bidDraft({ stage: 'Waiting' });
     render({ ...board, teams: [board.teams[0], { ...board.teams[1], budget: 380, typedMoney: 380 }] });
 
-    expect([box('Money of Cap').value, box('Money of Rival').value]).toEqual(['600', '380']);
+    expect([box('Money of Cap').value, box('Money of Rival').value]).toEqual(['', '380']);
+    expect(box('Money of Cap').placeholder).toBe('600');
     expect(button('Save Money').disabled).toBeTrue();
 
     type('Money of Cap', '420');
@@ -116,6 +117,34 @@ describe('BidSetupComponent', () => {
     click('Save Values');
     expect(store.setValues.calls.first().args[0]).toEqual([{ personID: 12, value: 40 }]);
     expect(text(el())).not.toContain('Paid in Winter');
+  });
+
+  it('sends only what is still on the board, and loses nothing typed', () => {
+    const board = bidDraft({ stage: 'Waiting' });
+    render(board, winter);
+    const answers: (() => void)[] = [];
+    const later = (_changes: unknown, saved: () => void) => { answers.push(saved); };
+    store.setValues.and.callFake(later);
+    store.setMoney.and.callFake(later);
+    type('Money of Cap', '420');
+    type('Money of Rival', '380');
+    type('Value of Bee', '40');
+    click('Fill Empty Values from Winter');
+
+    // Ace is made a captain, and Rival's team taken apart
+    fixture.componentRef.setInput('board', { ...board, teams: [board.teams[0]], players: board.players.filter(p => p.name !== 'Ace') });
+    fixture.detectChanges();
+    click('Save Values');
+    click('Save Money');
+    expect(store.setValues.calls.mostRecent().args[0]).toEqual([{ personID: 12, value: 40 }]);
+    expect(store.setMoney.calls.mostRecent().args[0]).toEqual([{ teamID: 1, money: 420 }]);
+
+    // Typed while it is saved, and typed for one who comes back: both are still there
+    type('Value of Bee', '50');
+    answers.forEach(saved => saved());
+    fixture.componentRef.setInput('board', board);
+    fixture.detectChanges();
+    expect([box('Value of Bee').value, box('Value of Ace').value, box('Money of Rival').value]).toEqual(['50', '120', '380']);
   });
 
   it('says when there is nothing to fill, and offers nothing without an earlier bid draft', () => {

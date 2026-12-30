@@ -404,6 +404,27 @@ describe('BidDraftComponent', () => {
       expect(names()).toEqual(['Bee', 'Eve', 'Ace', 'Cid', 'Dan']);
     });
 
+    it('sorts again after a number is typed and left, and forgets the number of a player no longer listed', () => {
+      const first = board();
+      render(first, 2);
+      const box = () => el().querySelector<HTMLInputElement>('input[aria-label="Your bid on Cid"]')!;
+      box().dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+      type('Your bid on Cid', '120', 'input');
+      box().dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+      const danFirst = { ...first, players: first.players.map(p => p.name === 'Dan' ? { ...p, highestBid: 20, lowestBid: 30, teamID: 1, endsAt: soon(1) } : p) };
+      fixture.componentRef.setInput('board', danFirst);
+      fixture.detectChanges();
+      expect(names()).toEqual(['Bee', 'Dan', 'Eve', 'Ace', 'Cid']);
+      expect(box().value).toBe('120');
+
+      // Cid is put on a team, and taken off it again
+      fixture.componentRef.setInput('board', { ...danFirst, players: danFirst.players.filter(p => p.name !== 'Cid') });
+      fixture.detectChanges();
+      fixture.componentRef.setInput('board', danFirst);
+      fixture.detectChanges();
+      expect(box().value).toBe('10');
+    });
+
     it('finds a gamertag', () => {
       render(board(), 2);
       const search = el().querySelector<HTMLInputElement>('input[type=search]')!;
@@ -422,8 +443,9 @@ describe('BidDraftComponent', () => {
     fixture.componentRef.setInput('board', { ...board, players: [{ ...board.players[0], teamID: 1, highestBid: 150, lowestBid: 160 }, ...board.players.slice(1)] });
     fixture.detectChanges();
 
-    const notice = el().querySelector('.outbid[role=alert]')!;
-    expect(text(notice)).toContain('Outbid on Ace : 150 by Reds, ');
+    // The news is read out once: the time left, which changes each second, is beside it
+    expect(text(el().querySelector('.outbid [role=alert]') ?? document.createElement('i'))).toBe('Outbid on Ace : 150 by Reds');
+    expect(text(el().querySelector('.outbid'))).toMatch(/ 0:4[23] left /);
     click('Dismiss the notice about Ace');
     expect(el().querySelector('.outbid')).toBeNull();
   });
