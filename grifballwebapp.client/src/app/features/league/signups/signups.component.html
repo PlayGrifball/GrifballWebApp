@@ -34,7 +34,7 @@
   <ul class="signup-withdrawn__list">
     @for (withdrawal of withdrawals(); track withdrawal.userID) {
     <li class="signup-withdrawn__row">
-      <span class="signup-withdrawn__who"><a class="hud-text-link" [routerLink]="['/profile', withdrawal.userID]">{{withdrawal.personName}}</a>@if (withdrawal.reason) {<span class="hud-muted"> · {{withdrawal.reason}}</span>}</span>
+      <span class="signup-withdrawn__who"><a class="hud-text-link" [routerLink]="['/profile', withdrawal.userID]">{{withdrawal.personName}}</a>@if (withdrawal.reason) {<span class="hud-muted">{{withdrawal.reason}}</span>}</span>
       <button type="button" class="signup-action" (click)="allow(withdrawal.userID)" [attr.aria-label]="'Allow ' + withdrawal.personName + ' to sign up again'">Allow</button>
     </li>
     }
