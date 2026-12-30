@@ -110,7 +110,7 @@ public class SeasonRulesCommandsHandler(DiscordCaller caller, CommandLookups loo
         if (await caller.Require(context, DiscordCaller.Roles.Staff) is null
             || await lookups.SeasonFor(context, season, SeasonPurpose.Upcoming, SeasonViewer.Staff) is not int id)
             return;
-        await rules.PublishAsync(id, publish);
+        await rules.PublishCurrentAsync(id, publish);
         var name = (await seasons.GetSeasonName(id))!;
         await context.Reply(publish
             ? $"{name}'s rules are published: {urls.SeasonRules(id)}"

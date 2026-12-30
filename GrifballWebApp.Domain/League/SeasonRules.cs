@@ -44,6 +44,12 @@ public class SeasonRules : RaisesDomainEvents
     /// <summary>When they were published (UTC); null while they are a draft.</summary>
     public DateTime? PublishedAt { get; private set; }
 
+    /// <summary>
+    /// Changes with every change of the rules: a save is made against the version its writer read, so two staff writing at once
+    /// can't silently overwrite one another (a concurrency token, and the API's 409).
+    /// </summary>
+    public Guid Version { get; private set; } = Guid.NewGuid();
+
     /// <summary>Whether everyone can read them.</summary>
     public bool IsPublished => PublishedAt is not null;
 
@@ -54,6 +60,7 @@ public class SeasonRules : RaisesDomainEvents
     public void Edit(string? content)
     {
         Content = RichTextContent.Clean(content);
+        Version = Guid.NewGuid();
         Raise(new SeasonRulesChanged(this, SeasonRulesChange.Written));
     }
 
@@ -63,6 +70,7 @@ public class SeasonRules : RaisesDomainEvents
         if (IsPublished)
             return;
         PublishedAt = at;
+        Version = Guid.NewGuid();
         Raise(new SeasonRulesChanged(this, SeasonRulesChange.Published));
     }
 
@@ -72,6 +80,7 @@ public class SeasonRules : RaisesDomainEvents
         if (!IsPublished)
             return;
         PublishedAt = null;
+        Version = Guid.NewGuid();
         Raise(new SeasonRulesChanged(this, SeasonRulesChange.Unpublished));
     }
 
@@ -84,6 +93,7 @@ public class SeasonRules : RaisesDomainEvents
         ArgumentNullException.ThrowIfNull(other);
         Content = other.Content;
         PublishedAt = null;
+        Version = Guid.NewGuid();
         Raise(new SeasonRulesChanged(this, SeasonRulesChange.CopiedFrom, other.SeasonID));
     }
 }

@@ -35,8 +35,9 @@ public class SeasonRulesController(SeasonRulesService rules) : ControllerBase
     [ProducesResponseType<SeasonRulesDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, ProblemJson)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, ProblemJson)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict, ProblemJson)]
     public Task<SeasonRulesDto> Write([FromRoute] int seasonID, [FromBody] SaveSeasonRulesRequest request, CancellationToken ct)
-        => rules.WriteAsync(seasonID, request.Content, ct);
+        => rules.WriteAsync(seasonID, request.Content, request.Version, ct);
 
     /// <summary>Shows a season's rules to everyone. Staff only.</summary>
     [Authorize(Roles = Staff)]
@@ -45,7 +46,8 @@ public class SeasonRulesController(SeasonRulesService rules) : ControllerBase
     [ProducesResponseType<SeasonRulesDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, ProblemJson)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, ProblemJson)]
-    public Task<SeasonRulesDto> Publish([FromRoute] int seasonID, CancellationToken ct) => rules.PublishAsync(seasonID, true, ct);
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict, ProblemJson)]
+    public Task<SeasonRulesDto> Publish([FromRoute] int seasonID, [FromBody] SeasonRulesVersionRequest request, CancellationToken ct) => rules.PublishAsync(seasonID, true, request.Version, ct);
 
     /// <summary>Takes a season's rules back to a draft only staff see. Staff only.</summary>
     [Authorize(Roles = Staff)]
@@ -54,7 +56,8 @@ public class SeasonRulesController(SeasonRulesService rules) : ControllerBase
     [ProducesResponseType<SeasonRulesDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, ProblemJson)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, ProblemJson)]
-    public Task<SeasonRulesDto> Unpublish([FromRoute] int seasonID, CancellationToken ct) => rules.PublishAsync(seasonID, false, ct);
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict, ProblemJson)]
+    public Task<SeasonRulesDto> Unpublish([FromRoute] int seasonID, [FromBody] SeasonRulesVersionRequest request, CancellationToken ct) => rules.PublishAsync(seasonID, false, request.Version, ct);
 
     /// <summary>
     /// Starts a season's rules from another season's: a copy of the text as an unpublished draft, in place of any the season has.
@@ -66,6 +69,7 @@ public class SeasonRulesController(SeasonRulesService rules) : ControllerBase
     [ProducesResponseType<SeasonRulesDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, ProblemJson)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, ProblemJson)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict, ProblemJson)]
     public Task<SeasonRulesDto> Copy([FromRoute] int seasonID, [FromBody] CopySeasonRulesRequest request, CancellationToken ct)
-        => rules.CopyAsync(seasonID, request.FromSeasonID, ct);
+        => rules.CopyAsync(seasonID, request.FromSeasonID, request.Version, ct);
 }

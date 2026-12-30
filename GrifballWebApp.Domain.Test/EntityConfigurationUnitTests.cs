@@ -379,6 +379,7 @@ public partial class EntityConfigurationUnitTests
             Assert.That(ValueGeneratedOf(entity, nameof(SeasonRules.SeasonID)), Is.EqualTo(ValueGenerated.Never), "The season's");
             Assert.That(entity.GetForeignKeys().Single().PrincipalEntityType.ClrType, Is.EqualTo(typeof(Season)));
             Assert.That(entity.GetForeignKeys().Single().DeleteBehavior, Is.EqualTo(DeleteBehavior.Cascade), "Gone with its season");
+            Assert.That(entity.FindProperty(nameof(SeasonRules.Version))!.IsConcurrencyToken, Is.True, "A save is made against the version it read");
         }
     }
 

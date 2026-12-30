@@ -13,6 +13,8 @@ public class SeasonRulesConfiguration : IEntityTypeConfiguration<SeasonRules>
         entity.HasKey(e => e.SeasonID);
         entity.Property(e => e.SeasonID).ValueGeneratedNever();
         entity.Property(e => e.Content).IsRequired();
+        // A save changes the row only while it is the version its writer read (WHERE Version = ...): two staff saving at once can't both win
+        entity.Property(e => e.Version).IsConcurrencyToken();
 
         // Gone with its season
         entity.HasOne<Season>()

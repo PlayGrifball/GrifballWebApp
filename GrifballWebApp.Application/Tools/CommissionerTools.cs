@@ -206,9 +206,9 @@ public class CommissionerTools
         var id = await Season(seasonID, SeasonPurpose.Upcoming, ct);
         try
         {
-            await _rules.PublishAsync(id, publish, ct);
+            await _rules.PublishCurrentAsync(id, publish, ct);
         }
-        catch (SeasonRefusedException e)
+        catch (Exception e) when (e is SeasonRefusedException or SeasonRulesConflictException)
         {
             // The service's own word for it, as the site says it
             throw new ToolException(e.Message);

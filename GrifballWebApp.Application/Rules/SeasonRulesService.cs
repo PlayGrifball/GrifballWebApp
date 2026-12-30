@@ -18,6 +18,12 @@ public sealed class SeasonRulesDto
 
     /// <summary>When they were published (UTC); null for a draft or none.</summary>
     public DateTime? PublishedAt { get; init; }
+
+    /// <summary>
+    /// Which version of the rules this is, for staff to send back with a save: it changes with every change, so a save of an older
+    /// version is refused (409). Null when the reader sees none.
+    /// </summary>
+    public Guid? Version { get; init; }
 }
 
 /// <summary>What staff save of a season's rules.</summary>
@@ -25,6 +31,16 @@ public sealed class SaveSeasonRulesRequest
 {
     /// <summary>The rich text, a JSON document as <see cref="SeasonRulesDto.Content"/>.</summary>
     public string? Content { get; init; }
+
+    /// <summary>The version the text was written from (<see cref="SeasonRulesDto.Version"/>); null when there were no rules yet.</summary>
+    public Guid? Version { get; init; }
+}
+
+/// <summary>What staff publish or unpublish a season's rules at.</summary>
+public sealed class SeasonRulesVersionRequest
+{
+    /// <summary>The version the page showed (<see cref="SeasonRulesDto.Version"/>).</summary>
+    public Guid? Version { get; init; }
 }
 
 /// <summary>Where staff start a season's rules from.</summary>
@@ -32,12 +48,20 @@ public sealed class CopySeasonRulesRequest
 {
     /// <summary>The season whose rules are copied.</summary>
     public int FromSeasonID { get; init; }
+
+    /// <summary>The version of this season's own rules that the copy replaces; null when it has none.</summary>
+    public Guid? Version { get; init; }
 }
+
+/// <summary>Someone else changed a season's rules since the writer read them (a 409): nothing was saved.</summary>
+public sealed class SeasonRulesConflictException() : Exception(SeasonRulesService.Conflict);
 
 /// <summary>
 /// A season's rules (<see cref="SeasonRules"/>): everyone reads them once published; staff write, publish, unpublish and copy
 /// them from another season. A refusal is a <see cref="SeasonRefusedException"/> (a rich text one a
-/// <see cref="GrifballWebApp.Domain.Shared.RichTextRuleException"/>), shown to the writer.
+/// <see cref="GrifballWebApp.Domain.Shared.RichTextRuleException"/>), shown to the writer. Staff change them against the version
+/// they read (<see cref="SeasonRulesDto.Version"/>): another's change since is a <see cref="SeasonRulesConflictException"/>, so
+/// the last save never silently wins.
 /// </summary>
 public sealed class SeasonRulesService(IApplicationDbContext context, TimeProvider? time = null)
 {
@@ -45,6 +69,7 @@ public sealed class SeasonRulesService(IApplicationDbContext context, TimeProvid
     public const string NoRulesToCopy = "That season has no rules to copy.";
     public const string CopyFromItself = "A season's rules can't be copied from the season itself.";
     public const string NoRulesYet = "This season has no rules yet: write them first.";
+    public const string Conflict = "Someone else changed these rules. Nothing was saved: your text is kept here.";
 
     private readonly TimeProvider _time = time ?? TimeProvider.System;
 
@@ -63,12 +88,15 @@ public sealed class SeasonRulesService(IApplicationDbContext context, TimeProvid
         => context.SeasonRules.AsNoTracking().AnyAsync(r => r.SeasonID == seasonID && r.PublishedAt != null, ct);
 
     /// <summary>
-    /// Saves the text: the first time as an unpublished draft, after that over the rules there (published or not).
+    /// Saves the text: the first time as an unpublished draft, after that over the rules there (published or not). Written from
+    /// <paramref name="version"/> (null: none were there); anything else is a <see cref="SeasonRulesConflictException"/>, two first
+    /// drafts at once included.
     /// </summary>
-    public async Task<SeasonRulesDto> WriteAsync(int seasonID, string? content, CancellationToken ct = default)
+    public async Task<SeasonRulesDto> WriteAsync(int seasonID, string? content, Guid? version, CancellationToken ct = default)
     {
         await RequireSeasonAsync(seasonID, ct);
         var rules = await context.SeasonRules.SingleOrDefaultAsync(r => r.SeasonID == seasonID, ct);
+        RequireVersion(rules, version);
         if (rules is null)
         {
             rules = SeasonRules.Draft(seasonID, content);
@@ -76,33 +104,42 @@ public sealed class SeasonRulesService(IApplicationDbContext context, TimeProvid
         }
         else
             rules.Edit(content);
-        await context.SaveChangesAsync(ct);
+        await SaveAsync(ct);
         return ToDto(rules);
     }
 
-    /// <summary>Shows the rules to everyone (<paramref name="published"/>), or takes them back to staff's alone.</summary>
-    public async Task<SeasonRulesDto> PublishAsync(int seasonID, bool published, CancellationToken ct = default)
+    /// <summary>Shows the rules to everyone (<paramref name="published"/>), or takes them back to staff's alone; at <paramref name="version"/>.</summary>
+    public async Task<SeasonRulesDto> PublishAsync(int seasonID, bool published, Guid? version, CancellationToken ct = default)
+    {
+        var rules = await ChangingAsync(seasonID, version, ct);
+        Change(rules, published);
+        await SaveAsync(ct);
+        return ToDto(rules);
+    }
+
+    /// <summary>
+    /// <see cref="PublishAsync"/> of the rules as they are: for a Discord command and the agents' tools, which show no version to
+    /// write from. A change made at the same moment is still a <see cref="SeasonRulesConflictException"/>.
+    /// </summary>
+    public async Task<SeasonRulesDto> PublishCurrentAsync(int seasonID, bool published, CancellationToken ct = default)
     {
         await RequireSeasonAsync(seasonID, ct);
-        var rules = await context.SeasonRules.SingleOrDefaultAsync(r => r.SeasonID == seasonID, ct)
-            ?? throw new SeasonRefusedException(NoRulesYet);
-        if (published)
-            rules.Publish(_time.GetUtcNow().UtcDateTime);
-        else
-            rules.Unpublish();
-        await context.SaveChangesAsync(ct);
+        var rules = await context.SeasonRules.SingleOrDefaultAsync(r => r.SeasonID == seasonID, ct) ?? throw new SeasonRefusedException(NoRulesYet);
+        Change(rules, published);
+        await SaveAsync(ct);
         return ToDto(rules);
     }
 
     /// <summary>
     /// Starts <paramref name="seasonID"/>'s rules from <paramref name="fromSeasonID"/>'s: a copy of the text as an unpublished
-    /// draft, in place of any it has. The two are apart from then on.
+    /// draft, in place of any it has (those at <paramref name="version"/>). The two are apart from then on.
     /// </summary>
-    public async Task<SeasonRulesDto> CopyAsync(int seasonID, int fromSeasonID, CancellationToken ct = default)
+    public async Task<SeasonRulesDto> CopyAsync(int seasonID, int fromSeasonID, Guid? version, CancellationToken ct = default)
     {
         await RequireSeasonAsync(seasonID, ct);
+        RequireVersion(await context.SeasonRules.AsNoTracking().SingleOrDefaultAsync(r => r.SeasonID == seasonID, ct), version);
         var rules = await CopyIntoAsync(seasonID, fromSeasonID, ct);
-        await context.SaveChangesAsync(ct);
+        await SaveAsync(ct);
         return ToDto(rules);
     }
 
@@ -127,6 +164,47 @@ public sealed class SeasonRulesService(IApplicationDbContext context, TimeProvid
         return rules;
     }
 
+    /// <summary>Whether the season has rules of its own, published or not: what a copy into it would replace.</summary>
+    public Task<bool> HasAsync(int seasonID, CancellationToken ct = default)
+        => context.SeasonRules.AsNoTracking().AnyAsync(r => r.SeasonID == seasonID, ct);
+
+    private async Task<SeasonRules> ChangingAsync(int seasonID, Guid? version, CancellationToken ct)
+    {
+        await RequireSeasonAsync(seasonID, ct);
+        var rules = await context.SeasonRules.SingleOrDefaultAsync(r => r.SeasonID == seasonID, ct) ?? throw new SeasonRefusedException(NoRulesYet);
+        RequireVersion(rules, version);
+        return rules;
+    }
+
+    private void Change(SeasonRules rules, bool published)
+    {
+        if (published)
+            rules.Publish(_time.GetUtcNow().UtcDateTime);
+        else
+            rules.Unpublish();
+    }
+
+    /// <summary>Refuses (<see cref="SeasonRulesConflictException"/>) a change from any version but the rules' own now; null: none there.</summary>
+    private static void RequireVersion(SeasonRules? rules, Guid? version)
+    {
+        if (rules?.Version != version)
+            throw new SeasonRulesConflictException();
+    }
+
+    /// <summary>Saves; a change made meanwhile by someone else (the row's version, or a first draft made at the same time) is a conflict.</summary>
+    private async Task SaveAsync(CancellationToken ct)
+    {
+        try
+        {
+            await context.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            // A concurrency conflict is one; so is a second first draft (the season's key is taken)
+            throw new SeasonRulesConflictException();
+        }
+    }
+
     private async Task RequireSeasonAsync(int seasonID, CancellationToken ct)
     {
         if (!await context.Seasons.AnyAsync(s => s.SeasonID == seasonID, ct))
@@ -139,5 +217,6 @@ public sealed class SeasonRulesService(IApplicationDbContext context, TimeProvid
         Content = rules.Content,
         IsPublished = rules.IsPublished,
         PublishedAt = rules.PublishedAt,
+        Version = rules.Version,
     };
 }

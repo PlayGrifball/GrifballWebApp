@@ -24,6 +24,9 @@ public class SeasonRulesToolsAndCommandsUnitTests : SqliteGrifballContextFixture
 
     private SeasonRulesService RulesService() => new(Db, _time);
 
+    /// <summary>The rules written by someone who read what is there (nothing, or the last version).</summary>
+    private async Task Write(int seasonID) => await RulesService().WriteAsync(seasonID, Rules, (await RulesService().GetAsync(seasonID, staff: true)).Version);
+
     private SeasonRulesTools Tools(ToolCaller? caller = null) => new(caller ?? ToolCaller.Anonymous, Seasons(), new SeasonVisibility(Db, _time), RulesService(), _urls);
 
     private async Task<Season> AddSeason(string name, bool announced = true)
@@ -41,8 +44,8 @@ public class SeasonRulesToolsAndCommandsUnitTests : SqliteGrifballContextFixture
     public async Task GetSeasonRules_ShowsThePublishedText_AsMarkdown_WithTheLinkToThePage()
     {
         var season = await AddSeason("Winter");
-        await RulesService().WriteAsync(season.SeasonID, Rules);
-        await RulesService().PublishAsync(season.SeasonID, true);
+        await Write(season.SeasonID);
+        await RulesService().PublishCurrentAsync(season.SeasonID, true);
 
         var rules = await Tools().GetSeasonRules(season.SeasonID);
         var relative = await Tools(new ToolCaller(null, []) { RelativeLinks = true }).GetSeasonRules();
@@ -61,7 +64,7 @@ public class SeasonRulesToolsAndCommandsUnitTests : SqliteGrifballContextFixture
     {
         var season = await AddSeason("Winter");
         var none = await Tools().GetSeasonRules(season.SeasonID);
-        await RulesService().WriteAsync(season.SeasonID, Rules);
+        await Write(season.SeasonID);
 
         var draftForAnyone = await Tools().GetSeasonRules(season.SeasonID);
         var draftForStaff = await Tools(new ToolCaller(5, Staff)).GetSeasonRules(season.SeasonID);
@@ -81,8 +84,8 @@ public class SeasonRulesToolsAndCommandsUnitTests : SqliteGrifballContextFixture
     {
         var season = await AddSeason("Winter");
         var hidden = await AddSeason("Hidden", announced: false);
-        await RulesService().WriteAsync(season.SeasonID, Rules);
-        await RulesService().PublishAsync(season.SeasonID, true);
+        await Write(season.SeasonID);
+        await RulesService().PublishCurrentAsync(season.SeasonID, true);
 
         var current = await Tools().GetSeasonRules();
 
@@ -101,7 +104,7 @@ public class SeasonRulesToolsAndCommandsUnitTests : SqliteGrifballContextFixture
         var season = await AddSeason("Winter");
         CommissionerTools StaffTools(ToolCaller caller) => new(caller, Seasons(), new SeasonVisibility(Db, _time), null!, null!, null!, null!, null!, null!, null!, RulesService());
         var none = await Assert.ThrowsAsync<ToolException>(() => StaffTools(new ToolCaller(5, Staff)).PublishSeasonRules(seasonID: season.SeasonID));
-        await RulesService().WriteAsync(season.SeasonID, Rules);
+        await Write(season.SeasonID);
 
         var published = await StaffTools(new ToolCaller(5, Staff)).PublishSeasonRules(seasonID: season.SeasonID);
         var publishedNow = (await RulesService().GetAsync(season.SeasonID, staff: false)).IsPublished;

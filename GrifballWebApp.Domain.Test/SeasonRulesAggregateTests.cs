@@ -105,4 +105,35 @@ public class SeasonRulesAggregateTests
             Assert.That(() => rules.CopyFrom(null!), Throws.TypeOf<ArgumentNullException>());
         }
     }
+
+    [Test]
+    public void EachChange_MakesANewVersion()
+    {
+        var rules = SeasonRules.Draft(7, Doc("one"));
+        var versions = new List<Guid> { rules.Version };
+
+        rules.Edit(Doc("two"));
+        versions.Add(rules.Version);
+        rules.Publish(At);
+        versions.Add(rules.Version);
+        rules.Unpublish();
+        versions.Add(rules.Version);
+        rules.CopyFrom(SeasonRules.Draft(3, Doc("other")));
+        versions.Add(rules.Version);
+
+        Assert.That(versions.Distinct().Count(), Is.EqualTo(5));
+    }
+
+    [Test]
+    public void ARefusedEdit_KeepsTheVersion_AndSoDoesAnUnchangedPublish()
+    {
+        var rules = SeasonRules.Draft(7, Doc("one"));
+        rules.Publish(At);
+        var version = rules.Version;
+
+        Assert.That(() => rules.Edit("nonsense"), Throws.TypeOf<RichTextRuleException>());
+        rules.Publish(At.AddDays(1));
+
+        Assert.That(rules.Version, Is.EqualTo(version));
+    }
 }

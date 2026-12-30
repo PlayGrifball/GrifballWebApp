@@ -311,20 +311,51 @@ internal sealed class EventOrganizerServiceUnitTests : ApplicationDbContextTests
     }
 
     [Test]
-    public async Task UpsertSeason_CopyRulesFromASeasonWithNone_IsRefused_AndSavesNothing()
+    public async Task UpsertSeason_CopyRulesFromASeasonWithNone_SavesTheSeason_AndCopiesNothing()
     {
         var sourceId = await _service.UpsertSeason(NewSeasonDto("Source"));
         var newDto = NewSeasonDto("Target");
         newDto.CopyFromSeasonID = sourceId;
         newDto.CopyRules = true;
+        newDto.CopyAvailability = true;
 
-        var ex = await Assert.ThrowsAsync<SeasonRefusedException>(() => _service.UpsertSeason(newDto));
+        var targetId = await _service.UpsertSeason(newDto);
 
-        Context.ChangeTracker.Clear();
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(ex!.Message, Is.EqualTo(Rules.SeasonRulesService.NoRulesToCopy));
-            Assert.That(await Context.Seasons.AnyAsync(s => s.SeasonName == "Target"), Is.False);
+            Assert.That(await Context.Seasons.AnyAsync(s => s.SeasonID == targetId), Is.True);
+            Assert.That(await Context.SeasonRules.AnyAsync(), Is.False);
+        }
+    }
+
+    [Test]
+    public async Task UpsertSeason_CopyRulesOverRulesTheSeasonHas_IsRefusedUnlessToldToReplaceThem()
+    {
+        var sourceId = await _service.UpsertSeason(NewSeasonDto("Source"));
+        var targetId = await _service.UpsertSeason(NewSeasonDto("Target"));
+        Context.SeasonRules.Add(SeasonRules.Draft(sourceId, RulesText.Replace("Test text", "Their text", StringComparison.Ordinal)));
+        var own = SeasonRules.Draft(targetId, RulesText);
+        own.Publish(new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        Context.SeasonRules.Add(own);
+        await Context.SaveChangesAsync();
+        var edit = NewSeasonDto("Target");
+        edit.SeasonID = targetId;
+        edit.CopyFromSeasonID = sourceId;
+        edit.CopyRules = true;
+
+        var refused = await Assert.ThrowsAsync<SeasonRefusedException>(() => _service.UpsertSeason(edit));
+        Context.ChangeTracker.Clear();
+        var kept = await Context.SeasonRules.SingleAsync(r => r.SeasonID == targetId);
+        edit.ReplaceRules = true;
+        await _service.UpsertSeason(edit);
+        Context.ChangeTracker.Clear();
+        var replaced = await Context.SeasonRules.SingleAsync(r => r.SeasonID == targetId);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(refused!.Message, Is.EqualTo(EventOrganizerService.RulesWouldBeReplaced));
+            Assert.That((kept.Content, kept.IsPublished), Is.EqualTo((RulesText, true)), "Nothing was replaced");
+            Assert.That((replaced.Content, replaced.IsPublished), Is.EqualTo((RulesText.Replace("Test text", "Their text", StringComparison.Ordinal), false)));
         }
     }
 
