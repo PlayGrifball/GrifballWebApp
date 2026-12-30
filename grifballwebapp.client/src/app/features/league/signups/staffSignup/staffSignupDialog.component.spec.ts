@@ -107,4 +107,29 @@ describe('StaffSignupDialogComponent', () => {
     expect(api.addSignupByStaff).not.toHaveBeenCalled();
     expect(dialogRef.close).toHaveBeenCalledOnceWith(false);
   });
+
+  it('searches for the player typed, picks one to add the signup for, and can pick another', async () => {
+    setup({ seasonID: 3, player: null });
+    const search = TestBed.inject(LeaderboardsService) as jasmine.SpyObj<LeaderboardsService>;
+    search.searchPlayers.and.returnValue(of([{ userID: 7, name: 'Ana', pastGamertag: null, matchedName: null, kind: 'Xbox', years: null }]));
+    jasmine.clock().install();
+    try {
+      await render();
+
+      component.search('An');
+      jasmine.clock().tick(300);
+      expect(search.searchPlayers).toHaveBeenCalledOnceWith({ query: 'An' });
+      expect(component.results().map(r => r.name)).toEqual(['Ana']);
+
+      component.pick(component.results()[0]);
+      expect(api.getSignupForStaff).toHaveBeenCalledWith(jasmine.objectContaining({ seasonID: 3, userID: 7 }));
+      expect(component.picked()).toBeTrue();
+      expect(component.query()).toBe('');
+
+      component.unpick();
+      expect(component.picked()).toBeFalse();
+    } finally {
+      jasmine.clock().uninstall();
+    }
+  });
 });

@@ -118,4 +118,13 @@ describe('StaffSignupStore', () => {
       jasmine.clock().uninstall();
     }
   });
+
+  it('keeps the name it was given when the answer has none, and takes an answer without times as having none', () => {
+    api.getSignupForStaff.and.returnValue(of(response({ personName: null, timeslots: undefined as unknown as SignupResponseDto['timeslots'] })));
+
+    store.load(3, 7, 'Searched');
+
+    expect(store.player()).toEqual({ userID: 7, name: 'Searched' });
+    expect(store.signup().timeslots).toEqual([]);
+  });
 });
