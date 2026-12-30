@@ -225,8 +225,9 @@ public class BidDraftCommandsHandler
     }
 
     /// <summary>The players (or captains) of the next draft's board whose name has <paramref name="input"/>, for an option's choices.</summary>
-    public async Task<List<ApplicationCommandOptionChoiceProperties>> Choices(string? input, ulong discordUserID, bool captains)
+    public async Task<List<ApplicationCommandOptionChoiceProperties>> Choices(string? input, ulong discordUserID, bool captains, string? season = null)
     {
+        _ = season;
         if (await _lookups.Season(null, SeasonPurpose.Upcoming, await _caller.Viewer(discordUserID)) is not int id)
             return [];
         var players = await _cache.GetOrCreateAsync($"bid-draft-choices:{id}", async ct => (await _bids.BoardAsync(id, ct))?.Players ?? [], ForAFewSeconds);

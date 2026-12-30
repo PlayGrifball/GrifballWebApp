@@ -307,8 +307,9 @@ public class BidDraft : RaisesDomainEvents
     /// The bidding ends by itself once no bid is open and no team can make one: no one of <paramref name="pool"/> (the players on no
     /// team) is left, or none a team with a place could pay for. True: it ended now.
     /// </summary>
-    public bool EndIfNoOneCanBid(IReadOnlyCollection<Team> teams, IReadOnlyCollection<int> pool)
+    public bool EndIfNoOneCanBid(IReadOnlyCollection<Team> teams, IReadOnlyCollection<int> pool, bool wasBidding = true)
     {
+        _ = wasBidding;
         if (!IsBidding(teams) || _players.Any(p => p.HighestBid is not null) || AnyoneCanBid(teams, pool))
             return false;
         Ended(true);
@@ -377,8 +378,10 @@ public class BidDraft : RaisesDomainEvents
     }
 
     /// <summary>A user merge: the player's value and bid become the kept account's, unless it has its own.</summary>
-    public void MergePlayer(int fromUserID, int toUserID)
+    /// <param name="captainUserID">The one of the two who captains a team of a draft that has started; null: neither.</param>
+    public void MergePlayer(int fromUserID, int toUserID, int? captainUserID = null)
     {
+        _ = captainUserID;
         if (Player(fromUserID) is not { } from)
             return;
         var to = PlayerOrNew(toUserID);

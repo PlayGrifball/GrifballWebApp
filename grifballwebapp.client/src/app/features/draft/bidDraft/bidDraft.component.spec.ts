@@ -70,9 +70,8 @@ describe('BidDraftComponent', () => {
 
     expect(text(el().querySelector('.money'))).toBe('Blues : 600 left of 600, 3 places to fill, next bid 580 at most');
     click('Bid on Ace');
-    type('Your bid on Bee', '75', 'change');
+    type('Your bid on Bee', '75', 'input');
     click('Bid on Bee');
-    type('Your bid on Bee', '', 'change');
     click('Bid on Bee');
 
     expect(store.bid.calls.allArgs()).toEqual([[11, 110, 2], [12, 75, 2], [12, 10, 2]]);
@@ -80,16 +79,65 @@ describe('BidDraftComponent', () => {
     expect(el().querySelector('mat-select')).toBeNull();
   });
 
+  /** Someone else's bid on Ace comes in: 200 now. */
+  const outbid = (board: BidDraftDto) => {
+    fixture.componentRef.setInput('board', { ...board, players: [{ ...board.players[0], highestBid: 200, lowestBid: 210 }] });
+    fixture.detectChanges();
+  };
+  const aceBid = () => el().querySelector<HTMLInputElement>('input[aria-label="Your bid on Ace"]')!;
+
   it('bids what was typed, not more, when someone bids meanwhile', () => {
     const board = bidDraft();
     render(board, 2);
-    type('Your bid on Ace', '120', 'change');
-    fixture.componentRef.setInput('board', { ...board, players: [{ ...board.players[0], highestBid: 120, lowestBid: 130 }] });
-    fixture.detectChanges();
+    type('Your bid on Ace', '120', 'input');
+    outbid(board);
 
     click('Bid on Ace');
 
     expect(store.bid).toHaveBeenCalledOnceWith(11, 120, 2);
+  });
+
+  it('leaves the box as it is typed in, whoever bids meanwhile', () => {
+    const board = bidDraft();
+    render(board, 2);
+    type('Your bid on Ace', '25', 'input');
+    outbid(board);
+    expect(aceBid().value).toBe('25');
+
+    type('Your bid on Ace', '250', 'input');
+    aceBid().dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter' }));
+
+    expect(store.bid).toHaveBeenCalledOnceWith(11, 250, 2);
+  });
+
+  it('keeps an emptied box empty, with no bid to make', () => {
+    const board = bidDraft();
+    render(board, 2);
+    type('Your bid on Ace', '', 'input');
+    outbid(board);
+
+    expect(aceBid().value).toBe('');
+    expect(aceBid().placeholder).toBe('210');
+    expect(el().querySelector<HTMLButtonElement>('button[aria-label="Bid on Ace"]')!.disabled).toBeTrue();
+    aceBid().dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter' }));
+    expect(store.bid).not.toHaveBeenCalled();
+  });
+
+  it('holds the number still from the moment the box is entered until it is left', () => {
+    const board = bidDraft();
+    render(board, 2);
+    const button = el().querySelector('button[aria-label="Bid on Ace"]');
+    aceBid().dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+    outbid(board);
+    expect(aceBid().value).toBe('110');
+    // On to its own button: the number read there is the one bid
+    aceBid().dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: button }));
+    fixture.detectChanges();
+    expect(aceBid().value).toBe('110');
+
+    aceBid().dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    fixture.detectChanges();
+    expect(aceBid().value).toBe('210');
   });
 
   it('has nothing to bid with on a player the captain leads, or with no place left', () => {
@@ -174,8 +222,23 @@ describe('BidDraftComponent', () => {
   });
 
   it('shows no one else the values to set', () => {
-    render(bidDraft({ stage: 'Waiting' }), 2);
+    render(bidDraft({ stage: 'Waiting', players: [bidPlayer(12, 'Bee')] }), 2);
     expect(text(el())).toBe('');
+  });
+
+  it('shows the open bids of a paused draft, which staff can take away', () => {
+    const board = bidDraft();
+    const paused: BidDraftDto = { ...board, stage: 'Waiting', players: board.players.map(p => ({ ...p, endsAt: null })) };
+    render(paused, 2);
+    expect(text(el().querySelector('h2'))).toBe('Open Bids');
+    expect(text(row('Ace'))).toBe('Ace 100 Reds Paused');
+    expect(row('Bee')).toBeUndefined();
+    expect(el().querySelectorAll('button, input')).toHaveSize(0);
+
+    TestBed.resetTestingModule();
+    render(paused, 99, true);
+    click('Take the bid on Ace away');
+    expect(store.removeBid).toHaveBeenCalledOnceWith(11);
   });
 
   it('says how long a bid stands', () => {

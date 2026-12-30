@@ -99,6 +99,21 @@ describe('SeasonEditComponent', () => {
     expect(availability.getAttribute('href')).toBe('/seasonAvailability/4');
   });
 
+  for (const width of [390, 700])
+    it(`keeps each hint within its field at ${width} px`, async () => {
+      el().style.display = 'block';
+      el().style.width = `${width}px`;
+      await render();
+
+      const spilled = Array.from(el().querySelectorAll('mat-form-field'))
+        .filter(field => {
+          const hint = field.querySelector('mat-hint');
+          return hint && hint.getBoundingClientRect().bottom > field.getBoundingClientRect().bottom + 1;
+        })
+        .map(field => field.querySelector('mat-label')!.textContent);
+      expect(spilled).toEqual([]);
+    });
+
   it('only shows the copy options when copying from another season', async () => {
     await render();
     expect(el().querySelectorAll('mat-checkbox')).toHaveSize(0);

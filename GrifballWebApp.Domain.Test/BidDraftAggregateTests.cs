@@ -350,6 +350,37 @@ public class BidDraftAggregateTests
     }
 
     [Test]
+    public void Clear_SaysTheOpenBidsAreGone()
+    {
+        var draft = BidDraft.Of(SeasonID);
+        var teams = TwoTeams();
+        draft.Bid(teams[0], teams, P1, 60, Start);
+        draft.SetValue(P2, 20, teams);
+
+        draft.Clear();
+
+        Assert.That(Events(draft).OfType<BidRemoved>().Select(e => e.UserID), Is.EqualTo(OnlyFirst));
+    }
+
+    [Test]
+    public void EndIfNoOneCanBid_SaysTheBiddingIsOpenAgain_WhenItWasNot()
+    {
+        var draft = BidDraft.Of(SeasonID);
+        var teams = TwoTeams();
+
+        var open = draft.EndIfNoOneCanBid(teams, OnlyFirst, wasBidding: true);
+        var nothing = Events(draft).Count;
+        var reopened = draft.EndIfNoOneCanBid(teams, OnlyFirst, wasBidding: false);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((open, reopened, draft.BiddingEnded), Is.EqualTo((false, false, false)));
+            Assert.That(nothing, Is.Zero);
+            Assert.That(Events(draft), Is.EqualTo(new List<IDomainEvent> { new BiddingEndedChanged(draft) }));
+        }
+    }
+
+    [Test]
     public void ATeamCopiedToAnotherSeason_LeavesThePricesBehind()
     {
         var team = TeamOf(1, CapA, 1);
@@ -494,6 +525,31 @@ public class BidDraftAggregateTests
         {
             Assert.That(draft.CanAfford(team, 580), Is.True);
             Assert.That(draft.CanAfford(team, 581), Is.False);
+        }
+    }
+
+    [Test]
+    public void MergePlayer_LeavesTheMoneyOfACaptainWhoseDraftHasStarted()
+    {
+        var draft = BidDraft.Of(SeasonID);
+        var teams = TwoTeams();
+        draft.SetValue(P1, 100, []);
+        draft.SetValue(P2, 300, []);
+        draft.SetValue(P3, 40, []);
+        draft.SetValue(P4, 50, []);
+        draft.Bid(teams[1], teams, P1, 200, Start);
+
+        // The account kept is the captain, with no value; then the captain is the one merged, with none, and with their own
+        draft.MergePlayer(P1, CapA, captainUserID: CapA);
+        draft.MergePlayer(CapB, P2, captainUserID: CapB);
+        draft.MergePlayer(P3, P4, captainUserID: P3);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((draft.ValueOf(CapA), draft.OpenBidOn(CapA)), Is.EqualTo(((int?)null, (BidDraftPlayer?)null)), "No bid on a captain either");
+            Assert.That(draft.ValueOf(P2), Is.Null);
+            Assert.That(draft.ValueOf(P4), Is.EqualTo(40));
+            Assert.That(draft.Players.Select(p => p.UserID), Is.EqualTo(new List<int> { P4 }));
         }
     }
 

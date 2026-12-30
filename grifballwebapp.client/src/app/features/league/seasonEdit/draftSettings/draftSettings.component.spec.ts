@@ -66,6 +66,20 @@ describe('DraftSettingsComponent', () => {
     fixture.componentInstance.draft().save(5);
   });
 
+  it("says a season's settings couldn't be loaded, and saves none in their place", async () => {
+    fixture.detectChanges();
+    http.expectOne('/api/seasons/5/draft/settings').flush(null, { status: 500, statusText: 'Error' });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const form = fixture.nativeElement as HTMLElement;
+    expect(form.querySelector('[role="alert"]')!.textContent).toContain("The draft settings couldn't be loaded");
+    expect(form.querySelector('mat-select')).toBeNull();
+    fixture.componentInstance.draft().patch({ draftType: 'Bid' });
+    fixture.componentInstance.draft().save(5);
+    http.expectNone('/api/seasons/5/draft/settings');
+  });
+
   it('starts a new season as a snake draft, with the rules of a bid draft to set once chosen', async () => {
     fixture.componentInstance.seasonID.set(0);
     await render();

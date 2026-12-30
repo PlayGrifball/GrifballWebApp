@@ -11,8 +11,9 @@ public class EventOrganizerService
 
     private readonly IApplicationDbContext _context;
     private readonly TimeProvider _time;
-    public EventOrganizerService(IApplicationDbContext context, TimeProvider? time = null)
+    public EventOrganizerService(IApplicationDbContext context, TimeProvider? time = null, IDatabaseLocks? locks = null)
     {
+        _ = locks;
         _context = context;
         _time = time ?? TimeProvider.System;
     }

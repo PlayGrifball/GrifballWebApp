@@ -62,6 +62,8 @@ public class BidDraftPostsTests : SqliteContextFixture
         await Teams().AddCaptain(new CaptainPlacementDto { SeasonID = _season.SeasonID, PersonID = _capB.Id, OrderNumber = 2 }, resortOnly: false);
         await Teams().LockCaptains(_season.SeasonID, @lock: true);
         await Context.Outbox.ExecuteDeleteAsync();
+        // As the draft left it: its captains locked
+        _season = await Context.Seasons.SingleAsync();
     }
 
     private Task<string> Bid(User captain, User player, int amount)
@@ -194,6 +196,70 @@ public class BidDraftPostsTests : SqliteContextFixture
         await Context.SaveChangesAsync();
 
         Assert.That(await Context.Outbox.CountAsync(m => m.Kind == DraftOutbox.Bid), Is.EqualTo(3));
+    }
+
+    [TestCase(true, "CapA is on deck")]
+    [TestCase(false, DraftOutbox.BiddingOpen)]
+    public async Task APickRemovedOrMoved_ThatEndsOrOpensTheBidding_SaysOnceWhatComesNext(bool ended, string next)
+    {
+        await Bids().EndBiddingAsync(_season.SeasonID, ended);
+        var (teamB, _) = await Read(_capB);
+        var (teamA, draft) = await Read(_capA);
+        await Context.Outbox.ExecuteDeleteAsync();
+        IDomainEvent[] commit = [new PlayerUndrafted(teamA, _ace.Id, _capA.Id), new PickMoved(teamA, teamB, _bee.Id, 1, _capA.Id, _capB.Id), new BiddingEndedChanged(draft)];
+
+        await Posts().Handle((PlayerUndrafted)commit[0], commit, CancellationToken.None);
+        await Posts().Handle((PickMoved)commit[1], commit, CancellationToken.None);
+        await Posts().Handle((BiddingEndedChanged)commit[2], commit, CancellationToken.None);
+
+        var posted = (await Queued()).ConvertAll(m => m.Content);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(posted.Count(p => p == next), Is.EqualTo(1));
+            Assert.That(posted[^1], Is.EqualTo(next));
+        }
+    }
+
+    [Test]
+    public async Task APlayerPickedForNoMoney_HasTheirMessageSaySo()
+    {
+        await Bid(_capA, _ace, 100);
+        await Bids().RemoveBidAsync(_season.SeasonID, _ace.Id);
+        await Context.Outbox.ExecuteDeleteAsync();
+        var (team, _) = await Read(_capB);
+
+        await Posts().Handle(new PlayerDrafted(team, _ace.Id, 1, _capB.Id), Commit, CancellationToken.None);
+        await Context.SaveChangesAsync();
+
+        Assert.That(await Context.Outbox.CountAsync(m => m.Kind == DraftOutbox.Bid), Is.EqualTo(1));
+    }
+
+    [Test]
+    public async Task ABidOfADraftNowDraftedInTurns_IsGoneFromItsMessage_WithTheButton()
+    {
+        await Bid(_capA, _ace, 100);
+        await Tell(_ace);
+        await Send(_ace);
+        await Teams().LockCaptains(_season.SeasonID, @lock: false);
+        await Bids().SetSettingsAsync(_season.SeasonID, new DraftSettingsDto { DraftType = DraftType.Snake });
+        await Tell(_ace);
+        await Send(_ace);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(_sent[^1].Message.Content, Is.EqualTo("**Ace**: no bid"));
+            Assert.That(_sent[^1].Message.Components!.Count(), Is.Zero);
+        }
+    }
+
+    [Test]
+    public async Task NoOneIsMentioned_ByWhatATeamIsCalled()
+    {
+        await Bid(_capA, _ace, 100);
+        await Tell(_ace);
+        await Send(_ace);
+
+        Assert.That(JsonSerializer.Serialize(_sent[0].Message.AllowedMentions), Is.EqualTo(JsonSerializer.Serialize(AllowedMentionsProperties.None)));
     }
 
     [Test]

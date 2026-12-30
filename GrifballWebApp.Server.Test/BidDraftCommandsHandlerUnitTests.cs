@@ -262,6 +262,29 @@ public class BidDraftCommandsHandlerUnitTests : SqliteGrifballContextFixture
         }
     }
 
+    [Test]
+    public async Task Choices_AreTheSeasonsPicked()
+    {
+        await Seed();
+        var now = DateTime.UtcNow;
+        var other = Season.Seed(seasonName: "Winter Pro").WithDates(signupsOpen: now.AddDays(-9), signupsClose: now.AddDays(-2), draftStart: now.AddDays(-1),
+            seasonStart: now.AddDays(8), seasonEnd: now.AddDays(60), publicAt: now.AddDays(-10));
+        Db.Seasons.Add(other);
+        await Db.SaveChangesAsync();
+        Db.SeasonSignups.Add(SeasonSignup.Seed(other.SeasonID, _staff.Id));
+        await Db.SaveChangesAsync();
+        await Bids().SetSettingsAsync(other.SeasonID, new DraftSettingsDto { DraftType = DraftType.Bid });
+
+        var next = await Handler().Choices("", CapAID, captains: false);
+        var picked = await Handler().Choices("", CapAID, captains: false, season: $"id:{other.SeasonID}");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(next.Select(p => p.Name), Is.EqualTo(AceAndBee));
+            Assert.That(picked.Select(p => p.Name), Is.EqualTo(new List<string> { "Staffer" }));
+        }
+    }
+
     private BidDraftController Controller(User? user)
     {
         var controller = new BidDraftController(Bids());

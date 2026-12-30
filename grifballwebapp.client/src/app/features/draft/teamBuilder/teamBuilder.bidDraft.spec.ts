@@ -87,6 +87,23 @@ describe('TeamBuilderComponent, a bid draft', () => {
     expect(bids.endBidding).toHaveBeenCalledOnceWith(false);
   });
 
+  it('says a draft under way is paused, not that it has yet to start', () => {
+    const status = () => text(el().querySelector('[role="status"]'));
+    const board = bidDraft({ stage: 'Waiting' });
+    render(board);
+    expect(status()).toBe('The draft is paused until the captains are locked');
+
+    // Nothing bid now, but a player bought
+    const noBids = board.players.map(p => ({ ...p, highestBid: null, teamID: null, endsAt: null }));
+    bids.board.set({ ...board, players: noBids, teams: board.teams.map(t => ({ ...t, bidsOut: 0, spent: 120 })) });
+    fixture.detectChanges();
+    expect(status()).toBe('The draft is paused until the captains are locked');
+
+    bids.board.set({ ...board, players: noBids, teams: board.teams.map(t => ({ ...t, bidsOut: 0 })) });
+    fixture.detectChanges();
+    expect(status()).toBe('The draft starts once the captains are locked');
+  });
+
   it('lets staff end the bidding, and says when the draft is over', () => {
     render(bidDraft());
     button('End Bidding')!.click();

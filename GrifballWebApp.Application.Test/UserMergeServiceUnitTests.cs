@@ -374,6 +374,32 @@ internal sealed class UserMergeServiceUnitTests : ApplicationDbContextTests
         Assert.That(merged.Players.Select(p => (p.UserID, p.Value)), Is.EqualTo(new List<(int, int?)> { (to.Id, 120) }));
     }
 
+    [TestCase(true, null)]
+    [TestCase(false, 120)]
+    public async Task Merge_IntoACaptain_LeavesTheirMoney_OnceTheDraftHasStarted(bool started, int? expected)
+    {
+        var (to, from) = await TwoUsers();
+        var season = Season.Seed(seasonName: "Bids").WithDates(seasonStart: DateTime.UtcNow, seasonEnd: DateTime.UtcNow.AddDays(30));
+        season.LockCaptains(started);
+        Context.Seasons.Add(season);
+        await Context.SaveChangesAsync();
+        var team = Team.Drafted(season.SeasonID, "Reds", to.Id, 1);
+        Context.Teams.Add(team);
+        await Context.SaveChangesAsync();
+        team.SetCaptain(to.Id);
+        var draft = BidDraft.Of(season.SeasonID);
+        draft.SetValue(from.Id, 120, []);
+        Context.BidDrafts.Add(draft);
+        await Context.SaveChangesAsync();
+        var locks = Substitute.For<GrifballWebApp.Application.Database.IDatabaseLocks>();
+
+        await new UserMergeService(Context, Substitute.For<ICurrentUserService>(), locks: locks).Merge(to.Id, from.Id);
+
+        Context.ChangeTracker.Clear();
+        await locks.Received(1).LockSeasonRowAsync(season.SeasonID, Arg.Any<CancellationToken>());
+        Assert.That((await Context.BidDrafts.Include(d => d.Players).SingleAsync()).ValueOf(to.Id), Is.EqualTo(expected));
+    }
+
     [Test]
     public async Task Signups_ForTheSameSeason_KeepTheTargets()
     {

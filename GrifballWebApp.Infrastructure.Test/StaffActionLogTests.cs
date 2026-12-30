@@ -100,6 +100,38 @@ public class StaffActionLogTests : SqliteContextFixture
         }
     }
 
+    [Test]
+    public async Task ASale_IsNoOnesStaffAction_WhoeverItWaitedFor()
+    {
+        var staff = await AddUser("Staff", "Commissioner");
+        var captain = await AddUser("Cap");
+        var player = await AddUser("Ace");
+        var id = (await AddSeason("Winter")).SeasonID;
+        foreach (var user in new[] { captain, player })
+            Context.SeasonSignups.Add(SeasonSignup.Seed(id, user.Id));
+        await Context.SaveChangesAsync();
+        var locks = new ContextDatabaseLocks(Context);
+        var bids = new GrifballWebApp.Application.Draft.BidDraftService(Context, locks, _time);
+        var teams = new GrifballWebApp.Application.Teams.TeamService(Context, locks, _time);
+        await bids.SetSettingsAsync(id, new GrifballWebApp.Application.Draft.DraftSettingsDto { DraftType = DraftType.Bid });
+        await teams.AddCaptain(new GrifballWebApp.Application.Teams.CaptainPlacementDto { SeasonID = id, PersonID = captain.Id, OrderNumber = 1 }, resortOnly: false);
+        await teams.LockCaptains(id, @lock: true);
+        await bids.BidAsync(id, new GrifballWebApp.Application.Draft.PlaceBidDto { PersonID = player.Id, Amount = 60 }, captain.Id);
+        _time.Advance(TimeSpan.FromMinutes(5));
+        _who.Id = staff.Id;
+
+        // Sells the last player first, which ends the bidding: neither is the staff member's doing
+        await teams.LockCaptains(id, @lock: false);
+
+        var actions = (await Logged()).ConvertAll(a => a.Action);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await Context.Teams.SelectMany(t => t.TeamPlayers).CountAsync(p => p.WinningBid == 60), Is.EqualTo(1));
+            Assert.That(actions, Has.Count.EqualTo(1));
+            Assert.That(actions, Has.None.EqualTo("Player drafted").And.None.EqualTo("Bidding ended or opened"));
+        }
+    }
+
     [TestCase("Commissioner")]
     [TestCase("Sysadmin")]
     public async Task AStaffMembersChange_IsLogged_WithWhoWhenWhatAndWhere(string role)

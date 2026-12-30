@@ -236,6 +236,53 @@ internal sealed class BidDraftServiceUnitTests : ApplicationDbContextTests
         Assert.That((await Board()).Players.Single(p => p.PersonID == P1).EndsAt, Is.EqualTo(ends));
     }
 
+    private Task Pick(int captain, int player)
+        => _teams.AddPlayerToTeam(new AddPlayerToTeamRequestDto { SeasonID = SeasonID, CaptainID = captain, PersonID = player }, Staff);
+
+    private Task Remove(int captain, int player)
+        => _teams.RemovePlayerFromTeam(new RemovePlayerFromTeamRequestDto { SeasonID = SeasonID, CaptainID = captain, PersonID = player });
+
+    [Test]
+    public async Task RemovingAPick_EndsTheBidding_WhenNoOneCanBidOnWhoIsLeft()
+    {
+        await StartDraft(teamSize: 2, locked: false);
+        await _service.SetValuesAsync(SeasonID, [.. new[] { CapA, P1, P2, P3 }.Select(p => new PlayerValueDto { PersonID = p, Value = 400 })]);
+        await _teams.LockCaptains(SeasonID, @lock: true);
+        // Every team full, for no money; then a free place its captain hasn't the money to fill
+        await Pick(CapA, P1);
+        await Pick(CapB, P2);
+        await Remove(CapA, P1);
+
+        var board = await Board();
+        Assert.That((board.Stage, board.BiddingEnded, board.OnDeckCaptainID), Is.EqualTo((BidDraftStage.PickingTheRest, true, (int?)CapA)));
+    }
+
+    [Test]
+    public async Task RemovingAPick_OpensTheBiddingAgain_WhenSomeoneCan()
+    {
+        await StartDraft(teamSize: 2);
+        await Pick(CapA, P1);
+        await Pick(CapB, P2);
+        var full = (await Board()).Stage;
+
+        await Remove(CapA, P1);
+
+        Assert.That((full, (await Board()).Stage), Is.EqualTo((BidDraftStage.PickingTheRest, BidDraftStage.Bidding)));
+    }
+
+    [Test]
+    public async Task AddCaptain_WhilePaused_TakesTheBidOnThemAway()
+    {
+        await StartDraft();
+        await Bid(CapA, P1, 100);
+        await _teams.LockCaptains(SeasonID, @lock: false);
+
+        await _teams.AddCaptain(new CaptainPlacementDto { SeasonID = SeasonID, PersonID = P1, OrderNumber = 3 }, resortOnly: false);
+
+        var board = await Board();
+        Assert.That((board.Players.Single(p => p.PersonID == P1).HighestBid, board.Teams.Single(t => t.CaptainID == CapA).BidsOut), Is.EqualTo(((int?)null, 0)));
+    }
+
     [Test]
     public async Task RemoveCaptain_WhilePaused_TakesTheTeamsBidWithIt()
     {
@@ -322,7 +369,8 @@ internal sealed class BidDraftServiceUnitTests : ApplicationDbContextTests
         await Bid(CapA, P1, 100);
         await _teams.LockCaptains(SeasonID, @lock: false);
         Context.ChangeTracker.Clear();
-        var organizer = new EventOrganizerService(Context, _time);
+        _locks.ClearReceivedCalls();
+        var organizer = new EventOrganizerService(Context, _time, _locks);
         var season = (await organizer.GetSeason(SeasonID))!;
         season.PublicAt = now.AddDays(-30);
         season.CopyFromSeasonID = 2;
@@ -335,6 +383,7 @@ internal sealed class BidDraftServiceUnitTests : ApplicationDbContextTests
         {
             Assert.That(board.Teams, Is.Empty);
             Assert.That(board.Players.Select(p => p.HighestBid), Is.All.Null);
+            await _locks.Received(1).LockSeasonRowAsync(SeasonID, Arg.Any<CancellationToken>());
         }
     }
 

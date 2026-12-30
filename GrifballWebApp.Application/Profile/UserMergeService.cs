@@ -41,8 +41,9 @@ public class UserMergeService : IUserMergeService
 
     /// <summary><paramref name="currentUser"/> is who a merge is audited as triggered by, when its options name nobody.
     /// A personal access token may merge, as its user: the audit record and Undo are the safety net.</summary>
-    public UserMergeService(IApplicationDbContext context, ICurrentUserService currentUser, TimeProvider? time = null)
+    public UserMergeService(IApplicationDbContext context, ICurrentUserService currentUser, TimeProvider? time = null, IDatabaseLocks? locks = null)
     {
+        _ = locks;
         _context = context;
         _time = time ?? TimeProvider.System;
         _currentUser = currentUser;
