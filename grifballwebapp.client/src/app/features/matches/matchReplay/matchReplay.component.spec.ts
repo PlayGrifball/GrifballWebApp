@@ -53,7 +53,7 @@ describe('MatchReplayComponent', () => {
             await whenMade;
             if (noScene) throw new Error('no WebGL');
             sceneCourts.push(court);
-            const scene = jasmine.createSpyObj<ReplayScene>('ReplayScene', ['show', 'score', 'look', 'flight', 'shot', 'film', 'drawUnseen', 'names', 'spartan', 'court', 'plainCourt', 'outlines', 'animations', 'ballModel', 'thruster', 'arms', 'firstPersonAnimations', 'hideMap', 'light', 'handles', 'bend', 'posed', 'unpose', 'dispose']);
+            const scene = jasmine.createSpyObj<ReplayScene>('ReplayScene', ['show', 'score', 'look', 'flight', 'shot', 'film', 'drawUnseen', 'onDrawn', 'names', 'spartan', 'court', 'plainCourt', 'outlines', 'animations', 'ballModel', 'thruster', 'arms', 'firstPersonAnimations', 'hideMap', 'light', 'handles', 'bend', 'posed', 'unpose', 'dispose']);
             scene.arms.and.resolveTo(true);
             scene.firstPersonAnimations.and.resolveTo(true);
             scene.animations.and.callFake(() => whenClips ?? Promise.resolve(true));
@@ -310,7 +310,7 @@ describe('MatchReplayComponent', () => {
     // Ana alone is alive at 0:12, and the ball lies where she left it
     const [moments, ball] = scenes[0].show.calls.mostRecent().args;
     expect(moments.map(m => m.player.name)).toEqual(['Ana']);
-    expect(ball).toEqual({ x: 100, y: 0 });
+    expect(ball).toEqual({ x: 100, y: 0, z: null, turn: null });
     expect(scenes[0].look).toHaveBeenCalledWith('orbit', null);
     expect(scenes[0].score.calls.mostRecent().args[0]).toEqual([1, 0]);
     // The flat view's own options are not offered here
