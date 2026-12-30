@@ -257,7 +257,11 @@ internal sealed class BidDraftServiceUnitTests : ApplicationDbContextTests
         await Remove(CapA, P1);
 
         var board = await Board();
-        Assert.That((board.Stage, board.BiddingEnded, board.OnDeckCaptainID), Is.EqualTo((BidDraftStage.PickingTheRest, true, (int?)CapA)));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((board.Stage, board.BiddingEnded, board.OnDeckCaptainID), Is.EqualTo((BidDraftStage.PickingTheRest, true, (int?)CapA)));
+            Assert.That(await Refusal(() => _service.EndBiddingAsync(SeasonID, ended: false)), Does.StartWith("No team can bid on a player that is left"));
+        }
     }
 
     [Test]
@@ -634,7 +638,7 @@ internal sealed class BidDraftServiceUnitTests : ApplicationDbContextTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That((board.Stage, board.BiddingEnded), Is.EqualTo((BidDraftStage.Over, true)));
-            Assert.That(await Refusal(() => _service.EndBiddingAsync(SeasonID, ended: false)), Does.StartWith("No team can bid on a player that is left"));
+            Assert.That(await Refusal(() => _service.EndBiddingAsync(SeasonID, ended: false)), Is.EqualTo(TeamService.DraftOver), "Everyone is on a team");
         }
     }
 
