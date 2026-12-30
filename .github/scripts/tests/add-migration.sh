@@ -79,7 +79,8 @@ git -C "$work/repo" config core.hooksPath /dev/null
 # prepare <expected exit: ok|fail> <what> <REF_TYPE> <BRANCH> <NAME> <REPLACE> [message regex]
 prepare() {
   local want=$1 what=$2 type=$3 branch=$4 name=$5 replace=$6 regex=${7:-}
-  if (cd "$work/repo" && REF_TYPE=$type BRANCH=$branch DEFAULT_BRANCH=master NAME=$name REPLACE=$replace "$scripts/add-migration-prepare.sh" origin/master) > "$work/out" 2>&1; then
+  : > "$work/prep-output"
+  if (cd "$work/repo" && GITHUB_OUTPUT=$work/prep-output MINE=${mine:-false} REF_TYPE=$type BRANCH=$branch DEFAULT_BRANCH=master NAME=$name REPLACE=$replace "$scripts/add-migration-prepare.sh" origin/master) > "$work/out" 2>&1; then
     [[ $want == ok ]] && ok "prepare: $what" || { bad "prepare: $what passed"; sed 's/^/  | /' "$work/out"; }
   else
     if [[ $want == fail && -z "$regex" ]] || { [[ $want == fail ]] && grep -Eq "^::error title=[^:]*::.*($regex)" "$work/out"; }; then ok "prepare: $what"
@@ -87,6 +88,8 @@ prepare() {
   fi
 }
 reset() { g checkout -q -f "$1"; g clean -fdq; }
+export RUNNER_TEMP=$work/runner; out=$RUNNER_TEMP/migration
+collect() { (cd "$work/repo" && GITHUB_STEP_SUMMARY=$work/summary GITHUB_OUTPUT=$work/gh-output node "$scripts/add-migration.mjs" collect --name "$1" --out "$out"); }
 
 g checkout -q -b feature
 prepare fail "a tag is refused" tag v1.0 AddUrl false 'started on a tag'
@@ -130,7 +133,8 @@ for p in "${projects[@]}"; do echo "// sibling" > "$work/repo/$(dir "$p")/202603
 g add -A; g commit -q -m "sibling migration"
 g push -q origin sibling:refs/heads/sibling; g fetch -q origin
 g checkout -q feature; g merge -q --no-ff -m "merge sibling" sibling
-prepare fail "a migration merged in from another unmerged branch is refused with replace, naming that branch" branch feature AddUrl true 'on origin/sibling also has'
+prepare fail "a migration merged in from another unmerged branch is refused with replace, naming that branch" branch feature AddUrl true 'on origin/sibling, a branch this one contains'
+mine=true; prepare fail "and confirming 'mine' does not change that: the clear case stays refused" branch feature AddUrl true 'on origin/sibling, a branch this one contains'; mine=false
 prepare fail "and without replace" branch feature AddUrl false 'another pull request.s migration'
 [[ -e "$work/repo/$(dir SqlServer)/20260301000000_Sibling.cs" && -e "$work/repo/$(dir Sqlite)/20260101000000_Own.cs" ]] && ok "prepare: nothing was removed" || bad "prepare: files removed"
 g reset -q --hard HEAD~1
@@ -159,13 +163,30 @@ reset remade
 # A branch stacked on another: the parent's commits are on the child's first-parent line, and on origin/parent
 g checkout -q -b parent origin/master; own_files Parent; g add -A; g commit -q -m "parent migration"
 g push -q origin parent:refs/heads/parent; g checkout -q -b child parent; echo c > "$work/repo/child.txt"; g add child.txt; g commit -q -m "child"; g fetch -q origin
-prepare fail "a stacked child is refused with replace, naming the parent's branch" branch child AddUrl true 'on origin/parent also has'
+prepare fail "a stacked child is refused with replace, naming the parent's branch" branch child AddUrl true 'on origin/parent, a branch this one contains'
+mine=true; prepare fail "the child stays refused with 'mine' too" branch child AddUrl true 'on origin/parent, a branch this one contains'; mine=false
 removed Parent && bad "prepare: the parent's migration was removed" || ok "prepare: the parent's migration stayed"
 g push -q origin child:refs/heads/child; g fetch -q origin; g checkout -q parent
-prepare fail "the parent itself is refused once a branch stacked on it exists, naming that branch" branch parent AddUrl true 'origin/child'
+prepare fail "the parent itself is refused once a branch stacked on it exists: the direction is unclear, and it says so, naming that branch" branch parent AddUrl true 'Git can.t tell.*origin/child|origin/child has commits.*Git can.t tell'
+removed Parent && bad "prepare: the parent's migration was removed without a confirmation" || ok "prepare: nothing was removed without the confirmation"
+mine=true; prepare ok "the parent can confirm 'These migrations are mine' and replace" branch parent AddUrl true; mine=false
+removed Parent && ok "prepare: and its migration was removed" || bad "prepare: the confirmed migration stayed"
+reset parent
+mine=true; prepare fail "'mine' is only for the unclear case: a name used on master is still refused" branch parent Initial true 'Initial exists'; mine=false
+reset parent
 g push -q origin --delete child; g fetch -q --prune origin
+reset parent
 prepare ok "the parent is fine again once the stacked branch is gone" branch parent AddUrl true
 reset parent
+# A child stacked on a parent whose migration was remade in a merge commit: only that merge commit adds the files, so a log that skips merges would call them the child's own
+g checkout -q -b rparent origin/master; echo a > "$work/repo/note3.txt"; g add note3.txt; g commit -q -m "start"
+g checkout -q -b rparent-side; echo s > "$work/repo/side3.txt"; g add side3.txt; g commit -q -m "side"
+g checkout -q rparent; echo r >> "$work/repo/note3.txt"; g commit -q -am "r"; g merge -q --no-commit --no-ff rparent-side > /dev/null 2>&1 || true
+own_files Rparent; g add -A; g commit -q -m "merge, with the migration made again"
+g push -q origin rparent:refs/heads/rparent; g checkout -q -b rchild rparent; echo c > "$work/repo/child3.txt"; g add child3.txt; g commit -q -m "child"; g fetch -q origin
+prepare fail "a child of a branch that remade its migration in a merge commit is refused, naming the parent" branch rchild AddUrl true 'on origin/rparent, a branch this one contains'
+reset rchild
+
 # A plain branch: its own migration is its own
 g checkout -q -b plain origin/master; own_files Plain; g add -A; g commit -q -m "plain migration"
 prepare ok "a plain branch with its own migration, replace" branch plain AddUrl true
@@ -177,6 +198,14 @@ g commit -q -m "delete the migration files by hand"
 prepare ok "no migration of its own, replace off, a stale snapshot" branch plain AddUrl false
 stale=1; for p in "${projects[@]}"; do [[ "$(cat "$work/repo/$(dir "$p")/GrifballContextModelSnapshot.cs")" == "// master snapshot" ]] || stale=0; done
 [[ $stale == 1 ]] && ok "prepare: the stale snapshots are put back to master's" || bad "prepare: a stale snapshot was kept"
+grep -q '^::warning title=Stale snapshots' "$work/out" && grep -q '^stale_fix=git checkout origin/master -- .*SqlServer.*Postgres.*Sqlite\|^stale_fix=git checkout origin/master -- .*Migrations' "$work/prep-output" \
+  && ok "prepare: a stale snapshot is warned about, with the git command that puts them back" || { bad "prepare: no stale warning"; cat "$work/out" "$work/prep-output"; }
+# ... and when the run then finds no model change, the summary and a warning say the branch keeps them
+(cd "$work/repo" && STUB_UP= PATH="$work/bin:$PATH" "$scripts/add-migration-run.sh" Nothing) > /dev/null 2>&1
+rm -rf "$out"; : > "$work/summary"; : > "$work/gh-output"
+if STALE_FIX=$(sed -n 's/^stale_fix=//p' "$work/prep-output") collect Nothing > "$work/out" 2>&1 && grep -qx 'changed=false' "$work/gh-output" \
+  && grep -q '^::warning title=Stale snapshots' "$work/out" && grep -q 'git checkout origin/master -- ' "$work/summary" && grep -q 'snapshots are stale' "$work/summary"; then ok "collect: no change on a branch with stale snapshots says so, with the command"
+else bad "collect: stale snapshots with no change"; cat "$work/out" "$work/summary"; fi
 reset feature
 
 # Behind master: master gains a migration the branch lacks

@@ -93,7 +93,10 @@ function main(argv) {
   const write = (file, text) => { if (process.env[file]) appendFileSync(process.env[file], text); };
 
   if (ups.every(u => u.empty)) {
-    const text = `## Migration ${name}\n\nThe model has no change since master: the migration's Up and Down are empty in all three projects, so nothing was committed. If the branch's own migration was meant to be replaced, it was left as it is.\n`;
+    const fix = process.env.STALE_FIX;
+    const stale = fix ? `\n**The branch's snapshots are stale.** They differ from master's although the branch has no migration of its own, so this run only used master's copies and the branch keeps its own. Put them back with:\n\n\`\`\`sh\n${fix}\n\`\`\`\n\nThen commit and push.\n` : '';
+    if (fix) console.log(`::warning title=Stale snapshots on the branch::Nothing was committed, but the branch's snapshots are stale: ${escapeAnnotation(fix)}`);
+    const text = `## Migration ${name}\n\nThe model has no change since master: the migration's Up and Down are empty in all three projects, so nothing was committed. If the branch's own migration was meant to be replaced, it was left as it is.\n${stale}`;
     console.log(text);
     write('GITHUB_STEP_SUMMARY', text);
     write('GITHUB_OUTPUT', 'changed=false\n');

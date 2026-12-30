@@ -10,6 +10,9 @@ name: Add migration
 # with one was merged (merge master into the branch first). Migrations master has are never touched. A model with no change
 # commits nothing. The scripts and what they check: .github/scripts/add-migration*, tested by .github/scripts/tests/add-migration.sh.
 #
+# A migration that a branch stacked on this one (or one that merged this one in) also has is refused unless "mine" is ticked:
+# git can't tell whose it is. It covers only that case; one another branch this one contains has stays refused.
+#
 # "replace" throws away hand edits to the branch's own migrations: they are deleted, and a new one is generated from the
 # model. Put any hand-written SQL or edited Up/Down back into the new migration afterwards.
 #
@@ -40,6 +43,11 @@ on:
         required: false
         default: false
         type: boolean
+      mine:
+        description: These migrations are mine (only when another branch stacked on this one, or that merged it, has them and the run asks)
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -66,12 +74,14 @@ jobs:
           fetch-depth: 0
 
       - name: Check the branch and the name
+        id: prepare
         env:
           REF_TYPE: ${{ github.ref_type }}
           BRANCH: ${{ github.ref_name }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           NAME: ${{ inputs.name }}
           REPLACE: ${{ inputs.replace }}
+          MINE: ${{ inputs.mine }}
         run: |
           set -euo pipefail
           .github/scripts/add-migration-prepare.sh "origin/$DEFAULT_BRANCH"
@@ -90,6 +100,7 @@ jobs:
         id: collect
         env:
           NAME: ${{ inputs.name }}
+          STALE_FIX: ${{ steps.prepare.outputs.stale_fix }}
         run: node .github/scripts/add-migration.mjs collect --name "$NAME" --out "$RUNNER_TEMP/migration"
 
       - name: Upload the migration files

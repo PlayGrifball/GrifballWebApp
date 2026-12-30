@@ -776,13 +776,17 @@ A pull request adds at most one migration per project (`.github/scripts/check-on
 
 - **Replace throws away hand edits.** The branch's own migrations are deleted and a new one is generated from the model, so
   any hand-written SQL or edited `Up`/`Down` in them is gone: put it back into the new migration afterwards.
-- A migration that a commit on another branch of the repository also has is that pull request's, and is refused, with and
-  without `replace` (the message names the branch): you merged another unmerged branch in, or your branch is stacked on
-  one. A branch stacked on yours triggers it too: once a branch made from yours is pushed, yours has commits it shares. Wait
-  until the other pull request is merged, then merge master into your branch, or delete the stacked branch. A migration made
-  on the branch itself and pulled back with an ordinary `git pull` is still the branch's own.
+- A migration that a commit on another branch of the repository also has is refused, with and without `replace` (the
+  message names the branch). When that branch is one yours contains (you merged another unmerged branch in, or yours is
+  stacked on it) the migration is that pull request's: wait until it is merged, then merge master into your branch. When
+  that branch has commits yours lacks (a branch stacked on yours, or one that merged yours in) git can't tell whose the
+  migration is, so the run asks: tick **These migrations are mine** (`-f mine=true`) if they are your branch's own (the
+  usual case: someone stacked a branch on yours). It covers only that unclear case; the clear one stays refused. A
+  migration made on the branch itself and pulled back with an ordinary `git pull` is still the branch's own.
 - When the branch has no migration of its own (or `replace` removed it), each snapshot is put back to master's, so a
-  snapshot left changed by hand can't hide the branch's model changes.
+  snapshot left changed by hand can't hide the branch's model changes. That is done in the run's checkout only: if the run
+  then finds no model change and commits nothing, the branch keeps its stale snapshots. The run says so in a warning and in
+  its summary, with the command: `git checkout origin/master -- <the three snapshots>`, then commit and push.
 - Folding two or more of the branch's migrations into one works the same way: `replace` removes them all.
 
 The commit is made by GitHub's `createCommitOnBranch` (verified, only onto the commit the run started on: if the branch
