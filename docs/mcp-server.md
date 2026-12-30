@@ -68,7 +68,7 @@ the channel, so it uses the public view whoever asks (`ToolCaller.InPublic`, #43
 | `get_season_signups` | Who signed up |
 | `get_season_availability` | The times a season's matches can be played, in UTC (the next season to start by default; `/availability show` too) |
 | `suggest_draft_picks` | The draft's suggested picks for a team (the one on deck by default; the next season to start), each with its score and why |
-| `get_bid_draft` | A bid draft as its board shows it: the rules, each captain's money, and the players still up with their highest bids (the next season to start by default) |
+| `get_bid_draft` | A bid draft as its board shows it: the rules, each team's money, and the players still up with their highest bids (the next season to start by default) |
 | `get_season_bracket` | The playoff bracket |
 | `get_season_rules` | A season's rules as Markdown, with the link to the page (staff also get a draft, marked); none yet says so ([season rules](season-rules.md)) |
 | `get_team` | A team's season, record, titles and roster |
@@ -124,7 +124,8 @@ done by someone (a schedule applied, a job paused) is the token's user name (`To
 | `seed_season_bracket` | Commissioner, Sysadmin | Seeds the bracket by the standings |
 | `set_captains_locked` | Commissioner, Sysadmin | Locks or unlocks the draft's captains |
 | `set_draft_settings` | Commissioner, Sysadmin | How a season is drafted (in turns or by bids), and a bid draft's rules |
-| `set_player_value` | Commissioner, Sysadmin | What a player or captain of a bid draft is worth |
+| `set_team_money` | Commissioner, Sysadmin | A team's money in a bid draft (none given: the season's amount) |
+| `set_player_value` | Commissioner, Sysadmin | What a player of a bid draft is worth: the lowest bid on them |
 | `place_bid` | Player, Commissioner, Sysadmin | A bid on a player: a captain's own, or staff's for a captain (this server alone: the chats give a player no tool that changes data) |
 | `remove_bid` | Commissioner, Sysadmin | Takes the highest bid on a player away |
 | `set_bidding_ended` | Commissioner, Sysadmin | Ends a bid draft's bidding, or opens it again |

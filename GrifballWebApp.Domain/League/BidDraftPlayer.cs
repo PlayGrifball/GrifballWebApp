@@ -18,7 +18,7 @@ public class BidDraftPlayer
 
     public int SeasonID { get; private set; }
     public int UserID { get; private set; }
-    /// <summary>A captain's comes out of their money; any other player's is the lowest bid on them. Null: none set.</summary>
+    /// <summary>The lowest bid on the player; null: none set. A captain has none.</summary>
     public int? Value { get; private set; }
     /// <summary>The highest bid, while the player is up; null: none.</summary>
     public int? HighestBid { get; private set; }

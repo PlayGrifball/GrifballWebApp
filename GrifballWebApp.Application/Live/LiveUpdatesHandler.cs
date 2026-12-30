@@ -56,6 +56,7 @@ public static class LiveChanges
         PickMoved e => OfTeam(e.From, [e.UserID]).Concat(All(T.Team(e.To.TeamID))),
         BidDraftRulesChanged e => All(T.Draft(e.Draft.SeasonID)),
         PlayerValueChanged e => All(T.Draft(e.Draft.SeasonID)),
+        TeamMoneyChanged e => All(T.Draft(e.Draft.SeasonID)),
         BidPlaced e => All(T.Draft(e.Draft.SeasonID)),
         BidRemoved e => All(T.Draft(e.Draft.SeasonID)),
         BiddingEndedChanged e => All(T.Draft(e.Draft.SeasonID)),

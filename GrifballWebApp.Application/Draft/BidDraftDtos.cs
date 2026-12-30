@@ -6,7 +6,7 @@ namespace GrifballWebApp.Application.Draft;
 public sealed class DraftSettingsDto
 {
     public required DraftType DraftType { get; init; }
-    /// <summary>Every captain's money, before their own value comes out of it.</summary>
+    /// <summary>Each team's money, unless staff typed another for it on the draft board.</summary>
     public int Budget { get; init; } = BidDraft.DefaultRules.Budget;
     /// <summary>How many players a team buys up to, its captain counted.</summary>
     public int TeamSize { get; init; } = BidDraft.DefaultRules.TeamSize;
@@ -14,12 +14,10 @@ public sealed class DraftSettingsDto
     public int MinimumRaise { get; init; } = BidDraft.DefaultRules.MinimumRaise;
     /// <summary>How long the highest bid must stand to win.</summary>
     public int BidSeconds { get; init; } = BidDraft.DefaultRules.BidSeconds;
-    /// <summary>How many of the players nobody bought each team may pick once the bidding is over.</summary>
-    public int ExtraPicks { get; init; } = BidDraft.DefaultRules.ExtraPicks;
 
     /// <summary>The bid draft's rules among them.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
-    public BidDraftRules Rules => new(Budget, TeamSize, MinimumBid, MinimumRaise, BidSeconds, ExtraPicks);
+    public BidDraftRules Rules => new(Budget, TeamSize, MinimumBid, MinimumRaise, BidSeconds);
 }
 
 /// <summary>A season's bid draft as its board shows it.</summary>
@@ -35,34 +33,40 @@ public sealed class BidDraftDto
     /// <summary>The server's time as this was read, which the bids' ends are counted down from.</summary>
     public required DateTime Now { get; init; }
     public required List<BidTeamDto> Teams { get; init; }
-    /// <summary>The players on no team, then the captains (for their values).</summary>
+    /// <summary>The players on no team.</summary>
     public required List<BidPlayerDto> Players { get; init; }
+    /// <summary>What staff are told before they lock the captains, in numbers (<see cref="BidDraft.CheckBeforeLocking"/>); none once they are locked.</summary>
+    public required IReadOnlyList<string> BeforeLocking { get; init; }
 }
 
-/// <summary>A captain's money.</summary>
+/// <summary>A team's money.</summary>
 public sealed class BidTeamDto
 {
     public required int TeamID { get; init; }
     public required int CaptainID { get; init; }
+    public required string CaptainName { get; init; }
     public required string TeamName { get; init; }
-    /// <summary>What they began with, their own value taken off.</summary>
+    /// <summary>What the team began with.</summary>
     public required int Budget { get; init; }
+    /// <summary>What staff typed as the team's money; null: it has the season's amount.</summary>
+    public required int? TypedMoney { get; init; }
+    /// <summary>The team has a new captain since its money was set: staff are asked to check it.</summary>
+    public required bool CheckMoney { get; init; }
     public required int Spent { get; init; }
-    /// <summary>What their open bids hold.</summary>
+    /// <summary>What its open bids hold.</summary>
     public required int BidsOut { get; init; }
     public required int Left { get; init; }
     public required int PlacesLeft { get; init; }
-    /// <summary>The most their next bid may be: what is left, less the lowest bid for each other place.</summary>
+    /// <summary>The most its next bid may be: what is left, less the lowest bid for each other place.</summary>
     public required int HighestNextBid { get; init; }
 }
 
-/// <summary>A player of a bid draft: still up, or a captain.</summary>
+/// <summary>A player of a bid draft, on no team yet.</summary>
 public sealed class BidPlayerDto
 {
     public required int PersonID { get; init; }
     public required string Name { get; init; }
-    public required bool IsCaptain { get; init; }
-    /// <summary>What staff say they are worth; null: nothing set.</summary>
+    /// <summary>What staff say they are worth, the lowest bid on them; null: nothing set.</summary>
     public required int? Value { get; init; }
     /// <summary>The lowest bid they take now.</summary>
     public required int LowestBid { get; init; }
@@ -71,6 +75,13 @@ public sealed class BidPlayerDto
     public required int? TeamID { get; init; }
     /// <summary>When the bid wins them; null: no bid, or the draft is paused.</summary>
     public required DateTime? EndsAt { get; init; }
+}
+
+/// <summary>A team's money as staff typed it; null: the season's amount.</summary>
+public sealed class TeamMoneyDto
+{
+    public required int TeamID { get; init; }
+    public int? Money { get; init; }
 }
 
 /// <summary>What staff say a player is worth; a null value takes it away.</summary>

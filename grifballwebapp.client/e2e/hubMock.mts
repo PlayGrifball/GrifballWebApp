@@ -9,7 +9,7 @@
 // liveHubReplies answers them (no topic refused; a site of one guest). The client negotiates first
 // (core/signalr/hubLifecycle.ts), so this answers the negotiate offering WebSockets, then accepts the
 // WebSocket, completes the JSON Hub Protocol handshake and keeps the connection alive with pings.
-// e2e/zoneless.spec.ts's live test mocks the same hub at the Playwright page.route/routeWebSocket
+// e2e/liveHubRoute.mts mocks the same hub at the Playwright page.route/routeWebSocket
 // level (for a test that pushes a change down it); the two can't share the transport (this one
 // speaks raw HTTP upgrade + WebSocket frames for a real socket, that one intercepts in the browser),
 // but they share the record separator, the negotiate and the invocation answers below.

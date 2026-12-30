@@ -24,6 +24,7 @@ public class FormerTeamPlayer : AuditableEntity
         JoinedBy = player.JoinedBy,
         DraftRound = player.DraftRound,
         DraftPick = player.DraftPick,
+        WinningBid = player.WinningBid,
         LeftAt = leftAt,
         LeftBecause = why,
     };
@@ -42,6 +43,8 @@ public class FormerTeamPlayer : AuditableEntity
     public int? DraftRound { get; private set; }
     /// <inheritdoc cref="TeamPlayer.DraftPick"/>
     public int? DraftPick { get; private set; }
+    /// <inheritdoc cref="TeamPlayer.WinningBid"/>
+    public int? WinningBid { get; private set; }
     /// <summary>When the player left the team (UTC).</summary>
     public DateTime LeftAt { get; private set; }
     public RosterLeave LeftBecause { get; private set; }

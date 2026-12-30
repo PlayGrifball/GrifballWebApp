@@ -2,7 +2,7 @@ import type { HttpErrorResponse } from '@angular/common/http';
 import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import type { BidDraftDto, BidTeamDto, DraftCareer, DraftLiveDto, PlayerValueDto } from '@api/models';
+import type { BidDraftDto, BidTeamDto, DraftCareer, DraftLiveDto, PlayerValueDto, TeamMoneyDto } from '@api/models';
 import { BidDraftService } from '@api/services/bid-draft.service';
 import { TeamsService } from '@api/services/teams.service';
 import { liveData } from '@core/live/liveReload';
@@ -107,6 +107,11 @@ export class BidDraftStore {
   /** Staff take the highest bid on a player away. */
   removeBid(personID: number): void {
     this.send('Bid not taken away', this.api.removeBid({ seasonID: this.seasonID(), body: { personID } }));
+  }
+
+  /** Staff set teams' money (null: the season's amount); `saved` once it is. */
+  setMoney(money: TeamMoneyDto[], saved: () => void): void {
+    this.send('Money not saved', this.api.setTeamMoney({ seasonID: this.seasonID(), body: money }), saved);
   }
 
   /** Staff set what players are worth; `saved` once they are. */

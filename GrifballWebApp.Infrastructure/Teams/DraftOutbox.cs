@@ -107,7 +107,7 @@ public static class DraftOutbox
         var onDeck = await teams.OnDeck(seasonId, ct);
         if (onDeck is null && bids is not null)
         {
-            // Every team has all it may pick
+            // No player is left
             await outbox.EnqueueAsync(OnDeck, new DraftOnDeckPayload(seasonId, [new DraftMessage(Completed, [])]), Group(seasonId), ct);
             return;
         }

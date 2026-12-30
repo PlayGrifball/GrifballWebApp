@@ -7,7 +7,7 @@ import type { DraftSettingsDto } from '@api/models';
 import { DraftSettingsStore } from './draftSettings.store';
 
 /** A new season's draft: in turns, and the rules a bid draft of it starts with (the server's defaults). */
-const newDraft = (): DraftSettingsDto => ({ draftType: 'Snake', budget: 600, teamSize: 4, minimumBid: 10, minimumRaise: 10, bidSeconds: 300, extraPicks: 1 });
+const newDraft = (): DraftSettingsDto => ({ draftType: 'Snake', budget: 600, teamSize: 4, minimumBid: 10, minimumRaise: 10, bidSeconds: 300 });
 
 /** The season editor's draft section: in turns or by bids, and a bid draft's rules. Saved with the season ({@link save}). */
 @Component({

@@ -110,37 +110,14 @@
 <app-draft-helper [seasonID]="board().seasonID" [draftKey]="helperKey()" [teamID]="team.teamID" />
 }
 
-@if (board().stage === 'Waiting' && isStaff()) {
-<h2 class="hud-h2">Player Values</h2>
+@if (board().stage === 'PickingTheRest') {
+<h2 class="hud-h2">Players Left</h2>
 <p class="hud-muted">
-  A captain's value comes out of their {{ rules().budget }}. Any other player's is the lowest bid on them; leave it empty for {{ rules().minimumBid }}.
+  The bidding is over. The captains pick the players left in turn, for no money, until none are left: the team with the fewest players
+  first, then the one with the most money left, then the captains' order.
 </p>
-@if (beforeLocking().length > 0) {
-<div class="warning" role="status">
-  <strong>Check before locking the captains</strong>
-  <ul>
-    @for (line of beforeLocking(); track line) {
-    <li>{{ line }}</li>
-    }
-  </ul>
-  <span class="hud-muted">Locking them is still allowed.</span>
-</div>
 }
-<ul class="players values">
-  @for (player of board().players; track player.personID) {
-  <li class="player">
-    <div class="who">
-      {{ player.name }}
-      @if (player.isCaptain) {
-      <span class="hud-label hud-label--gold">Captain</span>
-      }
-    </div>
-    <div class="act">
-      <input class="number" type="number" min="0" [max]="rules().budget" [attr.aria-label]="'Value of ' + player.name"
-             [value]="value(player) ?? ''" (input)="typeValue(player, $event)">
-    </div>
-  </li>
-  }
-</ul>
-<button mat-flat-button type="button" [disabled]="!valuesChanged()" (click)="saveValues()">Save Values</button>
+
+@if (isStaff() && board().stage !== 'Over') {
+<app-bid-setup [board]="board()" />
 }

@@ -997,12 +997,84 @@
         ]
       }
     },
+    "/seasons/{seasonID}/draft/money": {
+      "post": {
+        "tags": [
+          "BidDraft"
+        ],
+        "summary": "Sets teams' money (null: the season's amount), never less than a team has spent and bid; only while the captains are unlocked.",
+        "operationId": "SetTeamMoney",
+        "parameters": [
+          {
+            "name": "seasonID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/TeamMoneyDto"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
     "/seasons/{seasonID}/draft/values": {
       "post": {
         "tags": [
           "BidDraft"
         ],
-        "summary": "Sets what players are worth: a captain's value comes out of their money, any other player's is the lowest bid on them.",
+        "summary": "Sets what players are worth: the lowest bid on them.",
         "operationId": "SetPlayerValues",
         "parameters": [
           {
@@ -16171,6 +16243,7 @@
       },
       "BidDraftDto": {
         "required": [
+          "beforeLocking",
           "biddingEnded",
           "now",
           "onDeckCaptainID",
@@ -16228,7 +16301,14 @@
             "items": {
               "$ref": "#/components/schemas/BidPlayerDto"
             },
-            "description": "The players on no team, then the captains (for their values)."
+            "description": "The players on no team."
+          },
+          "beforeLocking": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What staff are told before they lock the captains, in numbers (GrifballWebApp.Domain.League.BidDraft.CheckBeforeLocking(System.Collections.Generic.IReadOnlyCollection{GrifballWebApp.Domain.League.Team},System.Int32)); none once they are locked."
           }
         },
         "additionalProperties": false,
@@ -16248,7 +16328,6 @@
         "required": [
           "endsAt",
           "highestBid",
-          "isCaptain",
           "lowestBid",
           "name",
           "personID",
@@ -16264,12 +16343,9 @@
           "name": {
             "type": "string"
           },
-          "isCaptain": {
-            "type": "boolean"
-          },
           "value": {
             "type": "integer",
-            "description": "What staff say they are worth; null: nothing set.",
+            "description": "What staff say they are worth, the lowest bid on them; null: nothing set.",
             "format": "int32",
             "nullable": true
           },
@@ -16297,19 +16373,22 @@
           }
         },
         "additionalProperties": false,
-        "description": "A player of a bid draft: still up, or a captain."
+        "description": "A player of a bid draft, on no team yet."
       },
       "BidTeamDto": {
         "required": [
           "bidsOut",
           "budget",
           "captainID",
+          "captainName",
+          "checkMoney",
           "highestNextBid",
           "left",
           "placesLeft",
           "spent",
           "teamID",
-          "teamName"
+          "teamName",
+          "typedMoney"
         ],
         "type": "object",
         "properties": {
@@ -16321,13 +16400,26 @@
             "type": "integer",
             "format": "int32"
           },
+          "captainName": {
+            "type": "string"
+          },
           "teamName": {
             "type": "string"
           },
           "budget": {
             "type": "integer",
-            "description": "What they began with, their own value taken off.",
-            "format": "int32"
+            "format": "int32",
+            "description": "What the team began with."
+          },
+          "typedMoney": {
+            "type": "integer",
+            "format": "int32",
+            "description": "What staff typed as the team's money; null: it has the season's amount.",
+            "nullable": true
+          },
+          "checkMoney": {
+            "type": "boolean",
+            "description": "The team has a new captain since its money was set: staff are asked to check it."
           },
           "spent": {
             "type": "integer",
@@ -16335,7 +16427,7 @@
           },
           "bidsOut": {
             "type": "integer",
-            "description": "What their open bids hold.",
+            "description": "What its open bids hold.",
             "format": "int32"
           },
           "left": {
@@ -16348,12 +16440,12 @@
           },
           "highestNextBid": {
             "type": "integer",
-            "description": "The most their next bid may be: what is left, less the lowest bid for each other place.",
+            "description": "The most its next bid may be: what is left, less the lowest bid for each other place.",
             "format": "int32"
           }
         },
         "additionalProperties": false,
-        "description": "A captain's money."
+        "description": "A team's money."
       },
       "BlogCommentDto": {
         "required": [
@@ -17973,7 +18065,7 @@
           },
           "budget": {
             "type": "integer",
-            "description": "Every captain's money, before their own value comes out of it.",
+            "description": "Each team's money, unless staff typed another for it on the draft board.",
             "format": "int32"
           },
           "teamSize": {
@@ -17992,11 +18084,6 @@
           "bidSeconds": {
             "type": "integer",
             "description": "How long the highest bid must stand to win.",
-            "format": "int32"
-          },
-          "extraPicks": {
-            "type": "integer",
-            "description": "How many of the players nobody bought each team may pick once the bidding is over.",
             "format": "int32"
           }
         },
@@ -28311,6 +28398,25 @@
         },
         "additionalProperties": false,
         "description": "A team's page: the team (null once it is gone), its matches, and its players' stats for its season."
+      },
+      "TeamMoneyDto": {
+        "required": [
+          "teamID"
+        ],
+        "type": "object",
+        "properties": {
+          "teamID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "money": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "A team's money as staff typed it; null: the season's amount."
       },
       "TeamPageMatchDto": {
         "required": [

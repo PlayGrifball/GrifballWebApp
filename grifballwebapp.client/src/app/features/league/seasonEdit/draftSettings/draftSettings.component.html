@@ -17,7 +17,7 @@
     <mat-form-field appearance="outline">
       <mat-label>Money</mat-label>
       <input matInput type="number" required min="0" max="1000000" [ngModel]="model().budget" (ngModelChange)="patch({ budget: $event })" name="budget">
-      <mat-hint>Each captain's, less their own value.</mat-hint>
+      <mat-hint>Each team's, unless you type another.</mat-hint>
     </mat-form-field>
     <mat-form-field appearance="outline">
       <mat-label>Team size</mat-label>
@@ -39,13 +39,8 @@
       <input matInput type="number" required min="0.5" max="10080" step="0.5" [ngModel]="bidMinutes()" (ngModelChange)="setBidMinutes($event)" name="bidMinutes">
       <mat-hint>Unbeaten this long, it wins the player.</mat-hint>
     </mat-form-field>
-    <mat-form-field appearance="outline">
-      <mat-label>Extra picks</mat-label>
-      <input matInput type="number" required min="0" max="20" [ngModel]="model().extraPicks" (ngModelChange)="patch({ extraPicks: $event })" name="extraPicks">
-      <mat-hint>Each team's, of players nobody bought.</mat-hint>
-    </mat-form-field>
   </div>
-  <p class="hud-muted">The players' and captains' values are set on the draft board, before the captains are locked.</p>
+  <p class="hud-muted">A team's own money and the players' values are set on the draft board, before the captains are locked. After the bidding, the captains pick the players left in turn, until every one has a team.</p>
   }
   }
 </section>

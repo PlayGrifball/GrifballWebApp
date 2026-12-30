@@ -16,7 +16,8 @@ namespace GrifballWebApp.Infrastructure.Teams;
 /// </summary>
 public sealed class DraftDiscordPosts(GrifballContext context, IOutbox outbox, TeamService teams, TimeProvider? time = null, DraftHelperService? helper = null)
     : IBeforeCommitHandler<PlayerDrafted>, IBeforeCommitHandler<PlayerUndrafted>, IBeforeCommitHandler<PickMoved>, IBeforeCommitHandler<CaptainsLockChanged>,
-        IBeforeCommitHandler<BidPlaced>, IBeforeCommitHandler<BidRemoved>, IBeforeCommitHandler<BiddingEndedChanged>, IBeforeCommitHandler<DraftBidsClosed>
+        IBeforeCommitHandler<BidPlaced>, IBeforeCommitHandler<BidRemoved>, IBeforeCommitHandler<BiddingEndedChanged>, IBeforeCommitHandler<DraftBidsClosed>,
+        IBeforeCommitHandler<PlayerSignedUp>
 {
     private readonly TimeProvider _time = time ?? TimeProvider.System;
 
@@ -65,6 +66,21 @@ public sealed class DraftDiscordPosts(GrifballContext context, IOutbox outbox, T
     {
         if (await IsPublic(domainEvent.Draft.SeasonID, cancellationToken))
             await outbox.EnqueuePostAsync(domainEvent.Draft.SeasonID, "The draft is over, so the bidding has ended and the open bids were taken away", cancellationToken);
+    }
+
+    /// <summary>Someone signed up while the captains pick the players left over: who is on deck, with a menu that has them. Once for a change that signs up several.</summary>
+    public async Task Handle(PlayerSignedUp domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken)
+    {
+        var seasonID = domainEvent.Signup.SeasonID;
+        if (commit.OfType<PlayerSignedUp>().FirstOrDefault(e => e.Signup.SeasonID == seasonID) is { } first && !ReferenceEquals(first, domainEvent))
+            return;
+        // Most signups are of a season whose draft isn't on: one read
+        if (!await context.Seasons.AnyAsync(s => s.SeasonID == seasonID && s.DraftType == DraftType.Bid && s.CaptainsLocked, cancellationToken)
+            || !await IsPublic(seasonID, cancellationToken)
+            || await context.ReadBidDraftBoardAsync(seasonID, cancellationToken) is not { Stage: BidDraftStage.PickingTheRest }
+            || await RosterRules.DraftIsOverAsync(context, seasonID, _time.GetUtcNow().UtcDateTime, cancellationToken))
+            return;
+        await outbox.EnqueueOnDeckAsync(context, teams, seasonID, helper, cancellationToken);
     }
 
     public async Task Handle(BiddingEndedChanged domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken)

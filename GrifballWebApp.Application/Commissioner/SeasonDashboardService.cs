@@ -145,7 +145,6 @@ public class SeasonDashboardService
             SeasonStage.Drafting =>
             [
                 Check($"At least {FewestCaptains} captains added", counts.Teams >= FewestCaptains, $"/season/{id}/draft", $"{counts.Teams} so far"),
-                .. season.DraftType is DraftType.Bid ? [await CaptainsHaveValues(id, ct)] : Array.Empty<SeasonCheckDto>(),
                 Check("Captains locked", season.CaptainsLocked, $"/season/{id}/draft"),
                 await EveryoneOnATeam(id, ct),
                 RulesPublished(id, hasRules),
@@ -178,15 +177,6 @@ public class SeasonDashboardService
                 Check("Champions recorded", counts.HasChampions, $"/season/{id}?tab=bracket"),
             ],
         };
-    }
-
-    /// <summary>A captain's value comes out of their money in a bid draft: without one, they'd bid with all of it.</summary>
-    private async Task<SeasonCheckDto> CaptainsHaveValues(int seasonID, CancellationToken ct)
-    {
-        var valued = _context.BidDrafts.AsNoTracking().Where(d => d.SeasonID == seasonID).SelectMany(d => d.Players).Where(p => p.Value != null);
-        var without = await _context.Teams.AsNoTracking()
-            .CountAsync(t => t.SeasonID == seasonID && t.CaptainID != null && !valued.Any(p => p.UserID == t.Captain.UserID), ct);
-        return None("Every captain has a value for the bid draft", without, "without a value", $"/season/{seasonID}/draft");
     }
 
     /// <summary>From signups opening on, the rules players play under can be read: optional, and never among what needs attention.</summary>

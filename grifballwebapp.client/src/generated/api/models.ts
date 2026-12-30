@@ -337,6 +337,7 @@ export type { TeamDto } from './models/team-dto';
 export type { TeamHistoryDto } from './models/team-history-dto';
 export type { TeamHistorySeasonDto } from './models/team-history-season-dto';
 export type { TeamLiveDto } from './models/team-live-dto';
+export type { TeamMoneyDto } from './models/team-money-dto';
 export type { TeamPageMatchDto } from './models/team-page-match-dto';
 export type { TeamPagePlayerDto } from './models/team-page-player-dto';
 export type { TeamResponseDto } from './models/team-response-dto';

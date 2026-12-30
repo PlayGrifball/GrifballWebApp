@@ -102,8 +102,8 @@ public class UserMergeService : IUserMergeService
             await TransferSignups(mergeToId, mergeFromId, ct);
 
         // What the source is worth in a bid draft, and an open bid on them: always, as their foreign key is restricted
-        foreach (var (draft, captainUserID) in bidDrafts)
-            draft.MergePlayer(mergeFromId, mergeToId, captainUserID);
+        foreach (var (draft, kept) in bidDrafts)
+            draft.MergePlayer(mergeFromId, mergeToId, kept);
 
         // Matchmaking history and reschedule requests always move: deleting the source would otherwise take its
         // matched players (and their votes) with it, or fail on the reschedules' restricted foreign keys.
@@ -170,10 +170,10 @@ public class UserMergeService : IUserMergeService
     }
 
     /// <summary>
-    /// The bid drafts the source is in, each season's draft lock held, so a bid made meanwhile isn't lost; and with each, which of the
-    /// two captains a team of it once it has started (its captains locked, or a player bought or bid on).
+    /// The bid drafts the source is in, each season's draft lock held, so a bid made meanwhile isn't lost; and with each, whether
+    /// one of the two is on a team of it, or captains one.
     /// </summary>
-    private async Task<List<(BidDraft Draft, int? CaptainUserID)>> LockBidDrafts(int mergeToId, int mergeFromId, CancellationToken ct)
+    private async Task<List<(BidDraft Draft, MergedInto Kept)>> LockBidDrafts(int mergeToId, int mergeFromId, CancellationToken ct)
     {
         // In one order, so two merges never wait for each other
         var seasons = await _context.BidDrafts.AsNoTracking()
@@ -185,13 +185,17 @@ public class UserMergeService : IUserMergeService
         foreach (var known in _context.ChangeTracker.Entries().Where(e => e.Entity is BidDraft or BidDraftPlayer).ToList())
             known.State = EntityState.Detached;
 
-        var captains = await _context.Teams.AsNoTracking()
-            .Where(t => seasons.Contains(t.SeasonID) && (t.Captain.UserID == mergeToId || t.Captain.UserID == mergeFromId))
-            .Where(t => t.Season.CaptainsLocked || _context.Teams.Any(o => o.SeasonID == t.SeasonID && o.TeamPlayers.Any(p => p.WinningBid != null))
-                || _context.BidDrafts.Any(d => d.SeasonID == t.SeasonID && d.Players.Any(p => p.HighestBid != null)))
-            .Select(t => new { t.SeasonID, t.Captain.UserID }).ToListAsync(ct);
+        var onTeams = await _context.Teams.Rosters()
+            .Where(p => seasons.Contains(p.Team.SeasonID) && (p.UserID == mergeToId || p.UserID == mergeFromId))
+            .Select(p => new { p.Team.SeasonID, IsCaptain = p.Team.CaptainID == p.TeamPlayerID }).ToListAsync(ct);
         var drafts = await _context.BidDrafts.Include(d => d.Players).Where(d => seasons.Contains(d.SeasonID)).ToListAsync(ct);
-        return drafts.ConvertAll(d => (d, captains.Find(c => c.SeasonID == d.SeasonID)?.UserID));
+        return drafts.ConvertAll(d =>
+        {
+            var on = onTeams.FindAll(p => p.SeasonID == d.SeasonID);
+            if (on.Exists(p => p.IsCaptain))
+                return (d, MergedInto.ACaptain);
+            return (d, on.Count > 0 ? MergedInto.ATeamsPlayer : MergedInto.APlayerUp);
+        });
     }
 
     /// <summary>

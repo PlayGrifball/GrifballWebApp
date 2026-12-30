@@ -5,16 +5,48 @@ using Microsoft.EntityFrameworkCore;
 
 namespace GrifballWebApp.Application.Queries;
 
-/// <summary>A season's bid draft with what its rules read: the season's teams with their rosters, and whether its captains are locked.</summary>
-public sealed record BidDraftBoard(BidDraft Draft, IReadOnlyCollection<Team> Teams, bool CaptainsLocked)
+/// <summary>A season's bid draft with what its rules read: the season's teams with their rosters, whether its captains are locked, and who signed up.</summary>
+public sealed record BidDraftBoard(BidDraft Draft, IReadOnlyCollection<Team> Teams, bool CaptainsLocked, IReadOnlyCollection<int> SignedUp)
 {
-    public BidDraftStage Stage => Draft.StageOf(Teams, CaptainsLocked);
+    /// <summary>The players of the draft on no team: signed up, and not on the rosters as they are now.</summary>
+    public IReadOnlyCollection<int> Pool
+    {
+        get
+        {
+            var rostered = Teams.SelectMany(t => t.TeamPlayers).Select(p => p.UserID).ToHashSet();
+            return [.. SignedUp.Where(u => !rostered.Contains(u))];
+        }
+    }
 
-    /// <summary>Whose pick it is of the players left over; null while they are up for bids.</summary>
-    public Team? OnDeck => Draft.OnDeck(Teams);
+    public BidDraftStage Stage => Draft.StageOf(Teams, Pool, CaptainsLocked);
+
+    /// <summary>Whose pick it is of the players left over; null while they are up for bids, and once no one is left.</summary>
+    public Team? OnDeck => Draft.OnDeck(Teams, Pool);
 
     /// <summary>Whether the players are up for bids, its captains locked or not.</summary>
     public bool IsBidding => Draft.IsBidding(Teams);
+
+    /// <summary>
+    /// Ends the bidding of a draft under way when no one can bid any more (<see cref="BidDraft.EndIfNoOneCanBid"/>): after each change
+    /// that may leave it so, before it is saved. A change that takes a pick away may put the players up again instead, when they
+    /// weren't before it (<paramref name="wasBidding"/> false).
+    /// </summary>
+    public void EndIfNoOneCanBid(bool wasBidding = true)
+    {
+        if (CaptainsLocked)
+            Draft.EndIfNoOneCanBid(Teams, Pool, wasBidding);
+    }
+
+    /// <summary>
+    /// After a pick is off its team, or on another, before it is saved: bidding that ended by itself opens again when the player was
+    /// bought (<paramref name="bought"/>: <see cref="BidDraft.ReopenIfSomeoneCanBid"/>), and bidding that a free place has put on again
+    /// is told of or ended (<see cref="EndIfNoOneCanBid"/>).
+    /// </summary>
+    public void AfterAPickLeft(bool wasBidding, bool bought)
+    {
+        if (!bought || !Draft.ReopenIfSomeoneCanBid(Teams, Pool))
+            EndIfNoOneCanBid(wasBidding);
+    }
 
     /// <summary>The team <paramref name="captainID"/> captains; null: none.</summary>
     public Team? TeamOf(int captainID) => Teams.FirstOrDefault(t => t.IsCaptainedBy(captainID));
@@ -44,7 +76,7 @@ public static class BidDraftQueries
             return null;
         var draft = await context.BidDrafts.AsNoTracking().Include(d => d.Players).FirstOrDefaultAsync(d => d.SeasonID == seasonID, ct);
         var teams = await context.Teams.AsNoTracking().WithRoster().Where(t => t.SeasonID == seasonID).ToListAsync(ct);
-        return new BidDraftBoard(draft ?? BidDraft.Of(seasonID), teams, captainsLocked);
+        return new BidDraftBoard(draft ?? BidDraft.Of(seasonID), teams, captainsLocked, await SignedUpAsync(context, seasonID, ct));
     }
 
     /// <summary>Whether the captains of a season drafted by bids are locked; null for any other season.</summary>
@@ -64,40 +96,11 @@ public static class BidDraftQueries
         if (draft is null)
             context.BidDrafts.Add(draft = BidDraft.Of(seasonID));
         var teams = await context.Teams.WithRoster().Where(t => t.SeasonID == seasonID).ToListAsync(ct);
-        return new BidDraftBoard(draft, teams, captainsLocked);
+        return new BidDraftBoard(draft, teams, captainsLocked, await SignedUpAsync(context, seasonID, ct));
     }
 
-    /// <summary>
-    /// Ends the bidding of a draft under way when no one can bid any more (<see cref="BidDraft.EndIfNoOneCanBid"/>): after each change
-    /// that may leave it so, before it is saved. A change that takes a pick away may put the players up again instead, when they
-    /// weren't before it (<paramref name="wasBidding"/> false). Nothing for a season drafted in turns.
-    /// </summary>
-    public static async Task EndIfNoOneCanBidAsync(this IApplicationDbContext context, BidDraftBoard? board, bool wasBidding = true, CancellationToken ct = default)
-    {
-        if (board is { CaptainsLocked: true })
-            board.Draft.EndIfNoOneCanBid(board.Teams, await context.BidDraftPoolAsync(board, ct), wasBidding);
-    }
-
-    /// <summary>
-    /// After a pick is off its team, or on another, before it is saved: bidding that ended by itself opens again when the player was
-    /// bought (<paramref name="bought"/>: <see cref="BidDraft.ReopenIfSomeoneCanBid"/>), and bidding that a free place has put on again
-    /// is told of or ended (<see cref="EndIfNoOneCanBidAsync"/>).
-    /// </summary>
-    public static async Task AfterAPickLeftAsync(this IApplicationDbContext context, BidDraftBoard? board, bool wasBidding, bool bought, CancellationToken ct = default)
-    {
-        if (board is null || (bought && board.Draft.ReopenIfSomeoneCanBid(board.Teams, await context.BidDraftPoolAsync(board, ct))))
-            return;
-        await context.EndIfNoOneCanBidAsync(board, wasBidding, ct);
-    }
-
-    /// <summary>The players of the draft on no team: signed up, and not on <paramref name="board"/>'s rosters as they are now.</summary>
-    public static async Task<List<int>> BidDraftPoolAsync(this IApplicationDbContext context, BidDraftBoard board, CancellationToken ct = default)
-    {
-        var rostered = board.Teams.SelectMany(t => t.TeamPlayers).Select(p => p.UserID).ToHashSet();
-        var seasonID = board.Draft.SeasonID;
-        return (await context.SeasonSignups.AsNoTracking().Where(s => s.SeasonID == seasonID).Select(s => s.UserID).ToListAsync(ct))
-            .Where(u => !rostered.Contains(u)).ToList();
-    }
+    private static Task<List<int>> SignedUpAsync(IApplicationDbContext context, int seasonID, CancellationToken ct)
+        => context.SeasonSignups.AsNoTracking().Where(s => s.SeasonID == seasonID).Select(s => s.UserID).ToListAsync(ct);
 
     /// <summary>Whether <paramref name="userID"/> is a commissioner or sysadmin.</summary>
     public static Task<bool> IsStaffAsync(this IApplicationDbContext context, int userID, CancellationToken ct = default)

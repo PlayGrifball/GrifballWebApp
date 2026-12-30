@@ -59,6 +59,7 @@ internal static class StaffActionDescriptions
         $"Money {e.Draft.Budget}, lowest bid {e.Draft.MinimumBid}, raise {e.Draft.MinimumRaise}, {e.Draft.TeamSize} a team, {e.Draft.Rules.BidTime} a bid");
     public static StaffActionEntry Of(PlayerValueChanged e) => ForBidDraft("Player value changed", e.Draft,
         e.Value is int value ? $"{UserLabel(e.UserID)} is worth {value}" : $"{UserLabel(e.UserID)} has no value", e.UserID);
+    public static StaffActionEntry Of(TeamMoneyChanged e) => ForBidDraft("Team money changed", e.Draft, $"{TeamName(e.Team)} has {e.Money ?? e.Draft.Budget}");
     public static StaffActionEntry Of(BidPlaced e) => ForBidDraft("Bid placed for a captain", e.Draft,
         $"{TeamName(e.Team)} bids {e.Amount} on {UserLabel(e.UserID)}", e.UserID);
     public static StaffActionEntry Of(BidRemoved e) => ForBidDraft("Bid taken away", e.Draft, $"The bid on {UserLabel(e.UserID)}", e.UserID);

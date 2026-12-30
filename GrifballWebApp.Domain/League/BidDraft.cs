@@ -18,15 +18,15 @@ public enum BidDraftStage
     Waiting = 0,
     /// <summary>Every player is up for bids at once.</summary>
     Bidding = 1,
-    /// <summary>The bidding is over and players are left: the captains pick them in turn, for no money.</summary>
+    /// <summary>The bidding is over and players are left: the captains pick them in turn, for no money, until none are.</summary>
     PickingTheRest = 2,
-    /// <summary>Every team is full.</summary>
+    /// <summary>No player is left.</summary>
     Over = 3,
 }
 
-/// <summary>What staff set for a bid draft: money before a captain's own value, players a team bids for (its captain counted),
-/// the lowest bid, the lowest raise, how long the highest bid must stand, and how many of the players left over a team may pick.</summary>
-public sealed record BidDraftRules(int Budget, int TeamSize, int MinimumBid, int MinimumRaise, int BidSeconds, int ExtraPicks)
+/// <summary>What staff set for a bid draft: each team's money unless they typed another for it (<see cref="BidDraft.SetMoney"/>), players a
+/// team bids for (its captain counted), the lowest bid, the lowest raise, and how long the highest bid must stand.</summary>
+public sealed record BidDraftRules(int Budget, int TeamSize, int MinimumBid, int MinimumRaise, int BidSeconds)
 {
     /// <summary>How long a bid stands, in words: "5 minutes", "1 minute", "90 seconds".</summary>
     public string BidTime => (BidSeconds % 60, BidSeconds / 60) switch
@@ -38,8 +38,8 @@ public sealed record BidDraftRules(int Budget, int TeamSize, int MinimumBid, int
 }
 
 /// <summary>
-/// A captain's money: what they began with (their own value taken off), what their players cost, what their highest bids hold,
-/// how many places they still have to buy, and the most the next bid may be (what is left, less the lowest bid for each other place).
+/// A team's money: what it began with, what its players cost, what its highest bids hold,
+/// how many places it still has to buy, and the most the next bid may be (what is left, less the lowest bid for each other place).
 /// </summary>
 public sealed record BidMoney(int Budget, int Spent, int BidsOut, int PlacesLeft, int HighestNextBid)
 {
@@ -47,9 +47,8 @@ public sealed record BidMoney(int Budget, int Spent, int BidsOut, int PlacesLeft
 }
 
 /// <summary>
-/// A season's bid draft: its rules (<see cref="BidDraftRules"/>), each player's value (<see cref="SetValue"/>) and the highest
-/// bid on each player still up (<see cref="Bid"/>). A captain's value comes out of their money; any other player's is the
-/// lowest bid on them. Every player is up at once; a bid that stands for <see cref="BidSeconds"/> wins (<see cref="Sell"/>),
+/// A season's bid draft: its rules (<see cref="BidDraftRules"/>), each team's money (<see cref="SetMoney"/>), each player's value
+/// (<see cref="SetValue"/>, the lowest bid on them) and the highest bid on each player still up (<see cref="Bid"/>). Every player is up at once; a bid that stands for <see cref="BidSeconds"/> wins (<see cref="Sell"/>),
 /// and its price is kept on the pick (<see cref="TeamPlayer.WinningBid"/>). A captain can't spend the money they need for
 /// their other places. Changed under the season's draft lock, its teams loaded with their rosters.
 /// </summary>
@@ -57,7 +56,7 @@ public sealed record BidMoney(int Budget, int Spent, int BidsOut, int PlacesLeft
 public class BidDraft : RaisesDomainEvents
 {
     /// <summary>The rules until staff change them: the league's 2025 bid seasons', with five minutes a bid.</summary>
-    public static readonly BidDraftRules DefaultRules = new(Budget: 600, TeamSize: 4, MinimumBid: 10, MinimumRaise: 10, BidSeconds: 300, ExtraPicks: 1);
+    public static readonly BidDraftRules DefaultRules = new(Budget: 600, TeamSize: 4, MinimumBid: 10, MinimumRaise: 10, BidSeconds: 300);
 
     public const int MaxMoney = 1_000_000, MaxTeamSize = 20, MinBidSeconds = 10, MaxBidSeconds = 7 * 24 * 60 * 60;
 
@@ -73,7 +72,7 @@ public class BidDraft : RaisesDomainEvents
     }
 
     public int SeasonID { get; private set; }
-    /// <summary>Every captain's money, before their own value comes out of it.</summary>
+    /// <summary>Each team's money, unless staff typed another for it (<see cref="Team.DraftMoney"/>).</summary>
     public int Budget { get; private set; }
     /// <summary>How many players a team has once it has bought its players, its captain counted.</summary>
     public int TeamSize { get; private set; }
@@ -83,8 +82,6 @@ public class BidDraft : RaisesDomainEvents
     public int MinimumRaise { get; private set; }
     /// <summary>How long the highest bid on a player must stand to win them.</summary>
     public int BidSeconds { get; private set; }
-    /// <summary>How many of the players nobody bought each team may pick when the bidding is over.</summary>
-    public int ExtraPicks { get; private set; }
     /// <summary>The bidding is over before every team was full: staff ended it (<see cref="EndBidding"/>), or no one could bid any more
     /// (<see cref="EndIfNoOneCanBid"/>).</summary>
     public bool BiddingEnded { get; private set; }
@@ -114,8 +111,7 @@ public class BidDraft : RaisesDomainEvents
     {
         ArgumentNullException.ThrowIfNull(rules);
         if (rules.Budget is < 0 or > MaxMoney || rules.MinimumBid is < 1 or > MaxMoney || rules.MinimumRaise is < 1 or > MaxMoney
-            || rules.TeamSize is < 2 or > MaxTeamSize || rules.ExtraPicks is < 0 or > MaxTeamSize
-            || rules.BidSeconds is < MinBidSeconds or > MaxBidSeconds
+            || rules.TeamSize is < 2 or > MaxTeamSize || rules.BidSeconds is < MinBidSeconds or > MaxBidSeconds
             || (long)rules.MinimumBid * (rules.TeamSize - 1) > rules.Budget)
             return BidDraftResult.InvalidRules;
         var before = Rules;
@@ -130,11 +126,11 @@ public class BidDraft : RaisesDomainEvents
     }
 
     /// <summary>The rules as they are now.</summary>
-    public BidDraftRules Rules => new(Budget, TeamSize, MinimumBid, MinimumRaise, BidSeconds, ExtraPicks);
+    public BidDraftRules Rules => new(Budget, TeamSize, MinimumBid, MinimumRaise, BidSeconds);
 
     private void Take(BidDraftRules rules)
-        => (Budget, TeamSize, MinimumBid, MinimumRaise, BidSeconds, ExtraPicks)
-            = (rules.Budget, rules.TeamSize, rules.MinimumBid, rules.MinimumRaise, rules.BidSeconds, rules.ExtraPicks);
+        => (Budget, TeamSize, MinimumBid, MinimumRaise, BidSeconds)
+            = (rules.Budget, rules.TeamSize, rules.MinimumBid, rules.MinimumRaise, rules.BidSeconds);
 
     /// <summary>What the team bought and its open bids are within its money and its places.</summary>
     private bool Fits(Team team)
@@ -148,33 +144,61 @@ public class BidDraft : RaisesDomainEvents
     }
 
     /// <summary>
-    /// Staff set what <paramref name="userID"/> is worth; null: no value. Refused below 0 or above the budget, for a captain whose
-    /// purchases and bids would no longer fit their money, and above the highest bid on a player.
+    /// Staff type <paramref name="team"/>'s money; null, or the season's amount (<see cref="Budget"/>): the season's, whatever it becomes. It
+    /// is the team's, whoever captains it. Refused, nothing changed, for no amount of money, and for less than the team has spent and bid.
+    /// </summary>
+    public BidDraftResult SetMoney(Team team, int? amount)
+    {
+        ArgumentNullException.ThrowIfNull(team);
+        if (amount is < 0 or > MaxMoney)
+            return BidDraftResult.InvalidMoney;
+        var typed = amount == Budget ? null : amount;
+        if (team.DraftMoney == typed && !team.DraftMoneyToCheck)
+            return BidDraftResult.Done;
+        var money = MoneyOf(team);
+        if (money.Spent + money.BidsOut > (typed ?? Budget))
+            return BidDraftResult.DoesNotFit;
+        team.GiveDraftMoney(typed);
+        Raise(new TeamMoneyChanged(this, team, typed));
+        return BidDraftResult.Done;
+    }
+
+    /// <summary>
+    /// Staff set what <paramref name="userID"/> is worth, the lowest bid on them; null: no value. Refused for a captain of
+    /// <paramref name="teams"/>, below 0 or above the most a team has, and above the highest bid on the player.
     /// </summary>
     public BidDraftResult SetValue(int userID, int? value, IReadOnlyCollection<Team> teams)
     {
-        if (value < 0 || value > Budget)
+        if (teams.Any(t => t.IsCaptainedBy(userID)))
+            return BidDraftResult.IsCaptain;
+        if (value < 0 || value > MostMoney(teams))
             return BidDraftResult.InvalidValue;
-        var before = Player(userID)?.Value;
-        if (before == value)
+        if (Player(userID)?.Value == value)
             return BidDraftResult.Done;
         if (value > OpenBidOn(userID)?.HighestBid)
             return BidDraftResult.DoesNotFit;
         PlayerOrNew(userID).Worth(value);
-        if (teams.FirstOrDefault(t => t.IsCaptainedBy(userID)) is { } own && !Fits(own))
-        {
-            PlayerOrNew(userID).Worth(before);
-            DropIfEmpty(userID);
-            return BidDraftResult.DoesNotFit;
-        }
         DropIfEmpty(userID);
         Raise(new PlayerValueChanged(this, userID, value));
         return BidDraftResult.Done;
     }
 
-    /// <summary>The season is drafted another way now: no values, no bids, the rules kept.</summary>
-    public void Clear()
+    /// <summary>The most money a team begins with: no player is worth more.</summary>
+    public int MostMoney(IReadOnlyCollection<Team> teams) => teams.Select(t => MoneyOf(t).Budget).Append(Budget).Max();
+
+    /// <summary><paramref name="userID"/> captains a team now: no value, and no bid on them.</summary>
+    public void MakeCaptain(int userID)
     {
+        RemoveBid(userID);
+        if (Player(userID) is { } player)
+            _players.Remove(player);
+    }
+
+    /// <summary>The season is drafted another way now: no values, no bids, no team with money of its own, the rules kept.</summary>
+    public void Clear(IReadOnlyCollection<Team> teams)
+    {
+        foreach (var team in teams)
+            team.GiveDraftMoney(null);
         if (_players.Count == 0 && !BiddingEnded)
             return;
         foreach (var player in _players.Where(p => p.HighestBid is not null))
@@ -202,8 +226,7 @@ public class BidDraft : RaisesDomainEvents
     public BidMoney MoneyOf(Team team)
     {
         ArgumentNullException.ThrowIfNull(team);
-        var captain = CaptainOf(team);
-        var budget = Math.Max(0, Budget - (captain is null ? 0 : ValueOf(captain.UserID) ?? 0));
+        var budget = team.DraftMoney ?? Budget;
         var spent = team.TeamPlayers.Sum(p => p.WinningBid ?? 0);
         var bids = BidsOf(team);
         var bidsOut = bids.Sum(p => p.HighestBid!.Value);
@@ -325,20 +348,27 @@ public class BidDraft : RaisesDomainEvents
 
     /// <summary>
     /// What staff are told before they lock the captains, in numbers: no captains, fewer <paramref name="playersLeft"/> (signed up, on no
-    /// team) than places the teams have to fill, captains with no value. Nothing: all fits. Locking is allowed all the same.
+    /// team) than places the teams have to fill, a team that can't pay the lowest bid for each of its places, and one whose captain changed
+    /// since its money was set. Nothing: all fits. Locking is allowed all the same.
     /// </summary>
     public IReadOnlyList<string> CheckBeforeLocking(IReadOnlyCollection<Team> teams, int playersLeft)
     {
         ArgumentNullException.ThrowIfNull(teams);
         List<string> lines = [];
         var places = teams.Sum(t => MoneyOf(t).PlacesLeft);
+        // An open bid holds a place, and the player with it
+        var players = playersLeft - _players.Count(p => p.HighestBid is not null);
         if (teams.Count == 0)
             lines.Add("There are no captains yet.");
-        else if (playersLeft < places)
-            lines.Add($"{playersLeft} {(playersLeft == 1 ? "player" : "players")} for {places} {(places == 1 ? "place" : "places")}.");
-        var noValue = teams.Count(t => CaptainOf(t) is { } captain && ValueOf(captain.UserID) is null);
-        if (noValue > 0)
-            lines.Add($"{noValue} {(noValue == 1 ? "captain has" : "captains have")} no value.");
+        else if (players < places)
+            lines.Add($"{players} {(players == 1 ? "player" : "players")} for {places} {(places == 1 ? "place" : "places")}.");
+        foreach (var team in teams)
+        {
+            var money = MoneyOf(team);
+            if (money.Left < (long)money.PlacesLeft * MinimumBid)
+                lines.Add($"{team.TeamName} has {money.Left} for {money.PlacesLeft} {(money.PlacesLeft == 1 ? "place" : "places")}: less than the lowest bid for each.");
+        }
+        lines.AddRange(teams.Where(t => t.DraftMoneyToCheck).Select(t => $"{t.TeamName} has a new captain: check its money."));
         return lines;
     }
 
@@ -401,38 +431,38 @@ public class BidDraft : RaisesDomainEvents
     public bool IsBidding(IReadOnlyCollection<Team> teams)
         => !BiddingEnded && teams.Any(t => t.TeamPlayers.Count < TeamSize);
 
-    /// <summary>Where the draft is, its captains locked or not.</summary>
-    public BidDraftStage StageOf(IReadOnlyCollection<Team> teams, bool captainsLocked)
+    /// <summary>Where the draft is, its captains locked or not; <paramref name="pool"/>: the players on no team.</summary>
+    public BidDraftStage StageOf(IReadOnlyCollection<Team> teams, IReadOnlyCollection<int> pool, bool captainsLocked)
     {
         if (!captainsLocked)
             return BidDraftStage.Waiting;
-        if (IsBidding(teams))
+        if (pool.Count > 0 && IsBidding(teams))
             return BidDraftStage.Bidding;
-        return OnDeck(teams) is null ? BidDraftStage.Over : BidDraftStage.PickingTheRest;
+        return OnDeck(teams, pool) is null ? BidDraftStage.Over : BidDraftStage.PickingTheRest;
     }
 
     /// <summary>
-    /// Whose pick it is once the bidding is over: the team with the fewest players, then the captain who began with the most
-    /// money, then the captains' order. Null: still bidding, or every team has all it may pick.
+    /// Whose pick it is of <paramref name="pool"/> (the players on no team) once the bidding is over: the team with the fewest players,
+    /// then the one with the most money left, then the captains' order. Null: still bidding, or no one is left.
     /// </summary>
-    public Team? OnDeck(IReadOnlyCollection<Team> teams)
+    public Team? OnDeck(IReadOnlyCollection<Team> teams, IReadOnlyCollection<int> pool)
     {
-        if (IsBidding(teams))
+        if (pool.Count == 0 || IsBidding(teams))
             return null;
         return teams
-            .Where(t => CaptainOf(t) is not null && t.TeamPlayers.Count < TeamSize + ExtraPicks)
+            .Where(t => CaptainOf(t) is not null)
             .OrderBy(t => t.TeamPlayers.Count)
-            .ThenByDescending(t => MoneyOf(t).Budget)
+            .ThenByDescending(t => MoneyOf(t).Left)
             .ThenBy(t => CaptainOf(t)?.DraftCaptainOrder)
             .FirstOrDefault();
     }
 
     /// <summary>
     /// Whether <paramref name="team"/> has a place for one more player, its open bids counted: up to the team size while the players
-    /// are up for bids, and its extra picks more once that is over.
+    /// are up for bids, and always once that is over.
     /// </summary>
     public bool HasPlace(Team team, IReadOnlyCollection<Team> teams)
-        => team.TeamPlayers.Count + BidsOf(team).Count < (IsBidding(teams) ? TeamSize : TeamSize + ExtraPicks);
+        => !IsBidding(teams) || team.TeamPlayers.Count + BidsOf(team).Count < TeamSize;
 
     /// <summary>
     /// Whether <paramref name="team"/>'s money covers a pick bought for <paramref name="price"/> that staff move to it, and the places
@@ -452,28 +482,26 @@ public class BidDraft : RaisesDomainEvents
     }
 
     /// <summary>
-    /// A user merge: the player's value and bid become the kept account's, unless it has its own. The money of a captain whose draft
-    /// has started stays what it was, so their value (or none) is the one kept, and no one bids on them: <paramref name="captainUserID"/>, the
-    /// one of the two who captains a team of a draft that has started (null: neither).
+    /// A user merge: the player's value and bid become the kept account's, unless it has its own. No one bids on a player who is on a
+    /// team, and a captain has no value either: <paramref name="kept"/>, what the account kept is then. No team's money changes.
     /// </summary>
-    public void MergePlayer(int fromUserID, int toUserID, int? captainUserID = null)
+    public void MergePlayer(int fromUserID, int toUserID, MergedInto kept = MergedInto.APlayerUp)
     {
-        var from = Player(fromUserID);
-        if (from is null && captainUserID != fromUserID)
-            return;
-        var value = captainUserID is int captain ? ValueOf(captain) : ValueOf(toUserID) ?? from?.Value;
-        var to = PlayerOrNew(toUserID);
-        to.Worth(value);
-        if (from is not null)
+        if (Player(fromUserID) is { } from)
         {
-            if (to.HighestBid is null && captainUserID is null)
+            var to = PlayerOrNew(toUserID);
+            to.Worth(to.Value ?? from.Value);
+            if (to.HighestBid is null)
                 to.TakeBidOf(from);
             _players.Remove(from);
+            DropIfEmpty(toUserID);
         }
-        // No one bids on a captain
-        if (captainUserID is not null)
+        else if (kept is MergedInto.APlayerUp || Player(toUserID) is null)
+            return;
+        if (kept is MergedInto.ACaptain)
+            MakeCaptain(toUserID);
+        else if (kept is MergedInto.ATeamsPlayer)
             RemoveBid(toUserID);
-        DropIfEmpty(toUserID);
         Raise(new BidDraftRulesChanged(this));
     }
 
@@ -495,12 +523,23 @@ public class BidDraft : RaisesDomainEvents
     }
 }
 
+/// <summary>What the account a user merge keeps is in the draft after it (<see cref="BidDraft.MergePlayer"/>).</summary>
+public enum MergedInto
+{
+    APlayerUp,
+    ATeamsPlayer,
+    ACaptain,
+}
+
 /// <summary>What a change of a bid draft did, or why it refused.</summary>
 public enum BidDraftResult
 {
     Done,
     InvalidRules,
     InvalidValue,
+    InvalidMoney,
+    /// <summary>A captain has no value.</summary>
+    IsCaptain,
     /// <summary>What teams have bought and bid already no longer fits it.</summary>
     DoesNotFit,
     /// <summary>Staff ended the bidding, or every team is full.</summary>

@@ -61,6 +61,9 @@ public sealed record BidDraftRulesChanged(BidDraft Draft) : IDomainEvent;
 /// <summary>Staff set what a player of a bid draft is worth (null: no value now).</summary>
 public sealed record PlayerValueChanged(BidDraft Draft, int UserID, int? Value) : IDomainEvent;
 
+/// <summary>Staff set a team's money in a bid draft, or said it was checked (null: the season's amount).</summary>
+public sealed record TeamMoneyChanged(BidDraft Draft, Team Team, int? Money) : IDomainEvent;
+
 /// <summary>The team has the highest bid on <paramref name="UserID"/> now, made by <paramref name="ByUserID"/> (its captain, or staff for them).</summary>
 public sealed record BidPlaced(BidDraft Draft, Team Team, int UserID, int Amount, int? ByUserID, int? PreviousTeamID = null) : IDomainEvent;
 
@@ -77,7 +80,6 @@ public sealed record PlayerJoinedTeam(Team Team, int UserID, RosterJoin How, Dat
 /// <summary>A player left the team after the draft (<see cref="Team.Leave"/>, <see cref="Team.LeaveOn"/>); it is in the team's
 /// history now. <paramref name="On"/>: the earlier time (UTC) staff say they left; null: as it was recorded.</summary>
 public sealed record PlayerLeftTeam(Team Team, int UserID, RosterLeave Why, DateTime? On = null) : IDomainEvent;
-
 
 /// <summary>The draft took <paramref name="UserID"/>'s pick off the team: back in the player pool.</summary>
 public sealed record PlayerUndrafted(Team Team, int UserID, int? CaptainUserID) : IDomainEvent;

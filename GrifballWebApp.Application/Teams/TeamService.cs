@@ -113,7 +113,7 @@ public class TeamService
             if (isAlreadyOnTeam)
                 throw new TeamServiceException("Player is already on a team");
 
-            await RemoveBidOn(dto.SeasonID, dto.PersonID, ct);
+            await MakeCaptainOfBidDraft(dto.SeasonID, dto.PersonID, ct);
 
             // The name the signup asked for, else "<name>'s Team"; either way unique in the season (a unique index)
             var teamName = signup.TeamNameAtDraft(await PersonName(dto.PersonID, ct));
@@ -153,11 +153,11 @@ public class TeamService
         return resortOnly ? null : team.TeamName;
     }
 
-    /// <summary>A bid draft paused with a bid on a player who becomes a captain: the bid goes, as no one buys a captain.</summary>
-    private async Task RemoveBidOn(int seasonID, int userID, CancellationToken ct)
+    /// <summary>A player of a bid draft who becomes a captain: what they are worth goes, and an open bid on them (the draft is paused), as no one buys a captain.</summary>
+    private async Task MakeCaptainOfBidDraft(int seasonID, int userID, CancellationToken ct)
     {
         if (await _context.BidDraftBoardAsync(seasonID, ct) is { } bids)
-            bids.Draft.RemoveBid(userID);
+            bids.Draft.MakeCaptain(userID);
     }
 
     public async Task RemoveCaptain(RemoveCaptainDto dto, CancellationToken ct = default)
@@ -189,7 +189,7 @@ public class TeamService
         _context.Teams.Remove(team);
         // The players it bought are up again
         if (bids is not null)
-            await _context.AfterAPickLeftAsync(bids with { Teams = [.. bids.Teams.Where(t => t.TeamID != team.TeamID)] }, wasBidding: true, bought, ct);
+            (bids with { Teams = [.. bids.Teams.Where(t => t.TeamID != team.TeamID)] }).AfterAPickLeft(wasBidding: true, bought);
 
         foreach (var (index, item) in captainedTeams.Select((item, index) => (index, item)))
         {
@@ -216,7 +216,7 @@ public class TeamService
             throw new TeamServiceException(NotAPick);
         if (result is not TeamRosterResult.Done)
             throw new TeamServiceException("Player is not on this team");
-        await _context.AfterAPickLeftAsync(bids, wasBidding, bought, ct);
+        bids?.AfterAPickLeft(wasBidding, bought);
 
         // The draft channel hears of it in the same transaction (the event's DraftDiscordPosts, before it commits)
         await _context.SaveChangesAsync(ct);
@@ -263,7 +263,7 @@ public class TeamService
 
         // Always added at the end, or round 1 (a player on a team of the season was refused above)
         team.Draft(dto.PersonID, _time.GetUtcNow().UtcDateTime);
-        await _context.EndIfNoOneCanBidAsync(bids, ct: ct);
+        bids?.EndIfNoOneCanBid();
 
         // The draft channel hears of it in the same transaction (the event's DraftDiscordPosts, before it commits)
         await _context.SaveChangesAsync(ct);
@@ -363,7 +363,7 @@ public class TeamService
             throw new TeamServiceException("Round number is out of range");
         if (result is not TeamRosterResult.Done)
             throw new TeamServiceException("Player is not on that team");
-        await _context.AfterAPickLeftAsync(bids, wasBidding, bought, ct);
+        bids?.AfterAPickLeft(wasBidding, bought);
 
         // The draft channel hears of it in the same transaction (the event's DraftDiscordPosts, before it commits)
         await _context.SaveChangesAsync(ct);
@@ -457,7 +457,7 @@ public class TeamService
         // What staff are told before locking a bid draft, in numbers; locking is allowed all the same
         IReadOnlyList<string> warnings = [];
         if (@lock && !season.CaptainsLocked && season.DraftType is DraftType.Bid && await _context.ReadBidDraftBoardAsync(seasonID, ct) is { } before)
-            warnings = before.Draft.CheckBeforeLocking(before.Teams, (await _context.BidDraftPoolAsync(before, ct)).Count);
+            warnings = before.Draft.CheckBeforeLocking(before.Teams, before.Pool.Count);
 
         // Locked again while locked: a bid draft's open bids keep their time
         var changes = season.CaptainsLocked != @lock;
@@ -472,7 +472,7 @@ public class TeamService
                 bids.Draft.Resume(_time.GetUtcNow().UtcDateTime);
             else
                 bids.Draft.Pause();
-            await _context.EndIfNoOneCanBidAsync(bids, ct: ct);
+            bids.EndIfNoOneCanBid();
             await _context.SaveChangesAsync(ct);
         }
         await transaction.CommitAsync(ct);

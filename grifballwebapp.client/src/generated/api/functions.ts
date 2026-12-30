@@ -45,6 +45,8 @@ export type { GetBidDraft$Params as GetBidDraft$Params } from './fn/bid-draft/ge
 export { getBidDraft as getBidDraft } from './fn/bid-draft/get-bid-draft';
 export type { PlaceBid$Params as PlaceBid$Params } from './fn/bid-draft/place-bid';
 export { placeBid as placeBid } from './fn/bid-draft/place-bid';
+export type { SetTeamMoney$Params as SetTeamMoney$Params } from './fn/bid-draft/set-team-money';
+export { setTeamMoney as setTeamMoney } from './fn/bid-draft/set-team-money';
 export type { SetPlayerValues$Params as SetPlayerValues$Params } from './fn/bid-draft/set-player-values';
 export { setPlayerValues as setPlayerValues } from './fn/bid-draft/set-player-values';
 export type { RemoveBid$Params as RemoveBid$Params } from './fn/bid-draft/remove-bid';

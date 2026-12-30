@@ -7,6 +7,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { RouterLink } from '@angular/router';
 import type { BidDraftDto, BidPlayerDto, BidTeamDto } from '@api/models';
 import { AccountService } from '@core/auth/account.service';
+import { BidSetupComponent } from '../bidSetup/bidSetup.component';
 import { DraftHelperComponent } from '../draftHelper/draftHelper.component';
 import { BidDraftStore } from './bidDraft.store';
 
@@ -21,11 +22,11 @@ export function timeLeft(ms: number): string {
 
 /**
  * The players of a bid draft: each one's highest bid and how long it has to stand, with a bid to make for a captain, or by
- * staff for any. Before the draft starts, staff set what the players and captains are worth here.
+ * staff for any. Staff set the teams' money and the players' values here too ({@link BidSetupComponent}).
  */
 @Component({
   selector: 'app-bid-draft',
-  imports: [DraftHelperComponent, MatButtonModule, MatFormFieldModule, MatInputModule, MatSelectModule, RouterLink],
+  imports: [BidSetupComponent, DraftHelperComponent, MatButtonModule, MatFormFieldModule, MatInputModule, MatSelectModule, RouterLink],
   templateUrl: './bidDraft.component.html',
   styleUrl: './bidDraft.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -53,7 +54,7 @@ export class BidDraftComponent {
   readonly bidding = computed(() => this.board().stage === 'Bidding');
   /** The players up for bids, or, of a draft paused, those with a bid on them: before the order and the search. */
   private readonly listed = computed(() => {
-    const players = this.board().players.filter(p => !p.isCaptain);
+    const players = this.board().players;
     if (this.bidding())
       return players;
     return this.board().stage === 'Waiting' ? players.filter(p => p.highestBid !== null) : [];
@@ -127,10 +128,6 @@ export class BidDraftComponent {
   /** This browser's time, each second while a bid is open. */
   private readonly now = signal(Date.now());
   private readonly hasOpenBids = computed(() => this.board().players.some(p => p.endsAt !== null));
-
-  /** What staff typed for the values, over the ones saved. */
-  private readonly values = signal<ReadonlyMap<number, number | null>>(new Map());
-  readonly valuesChanged = computed(() => this.values().size > 0);
 
   constructor() {
     if (isPlatformBrowser(inject(PLATFORM_ID))) {
@@ -340,41 +337,7 @@ export class BidDraftComponent {
     this.search.set((event.target as HTMLInputElement).value);
   }
 
-  /** What staff are told before the captains are locked: the numbers that don't fit, and that they can lock all the same. */
-  readonly beforeLocking = computed(() => {
-    const board = this.board();
-    if (board.stage !== 'Waiting')
-      return [];
-    const places = board.teams.reduce((sum, t) => sum + t.placesLeft, 0);
-    const players = board.players.filter(p => !p.isCaptain).length;
-    const noValue = board.players.filter(p => p.isCaptain && p.value === null).length;
-    const lines: string[] = [];
-    if (board.teams.length === 0)
-      lines.push('There are no captains yet.');
-    else if (players < places)
-      lines.push(`${players} ${players === 1 ? 'player' : 'players'} for ${places} ${places === 1 ? 'place' : 'places'}.`);
-    if (noValue > 0)
-      lines.push(`${noValue} ${noValue === 1 ? 'captain has' : 'captains have'} no value.`);
-    return lines;
-  });
-
   removeBid(player: BidPlayerDto): void {
     this.store.removeBid(player.personID);
-  }
-
-  /** A player's value as staff typed it, else as it is saved. */
-  value(player: BidPlayerDto): number | null {
-    const typed = this.values().get(player.personID);
-    return typed === undefined ? player.value : typed;
-  }
-
-  typeValue(player: BidPlayerDto, event: Event): void {
-    const value = (event.target as HTMLInputElement).valueAsNumber;
-    this.values.update(values => new Map(values).set(player.personID, Number.isFinite(value) ? value : null));
-  }
-
-  saveValues(): void {
-    const values = [...this.values()].map(([personID, value]) => ({ personID, value }));
-    this.store.setValues(values, () => this.values.set(new Map()));
   }
 }

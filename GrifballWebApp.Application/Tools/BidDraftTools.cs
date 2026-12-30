@@ -9,7 +9,7 @@ namespace GrifballWebApp.Application.Tools;
 /// <summary>A season's bid draft as its board shows it: open to anyone, as the page is.</summary>
 public class BidDraftTools(ToolCaller caller, SeasonService seasons, SeasonVisibility visibility, BidDraftService bids)
 {
-    [Description("A season's bid draft, as its draft board shows it: its rules, each captain's money and places left, and the players still up "
+    [Description("A season's bid draft, as its draft board shows it: its rules, each team's money and places left, and the players still up "
         + "with their value, highest bid and when it wins (UTC). For a season drafted in turns (snake) it says so.")]
     public async Task<BidDraftDto> GetBidDraft(
         [Description("The season's ID; left out, the next to start, else the running one.")] int? seasonID = null,
@@ -44,7 +44,7 @@ public class BidTools(ToolCaller caller, SeasonService seasons, SeasonVisibility
 
 /// <summary>
 /// What staff do in a bid draft, as its draft board and /admin draft do it, on the same service: setting how a season is drafted and
-/// what players are worth, taking a bid away, ending the bidding. The service's refusal is the answer.
+/// what players are worth, the teams' money, taking a bid away, ending the bidding. The service's refusal is the answer.
 /// </summary>
 public class BidDraftActionTools(ToolCaller caller, SeasonService seasons, SeasonVisibility visibility, BidDraftService bids)
 {
@@ -55,12 +55,11 @@ public class BidDraftActionTools(ToolCaller caller, SeasonService seasons, Seaso
     [ToolRoles(SiteRoles.Commissioner, SiteRoles.Sysadmin)]
     public async Task<DraftSettingsDto> SetDraftSettings(
         [Description("True for a bid draft, false for snake.")] bool? byBids = null,
-        [Description("Each captain's money, before their own value comes out of it.")] int? budget = null,
+        [Description("Each team's money, unless another is typed for it (set_team_money).")] int? budget = null,
         [Description("How many players a team buys up to, its captain counted.")] int? teamSize = null,
         [Description("The lowest bid on a player.")] int? minimumBid = null,
         [Description("The least a bid must add to the last.")] int? minimumRaise = null,
         [Description("How many seconds the highest bid must stand to win.")] int? bidSeconds = null,
-        [Description("How many of the players left over each team may pick after the bidding.")] int? extraPicks = null,
         [Description("The season's ID; left out, the next to start, else the running one.")] int? seasonID = null,
         CancellationToken ct = default)
     {
@@ -78,14 +77,26 @@ public class BidDraftActionTools(ToolCaller caller, SeasonService seasons, Seaso
             MinimumBid = minimumBid ?? now.MinimumBid,
             MinimumRaise = minimumRaise ?? now.MinimumRaise,
             BidSeconds = bidSeconds ?? now.BidSeconds,
-            ExtraPicks = extraPicks ?? now.ExtraPicks,
         };
         await bids.SetSettingsAsync(season, settings, ct);
         return settings;
     }
 
-    [Description("Sets what a player is worth in a season's bid draft: a captain's value comes out of their money, any other player's is the "
-        + "lowest bid on them. Only while the captains are unlocked. Commissioners and sysadmins.")]
+    [Description("Sets a team's money in a season's bid draft, whoever captains it: never less than it has spent and bid. Only while the captains "
+        + "are unlocked, but for the amount it has, which says a new captain's money was checked. Commissioners and sysadmins.")]
+    [ToolRoles(SiteRoles.Commissioner, SiteRoles.Sysadmin)]
+    public async Task<string> SetTeamMoney(
+        [Description("The team's ID (get_bid_draft has the teams).")] int teamID,
+        [Description("The team's money; left out, the season's amount.")] int? money = null,
+        [Description("The season's ID; left out, the next to start, else the running one.")] int? seasonID = null,
+        CancellationToken ct = default)
+    {
+        caller.RequireRolesOf();
+        await bids.SetMoneyAsync(await Season(seasonID, ct), [new TeamMoneyDto { TeamID = teamID, Money = money }], ct);
+        return money is int typed ? $"The team has {typed}." : "The team has the season's amount.";
+    }
+
+    [Description("Sets what a player is worth in a season's bid draft: the lowest bid on them. A captain has no value. Only while the captains are unlocked. Commissioners and sysadmins.")]
     [ToolRoles(SiteRoles.Commissioner, SiteRoles.Sysadmin)]
     public async Task<string> SetPlayerValue(
         [Description("The player's user ID.")] int personID,

@@ -3,23 +3,29 @@
 
 
 /**
- * A captain's money.
+ * A team's money.
  */
 export interface BidTeamDto {
 
   /**
-   * What their open bids hold.
+   * What its open bids hold.
    */
   bidsOut: number;
 
   /**
-   * What they began with, their own value taken off.
+   * What the team began with.
    */
   budget: number;
   captainID: number;
+  captainName: string;
 
   /**
-   * The most their next bid may be: what is left, less the lowest bid for each other place.
+   * The team has a new captain since its money was set: staff are asked to check it.
+   */
+  checkMoney: boolean;
+
+  /**
+   * The most its next bid may be: what is left, less the lowest bid for each other place.
    */
   highestNextBid: number;
   left: number;
@@ -27,4 +33,9 @@ export interface BidTeamDto {
   spent: number;
   teamID: number;
   teamName: string;
+
+  /**
+   * What staff typed as the team's money; null: it has the season's amount.
+   */
+  typedMoney: number | null;
 }

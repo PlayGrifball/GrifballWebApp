@@ -28,6 +28,8 @@ import { setDraftSettings } from '../fn/bid-draft/set-draft-settings';
 import { SetDraftSettings$Params } from '../fn/bid-draft/set-draft-settings';
 import { setPlayerValues } from '../fn/bid-draft/set-player-values';
 import { SetPlayerValues$Params } from '../fn/bid-draft/set-player-values';
+import { setTeamMoney } from '../fn/bid-draft/set-team-money';
+import { SetTeamMoney$Params } from '../fn/bid-draft/set-team-money';
 
 @Injectable({ providedIn: 'root' })
 export class BidDraftService extends BaseService {
@@ -175,11 +177,46 @@ export class BidDraftService extends BaseService {
     );
   }
 
+  /** Path part for operation `setTeamMoney()` */
+  static readonly SetTeamMoneyPath = '/seasons/{seasonID}/draft/money';
+
+  /**
+   * Sets teams' money (null: the season's amount), never less than a team has spent and bid; only while the captains are unlocked.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `setTeamMoney()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  setTeamMoney$Response(params: SetTeamMoney$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+    const obs = setTeamMoney(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Sets teams' money (null: the season's amount), never less than a team has spent and bid; only while the captains are unlocked.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `setTeamMoney$Response()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  setTeamMoney(params: SetTeamMoney$Params, context?: HttpContext): Observable<void> {
+    const resp = this.setTeamMoney$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<void>): void => r.body)
+    );
+  }
+
   /** Path part for operation `setPlayerValues()` */
   static readonly SetPlayerValuesPath = '/seasons/{seasonID}/draft/values';
 
   /**
-   * Sets what players are worth: a captain's value comes out of their money, any other player's is the lowest bid on them.
+   * Sets what players are worth: the lowest bid on them.
    *
    *
    *
@@ -194,7 +231,7 @@ export class BidDraftService extends BaseService {
   }
 
   /**
-   * Sets what players are worth: a captain's value comes out of their money, any other player's is the lowest bid on them.
+   * Sets what players are worth: the lowest bid on them.
    *
    *
    *

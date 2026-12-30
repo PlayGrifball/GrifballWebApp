@@ -8,7 +8,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace GrifballWebApp.Server.Teams;
 
 /// <summary>
-/// A season's bid draft: how it is drafted and the rules, the players' values, the board and the bids. Its pages hear of every change
+/// A season's bid draft: how it is drafted and the rules, the teams' money, the players' values, the board and the bids. Its pages hear of every change
 /// through the draft's live topic, which comes with the board.
 /// </summary>
 [ApiController]
@@ -36,7 +36,7 @@ public class BidDraftController(BidDraftService bids) : ControllerBase
         return NoContent();
     }
 
-    /// <summary>The bid draft's board: the captains' money and the players still up; a 204 for a season drafted in turns.</summary>
+    /// <summary>The bid draft's board: the teams' money and the players still up; a 204 for a season drafted in turns.</summary>
     [AllowAnonymous]
     [HttpGet("seasons/{seasonID:int}/draft/bids", Name = "GetBidDraft")]
     [ProducesResponseType<BidDraftDto>(StatusCodes.Status200OK)]
@@ -44,7 +44,21 @@ public class BidDraftController(BidDraftService bids) : ControllerBase
     public async Task<IActionResult> GetBidDraft([FromRoute] int seasonID, CancellationToken ct)
         => await bids.BoardAsync(seasonID, ct) is { } board ? Ok(board) : NoContent();
 
-    /// <summary>Sets what players are worth: a captain's value comes out of their money, any other player's is the lowest bid on them.</summary>
+    /// <summary>Sets teams' money (null: the season's amount), never less than a team has spent and bid; only while the captains are unlocked.</summary>
+    [Authorize(Roles = "Commissioner,Sysadmin")]
+    [AllowAccessToken]
+    [HttpPost("seasons/{seasonID:int}/draft/money", Name = "SetTeamMoney")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden, "application/problem+json")]
+    public async Task<IActionResult> SetTeamMoney([FromRoute] int seasonID, [FromBody] List<TeamMoneyDto> money, CancellationToken ct)
+    {
+        await bids.SetMoneyAsync(seasonID, money, ct);
+        return NoContent();
+    }
+
+    /// <summary>Sets what players are worth: the lowest bid on them.</summary>
     [Authorize(Roles = "Commissioner,Sysadmin")]
     [AllowAccessToken]
     [HttpPost("seasons/{seasonID:int}/draft/values", Name = "SetPlayerValues")]

@@ -86,6 +86,14 @@ public class Team : AuditableEntity
     /// spreadsheet gives it (<see cref="RecordArchivedPlacing"/>); null when it gives none.</summary>
     public int? ArchivedFinish { get; private set; }
 
+    /// <summary>What staff typed as the team's money in a bid draft (<see cref="BidDraft.SetMoney"/>); null: the season's amount.</summary>
+    public int? DraftMoney { get; private set; }
+    /// <summary>Another player captains the team since its money was set: staff are asked to check it (<see cref="BidDraft.SetMoney"/>).</summary>
+    public bool DraftMoneyToCheck { get; private set; }
+
+    /// <summary>The team's money in a bid draft is <paramref name="money"/> now (null: the season's amount), and checked.</summary>
+    internal void GiveDraftMoney(int? money) => (DraftMoney, DraftMoneyToCheck) = (money, false);
+
     // Read-only collections: the roster and timeslots change through the team's methods alone; a match takes its teams
     // through its own methods; stat rows and titles are their own code's and the season's (EF uses the fields)
     public IReadOnlyCollection<TeamPlayer> TeamPlayers => _teamPlayers;
@@ -375,6 +383,8 @@ public class Team : AuditableEntity
         {
             player.OrderedAsCaptain(before.DraftCaptainOrder);
             before.OrderedAsCaptain(null);
+            // The team keeps its money, which was given for the captain before
+            DraftMoneyToCheck = true;
         }
         return SetCaptain(userID);
     }

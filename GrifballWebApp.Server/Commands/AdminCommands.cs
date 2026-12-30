@@ -143,19 +143,25 @@ public class AdminCommands : ApplicationCommandModule<ApplicationCommandContext>
         [SubSlashCommand("settings", "How the season is drafted: in turns or by bids, and a bid draft's rules")]
         public Task Settings(
             [SlashCommandParameter(Description = "In turns (snake) or by bids (default: as it is)")] DraftType? type = null,
-            [SlashCommandParameter(Description = "Each captain's money, before their own value comes out of it")] int? money = null,
+            [SlashCommandParameter(Description = "Each team's money, unless you set another for it")] int? money = null,
             [SlashCommandParameter(Name = "team_size", Description = "Players a team buys up to, its captain counted")] int? teamSize = null,
             [SlashCommandParameter(Name = "lowest_bid", Description = "The lowest bid on a player")] int? lowestBid = null,
             [SlashCommandParameter(Name = "lowest_raise", Description = "The least a bid must add to the last")] int? lowestRaise = null,
             [SlashCommandParameter(Name = "bid_minutes", Description = "How many minutes the highest bid must stand to win")] double? bidMinutes = null,
-            [SlashCommandParameter(Name = "extra_picks", Description = "Players left over each team may pick after the bidding")] int? extraPicks = null,
             [SlashCommandParameter(Description = UpcomingSeasonDescription, AutocompleteProviderType = typeof(StaffSeasonAutocomplete))] string? season = null)
-            => _bids.Settings(Context.ToDiscordContext(), season, new DraftSettingsChange(type, money, teamSize, lowestBid, lowestRaise, bidMinutes, extraPicks));
+            => _bids.Settings(Context.ToDiscordContext(), season, new DraftSettingsChange(type, money, teamSize, lowestBid, lowestRaise, bidMinutes));
+
+        [SubSlashCommand("money", "Set a team's money in a bid draft")]
+        public Task Money(
+            [SlashCommandParameter(Description = "The team's captain", AutocompleteProviderType = typeof(DraftCaptainAutocomplete))] string captain,
+            [SlashCommandParameter(Description = "The team's money (default: the season's amount)")] int? money = null,
+            [SlashCommandParameter(Description = UpcomingSeasonDescription, AutocompleteProviderType = typeof(StaffSeasonAutocomplete))] string? season = null)
+            => _bids.SetMoney(Context.ToDiscordContext(), season, captain, money);
 
         [SubSlashCommand("value", "Set what a player is worth in a bid draft")]
         public Task Value(
             [SlashCommandParameter(Description = "The player", AutocompleteProviderType = typeof(DraftPlayerAutocomplete))] string player,
-            [SlashCommandParameter(Description = "Their value: a captain's comes out of their money (default: none)")] int? value = null,
+            [SlashCommandParameter(Description = "Their value: the lowest bid on them (default: none)")] int? value = null,
             [SlashCommandParameter(Description = UpcomingSeasonDescription, AutocompleteProviderType = typeof(StaffSeasonAutocomplete))] string? season = null)
             => _bids.SetValue(Context.ToDiscordContext(), season, player, value);
 

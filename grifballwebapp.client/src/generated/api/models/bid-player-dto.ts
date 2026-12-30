@@ -3,7 +3,7 @@
 
 
 /**
- * A player of a bid draft: still up, or a captain.
+ * A player of a bid draft, on no team yet.
  */
 export interface BidPlayerDto {
 
@@ -12,7 +12,6 @@ export interface BidPlayerDto {
    */
   endsAt: string | null;
   highestBid: number | null;
-  isCaptain: boolean;
 
   /**
    * The lowest bid they take now.
@@ -27,7 +26,7 @@ export interface BidPlayerDto {
   teamID: number | null;
 
   /**
-   * What staff say they are worth; null: nothing set.
+   * What staff say they are worth, the lowest bid on them; null: nothing set.
    */
   value: number | null;
 }

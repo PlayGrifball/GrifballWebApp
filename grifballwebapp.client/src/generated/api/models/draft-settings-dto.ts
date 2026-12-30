@@ -14,7 +14,7 @@ export interface DraftSettingsDto {
   bidSeconds: number;
 
   /**
-   * Every captain's money, before their own value comes out of it.
+   * Each team's money, unless staff typed another for it on the draft board.
    */
   budget: number;
 
@@ -22,11 +22,6 @@ export interface DraftSettingsDto {
    * How a season's players are drafted (M:GrifballWebApp.Domain.League.Season.ChooseDraftType(GrifballWebApp.Domain.League.DraftType,System.Boolean)).
    */
   draftType: DraftType;
-
-  /**
-   * How many of the players nobody bought each team may pick once the bidding is over.
-   */
-  extraPicks: number;
   minimumBid: number;
   minimumRaise: number;
 

@@ -15,7 +15,7 @@ namespace GrifballWebApp.Server.Commands;
 
 /// <summary>What /admin draft settings changes: what is left out stays as it is.</summary>
 public sealed record DraftSettingsChange(DraftType? Type = null, int? Money = null, int? TeamSize = null, int? LowestBid = null, int? LowestRaise = null,
-    double? BidMinutes = null, int? ExtraPicks = null);
+    double? BidMinutes = null);
 
 /// <summary>
 /// The bid draft on Discord, through the site's service (<see cref="BidDraftService"/>): /draft board and /draft bid, the draft
@@ -59,11 +59,16 @@ public class BidDraftCommandsHandler
         return board;
     }
 
-    /// <summary>The player of <paramref name="players"/> picked ("id:12") or named: the exact name, else the only one that has it.</summary>
-    internal static BidPlayerDto? Named(IEnumerable<BidPlayerDto> players, string input)
+    /// <summary>Someone a command's option may name: a player still up, or a captain.</summary>
+    internal sealed record Choice(int PersonID, string Name, int? Bid = null, int? TeamID = null);
+
+    private static List<Choice> Players(BidDraftDto? board) => [.. board?.Players.Select(p => new Choice(p.PersonID, p.Name, p.HighestBid)) ?? []];
+    private static List<Choice> Captains(BidDraftDto? board) => [.. board?.Teams.Select(t => new Choice(t.CaptainID, t.CaptainName, TeamID: t.TeamID)) ?? []];
+
+    /// <summary>The one of <paramref name="all"/> picked ("id:12") or named: the exact name, else the only one that has it.</summary>
+    internal static Choice? Named(List<Choice> all, string input)
     {
         var name = input.Trim();
-        var all = players.ToList();
         if (name.StartsWith(CommandLookups.ChoicePrefix, StringComparison.Ordinal))
             return int.TryParse(name[CommandLookups.ChoicePrefix.Length..], NumberStyles.None, CultureInfo.InvariantCulture, out var id) ? all.Find(p => p.PersonID == id) : null;
         var exact = all.FindAll(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
@@ -96,7 +101,7 @@ public class BidDraftCommandsHandler
     {
         BidDraftStage.Waiting => "The captains aren't locked: the draft hasn't started, or is paused.",
         BidDraftStage.Bidding => "The players are up for bids.",
-        BidDraftStage.PickingTheRest => $"The bidding is over: {board.Teams.Find(t => t.CaptainID == board.OnDeckCaptainID)?.TeamName ?? "a team"} is on deck to pick a player left over.",
+        BidDraftStage.PickingTheRest => $"The bidding is over: {board.Teams.Find(t => t.CaptainID == board.OnDeckCaptainID)?.TeamName ?? "a team"} is on deck to pick from the players left.",
         _ => "The draft is over.",
     };
 
@@ -107,7 +112,7 @@ public class BidDraftCommandsHandler
         if (await _caller.Require(context, DiscordCaller.Roles.Anyone) is not { } user
             || await BoardFor(context, season, SeasonVisibility.For(user.Roles)) is not { } board)
             return;
-        if (Named(board.Players.Where(p => !p.IsCaptain), player) is not { } up)
+        if (Named(Players(board), player) is not { } up)
         {
             await context.Reply(NoSuchPlayer);
             return;
@@ -115,7 +120,7 @@ public class BidDraftCommandsHandler
         var captainID = user.UserID;
         if (captain is not null)
         {
-            if (Named(board.Players.Where(p => p.IsCaptain), captain) is not { } named)
+            if (Named(Captains(board), captain) is not { } named)
             {
                 await context.Reply(NoSuchCaptain);
                 return;
@@ -181,20 +186,33 @@ public class BidDraftCommandsHandler
             MinimumBid = change.LowestBid ?? now.MinimumBid,
             MinimumRaise = change.LowestRaise ?? now.MinimumRaise,
             BidSeconds = change.BidMinutes is { } minutes ? (int)Math.Round(Math.Clamp(minutes * 60, 0, int.MaxValue)) : now.BidSeconds,
-            ExtraPicks = change.ExtraPicks ?? now.ExtraPicks,
         };
         await _bids.SetSettingsAsync(id, settings);
         await context.Reply(settings.DraftType is DraftType.Snake
             ? "The season is drafted in turns (snake)."
-            : $"The season is drafted by bids: {settings.Budget} for each captain less their own value, bids from {settings.MinimumBid}, raises from {settings.MinimumRaise}, "
-                + $"{settings.TeamSize} players a team, {settings.Rules.BidTime} a bid, {settings.ExtraPicks} more to pick of the players left.");
+            : $"The season is drafted by bids: {settings.Budget} for each team unless you set another for it, bids from {settings.MinimumBid}, raises from {settings.MinimumRaise}, "
+                + $"{settings.TeamSize} players a team, {settings.Rules.BidTime} a bid.");
+    }
+
+    /// <summary>The money of the team <paramref name="captain"/> captains; null: the season's amount.</summary>
+    public async Task SetMoney(IDiscordInteractionContext context, string? season, string captain, int? money)
+    {
+        if (!await IsStaff(context) || await BoardFor(context, season, SeasonViewer.Staff) is not { } board)
+            return;
+        if (Named(Captains(board), captain) is not { TeamID: int teamID } named)
+        {
+            await context.Reply(NoSuchCaptain);
+            return;
+        }
+        await _bids.SetMoneyAsync(board.SeasonID, [new TeamMoneyDto { TeamID = teamID, Money = money }]);
+        await context.Reply(money is int typed ? $"{named.Name}'s team has {typed}." : $"{named.Name}'s team has the season's {board.Settings.Budget}.");
     }
 
     public async Task SetValue(IDiscordInteractionContext context, string? season, string player, int? value)
     {
         if (!await IsStaff(context) || await BoardFor(context, season, SeasonViewer.Staff) is not { } board)
             return;
-        if (Named(board.Players, player) is not { } named)
+        if (Named(Players(board), player) is not { } named)
         {
             await context.Reply(NoSuchPlayer);
             return;
@@ -207,7 +225,7 @@ public class BidDraftCommandsHandler
     {
         if (!await IsStaff(context) || await BoardFor(context, season, SeasonViewer.Staff) is not { } board)
             return;
-        if (Named(board.Players, player) is not { } named)
+        if (Named(Players(board), player) is not { } named)
         {
             await context.Reply(NoSuchPlayer);
             return;
@@ -232,16 +250,17 @@ public class BidDraftCommandsHandler
     {
         if (await _lookups.Season(season, SeasonPurpose.Upcoming, await _caller.Viewer(discordUserID)) is not int id)
             return [];
-        var players = await _cache.GetOrCreateAsync($"bid-draft-choices:{id}", async ct => (await _bids.BoardAsync(id, ct))?.Players ?? [], ForAFewSeconds);
-        return [.. players
-            .Where(p => (!captains || p.IsCaptain) && p.Name.Contains((input ?? "").Trim(), StringComparison.OrdinalIgnoreCase))
+        var choices = await _cache.GetOrCreateAsync($"bid-draft-choices:{id}:{captains}",
+            async ct => captains ? Captains(await _bids.BoardAsync(id, ct)) : Players(await _bids.BoardAsync(id, ct)), ForAFewSeconds);
+        return [.. choices
+            .Where(p => p.Name.Contains((input ?? "").Trim(), StringComparison.OrdinalIgnoreCase))
             .Take(25)
             .Select(p => new ApplicationCommandOptionChoiceProperties(
-                CommandLookups.ChoiceName(p.HighestBid is int bid ? $"{p.Name} · {bid}" : p.Name), CommandLookups.ChoiceValue(p.PersonID)))];
+                CommandLookups.ChoiceName(p.Bid is int bid ? $"{p.Name} · {bid}" : p.Name), CommandLookups.ChoiceValue(p.PersonID)))];
     }
 }
 
-/// <summary>The choices for a bid draft's player option: those still up, then the captains.</summary>
+/// <summary>The choices for a bid draft's player option: those still up.</summary>
 public class DraftPlayerAutocomplete(BidDraftCommandsHandler bids) : IAutocompleteProvider<AutocompleteInteractionContext>
 {
     public async ValueTask<IEnumerable<ApplicationCommandOptionChoiceProperties>?> GetChoicesAsync(NetCord.ApplicationCommandInteractionDataOption option,

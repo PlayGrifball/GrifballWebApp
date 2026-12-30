@@ -4,7 +4,8 @@
 // overlay" steps in one place means both specs check the same pages in the same states.
 import { expect, type Locator, type Page } from '@playwright/test';
 import type { QueueStatusDto, SeasonListItemDto } from '../src/generated/api/models';
-import { MOCK_NOW, mockResponse, signIn, typed, type Role } from './mockApi.mts';
+import { routeLiveHub } from './liveHubRoute.mts';
+import { MOCK_NOW, mockResponse, outbidLive, signIn, typed, type Role } from './mockApi.mts';
 
 export const SITE = `http://localhost:${process.env.E2E_PORT ?? 4300}`;
 
@@ -12,7 +13,7 @@ export const SITE = `http://localhost:${process.env.E2E_PORT ?? 4300}`;
 // for signing in, which a signed-in user has no use for.
 export const PUBLIC = [
   '/', '/season/12', '/season/12?tab=schedule', '/season/12?tab=bracket', '/season/12/signups',
-  '/season/13/draft', '/season/14/draft', '/season/12/draft', '/season/12/teams', '/season/12/team/1', '/season/12/playergrades', '/season/12/rules', '/season/13/rules', '/seasonmatch/31',
+  '/season/13/draft', '/season/14/draft', '/season/16/draft', '/season/12/draft', '/season/12/teams', '/season/12/team/1', '/season/12/playergrades', '/season/12/rules', '/season/13/rules', '/seasonmatch/31',
   '/match/0f8fad5b-d9cb-469f-a165-70867728950e',
   // A Waypoint match the site has no record of (a link to it from elsewhere): its "not found"
   '/match/00000000-0000-0000-0000-000000000000',
@@ -298,19 +299,36 @@ export const OVERLAYS: Overlay[] = [
       await page.getByLabel('Your bid on Warthog Wes').fill('120');
       await page.getByRole('button', { name: 'Bid on Warthog Wes' }).click();
       const question = page.locator('app-bid-draft .question');
-      await expect(question).toContainText('Bid 120 on Warthog Wes? 460 left afterwards.');
+      await expect(question).toContainText('Bid 120 on Warthog Wes? 480 left afterwards.');
       await expect(question.getByRole('button', { name: 'Confirm bid on Warthog Wes' })).toBeFocused();
       return question;
     },
     close: null,
   },
   {
+    // A captain's team loses the lead while they look at the board: the live hub pushes it
+    name: 'draft board, outbid', role: 'player', path: '/season/14/draft', sheet: 'draft-board',
+    parts: [HEADING, 'app-bid-draft .outbid'],
+    setup: async page => {
+      const hub = await routeLiveHub(page);
+      await page.reload();
+      await expect(page.locator('app-bid-draft .player').first()).toBeVisible();
+      await expect.poll(() => hub.open()).toBeGreaterThan(0);
+      await expect.poll(() => hub.watched()).toContain('draft:14');
+      hub.snapshot('draft:14', outbidLive);
+      const notice = page.locator('app-bid-draft .outbid');
+      await expect(notice).toContainText('Outbid on Needler Nan: 70 by Gravity Wells, 4:58 left');
+      return notice;
+    },
+    close: null,
+  },
+  {
     // Before the captains are locked: the numbers that don't fit, and that locking is still allowed
     name: 'draft board, check before locking', role: 'admin', path: '/season/15/draft', sheet: 'draft-board',
-    parts: [HEADING, 'app-bid-draft .warning'],
+    parts: [HEADING, 'app-bid-setup .notice'],
     setup: async page => {
-      const warning = page.locator('app-bid-draft .warning');
-      await expect(warning).toContainText('1 captain has no value.');
+      const warning = page.locator('app-bid-setup .notice');
+      await expect(warning).toContainText('3 players for 4 places.');
       return warning;
     },
     close: null,

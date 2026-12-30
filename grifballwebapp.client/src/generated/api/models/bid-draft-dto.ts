@@ -12,6 +12,11 @@ import { DraftSettingsDto } from '../models/draft-settings-dto';
 export interface BidDraftDto {
 
   /**
+   * What staff are told before they lock the captains, in numbers (GrifballWebApp.Domain.League.BidDraft.CheckBeforeLocking(System.Collections.Generic.IReadOnlyCollection{GrifballWebApp.Domain.League.Team},System.Int32)); none once they are locked.
+   */
+  beforeLocking: Array<string>;
+
+  /**
    * Staff ended the bidding: they may open it again.
    */
   biddingEnded: boolean;
@@ -27,7 +32,7 @@ export interface BidDraftDto {
   onDeckCaptainID: number | null;
 
   /**
-   * The players on no team, then the captains (for their values).
+   * The players on no team.
    */
   players: Array<BidPlayerDto>;
   seasonID: number;
