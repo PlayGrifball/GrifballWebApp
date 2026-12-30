@@ -87,7 +87,9 @@ async function openTeamBuilder(page: Page, opts: { captainsLocked?: boolean; dra
 
   await page.goto(`/season/${SEASON_ID}/draft`);
   await expect(teamCard(page, 'Red Team')).toBeVisible();
-  await expect(poolItem(page, 'Pool Alex')).toBeVisible();
+  // A draft that is over shows no pool: nothing to wait for there
+  if (!opts.draftOver)
+    await expect(poolItem(page, 'Pool Alex')).toBeVisible();
   return calls;
 }
 
