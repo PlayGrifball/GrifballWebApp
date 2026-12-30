@@ -1,4 +1,4 @@
-import { Component, computed, input, viewChild, ChangeDetectionStrategy, inject, OnInit, PLATFORM_ID } from '@angular/core';
+import { Component, computed, input, viewChild, ChangeDetectionStrategy, inject, OnInit, PLATFORM_ID, linkedSignal, ElementRef, Injector, afterNextRender } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { FormsModule, NgForm } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -42,11 +42,18 @@ export class RegisterComponent implements OnInit {
 
   /** A path on this site to go to once signed in through a provider, as on Login. */
   readonly followUp = input<string>();
+  /** `password` opens the registration form from the start. */
+  readonly method = input<string>();
+
+  /** The registration form: shut until asked for. */
+  readonly formOpen = linkedSignal(() => this.method() === 'password');
+  private readonly injector = inject(Injector);
+  private readonly username = viewChild<ElementRef<HTMLInputElement>>('usernameInput');
 
   private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
 
   /** Login's query: the follow-up, and the password form instead of the trip to Discord that a follow-up alone makes. */
-  readonly loginQuery = computed(() => appRelativePath(this.followUp()) === null ? {} : { followUp: this.followUp(), method: 'password' });
+  readonly loginQuery = computed(() => appRelativePath(this.followUp()) === null ? { method: 'password' } : { followUp: this.followUp(), method: 'password' });
 
   readonly registerForm = viewChild<NgForm>('registerForm');
   
@@ -66,6 +73,13 @@ export class RegisterComponent implements OnInit {
       if (this.apiClient.isLoggedIn())
         this.apiClient.goToFollowUp(this.followUp());
     });
+  }
+
+  toggleForm(): void {
+    const open = !this.formOpen();
+    this.formOpen.set(open);
+    if (open)
+      afterNextRender(() => this.username()?.nativeElement.focus(), { injector: this.injector });
   }
 
   onSubmit() {

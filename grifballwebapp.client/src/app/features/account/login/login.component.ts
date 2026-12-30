@@ -1,4 +1,4 @@
-import { Component, input, OnInit, ChangeDetectionStrategy, PLATFORM_ID, computed, inject } from '@angular/core';
+import { Component, input, OnInit, ChangeDetectionStrategy, PLATFORM_ID, computed, inject, linkedSignal, viewChild, ElementRef, Injector, afterNextRender } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { MatInputModule } from '@angular/material/input';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -36,6 +36,9 @@ export class LoginComponent implements OnInit {
   accountService = inject(AccountService);
   private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
 
+  private readonly injector = inject(Injector);
+  private readonly username = viewChild<ElementRef<HTMLInputElement>>('usernameInput');
+
   hide = true;
 
   model: LoginDto = { } as LoginDto;
@@ -47,11 +50,14 @@ export class LoginComponent implements OnInit {
   /** Why an Xbox sign-in failed, as the server's code for it (the browser comes back here from Microsoft). */
   xboxError = input<string>();
 
+  /** The username and password form: shut until asked for, open from the start for `?method=password`; it stays open after a failed sign-in. */
+  readonly formOpen = linkedSignal(() => this.method() === 'password');
+
   /** Discord's sign-in, through the API, coming back to the follow-up if it is a path on this site. */
   readonly discordUrl = computed(() => externalSignInUrl(this.followUp()));
 
-  /** Register's query: the follow-up, to come back to once signed in. */
-  readonly registerQuery = computed(() => appRelativePath(this.followUp()) === null ? {} : { followUp: this.followUp() });
+  /** Register's query: the follow-up, to come back to once signed in, and its form (the visitor is on the password side). */
+  readonly registerQuery = computed(() => appRelativePath(this.followUp()) === null ? { method: 'password' } : { followUp: this.followUp(), method: 'password' });
 
   ngOnInit(): void {
     // Signing in sets the browser's cookie, and leaving for Discord needs the window: the server only draws the form.
@@ -81,6 +87,13 @@ export class LoginComponent implements OnInit {
   /** Leaves the app for `url` (Discord's sign-in, through the API). */
   protected leaveFor(url: string): void {
     window.location.href = url;
+  }
+
+  toggleForm(): void {
+    const open = !this.formOpen();
+    this.formOpen.set(open);
+    if (open)
+      afterNextRender(() => this.username()?.nativeElement.focus(), { injector: this.injector });
   }
 
   onSubmit() {

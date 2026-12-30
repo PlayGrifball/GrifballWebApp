@@ -301,7 +301,8 @@ test('a visitor on a phone reaches the login page in one tap from the header', a
   await expect(login).toBeInViewport();
   await login.click();
   await expect(page).toHaveURL(SITE + '/login');
-  await expect(page.locator('.login-panel input[name="username"]')).toBeVisible();
+  await expect(page.locator('.login-panel')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sign in with a username and password' })).toBeVisible();
   expect(errors.filter(e => /NG0\d|hydration/i.test(e))).toEqual([]);
   await context.close();
 });

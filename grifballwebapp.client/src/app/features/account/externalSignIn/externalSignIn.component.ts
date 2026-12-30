@@ -24,9 +24,11 @@ export class ExternalSignInComponent implements OnInit {
 
   /** The server offers "Sign in with Xbox" (it has a Microsoft app for it). */
   readonly xboxOffered = signal(false);
+  /** The server has answered which providers it offers (the space for Xbox is kept until then, so nothing moves). */
+  readonly providersKnown = signal(false);
 
   /** Names only the providers the server offers. */
-  readonly heading = computed(() => this.xboxOffered() ? 'Continue with Discord or Xbox' : 'Continue with Discord');
+  readonly heading = computed(() => this.xboxOffered() || !this.providersKnown() ? 'Continue with Discord or Xbox' : 'Continue with Discord');
   readonly xboxErrorText = computed(() => xboxErrorText(this.xboxError()));
   readonly discordUrl = computed(() => externalSignInUrl(this.followUp()));
   readonly xboxUrl = computed(() => externalSignInUrl(this.followUp(), 'Xbox'));
@@ -35,8 +37,14 @@ export class ExternalSignInComponent implements OnInit {
     if (!this.isBrowser)
       return;
     this.externalLogins.getExternalProviders().subscribe({
-      next: providers => this.xboxOffered.set(providers.some(p => p.name === 'Xbox')),
-      error: e => this.log.warn('Failed to load the sign-in providers', e),
+      next: providers => {
+        this.xboxOffered.set(providers.some(p => p.name === 'Xbox'));
+        this.providersKnown.set(true);
+      },
+      error: e => {
+        this.log.warn('Failed to load the sign-in providers', e);
+        this.providersKnown.set(true);
+      },
     });
   }
 }

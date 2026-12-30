@@ -1,21 +1,23 @@
-<div class="hud-page hud-page--narrow register">
-<aside class="register-side hud-section">
-  <app-external-sign-in [followUp]="followUp()" />
-</aside>
-
+<div class="hud-page hud-page--narrow">
 <section class="register-panel hud-panel hud-panel--chamfer-lg hud-section" aria-labelledby="register-title">
 <div class="hud-page-head">
   <span class="hud-kicker">&gt; Enlist</span>
   <h1 id="register-title" class="hud-title hud-title--md">Register</h1>
 </div>
 
-<h2 class="hud-h2">Or use a username and password</h2>
+<app-external-sign-in [followUp]="followUp()" />
 
-<form class="example-form" #registerForm="ngForm" (ngSubmit)="onSubmit()"
+<button type="button" class="hud-quiet-link" aria-controls="register-password" [attr.aria-expanded]="formOpen()" (click)="toggleForm()">
+  Use a username and password instead
+</button>
+
+@if (formOpen()) {
+<div id="register-password" class="register-password">
+<form class="example-form" aria-label="Register with a username and password" #registerForm="ngForm" (ngSubmit)="onSubmit()"
       matchFields [field1]="registerForm.controls['password']" [field2]="registerForm.controls['confirmPassword']">
   <mat-form-field appearance="outline" class="example-full-width">
     <mat-label>Username</mat-label>
-    <input matInput required [(ngModel)]="model.username" name="username">
+    <input matInput #usernameInput required [(ngModel)]="model.username" name="username" autocomplete="username">
     <app-error-message [control]="registerForm.controls['username']" />
   </mat-form-field>
 
@@ -42,18 +44,15 @@
   <!-- Display errors when passwords do not match -->
   <app-error-message [control]="registerForm" />
 
-  <button mat-flat-button color="primary" [disabled]="!registerForm.form.valid">
+  <button class="hud-btn" [disabled]="!registerForm.form.valid">
     Submit
   </button>
 
 </form>
 
-<div class="space"></div>
-
-<p>Already have a username and password?</p>
-<button mat-flat-button color="primary" [routerLink]="['/login']" [queryParams]="loginQuery()">
-  Login
-</button>
+<a class="hud-quiet-link" [routerLink]="['/login']" [queryParams]="loginQuery()">Already have a username and password? Login</a>
+</div>
+}
 
 </section>
 </div>

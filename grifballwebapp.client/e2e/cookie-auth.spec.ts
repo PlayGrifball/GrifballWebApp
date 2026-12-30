@@ -65,6 +65,7 @@ test('signs in with a password and out again, with the antiforgery token and no 
   const calls = await mockBackend(page);
 
   await page.goto('/login');
+  await page.getByRole('button', { name: 'Sign in with a username and password' }).click();
   await page.locator('input[name="username"]').fill('chief');
   await page.locator('input[name="password"]').fill('pw');
   await page.getByRole('button', { name: 'Submit' }).click();
@@ -90,6 +91,7 @@ test('signs in with a password and out again, with the antiforgery token and no 
 test('the user chip opens a menu: Profile, and Log out, which goes home signed out', async ({ page }) => {
   const calls = await mockBackend(page);
   await page.goto('/login');
+  await page.getByRole('button', { name: 'Sign in with a username and password' }).click();
   await page.locator('input[name="username"]').fill('chief');
   await page.locator('input[name="password"]').fill('pw');
   await page.getByRole('button', { name: 'Submit' }).click();

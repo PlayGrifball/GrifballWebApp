@@ -79,7 +79,9 @@ const publicPages = [
 const signedOutPages = [
   '/profile/117',
   '/login',
+  '/login?method=password',
   '/register',
+  '/register?method=password',
   // Opened from the link in a reset email; without its token the page sends the visitor to /login
   '/reset-password?token=e2e-reset-token',
 ];

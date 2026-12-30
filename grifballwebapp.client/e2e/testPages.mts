@@ -23,7 +23,7 @@ export const PUBLIC = [
   // A franchise across seasons (the team page's history link), and Late League: the queue and an archived season
   '/history/team/1', '/late-league', '/late-league/3', '/late-league/events/1',
 ];
-export const VISITOR = ['/profile/117', '/login', '/register', '/reset-password?token=e2e-reset-token'];
+export const VISITOR = ['/profile/117', '/login', '/login?method=password', '/register', '/register?method=password', '/reset-password?token=e2e-reset-token'];
 // The commissioners' and admins' pages (a visitor is sent home from them)
 export const SIGNED_IN = [
   '/profile/999', '/seasonManager', '/seasonEdit/0', '/seasonEdit/12', '/seasonAvailability/12', '/commissioner-dashboard', '/audit-log', '/stat-flags', '/court-models', '/vod-review',

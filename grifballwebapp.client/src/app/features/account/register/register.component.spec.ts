@@ -44,14 +44,41 @@ describe('RegisterComponent', () => {
     expect(component).toBeTruthy();
   });
 
-  it('offers the external providers beside the form, with the return URL', async () => {
+  it('is the providers first: in the panel with the return URL, and no second column', async () => {
     fixture.componentRef.setInput('followUp', '/season/3');
     await fixture.whenStable();
 
-    const side = fixture.nativeElement.querySelector('.register-side');
-    expect(side.querySelector('h2').textContent).toContain('Continue with Discord');
-    expect(side.querySelector('.external-note').textContent).toContain('No need to register first');
-    expect(side.querySelector('.login-discord').getAttribute('href')).toBe('/api/identity/external-login?followUp=%2Fseason%2F3');
+    const panel = fixture.nativeElement.querySelector('.register-panel');
+    expect(panel.querySelector('h1')).not.toBeNull();
+    expect(panel.querySelector('h2').textContent).toContain('Continue with Discord');
+    expect(panel.querySelector('.external-note').textContent).toContain('No need to register first');
+    expect(panel.querySelector('.login-discord').getAttribute('href')).toBe('/api/identity/external-login?followUp=%2Fseason%2F3');
+    expect(fixture.nativeElement.querySelector('.register-side')).toBeNull();
+  });
+
+  it('keeps the registration form shut behind one quiet link, and opens it on a click with a link back to Login', async () => {
+    const el: HTMLElement = fixture.nativeElement;
+    const link = el.querySelector('.hud-quiet-link') as HTMLButtonElement;
+    expect(link.textContent).toContain('Use a username and password instead');
+    expect(link.getAttribute('aria-expanded')).toBe('false');
+    expect(el.querySelector('form')).toBeNull();
+    document.body.appendChild(el);
+
+    link.click();
+    await fixture.whenStable();
+
+    expect(link.getAttribute('aria-expanded')).toBe('true');
+    expect(el.querySelector('input[name="username"]')).not.toBeNull();
+    expect(el.querySelector('.register-password a.hud-quiet-link')!.textContent).toContain('Login');
+    expect(document.activeElement).toBe(el.querySelector('input[name="username"]'));
+    el.remove();
+  });
+
+  it('has the form open from the start for ?method=password', async () => {
+    fixture.componentRef.setInput('method', 'password');
+    await fixture.whenStable();
+
+    expect(fixture.nativeElement.querySelector('input[name="username"]')).not.toBeNull();
   });
 
   it('carries the follow-up to Login, and asks for its form so Login does not go on to Discord', () => {
@@ -60,9 +87,9 @@ describe('RegisterComponent', () => {
   });
 
   for (const followUp of [undefined, '', 'https://evil.example/', '//evil.example']) {
-    it(`adds nothing to Login's link for a follow-up that is not a path on this site (${followUp})`, () => {
+    it(`adds only the password form to Login's link for a follow-up that is not a path on this site (${followUp})`, () => {
       fixture.componentRef.setInput('followUp', followUp);
-      expect(component.loginQuery()).toEqual({});
+      expect(component.loginQuery()).toEqual({ method: 'password' });
     });
   }
 
@@ -90,17 +117,13 @@ describe('RegisterComponent', () => {
     expect(mockAccountService.whenKnown).not.toHaveBeenCalled();
   });
 
-  it('has show-password buttons that do not submit the form', () => {
+  it('has show-password buttons that do not submit the form', async () => {
+    fixture.componentRef.setInput('method', 'password');
+    await fixture.whenStable();
     const buttons = fixture.nativeElement.querySelectorAll('button[matSuffix]');
     expect(buttons).toHaveSize(2);
     for (const button of buttons)
       expect(button.getAttribute('type')).toBe('button');
-  });
-
-  it('puts the providers first in the page, before the form, for reading and tabbing', () => {
-    const side = fixture.nativeElement.querySelector('.register-side');
-    const panel = fixture.nativeElement.querySelector('.register-panel');
-    expect(side.compareDocumentPosition(panel)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
   it('should initialize with hidePassword set to true', () => {

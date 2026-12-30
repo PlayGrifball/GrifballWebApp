@@ -7,5 +7,7 @@
   <a class="hud-btn login-discord" [href]="discordUrl()">Continue with Discord</a>
   @if (xboxOffered()) {
   <a class="hud-btn login-xbox" [href]="xboxUrl()">Continue with Xbox</a>
+  } @else if (!providersKnown()) {
+  <span class="external-pending" aria-hidden="true"></span>
   }
 </section>

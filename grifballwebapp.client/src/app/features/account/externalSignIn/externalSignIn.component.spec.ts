@@ -35,6 +35,19 @@ describe('ExternalSignInComponent', () => {
     expect(el.querySelector('.external-note')?.compareDocumentPosition(discord)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
+  it('keeps the room for Xbox until the server has answered, so nothing moves', async () => {
+    fixture.detectChanges();
+
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('.external-pending')).not.toBeNull();
+    expect(el.querySelector('h2')?.textContent).toBe('Continue with Discord or Xbox');
+
+    providers('Discord');
+    await fixture.whenStable();
+
+    expect(el.querySelector('.external-pending')).toBeNull();
+  });
+
   it('names Xbox too, with its own button, when the server offers it', async () => {
     fixture.detectChanges();
     providers('Discord', 'Xbox');

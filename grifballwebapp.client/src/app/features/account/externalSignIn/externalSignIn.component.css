@@ -23,4 +23,6 @@
 
 .login-xbox { background: #107C10; }
 
+.external-pending { display: block; width: 100%; min-height: 72px; }
+
 .login-error { margin: 0; color: var(--hud-heading); }

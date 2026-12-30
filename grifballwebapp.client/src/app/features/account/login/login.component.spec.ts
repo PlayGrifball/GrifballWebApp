@@ -53,11 +53,68 @@ describe('LoginComponent', () => {
     expect(component.accountService).toBe(mockAccountService);
   });
 
-  it('lists the external providers beside the form', async () => {
+  it('is the providers first: they are in the panel with the page heading, and there is no second column', async () => {
     fixture.componentRef.setInput('followUp', undefined);
     await fixture.whenStable();
 
-    expect(fixture.nativeElement.querySelector('.login-side app-external-sign-in .login-discord')).not.toBeNull();
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('.login-panel h1')).not.toBeNull();
+    expect(el.querySelector('.login-panel app-external-sign-in .login-discord')).not.toBeNull();
+    expect(el.querySelector('.login-side')).toBeNull();
+  });
+
+  it('keeps the username and password form shut, behind one quiet link', async () => {
+    fixture.componentRef.setInput('followUp', undefined);
+    await fixture.whenStable();
+
+    const el: HTMLElement = fixture.nativeElement;
+    const link = el.querySelector('.hud-quiet-link') as HTMLButtonElement;
+    expect(link.textContent).toContain('Sign in with a username and password');
+    expect(link.getAttribute('aria-expanded')).toBe('false');
+    expect(el.querySelector('form')).toBeNull();
+    expect(el.querySelector('input[name="username"]')).toBeNull();
+  });
+
+  it('opens the form on a click, with the Register link inside it, and moves focus to the username', async () => {
+    fixture.componentRef.setInput('followUp', undefined);
+    await fixture.whenStable();
+    const el: HTMLElement = fixture.nativeElement;
+    document.body.appendChild(el);
+
+    (el.querySelector('.hud-quiet-link') as HTMLButtonElement).click();
+    await fixture.whenStable();
+
+    expect(el.querySelector('.hud-quiet-link')!.getAttribute('aria-expanded')).toBe('true');
+    expect(el.querySelector('input[name="username"]')).not.toBeNull();
+    expect(el.querySelector('input[name="password"]')).not.toBeNull();
+    expect(el.querySelector('.login-password a.hud-quiet-link')!.textContent).toContain('Register');
+    expect(document.activeElement).toBe(el.querySelector('input[name="username"]'));
+    el.remove();
+  });
+
+  it('closes the form again on a second click', async () => {
+    fixture.componentRef.setInput('followUp', undefined);
+    await fixture.whenStable();
+    const link = fixture.nativeElement.querySelector('.hud-quiet-link') as HTMLButtonElement;
+
+    link.click();
+    await fixture.whenStable();
+    link.click();
+    await fixture.whenStable();
+
+    expect(fixture.nativeElement.querySelector('form')).toBeNull();
+  });
+
+  it('has the form open from the start for ?method=password, and keeps it open after a failed sign-in', async () => {
+    fixture.componentRef.setInput('method', 'password');
+    await fixture.whenStable();
+    expect(fixture.nativeElement.querySelector('input[name="username"]')).not.toBeNull();
+
+    component.model = { username: 'u', password: 'wrong' };
+    component.onSubmit();
+    await fixture.whenStable();
+
+    expect(fixture.nativeElement.querySelector('input[name="username"]')).not.toBeNull();
   });
 
   it('hands the Xbox error and the follow-up to the provider list', async () => {
@@ -66,25 +123,16 @@ describe('LoginComponent', () => {
     fixture.componentRef.setInput('method', 'password'); // else drawing the page leaves for Discord
     await fixture.whenStable();
 
-    expect(fixture.nativeElement.querySelector('.login-side [role="alert"]').textContent).toContain('child account');
-    expect(fixture.nativeElement.querySelector('.login-side .login-discord').getAttribute('href'))
+    expect(fixture.nativeElement.querySelector('.login-panel [role="alert"]').textContent).toContain('child account');
+    expect(fixture.nativeElement.querySelector('.login-panel .login-discord').getAttribute('href'))
       .toBe('/api/identity/external-login?followUp=%2Fseason%2F3');
   });
 
-  it('puts the providers first in the page, before the form, for reading and tabbing', async () => {
-    fixture.componentRef.setInput('followUp', undefined);
-    await fixture.whenStable();
-
-    const side = fixture.nativeElement.querySelector('.login-side');
-    const panel = fixture.nativeElement.querySelector('.login-panel');
-    expect(side.compareDocumentPosition(panel)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-  });
-
-  it('carries the follow-up to Register', () => {
+  it('carries the follow-up to Register, and asks for its form', () => {
     fixture.componentRef.setInput('followUp', '/season/3');
-    expect(component.registerQuery()).toEqual({ followUp: '/season/3' });
+    expect(component.registerQuery()).toEqual({ followUp: '/season/3', method: 'password' });
     fixture.componentRef.setInput('followUp', 'https://evil.example/');
-    expect(component.registerQuery()).toEqual({});
+    expect(component.registerQuery()).toEqual({ method: 'password' });
   });
 
   it('shows the form, without going to Discord, for a visitor who chose the password (from Register)', () => {
