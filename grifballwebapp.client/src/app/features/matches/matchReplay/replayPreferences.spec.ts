@@ -20,6 +20,8 @@ describe('theater preferences', () => {
     expect(readTheaterPreferences()).toEqual({ map: 'plain', outlines: true, events: 'goals', sound: false });
     localStorage.setItem(THEATER_STORAGE_KEY, '{"map":"elsewhere","outlines":false}');
     expect(readTheaterPreferences()).toEqual({ map: 'real', outlines: false, events: 'goals', sound: false });
+    localStorage.setItem(THEATER_STORAGE_KEY, '{"map":"none"}');
+    expect(readTheaterPreferences().map).toBe('none');
     localStorage.setItem(THEATER_STORAGE_KEY, 'null');
     expect(readTheaterPreferences()).toEqual(defaultTheaterPreferences);
     localStorage.setItem(THEATER_STORAGE_KEY, '{broken');

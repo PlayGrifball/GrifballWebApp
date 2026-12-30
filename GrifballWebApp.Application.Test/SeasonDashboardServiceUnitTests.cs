@@ -2,6 +2,7 @@ using GrifballWebApp.Application.Commissioner;
 using GrifballWebApp.Application.Test.TestDoubles;
 using GrifballWebApp.Domain.League;
 using GrifballWebApp.Domain.Players;
+using GrifballWebApp.Domain.Shared;
 using GrifballWebApp.Domain.Test;
 using Microsoft.EntityFrameworkCore;
 
@@ -262,6 +263,26 @@ internal sealed class SeasonDashboardServiceUnitTests : ApplicationDbContextTest
             Assert.That(season.RosterChanges[0].Gamertag, Is.EqualTo("Late"));
             Assert.That(Checks(season)[0], Is.EqualTo((OnATeam, true, (string?)null)));
         }
+    }
+
+    [Test]
+    public async Task ARosterChangeDatedBack_IsAmongTheLatest_ByWhenItWasMade()
+    {
+        var added = await AddSeason(-20);
+        var home = await AddTeamOf(added, "Home", "quits");
+        var away = await AddTeamOf(added, "Away", "backdated");
+        var ids = await Context.Users.ToDictionaryAsync(u => u.UserName!, u => u.Id);
+        away.Leave(ids["backdated"], RosterLeave.RemovedByStaff, Now.AddDays(-12));
+        home.Leave(ids["quits"], RosterLeave.QuitSeasonEarly, Now.AddDays(-3));
+        await Context.SaveChangesAsync();
+        home.Join(ids["backdated"], RosterJoin.AddedByStaff, Now.AddDays(-10));
+        await Context.SaveChangesAsync();
+        ((IAuditStamp)home.PlayerOf(ids["backdated"])!).CreatedAt = Now;
+        await Context.SaveChangesAsync();
+
+        var season = (await Get())!;
+
+        Assert.That(season.RosterChanges.Select(c => c.At), Is.EqualTo(new List<DateTime> { Now.AddDays(-10), Now.AddDays(-3), Now.AddDays(-12) }));
     }
 
     [Test]

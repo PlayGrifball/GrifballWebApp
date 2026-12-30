@@ -394,7 +394,7 @@ describe('CommissionerDashboardComponent', () => {
 
     const short = el.querySelector('[aria-labelledby="cd-short-title"] a')!;
     expect(short.getAttribute('href')).toBe('/season/12/team/4');
-    expect(short.textContent).toContain('3 players, 1 fewer than most');
+    expect(short.textContent).toContain('3 players, 1 short');
     const changes = Array.from(el.querySelectorAll('[aria-labelledby="cd-roster-title"] li'));
     expect(changes.map(li => li.querySelector('.cd-roster-change')!.textContent!.trim())).toEqual(['Tucker left: quit the season early', 'Sarge joined by a trade']);
     expect(changes[1].querySelector('a')!.getAttribute('href')).toBe('/season/12/team/5');

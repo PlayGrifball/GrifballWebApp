@@ -26,11 +26,11 @@ public class RosterChangeDto
 /// <summary>Reads the changes of rosters after the draft, from who is on the teams (when and how they joined) and who left them.</summary>
 public static class RosterChanges
 {
-    /// <summary>The team's, the latest first.</summary>
+    /// <summary>The team's, the latest made first: one staff dated back is where it was made, not where it is dated.</summary>
     public static async Task<List<RosterChangeDto>> OfTeamAsync(IApplicationDbContext context, int teamID, CancellationToken ct = default)
         => await LoadAsync(context, context.Teams.Where(t => t.TeamID == teamID), ct);
 
-    /// <summary>The season's latest <paramref name="count"/>, the latest first. A traded player is there once, joining their new team.</summary>
+    /// <summary>The season's latest <paramref name="count"/>, the latest made first. A traded player is there once, joining their new team.</summary>
     public static async Task<List<RosterChangeDto>> OfSeasonAsync(IApplicationDbContext context, int seasonID, int count, CancellationToken ct = default)
         => [.. (await LoadAsync(context, context.Teams.Where(t => t.SeasonID == seasonID), ct)).Where(c => c.LeftBecause is not RosterLeave.Traded).Take(count)];
 
@@ -49,6 +49,7 @@ public static class RosterChanges
                 UserName = p.User.UserName,
                 JoinedAt = p.JoinedAt,
                 JoinedBy = p.JoinedBy,
+                RecordedAt = p.CreatedAt,
             })
             .ToListAsync(ct);
         var former = await teams.AsNoTracking().SelectMany(t => t.FormerPlayers)
@@ -69,9 +70,11 @@ public static class RosterChanges
             .ToListAsync(ct);
 
         var joined = now.Concat(former).Where(c => c.JoinedAt is not null && c.JoinedBy is not null and not RosterJoin.Drafted)
-            .Select(c => c.ToDto(c.JoinedAt!.Value, c.JoinedBy, null));
-        var left = former.Select(c => c.ToDto(c.LeftAt, null, c.LeftBecause));
-        return [.. joined.Concat(left).OrderByDescending(c => c.At).ThenBy(c => c.TeamName, StringComparer.OrdinalIgnoreCase).ThenBy(c => c.Gamertag, StringComparer.OrdinalIgnoreCase)];
+            // When the row was made, for one dated back; one who has left since has only the date they joined
+            .Select(c => (MadeAt: c.RecordedAt > c.JoinedAt ? c.RecordedAt : c.JoinedAt!.Value, Change: c.ToDto(c.JoinedAt!.Value, c.JoinedBy, null)));
+        var left = former.Select(c => (MadeAt: c.LeftAt, Change: c.ToDto(c.LeftAt, null, c.LeftBecause)));
+        return [.. joined.Concat(left).OrderByDescending(c => c.MadeAt).ThenBy(c => c.Change.TeamName, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(c => c.Change.Gamertag, StringComparer.OrdinalIgnoreCase).Select(c => c.Change)];
     }
 
     /// <summary>A time on a team, as the database reads it.</summary>
@@ -86,6 +89,7 @@ public static class RosterChanges
         public string? UserName { get; init; }
         public DateTime? JoinedAt { get; init; }
         public RosterJoin? JoinedBy { get; init; }
+        public DateTime RecordedAt { get; init; }
         public DateTime LeftAt { get; init; }
         public RosterLeave? LeftBecause { get; init; }
 

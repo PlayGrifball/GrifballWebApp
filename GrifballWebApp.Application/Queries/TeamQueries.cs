@@ -25,19 +25,21 @@ public static class TeamQueries
     /// (<see cref="Team.FormerPlayers"/>). What a game, a match or a VOD counts for by who was on the team then, not now
     /// (<see cref="TeamMembership.From"/>, <see cref="TeamMembership.Until"/>).
     /// </summary>
-    public static IQueryable<TeamMembership> Memberships(this IQueryable<Team> teams) => teams.SelectMany(t => t.FormerPlayers)
-        .Select(p => new TeamMembership
+    public static IQueryable<TeamMembership> Memberships(this IQueryable<Team> teams) =>
+        // The season from the team it starts at, not through each player's team: every game's line asks this, and that would
+        // join the teams a second time
+        teams.SelectMany(t => t.FormerPlayers, (t, p) => new TeamMembership
         {
-            TeamID = p.TeamID,
-            SeasonID = p.Team.SeasonID,
+            TeamID = t.TeamID,
+            SeasonID = t.SeasonID,
             UserID = p.UserID,
             From = p.JoinedBy == RosterJoin.Drafted ? null : p.JoinedAt,
             Until = (DateTime?)p.LeftAt,
         })
-        .Concat(teams.SelectMany(t => t.TeamPlayers).Select(p => new TeamMembership
+        .Concat(teams.SelectMany(t => t.TeamPlayers, (t, p) => new TeamMembership
         {
-            TeamID = p.TeamID,
-            SeasonID = p.Team.SeasonID,
+            TeamID = t.TeamID,
+            SeasonID = t.SeasonID,
             UserID = p.UserID,
             From = p.JoinedBy == RosterJoin.Drafted ? null : p.JoinedAt,
             Until = (DateTime?)null,

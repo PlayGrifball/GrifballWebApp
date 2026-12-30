@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { ownLights } from './gameOwnLight';
 import { ReplayFile } from './replayFile';
 import { ReplayPlayback } from './replayPlayback';
 import { samplePlayback } from './replayPlayback.testing';
@@ -136,9 +137,13 @@ describe('ReplayPlayback', () => {
     // Bo is down: Ana it is
     playback.run('third');
     expect([playback.camera(), playback.selected(), playback.says()]).toEqual(['third', 0, 'Camera: Third person']);
-    playback.run('nextCamera');
-    playback.run('nextCamera');
-    expect(playback.camera()).toBe('orbit');
+    for (const camera of ['first', 'helmet', 'visor', 'orbit'] as const) {
+      playback.run('nextCamera');
+      expect(playback.camera()).toBe(camera);
+    }
+    playback.selected.set(null);
+    playback.run('helmet');
+    expect(playback.selected()).toBe(0);
   });
 
   it('turns the outlines off and on in the theater alone', () => {
@@ -150,6 +155,47 @@ describe('ReplayPlayback', () => {
     expect([playback.outlines(), playback.says()]).toEqual([false, 'Outlines off']);
     playback.run('outlines');
     expect(playback.says()).toBe('Outlines on');
+  });
+
+  it('lights the theater\'s court by a ready-made light, which can then be changed', () => {
+    const playback = made();
+    expect([playback.light(), playback.ownLight(), playback.lights()]).toEqual(['game', null, false]);
+    // The game's has nothing to change
+    playback.changeLight({ sun: 2 });
+    expect(playback.ownLight()).toBeNull();
+    playback.view.set('theater');
+    expect(playback.lights()).toBeTrue();
+    playback.chooseLight('night');
+    playback.changeLight({ sun: 2 });
+    expect(playback.ownLight()).toEqual({ ...ownLights.night, sun: 2 });
+    playback.chooseLight('game');
+    expect(playback.ownLight()).toBeNull();
+    playback.chooseMap('none');
+    expect(playback.lights()).toBeTrue();
+    playback.chooseMap('plain');
+    expect(playback.lights()).toBeFalse();
+  });
+
+  it('stops the film to pose a Spartan who is alive, from a camera about them, until it plays on', () => {
+    const playback = made();
+    playback.run('pose');
+    expect(playback.posing()).toBeFalse();
+    playback.view.set('theater');
+    playback.tick.set(1300);
+    playback.selected.set(1);
+    playback.camera.set('visor');
+    playback.playing.set(true);
+    playback.run('pose');
+    // Bo is down: Ana it is
+    expect([playback.posing(), playback.playing(), playback.selected(), playback.camera()]).toEqual([true, false, 0, 'follow']);
+    playback.run('play');
+    playback.run('play');
+    expect(playback.posing()).toBeFalse();
+    playback.camera.set('free');
+    playback.run('pose');
+    expect([playback.posing(), playback.camera()]).toEqual([true, 'free']);
+    playback.run('pose');
+    expect(playback.posing()).toBeFalse();
   });
 
   it('leaves what is the screen\'s own to the screen, and does nothing without a replay', () => {

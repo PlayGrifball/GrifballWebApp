@@ -8,10 +8,12 @@ using GrifballWebApp.Application.Profile;
 using GrifballWebApp.Application.Queries;
 using GrifballWebApp.Application.SeasonMatchPage;
 using GrifballWebApp.Application.Seasons;
+using GrifballWebApp.Application.StatFlags;
 using GrifballWebApp.Application.Stats;
 using GrifballWebApp.Application.TeamPage;
 using GrifballWebApp.Application.Teams;
 using GrifballWebApp.Application.TeamStandings;
+using GrifballWebApp.Domain.Archive;
 using GrifballWebApp.Domain.Halo;
 using GrifballWebApp.Domain.League;
 using GrifballWebApp.Domain.Players;
@@ -138,6 +140,20 @@ public class RosterHistoryTests
     }
 
     [Test]
+    public async Task ThePlayersStints_AreNumberedByWhenTheyJoinedEachTeam_NotByTheTeamsIDs()
+    {
+        var mover = SeasonMatchTestData.AwayXbox[3];
+        await Play();
+        await Trade(mover, Away, Home);
+        await Play([.. SeasonMatchTestData.HomeXbox.Skip(1), mover], [.. SeasonMatchTestData.AwayXbox.Take(3), SeasonMatchTestData.OtherXbox[0]]);
+        var userID = await UserOf(mover);
+
+        var stats = await new SeasonStatsService(_context).GetAsync(userID: userID);
+
+        Assert.That(stats.OrderBy(s => s.StintIndex).Select(s => (s.StintIndex, s.TeamID)), Is.EqualTo(new[] { (1, (int?)Away), (2, Home) }));
+    }
+
+    [Test]
     public async Task APlayerWhoComesBack_HasTheGamesOfEachTimeOnTheTeam_NotTheOneBetween()
     {
         var userID = await UserOf(Mover);
@@ -249,6 +265,25 @@ public class RosterHistoryTests
     }
 
     [Test]
+    public async Task ADecidedSeries_IsNotFlagged_WhenAReplacementIsAddedFromBeforeItsGames()
+    {
+        var replacement = SeasonMatchTestData.OtherXbox[0];
+        var user = User.Seed(userName: "replacement");
+        user.TieToXbox(await _context.XboxUsers.SingleAsync(x => x.XboxUserID == replacement));
+        _context.Users.Add(user);
+        await _context.SaveChangesAsync();
+        var from = Now;
+        for (var game = 0; game < 3; game++)
+            await Play(home: [101, 102, 103, replacement]);
+
+        await _rosters.AddAsync(Home, user.Id, from);
+        _context.ChangeTracker.Clear();
+        await new StatFlagService(_context).CheckSeriesGamesAsync(_seeded.SeasonMatch.SeasonMatchID);
+
+        Assert.That(await _context.StatFlags.Where(f => f.Rule == StatFlagRule.SeriesDoesNotMatchGames).AnyAsync(), Is.False);
+    }
+
+    [Test]
     public async Task APlayerCantHaveJoined_BeforeTheSeason_InTheFuture_NorWhileOnAnotherTeam()
     {
         var userID = await UserOf(Mover);
@@ -336,7 +371,7 @@ public class RosterHistoryTests
         var refused = await Assert.ThrowsAsync<TeamServiceException>(async () =>
             await draft.RemovePlayerFromTeam(new RemovePlayerFromTeamRequestDto { SeasonID = _seeded.Season.SeasonID, CaptainID = captain, PersonID = await UserOf(Mover) }));
 
-        Assert.That(refused!.Message, Does.StartWith("The season's games have begun"));
+        Assert.That(refused!.Message, Does.StartWith("The season's games have begun").And.Contain("on the team's page"));
     }
 
     [Test]
@@ -375,7 +410,8 @@ public class RosterHistoryTests
         _context.SeasonMatches.AddRange(before, after);
         _context.Vods.AddRange(
             Vod.Seed("theirs", "Theirs", Now.AddHours(-2), VodMatchStatus.Auto, _seeded.Season.SeasonID, teamIDs: [Home]),
-            Vod.Seed("later", "Later", Now.AddHours(2), VodMatchStatus.Auto, _seeded.Season.SeasonID, teamIDs: [Home]));
+            Vod.Seed("late upload", "Late upload", Now.AddHours(2), VodMatchStatus.Auto, _seeded.Season.SeasonID, teamIDs: [Home]),
+            Vod.Seed("later", "Later", Now.AddDays(8), VodMatchStatus.Auto, _seeded.Season.SeasonID, teamIDs: [Home]));
         await _context.SaveChangesAsync();
         _context.ChangeTracker.Clear();
 
@@ -386,7 +422,7 @@ public class RosterHistoryTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(calendar, Does.Contain(MatchCalendarService.Uid(before.SeasonMatchID)).And.Not.Contain(MatchCalendarService.Uid(after.SeasonMatchID)));
-            Assert.That(vods.Select(v => v.YouTubeVideoID), Is.EqualTo(new List<string> { "theirs" }));
+            Assert.That(vods.Select(v => v.YouTubeVideoID), Is.EqualTo(new List<string> { "late upload", "theirs" }));
             Assert.That(played[userID].Select(s => s.SeasonID), Is.EqualTo(new List<int> { _seeded.Season.SeasonID }));
         }
     }

@@ -42,7 +42,8 @@ public class RosterPlayer
         JoinedBy = p.JoinedBy,
     };
 
-    /// <summary>The roster: captain first, then by draft round (those who joined after the draft last), then by name.</summary>
+    /// <summary>The roster: captain first, then by draft round (none first: the archive names some players without one), those who
+    /// joined after the draft last, then by name.</summary>
     public static PlayerDto[] ToPlayers(IEnumerable<RosterPlayer> players) => players.Select(p => new PlayerDto
     {
         TeamPlayerID = p.TeamPlayerID,
@@ -55,5 +56,5 @@ public class RosterPlayer
         Region = p.Region,
         JoinedAt = p.JoinedAt,
         JoinedBy = p.JoinedBy,
-    }).OrderBy(x => x.IsCaptain ? 0 : 1).ThenBy(x => x.DraftRound ?? int.MaxValue).ThenBy(x => x.Gamertag).ToArray();
+    }).OrderBy(x => x.IsCaptain ? 0 : 1).ThenBy(x => x.JoinedBy is RosterJoin.Traded or RosterJoin.AddedByStaff ? 1 : 0).ThenBy(x => x.DraftRound).ThenBy(x => x.Gamertag).ToArray();
 }
