@@ -239,6 +239,8 @@ public class BidDraftService(IApplicationDbContext context, IDatabaseLocks locks
         await SellDueAsync(seasonID, ct);
         await using var transaction = await context.Database.BeginTransactionAsync(ct);
         var board = await LockedBoard(seasonID, ct);
+        if (!ended && await RosterRules.DraftIsOverAsync(context, seasonID, Now, ct))
+            throw new TeamServiceException(TeamService.DraftOver);
         if (!ended && !board.Draft.AnyoneCanBid(board.Teams, await context.BidDraftPoolAsync(board, ct)))
             throw new TeamServiceException("No team can bid on a player that is left: it has no place, or not the money");
         if ((ended ? board.Draft.EndBidding() : board.Draft.ReopenBidding()) is BidDraftResult.BidsOpen)
@@ -254,9 +256,9 @@ public class BidDraftService(IApplicationDbContext context, IDatabaseLocks locks
     public virtual async Task<int> SellDueAsync(CancellationToken ct = default)
     {
         var now = Now;
+        var failures = await CloseFinishedDraftsAsync(ct);
         var due = await context.BidDrafts.AsNoTracking().Where(d => d.Players.Any(p => p.EndsAt <= now)).Select(d => d.SeasonID).ToListAsync(ct);
         var sold = 0;
-        List<Exception> failures = [];
         foreach (var seasonID in due)
         {
             try
@@ -272,11 +274,51 @@ public class BidDraftService(IApplicationDbContext context, IDatabaseLocks locks
     }
 
     /// <summary>
+    /// Ends the bidding of every bid draft whose season's draft is over (<see cref="CloseIfDraftOverAsync"/>); the seasons that failed, as
+    /// exceptions, for the caller to throw once it is done with the rest.
+    /// </summary>
+    private async Task<List<Exception>> CloseFinishedDraftsAsync(CancellationToken ct)
+    {
+        List<Exception> failures = [];
+        foreach (var seasonID in await context.BidDrafts.AsNoTracking().Where(d => !d.BiddingEnded || d.Players.Any(p => p.HighestBid != null)).Select(d => d.SeasonID).ToListAsync(ct))
+        {
+            try
+            {
+                await CloseIfDraftOverAsync(seasonID, ct);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                failures.Add(new InvalidOperationException($"Season {seasonID}'s bid draft couldn't be closed", e));
+            }
+        }
+        return failures;
+    }
+
+    /// <summary>
+    /// The draft is over (a game was reported, or staff changed a roster: <see cref="RosterRules.DraftIsOverAsync"/>): the bidding ends for
+    /// good and the open bids are taken away (<see cref="BidDraft.CloseForDraftEnd"/>), and the draft channel and the captains told of
+    /// those bids hear of it. False: nothing to close.
+    /// </summary>
+    private async Task<bool> CloseIfDraftOverAsync(int seasonID, CancellationToken ct)
+    {
+        if (!await RosterRules.DraftIsOverAsync(context, seasonID, Now, ct))
+            return false;
+        await using var transaction = await context.Database.BeginTransactionAsync(ct);
+        await context.LockSeasonDraftAsync(locks, seasonID, ct);
+        if (await context.BidDraftBoardAsync(seasonID, ct) is not { } board || !board.Draft.CloseForDraftEnd())
+            return false;
+        await context.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return true;
+    }
+
+    /// <summary>
     /// Sells the season's players whose highest bid has stood its time, before anything else is done to its draft (a bid, a pause, the
     /// bidding's end): a sale never waits on the job.
     /// </summary>
     public virtual async Task<int> SellDueAsync(int seasonID, CancellationToken ct = default)
     {
+        await CloseIfDraftOverAsync(seasonID, ct);
         var now = Now;
         return await context.BidDrafts.AnyAsync(d => d.SeasonID == seasonID && d.Players.Any(p => p.EndsAt <= now), ct) ? await SellAll(seasonID, ct) : 0;
     }

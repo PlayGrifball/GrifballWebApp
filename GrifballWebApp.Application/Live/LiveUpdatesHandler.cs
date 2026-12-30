@@ -57,6 +57,7 @@ public static class LiveChanges
         BidPlaced e => All(T.Draft(e.Draft.SeasonID)),
         BidRemoved e => All(T.Draft(e.Draft.SeasonID)),
         BiddingEndedChanged e => All(T.Draft(e.Draft.SeasonID)),
+        DraftBidsClosed e => All(T.Draft(e.Draft.SeasonID)),
         TeamTimeslotsChanged e => All(T.Season(e.Team.SeasonID), T.Team(e.Team.TeamID)),
         TeamArchiveRecorded e => All(T.Season(e.Team.SeasonID), T.Teams(e.Team.SeasonID), T.Team(e.Team.TeamID)),
 

@@ -16,7 +16,7 @@ namespace GrifballWebApp.Infrastructure.Teams;
 /// </summary>
 public sealed class DraftDiscordPosts(GrifballContext context, IOutbox outbox, TeamService teams, TimeProvider? time = null, DraftHelperService? helper = null)
     : IBeforeCommitHandler<PlayerDrafted>, IBeforeCommitHandler<PlayerUndrafted>, IBeforeCommitHandler<PickMoved>, IBeforeCommitHandler<CaptainsLockChanged>,
-        IBeforeCommitHandler<BidPlaced>, IBeforeCommitHandler<BidRemoved>, IBeforeCommitHandler<BiddingEndedChanged>
+        IBeforeCommitHandler<BidPlaced>, IBeforeCommitHandler<BidRemoved>, IBeforeCommitHandler<BiddingEndedChanged>, IBeforeCommitHandler<DraftBidsClosed>
 {
     private readonly TimeProvider _time = time ?? TimeProvider.System;
 
@@ -58,6 +58,13 @@ public sealed class DraftDiscordPosts(GrifballContext context, IOutbox outbox, T
             return;
         await outbox.EnqueueBidAsync(domainEvent.Draft.SeasonID, domainEvent.UserID, cancellationToken);
         await outbox.EnqueueEndedAsync(context, domainEvent.Draft.SeasonID, domainEvent.UserID, cancellationToken);
+    }
+
+    /// <summary>The draft is over while it ran: the channel is told, and each captain told of a bid beaten has the message set right (their bids went with <see cref="BidRemoved"/>).</summary>
+    public async Task Handle(DraftBidsClosed domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken)
+    {
+        if (await IsPublic(domainEvent.Draft.SeasonID, cancellationToken))
+            await outbox.EnqueuePostAsync(domainEvent.Draft.SeasonID, "The draft is over, so the bidding has ended and the open bids were taken away", cancellationToken);
     }
 
     public async Task Handle(BiddingEndedChanged domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken)

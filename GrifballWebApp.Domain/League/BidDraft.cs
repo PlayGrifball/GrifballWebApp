@@ -312,7 +312,16 @@ public class BidDraft : RaisesDomainEvents
     /// nothing changed: no bid is open and the bidding has ended.
     /// </summary>
     public bool CloseForDraftEnd()
-        => false;
+    {
+        var open = _players.Where(p => p.HighestBid is not null).Select(p => p.UserID).ToList();
+        if (open.Count == 0 && BiddingEnded)
+            return false;
+        foreach (var userID in open)
+            RemoveBid(userID);
+        (BiddingEnded, EndedByStaff) = (true, true);
+        Raise(new DraftBidsClosed(this));
+        return true;
+    }
 
     private BidDraftResult Ended(bool ended)
     {
