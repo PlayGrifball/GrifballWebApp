@@ -205,6 +205,15 @@ public class SeasonAwardService
             Format: "0.00", NeedsMostGames: true),
     ];
 
+    /// <summary>The games a player played in the season, over their lines.</summary>
+    private static int GamesOf(IEnumerable<SeasonStatLine> lines)
+    {
+        var games = 0;
+        foreach (var line in lines)
+            games += line.GamesPlayed;
+        return games;
+    }
+
     /// <summary>
     /// What the season's leaders could be given, for the stats it counts (regular season games): each under the name a past
     /// season of the same league gave an award for that stat by in the archive (the most used one), never a name made up, so a
@@ -228,7 +237,7 @@ public class SeasonAwardService
         var players = (await _stats.GetAsync(seasonID, ct: ct)).Where(l => !l.IsPlayoffs).GroupBy(l => l.UserID).ToList();
         if (players.Count == 0)
             return [];
-        var mostGames = players.Max(p => p.Sum(l => l.GamesPlayed));
+        var mostGames = players.Select(GamesOf).Max();
 
         var suggestions = new List<SuggestedSeasonAwardDto>();
         foreach (var metric in Metrics)
@@ -238,7 +247,7 @@ public class SeasonAwardService
             if (name is null || given.Contains(name) || suggestions.Exists(s => string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase)))
                 continue;
             var ranked = players
-                .Where(p => !metric.NeedsMostGames || p.Sum(l => l.GamesPlayed) * 2 >= mostGames)
+                .Where(p => !metric.NeedsMostGames || GamesOf(p) * 2 >= mostGames)
                 .Select(p => (Lines: p, Total: metric.Total(p.ToList())))
                 .Where(p => p.Total > 0)
                 .OrderByDescending(p => p.Total).ToList();

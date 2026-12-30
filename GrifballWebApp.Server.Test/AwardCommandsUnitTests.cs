@@ -1,0 +1,229 @@
+using GrifballWebApp.Application.Database;
+using GrifballWebApp.Application.EventOrganizer;
+using GrifballWebApp.Application.Seasons;
+using GrifballWebApp.Application.Stats;
+using GrifballWebApp.Application.XboxAccounts;
+using GrifballWebApp.Domain.League;
+using GrifballWebApp.Domain.Players;
+using GrifballWebApp.Server.Commands;
+using Microsoft.EntityFrameworkCore;
+using NSubstitute;
+
+namespace GrifballWebApp.Server.Test;
+
+/// <summary>
+/// /admin awards (staff: the awards given by hand, and the voting set up, opened, moved and closed) and /vote (a player voting), on a
+/// temp-file SQLite GrifballContext with the real services. Every reply is the caller's alone, and nothing shows a count.
+/// </summary>
+[TestFixture]
+[FixtureLifeCycle(LifeCycle.InstancePerTestCase)]
+[Parallelizable(ParallelScope.All)]
+public class AwardCommandsUnitTests : SqliteGrifballContextFixture
+{
+    private const string SeasonName = "Winter";
+
+    private readonly IDatabaseLocks _locks = Substitute.For<IDatabaseLocks>();
+    private Season _season = null!;
+    private Team _red = null!;
+    private Team _blue = null!;
+
+    [SetUp]
+    public async Task SetUpSeason()
+    {
+        _season = await AddDraftSeason(SeasonName);
+        _red = await AddTeam(_season, "Red");
+        _blue = await AddTeam(_season, "Blue");
+        var alpha = await AddUser(1, "Alpha");
+        var bravo = await AddUser(2, "Bravo");
+        await AddUser(3, "Outsider");
+        await AddUser(42, "Staffer", DiscordCaller.Roles.Commissioner);
+        Db.Set<TeamPlayer>().AddRange(TeamPlayer.Seed(_red.TeamID, alpha.Id), TeamPlayer.Seed(_blue.TeamID, bravo.Id));
+        await Db.SaveChangesAsync();
+    }
+
+    private AwardCommandsHandler Awards() => new(new DiscordCaller(Db), Lookups(), new SeasonAwardService(Db, new SeasonStatsService(Db), _locks), Voting(), Urls());
+
+    private VoteCommandsHandler Votes() => new(new DiscordCaller(Db), Lookups(), Voting(), Urls());
+
+    private SeasonAwardVotingService Voting() => new(Db, _locks);
+
+    private CommandLookups Lookups() => new(Db, null!, new XboxAccountService(Db), new SeasonVisibility(Db));
+
+    private static CommandContextRecorder Staff() => new(discordUserId: 42);
+
+    private static CommandContextRecorder Player(ulong discordUserId) => new(discordUserId);
+
+    private static string Said(CommandContextRecorder discord) => discord.Content()!;
+
+    [Test]
+    public async Task Give_MakesADraftOfPlayersAndTeams_ListedForStaff_PublishedAndTakenBack()
+    {
+        var give = Staff();
+        await Awards().Give(give.Context, SeasonName, "MVP", "Alpha, Blue", "12");
+        var list = Staff();
+        await Awards().List(list.Context, SeasonName);
+        var publish = Staff();
+        await Awards().Publish(publish.Context, SeasonName, null);
+        var again = Staff();
+        await Awards().Publish(again.Context, SeasonName, null);
+        var withdraw = Staff();
+        await Awards().Withdraw(withdraw.Context, SeasonName, "MVP");
+        var nothing = Staff();
+        await Awards().Withdraw(nothing.Context, SeasonName, "MVP");
+        var remove = Staff();
+        await Awards().Remove(remove.Context, SeasonName, "MVP");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(Said(give), Does.StartWith("The award MVP is given, as a draft"));
+            Assert.That(list.Embed().Description, Does.Contain("**Draft** · **MVP**: Alpha, Blue"));
+            Assert.That(Said(publish), Is.EqualTo("Published: MVP."));
+            Assert.That(Said(again), Is.EqualTo("No draft was left to publish."));
+            Assert.That(Said(withdraw), Is.EqualTo("Back to drafts: MVP."));
+            Assert.That(Said(nothing), Is.EqualTo("No published award was left to take back."));
+            Assert.That(Said(remove), Is.EqualTo("The award MVP is removed."));
+        }
+    }
+
+    [Test]
+    public async Task Give_WithoutWinners_OrAWinnerThatIsNeitherAPlayerNorATeam_SaysWhy()
+    {
+        var none = Staff();
+        await Awards().Give(none.Context, SeasonName, "MVP", " , ", null);
+        var unknown = Staff();
+        await Awards().Give(unknown.Context, SeasonName, "MVP", "Nobody Atall", null);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(Said(none), Is.EqualTo(AwardCommandsHandler.NoWinners));
+            Assert.That(Said(unknown), Does.StartWith("I found no single player or team of the season for Nobody Atall"));
+        }
+    }
+
+    [Test]
+    public async Task TheVoting_IsSetUp_Opened_Moved_AndClosed_ByStaff_WithTheStateInTheList()
+    {
+        var badKind = Staff();
+        await Awards().BallotAdd(badKind.Context, SeasonName, "MVP", "Everyone");
+        var playerAward = Staff();
+        await Awards().BallotAdd(playerAward.Context, SeasonName, "MVP", "player");
+        var teamAward = Staff();
+        await Awards().BallotAdd(teamAward.Context, SeasonName, "Best Team", "Team");
+        var removed = Staff();
+        await Awards().BallotRemove(removed.Context, SeasonName, "Best Team");
+        var before = Staff();
+        await Awards().List(before.Context, SeasonName);
+        var open = Staff();
+        await Awards().Open(open.Context, SeasonName, 48);
+        var during = Staff();
+        await Awards().List(during.Context, SeasonName);
+        var moved = Staff();
+        await Awards().Closing(moved.Context, SeasonName, 24);
+        var close = Staff();
+        await Awards().Close(close.Context, SeasonName);
+        var after = Staff();
+        await Awards().List(after.Context, SeasonName);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(Said(badKind), Is.EqualTo("Say who can win it: Player or Team."));
+            Assert.That(Said(playerAward), Does.StartWith("The award MVP is on the ballot"));
+            Assert.That(Said(teamAward), Does.StartWith("The award Best Team is on the ballot"));
+            Assert.That(Said(removed), Is.EqualTo("The award Best Team is off the ballot."));
+            Assert.That(before.Embed().Description, Does.StartWith("**Voting** not open yet: MVP (player)."));
+            Assert.That(Said(open), Is.EqualTo("Voting is open for 48 hours. /admin awards close counts it early."));
+            Assert.That(during.Embed().Description, Does.StartWith("**Voting** is open until <t:").And.Contain("MVP (player)"));
+            Assert.That(Said(moved), Is.EqualTo("Voting now closes in 24 hours."));
+            Assert.That(Said(close), Does.StartWith("Voting is closed and counted"));
+            Assert.That(after.Embed().Description, Does.StartWith("**Voting** is closed: MVP (player)."));
+        }
+    }
+
+    [Test]
+    public async Task APlayerWithoutStaffsRole_IsRefusedTheStaffCommands()
+    {
+        var discord = Player(1);
+
+        await Awards().BallotAdd(discord.Context, SeasonName, "MVP", "Player");
+
+        Assert.That(await Voting().GetAsync(_season.SeasonID), Has.Property(nameof(AwardVotingDto.Awards)).Empty);
+    }
+
+    [Test]
+    public async Task Show_WithNoOpenVoting_SaysSo()
+    {
+        var discord = Player(1);
+
+        await Votes().Show(discord.Context, SeasonName);
+
+        Assert.That(Said(discord), Is.EqualTo(VoteCommandsHandler.NoOpenVoting));
+    }
+
+    private async Task OpenBothAwards()
+    {
+        await Voting().SetUpAsync(_season.SeasonID, new SetUpAwardVoteRequestDto { Name = "MVP", Candidates = AwardCandidates.Player });
+        await Voting().SetUpAsync(_season.SeasonID, new SetUpAwardVoteRequestDto { Name = "Best Team", Candidates = AwardCandidates.Team });
+        await Voting().OpenAsync(_season.SeasonID, DateTime.UtcNow.AddDays(2));
+    }
+
+    [Test]
+    public async Task APlayer_VotesForAPlayerAndATeam_SeesOnlyTheirOwnChoices_AndChangesThem()
+    {
+        await OpenBothAwards();
+
+        var before = Player(1);
+        await Votes().Show(before.Context, SeasonName);
+        var forPlayer = Player(1);
+        await Votes().Cast(forPlayer.Context, SeasonName, "mvp", "Bravo");
+        var forTeam = Player(1);
+        await Votes().Cast(forTeam.Context, SeasonName, "Best Team", "Red");
+        var changed = Player(1);
+        await Votes().Cast(changed.Context, SeasonName, "MVP", "Alpha");
+        var after = Player(1);
+        await Votes().Show(after.Context, SeasonName);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(before.Embed().Description, Does.Contain("**MVP** (a player): not voted yet").And.Contain("**Best Team** (a team): not voted yet").And.Contain("Voting closes <t:"));
+            Assert.That(Said(forPlayer), Is.EqualTo("Your vote for MVP is in. You can change it until voting closes."));
+            Assert.That(Said(forTeam), Does.StartWith("Your vote for Best Team is in."));
+            Assert.That(Said(changed), Does.StartWith("Your vote for MVP is in."));
+            Assert.That(after.Embed().Description, Does.Contain("**MVP** (a player): Alpha").And.Contain("**Best Team** (a team): Red"));
+        }
+    }
+
+    [Test]
+    public async Task Cast_ForAnAwardNotOnTheBallot_AnUnknownPlayer_OrAnUnknownTeam_SaysWhy()
+    {
+        await OpenBothAwards();
+
+        var noAward = Player(1);
+        await Votes().Cast(noAward.Context, SeasonName, "Rookie", "Bravo");
+        var noPlayer = Player(1);
+        await Votes().Cast(noPlayer.Context, SeasonName, "MVP", "Nobody Atall");
+        var noTeam = Player(1);
+        await Votes().Cast(noTeam.Context, SeasonName, "Best Team", "Green");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(Said(noAward), Does.StartWith("There is no award called Rookie open to vote on"));
+            Assert.That(Said(noPlayer), Is.EqualTo(PlayerCommandsHandler.NoSuchPlayer));
+            Assert.That(Said(noTeam), Is.EqualTo("I found no single team for that: type the team's name."));
+        }
+    }
+
+    [Test]
+    public async Task SomeoneOnNoRoster_SeesTheBallotButCannotVote()
+    {
+        await OpenBothAwards();
+
+        var show = Player(3);
+        await Votes().Show(show.Context, SeasonName);
+        var cast = Player(3);
+        Assert.ThrowsAsync<SeasonRefusedException>(() => Votes().Cast(cast.Context, SeasonName, "MVP", "Bravo"));
+
+        Assert.That(show.Embed().Description, Does.Contain("Only the season's players, those on a team's roster, vote."));
+        Db.ChangeTracker.Clear();
+        Assert.That(await Db.Set<SeasonAwardVote>().CountAsync(), Is.Zero);
+    }
+}
