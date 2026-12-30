@@ -271,7 +271,7 @@ const draftTeams: TeamResponseDto[] = [
   { teamID: 1, teamName: "Sarge Prime's Crew", captain: { name: 'Sarge Prime', personID: 201, order: 1, region: null }, players: [draftPlayer(301, 'Plasma Pete', 1)] },
   { teamID: 2, teamName: "Caboose42's Crew", captain: { name: 'Caboose42', personID: 202, order: 2, region: null }, players: [draftPlayer(302, 'Banshee Bri', 1)] },
 ];
-// A bid draft while its players are up for bids (/season/14/draft), and one before it starts, where staff set the values (/season/15/draft)
+// A bid draft while its players are up for bids (/season/14/draft), and one paused, where staff set the values and may take the open bids away (/season/15/draft)
 const bidSettings: DraftSettingsDto = { draftType: 'Bid', budget: 600, teamSize: 4, minimumBid: 10, minimumRaise: 10, bidSeconds: 300, extraPicks: 1 };
 const bidTeams: TeamResponseDto[] = [
   { teamID: 1, teamName: "MasterChief117's Crew", captain: { name: 'MasterChief117', personID: 117, order: 1, region: null }, players: [{ ...draftPlayer(301, 'Plasma Pete', 1), winningBid: 210 }] },
@@ -285,20 +285,18 @@ const bidMoney = (teamID: number, captainID: number, teamName: string, money: Pi
   const left = money.budget - money.spent - money.bidsOut;
   return { teamID, captainID, teamName, ...money, left, highestNextBid: money.placesLeft ? left - 10 * (money.placesLeft - 1) : 0 };
 };
-const bidDraft = (seasonID: number, started: boolean): BidDraftDto => ({
-  seasonID, settings: bidSettings, stage: started ? 'Bidding' : 'Waiting', biddingEnded: false, onDeckCaptainID: null, now: MOCK_NOW,
-  teams: started
-    ? [
-      bidMoney(1, 117, "MasterChief117's Crew", { budget: 420, spent: 210, bidsOut: 60, placesLeft: 1 }),
-      bidMoney(2, 202, "Caboose42's Crew", { budget: 560, spent: 100, bidsOut: 340, placesLeft: 0 }),
-      bidMoney(3, 203, 'Gravity Wells', { budget: 580, spent: 0, bidsOut: 0, placesLeft: 3 }),
-    ]
-    : bidTeams.map(t => bidMoney(t.teamID, t.captain.personID, t.teamName, { budget: 600 - 60 * t.teamID, spent: 0, bidsOut: 0, placesLeft: 3 })),
+const bidDraft = (seasonID: number, paused: boolean): BidDraftDto => ({
+  seasonID, settings: bidSettings, stage: paused ? 'Waiting' : 'Bidding', biddingEnded: false, onDeckCaptainID: null, now: MOCK_NOW,
+  teams: [
+    bidMoney(1, 117, "MasterChief117's Crew", { budget: 420, spent: 210, bidsOut: 60, placesLeft: 1 }),
+    bidMoney(2, 202, "Caboose42's Crew", { budget: 560, spent: 100, bidsOut: 340, placesLeft: 0 }),
+    bidMoney(3, 203, 'Gravity Wells', { budget: 580, spent: 0, bidsOut: 0, placesLeft: 3 }),
+  ],
   players: [
-    bidPlayer(404, 'Elite Eli', started ? { highestBid: 340, lowestBid: 350, teamID: 2, endsAt: '2026-10-29T18:04:42Z' } : {}),
+    bidPlayer(404, 'Elite Eli', { highestBid: 340, lowestBid: 350, teamID: 2, endsAt: paused ? null : '2026-10-29T18:04:42Z' }),
     bidPlayer(405, 'Grunt Gus'),
     bidPlayer(406, 'Jackal Jo', { value: 150, lowestBid: 150 }),
-    bidPlayer(402, 'Needler Nan', started ? { highestBid: 60, lowestBid: 70, teamID: 1, endsAt: '2026-10-29T18:00:08Z' } : {}),
+    bidPlayer(402, 'Needler Nan', { highestBid: 60, lowestBid: 70, teamID: 1, endsAt: paused ? null : '2026-10-29T18:00:08Z' }),
     bidPlayer(403, 'Spartan Sam'),
     bidPlayer(401, 'Warthog Wes'),
     ...bidTeams.map(t => bidPlayer(t.captain.personID, t.captain.name, { isCaptain: true, value: 60 * t.teamID })),
@@ -1087,14 +1085,14 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
     // The accounts linked to a user, on their edit page
     ...Object.fromEntries(users.map(user => [`/api/users/${user.userID}/external-logins`, answer('getUserExternalLogins', { hasPassword: user.hasPassword,
       logins: [{ loginProvider: 'Discord', providerKey: '8123456789012345' + user.userID, providerDisplayName: 'Discord', isMain: true, canBeMain: false }], providers: [{ name: 'Discord', displayName: 'Discord' }] })])),
-    // How season 12 and a bid draft are drafted, and the draft pages: in turns (13), by bids (14 under way, 15 not started)
+    // How season 12 and a bid draft are drafted, and the draft pages: in turns (13), by bids (14 under way, 15 paused)
     '/api/seasons/12/draft/settings': answer('getDraftSettings', bidSettings),
     '/api/seasons/13/draft/bids': answer('getBidDraft', null),
     ...Object.fromEntries([14, 15].flatMap(id => [
-      [`/api/seasons/${id}/draft/teams`, answer('getTeams', id === 14 ? bidTeams : bidTeams.map(t => ({ ...t, players: [] })))],
+      [`/api/seasons/${id}/draft/teams`, answer('getTeams', bidTeams)],
       [`/api/seasons/${id}/draft/player-pool`, answer('getPlayerPool', bidPool)],
       [`/api/seasons/${id}/draft/captains/locked`, answer('areCaptainsLocked', id === 14)],
-      [`/api/seasons/${id}/draft/bids`, answer('getBidDraft', bidDraft(id, id === 14))],
+      [`/api/seasons/${id}/draft/bids`, answer('getBidDraft', bidDraft(id, id === 15))],
       [`/api/seasons/${id}/draft/pool-details`, answer('getDraftPoolDetails', [])],
     ])),
     '/api/seasons/13/draft/teams': answer('getTeams', draftTeams),
