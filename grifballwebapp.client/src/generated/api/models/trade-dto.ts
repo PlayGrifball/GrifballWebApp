@@ -26,7 +26,7 @@ export interface TradeDto {
   canWithdraw: boolean;
 
   /**
-   * When it was approved, rejected or withdrawn; null until then.
+   * When it was approved, rejected or withdrawn, or closed as a captain changed; null until then.
    */
   decidedAt: string | null;
   offeredAt: string;

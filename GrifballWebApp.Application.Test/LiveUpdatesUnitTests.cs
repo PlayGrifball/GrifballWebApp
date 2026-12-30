@@ -409,6 +409,7 @@ internal sealed class LiveUpdatesUnitTests : ApplicationDbContextTests
         yield return Case(new RescheduleChanged(reschedule), "seasonmatch:11 staff:reschedules");
         yield return Case(new TradeOffered(ATrade()), "trades:5 staff:trades");
         yield return Case(new TradeChanged(ATrade()), "trades:5 staff:trades");
+        yield return Case(new TradeRemoved(ATrade()), "trades:5 staff:trades");
         yield return Case(new VodChanged(Vod.Seed("v1", "Reds v Blues", Now, VodMatchStatus.Confirmed, seasonID: 5, seasonMatchID: 11)), "staff:vods season:5 seasonmatch:11", "VodChanged of a match");
         yield return Case(new VodChanged(Vod.Seed("v2", "Something else", Now, VodMatchStatus.NeedsReview)), "staff:vods", "VodChanged of no match");
         yield return Case(new PlayerSeasonStatsChanged(PlayerSeasonStat.Seed(totals, seasonID: 5, userID: 7)), "season:5 player:7");
@@ -475,7 +476,7 @@ internal sealed class LiveUpdatesUnitTests : ApplicationDbContextTests
             return team;
         }
         var season = Season.Seed(seasonName: "S", seasonID: 5).WithDates(Now.AddDays(-30), Now.AddDays(-20), Now.AddDays(-10), Now.AddDays(-5), Now.AddDays(30));
-        return Trade.Offer(new TradeSeason(season, false, Now), TeamOf(3, 1, 2), 2, TeamOf(4, 7, 8), 8, 1).Trade!;
+        return Trade.Offer(new TradeSeason(season, DraftOver: true, ReachedPlayoffs: false, Now), TeamOf(3, 1, 2), 2, TeamOf(4, 7, 8), 8, 1).Trade!;
     }
 
     [TestCaseSource(nameof(EveryEvent))]

@@ -284,7 +284,7 @@ public class StaffActionLogTests : SqliteContextFixture
             team.Draft(player);
             return team;
         }
-        var when = new TradeSeason(season, false, Now);
+        var when = new TradeSeason(season, DraftOver: true, ReachedPlayoffs: false, Now);
         var trade = Trade.Offer(when, NewTeam("Reds", 10, 1001, 1002), 1002, NewTeam("Blues", 20, staff.Id, 1004), 1004, 1001).Trade!;
         var teams = new TeamStaffActions(Log(staff.Id));
 

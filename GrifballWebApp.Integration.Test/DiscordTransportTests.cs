@@ -496,6 +496,8 @@ public class DiscordTransportTests
         new object[] { "trade mine", Array.Empty<(string, string)>() },
         new object[] { "trade list", Array.Empty<(string, string)>() },
         new object[] { "trade pending", Array.Empty<(string, string)>() },
+        new object[] { "trade answer", new[] { ("trade", "1"), ("accept", "true") } },
+        new object[] { "trade withdraw", new[] { ("trade", "1") } },
         new object[] { "trade decide", new[] { ("trade", "1"), ("approve", "true") } },
         new object[] { "admin dashboard", Array.Empty<(string, string)>() },
         new object[] { "admin overdue", Array.Empty<(string, string)>() },

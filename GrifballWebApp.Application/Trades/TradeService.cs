@@ -58,14 +58,15 @@ public class TradeService
             ?? throw new TradeRefusedException(NotYourTeam, StatusCodes.Status403Forbidden);
         var otherTeam = await teams.FirstOrDefaultAsync(t => t.TeamPlayers.Any(p => p.UserID == dto.OtherPlayerUserID), ct)
             ?? throw new TradeRefusedException("The player you want is on no team of this season.");
-        if (await _context.Trades.Where(Trade.Open).AnyAsync(t => t.SeasonID == seasonID
-            && ((t.PlayerUserID == dto.PlayerUserID && t.OtherPlayerUserID == dto.OtherPlayerUserID)
-                || (t.PlayerUserID == dto.OtherPlayerUserID && t.OtherPlayerUserID == dto.PlayerUserID)), ct))
-            throw new TradeRefusedException(AlreadyOffered, StatusCodes.Status409Conflict);
-
         var offered = Trade.Offer(await AsOfNow(season, ct), team, dto.PlayerUserID, otherTeam, dto.OtherPlayerUserID, byUserID);
         if (offered.Trade is not { } trade)
             throw Refusal(offered.Result, offered.Why, NotYourTeam);
+        // The same trade, either way round, still open between the same two teams: one of a team a player has left can't happen
+        // any more, and stops nobody
+        if (await _context.Trades.Where(Trade.Open).AnyAsync(t =>
+            (t.TeamID == team.TeamID && t.OtherTeamID == otherTeam.TeamID && t.PlayerUserID == dto.PlayerUserID && t.OtherPlayerUserID == dto.OtherPlayerUserID)
+                || (t.TeamID == otherTeam.TeamID && t.OtherTeamID == team.TeamID && t.PlayerUserID == dto.OtherPlayerUserID && t.OtherPlayerUserID == dto.PlayerUserID), ct))
+            throw new TradeRefusedException(AlreadyOffered, StatusCodes.Status409Conflict);
         _context.Trades.Add(trade);
         await _context.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
@@ -105,6 +106,7 @@ public class TradeService
     {
         TradeResult.NotTheCaptain => new(notTheCaptain, StatusCodes.Status403Forbidden),
         TradeResult.OwnTrade => new(OwnTrade, StatusCodes.Status403Forbidden),
+        TradeResult.NotesTooLong => new($"Notes are at most {Trade.NotesMaxLength} characters."),
         TradeResult.NotAccepted => new(NotAccepted, StatusCodes.Status409Conflict),
         TradeResult.TooLate => new("This trade was already answered, withdrawn or decided.", StatusCodes.Status409Conflict),
         _ => new(why ?? "This trade can't happen."),
@@ -117,8 +119,20 @@ public class TradeService
         .Include(t => t.OtherTeam.TeamPlayers)
         .AsSplitQuery();
 
-    private async Task<TradeSeason> AsOfNow(Season season, CancellationToken ct)
-        => new(season, await _context.Seasons.Where(Season.ReachedPlayoffs).AnyAsync(s => s.SeasonID == season.SeasonID, ct), Now);
+    private async Task<TradeSeason> AsOfNow(Season season, CancellationToken ct) => (await AsOfNow([season], ct))[season.SeasonID];
+
+    /// <summary>Each of <paramref name="seasons"/> as its trades need it, by its ID.</summary>
+    private async Task<Dictionary<int, TradeSeason>> AsOfNow(IEnumerable<Season> seasons, CancellationToken ct)
+    {
+        var now = Now;
+        var byID = seasons.DistinctBy(s => s.SeasonID).ToDictionary(s => s.SeasonID);
+        var ids = byID.Keys.ToList();
+        Task<List<int>> Those(System.Linq.Expressions.Expression<Func<Season, bool>> rule)
+            => _context.Seasons.Where(s => ids.Contains(s.SeasonID)).Where(rule).Select(s => s.SeasonID).ToListAsync(ct);
+        var drafted = await Those(Season.DraftOverAt(now));
+        var inPlayoffs = await Those(Season.ReachedPlayoffs);
+        return byID.Values.ToDictionary(s => s.SeasonID, s => new TradeSeason(s, drafted.Contains(s.SeasonID), inPlayoffs.Contains(s.SeasonID), now));
+    }
 
     /// <summary>The season's trades <paramref name="viewer"/> may see, newest first (<see cref="Shown"/>).</summary>
     public Task<List<TradeDto>> ListAsync(int seasonID, TradeViewer viewer, CancellationToken ct = default)
@@ -210,11 +224,9 @@ public class TradeService
         var shown = await WithTeams(trades).AsNoTrackingWithIdentityResolution()
             .OrderByDescending(t => t.OfferedAt).ThenByDescending(t => t.TradeID)
             .ToListAsync(ct);
-        var seasonIDs = shown.Where(t => t.IsOpen).Select(t => t.SeasonID).Distinct().ToList();
-        var inPlayoffs = await _context.Seasons.Where(s => seasonIDs.Contains(s.SeasonID)).Where(Season.ReachedPlayoffs).Select(s => s.SeasonID).ToListAsync(ct);
+        var seasons = await AsOfNow(shown.Select(t => t.Season), ct);
         var names = await Names(shown.SelectMany(t => new[] { t.PlayerUserID, t.OtherPlayerUserID }), ct);
-        var now = Now;
-        return [.. shown.Select(t => AsDto(t, new TradeSeason(t.Season, inPlayoffs.Contains(t.SeasonID), now), viewer, names))];
+        return [.. shown.Select(t => AsDto(t, seasons[t.SeasonID], viewer, names))];
     }
 
     private static TradeDto AsDto(Trade trade, TradeSeason season, TradeViewer viewer, Dictionary<int, string> names)

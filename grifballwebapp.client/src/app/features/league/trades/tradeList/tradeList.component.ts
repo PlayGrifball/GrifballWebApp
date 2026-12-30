@@ -14,6 +14,7 @@ const STATUS: Record<TradeStatus, string> = {
   Withdrawn: 'Withdrawn',
   Approved: 'Approved',
   Rejected: 'Rejected',
+  CaptainChanged: 'Closed: a team has a new captain',
 };
 
 /**

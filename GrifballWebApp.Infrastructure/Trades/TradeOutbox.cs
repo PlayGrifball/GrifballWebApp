@@ -1,8 +1,10 @@
 using DiscordInterface.Generated;
 using GrifballWebApp.Application.Discord;
+using GrifballWebApp.Domain.League;
 using GrifballWebApp.Domain.Shared;
 using GrifballWebApp.Infrastructure.Discord;
 using GrifballWebApp.Infrastructure.Outbox;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using NetCord;
@@ -11,17 +13,21 @@ using NetCord.Rest;
 namespace GrifballWebApp.Infrastructure.Trades;
 
 /// <summary>Whom a trade's post waits for, and so the buttons under it.</summary>
+/// <remarks>Kept in queued messages: add at the end.</remarks>
 public enum TradeButtons
 {
     /// <summary>The other captain: Accept, Decline.</summary>
     Answer,
     /// <summary>Staff: Approve, Reject.</summary>
     Decide,
+    /// <summary>Nobody: it tells the captain who offered it what came of it.</summary>
+    None,
 }
 
 /// <summary>
 /// A trade's Discord messages, sent through the outbox in the trade's group: a post for the other captain, one for staff once
-/// accepted, and each post's end (its buttons gone, and what came of it) once it is dealt with, wherever that was.
+/// accepted, each post's end (its buttons gone, and what came of it) once it is dealt with, wherever that was, and what came of
+/// it for the captain who offered it.
 /// </summary>
 public static class TradeOutbox
 {
@@ -35,13 +41,14 @@ public static class TradeOutbox
         .AddOutboxHandler<TradeCloseHandler>();
 }
 
-public sealed record TradePostPayload(int TradeId, string Content, TradeButtons Buttons);
+/// <summary>A post: its text, its buttons, and the one user (their Discord ID) it may mention; null: nobody.</summary>
+public sealed record TradePostPayload(int TradeId, string Content, TradeButtons Buttons, ulong? Mentions = null);
 
-public sealed record TradePostResult(ulong ChannelId, ulong MessageId);
+/// <summary>The end of a trade's post: its text then, and where the post is for a trade that is gone (else the trade knows).</summary>
+public sealed record TradeClosePayload(int TradeId, string Content, ulong? ChannelId = null, ulong? MessageId = null);
 
-public sealed record TradeClosePayload(int TradeId, string Content);
-
-/// <summary>Posts to the captains' and staff's trades channel; none set: nothing, as an offer isn't for a channel others read. On a retry, the post an earlier try made is kept.</summary>
+/// <summary>Posts to the captains' and staff's trades channel; none set: nothing, as an offer isn't for a channel others read. On a retry, the post an earlier try made is kept.
+/// One with buttons is kept on the trade, to be ended whenever that is; none is posted for a trade that has moved on already, or is gone.</summary>
 public sealed class TradePostHandler(IDiscordRestClient discord, IOptions<DiscordOptions> options) : OutboxHandler<TradePostPayload>
 {
     public override string Kind => TradeOutbox.Post;
@@ -54,15 +61,29 @@ public sealed class TradePostHandler(IDiscordRestClient discord, IOptions<Discor
         var channel = options.Value.TradesChannel;
         if (channel is 0)
             return OutboxOutcome.Done;
+        var trade = await context.Trades.FirstOrDefaultAsync(t => t.TradeID == payload.TradeId, ct);
         var found = message.Attempts > 1 ? await discord.FindBotPostAsync(channel, x => x.Content == payload.Content, ct) : null;
+        if (found is null && !StillWaits(trade, payload.Buttons))
+            return OutboxOutcome.Done;
         var id = found?.Id ?? (await discord.SendMessageAsync(channel, new MessageProperties
         {
             Content = payload.Content,
-            Components = [new ActionRowProperties(Buttons(payload))],
+            Components = payload.Buttons is TradeButtons.None ? null : [new ActionRowProperties(Buttons(payload))],
+            // Only that one: a team's name or staff's notes may say @everyone
+            AllowedMentions = AllowedMentionsProperties.None.WithAllowedUsers(payload.Mentions is { } user ? [user] : []),
         }, cancellationToken: ct)).Id;
-        SetResult(message, new TradePostResult(channel, id));
+        if (payload.Buttons is not TradeButtons.None)
+            trade?.PostedAs(channel, id);
         return OutboxOutcome.Done;
     }
+
+    /// <summary>Whether the trade is still where a post with these buttons is for it; one without is always for what came of it.</summary>
+    private static bool StillWaits(Trade? trade, TradeButtons buttons) => buttons switch
+    {
+        TradeButtons.Answer => trade?.Status is TradeStatus.Offered,
+        TradeButtons.Decide => trade?.Status is TradeStatus.Accepted,
+        _ => true,
+    };
 
     private static ButtonProperties[] Buttons(TradePostPayload payload)
     {
@@ -82,11 +103,13 @@ public sealed class TradeCloseHandler(IDiscordRestClient discord) : OutboxHandle
 
     protected override async Task<OutboxOutcome> HandleAsync(OutboxMessage message, TradeClosePayload payload, GrifballContext context, CancellationToken ct)
     {
-        if (await context.SentResultAsync<TradePostResult>(TradeOutbox.Group(payload.TradeId), TradeOutbox.Post, ct) is not { } post)
+        var post = await context.Trades.AsNoTracking().Where(t => t.TradeID == payload.TradeId)
+            .Select(t => new { t.DiscordChannelID, t.DiscordMessageID }).FirstOrDefaultAsync(ct);
+        if ((post?.DiscordChannelID ?? payload.ChannelId) is not { } channel || (post?.DiscordMessageID ?? payload.MessageId) is not { } id)
             return OutboxOutcome.Done;
         try
         {
-            await discord.ModifyMessageAsync(post.ChannelId, post.MessageId, x => x.WithContent(payload.Content).WithComponents([]), cancellationToken: ct);
+            await discord.ModifyMessageAsync(channel, id, x => x.WithContent(payload.Content).WithComponents([]).WithAllowedMentions(AllowedMentionsProperties.None), cancellationToken: ct);
         }
         catch (Exception ex) when (DiscordPosts.IsNotFound(ex))
         {

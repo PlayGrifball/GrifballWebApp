@@ -361,7 +361,12 @@ internal sealed class TradeServiceUnitTests : ApplicationDbContextTests
         await new RosterService(Context, _locks, _time).ChangeCaptainAsync(Blues, Blue);
 
         Context.ChangeTracker.Clear();
-        Assert.That((await Saved(id)).IsOpen, Is.False);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((await Saved(id)).Status, Is.EqualTo(TradeStatus.CaptainChanged));
+            Assert.That((await _service.ListAsync(SeasonID, new TradeViewer(RedCap, false))).Single().DecidedAt, Is.EqualTo((DateTime?)Now), "the captains see it");
+            Assert.That((await _service.ListAsync(SeasonID, new TradeViewer(Blue, false))), Has.Count.EqualTo(1), "the new one too");
+        }
     }
 
     [Test]

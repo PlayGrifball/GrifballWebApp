@@ -480,7 +480,7 @@ public class MessageCreateHandlerConversationUnitTests : SqliteGrifballContextFi
         await Handler(model).HandleAsync(DirectMessage());
 
         AssertNothingLogged();
-        Assert.That(ToolNames(model), Is.EquivalentTo(GrifTools.Chat.Concat(GrifTools.PrivateOnly).Concat(GrifTools.Methods(typeof(CaptainTools)).Select(GrifTools.Name))));
+        Assert.That(ToolNames(model), Is.EquivalentTo(GrifTools.Chat.Concat(GrifTools.PrivateOnly).Append(GrifTools.GetTeamTrades).Concat(GrifTools.Methods(typeof(CaptainTools)).Select(GrifTools.Name))));
     }
 
     [Test]

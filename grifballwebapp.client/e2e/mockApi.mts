@@ -288,6 +288,7 @@ const trade = (tradeID: number, [team, player]: [number, string], [other, otherP
   team: { teamID: team, teamName: teams[team - 1][1], playerUserID: team * 10 + 1, player },
   otherTeam: { teamID: other, teamName: teams[other - 1][1], playerUserID: other * 10 + 1, player: otherPlayer }, ...over,
 });
+const closedTrade = trade(6, [2, 'Spartan Sam'], [1, 'Needler Nan'], { status: 'CaptainChanged', decidedAt: '2026-10-24T19:00:00Z' });
 const madeTrade = trade(1, [1, 'Grunt Gus'], [2, 'Needler Nan'], { status: 'Approved', answeredAt: '2026-10-25T18:00:00Z', decidedAt: '2026-10-26T15:30:00Z' });
 const waitingTrades = [
   trade(2, [3, 'Spartan Sam'], [4, 'Elite Eli'], { status: 'Accepted', canDecide: true, answeredAt: '2026-10-28T12:10:00Z' }),
@@ -1031,10 +1032,10 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
     ...(role === 'player' ? { '/api/teams/1': answer('team', { ...roster(1), players: roster(1).players.map(p => p.isCaptain ? { ...p, userID: META.player.userID } : p) }) } : {}),
     // Signed in, the mock users captain team 1 as far as its trades go: an offer to answer, and the form to make one
     ...Object.fromEntries(teams.map(([id]) => [`/api/teams/${id}/trades`, answer('getTeamTrades', id === 1 && role !== 'anon'
-      ? { isCaptain: true, whyClosed: null, trades: [offeredTrade, madeTrade], teams: teams.map(([teamID, teamName]) => ({ teamID, teamName,
+      ? { isCaptain: true, whyClosed: null, trades: [offeredTrade, madeTrade, closedTrade], teams: teams.map(([teamID, teamName]) => ({ teamID, teamName,
           players: roster(teamID).players.slice(1).map(p => ({ userID: p.userID, name: p.gamertag })) })) }
       : { isCaptain: false, whyClosed: null, trades: id < 3 ? [madeTrade] : [], teams: [] })])),
-    '/api/seasons/12/trades': answer('getSeasonTrades', role === 'admin' ? [...waitingTrades, offeredTrade, madeTrade] : [madeTrade]),
+    '/api/seasons/12/trades': answer('getSeasonTrades', role === 'admin' ? [...waitingTrades, offeredTrade, madeTrade, closedTrade] : [madeTrade]),
     '/api/trades/waiting': answer('getWaitingTrades', waitingTrades),
     '/api/teams/1/roster/changes': answer('getRosterChanges', [...rosterChanges,
       { teamID: 1, teamName: 'Red Rampage', userID: 121, gamertag: 'Wraith Wendy', at: '2026-09-28T21:00:00Z', joinedBy: null, leftBecause: 'Traded' }]),

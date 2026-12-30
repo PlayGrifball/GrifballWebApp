@@ -32,9 +32,10 @@ export class SeasonTradesStore {
   readonly failed = this.loaded.failed;
 
   constructor() {
+    // A trade moved on, or a roster or captain changed: whether it can still happen, and who may say so
     liveReload(() => {
       const seasonID = this.seasonID.value();
-      return seasonID ? [LiveTopics.trades(seasonID)] : [];
+      return seasonID ? [LiveTopics.trades(seasonID), LiveTopics.teams(seasonID)] : [];
     }, () => this.reload());
   }
 

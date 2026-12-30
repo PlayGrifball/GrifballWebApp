@@ -14,6 +14,7 @@ namespace GrifballWebApp.Server.Commands;
 [SlashCommand("trade", "Trades between a season's teams")]
 public class TradeCommands : ApplicationCommandModule<ApplicationCommandContext>
 {
+    private const string OwnTradeNumber = "The trade's number, from /trade mine";
     private readonly TradeCommandsHandler _handler;
 
     public TradeCommands(TradeCommandsHandler handler)
@@ -30,6 +31,15 @@ public class TradeCommands : ApplicationCommandModule<ApplicationCommandContext>
     [SubSlashCommand("mine", "Your team's open trades, to accept, decline or withdraw (captains)")]
     public Task Mine() => _handler.Mine(Context.ToDiscordContext());
 
+    [SubSlashCommand("answer", "Accept or decline a trade offered to your team (captains)")]
+    public Task Answer(
+        [SlashCommandParameter(Description = OwnTradeNumber)] int trade,
+        [SlashCommandParameter(Description = "Accept it (false declines it)")] bool accept)
+        => _handler.Answer(Context.ToDiscordContext(), trade, accept);
+
+    [SubSlashCommand("withdraw", "Take back a trade your team offered, until it is decided (captains)")]
+    public Task Withdraw([SlashCommandParameter(Description = OwnTradeNumber)] int trade) => _handler.Withdraw(Context.ToDiscordContext(), trade);
+
     [SubSlashCommand("list", "A season's trades")]
     public Task List([SlashCommandParameter(Description = "The season (default: the current one)", AutocompleteProviderType = typeof(SeasonAutocomplete))] string? season = null)
         => _handler.List(Context.ToDiscordContext(), season);
@@ -41,7 +51,7 @@ public class TradeCommands : ApplicationCommandModule<ApplicationCommandContext>
     public Task Decide(
         [SlashCommandParameter(Description = "The trade's number, from /trade pending")] int trade,
         [SlashCommandParameter(Description = "Approve it (false rejects it)")] bool approve,
-        [SlashCommandParameter(Description = "Notes for the captains")] string? notes = null)
+        [SlashCommandParameter(Description = "Notes for the captains", MaxLength = GrifballWebApp.Domain.League.Trade.NotesMaxLength)] string? notes = null)
         => _handler.Decide(Context.ToDiscordContext(), trade, approve, notes);
 }
 

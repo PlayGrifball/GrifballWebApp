@@ -82,11 +82,11 @@ public class CommissionerTools
     public async Task<string> DecideTrade(
         [Description("The trade's ID.")] int tradeID,
         [Description("True to approve, false to reject.")] bool approve,
-        [Description("Notes for the captains, optional.")] string? notes = null,
+        [Description("Notes for the captains, optional, at most 1000 characters.")] string? notes = null,
         CancellationToken ct = default)
     {
         _caller.RequireRolesOf();
-        await _trades.DecideAsync(tradeID, new DecideTradeDto { Approve = approve, Notes = notes }, _caller.Me(), ct);
+        await TradeCallers.OrRefused(() => _trades.DecideAsync(tradeID, new DecideTradeDto { Approve = approve, Notes = notes }, _caller.Me(), ct));
         return approve ? "Approved: both players have changed teams." : "Rejected.";
     }
 

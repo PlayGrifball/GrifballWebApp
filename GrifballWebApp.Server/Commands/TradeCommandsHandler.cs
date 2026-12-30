@@ -19,11 +19,11 @@ namespace GrifballWebApp.Server.Commands;
 /// </summary>
 public class TradeCommandsHandler
 {
-    public const string NoSuchPlayer = "I found no single player for that who can be traded: pick one from the list. Only a team's captain can offer, and not once the playoffs start.";
+    public const string NoSuchPlayer = "I found no single player for that who can be traded: pick one from the list. Only a team's captain can offer, once the draft is over and until the playoffs start.";
     public const string NoTradeWaiting = "No trade with that number waits for a decision: /trade pending lists the ones that do.";
     public const string NotesInput = "notes";
 
-    /// <summary>The most trades a list shows with buttons under it: a message holds five rows.</summary>
+    /// <summary>The most trades of a list with buttons under it: a message holds five rows.</summary>
     private const int Rows = 5;
     private const int MaxChoices = 25;
 
@@ -93,8 +93,10 @@ public class TradeCommandsHandler
         await context.Defer(ephemeral: true);
         if (await _caller.Require(context, DiscordCaller.Roles.Anyone) is not { } caller)
             return;
-        var open = await _trades.ListOpenOfAsync(caller.UserID);
-        await context.Reply(WithButtons("Your open trades", _urls.Page("seasons"), "You have no open trades.", open, t =>
+        // What waits for their answer first: only the first few have buttons, and the rest is for /trade answer and withdraw
+        var open = (await _trades.ListOpenOfAsync(caller.UserID)).OrderByDescending(t => t.CanAnswer).ToList();
+        var url = open.Select(t => t.SeasonID).Distinct().ToList() is [var season] ? _urls.SeasonTrades(season) : _urls.Page("seasons");
+        await context.Reply(WithButtons("Your open trades", url, "You have no open trades.", open, t =>
         [
             .. t.CanAnswer && t.WhyNotPossible is null ? [Button(DiscordButtonContants.TradeAccept, "Accept", t, ButtonStyle.Success)] : Array.Empty<ButtonProperties>(),
             .. t.CanAnswer ? [Button(DiscordButtonContants.TradeDecline, "Decline", t, ButtonStyle.Danger)] : Array.Empty<ButtonProperties>(),
@@ -183,17 +185,16 @@ public class TradeCommandsHandler
     private static ButtonProperties Button(string button, string label, TradeDto trade, ButtonStyle style)
         => new(DiscordButtonContants.TradeWithParams(button, trade.TradeID), $"{label} #{trade.TradeID}", style);
 
-    /// <summary>The first <see cref="Rows"/> trades with each one's buttons, and how many more there are on the site.</summary>
+    /// <summary>The trades, as many as fit, each with its number for the commands; the first <see cref="Rows"/> with their buttons.</summary>
     private CommandView WithButtons(string title, string url, string empty, List<TradeDto> trades, Func<TradeDto, ButtonProperties[]> buttons,
         Func<TradeDto, string?>? note = null)
     {
         var shown = trades.Take(Rows).ToList();
-        var lines = shown.Select(t => $"**#{t.TradeID}** {Line(t)}"
+        var lines = trades.Select(t => $"**#{t.TradeID}** {Line(t)}"
             + (t.Status is TradeStatus.Accepted ? " · both captains agree" : "")
             + (t.WhyNotPossible is { } why ? $"\n{why}" : "")
             + (note?.Invoke(t) is { } said ? $"\n{said}" : "")).ToList();
-        var more = trades.Count > shown.Count ? "\n" + CommandReplies.More(trades.Count - shown.Count) : "";
-        return new CommandView(CommandReplies.Embed(title, url, CommandReplies.Lines(lines, empty, tail: more)),
+        return new CommandView(CommandReplies.Embed(title, url, CommandReplies.Lines(lines, empty)),
             [.. shown.Select(buttons).Where(b => b.Length > 0).Select(b => new ActionRowProperties(b))]);
     }
 }

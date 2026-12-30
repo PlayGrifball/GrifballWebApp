@@ -88,6 +88,11 @@ describe('TradeListComponent', () => {
     expect(button('Reject')!.disabled).toBeFalse();
   });
 
+  it('says why a trade was closed when a captain changed', () => {
+    show([trade({ status: 'CaptainChanged', decidedAt: '2026-10-26T15:30:00Z' })]);
+    expect(el().querySelector('.hud-label')!.textContent).toBe('Closed: a team has a new captain');
+  });
+
   it('has nothing for staff to decide before the other captain answers', () => {
     show([trade()], { isStaff: true });
     expect(el().querySelectorAll('button')).toHaveSize(0);

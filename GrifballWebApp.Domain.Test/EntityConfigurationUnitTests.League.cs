@@ -16,9 +16,9 @@ public partial class EntityConfigurationUnitTests
             Assert.That(TableOf(entity), Is.EqualTo(("Event", "Trades")));
             Assert.That(entity.IsTemporal(), Is.True);
             Assert.That(entity.FindCheckConstraint("CK_Event_Trades_EndedHasDecider")!.Sql, Is.EqualTo(
-                "(Status IN (0, 1, 2) AND DecidedByUserID IS NULL AND DecidedAt IS NULL) OR (Status IN (3, 4, 5) AND DecidedByUserID IS NOT NULL AND DecidedAt IS NOT NULL)"));
+                "(Status IN (0, 1, 2) AND DecidedByUserID IS NULL AND DecidedAt IS NULL) OR (Status IN (3, 4, 5) AND DecidedByUserID IS NOT NULL AND DecidedAt IS NOT NULL) OR (Status = 6 AND DecidedByUserID IS NULL AND DecidedAt IS NOT NULL)"));
             Assert.That(entity.FindCheckConstraint("CK_Event_Trades_AnsweredHasAnswerer")!.Sql, Is.EqualTo(
-                "(Status IN (0, 3) AND AnsweredByUserID IS NULL AND AnsweredAt IS NULL) OR (Status <> 0 AND AnsweredByUserID IS NOT NULL AND AnsweredAt IS NOT NULL)"));
+                "(Status IN (0, 3, 6) AND AnsweredByUserID IS NULL AND AnsweredAt IS NULL) OR (Status <> 0 AND AnsweredByUserID IS NOT NULL AND AnsweredAt IS NOT NULL)"));
             Assert.That(MaxLengthOf(entity, nameof(Trade.StaffNotes)), Is.EqualTo((int?)Trade.NotesMaxLength));
             Assert.That(IsIgnored(entity, nameof(Trade.IsOpen)), Is.True, "Computed from Status");
             Assert.That(DeleteOf(ForeignKeyOf(entity, nameof(Trade.Season))), Is.EqualTo((DeleteBehavior?)DeleteBehavior.Cascade));

@@ -27,7 +27,7 @@ public class TradeTests
         return team;
     }
 
-    private TradeSeason When(bool playoffs = false) => new(_season, playoffs, Now);
+    private TradeSeason When(bool playoffs = false) => new(_season, DraftOver: true, ReachedPlayoffs: playoffs, Now);
 
     private TradeOfferResult Offer(int player = Red, int other = Blue, int by = RedCap, bool playoffs = false)
         => Trade.Offer(When(playoffs), _reds, player, _blues, other, by);
@@ -77,9 +77,10 @@ public class TradeTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(Offer(playoffs: true).Why, Is.EqualTo(Trade.PlayoffsStarted));
-            Assert.That(new TradeSeason(over, false, Now).WhyClosed, Is.EqualTo(Trade.SeasonEnded));
-            Assert.That(new TradeSeason(archived, false, Now).WhyClosed, Is.EqualTo(Trade.SeasonImported));
-            Assert.That(new TradeSeason(_season, true, _season.SeasonStart.AddDays(-1)).WhyClosed, Is.Null, "a bracket made before the season starts isn't its playoffs yet");
+            Assert.That(new TradeSeason(_season, DraftOver: false, ReachedPlayoffs: false, Now).WhyClosed, Is.EqualTo(Trade.DraftNotOver));
+            Assert.That(new TradeSeason(over, DraftOver: true, ReachedPlayoffs: false, Now).WhyClosed, Is.EqualTo(Trade.SeasonEnded));
+            Assert.That(new TradeSeason(archived, DraftOver: true, ReachedPlayoffs: false, Now).WhyClosed, Is.EqualTo(Trade.SeasonImported));
+            Assert.That(new TradeSeason(_season, DraftOver: true, ReachedPlayoffs: true, _season.SeasonStart.AddDays(-1)).WhyClosed, Is.Null, "a bracket made before the season starts isn't its playoffs yet");
         }
     }
 
@@ -199,6 +200,43 @@ public class TradeTests
         {
             Assert.That(trade.Decide(true, RedCap, null, When()), Is.EqualTo(TradeResult.OwnTrade), "offered it");
             Assert.That(trade.Decide(true, 6, null, When()), Is.EqualTo(TradeResult.OwnTrade), "captains the team now");
+        }
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void ANewCaptain_ClosesAnOpenTrade_ByNobody(bool accepted)
+    {
+        var trade = accepted ? Accepted() : Offered();
+        trade.CaptainReplaced(Now);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((trade.Status, trade.IsOpen, trade.DecidedByUserID, trade.DecidedAt), Is.EqualTo((TradeStatus.CaptainChanged, false, (int?)null, (DateTime?)Now)));
+            Assert.That(trade.Decide(true, Staff, null, When()), Is.EqualTo(TradeResult.TooLate));
+        }
+    }
+
+    [Test]
+    public void ANewCaptain_LeavesATradeThatEndedAsItWas()
+    {
+        var trade = Offered();
+        trade.Withdraw(RedCap, Now);
+        trade.CaptainReplaced(Now.AddDays(1));
+
+        Assert.That((trade.Status, trade.DecidedAt), Is.EqualTo((TradeStatus.Withdrawn, (DateTime?)Now)));
+    }
+
+    [Test]
+    public void Decide_RefusesNotesTooLong_AndTakesTheLongest()
+    {
+        var trade = Accepted();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(trade.Decide(false, Staff, new string('x', Trade.NotesMaxLength + 1), When()), Is.EqualTo(TradeResult.NotesTooLong));
+            Assert.That(trade.Status, Is.EqualTo(TradeStatus.Accepted));
+            Assert.That(trade.Decide(false, Staff, new string('x', Trade.NotesMaxLength), When()), Is.EqualTo(TradeResult.Done));
         }
     }
 

@@ -2,7 +2,7 @@
   <div class="hud-page-head">
     <a class="hud-kicker" [routerLink]="['/season', seasonID()]">&gt; {{ store.summary()?.seasonName ?? 'Season' }}</a>
     <h1 class="hud-title">Trades</h1>
-    <p class="hud-lede">Teams trade one player for one player, until the playoffs start. A traded player's games stay with the team they played them for.</p>
+    <p class="hud-lede">Teams trade one player for one player, from the end of the draft until the playoffs start. A traded player's games stay with the team they played them for.</p>
   </div>
 
   <app-season-tabs [seasonID]="seasonID()" active="teams" [showLeaderboards]="store.summary() == null || store.summary()!.playerStatCount > 0" />

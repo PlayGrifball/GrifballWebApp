@@ -646,13 +646,21 @@ public class Season : AuditableEntity
 
     /// <summary>
     /// The seasons whose matches have come to the playoffs, for queries: there is a bracket, and no regular match is left to
-    /// play or one of the bracket's has a result (a BYE is no match). A running one of them is in its playoffs.
+    /// play or one of the bracket's has a game or a result (a BYE is no match). A running one of them is in its playoffs.
     /// </summary>
     public static readonly Expression<Func<Season, bool>> ReachedPlayoffs = s =>
         s.SeasonMatches.Any(m => m.BracketMatch != null && m.HomeTeamResult != SeasonMatchResult.Bye && m.AwayTeamResult != SeasonMatchResult.Bye)
         && (!s.SeasonMatches.Any(m => m.BracketMatch == null && m.HomeTeamResult == null && m.AwayTeamResult == null)
-            || s.SeasonMatches.Any(m => m.BracketMatch != null && (m.HomeTeamResult != null || m.AwayTeamResult != null)
+            || s.SeasonMatches.Any(m => m.BracketMatch != null && (m.SeriesGames.Any() || m.HomeTeamResult != null || m.AwayTeamResult != null)
                 && m.HomeTeamResult != SeasonMatchResult.Bye && m.AwayTeamResult != SeasonMatchResult.Bye));
+
+    /// <summary>
+    /// The seasons whose draft is over at <paramref name="now"/>, for queries: the season has started, or its captains are locked,
+    /// the draft has begun and everyone who signed up is on a team (as the draft says it is completed).
+    /// </summary>
+    public static Expression<Func<Season, bool>> DraftOverAt(DateTime now) => s => s.SeasonStart <= now
+        || (s.DraftStart <= now && s.CaptainsLocked && s.Teams.Any()
+            && !s.SeasonSignups.Any(u => !s.Teams.Any(t => t.TeamPlayers.Any(p => p.UserID == u.UserID))));
 
     /// <summary>Announced by <paramref name="now"/>: its <see cref="PublicAt"/> has passed.</summary>
     public static Expression<Func<Season, bool>> AnnouncedAt(DateTime now) => s => s.PublicAt != null && s.PublicAt <= now;

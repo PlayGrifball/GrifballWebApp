@@ -323,6 +323,8 @@ public class DiscordModulesRoutingUnitTests : SqliteGrifballContextFixture
     [TestCase("trade mine", "", "Your open trades")]
     [TestCase("trade list", "season=Winter", "Trades")]
     [TestCase("trade pending", "", "Trades to decide")]
+    [TestCase("trade answer", "trade=999|accept=true", "!" + GrifballWebApp.Application.Trades.TradeService.NoSuchTrade)]
+    [TestCase("trade withdraw", "trade=999", "!" + GrifballWebApp.Application.Trades.TradeService.NoSuchTrade)]
     [TestCase("trade decide", "trade=999|approve=true", "!" + GrifballWebApp.Application.Trades.TradeService.NoSuchTrade)]
     [TestCase("queue join", "", "You are already in the Late League queue!")]
     [TestCase("queue leave", "", "You are not in the Late League queue.")]
@@ -446,7 +448,7 @@ public class DiscordModulesRoutingUnitTests : SqliteGrifballContextFixture
         var theirs = await TeamOf("Theirs", someone, 8002);
         var other = await TeamOf("Other", callersOffer is null ? (await AddUser(8003, "Else")).Id : caller, 8004);
         var (from, to) = callersOffer is true ? (other, theirs) : (theirs, other);
-        var when = new TradeSeason(season, false, Now);
+        var when = new TradeSeason(season, DraftOver: true, ReachedPlayoffs: false, Now);
         var trade = Trade.Offer(when, from, from.Picks.Single().UserID, to, to.Picks.Single().UserID, from.Captain.UserID).Trade!;
         if (accepted)
             trade.Answer(true, to.Captain.UserID, when);

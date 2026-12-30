@@ -144,6 +144,9 @@ public static class GrifTools
     /// <summary>The name of the tool that reads the caller's own account (their claims, their sign-ins): theirs alone.</summary>
     public const string GetMyAccount = "get_my_account";
 
+    /// <summary>The name of the tool that lists a team's trades and who its captain can trade: what a captain's tools (<see cref="CaptainTools"/>) need the IDs of.</summary>
+    public const string GetTeamTrades = "get_team_trades";
+
     /// <summary>The tools whose answers are the caller's alone: only in private (<see cref="PrivateChat"/>, <see cref="Every"/>), never in a public list.</summary>
     public static readonly string[] PrivateOnly = [GetMyAccount];
 
@@ -169,7 +172,7 @@ public static class GrifTools
     /// The tools a chat gets in private (the site's, a Discord DM): <see cref="Chat"/>'s, <see cref="PrivateOnly"/>'s, and staff's (<see cref="Staff"/>). Its replies are
     /// the caller's alone, so staff get their own tools there, as the MCP server gives them, each for its roles: a player gets only a captain's (<see cref="CaptainTools"/>).
     /// </summary>
-    public static readonly string[] PrivateChat = [.. Chat, .. PrivateOnly, .. Staff.SelectMany(Methods).Select(Name)];
+    public static readonly string[] PrivateChat = [.. Chat, .. PrivateOnly, GetTeamTrades, .. Staff.SelectMany(Methods).Select(Name)];
 
     /// <summary>
     /// Every tool, as the MCP server gives them (<see cref="All"/>), each for its roles: for a chat in private (in public, <see cref="EveryPublic"/>) with a model that picks well from

@@ -327,6 +327,9 @@ public class DiscordModuleRegistrationTests
                 + " [team: String \"The team\" autocomplete: TeamAutocomplete, preconditions: 0]",
             "/team vods \"A team's VODs\" permissions: default, preconditions: 0"
                 + " [team: String \"The team\" autocomplete: TeamAutocomplete, preconditions: 0]",
+            "/trade answer \"Accept or decline a trade offered to your team (captains)\" permissions: default, preconditions: 0"
+                + " [trade: Int32 \"The trade's number, from /trade mine\" autocomplete: none, preconditions: 0]"
+                + " [accept: Boolean \"Accept it (false declines it)\" autocomplete: none, preconditions: 0]",
             "/trade decide \"Approve or reject a trade (staff)\" permissions: default, preconditions: 0"
                 + " [trade: Int32 \"The trade's number, from /trade pending\" autocomplete: none, preconditions: 0]"
                 + " [approve: Boolean \"Approve it (false rejects it)\" autocomplete: none, preconditions: 0]"
@@ -338,6 +341,8 @@ public class DiscordModuleRegistrationTests
                 + " [player: String \"Your player\" autocomplete: OwnTradePlayerAutocomplete, preconditions: 0]"
                 + " [for: String \"The player you want\" autocomplete: OtherTradePlayerAutocomplete, preconditions: 0]",
             "/trade pending \"Trades waiting for a decision (staff)\" permissions: default, preconditions: 0",
+            "/trade withdraw \"Take back a trade your team offered, until it is decided (captains)\" permissions: default, preconditions: 0"
+                + " [trade: Int32 \"The trade's number, from /trade mine\" autocomplete: none, preconditions: 0]",
             "/verify \"Prove your gamertag is yours (a link to the site)\" permissions: default, preconditions: 0",
             "/voice join \"The bot joins your voice channel and answers when called by name\" permissions: default, preconditions: 0",
             "/voice leave \"The bot leaves its voice channel\" permissions: default, preconditions: 0",

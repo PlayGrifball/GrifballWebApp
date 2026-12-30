@@ -162,7 +162,7 @@ public class EventOrganizerService
         if (dto.CopyTeams)
         {
             // The teams it had go, and their trades with them
-            _context.Trades.RemoveRange(await _context.Trades.Where(t => t.SeasonID == season.SeasonID).ToListAsync(ct));
+            await Trades.TradeEnds.RemoveAsync(_context, t => t.SeasonID == season.SeasonID, ct);
             var captains = season.CopyTeamsFrom(copyFrom);
             await _context.SaveChangesAsync(ct);
             foreach (var (team, captainUserID) in captains)

@@ -52,7 +52,7 @@ public class TradeDto
     public required DateTime OfferedAt { get; init; }
     /// <summary>When the other captain accepted or declined it; null until then.</summary>
     public DateTime? AnsweredAt { get; init; }
-    /// <summary>When it was approved, rejected or withdrawn; null until then.</summary>
+    /// <summary>When it was approved, rejected or withdrawn, or closed as a captain changed; null until then.</summary>
     public DateTime? DecidedAt { get; init; }
     /// <summary>The staff member's notes, for the two captains and staff.</summary>
     public string? StaffNotes { get; init; }

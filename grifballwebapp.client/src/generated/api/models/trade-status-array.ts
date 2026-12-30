@@ -12,5 +12,6 @@ export const TRADE_STATUS: TradeStatus[] = [
   'Declined',
   'Withdrawn',
   'Approved',
-  'Rejected'
+  'Rejected',
+  'CaptainChanged'
 ];

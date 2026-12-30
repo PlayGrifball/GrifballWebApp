@@ -45,10 +45,11 @@ public static class LiveChanges
         TeamFormed e => OfTeam(e.Team, []),
         TeamDisbanded e => OfTeam(e.Team, e.UserIDs),
         TeamRenamed e => OfTeam(e.Team, []),
-        TeamCaptainChanged e => OfTeam(e.Team, []),
-        TeamRosterChanged e => OfTeam(e.Team, e.UserIDs),
-        PlayerJoinedTeam e => OfTeam(e.Team, [e.UserID]),
-        PlayerLeftTeam e => OfTeam(e.Team, [e.UserID]),
+        // Who is on a team, and who captains it, says which trades can still happen: staff's page of those hears of it too
+        TeamCaptainChanged e => OfTeam(e.Team, []).Concat(All(T.StaffTrades)),
+        TeamRosterChanged e => OfTeam(e.Team, e.UserIDs).Concat(All(T.StaffTrades)),
+        PlayerJoinedTeam e => OfTeam(e.Team, [e.UserID]).Concat(All(T.StaffTrades)),
+        PlayerLeftTeam e => OfTeam(e.Team, [e.UserID]).Concat(All(T.StaffTrades)),
         PlayerDrafted e => OfTeam(e.Team, [e.UserID]),
         PlayerUndrafted e => OfTeam(e.Team, [e.UserID]),
         PickMoved e => OfTeam(e.From, [e.UserID]).Concat(All(T.Team(e.To.TeamID))),
@@ -75,6 +76,7 @@ public static class LiveChanges
         // Its trades; the teams' pages hear of an approved one from their rosters
         TradeOffered e => All(T.Trades(e.Trade.SeasonID), T.StaffTrades),
         TradeChanged e => All(T.Trades(e.Trade.SeasonID), T.StaffTrades),
+        TradeRemoved e => All(T.Trades(e.Trade.SeasonID), T.StaffTrades),
         VodChanged e => OfVod(e.Vod),
         PlayerSeasonStatsChanged e => All(T.Season(e.Stat.SeasonID), T.Player(e.Stat.UserID)).Concat(e.Stat.TeamID is int statTeamID ? All(T.Team(statTeamID)) : []),
         SchedulingRulesChanged e => All(T.Season(e.Rules.SeasonID)),

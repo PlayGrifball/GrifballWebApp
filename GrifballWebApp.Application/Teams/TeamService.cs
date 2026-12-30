@@ -161,7 +161,7 @@ public class TeamService
 
         // The captain leaves the roster (no captain then), and the team goes with them
         await _context.Teams.WithRoster().Where(t => t.TeamID == team.TeamID).LoadAsync(ct);
-        _context.Trades.RemoveRange(await _context.Trades.Where(t => t.TeamID == team.TeamID || t.OtherTeamID == team.TeamID).ToListAsync(ct));
+        await Trades.TradeEnds.RemoveAsync(_context, t => t.TeamID == team.TeamID || t.OtherTeamID == team.TeamID, ct);
         team.RemovePlayer(dto.PersonID);
         await _context.SaveChangesAsync(ct);
         team.Disband();

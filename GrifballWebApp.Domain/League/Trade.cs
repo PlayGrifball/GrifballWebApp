@@ -17,6 +17,7 @@ public class Trade : AuditableEntity
     public const int NotesMaxLength = 1000;
 
     public const string PlayoffsStarted = "The playoffs have started: no more trades this season.";
+    public const string DraftNotOver = "The draft isn't over yet: trades open once it is.";
     public const string SeasonEnded = "The season is over.";
     public const string SeasonImported = "The season was imported from the historical archive.";
 
@@ -85,13 +86,22 @@ public class Trade : AuditableEntity
     public User? AnsweredByUser { get; private set; }
     public DateTime? AnsweredAt { get; private set; }
 
-    /// <summary>Who ended it after that: the staff member who approved or rejected it, or the captain who withdrew it.</summary>
+    /// <summary>Who ended it after that: the staff member who approved or rejected it, or the captain who withdrew it; null when
+    /// nobody did (<see cref="TradeStatus.CaptainChanged"/>).</summary>
     public int? DecidedByUserID { get; private set; }
     public User? DecidedByUser { get; private set; }
     public DateTime? DecidedAt { get; private set; }
 
     /// <summary>The staff member's notes on their decision.</summary>
     public string? StaffNotes { get; private set; }
+
+    /// <summary>The channel of its latest post on Discord that has buttons (<see cref="PostedAs"/>), and the message; null for none.</summary>
+    public ulong? DiscordChannelID { get; private set; }
+    /// <inheritdoc cref="DiscordChannelID"/>
+    public ulong? DiscordMessageID { get; private set; }
+
+    /// <summary>Its post on Discord, in place of the one before it: kept, to end it however long after.</summary>
+    public void PostedAs(ulong channelID, ulong messageID) => (DiscordChannelID, DiscordMessageID) = (channelID, messageID);
 
     /// <summary>Still to be answered or decided (for queries; <see cref="IsOpen"/> for a loaded trade).</summary>
     public static readonly Expression<Func<Trade, bool>> Open = t => t.Status == TradeStatus.Offered || t.Status == TradeStatus.Accepted;
@@ -175,14 +185,30 @@ public class Trade : AuditableEntity
             return TradeResult.TooLate;
         if (Involves(staffUserID))
             return TradeResult.OwnTrade;
+        notes = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim();
+        if (notes?.Length > NotesMaxLength)
+            return TradeResult.NotesTooLong;
         if (approve && WhyNotPossible(season) is not null)
             return TradeResult.NotPossible;
         if (approve)
             SwapPlayers(season.Now);
-        StaffNotes = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim();
+        StaffNotes = notes;
         End(approve ? TradeStatus.Approved : TradeStatus.Rejected, staffUserID, season.Now);
         return TradeResult.Done;
     }
+
+    /// <summary>
+    /// One of its teams has another captain now, who never agreed to it: an open trade is closed, for the captains there are to
+    /// offer again. One no longer open stays as it ended.
+    /// </summary>
+    public void CaptainReplaced(DateTime at)
+    {
+        if (IsOpen)
+            End(TradeStatus.CaptainChanged, null, at);
+    }
+
+    /// <summary>One of its teams is about to go, and it with it: the event that says so. The caller removes it.</summary>
+    public void Remove() => Raise(new TradeRemoved(this));
 
     /// <summary>Each player leaves their team for the other's: neither is on the roster they join, nor a captain (checked first).</summary>
     private void SwapPlayers(DateTime at)
@@ -199,7 +225,7 @@ public class Trade : AuditableEntity
         }
     }
 
-    private void End(TradeStatus status, int byUserID, DateTime at)
+    private void End(TradeStatus status, int? byUserID, DateTime at)
     {
         Status = status;
         DecidedByUserID = byUserID;
@@ -224,16 +250,17 @@ public class Trade : AuditableEntity
 }
 
 /// <summary>
-/// A season at a time, as its trades need it: <paramref name="ReachedPlayoffs"/> is <see cref="Season.ReachedPlayoffs"/>, which
-/// only a query answers without loading every match.
+/// A season at a time, as its trades need it: <paramref name="ReachedPlayoffs"/> is <see cref="Season.ReachedPlayoffs"/>, and
+/// <paramref name="DraftOver"/> <see cref="Season.DraftOverAt"/>, which only a query answers without loading the whole season.
 /// </summary>
-public sealed record TradeSeason(Season Season, bool ReachedPlayoffs, DateTime Now)
+public sealed record TradeSeason(Season Season, bool DraftOver, bool ReachedPlayoffs, DateTime Now)
 {
-    /// <summary>Why the season takes no trades, or null when it does: until its playoffs start.</summary>
+    /// <summary>Why the season takes no trades, or null when it does: from the end of its draft until its playoffs start.</summary>
     public string? WhyClosed => Season switch
     {
         { IsImported: true } => Trade.SeasonImported,
         _ when Season.HasEndedAt(Now) => Trade.SeasonEnded,
+        _ when !DraftOver => Trade.DraftNotOver,
         _ when ReachedPlayoffs && Season.IsRunningAt(Now) => Trade.PlayoffsStarted,
         _ => null,
     };
@@ -252,6 +279,8 @@ public enum TradeResult
     NotPossible,
     /// <summary>The staff member is part of the trade (<see cref="Trade.Involves"/>): another decides it.</summary>
     OwnTrade,
+    /// <summary>The notes are longer than <see cref="Trade.NotesMaxLength"/>.</summary>
+    NotesTooLong,
     /// <summary>The other captain hasn't accepted it yet.</summary>
     NotAccepted,
     /// <summary>It was answered, withdrawn or decided already.</summary>
@@ -272,4 +301,6 @@ public enum TradeStatus
     Approved = 4,
     /// <summary>A commissioner or sysadmin said no.</summary>
     Rejected = 5,
+    /// <summary>A team of it got another captain before it was decided, so both captains no longer agreed.</summary>
+    CaptainChanged = 6,
 }
