@@ -19,6 +19,7 @@ import { TeamBuilderComponent } from './teamBuilder.component';
 class StubDraftHelper {
   readonly seasonID = input<number>();
   readonly draftKey = input<string>();
+  readonly teamID = input<number>();
 }
 
 /** The draft board of a season drafted by bids; a snake one's is teamBuilder.component.spec.ts. */
@@ -34,10 +35,11 @@ describe('TeamBuilderComponent, a bid draft', () => {
   function render(board: BidDraftDto): void {
     const board$ = signal<BidDraftDto | null>(board);
     bids = { board: board$, teams: () => new Map(board$()!.teams.map(t => [t.teamID, t])), clockAhead: () => 0, open: jasmine.createSpy('open'), endBidding: jasmine.createSpy('endBidding') };
-    const api = jasmine.createSpyObj<TeamsService>('TeamsService', ['getTeams', 'getPlayerPool', 'areCaptainsLocked']);
+    const api = jasmine.createSpyObj<TeamsService>('TeamsService', ['getTeams', 'getPlayerPool', 'areCaptainsLocked', 'isDraftOver']);
     api.getTeams.and.returnValue(of(teams));
     api.getPlayerPool.and.returnValue(of([{ name: 'Ace', personID: 11, round: null, pick: null, region: null }]));
     api.areCaptainsLocked.and.returnValue(of(true));
+    api.isDraftOver.and.returnValue(of(false));
     stubSourceButton(TeamBuilderComponent);
     TestBed.configureTestingModule({
       imports: [TeamBuilderComponent],
