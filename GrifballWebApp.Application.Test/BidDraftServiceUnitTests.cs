@@ -8,6 +8,7 @@ using GrifballWebApp.Application.Teams;
 using GrifballWebApp.Application.Test.TestDoubles;
 using GrifballWebApp.Domain.League;
 using GrifballWebApp.Domain.Players;
+using GrifballWebApp.Domain.Shared;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
@@ -272,7 +273,7 @@ internal sealed class BidDraftServiceUnitTests : ApplicationDbContextTests
 
     /// <summary>How many times the last change said the bidding ended or opened (its events are kept: nothing sends them here).</summary>
     private int TimesToldOfTheBidding()
-        => Context.ChangeTracker.Entries<BidDraft>().Single().Entity.DomainEvents.OfType<BiddingEndedChanged>().Count();
+        => ((IHasDomainEvents)Context.ChangeTracker.Entries<BidDraft>().Single().Entity).DomainEvents.OfType<BiddingEndedChanged>().Count();
 
     [TestCase(false)]
     [TestCase(true)]
