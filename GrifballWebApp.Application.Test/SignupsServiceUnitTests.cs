@@ -1039,7 +1039,7 @@ internal sealed class SignupsServiceUnitTests : ApplicationDbContextTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(shown, Does.Not.Contain("**").And.Not.Contain("`").And.Not.Contain("~~").And.Not.Contain("||"));
+            Assert.That(shown, Does.Contain("\\*\\*bold\\*\\*").And.Contain("\\`c\\`").And.Contain("\\~\\~s\\~\\~").And.Contain("\\|\\| spoiler \\|\\|"), "every markdown character is escaped");
             Assert.That(shown, Does.Not.Contain("@everyone").And.Not.Contain("<@123>"));
             Assert.That(shown, Does.Contain("bold").And.Contain("everyone").And.Contain("spoiler"));
         }
