@@ -209,7 +209,7 @@ public class MatchmakingAndSignupButtonsActionsUnitTests : SqliteGrifballContext
 
         using (Assert.EnterMultipleScope())
         {
-            await form.Interaction.Received(1).SendResponseAsync(Arg.Is<NetCord.Rest.InteractionCallbackProperties>(p => p.Type == NetCord.InteractionCallbackType.Modal));
+            await form.Interaction.Received(1).SendResponseAsync(Arg.Is<NetCord.Rest.InteractionCallbackProperties>(p => p.Type == NetCord.Rest.InteractionCallbackType.Modal));
             await AssertSent(button, $"You have signed up for the season. Remember you can do more things like set your availability [here](https://grif.test/login?followUp=/season/{season.SeasonID}/signupForm)");
         }
     }
