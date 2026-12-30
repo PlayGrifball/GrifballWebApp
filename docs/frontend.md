@@ -151,6 +151,13 @@ A call that gets a 5xx, or a save that gets no answer, tells the user in a snack
 call's trace ID and a button that copies it (`errorNoticeInterceptor`, `@core/http/errorNotice`). Every call has it: a
 store doesn't add its own for these. The trace ID is what to search the telemetry for.
 
+A read nobody asked for, a timed refresh of what is on screen (a poll, the footer's commit hash), opts out: it passes
+`backgroundRead()` (`@core/http/backgroundRead`) as the generated method's last argument, an `HttpContext` that sets
+`BACKGROUND_READ`, or reads through `pollQuietly`, whose first read is the user's and whose repeats are background. Its
+failure is still reported to telemetry, only the notice is left out. A call the user started, and a page's first load,
+keep the notice. A reload started by a live change (`liveReload`) goes through the same stream as the first load and is
+not marked: it still shows the notice.
+
 ## Logging
 
 Log through `AppLog` (`@core/telemetry/appLog`), not `console`: `this.log.error('Failed to save the season', error)`.

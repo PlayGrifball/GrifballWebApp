@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ApplicationRef, signal, WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MatSnackBar } from '@angular/material/snack-bar';
+import { BACKGROUND_READ } from '@core/http/backgroundRead';
 import { BACKUP_POLL_MS, BackupFormat, DatabaseBackupStore, DownloadStatus, ExportStatus } from './databaseBackup.store';
 
 const download = (state: string, changes: Partial<DownloadStatus> = {}) => ({ format: 'sqlite', state, ...changes }) as DownloadStatus;
@@ -56,7 +57,9 @@ describe('DatabaseBackupStore', () => {
       expect(store.making()).toBeTrue();
       http.expectOne({ method: 'POST', url: '/api/backups/sqlite' }).flush(download('Running'));
       jasmine.clock().tick(BACKUP_POLL_MS);
-      http.expectOne('/api/backups/sqlite/status').flush(download('Succeeded', { fileName: 'grif.sqlite' }));
+      const polled = http.expectOne('/api/backups/sqlite/status');
+      expect(polled.request.context.get(BACKGROUND_READ)).toBeTrue();
+      polled.flush(download('Succeeded', { fileName: 'grif.sqlite' }));
       expect(store.making()).toBeFalse();
       expect(store.fileName()).toBe('grif.sqlite');
       expect(store.downloadStatus()!.state).toBe('Succeeded');
@@ -115,7 +118,9 @@ describe('DatabaseBackupStore', () => {
       expect(started).toHaveBeenCalledTimes(1);
       expect(store.exporting()).toBeTrue();
       jasmine.clock().tick(BACKUP_POLL_MS);
-      http.expectOne('/api/database-exports/status').flush(exported('Succeeded'));
+      const polled = http.expectOne('/api/database-exports/status');
+      expect(polled.request.context.get(BACKGROUND_READ)).toBeTrue();
+      polled.flush(exported('Succeeded'));
       expect(store.exporting()).toBeFalse();
 
       store.startExport('SqlServer', 'Server=x', started);
@@ -125,7 +130,9 @@ describe('DatabaseBackupStore', () => {
       expect(snackBar.open).toHaveBeenCalledWith('Cannot connect', 'Close');
 
       store.loadExportStatus();
-      http.expectOne('/api/database-exports/status').flush('x', { status: 500, statusText: 'Server Error' });
+      const asked = http.expectOne('/api/database-exports/status');
+      expect(asked.request.context.get(BACKGROUND_READ)).toBeFalse();
+      asked.flush('x', { status: 500, statusText: 'Server Error' });
       expect(store.exportStatus()!.state).toBe('Succeeded');
     } finally {
       jasmine.clock().uninstall();

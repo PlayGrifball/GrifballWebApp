@@ -3,6 +3,7 @@ import { computed, DestroyRef, effect, inject, Injectable, signal } from '@angul
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import type { OnDemandJobStatusDto, XboxAccountDto } from '@api/models';
 import { XboxAccountsService } from '@api/services/xbox-accounts.service';
+import { backgroundRead } from '@core/http/backgroundRead';
 import { nullWhenNotFound } from '@core/http/nullWhenNotFound';
 import { errorText } from '@shared/errorText';
 import { StoreInput } from '@shared/storeInput';
@@ -117,7 +118,7 @@ export class XboxAccountStore {
     // Look again every few seconds until it's done, then read the games it found (from the newest)
     this.pullWatch?.unsubscribe();
     this.pullWatch = timer(PULL_POLL_MS, PULL_POLL_MS).pipe(
-      switchMap(() => this.api.getXboxAccountPullStatus({ xboxUserID: Number(this.xuid.value()) })),
+      switchMap(() => this.api.getXboxAccountPullStatus({ xboxUserID: Number(this.xuid.value()) }, backgroundRead())),
       takeWhile(next => next.state !== 'Idle', true),
       takeUntilDestroyed(this.destroyRef),
     ).subscribe({
