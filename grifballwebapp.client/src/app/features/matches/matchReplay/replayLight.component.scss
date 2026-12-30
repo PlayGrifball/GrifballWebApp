@@ -1,0 +1,19 @@
+// A row of its own among the page's options: it grows and shrinks with what there is to change
+:host { display: grid; flex-basis: 100%; gap: 8px; }
+
+.rg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+
+.rg-one {
+  display: grid;
+  gap: 4px;
+  color: var(--hud-muted);
+  font-size: var(--hud-text-sm);
+
+  b { color: var(--hud-heading); }
+  input { min-height: 28px; accent-color: var(--hud-accent); }
+  input[type='color'] { width: 56px; padding: 2px; border: 1px solid var(--hud-border); background: transparent; }
+}

@@ -40,7 +40,7 @@
               <div class="lb-card__title-wrap">
                 <h2 [id]="'lb-card-' + card.metric.id" class="lb-card__title hud-lb-card__title">{{card.metric.label}}</h2>
                 @if (card.metric.isRate) {
-                  <span class="hud-label lb-card__badge">Min 5 GP</span>
+                  <span class="hud-label lb-card__badge">{{card.metric.id === 'winPercent' ? 'Min 5 GP' : 'Min 5 games with stats'}}</span>
                 }
               </div>
               <a class="hud-more lb-card__more" [routerLink]="['/season', shownSeasonID()]" [queryParams]="{ rankBy: card.metric.id, phase: activePhaseQueryParam() }" fragment="season-players">Full table<span class="visually-hidden"> for {{card.metric.label}}</span> <span aria-hidden="true">&gt;</span></a>
@@ -58,7 +58,7 @@
                       <div class="lb-row__who hud-lb-row__who">
                         <a class="lb-row__player hud-lb-row__entity hud-text-link" [routerLink]="['/profile', p.userID]" [title]="p.gamertag">{{p.gamertag}}</a>
                         <div class="lb-row__meta hud-lb-row__meta hud-muted">
-                          @for (team of item.teams; track team.teamID ?? 'none'; let last = $last) {@if (team.teamID) {<a class="lb-row__team hud-text-link" [routerLink]="['/season', shownSeasonID(), 'team', team.teamID]" [title]="team.teamName ?? ''">{{team.teamName}}</a>} @else {No team}@if (!last) { · }}@if (item.entry.subLabel) { · {{item.entry.subLabel}}}@if (p.tradeNote) { · {{p.tradeNote}}} · {{p.gamesPlayed}} GP
+                          @for (team of item.teams; track team.teamID ?? 'none'; let last = $last) {@if (team.teamID) {<a class="lb-row__team hud-text-link" [routerLink]="['/season', shownSeasonID(), 'team', team.teamID]" [title]="team.teamName ?? ''">{{team.teamName}}</a>} @else {No team}@if (team.notes.length) { ({{team.notes.join(', ')}})}@if (!last) { · }} · {{p.gamesPlayed}} GP
                         </div>
                       </div>
                       <span class="lb-row__val hud-lb-row__val">{{item.valueText}}</span>
@@ -74,7 +74,7 @@
       </div>
 
       @if (hasRateCard()) {
-        <p class="hud-muted lb-rate-note">Rate cards (per-game, K/D, Win %, averages) require at least 5 games played to rank. Players under 5 GP are listed unranked at the bottom.</p>
+        <p class="hud-muted lb-rate-note">Rate cards (per-game, K/D, averages) need at least 5 games with a box score to rank (Stops / Game: 5 games that record carrier stops); Win % needs 5 games played. Players under that are listed unranked at the bottom.</p>
       }
     } @else {
       <p class="hud-empty">No player stats recorded for this phase yet.</p>

@@ -20,6 +20,7 @@ matchmaking through Discord, and match stats pulled from Halo Infinite.
 [![Trivy](https://github.com/PlayGrifball/GrifballWebApp/actions/workflows/trivy.yml/badge.svg)](https://github.com/PlayGrifball/GrifballWebApp/actions/workflows/trivy.yml)
 [![Lighthouse](https://github.com/PlayGrifball/GrifballWebApp/actions/workflows/lighthouse.yml/badge.svg)](https://github.com/PlayGrifball/GrifballWebApp/actions/workflows/lighthouse.yml)
 [![Alpine package lock](https://github.com/PlayGrifball/GrifballWebApp/actions/workflows/apk-lock.yml/badge.svg)](https://github.com/PlayGrifball/GrifballWebApp/actions/workflows/apk-lock.yml)
+[![Add migration](https://github.com/PlayGrifball/GrifballWebApp/actions/workflows/add-migration.yml/badge.svg)](https://github.com/PlayGrifball/GrifballWebApp/actions/workflows/add-migration.yml)
 
 **Deploy and previews**
 [![Promote to staging](https://github.com/PlayGrifball/GrifballWebApp/actions/workflows/promote-to-staging.yml/badge.svg)](https://github.com/PlayGrifball/GrifballWebApp/actions/workflows/promote-to-staging.yml)

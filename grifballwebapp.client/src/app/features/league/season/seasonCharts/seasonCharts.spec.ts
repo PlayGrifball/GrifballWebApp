@@ -48,6 +48,28 @@ describe('seasonCharts', () => {
     });
   });
 
+  describe('per-game denominators', () => {
+    it("divides goals by the games with stats and stops by the games that record them, leaving a player with none off", () => {
+      const axes = carryPoints([
+        stat(1, 'Voted', { gamesPlayed: 10, gamesWithStats: 8, stopGames: 4, goals: 8, carrierKills: 2 }),
+        stat(2, 'NoStops', { gamesPlayed: 10, gamesWithStats: 10, stopGames: 0, goals: 5, carrierKills: 0 }),
+        stat(3, 'AllVotes', { gamesPlayed: 3, gamesWithStats: 0, stopGames: 0, goals: 0, carrierKills: 0 }),
+      ], () => null);
+      expect(axes.points).toEqual([{ userID: 101, gamertag: 'Voted', teamName: null, x: 1, y: 0.5, games: 8 }]);
+    });
+
+    it("gives a team's rates over its games with stats, and no stops for a team whose games record none", () => {
+      const teams = teamStrengths([
+        stat(1, 'A', { teamName: 'Reds', gamesPlayed: 10, gamesWithStats: 5, stopGames: 5, goals: 5, kills: 10, carrierKills: 10 }),
+        stat(2, 'B', { teamName: 'Blues', gamesWithStats: 4, stopGames: 0, goals: 2, kills: 8, carrierKills: 0 }),
+      ]);
+      expect(teams).toEqual([
+        { teamName: 'Blues', goals: 0.5, kills: 2, stops: 0 },
+        { teamName: 'Reds', goals: 1, kills: 2, stops: 2 },
+      ]);
+    });
+  });
+
   describe('carryOption', () => {
     it('gives each team a series of its own, and escapes names in the tooltip', () => {
       const axes = carryPoints([stat(1, '<A>'), stat(2, 'B'), stat(3, 'C')], id => (id === 103 ? null : 'Reds & Co'));

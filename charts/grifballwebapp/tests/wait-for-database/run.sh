@@ -147,6 +147,21 @@ port "an external name that doesn't resolve: ERROR_SECONDS" 1 "Giving up after 5
 # ...but the chart's own server's name is the chart's, so its not resolving yet is only its Service not there yet.
 port "the chart's own server's name not resolving yet: waits all day" 1 "Giving up after 1440m: db.example.com doesn't resolve" "nc: bad address 'db.example.com'" own
 
+# SKIP_IF_DOWN (the backup CronJobs of an onDemand database): a server that never started is no failure...
+SKIP_IF_DOWN=true
+port "SKIP_IF_DOWN, never started: skips, successfully" 0 "Skipped: not started after 1440m: db.example.com:1433 unreachable" "nc: can't connect to remote host (10.0.0.1): Connection refused" own
+port "SKIP_IF_DOWN, its Service not there: skips, successfully" 0 "Skipped: not started after 1440m: db.example.com doesn't resolve" "nc: bad address 'db.example.com'" own
+# ...unless Sablier never answered: nothing asked the server to start, and that needs fixing.
+sablier="not answering"
+port "SKIP_IF_DOWN, Sablier not answering: fails" 1 "Giving up after 1440m: db.example.com:1433 unreachable" "nc: can't connect to remote host (10.0.0.1): Connection refused" own
+unset sablier
+# One that answered and isn't well fails too.
+scenario "SKIP_IF_DOWN, a wrong password: still fails" 1 "Giving up after 5m of an error waiting doesn't cure" 1000 300 \
+  'while :; do not_ready "Login failed" "Login failed"; done'
+scenario "SKIP_IF_DOWN, answering but never recovered: still fails" 1 "Giving up after 16m: RECOVERING" 1000 300 \
+  'while :; do not_ready RECOVERING RECOVERING; done'
+unset SKIP_IF_DOWN
+
 # migration-step.sh: <name> <expected status> <expected output pattern> <deadline from now (- for no file)> <script>,
 # in real time.
 step() {

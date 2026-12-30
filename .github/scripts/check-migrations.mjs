@@ -44,7 +44,7 @@ const tokens = /@"(?:[^"]|"")*"|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|\/\/[^\n
 const isComment = (token) => token.startsWith('//') || token.startsWith('/*');
 
 /** C# source with its comments blanked, and with string and char literals blanked too unless `keepStrings`; same length. */
-function blanked(source, keepStrings = false) {
+export function blanked(source, keepStrings = false) {
   return source.replace(tokens, (token) => {
     if (isComment(token)) {
       return token.replace(/[^\n]/g, ' ');

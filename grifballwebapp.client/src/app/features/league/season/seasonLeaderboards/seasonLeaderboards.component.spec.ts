@@ -26,7 +26,7 @@ function summaryDto(id: number, changes: Partial<SeasonSummaryDto> = {}): Season
 function stat(id: number, gamertag: string, changes: Partial<SeasonPlayerStatDto> = {}): SeasonPlayerStatDto {
   return {
     playerSeasonStatID: id, userID: id + 100, gamertag, teamID: 40, teamName: 'Relentless', stintIndex: 1, isPlayoffs: false,
-    isCombined: false, source: 'Matches', gamesPlayed: 10, wins: 7, losses: 3, goals: 5, kills: 50, deaths: 25, assists: 4,
+    isCombined: false, source: 'Matches', gamesPlayed: 10, gamesWithStats: changes.gamesPlayed ?? 10, stopGames: changes.gamesPlayed ?? 10, wins: 7, losses: 3, goals: 5, kills: 50, deaths: 25, assists: 4,
     kdRatio: 2, kdSpread: 25, carrierKills: 6, sprees: 1, multiKills: 2, exterminations: 0, punches: null, roleNote: null, swordKills: null, tradeNote: null, winPercent: 70,
     grabs: null, battingAverage: null, scoringAverage: null, combinedAverage: null,
     allPhasesBattingAverage: null, allPhasesScoringAverage: null, allPhasesCombinedAverage: null,
@@ -326,11 +326,31 @@ describe('SeasonLeaderboardsComponent', () => {
       ['2', 'Steady'],
     ]);
 
+    // Each team of a merged player has the notes of its own rows
+    expect(goalRows[0].querySelector('.lb-row__meta')!.textContent!.replace(/\s+/g, ' ')).toContain('Red · Blue (From Red)');
+    expect(el().querySelector('section[aria-labelledby="lb-card-goalsPerGame"] .lb-card__badge')!.textContent).toBe('Min 5 games with stats');
+    expect(el().querySelector('section[aria-labelledby="lb-card-winPercent"] .lb-card__badge')!.textContent).toBe('Min 5 GP');
+
     // Searching by the first team name still finds the merged player
     const input = el().querySelector<HTMLInputElement>('.lb-search')!;
     input.value = 'Red';
     input.dispatchEvent(new Event('input'));
     fixture.detectChanges();
     expect(Array.from(goalsCard.querySelectorAll('.lb-row')).map(r => r.querySelector('.lb-row__player')!.textContent!.trim())).toEqual(['Traded']);
+  });
+
+  it("leaves out the players with no value of a card's stat, and keeps the ones under 5 GP unranked", () => {
+    seasons.getSeasonPlayerStats.and.returnValue(of([
+      stat(1, 'Puncher', { punches: 9, swordKills: 1, gamesPlayed: 8 }),
+      stat(2, 'Short', { punches: 4, swordKills: 1, gamesPlayed: 2 }),
+      stat(3, 'NoPunches', { gamesPlayed: 8 }),
+    ]));
+    fixture.detectChanges();
+
+    const players = (metric: string) => Array.from(el().querySelectorAll(`section[aria-labelledby="lb-card-${metric}"] .lb-row`))
+      .map(r => [r.querySelector('.lb-row__player')!.textContent!.trim(), r.classList.contains('lb-row--unranked')]);
+    expect(players('punches')).toEqual([['Puncher', false], ['Short', false]]);
+    // A rate stat: the player under 5 GP stays, unranked
+    expect(players('goalsPerGame')).toEqual([['NoPunches', false], ['Puncher', false], ['Short', true]]);
   });
 });

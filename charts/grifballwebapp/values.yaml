@@ -889,6 +889,13 @@ mssql:
   # Threads one query may use, set on the app's database after the migrations (0: SQL Server's own choice, every core of
   # the node, whatever the CPU limit). 1 suits a CPU limit of 1.
   maxDegreeOfParallelism: 1
+  # MSSQL_MEMORY_LIMIT_MB: the most memory (MB) each SQL Server process may use in total (buffer pool, SQLPAL, other
+  # components), for the standalone server and for every availability group replica. Keep it 10-20% under
+  # resources.limits.memory, which it must stay below (the render refuses a value equal to or above it, or one whose
+  # limit it can't read). At least 2000 (SQL Server on Linux needs 2 GB to start), or 0: SQL Server's own default, 80% of the container's
+  # memory. Read at start: changing it restarts the pod. (The buffer pool's own cap, `max server memory`, is a
+  # separate sp_configure setting that must stay below this.)
+  memoryLimitMB: 0
   image:
     repository: mcr.microsoft.com/mssql/server
     # A major version's channel, pinned by digest so a restart can't upgrade SQL Server: databases
@@ -1420,6 +1427,8 @@ migrations:
   # refused, a SUSPECT database, an external host that doesn't resolve, an error it doesn't know): it gives up once
   # one has lasted this long in a row. While the server is only unreachable or still starting, it waits much longer
   # (activeDeadlineSeconds).
+  # With onDemand and the chart's database, one that takes no connection at all in this time makes the scheduled backup and
+  # SQL Server's retention skip that run and succeed; any other error still fails them.
   databaseWaitSeconds: 300
   # A failed migration is usually deterministic; retries are off. A database that isn't up yet isn't a failure: the
   # Job waits for it (saying why at once, then every 5 minutes) and fails only once a step fails after the database

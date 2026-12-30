@@ -1,0 +1,48 @@
+:host {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+// Large enough for a thumb, with the dot itself small in its middle
+.rh-dot {
+  position: absolute;
+  width: 32px;
+  height: 32px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: radial-gradient(circle, var(--hud-heading) 0 5px, rgba(6, 9, 14, 0.85) 5.5px 7.5px, transparent 8px);
+  transform: translate(-50%, -50%);
+  cursor: grab;
+  touch-action: none;
+  pointer-events: auto;
+
+  &[hidden] { display: none; }
+  &:hover,
+  &:focus-visible { background: radial-gradient(circle, var(--hud-accent) 0 7px, rgba(6, 9, 14, 0.85) 7.5px 9.5px, transparent 10px); }
+  &:active { cursor: grabbing; }
+}
+
+.rh-bar {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 24px);
+  padding: 8px 12px;
+  background: rgba(6, 9, 14, 0.72);
+  pointer-events: auto;
+}
+
+.rh-name { color: var(--hud-heading); font-weight: 700; }
+.rh-hint { color: var(--hud-text); font-size: var(--hud-text-sm); }
+
+@media (max-width: 700px) {
+  .rh-hint { display: none; }
+}

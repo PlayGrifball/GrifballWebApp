@@ -4,7 +4,7 @@ import { combineByUser, combinePhases } from './combinePhases';
 function stat(changes: Partial<SeasonPlayerStatDto> = {}): SeasonPlayerStatDto {
   return {
     playerSeasonStatID: 1, userID: 101, gamertag: 'Alpha', teamID: 40, teamName: 'Relentless', stintIndex: 1, isPlayoffs: false,
-    isCombined: false, source: 'Matches', gamesPlayed: 10, wins: 7, losses: 3, goals: 5, kills: 50, deaths: 25, assists: 4,
+    isCombined: false, source: 'Matches', gamesPlayed: 10, gamesWithStats: changes.gamesPlayed ?? 10, stopGames: changes.gamesPlayed ?? 10, wins: 7, losses: 3, goals: 5, kills: 50, deaths: 25, assists: 4,
     kdRatio: 2, kdSpread: 25, carrierKills: 6, sprees: 1, multiKills: 2, exterminations: 0, punches: null, roleNote: null, swordKills: null, tradeNote: null, winPercent: 70,
     grabs: null, battingAverage: null, scoringAverage: null, combinedAverage: null,
     allPhasesBattingAverage: null, allPhasesScoringAverage: null, allPhasesCombinedAverage: null,
@@ -25,6 +25,14 @@ describe('combinePhases', () => {
       kdRatio: 1.71, kdSpread: 24, assists: 5, carrierKills: 8, punches: 4, swordKills: null, tradeNote: 'From Blue',
       playerSeasonStatID: null,
     }));
+  });
+
+  it('adds up the games with stats and the games that record stops', () => {
+    const [line] = combinePhases([
+      stat({ gamesPlayed: 10, gamesWithStats: 8, stopGames: 8 }),
+      stat({ isPlayoffs: true, gamesPlayed: 2, gamesWithStats: 2, stopGames: 0 }),
+    ]);
+    expect(line).toEqual(jasmine.objectContaining({ gamesPlayed: 12, gamesWithStats: 10, stopGames: 8 }));
   });
 
   it("gives a combined line the server's averages over both phases, and keeps a single row as it is", () => {

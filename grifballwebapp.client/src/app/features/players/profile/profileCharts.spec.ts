@@ -6,7 +6,7 @@ import { activityOption, activityYears, careerArcOption, careerSeasons, CareerRa
 /** A player's line for specs: 10 games of season `seasonID`, 6-4, 20 kills, 10 deaths, 5 goals, unless changed. */
 function line(seasonID: number, changes: Partial<PlayerSeasonStatDetailDto> = {}, start = `2025-0${seasonID}-01T00:00:00Z`): PlayerSeasonStatDetailDto {
   return {
-    season: seasonInfo(seasonID, { start }), userID: 1, gamertag: 'Grif', gamesPlayed: 10, wins: 6, losses: 4, kills: 20, deaths: 10,
+    season: seasonInfo(seasonID, { start }), userID: 1, gamertag: 'Grif', gamesPlayed: 10, gamesWithStats: 10, stopGames: 10, wins: 6, losses: 4, kills: 20, deaths: 10,
     assists: 0, goals: 5, carrierKills: 0, exterminations: 0, multiKills: 0, sprees: 0, isCombined: false, isPlayoffs: false,
     stintIndex: 1, source: 'App', teamID: 1, teamName: 'Team', tradeNote: null, roleNote: null, kdRatio: 2, kdSpread: 10,
     winPercent: 60, score: null, punches: null, grabs: null, swordKills: null, damageDealt: null, damageTaken: null,
