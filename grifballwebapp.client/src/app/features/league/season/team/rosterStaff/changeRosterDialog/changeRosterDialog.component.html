@@ -1,0 +1,91 @@
+<h2 mat-dialog-title>Change {{ data.teamName }}'s roster</h2>
+
+<mat-dialog-content class="cr">
+  <mat-radio-group class="cr-actions" aria-label="What to change" [value]="action()" (change)="pickAction($event.value)">
+    <mat-radio-button value="add">Add a player</mat-radio-button>
+    <mat-radio-button value="remove" [disabled]="others.length === 0">Take a player off</mat-radio-button>
+    <mat-radio-button value="captain" [disabled]="others.length === 0">Change the captain</mat-radio-button>
+  </mat-radio-group>
+
+  @if (data.draftOpen && action() !== 'captain') {
+  <p class="hud-muted cr-warning" role="note">Players are still waiting to be picked. Adding or taking off a player here closes the draft board for good: picks and moves are made here after that.</p>
+  }
+
+  @if (action() === 'add') {
+  <p class="hud-muted">Not for a free agent or a substitute: they play the matches they are needed for, and are not on the team. Anyone with an account who is on no other team of the season can be added.</p>
+  <mat-form-field appearance="outline">
+    <mat-label>Signed up, without a team</mat-label>
+    <mat-select [value]="userID()" (selectionChange)="userID.set($event.value)">
+      @for (player of signedUp(); track player.userID) {
+      <mat-option [value]="player.userID">{{ player.name }}</mat-option>
+      } @empty {
+      <mat-option disabled>Nobody</mat-option>
+      }
+    </mat-select>
+  </mat-form-field>
+  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+    <mat-label>Search all players</mat-label>
+    <input matInput type="search" autocomplete="off" [value]="query()" (input)="find($any($event.target).value)" />
+  </mat-form-field>
+  @if (query()) {
+  <mat-form-field appearance="outline">
+    <mat-label>Players found</mat-label>
+    <mat-select [value]="userID()" (selectionChange)="userID.set($event.value)">
+      @for (player of found(); track player.userID) {
+      <mat-option [value]="player.userID">{{ player.name }}</mat-option>
+      } @empty {
+      <mat-option disabled>{{ searching() ? 'Searching…' : 'Nobody' }}</mat-option>
+      }
+    </mat-select>
+  </mat-form-field>
+  }
+  @if (notSignedUp()) {
+  <p class="hud-muted cr-note" role="status">They didn't sign up for this season. They can be added all the same.</p>
+  }
+  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+    <mat-label>Joined on (optional)</mat-label>
+    <input matInput type="datetime-local" [min]="earliest" [max]="latest" [value]="at()" (input)="at.set($any($event.target).value)" />
+    <mat-hint>For a player who has played for the team already: their games since then count for it. Empty: now.</mat-hint>
+  </mat-form-field>
+  } @else {
+  <p class="hud-muted">
+    @if (action() === 'remove') {
+    Their games for the team still count for it. The captain can't be taken off: change the captain first.
+    } @else {
+    The captain now stays on the team.
+    }
+  </p>
+  <mat-form-field appearance="outline" [subscriptSizing]="action() === 'remove' ? 'dynamic' : 'fixed'">
+    <mat-label>{{ action() === 'remove' ? 'Player' : 'New captain' }}</mat-label>
+    <mat-select [value]="userID()" (selectionChange)="userID.set($event.value)">
+      @for (player of others; track player.userID) {
+      <mat-option [value]="player.userID">{{ player.gamertag }}</mat-option>
+      }
+    </mat-select>
+  </mat-form-field>
+  @if (action() === 'remove') {
+  <mat-form-field appearance="outline">
+    <mat-label>Why they leave</mat-label>
+    <mat-select [value]="reason()" (selectionChange)="reason.set($event.value)">
+      @for (choice of reasons; track choice.reason) {
+      <mat-option [value]="choice.reason">{{ choice.label }}</mat-option>
+      }
+    </mat-select>
+  </mat-form-field>
+  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+    <mat-label>Left on (optional)</mat-label>
+    <input matInput type="datetime-local" [min]="earliest" [max]="latest" [value]="at()" (input)="at.set($any($event.target).value)" />
+    <mat-hint>For a player who left earlier: what they play from then on doesn't count for the team. Empty: now.</mat-hint>
+  </mat-form-field>
+  }
+  }
+
+  @if (error(); as message) {
+  <p class="hud-empty hud-empty--error cr-error" role="alert">{{ message }}</p>
+  }
+</mat-dialog-content>
+
+<mat-dialog-actions align="end">
+  <button mat-button type="button" (click)="cancel()" [disabled]="saving()">Cancel</button>
+  <button mat-flat-button type="button" (click)="save()" [disabled]="!ready() || saving()">{{ saving() ? 'Saving…' : 'Save' }}</button>
+</mat-dialog-actions>

@@ -150,12 +150,17 @@ erDiagram
 
 ### Event
 
-Leagues, seasons, teams, matches and brackets, signups and availability, reschedules, VODs, and the historical archive and gamertag claims (29 tables).
+Leagues, seasons, teams, matches and brackets, signups and availability, reschedules, VODs, and the historical archive and gamertag claims (30 tables).
 
 ```mermaid
 erDiagram
     AvailabilityOptions {
         int AvailabilityOptionID PK
+    }
+    FormerTeamPlayers {
+        int FormerTeamPlayerID PK
+        int TeamID FK
+        int UserID FK
     }
     GamertagClaims {
         int GamertagClaimID PK
@@ -344,6 +349,7 @@ erDiagram
     Teams |o--o{ SeasonAwards : "TeamID"
     Teams |o--o{ SeasonMatches : "AwayTeamID"
     Teams |o--o{ SeasonMatches : "HomeTeamID"
+    Teams ||--o{ FormerTeamPlayers : "TeamID"
     Teams ||--o{ PlayerChampionships : "TeamID"
     Teams ||--o{ TeamAvailability : "TeamID"
     Teams ||--o{ TeamPlayers : "TeamID"
@@ -352,6 +358,7 @@ erDiagram
     Users |o--o{ GamertagClaims : "PlaceholderUserID"
     Users |o--o{ MatchReschedules : "ApprovedByUserID"
     Users |o--o{ SeasonAwards : "UserID"
+    Users ||--o{ FormerTeamPlayers : "UserID"
     Users ||--o{ MatchReschedules : "RequestedByUserID"
     Users ||--o{ PlayerChampionships : "UserID"
     Users ||--o{ PlayerSeasonStats : "UserID"

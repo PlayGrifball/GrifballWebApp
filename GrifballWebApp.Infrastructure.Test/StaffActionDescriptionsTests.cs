@@ -111,6 +111,33 @@ public class StaffActionDescriptionsTests
         }
     }
 
+    [TestCase(RosterLeave.Traded, "traded")]
+    [TestCase(RosterLeave.QuitSeasonEarly, "quit the season early")]
+    [TestCase(RosterLeave.Banned, "banned")]
+    [TestCase(RosterLeave.RemovedByStaff, "removed by staff")]
+    public void RosterChanges_NameThePlayer_TheTeam_AndWhyTheyLeft(RosterLeave why, string said)
+    {
+        var joined = StaffActionDescriptions.Of(new PlayerJoinedTeam(Alpha(), 5, RosterJoin.AddedByStaff));
+        var left = StaffActionDescriptions.Of(new PlayerLeftTeam(Alpha(), 5, why));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((joined.Action, joined.Summary, joined.Link, joined.Subject),
+                Is.EqualTo(("Player joined a team", "User #5 to Alpha", "/season/12/team/40", "team:40:user:5")));
+            Assert.That((left.Action, left.Summary, left.Link), Is.EqualTo(("Player left a team", $"User #5 off Alpha: {said}", "/season/12/team/40")));
+        }
+    }
+
+    [Test]
+    public void APlayerAddedSinceAnEarlierTime_SaysWhen()
+        => Assert.That(StaffActionDescriptions.Of(new PlayerJoinedTeam(Alpha(), 5, RosterJoin.AddedByStaff, new DateTime(2026, 11, 29, 18, 30, 0, DateTimeKind.Utc))).Summary,
+            Is.EqualTo("User #5 to Alpha, since 2026-11-29 18:30 UTC"));
+
+    [Test]
+    public void APlayerTakenOffSinceAnEarlierTime_SaysWhen()
+        => Assert.That(StaffActionDescriptions.Of(new PlayerLeftTeam(Alpha(), 5, RosterLeave.Banned, new DateTime(2026, 11, 29, 18, 30, 0, DateTimeKind.Utc))).Summary,
+            Is.EqualTo("User #5 off Alpha: banned, since 2026-11-29 18:30 UTC"));
+
     [Test]
     public void ATeamWithoutAName_IsItsID()
         => Assert.That(StaffActionDescriptions.Of(new TeamFormed(Team.Seed(teamName: "", seasonID: 12, teamID: 41))).Summary, Is.EqualTo("Team 41"));
@@ -247,10 +274,11 @@ public class StaffActionDescriptionsTests
             new PlayerDrafted(team, 20, 1, null), new PlayerUndrafted(team, 21, null), new PickMoved(team, team, 22, 1, null, null),
             new TeamRosterChanged(team, [23, 24]), new TeamDisbanded(team, [25]), new UserMergeChanged(merge), new GamertagClaimChanged(claim),
             new StatFlagCleared(flag), new StatFlagDismissed(flag), new StatFlagReopened(flagWithoutPlayer), new SeasonEdited(Winter()),
+            new PlayerJoinedTeam(team, 26, RosterJoin.AddedByStaff), new PlayerLeftTeam(team, 27, RosterLeave.Banned),
         ];
 
         var named = StaffActionDescriptions.UsersNamed(commit);
 
-        Assert.That(named, Is.EquivalentTo(new List<int> { 20, 21, 22, 23, 24, 25, 1, 2, 10, 11, 12 }));
+        Assert.That(named, Is.EquivalentTo(new List<int> { 20, 21, 22, 23, 24, 25, 26, 27, 1, 2, 10, 11, 12 }));
     }
 }

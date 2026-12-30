@@ -186,6 +186,25 @@ relays it to the others watching that draft through the topic's group, so across
 checks the sender may make the move (`DraftDragAccess`) and names them itself. Nothing is saved; a drag not repeated for
 ten seconds expires on the page.
 
+## Rosters after the draft
+
+A team keeps who is on it now (`TeamPlayers`) and every stay that is over (`FormerPlayers`: when and how they joined, when and why they left),
+so a game counts for the team a player was on when it started, and a title goes to who was on the champions' team at its final.
+
+**Where teams are changed** is one rule, so that one place always works (`RosterRules`):
+
+- The draft board (`TeamService`, which keeps no history) works until the draft is over (`Season.DraftOverAt`, `RosterRules.DraftIsOverAsync`): a game of
+  the season is reported, or the captains are locked, the draft has begun and everyone who signed up is on a team, or a roster change was made in
+  any other way (a player staff added, a trade, someone left). The season's start alone doesn't end a draft that is still running. Unlocking the
+  captains reopens it, until a game is reported or a roster is changed. A late signup after the last pick, before any of that, turns it back on: the board drafts them.
+- Staff's Change roster (`RosterService`: the team page, `/admin roster`, the agents' tools) and trades work once the draft is over or the season has
+  started (`RosterRules.StaffMayChangeAsync`). From the start until the first roster change both work, while players are unpicked; that first change
+  closes the board for good, and the dialog says so before saving. A season with no captains placed yet, or drafted on its first day, still has its board.
+- Anything that needs "may staff change rosters", such as trades, uses `StaffMayChangeAsync`.
+
+Why a player left (traded, quit the season early, banned, removed by staff) is public, with the date, on the team page, in `/team roster` and in the
+team's API and tools. Who made a change is in the staff audit log only. A player staff add who didn't sign up is added all the same, and the reply says so.
+
 ## Caching
 
 What the app caches goes through `HybridCache` (`AddAppDistributedCache`): the process's memory, a value computed once

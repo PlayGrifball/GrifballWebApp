@@ -105,6 +105,17 @@ public abstract class SqliteGrifballContextFixture
         return season;
     }
 
+    /// <summary>A season whose draft is on: the season starts in a month, so the draft board changes its teams (<see cref="GrifballWebApp.Application.Teams.RosterRules"/>).</summary>
+    protected async Task<Season> AddDraftSeason(string name)
+    {
+        var now = DateTime.UtcNow;
+        var season = Season.Seed(seasonName: name).WithDates(signupsOpen: now.AddDays(-60), signupsClose: now.AddDays(-50),
+            draftStart: now.AddDays(-40), seasonStart: now.AddDays(30), seasonEnd: now.AddDays(90), publicAt: now.AddDays(-70));
+        Db.Seasons.Add(season);
+        await Db.SaveChangesAsync();
+        return season;
+    }
+
     protected async Task<Team> AddTeam(Season season, string name)
     {
         var team = Team.Seed(teamName: name, season: season);

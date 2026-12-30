@@ -58,7 +58,7 @@ public class MatchDetailsService
             return null;
 
         var seasonMatch = match.SeriesGame?.SeasonMatch;
-        var rosters = await SeriesRosters.LoadAsync(_context, seasonMatch?.HomeTeamID, seasonMatch?.AwayTeamID, ct);
+        var rosters = (await SeriesPlayers.LoadAsync(_context, seasonMatch?.HomeTeamID, seasonMatch?.AwayTeamID, ct)).At(match.StartTime);
         var sides = Sides(match.MatchTeams, rosters);
 
         var teams = match.MatchTeams

@@ -184,7 +184,11 @@ public class SysadminTools
         {
             await step();
         }
-        catch (Exception e) when (e is UserNotFoundException or MergeConflictException or MergeUndoRefusedException or GamertagClaimException)
+        catch (MergeConflictException e)
+        {
+            throw new ToolException(e.ForSysadmins);
+        }
+        catch (Exception e) when (e is UserNotFoundException or MergeUndoRefusedException or GamertagClaimException)
         {
             throw new ToolException(e.Message);
         }

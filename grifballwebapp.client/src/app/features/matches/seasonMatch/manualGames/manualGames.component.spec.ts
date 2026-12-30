@@ -41,7 +41,7 @@ describe('ManualGamesComponent', () => {
 
   // The API always sends a gamertag; null! is a player the page must still cope with
   const roster = (userID: number, gamertag: string): TeamPagePlayerDto =>
-    ({ teamPlayerID: userID * 10, userID, gamertag, draftCaptainOrder: null, draftRound: null, isCaptain: false, region: null });
+    ({ teamPlayerID: userID * 10, userID, gamertag, draftCaptainOrder: null, draftRound: null, isCaptain: false, region: null, joinedAt: null, joinedBy: null });
 
   function create(match: SeasonMatchPageDto | null, canEdit: boolean): void {
     fixture = TestBed.createComponent(ManualGamesComponent);

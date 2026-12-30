@@ -120,16 +120,22 @@
   h2 { margin: 0; }
 }
 
-.cd-summary,
-.cd-columns {
+.cd-summary {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
   gap: 16px;
 }
 
+// Cards of their own heights, each column filled in turn: none sits beside an empty space
 .cd-columns {
-  grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr));
-  align-items: start;
+  display: block;
+  columns: 360px;
+  column-gap: 16px;
+
+  > .cd-list {
+    margin-bottom: 16px;
+    break-inside: avoid;
+  }
 }
 
 .cd-list {
@@ -172,6 +178,10 @@ a.cd-row:hover { color: var(--hud-heading); }
 .cd-check--done .mat-icon { color: var(--hud-accent); }
 
 .cd-recent { flex-wrap: wrap; }
+
+// A player and what they did, then the team: a link is a full tap target
+.cd-roster-change { flex: 1 1 200px; }
+.cd-roster-team { display: inline-flex; align-items: center; min-height: 44px; }
 
 // The names on the left, who and when at the end; a link is a full tap target
 .cd-recent__summary {

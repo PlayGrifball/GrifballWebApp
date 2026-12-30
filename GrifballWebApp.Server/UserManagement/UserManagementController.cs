@@ -97,7 +97,7 @@ public class UserManagementController : ControllerBase
         }
         catch (MergeConflictException e)
         {
-            return this.ConflictProblem(e.Message);
+            return this.ConflictProblem(e.ForSysadmins);
         }
         catch (DbUpdateException)
         {

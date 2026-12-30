@@ -11,6 +11,7 @@ export interface DeploymentHistoryDto {
 
   /**
    * The tiers of the titles the team won (Pro, Open, ...), A to Z; empty unless GrifballWebApp.Application.Profile.DeploymentHistoryDto.Finish is Champion.
+   *             Of a team the player left, only the titles they hold themselves.
    */
   championshipTiers: Array<string>;
 
@@ -23,6 +24,11 @@ export interface DeploymentHistoryDto {
    * The player captained the team.
    */
   isCaptain: boolean;
+
+  /**
+   * When the player left the team (UTC), for one they are no longer on: how far it went after says nothing of them.
+   */
+  leftAt: string | null;
   losses: number;
 
   /**
