@@ -51,7 +51,7 @@ public class SignupNoticeHandlerTests : SqliteContextFixture
 
     private async Task<int> AddUser(bool withDiscord)
     {
-        var user = User.Seed(userName: "chief", discordUser: withDiscord ? DiscordUser.FromDiscord(777, "chief#1") : null);
+        var user = User.Seed(userName: "chief", discordUser: withDiscord ? GrifballWebApp.Domain.Players.DiscordUser.FromDiscord(777, "chief#1") : null);
         Context.Users.Add(user);
         await Context.SaveChangesAsync();
         return user.Id;
