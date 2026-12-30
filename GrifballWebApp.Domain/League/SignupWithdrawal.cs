@@ -62,6 +62,20 @@ public class SignupWithdrawal : AuditableEntity
     /// <summary>The withdrawal of <paramref name="userID"/> for <paramref name="seasonID"/>, for queries: whether they can't sign up again.</summary>
     public static Expression<Func<SignupWithdrawal, bool>> Of(int seasonID, int userID) => w => w.SeasonID == seasonID && w.UserID == userID;
 
+    /// <summary>
+    /// Staff withdrew the player's signup again, still choosing that they can't sign up again: the row has the new reason (none clears the old
+    /// one) and time. Refused, with nothing changed, for a reason over <see cref="MaxReasonLength"/> characters.
+    /// </summary>
+    public void Renew(DateTime now, string? reason)
+    {
+        var kept = CleanReason(reason);
+        if (kept?.Length > MaxReasonLength)
+            throw new ArgumentException($"A reason is at most {MaxReasonLength} characters", nameof(reason));
+        Timestamp = now;
+        Reason = kept;
+        Raise(new SignupWithdrawalRecorded(this));
+    }
+
     /// <summary>The player can sign up again: the event that says so. The caller removes the row.</summary>
     public void Lift() => Raise(new SignupWithdrawalLifted(this));
 

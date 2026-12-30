@@ -12,7 +12,7 @@
     </mat-radio-button>
   </mat-radio-group>
 
-  <mat-form-field appearance="outline" class="app-full-width">
+  <mat-form-field appearance="outline" class="app-full-width swd-reason">
     <mat-label>Reason (optional): the player sees it</mat-label>
     <textarea matInput rows="3" [maxlength]="reasonMaxLength" [ngModel]="reason()" (ngModelChange)="reason.set($event)" name="reason"></textarea>
     <mat-hint align="end">{{ reason().length }} / {{ reasonMaxLength }}</mat-hint>

@@ -255,8 +255,10 @@ public class CommissionerTools
         CancellationToken ct = default)
     {
         _caller.RequireRolesOf();
-        var notice = await _signups.AddSignupByStaff(await Request(seasonID, userID, teamName, willCaptain, needsDraftingHelp, timeslotIDs, ct), ct);
-        return Told("The signup is added.", notice);
+        var request = await Request(seasonID, userID, teamName, willCaptain, needsDraftingHelp, timeslotIDs, ct);
+        var block = await _signups.GetBlock(request.SeasonID, userID, ct);
+        var notice = await _signups.AddSignupByStaff(request, ct);
+        return Told("The signup is added.", notice, PlayerNotices.BlockLifted(block));
     }
 
     [Description("Corrects a player's signup (team name, will captain, needs drafting help, timeslots): what is given replaces what it had, so give all of it (get_player_signup shows it). "
@@ -306,7 +308,8 @@ public class CommissionerTools
     }
 
     /// <summary>What the tool says: what was done, and whether the player was told (and why not).</summary>
-    private static string Told(string done, PlayerNotice notice) => PlayerNotices.Say(notice) is { Length: > 0 } said ? $"{done} {said}" : done;
+    private static string Told(string done, PlayerNotice notice, string extra = "")
+        => string.Join(" ", new[] { done, extra, PlayerNotices.Say(notice) }.Where(part => part.Length > 0));
 
     private async Task<SignupRequestDto> Request(int? seasonID, int userID, string? teamName, bool willCaptain, bool needsDraftingHelp, int[]? timeslotIDs, CancellationToken ct) => new()
     {

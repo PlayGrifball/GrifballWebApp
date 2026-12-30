@@ -67,15 +67,16 @@ public class StaffTools
     }
 
     [Description("A player's signup for a season as staff see it: their team name, whether they will captain, whether they need drafting help, and every timeslot the season offers (its optionID) with whether they can play it. "
-        + "A player with no signup yet gets the same with none checked: the form add_season_signup starts from. Times are league time (US Eastern), as /availability shows them (the site's signup form shows them in the viewer's own time zone). Commissioners and sysadmins.")]
+        + "A player with no signup yet gets the same with none checked: the form add_season_signup starts from. cannotSignUpAgain (with blockReason) says staff withdrew them and chose that they can't sign up again this season: add_season_signup or allow_season_signup lifts it. Times are league time (US Eastern), as /availability shows them (the site's signup form shows them in the viewer's own time zone). Commissioners and sysadmins.")]
     [ToolRoles(SiteRoles.Commissioner, SiteRoles.Sysadmin)]
-    public async Task<SignupResponseDto> GetPlayerSignup(
+    public async Task<StaffPlayerSignupDto> GetPlayerSignup(
         [Description("The player's user ID (search finds them by gamertag); they need a gamertag.")] int userID,
         [Description("The season's ID; left out, the next season to start, else the running one.")] int? seasonID = null,
         CancellationToken ct = default)
     {
         _caller.RequireRolesOf();
-        return await _signups.GetSignupForStaff(await StaffSeasons.SeasonOrDefault(_seasons, _visibility, _caller, seasonID, SeasonPurpose.Upcoming, ct), userID, 0, ct);
+        var season = await StaffSeasons.SeasonOrDefault(_seasons, _visibility, _caller, seasonID, SeasonPurpose.Upcoming, ct);
+        return StaffPlayerSignupDto.Of(await _signups.GetSignupForStaff(season, userID, 0, ct), await _signups.GetBlock(season, userID, ct));
     }
 
     [Description("The possible duplicate users, as the claims page lists them: a placeholder (a gamertag from the archive) and another user (signed up, or a placeholder) "

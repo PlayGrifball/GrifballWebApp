@@ -126,7 +126,7 @@ done by someone (a schedule applied, a job paused) is the token's user name (`To
 | `add_player_to_roster` | Commissioner, Sysadmin | Puts a player on a team once its draft is over or its season has started, now or since an earlier time of the season; one who didn't sign up is added all the same, and the answer says so |
 | `remove_player_from_roster` | Commissioner, Sysadmin | Takes a player off a team, with why (quit, banned, removed), now or since an earlier time; their games for it still count for it |
 | `change_team_captain` | Commissioner, Sysadmin | Makes another of a team's players its captain |
-| `get_player_signup` | Commissioner, Sysadmin | A player's signup for a season as staff see it, with every timeslot the season offers (a player with no signup gets none checked) |
+| `get_player_signup` | Commissioner, Sysadmin | A player's signup for a season as staff see it, with every timeslot the season offers (a player with no signup gets none checked), and whether staff said they can't sign up again this season (`cannotSignUpAgain`, with `blockReason`); adding them back lifts it |
 | `add_season_signup` | Commissioner, Sysadmin | Adds a signup for a player with a gamertag, also after signups close; never for an imported season |
 | `change_season_signup` | Commissioner, Sysadmin | Corrects a signup's team name, will captain, needs drafting help and timeslots |
 | `withdraw_season_signup` | Commissioner, Sysadmin | Withdraws a signup, choosing whether the player can sign up again this season (`canSignUpAgain`, false by default) and giving an optional `reason` the player sees; refused, with the reason, for a player already on a team |

@@ -68,7 +68,8 @@ internal sealed class GlobalExceptionHandler : IExceptionHandler
         SignupsClosedException => Refusal(StatusCodes.Status400BadRequest, "Request refused", "Signups are closed for this season"),
         SignupNeedsGamertagException => Refusal(StatusCodes.Status400BadRequest, "Request refused", exception.Message),
         SignupTeamNameTooLongException => Refusal(StatusCodes.Status400BadRequest, "Request refused", exception.Message),
-        SignupWithdrawnByStaffException => Refusal(StatusCodes.Status400BadRequest, "Request refused", exception.Message),
+        // The player is told what staff wrote; the log (the exception's message) is not
+        SignupWithdrawnByStaffException e => Refusal(StatusCodes.Status400BadRequest, "Request refused", e.ForSite()),
         MergeConflictException => Refusal(StatusCodes.Status409Conflict, "Conflict", exception.Message),
         MergeUndoRefusedException => Refusal(StatusCodes.Status409Conflict, "Conflict", exception.Message),
         UserHasHistoricalStatsException => Refusal(StatusCodes.Status409Conflict, "Conflict", "User has historical stats; merge instead."),

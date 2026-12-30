@@ -805,12 +805,14 @@ public class AdminCommandsHandler
             RequiresAssistanceDrafting = form.DraftHelp,
             Timeslots = current.Timeslots,
         };
+        var block = adding ? await _signups.GetBlock(seasonID, userID) : new SignupStatusDto();
         var notice = adding ? await _signups.AddSignupByStaff(request) : await _signups.ChangeSignupByStaff(request);
+        var lifted = PlayerNotices.BlockLifted(block, forDiscord: true) is { Length: > 0 } liftedNote ? " " + liftedNote : "";
         var draftHelp = form.DraftHelp && !form.WillCaptain ? " Draft help is only for captains, so it is off." : "";
         var more = current.Timeslots.Length > SignupButtonHandler.MaxTimeslotGroups * SignupButtonHandler.TimeslotsPerGroup
             ? $" This season has more times than fit here: set them on {"the season's Signups page".LinkMarkdown(_urls.Page($"season/{seasonID}/signups"))}."
             : "";
-        await context.Reply($"{current.PersonName}'s signup for {await _signups.SeasonName(seasonID)} is {(adding ? "added" : "saved")}.{draftHelp}{more}{Said(notice)}");
+        await context.Reply($"{current.PersonName}'s signup for {await _signups.SeasonName(seasonID)} is {(adding ? "added" : "saved")}.{draftHelp}{more}{lifted}{Said(notice)}");
     }
 
     /// <summary>

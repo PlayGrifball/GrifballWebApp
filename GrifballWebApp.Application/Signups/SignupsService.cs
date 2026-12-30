@@ -331,8 +331,20 @@ public class SignupsService
         Refuse(signup.WithdrawByStaff(season, onATeam, canSignUpAgain, reason), null, seasonID);
         var kept = SignupWithdrawal.CleanReason(reason);
         _context.SeasonSignups.Remove(signup);
-        if (!canSignUpAgain && !await _context.SignupWithdrawals.AnyAsync(SignupWithdrawal.Of(seasonID, userID), ct)
-            && SignupWithdrawal.Record(season, userID, _time.GetUtcNow().UtcDateTime, kept) is { } withdrawal)
+        // A block can be there already (a user merge leaves a player with both): the choice made now is the one that holds
+        var held = await _context.SignupWithdrawals.FirstOrDefaultAsync(SignupWithdrawal.Of(seasonID, userID), ct);
+        var now = _time.GetUtcNow().UtcDateTime;
+        if (canSignUpAgain)
+        {
+            if (held is not null)
+            {
+                held.Lift();
+                _context.SignupWithdrawals.Remove(held);
+            }
+        }
+        else if (held is not null)
+            held.Renew(now, kept);
+        else if (SignupWithdrawal.Record(season, userID, now, kept) is { } withdrawal)
             _context.SignupWithdrawals.Add(withdrawal);
         await _context.SaveChangesAsync(ct);
         var notice = await TellThePlayer(season, userID, changed: true, SignupNoticeText.Withdrawn(SeasonLabel(season), canSignUpAgain, kept), ct);
@@ -360,16 +372,29 @@ public class SignupsService
         return notice;
     }
 
-    /// <summary>Whether the signed-in player can't sign up again for the season (staff withdrew them and chose so).</summary>
+    /// <summary>
+    /// Whether the signed-in player can't sign up again for the season (staff withdrew them and chose so). A player who has a signup by now (a user
+    /// merge can leave one beside the block) is not held by it: they keep changing their signup, and nothing of the reason is shown.
+    /// </summary>
     public async Task<SignupStatusDto> GetSignupStatus(int seasonID, int userID, CancellationToken ct = default)
+    {
+        var held = await _context.SignupWithdrawals.AsNoTracking().FirstOrDefaultAsync(SignupWithdrawal.Of(seasonID, userID), ct);
+        if (held is null || await HasSignup(seasonID, userID, ct))
+            return new SignupStatusDto();
+        return new SignupStatusDto { CannotSignUpAgain = true, Reason = held.Reason };
+    }
+
+    /// <summary>The block staff put on the player for the season, signup or not (staff's to see: its reason is too).</summary>
+    public async Task<SignupStatusDto> GetBlock(int seasonID, int userID, CancellationToken ct = default)
     {
         var held = await _context.SignupWithdrawals.AsNoTracking().FirstOrDefaultAsync(SignupWithdrawal.Of(seasonID, userID), ct);
         return new SignupStatusDto { CannotSignUpAgain = held is not null, Reason = held?.Reason };
     }
 
-    /// <summary>The players staff withdrew from the season and chose that they can't sign up again, newest first (staff's list).</summary>
+    /// <summary>The players staff withdrew from the season and chose that they can't sign up again, newest first (staff's list); one who has a signup by now is not held by it, so not listed.</summary>
     public Task<List<SignupWithdrawalDto>> GetWithdrawals(int seasonID, CancellationToken ct = default)
-        => _context.SignupWithdrawals.Where(w => w.SeasonID == seasonID).OrderByDescending(w => w.Timestamp)
+        => _context.SignupWithdrawals.Where(w => w.SeasonID == seasonID && !_context.SeasonSignups.Any(s => s.SeasonID == w.SeasonID && s.UserID == w.UserID))
+            .OrderByDescending(w => w.Timestamp)
             .Select(w => new SignupWithdrawalDto
             {
                 UserID = w.UserID,
@@ -392,7 +417,7 @@ public class SignupsService
             return PlayerNotice.SeasonNotAnnounced;
         if (_outbox is null || !await _context.Users.AnyAsync(u => u.Id == userID && u.DiscordUserID != null, ct))
             return PlayerNotice.NoDiscordLinked;
-        await _outbox.EnqueueAsync(SignupNoticePayload.Kind, new SignupNoticePayload(userID, content), ct: ct);
+        await _outbox.EnqueueAsync(SignupNoticePayload.Kind, new SignupNoticePayload(userID, content), SignupNoticePayload.GroupOf(season.SeasonID, userID), ct);
         return PlayerNotice.Told;
     }
 

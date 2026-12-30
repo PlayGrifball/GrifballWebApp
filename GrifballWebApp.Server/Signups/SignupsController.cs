@@ -104,7 +104,11 @@ public class SignupsController : ControllerBase
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict, "application/problem+json")]
     public async Task<StaffSignupResultDto> AddSignupByStaff([FromRoute] int seasonID, [FromRoute] int userID, [FromBody] SignupBodyDto signup, CancellationToken ct)
-        => ResultOf(await _signupsService.AddSignupByStaff(StaffRequest(seasonID, userID, signup), ct));
+    {
+        var block = await _signupsService.GetBlock(seasonID, userID, ct);
+        var notice = await _signupsService.AddSignupByStaff(StaffRequest(seasonID, userID, signup), ct);
+        return new StaffSignupResultDto { PlayerNotice = string.Join(" ", new[] { PlayerNotices.BlockLifted(block), PlayerNotices.Say(notice) }.Where(part => part.Length > 0)) };
+    }
 
     /// <summary>Staff correct a player's signup (team name, will captain, needs drafting help, timeslots), after signups close too; never for an imported season. The player is told what changed, where they can be.</summary>
     [Authorize(Roles = "Commissioner,Sysadmin")]

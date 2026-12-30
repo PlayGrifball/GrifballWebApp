@@ -121,7 +121,7 @@ public class SignupButtonHandler
             return;
         }
 
-        if (await _signupsService.GetSignupStatus(seasonId, userId) is { CannotSignUpAgain: true } status && !await _signupsService.HasSignup(seasonId, userId))
+        if (await _signupsService.GetSignupStatus(seasonId, userId) is { CannotSignUpAgain: true } status)
         {
             await context.EphemeralResponse(new SignupWithdrawnByStaffException(status.Reason).ForDiscord());
             return;
