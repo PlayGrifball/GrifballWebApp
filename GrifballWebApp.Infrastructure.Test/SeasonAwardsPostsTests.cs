@@ -71,8 +71,10 @@ public class SeasonAwardsPostsTests : SqliteContextFixture
     private async Task<Season> AddSeason(bool isPublic)
     {
         var season = Season.Seed(seasonName: "Winter", seasonID: 12);
-        if (isPublic)
-            season = season.WithDates(signupsOpen: Now.AddDays(-30), signupsClose: Now.AddDays(-20), draftStart: Now.AddDays(-10), seasonStart: Now.AddDays(10), seasonEnd: Now.AddDays(60), publicAt: Now.AddDays(-40));
+        // Announced a month ago, or not for another few days
+        season = isPublic
+            ? season.WithDates(signupsOpen: Now.AddDays(-30), signupsClose: Now.AddDays(-20), draftStart: Now.AddDays(-10), seasonStart: Now.AddDays(10), seasonEnd: Now.AddDays(60), publicAt: Now.AddDays(-40))
+            : season.WithDates(signupsOpen: Now.AddDays(10), signupsClose: Now.AddDays(20), draftStart: Now.AddDays(30), seasonStart: Now.AddDays(40), seasonEnd: Now.AddDays(90), publicAt: Now.AddDays(5));
         Context.Seasons.Add(season);
         await Context.SaveChangesAsync();
         return season;

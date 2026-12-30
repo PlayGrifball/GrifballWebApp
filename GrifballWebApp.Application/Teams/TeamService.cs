@@ -82,7 +82,6 @@ public class TeamService
     {
         using var transaction = await _context.Database.BeginTransactionAsync(ct);
         await LockSeasonDraft(dto.SeasonID, ct);
-        await ThrowIfAwardVotingOpened(dto.SeasonID, ct);
         await ThrowIfCaptainsLocked(dto.SeasonID, ct);
         await ThrowIfDraftOver(dto.SeasonID, ct);
         // Grab the season's captained teams, in the captains' order
@@ -152,6 +151,7 @@ public class TeamService
         using var transaction = await _context.Database.BeginTransactionAsync(ct);
         await LockSeasonDraft(dto.SeasonID, ct);
         await ThrowIfCaptainsLocked(dto.SeasonID, ct);
+        await ThrowIfAwardVotingOpened(dto.SeasonID, ct);
         await ThrowIfDraftOver(dto.SeasonID, ct);
         // Grab the season's captained teams, in the captains' order
         var captainedTeams = await CaptainedTeams(dto.SeasonID, ct);

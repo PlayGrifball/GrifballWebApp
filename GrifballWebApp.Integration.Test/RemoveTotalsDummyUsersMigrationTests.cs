@@ -46,6 +46,10 @@ public class RemoveTotalsDummyUsersMigrationTests
         var mine = migrations.Single(m => m.EndsWith("_RemoveTotalsDummyUsers"));
         await migrator.MigrateAsync(migrations[migrations.IndexOf(mine) - 1]);
 
+        // Its rows are written as the model of that day had them: no staff awards, no voting
+        var current = _context;
+        _context = BeforeStaffSeasonAwardsContext.On(current);
+
         var xbox = XboxUser.FromXbox(2535400000000002, "Total");
         var discord = DiscordUser.FromDiscord(9001, "Total");
         _context.XboxUsers.Add(xbox);
@@ -106,6 +110,8 @@ public class RemoveTotalsDummyUsersMigrationTests
         _context.XuidLookups.Add(new XuidLookup { UserID = total.Id, LookedUpAt = DateTime.UtcNow, Status = XuidLookupStatus.NotFound });
         await _context.SaveChangesAsync();
         _context.ChangeTracker.Clear();
+        await _context.DisposeAsync();
+        _context = current;
 
         await migrator.MigrateAsync();
 

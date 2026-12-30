@@ -27,5 +27,8 @@
 }
 
 .vote-option {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
   overflow-wrap: anywhere;
 }

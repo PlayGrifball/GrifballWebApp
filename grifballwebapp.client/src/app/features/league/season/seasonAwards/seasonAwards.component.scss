@@ -44,7 +44,7 @@
 // A link in a flex row is a box of its own: one line of text is under the 44px tap target (WCAG 2.5.8), so it is
 // padded out, with a matching negative margin, and the rows stay as tall as they were.
 .award__winner a {
-  padding: 8px 0;
-  margin: -8px 0;
+  padding: 11px 0;
+  margin: -11px 0;
   min-width: 44px;
 }
