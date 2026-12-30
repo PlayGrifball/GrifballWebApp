@@ -18,6 +18,7 @@ import { PasswordResetComponent } from './features/account/passwordReset/passwor
 import { SeasonManagerComponent } from './features/league/seasonManager/seasonManager.component';
 import { SeasonEditComponent } from './features/league/seasonEdit/seasonEdit.component';
 import { SeasonAvailabilityComponent } from './features/league/seasonEdit/seasonAvailability/seasonAvailability.component';
+import { AwardVotingComponent } from './features/league/awardVoting/awardVoting.component';
 import { SeasonAwardsEditComponent } from './features/league/seasonEdit/seasonAwardsEdit/seasonAwardsEdit.component';
 import { SYSADMIN_TOOLS, SysAdminComponent } from './features/admin/sysAdmin/sysAdmin.component';
 import { InfiniteClientComponent } from './features/admin/sysAdmin/infiniteClient/infiniteClient.component';
@@ -247,6 +248,7 @@ describe('APP_ROUTES lazy loading', () => {
     '': HomeComponent,
     'season/:seasonID': SeasonComponent,
     'season/:seasonID/signups': SignupsComponent,
+    'season/:seasonID/vote': AwardVotingComponent,
     'season/:seasonID/signupForm': SignupFormComponent,
     'season/:seasonID/teams': SeasonTeamsComponent,
     'season/:seasonID/draft': TeamBuilderComponent,
