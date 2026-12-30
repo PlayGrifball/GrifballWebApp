@@ -3,6 +3,7 @@ using GrifballWebApp.Application.EventOrganizer;
 using GrifballWebApp.Application.Profile;
 using GrifballWebApp.Application.Seasons;
 using GrifballWebApp.Domain.League;
+using GrifballWebApp.Domain.Shared;
 using GrifballWebApp.Domain.Players;
 using GrifballWebApp.Infrastructure;
 using GrifballWebApp.Infrastructure.Teams;
