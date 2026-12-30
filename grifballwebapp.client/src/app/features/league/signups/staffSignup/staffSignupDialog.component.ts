@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, linkedSignal, sig
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
-import type { QuickSearchPlayerDto } from '@api/models';
+import type { QuickSearchPlayerDto, StaffSignupResultDto } from '@api/models';
 import { playerDetail } from '@core/layout/quickSearch/playerDetail';
 import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
 import { SignupFieldsComponent } from '../../signupForm/signupFields/signupFields.component';
@@ -29,7 +29,7 @@ export interface StaffSignupDialogData {
   providers: [StaffSignupStore],
 })
 export class StaffSignupDialogComponent {
-  private readonly dialogRef = inject<MatDialogRef<StaffSignupDialogComponent, boolean>>(MatDialogRef);
+  private readonly dialogRef = inject<MatDialogRef<StaffSignupDialogComponent, StaffSignupResultDto | false>>(MatDialogRef);
   private readonly data = inject<StaffSignupDialogData>(MAT_DIALOG_DATA);
   private readonly store = inject(StaffSignupStore);
 
@@ -87,7 +87,7 @@ export class StaffSignupDialogComponent {
   save(valid: boolean): void {
     if (!valid || !this.picked())
       return;
-    this.store.save(this.data.seasonID, this.adding(), this.model(), () => this.dialogRef.close(true));
+    this.store.save(this.data.seasonID, this.adding(), this.model(), result => this.dialogRef.close(result));
   }
 
   cancel(): void {

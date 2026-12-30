@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import type { QuickSearchPlayerDto, SignupBodyDto, SignupResponseDto } from '@api/models';
+import type { QuickSearchPlayerDto, SignupBodyDto, SignupResponseDto, StaffSignupResultDto } from '@api/models';
 import { LeaderboardsService } from '@api/services/leaderboards.service';
 import { SignupsService } from '@api/services/signups.service';
 import { QUICK_SEARCH_MIN_LENGTH } from '@core/layout/quickSearch/quickSearch.store';
@@ -124,7 +124,7 @@ export class StaffSignupStore {
   }
 
   /** Adds the signup (or corrects it, when `adding` is false); `done` runs once the server takes it. */
-  save(seasonID: number, adding: boolean, body: SignupBodyDto, done: () => void): void {
+  save(seasonID: number, adding: boolean, body: SignupBodyDto, done: (result: StaffSignupResultDto) => void): void {
     const player = this._player();
     if (player === null)
       return;
@@ -134,9 +134,9 @@ export class StaffSignupStore {
       ? this.signups.addSignupByStaff({ seasonID, userID: player.userID, body })
       : this.signups.changeSignupByStaff({ seasonID, userID: player.userID, body });
     request.subscribe({
-      next: () => {
+      next: result => {
         this._saving.set(false);
-        done();
+        done(result);
       },
       error: (e: HttpErrorResponse) => {
         this._saving.set(false);
