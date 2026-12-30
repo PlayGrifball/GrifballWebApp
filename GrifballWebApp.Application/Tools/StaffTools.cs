@@ -67,7 +67,7 @@ public class StaffTools
     }
 
     [Description("A player's signup for a season as staff see it: their team name, whether they will captain, whether they need drafting help, and every timeslot the season offers (its optionID) with whether they can play it. "
-        + "A player with no signup yet gets the same with none checked: the form add_season_signup starts from. Times are league time (US Eastern), as the signup form and /availability show them. Commissioners and sysadmins.")]
+        + "A player with no signup yet gets the same with none checked: the form add_season_signup starts from. Times are league time (US Eastern), as /availability shows them (the site's signup form shows them in the viewer's own time zone). Commissioners and sysadmins.")]
     [ToolRoles(SiteRoles.Commissioner, SiteRoles.Sysadmin)]
     public async Task<SignupResponseDto> GetPlayerSignup(
         [Description("The player's user ID (search finds them by gamertag); they need a gamertag.")] int userID,

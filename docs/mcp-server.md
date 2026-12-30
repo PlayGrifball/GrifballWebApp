@@ -66,7 +66,7 @@ the channel, so it uses the public view whoever asks (`ToolCaller.InPublic`, #43
 | `get_season_player_stats` | Each player's stats, or one team's |
 | `get_season_grades` | Players' totals, per-minute rates and letter grades |
 | `get_season_signups` | Who signed up |
-| `get_season_availability` | The times a season's matches can be played, in UTC (the next season to start by default; `/availability show` too) |
+| `get_season_availability` | The times a season's matches can be played, in league time (US Eastern) (the next season to start by default; `/availability show` too) |
 | `suggest_draft_picks` | The draft's suggested picks for a team (the one on deck by default; the next season to start), each with its score and why |
 | `get_season_bracket` | The playoff bracket |
 | `get_team` | A team's season, record, titles and roster |

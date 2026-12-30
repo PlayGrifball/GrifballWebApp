@@ -737,11 +737,28 @@ public class AdminCommandsHandler
         await context.Interaction.SendResponseAsync(InteractionCallback.Modal(modal));
     }
 
-    /// <summary>"Add signup: Ana, Winter": the player and the season each cut to fit Discord's limit (what is at most 14 characters), so staff see whose and for which.</summary>
-    private static string ModalTitle(string what, string? player, string? season)
-        => $"{what}: {Cut(player, 12)}, {Cut(season, 13)}";
+    /// <summary>Discord's limit on a modal's title.</summary>
+    private const int ModalTitleLimit = 45;
 
-    private static string Cut(string? text, int length) => text is null || text.Length <= length ? text ?? "" : text[..(length - 1)] + "…";
+    /// <summary>
+    /// "Add signup: Ana, Winter League 2027": whose and for which season, the room shared by what each needs. A season that must be
+    /// cut keeps its end (the year), a player's name its start.
+    /// </summary>
+    private static string ModalTitle(string what, string? player, string? season)
+    {
+        player ??= "";
+        season ??= "";
+        var room = ModalTitleLimit - what.Length - ": ".Length - ", ".Length;
+        if (player.Length + season.Length > room)
+        {
+            // The player keeps what the season leaves, or half the room, whichever is more
+            var playerRoom = Math.Min(player.Length, Math.Max(room / 2, room - season.Length));
+            player = player.Length <= playerRoom ? player : player[..(playerRoom - 1)] + "…";
+            var seasonRoom = room - player.Length;
+            season = season.Length <= seasonRoom ? season : "…" + season[^(seasonRoom - 1)..];
+        }
+        return $"{what}: {player}, {season}";
+    }
 
     /// <summary>The signup form's answer: the signup added or corrected as the site's form does it. The times the form showed become what was ticked; the player's others stay.</summary>
     public async Task SaveSignup(IDiscordModalInteractionContext context, int seasonID, int userID, bool adding)

@@ -36,10 +36,13 @@ export class StaffSignupDialogComponent {
   private readonly openedToAdd = this.data.player === null;
   /** Opened to add a signup for a player searched for: another can be picked. */
   readonly canPickAnother = this.openedToAdd;
-  /** Adding a signup (a player searched for), or correcting one: opened on a player, or one picked who is signed up already. */
-  readonly adding = signal(this.openedToAdd);
-  /** The player picked is signed up already: the form corrects their signup, and says so. */
-  readonly alreadySignedUp = signal(false);
+  /** The player shown is signed up already (opened to add, and one picked who is): the form corrects their signup, and says so. Computed from the player, so it can't fall out of step with who is shown. */
+  readonly alreadySignedUp = computed(() => {
+    const player = this.player();
+    return this.openedToAdd && player !== null && (this.data.signedUp?.includes(player.userID) ?? false);
+  });
+  /** Adding a signup (a player searched for), or correcting one: opened on a player, or one shown who is signed up already. */
+  readonly adding = computed(() => this.openedToAdd && !this.alreadySignedUp());
   readonly loadFailed = this.store.loadFailed;
   readonly player = this.store.player;
   readonly picked = this.store.picked;
@@ -67,16 +70,11 @@ export class StaffSignupDialogComponent {
 
   pick(result: QuickSearchPlayerDto): void {
     this.query.set('');
-    const signed = this.data.signedUp?.includes(result.userID) ?? false;
-    this.adding.set(!signed);
-    this.alreadySignedUp.set(signed);
     this.store.load(this.data.seasonID, result.userID, result.name);
   }
 
   unpick(): void {
     this.store.unpick();
-    this.adding.set(this.openedToAdd);
-    this.alreadySignedUp.set(false);
   }
 
   /** Reads the player's signup again, after it failed to load. */

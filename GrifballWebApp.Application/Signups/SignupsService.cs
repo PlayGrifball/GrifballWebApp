@@ -122,6 +122,9 @@ public class SignupsService
         {
             // Beaten to it by a save of the same signup (staff's add, a second tap) or one that took it away (staff's withdrawal) after it was read: once more, from what is saved now
             _context.ChangeTracker.Clear();
+            // A signup made from there being none (the button, /signup with some options) leaves one that is there now as it is
+            if (dto.BuiltFromNoSignup && await HasSignup(dto.SeasonID, dto.UserID, ct))
+                return;
             await UpsertOnce(dto, ct);
         }
     }
@@ -135,6 +138,9 @@ public class SignupsService
             .Include(x => x.SignupAvailability)
             .Where(SeasonSignup.Of(dto.SeasonID, dto.UserID))
             .FirstOrDefaultAsync(ct);
+
+        if (dto.BuiltFromNoSignup && seasonSignup is not null)
+            return;
 
         var choices = new SignupChoices(dto.TeamName, dto.WillCaptain, dto.RequiresAssistanceDrafting,
             dto.Timeslots.Where(x => x.IsChecked).Select(x => x.OptionID).ToArray());
@@ -166,9 +172,10 @@ public class SignupsService
     // Staff's signups: for a chosen player, whether or not signups are open, never for an imported season
 
     /// <summary>What staff are told for a season the historical archive imported.</summary>
-    public const string PlayerHasNoGamertag = "That player has no gamertag set, so they can't be signed up.";
-
     public const string ImportedSeason = "That season was imported from the historical archive: its signups can't be changed here.";
+
+    /// <summary>What staff are told for a player with no gamertag set.</summary>
+    public const string PlayerHasNoGamertag = "That player has no gamertag set, so they can't be signed up.";
 
     /// <summary>
     /// The player's signup for the season as staff see it, with the season's timeslots checked where it has them (a player with

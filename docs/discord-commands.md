@@ -60,7 +60,7 @@ test sends every registered command and fails one whose first answer isn't a def
 | `/events` | Upcoming signups, drafts and seasons |
 | `/search` | Players, teams and seasons |
 | `/queue status` | The Late League queue's size, and the caller's place in it |
-| `/availability show` | A season's match times, in UTC |
+| `/availability show` | A season's match times, in league time (US Eastern) |
 | `/help` | The commands |
 
 ## Personal (an account with a gamertag)

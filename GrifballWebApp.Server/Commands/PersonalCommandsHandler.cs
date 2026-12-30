@@ -249,6 +249,7 @@ public class PersonalCommandsHandler
             WillCaptain = willCaptain ?? existing?.WillCaptain ?? false,
             RequiresAssistanceDrafting = needsDraftHelp ?? existing?.RequiresAssistanceDrafting ?? false,
             Timeslots = existing?.Timeslots ?? [],
+            BuiltFromNoSignup = existing is null,
         });
 
         var form = "the signup form".LinkMarkdown(_urls.SignupForm(seasonID));

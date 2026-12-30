@@ -69,6 +69,7 @@ public class SignupButtonHandler
         {
             SeasonID = seasonId,
             UserID = userId,
+            BuiltFromNoSignup = true,
         };
         try
         {
