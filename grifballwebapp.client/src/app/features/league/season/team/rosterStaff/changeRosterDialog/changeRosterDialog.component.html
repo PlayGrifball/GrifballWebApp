@@ -25,7 +25,7 @@
   </mat-form-field>
   <mat-form-field appearance="outline" subscriptSizing="dynamic">
     <mat-label>Joined on (optional)</mat-label>
-    <input matInput type="datetime-local" [min]="earliest" [max]="latest" [value]="joined()" (input)="joined.set($any($event.target).value)" />
+    <input matInput type="datetime-local" [min]="earliest" [max]="latest" [value]="at()" (input)="at.set($any($event.target).value)" />
     <mat-hint>For a player who has played for the team already: their games since then count for it. Empty: now.</mat-hint>
   </mat-form-field>
   } @else {
@@ -52,6 +52,11 @@
       <mat-option [value]="choice.reason">{{ choice.label }}</mat-option>
       }
     </mat-select>
+  </mat-form-field>
+  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+    <mat-label>Left on (optional)</mat-label>
+    <input matInput type="datetime-local" [min]="earliest" [max]="latest" [value]="at()" (input)="at.set($any($event.target).value)" />
+    <mat-hint>For a player who left earlier: what they play from then on doesn't count for the team. Empty: now.</mat-hint>
   </mat-form-field>
   }
   }

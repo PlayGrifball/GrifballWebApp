@@ -254,6 +254,11 @@ public class RosterHistoryTests
         await Play(home: [101, 102, 103, replacement]);
         var before = await GamesByTeam(replacement);
 
+        // The season started the evening of that game, later than it was played
+        var season = await _context.Seasons.SingleAsync(s => s.SeasonID == _seeded.Season.SeasonID);
+        season.WithDates(seasonStart: played.AddHours(3), seasonEnd: played.AddDays(60));
+        await _context.SaveChangesAsync();
+        _context.ChangeTracker.Clear();
         await _rosters.AddAsync(Home, user.Id, played.AddHours(-1));
         _context.ChangeTracker.Clear();
 
@@ -301,7 +306,7 @@ public class RosterHistoryTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(early!.Message, Is.EqualTo("A player can't have joined before the season started"));
+            Assert.That(early!.Message, Is.EqualTo("A player can't have joined more than a day before the season started: no game of it can be that early"));
             Assert.That(future!.Message, Is.EqualTo("The time they joined can't be in the future"));
             Assert.That(onHome!.Message, Does.StartWith("That player was on a team of the season then"));
             Assert.That(onThis!.Message, Is.EqualTo(onHome.Message));
@@ -360,18 +365,242 @@ public class RosterHistoryTests
         }
     }
 
-    [Test]
-    public async Task TheDraftBoard_TakesNobodyOff_OnceTheSeasonsGamesHaveBegun()
+    [TestCase("remove a player")]
+    [TestCase("move a player")]
+    [TestCase("pick a player")]
+    [TestCase("add a captain")]
+    [TestCase("reorder the captains")]
+    [TestCase("remove a captain")]
+    public async Task TheDraftBoard_ChangesNoTeam_OnceTheSeasonsGamesHaveBegun(string change)
     {
-        var captain = await UserOf(101);
+        var (captain, player, stranger) = (await UserOf(101), await UserOf(Mover), (await _context.AddUser("stranger")).Id);
         await _rosters.ChangeCaptainAsync(Home, captain);
+        await _context.AddSignup(_seeded.Season, await _context.Users.SingleAsync(u => u.Id == stranger));
         await Play();
         var draft = new TeamService(_context, new ContextDatabaseLocks(_context));
+        var seasonID = _seeded.Season.SeasonID;
 
-        var refused = await Assert.ThrowsAsync<TeamServiceException>(async () =>
-            await draft.RemovePlayerFromTeam(new RemovePlayerFromTeamRequestDto { SeasonID = _seeded.Season.SeasonID, CaptainID = captain, PersonID = await UserOf(Mover) }));
+        var refused = await Assert.ThrowsAsync<TeamServiceException>(() => change switch
+        {
+            "remove a player" => draft.RemovePlayerFromTeam(new RemovePlayerFromTeamRequestDto { SeasonID = seasonID, CaptainID = captain, PersonID = player }),
+            "move a player" => draft.MovePlayerToTeam(new MovePlayerToTeamRequestDto { SeasonID = seasonID, PreviousCaptainID = captain, NewCaptainID = captain, PersonID = player, RoundNumber = 1 }),
+            "pick a player" => draft.AddPlayerToTeam(new AddPlayerToTeamRequestDto { SeasonID = seasonID, CaptainID = captain, PersonID = stranger }, stranger),
+            "add a captain" => draft.AddCaptain(new CaptainPlacementDto { SeasonID = seasonID, PersonID = stranger, OrderNumber = 1 }, resortOnly: false),
+            "reorder the captains" => draft.AddCaptain(new CaptainPlacementDto { SeasonID = seasonID, PersonID = captain, OrderNumber = 1 }, resortOnly: true),
+            _ => draft.RemoveCaptain(new RemoveCaptainDto { SeasonID = seasonID, PersonID = captain }),
+        });
 
         Assert.That(refused!.Message, Does.StartWith("The season's games have begun").And.Contain("on the team's page"));
+    }
+
+    [Test]
+    public async Task OnceAGameIsReported_StaffChangeRosters_ThoughTheSeasonHasntStarted()
+    {
+        var userID = await UserOf(Mover);
+        await Play();
+        // The season was moved to later since
+        var season = await _context.Seasons.SingleAsync(s => s.SeasonID == _seeded.Season.SeasonID);
+        season.WithDates(seasonStart: Now.AddDays(10), seasonEnd: Now.AddDays(60));
+        await _context.SaveChangesAsync();
+        _context.ChangeTracker.Clear();
+
+        await _rosters.RemoveAsync(Home, userID, RosterLeave.QuitSeasonEarly);
+        _context.ChangeTracker.Clear();
+        await _rosters.AddAsync(Away, userID);
+
+        var page = (await new TeamPageService(_context, _time).GetAsync(Home))!;
+        Assert.That((page.RosterOpen, page.Players.Length), Is.EqualTo((true, 3)));
+    }
+
+    [Test]
+    public async Task ThePageSaysWhetherStaffMayChangeTheRoster()
+    {
+        var early = new FakeTimeProvider(DateTimeOffset.UtcNow.AddDays(-30));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((await new TeamPageService(_context, early).GetAsync(Home))!.RosterOpen, Is.False, "Not started: the draft board");
+            Assert.That((await new TeamPageService(_context, _time).GetAsync(Home))!.RosterOpen, Is.True);
+        }
+    }
+
+    [Test]
+    public async Task APlayerWhoLeft_ThenPickedOnTheDraftBoard_CountsForTheNewTeamFromThePick()
+    {
+        var userID = await UserOf(Mover);
+        var captain = await UserOf(201);
+        await _rosters.ChangeCaptainAsync(Away, captain);
+        await _context.AddSignup(_seeded.Season, await _context.Users.SingleAsync(u => u.Id == userID));
+        // Played, not reported yet
+        var match = await SeasonMatchTestData.AddMatchAsync(_context, Now, SeasonMatchTestData.HomeXbox, Outcomes.Won, SeasonMatchTestData.AwayXbox, Outcomes.Lost);
+        NextDay();
+        await _rosters.RemoveAsync(Home, userID, RosterLeave.QuitSeasonEarly);
+        var commissioner = await _context.AddUser("commish", commissioner: true);
+        _context.ChangeTracker.Clear();
+        NextDay();
+        await new TeamService(_context, new ContextDatabaseLocks(_context), _time)
+            .AddPlayerToTeam(new AddPlayerToTeamRequestDto { SeasonID = _seeded.Season.SeasonID, CaptainID = captain, PersonID = userID }, commissioner.Id);
+        _context.ChangeTracker.Clear();
+
+        await SeasonMatches().ReportMatch(_seeded.SeasonMatch.SeasonMatchID, match.MatchID);
+
+        Assert.That(await GamesByTeam(Mover), Is.EqualTo(new[] { ((int?)Home, 1) }));
+    }
+
+    [Test]
+    public async Task AGameStartingTheMomentOfATrade_CountsForTheNewTeam_AndOneWithNoTimeForTheTeamNow()
+    {
+        var userID = await UserOf(Mover);
+        long[] home = [.. SeasonMatchTestData.HomeXbox.Where(x => x != Mover)];
+        long[] away = [.. SeasonMatchTestData.AwayXbox.Skip(1), Mover];
+        var match = await SeasonMatchTestData.AddMatchAsync(_context, Now, home, Outcomes.Won, away, Outcomes.Lost);
+        _context.ChangeTracker.Clear();
+        (await _context.Teams.WithRoster().SingleAsync(t => t.TeamID == Home)).Leave(userID, RosterLeave.Traded, Now);
+        (await _context.Teams.WithRoster().SingleAsync(t => t.TeamID == Away)).Join(userID, RosterJoin.Traded, Now);
+        await _context.SaveChangesAsync();
+        _context.ChangeTracker.Clear();
+
+        var then = (await SeriesPlayers.LoadAsync(_context, Home, Away)).At(match.StartTime);
+        await SeasonMatches().ReportMatch(_seeded.SeasonMatch.SeasonMatchID, match.MatchID);
+        _context.ChangeTracker.Clear();
+        var atTheMoment = await GamesByTeam(Mover);
+        await _context.Matches.Where(m => m.MatchID == match.MatchID).ExecuteUpdateAsync(m => m.SetProperty(x => x.StartTime, (DateTime?)null));
+        var withNoTime = await GamesByTeam(Mover);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((then.Home.Contains(Mover), then.Away.Contains(Mover)), Is.EqualTo((false, true)));
+            Assert.That(atTheMoment, Is.EqualTo(new[] { ((int?)Away, 1) }));
+            Assert.That(withNoTime, Is.EqualTo(new[] { ((int?)Away, 1) }));
+            Assert.That((await SeriesPlayers.LoadAsync(_context, Home, Away)).At(null).Away, Does.Contain(Mover));
+        }
+    }
+
+    [Test]
+    public async Task APlayerWhoQuit_PlayedForAnotherTeam_AndIsRecordedLater_CountsForEachTeamInItsTime()
+    {
+        var userID = await UserOf(Mover);
+        await Play();
+        var quit = Now;
+        NextDay();
+        // Played for the other team while still on the first one's roster
+        var match = await SeasonMatchTestData.AddMatchAsync(_context, Now, [.. SeasonMatchTestData.HomeXbox.Where(x => x != Mover)], Outcomes.Won,
+            [.. SeasonMatchTestData.AwayXbox.Skip(1), Mover], Outcomes.Lost);
+        NextDay();
+        _context.ChangeTracker.Clear();
+
+        var early = await Assert.ThrowsAsync<TeamServiceException>(() => _rosters.RemoveAsync(Home, userID, RosterLeave.QuitSeasonEarly, quit.AddDays(-60)));
+        var future = await Assert.ThrowsAsync<TeamServiceException>(() => _rosters.RemoveAsync(Home, userID, RosterLeave.QuitSeasonEarly, Now.AddDays(1)));
+        _context.ChangeTracker.Clear();
+        await _rosters.RemoveAsync(Home, userID, RosterLeave.QuitSeasonEarly, quit);
+        _context.ChangeTracker.Clear();
+        await _rosters.AddAsync(Away, userID, quit.AddHours(1));
+        _context.ChangeTracker.Clear();
+        await SeasonMatches().ReportMatch(_seeded.SeasonMatch.SeasonMatchID, match.MatchID);
+        _context.ChangeTracker.Clear();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(early!.Message, Is.EqualTo("That player can't have left before they joined the team"));
+            Assert.That(future!.Message, Is.EqualTo("The time they left can't be in the future"));
+            Assert.That(await GamesByTeam(Mover), Is.EquivalentTo(new[] { ((int?)Home, 1), (Away, 1) }));
+        }
+    }
+
+    [Test]
+    public async Task TwoStaff_AddingOnePlayerToTwoTeamsAtOnce_PutThemOnOne()
+    {
+        var player = await _context.AddUser("wanted");
+        var contexts = Enumerable.Range(0, 6).Select(_ => _context.NewContextLike()).ToList();
+
+        var results = await Task.WhenAll(contexts.Select(async (ctx, i) =>
+        {
+            try
+            {
+                await new RosterService(ctx, new ContextDatabaseLocks(ctx), _time).AddAsync(i % 2 == 0 ? Home : Away, player.Id);
+                return null;
+            }
+            catch (TeamServiceException e)
+            {
+                return e.Message;
+            }
+        }));
+        foreach (var ctx in contexts)
+            await ctx.DisposeAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await _context.Teams.Rosters().CountAsync(p => p.UserID == player.Id), Is.EqualTo(1));
+            Assert.That(results.Count(r => r is null), Is.EqualTo(1), "One wins");
+            Assert.That(results.OfType<string>(), Is.All.StartWith("That player is on "), "The others are told why");
+        }
+    }
+
+    /// <summary>The seeded match as the season's final, a single game.</summary>
+    private async Task MakeItTheFinal()
+    {
+        _context.Add(MatchBracketInfo.Seed(seasonMatchID: _seeded.SeasonMatch.SeasonMatchID, roundNumber: 1, matchNumber: 1, homeTeamSeedNumber: 1, awayTeamSeedNumber: 2, bracket: Bracket.Winner));
+        await _context.SaveChangesAsync();
+        _context.ChangeTracker.Clear();
+    }
+
+    private async Task<List<int>> TitleHolders() => await _context.Seasons.SelectMany(s => s.PlayerChampionships).Select(c => c.UserID).Order().ToListAsync();
+
+    [Test]
+    public async Task ATitle_StaysWithTheRosterThatWonIt_WhenAGameIsCorrectedAfterARosterChange()
+    {
+        await MakeItTheFinal();
+        for (var game = 0; game < 3; game++)
+            await Play();
+        var champions = await TitleHolders();
+        await _rosters.RemoveAsync(Home, await UserOf(Mover), RosterLeave.QuitSeasonEarly);
+        await _rosters.AddAsync(Home, (await _context.AddUser("late")).Id);
+        _context.ChangeTracker.Clear();
+
+        await new ChampionshipService(_context).AwardFromBracketAsync(_seeded.Season.SeasonID);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(champions, Has.Count.EqualTo(4));
+            Assert.That(await TitleHolders(), Is.EqualTo(champions));
+        }
+    }
+
+    [Test]
+    public async Task ANewChampionsTitle_GoesToTheRosterOfTheDecidingMatch()
+    {
+        for (var game = 0; game < 3; game++)
+            await Play();
+        List<int> winners = [];
+        foreach (var xbox in SeasonMatchTestData.HomeXbox)
+            winners.Add(await UserOf(xbox));
+        await _rosters.RemoveAsync(Home, await UserOf(Mover), RosterLeave.QuitSeasonEarly);
+        await _rosters.AddAsync(Home, (await _context.AddUser("late")).Id);
+        _context.ChangeTracker.Clear();
+        await MakeItTheFinal();
+
+        await new ChampionshipService(_context).AwardFromBracketAsync(_seeded.Season.SeasonID);
+
+        Assert.That(await TitleHolders(), Is.EqualTo(winners.Order()));
+    }
+
+    [Test]
+    public async Task AMerge_OfTwoWhoWereOnDifferentTeamsAtOnce_IsRefused_ThoughOneHasLeft_AndSaysWhatToDo()
+    {
+        var (kept, gone) = (await UserOf(101), await UserOf(201));
+        await _rosters.RemoveAsync(Away, gone, RosterLeave.RemovedByStaff);
+        _context.ChangeTracker.Clear();
+        var merges = new UserMergeService(_context, Substitute.For<ICurrentUserService>());
+
+        var refused = await Assert.ThrowsAsync<MergeConflictException>(() => merges.Merge(kept, gone, new MergeOptions(), CancellationToken.None));
+        _context.ChangeTracker.Clear();
+        await merges.Merge(kept, gone, new MergeOptions { TransferTeamPlayers = false }, CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(refused!.Message, Does.Contain("the one kept on Home Team, the other on Away Team").And.Contain("turn off Transfer Team Players"));
+            Assert.That(await _context.Teams.Memberships().Where(m => m.UserID == kept).Select(m => m.TeamID).ToListAsync(), Is.EqualTo(new List<int> { Home }));
+        }
     }
 
     [Test]

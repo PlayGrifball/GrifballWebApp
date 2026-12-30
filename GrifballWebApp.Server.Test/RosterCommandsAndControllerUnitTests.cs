@@ -101,6 +101,28 @@ public class RosterCommandsAndControllerUnitTests : SqliteGrifballContextFixture
     }
 
     [Test]
+    public async Task TheRemoveCommand_AndEndpoint_TakeWhenTheyLeft()
+    {
+        var (team, one, two) = await ATeam();
+        var since = new DateTime(2026, 10, 25, 18, 0, 0, DateTimeKind.Utc);
+        foreach (var user in new[] { one, two })
+            await Rosters().AddAsync(team.TeamID, user.Id, since.AddDays(-1));
+
+        var unreadable = await Say(d => Handler().Remove(d.Context, "Grifs", "Grifter1", RosterRemoveReason.Banned, "last Sunday"));
+        var removed = await Say(d => Handler().Remove(d.Context, "Grifs", "Grifter1", RosterRemoveReason.Banned, "2026-10-25 18:00"));
+        await new RosterController(Rosters(), Db).RemoveRosterPlayer(team.TeamID,
+            new RemoveRosterPlayerRequestDto { UserID = two.Id, Reason = RosterLeave.RemovedByStaff, LeftAt = since }, CancellationToken.None);
+
+        var left = await Db.Teams.SelectMany(t => t.FormerPlayers).Select(p => p.LeftAt).ToListAsync();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(unreadable, Is.EqualTo(RosterCommandsHandler.NoSuchTime));
+            Assert.That(removed, Does.StartWith("Taken off the team, since <t:"));
+            Assert.That(left, Is.EqualTo(new List<DateTime> { since, since }));
+        }
+    }
+
+    [Test]
     public async Task TheCommands_AreStaffsAlone()
     {
         var (team, _, _) = await ATeam();
@@ -165,6 +187,7 @@ public class RosterCommandsAndControllerUnitTests : SqliteGrifballContextFixture
 
     [TestCase(RosterJoin.Traded, null, "Tucker traded to [Reds](https://grif.test/season/3/team/4)")]
     [TestCase(RosterJoin.AddedByStaff, null, "Tucker joined [Reds](https://grif.test/season/3/team/4)")]
+    [TestCase(RosterJoin.DraftedAfterLeaving, null, "Tucker drafted to [Reds](https://grif.test/season/3/team/4)")]
     [TestCase(null, RosterLeave.QuitSeasonEarly, "Tucker off [Reds](https://grif.test/season/3/team/4): quit the season early")]
     [TestCase(null, RosterLeave.Banned, "Tucker off [Reds](https://grif.test/season/3/team/4): banned")]
     [TestCase(null, RosterLeave.RemovedByStaff, "Tucker off [Reds](https://grif.test/season/3/team/4): removed by staff")]

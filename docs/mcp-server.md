@@ -129,7 +129,7 @@ done by someone (a schedule applied, a job paused) is the token's user name (`To
 | `seed_season_bracket` | Commissioner, Sysadmin | Seeds the bracket by the standings |
 | `set_captains_locked` | Commissioner, Sysadmin | Locks or unlocks the draft's captains |
 | `add_player_to_roster` | Commissioner, Sysadmin | Puts a player on a team once its season has started, now or since an earlier time of the season |
-| `remove_player_from_roster` | Commissioner, Sysadmin | Takes a player off a team, with why (quit, banned, removed); their games for it still count for it |
+| `remove_player_from_roster` | Commissioner, Sysadmin | Takes a player off a team, with why (quit, banned, removed), now or since an earlier time; their games for it still count for it |
 | `change_team_captain` | Commissioner, Sysadmin | Makes another of a team's players its captain |
 | `decide_gamertag_claim` | Sysadmin | Approves or rejects a gamertag claim |
 | `reopen_gamertag_claim` | Sysadmin | Takes a claim's rejection back: it's pending again |

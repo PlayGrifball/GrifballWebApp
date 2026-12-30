@@ -11,5 +11,7 @@ const LEFT: Record<RosterLeave, string> = {
 export function rosterChangeText(change: Pick<RosterChangeDto, 'joinedBy' | 'leftBecause'>): string {
   if (change.leftBecause)
     return `left: ${LEFT[change.leftBecause] ?? change.leftBecause}`;
+  if (change.joinedBy === 'DraftedAfterLeaving')
+    return 'joined, drafted after leaving a team';
   return change.joinedBy === 'Traded' ? 'joined by a trade' : 'joined, added by staff';
 }

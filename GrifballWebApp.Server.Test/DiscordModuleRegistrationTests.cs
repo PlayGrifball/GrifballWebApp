@@ -214,7 +214,8 @@ public class DiscordModuleRegistrationTests
             "/admin roster remove \"Take a player off a team (their games for it still count for it)\" permissions: default, preconditions: 0"
                 + " [team: String \"The team\" autocomplete: TeamAutocomplete, preconditions: 0]"
                 + " [player: String \"The player\" autocomplete: PlayerAutocomplete, preconditions: 0]"
-                + " [reason: RosterRemoveReason \"Why they leave\" autocomplete: none, preconditions: 0]",
+                + " [reason: RosterRemoveReason \"Why they leave\" autocomplete: none, preconditions: 0]"
+                + " [left: String = null \"When they left in UTC, like 2026-11-20 20:00, if earlier (default: now)\" autocomplete: none, preconditions: 0]",
             "/admin schedule apply \"Schedule the matches as recommended\" permissions: default, preconditions: 0"
                 + " [recommendation: Int32 \"The recommendation's number\" autocomplete: none, preconditions: 0]",
             "/admin schedule run \"Work out a new recommendation\" permissions: default, preconditions: 0"

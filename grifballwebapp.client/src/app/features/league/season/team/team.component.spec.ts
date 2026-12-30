@@ -64,7 +64,7 @@ describe('TeamComponent', () => {
     players: [
       { teamPlayerID: 1, userID: 10, gamertag: 'Captain Grif', draftCaptainOrder: 1, draftRound: null, isCaptain: false, region: null, joinedAt: null, joinedBy: null },
       { teamPlayerID: 2, userID: 11, gamertag: 'Simmons', draftCaptainOrder: null, draftRound: 2, isCaptain: false, region: null, joinedAt: null, joinedBy: null },
-    ], formerPlayers: [], recordFromSource: false, titles: []
+    ], formerPlayers: [], rosterOpen: true, recordFromSource: false, titles: []
   };
 
   const match = (overrides: Partial<MatchDto>): MatchDto => ({
@@ -270,7 +270,7 @@ describe('TeamComponent', () => {
       .toEqual([['Tucker', 'Left Feb 2, 2026'], ['Caboose', 'Traded Feb 1, 2026']]);
   });
 
-  it('lets staff change the roster once the season has started, and reads the team again when they did', async () => {
+  it('lets staff change the roster while it is open to them, and reads the team again when they did', async () => {
     const staff = () => fixture.debugElement.query(By.directive(RosterStaffComponent))?.componentInstance as RosterStaffComponent | undefined;
     await load(team, []);
     expect(staff()).toBeUndefined();
@@ -282,11 +282,11 @@ describe('TeamComponent', () => {
 
     staff()!.changed.emit();
     await new Promise(resolve => setTimeout(resolve));
-    http.expectOne('/api/teams/7').flush({ ...team, season: { ...team.season, start: '2999-01-01T00:00:00Z' } });
+    http.expectOne('/api/teams/7').flush({ ...team, rosterOpen: false });
     http.expectOne('/api/teams/7/matches').flush([]);
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(staff()).withContext('before it starts: the draft board').toBeUndefined();
+    expect(staff()).withContext('not open yet: the draft board').toBeUndefined();
   });
 
   it('hides the remaining-matches line when none are left', async () => {
@@ -452,7 +452,7 @@ describe('TeamComponent', () => {
     const url = 'https://docs.google.com/spreadsheets/d/x';
     const historical: TeamDto = {
       teamName: 'Relentless', wins: 9, losses: 1, tbd: 0, season: seasonInfo(2, { isHistorical: true, historicalSourceUrl: url }),
-      recordFromSource: true, titles: ['Pro'], formerPlayers: [],
+      recordFromSource: true, titles: ['Pro'], formerPlayers: [], rosterOpen: false,
       players: [
         { teamPlayerID: 5, userID: 30, gamertag: 'Captain R', draftCaptainOrder: null, draftRound: null, isCaptain: true, region: null, joinedAt: null, joinedBy: null },
         { teamPlayerID: 6, userID: 31, gamertag: 'Runner', draftCaptainOrder: null, draftRound: null, isCaptain: false, region: null, joinedAt: null, joinedBy: null },

@@ -27,10 +27,12 @@ public class RemoveRosterPlayerRequestDto
     public required int UserID { get; set; }
     /// <summary>Why they leave: QuitSeasonEarly, Banned or RemovedByStaff (a trade has its own way).</summary>
     public required RosterLeave Reason { get; set; }
+    /// <summary>When they left (UTC), for a player who has played for another team since; null: now.</summary>
+    public DateTime? LeftAt { get; set; }
 }
 
 /// <summary>
-/// A team's roster once its season has started, for commissioners and sysadmins: adding a player, taking one off with a
+/// A team's roster once its season has started or a game of it is reported, for commissioners and sysadmins: adding a player, taking one off with a
 /// reason, changing the captain, and the changes made so far. Before then, the draft board (<see cref="TeamsController"/>).
 /// </summary>
 [ApiController]
@@ -56,13 +58,13 @@ public class RosterController(RosterService rosters, IApplicationDbContext conte
         return NoContent();
     }
 
-    /// <summary>Takes a player off the team, keeping when and why; their games for it stay its. Refused for the captain.</summary>
+    /// <summary>Takes a player off the team, now or since an earlier time, keeping when and why; their games for it stay its. Refused for the captain.</summary>
     [HttpPost("teams/{teamID:int}/roster/remove", Name = "RemoveRosterPlayer")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
     public async Task<IActionResult> RemoveRosterPlayer([FromRoute] int teamID, [FromBody] RemoveRosterPlayerRequestDto dto, CancellationToken ct)
     {
-        await rosters.RemoveAsync(teamID, dto.UserID, dto.Reason, ct);
+        await rosters.RemoveAsync(teamID, dto.UserID, dto.Reason, dto.LeftAt, ct);
         return NoContent();
     }
 

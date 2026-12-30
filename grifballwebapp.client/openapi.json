@@ -9075,7 +9075,7 @@
         "tags": [
           "Roster"
         ],
-        "summary": "Takes a player off the team, keeping when and why; their games for it stay its. Refused for the captain.",
+        "summary": "Takes a player off the team, now or since an earlier time, keeping when and why; their games for it stay its. Refused for the captain.",
         "operationId": "RemoveRosterPlayer",
         "parameters": [
           {
@@ -23506,6 +23506,7 @@
       },
       "RemoveRosterPlayerRequestDto": {
         "required": [
+          "leftAt",
           "reason",
           "userID"
         ],
@@ -23522,6 +23523,12 @@
               }
             ],
             "description": "Why they leave: QuitSeasonEarly, Banned or RemovedByStaff (a trade has its own way)."
+          },
+          "leftAt": {
+            "type": "string",
+            "description": "When they left (UTC), for a player who has played for another team since; null: now.",
+            "format": "date-time",
+            "nullable": true
           }
         },
         "additionalProperties": false,
@@ -23863,7 +23870,8 @@
         "enum": [
           "Drafted",
           "Traded",
-          "AddedByStaff"
+          "AddedByStaff",
+          "DraftedAfterLeaving"
         ],
         "type": "string",
         "description": "How a player joined a team's roster (GrifballWebApp.Domain.League.TeamPlayer.JoinedBy). Saved as its number."
@@ -27327,6 +27335,7 @@
           "losses",
           "players",
           "recordFromSource",
+          "rosterOpen",
           "season",
           "tbd",
           "teamName",
@@ -27381,6 +27390,10 @@
               "$ref": "#/components/schemas/FormerPlayerDto"
             },
             "description": "The players no longer on it, the last to leave first: one line for each time on the team."
+          },
+          "rosterOpen": {
+            "type": "boolean",
+            "description": "Staff change its roster here: the season has started, or a game of it is reported. Before, on the draft board; never the archive's."
           }
         },
         "additionalProperties": false

@@ -31,24 +31,30 @@ public class RosterCommandsHandler(DiscordCaller caller, CommandLookups lookups,
     /// <summary>Adds the player, since <paramref name="joined"/> (UTC, as typed) when given, else now.</summary>
     public Task Add(IDiscordInteractionContext context, string team, string player, string? joined = null)
     {
-        DateTime? since = null;
-        var readable = true;
-        if (joined is not null)
-        {
-            readable = CommandLookups.TryParseUtc(joined, out var at);
-            since = at;
-        }
+        var (since, unreadable) = Typed(joined);
         return Change(context, team, player, (t, p) => rosters.AddAsync(t, p, since),
-            since is { } time ? $"Added to the team, since {time.DiscordTimeEmbed()}." : Added, readable ? null : NoSuchTime);
+            since is { } time ? $"Added to the team, since {time.DiscordTimeEmbed()}." : Added, unreadable);
     }
 
-    public Task Remove(IDiscordInteractionContext context, string team, string player, RosterRemoveReason reason)
-        => Change(context, team, player, (t, p) => rosters.RemoveAsync(t, p, reason switch
+    /// <summary>Takes the player off, who left at <paramref name="left"/> (UTC, as typed) when given, else now.</summary>
+    public Task Remove(IDiscordInteractionContext context, string team, string player, RosterRemoveReason reason, string? left = null)
+    {
+        var (on, unreadable) = Typed(left);
+        return Change(context, team, player, (t, p) => rosters.RemoveAsync(t, p, reason switch
         {
             RosterRemoveReason.QuitSeasonEarly => RosterLeave.QuitSeasonEarly,
             RosterRemoveReason.Banned => RosterLeave.Banned,
             _ => RosterLeave.RemovedByStaff,
-        }), Removed);
+        }, on), on is { } time ? $"Taken off the team, since {time.DiscordTimeEmbed()}. Their games for it before then still count for it." : Removed, unreadable);
+    }
+
+    /// <summary>The time typed (null for none), and the reply when it can't be read.</summary>
+    private static (DateTime? Time, string? Unreadable) Typed(string? time)
+    {
+        if (time is null)
+            return (null, null);
+        return CommandLookups.TryParseUtc(time, out var utc) ? (utc, null) : (null, NoSuchTime);
+    }
 
     public Task Captain(IDiscordInteractionContext context, string team, string player)
         => Change(context, team, player, (t, p) => rosters.ChangeCaptainAsync(t, p), CaptainChanged);

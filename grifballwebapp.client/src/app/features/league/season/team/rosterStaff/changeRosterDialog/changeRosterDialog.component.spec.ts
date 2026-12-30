@@ -61,7 +61,7 @@ describe('ChangeRosterDialogComponent', () => {
   it('sends when the player joined, in UTC', () => {
     chooseOption(fixture, selects()[0], 'Tucker');
     const input = el().querySelector<HTMLInputElement>('input[type="datetime-local"]')!;
-    expect(input.min).toBe(DateTime.fromISO('2026-01-01T00:00:00Z').toLocal().toFormat("yyyy-MM-dd'T'HH:mm"));
+    expect(input.min).toBe(DateTime.fromISO('2025-12-31T00:00:00Z').toLocal().toFormat("yyyy-MM-dd'T'HH:mm"));
     input.value = '2026-02-01T18:30';
     input.dispatchEvent(new Event('input'));
     save().click();
@@ -97,9 +97,26 @@ describe('ChangeRosterDialogComponent', () => {
     save().click();
 
     const sent = http.expectOne('/api/teams/7/roster/remove');
-    expect(sent.request.body).toEqual({ userID: 2, reason: 'QuitSeasonEarly' });
+    expect(sent.request.body).toEqual({ userID: 2, reason: 'QuitSeasonEarly', leftAt: null });
     sent.flush(null);
     expect(dialogRef.close).toHaveBeenCalledOnceWith(true);
+  });
+
+  it('sends when the player left, in UTC, and forgets a time given for another action', () => {
+    component.at.set('2026-02-01T18:30');
+    component.pickAction('remove');
+    expect(component.at()).toBe('');
+    fixture.detectChanges();
+    chooseOption(fixture, selects()[0], 'Simmons');
+    chooseOption(fixture, selects()[1], 'Banned');
+    const input = el().querySelector<HTMLInputElement>('input[type="datetime-local"]')!;
+    input.value = '2026-02-02T18:30';
+    input.dispatchEvent(new Event('input'));
+    save().click();
+
+    const sent = http.expectOne('/api/teams/7/roster/remove');
+    expect(sent.request.body).toEqual({ userID: 2, reason: 'Banned', leftAt: DateTime.fromISO('2026-02-02T18:30').toUTC().toISO() });
+    sent.flush(null);
   });
 
   it('changes the captain, and stays open with the reason when refused', () => {

@@ -306,7 +306,7 @@ public class StatFlagService
     /// <summary>Whether <paramref name="seasonMatch"/>'s games add up to its result, decided by games at all. A
     /// Waypoint game's side is worked out the same way reporting one does (SeasonMatchService.WaypointWinners,
     /// SeriesPlayers/SeriesSides - fourth review: a series with one used to be skipped entirely). A game whose
-    /// players match neither roster any more (a trade or a merge since) can't be decided; flagged for that by name,
+    /// players match neither roster of when it was played (a merge of accounts since, say) can't be decided; flagged for that by name,
     /// rather than silently skipped.</summary>
     private async Task<List<Finding>> SeriesFindingsAsync(SeasonMatch seasonMatch, CancellationToken ct)
     {
@@ -316,7 +316,7 @@ public class StatFlagService
         var (home, away, undecidable) = SeriesWins(seasonMatch, players);
         if (undecidable.Count > 0)
             return [new Finding(StatFlagRule.SeriesDoesNotMatchGames, null,
-                $"Game {string.Join(", ", undecidable)} (from Waypoint) no longer matches either roster (a trade or a merge since): the series can't be checked against its games")];
+                $"Game {string.Join(", ", undecidable)} (from Waypoint) matches neither team's roster when it was played (a merge of accounts since, say): the series can't be checked against its games")];
         if (home == (seasonMatch.HomeTeamScore ?? 0) && away == (seasonMatch.AwayTeamScore ?? 0))
             return [];
         return [new Finding(StatFlagRule.SeriesDoesNotMatchGames, null,

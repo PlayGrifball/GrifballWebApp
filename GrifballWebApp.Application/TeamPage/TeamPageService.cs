@@ -3,6 +3,7 @@ using GrifballWebApp.Domain.League;
 using Microsoft.EntityFrameworkCore;
 using GrifballWebApp.Application.Extensions;
 using GrifballWebApp.Application.Seasons;
+using GrifballWebApp.Application.Teams;
 using GrifballWebApp.Application.TeamStandings;
 
 namespace GrifballWebApp.Application.TeamPage;
@@ -62,6 +63,7 @@ public class TeamPageService
             TBD = team.TBD,
             Titles = team.Titles,
             Players = RosterPlayer.ToPlayers(team.Players),
+            RosterOpen = await RosterRules.StaffMayChangeAsync(_context, team.SeasonID, _time.GetUtcNow().UtcDateTime, ct),
             FormerPlayers = [.. team.FormerPlayers.OrderByDescending(p => p.LeftAt).ThenBy(p => p.Gamertag)],
         };
     }

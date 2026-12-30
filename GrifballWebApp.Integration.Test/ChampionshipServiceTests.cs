@@ -46,7 +46,7 @@ public class ChampionshipServiceTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(first, Is.EqualTo(new ChampionshipChanges(2, 0, 0)));
-            Assert.That(again, Is.EqualTo(new ChampionshipChanges(0, 2, 0)));
+            Assert.That(again, Is.EqualTo(new ChampionshipChanges(0, 0, 0)), "The champions still: left as they are");
             Assert.That(titles.Select(t => (t.UserID, t.TeamID, t.Tier, t.IsCaptain, t.GamertagUsed, t.GameVersionID)), Is.EqualTo(new[]
             {
                 (captain.Id, team.TeamID, "Pro", true, "Cap", (int?)6),
@@ -214,7 +214,7 @@ public class SeasonMatchChampionshipTests
         {
             Assert.That(titles, Has.Count.EqualTo(SeasonMatchTestData.HomeXbox.Length));
             Assert.That(titles, Is.All.EqualTo((seeded.Home.TeamID, ChampionshipService.DefaultTier)), "A season without a division has one open tier");
-            Assert.That(again, Is.EqualTo(new ChampionshipChanges(0, SeasonMatchTestData.HomeXbox.Length, 0)));
+            Assert.That(again, Is.EqualTo(new ChampionshipChanges(0, 0, 0)));
         }
     }
 

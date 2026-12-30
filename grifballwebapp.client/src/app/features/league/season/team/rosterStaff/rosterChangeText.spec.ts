@@ -5,6 +5,7 @@ describe('rosterChangeText', () => {
   it('says how a player joined', () => {
     expect(rosterChangeText({ joinedBy: 'AddedByStaff', leftBecause: null })).toBe('joined, added by staff');
     expect(rosterChangeText({ joinedBy: 'Traded', leftBecause: null })).toBe('joined by a trade');
+    expect(rosterChangeText({ joinedBy: 'DraftedAfterLeaving', leftBecause: null })).toBe('joined, drafted after leaving a team');
   });
 
   it('says why a player left, by name for a reason it does not know', () => {

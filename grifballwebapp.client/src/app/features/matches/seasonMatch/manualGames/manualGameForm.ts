@@ -91,9 +91,12 @@ export function formLines(game: ReportedGameDto | null, homeRoster: TeamPagePlay
     ...(game?.awayPlayers ?? []).filter(p => p.userID != null).map(p => [p.userID!, line(p, false)] as const),
   ]);
   const roster = (players: TeamPagePlayerDto[], isHomeTeam: boolean): PlayerLine[] => players.map(p => {
+    // One who moved from one team to the other is on both lists: the line entered goes on its own side's
     const entry = entered.get(p.userID);
-    entered.delete(p.userID);
-    return entry
+    const theirs = entry?.isHomeTeam === isHomeTeam ? entry : undefined;
+    if (theirs)
+      entered.delete(p.userID);
+    return theirs
       ?? { userID: p.userID, gamertag: p.gamertag ?? 'Unknown Spartan', isHomeTeam, played: false, kills: 0, deaths: 0, assists: 0, goals: 0, score: null };
   });
   const lines = [...roster(homeRoster, true), ...roster(awayRoster, false)];

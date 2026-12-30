@@ -66,13 +66,16 @@ public static class RosterChanges
                 JoinedBy = p.JoinedBy,
                 LeftAt = p.LeftAt,
                 LeftBecause = p.LeftBecause,
+                RecordedAt = p.CreatedAt,
             })
             .ToListAsync(ct);
 
-        var joined = now.Concat(former).Where(c => c.JoinedAt is not null && c.JoinedBy is not null and not RosterJoin.Drafted)
-            // When the row was made, for one dated back; one who has left since has only the date they joined
-            .Select(c => (MadeAt: c.RecordedAt > c.JoinedAt ? c.RecordedAt : c.JoinedAt!.Value, Change: c.ToDto(c.JoinedAt!.Value, c.JoinedBy, null)));
-        var left = former.Select(c => (MadeAt: c.LeftAt, Change: c.ToDto(c.LeftAt, null, c.LeftBecause)));
+        // Made when its row was, for one dated back. Of one who has left since, that row is their leaving's: only the date they joined is left
+        static DateTime Made(DateTime recordedAt, DateTime at) => recordedAt > at ? recordedAt : at;
+        var joined = now.Select(c => (MadeAt: Made(c.RecordedAt, c.JoinedAt!.Value), Change: c))
+            .Concat(former.Where(c => c.JoinedAt is not null && c.JoinedBy is not null and not RosterJoin.Drafted).Select(c => (MadeAt: c.JoinedAt!.Value, Change: c)))
+            .Select(c => (c.MadeAt, Change: c.Change.ToDto(c.Change.JoinedAt!.Value, c.Change.JoinedBy, null)));
+        var left = former.Select(c => (MadeAt: Made(c.RecordedAt, c.LeftAt), Change: c.ToDto(c.LeftAt, null, c.LeftBecause)));
         return [.. joined.Concat(left).OrderByDescending(c => c.MadeAt).ThenBy(c => c.Change.TeamName, StringComparer.OrdinalIgnoreCase)
             .ThenBy(c => c.Change.Gamertag, StringComparer.OrdinalIgnoreCase).Select(c => c.Change)];
     }

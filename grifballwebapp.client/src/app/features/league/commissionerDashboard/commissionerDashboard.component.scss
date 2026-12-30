@@ -120,16 +120,22 @@
   h2 { margin: 0; }
 }
 
-.cd-summary,
-.cd-columns {
+.cd-summary {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
   gap: 16px;
 }
 
+// Cards of their own heights, each column filled in turn: none sits beside an empty space
 .cd-columns {
-  grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr));
-  align-items: start;
+  display: block;
+  columns: 360px;
+  column-gap: 16px;
+
+  > .cd-list {
+    margin-bottom: 16px;
+    break-inside: avoid;
+  }
 }
 
 .cd-list {

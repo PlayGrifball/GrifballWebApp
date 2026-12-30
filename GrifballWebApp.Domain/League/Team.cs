@@ -171,6 +171,19 @@ public class Team : AuditableEntity
     /// <summary>The draft's picks: the players but the captain, in their draft rounds' order (<see cref="PicksOf"/> for queries).</summary>
     public IEnumerable<TeamPlayer> Picks => _teamPlayers.Where(p => !IsCaptainRow(p)).OrderBy(p => p.DraftRound);
 
+    /// <summary>The picks the draft board moves and numbers: not a player traded to the team or added by staff, who has no round.</summary>
+    private IEnumerable<TeamPlayer> BoardPicks => Picks.Where(p => !JoinedAfterTheDraft(p));
+
+    private static bool JoinedAfterTheDraft(TeamPlayer player) => player.JoinedBy is RosterJoin.Traded or RosterJoin.AddedByStaff;
+
+    /// <summary>Why <paramref name="userID"/> isn't one of the board's picks.</summary>
+    private TeamRosterResult NotAPick(int userID) => PlayerOf(userID) switch
+    {
+        null => TeamRosterResult.NotOnTeam,
+        var player when IsCaptainRow(player) => TeamRosterResult.Captain,
+        _ => TeamRosterResult.JoinedAfterTheDraft,
+    };
+
     /// <summary>Renames the team; refused, nothing changed, for a blank name or one longer than its column.</summary>
     public TeamRenameResult Rename(string teamName)
     {
@@ -230,14 +243,17 @@ public class Team : AuditableEntity
 
     /// <summary>
     /// The draft's pick of <paramref name="userID"/>: on the roster in the round after its last pick (the first, for the
-    /// first pick). Refused, nothing changed, when already on it. <paramref name="at"/> is when (UTC); null: not known.
+    /// first pick). Refused, nothing changed, when already on it. <paramref name="at"/> is when (UTC); null: not known. <paramref name="leftATeam"/>: they were on a
+    /// team of the season before, so they are on this one from the pick on, not from the start (which needs <paramref name="at"/>).
     /// </summary>
-    public TeamRosterResult Draft(int userID, DateTime? at = null)
+    public TeamRosterResult Draft(int userID, DateTime? at = null, bool leftATeam = false)
     {
+        if (leftATeam && at is null)
+            throw new ArgumentException("A pick of a player who left a team counts from when it was made", nameof(at));
         if (PlayerOf(userID) is not null)
             return TeamRosterResult.AlreadyOnTeam;
         var round = Picks.Select(p => p.DraftRound).Max() + 1 ?? 1;
-        _teamPlayers.Add(TeamPlayer.On(this, userID, draftRound: round).Joined(RosterJoin.Drafted, at));
+        _teamPlayers.Add(TeamPlayer.On(this, userID, draftRound: round).Joined(leftATeam ? RosterJoin.DraftedAfterLeaving : RosterJoin.Drafted, at));
         Raise(new PlayerDrafted(this, userID, round, CaptainPlayer?.UserID));
         return TeamRosterResult.Done;
     }
@@ -259,19 +275,19 @@ public class Team : AuditableEntity
     /// <summary>
     /// Staff add <paramref name="userID"/>, on the team since <paramref name="joinedAt"/> (UTC): now, or an earlier time, for a
     /// player who has played for it already (what they played since then counts for it). Refused, nothing changed, when on it
-    /// already, for a time before the season's start (<paramref name="season"/>, the team's) or after <paramref name="now"/>, and
+    /// already, for a time before the season's first games can be (<see cref="Season.EarliestGame"/> of <paramref name="season"/>, the
+    /// team's) or after <paramref name="now"/>, and
     /// for one they were on a team of the season: this one (<see cref="FormerPlayers"/>, which must be loaded, as the roster) or
     /// another, which they last left at <paramref name="leftAnotherTeamAt"/> (null: they were on none).
     /// </summary>
     public TeamRosterResult JoinSince(int userID, DateTime joinedAt, Season season, DateTime? leftAnotherTeamAt, DateTime now)
     {
-        ArgumentNullException.ThrowIfNull(season);
-        if (season.SeasonID != SeasonID)
-            throw new ArgumentException("The season is the team's", nameof(season));
+        RequireItsSeason(season);
         RequireUtc(joinedAt);
         if (PlayerOf(userID) is not null)
             return TeamRosterResult.AlreadyOnTeam;
-        if (joinedAt < season.SeasonStart)
+        // Now is never too early: a game can be entered before any should be
+        if (joinedAt < season.EarliestGame && joinedAt < now)
             return TeamRosterResult.BeforeSeason;
         if (joinedAt > now)
             return TeamRosterResult.InTheFuture;
@@ -296,10 +312,44 @@ public class Team : AuditableEntity
             return TeamRosterResult.NotOnTeam;
         if (IsCaptainRow(player))
             return TeamRosterResult.Captain;
+        TakeOff(player, why, at, null);
+        return TeamRosterResult.Done;
+    }
+
+    /// <summary>
+    /// Staff take <paramref name="userID"/> off, who left at <paramref name="leftAt"/> (UTC): now, or an earlier time, for a player
+    /// who has played for another team since. Refused, nothing changed, as <see cref="Leave"/> refuses, and for a time after
+    /// <paramref name="now"/> or before they joined (when that isn't known, before the first games of <paramref name="season"/>, the team's).
+    /// </summary>
+    public TeamRosterResult LeaveOn(int userID, RosterLeave why, DateTime leftAt, Season season, DateTime now)
+    {
+        RequireItsSeason(season);
+        RequireUtc(leftAt);
+        var player = PlayerOf(userID);
+        if (player is null)
+            return TeamRosterResult.NotOnTeam;
+        if (IsCaptainRow(player))
+            return TeamRosterResult.Captain;
+        if (leftAt > now)
+            return TeamRosterResult.InTheFuture;
+        if (leftAt < now && leftAt < (player.JoinedAt ?? season.EarliestGame))
+            return TeamRosterResult.BeforeTheyJoined;
+        TakeOff(player, why, leftAt, leftAt < now ? leftAt : null);
+        return TeamRosterResult.Done;
+    }
+
+    private void TakeOff(TeamPlayer player, RosterLeave why, DateTime at, DateTime? on)
+    {
         _teamPlayers.Remove(player);
         _formerPlayers.Add(FormerTeamPlayer.Of(this, player, why, at));
-        Raise(new PlayerLeftTeam(this, userID, why));
-        return TeamRosterResult.Done;
+        Raise(new PlayerLeftTeam(this, player.UserID, why, on));
+    }
+
+    private void RequireItsSeason(Season season)
+    {
+        ArgumentNullException.ThrowIfNull(season);
+        if (season.SeasonID != SeasonID)
+            throw new ArgumentException("The season is the team's", nameof(season));
     }
 
     private static void RequireUtc(DateTime at)
@@ -353,10 +403,9 @@ public class Team : AuditableEntity
         var player = PlayerOf(userID);
         if (player is null)
             return TeamRosterResult.NotOnTeam;
-        if (IsCaptainRow(player))
-            return TeamRosterResult.Captain;
-        var picks = Picks.ToList();
-        picks.Remove(player);
+        var picks = BoardPicks.ToList();
+        if (!picks.Remove(player))
+            return NotAPick(userID);
         _teamPlayers.Remove(player);
         Renumber(picks);
         Raise(new PlayerUndrafted(this, userID, CaptainPlayer?.UserID));
@@ -369,10 +418,10 @@ public class Team : AuditableEntity
     /// </summary>
     public TeamRosterResult MovePick(int userID, int round)
     {
-        var picks = Picks.ToList();
+        var picks = BoardPicks.ToList();
         var player = picks.FirstOrDefault(p => p.UserID == userID);
         if (player is null)
-            return PlayerOf(userID) is null ? TeamRosterResult.NotOnTeam : TeamRosterResult.Captain;
+            return NotAPick(userID);
         if (round < 1 || round > picks.Count)
             return TeamRosterResult.RoundOutOfRange;
         picks.Remove(player);
@@ -392,13 +441,13 @@ public class Team : AuditableEntity
         ArgumentNullException.ThrowIfNull(to);
         if (ReferenceEquals(to, this))
             return MovePick(userID, round);
-        var picks = Picks.ToList();
+        var picks = BoardPicks.ToList();
         var player = picks.FirstOrDefault(p => p.UserID == userID);
         if (player is null)
-            return PlayerOf(userID) is null ? TeamRosterResult.NotOnTeam : TeamRosterResult.Captain;
+            return NotAPick(userID);
         if (to.PlayerOf(userID) is not null)
             return TeamRosterResult.AlreadyOnTeam;
-        var theirs = to.Picks.ToList();
+        var theirs = to.BoardPicks.ToList();
         if (round < 1 || round > theirs.Count + 1)
             return TeamRosterResult.RoundOutOfRange;
 
@@ -581,10 +630,14 @@ public enum TeamRosterResult
     Captain,
     /// <summary>The round is past the team's picks (or before the first).</summary>
     RoundOutOfRange,
-    /// <summary>The time given is before the season's start.</summary>
+    /// <summary>The time given is before the season's games can be.</summary>
     BeforeSeason,
     /// <summary>The time given hasn't come.</summary>
     InTheFuture,
+    /// <summary>The time given is before the player joined the team.</summary>
+    BeforeTheyJoined,
+    /// <summary>The player was traded to the team or added by staff: not a pick the draft board moves or takes back.</summary>
+    JoinedAfterTheDraft,
     /// <summary>The player was on a team of the season at the time given.</summary>
     OnATeamThen,
 }
