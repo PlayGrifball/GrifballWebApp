@@ -184,4 +184,17 @@ describe('StaffSignupDialogComponent', () => {
 
     expect(form.disabled).toBeFalse();
   });
+
+  it('says Add a signup again when the load of a signed-up player fails and the search shows', async () => {
+    setup({ seasonID: 3, player: null, signedUp: [7] }, a => a.getSignupForStaff.and.returnValue(throwError(() => new HttpErrorResponse({ status: 500 }))));
+    await render();
+
+    component.pick({ userID: 7, name: 'Ana', kind: 'Xbox' } as never);
+    await render();
+
+    expect(text()).toContain('Add a signup');
+    expect(text()).not.toContain('Correct a signup');
+    expect(text()).toContain('Add signup');
+    expect((fixture.nativeElement as HTMLElement).querySelector('#staffSignupPlayer')).not.toBeNull();
+  });
 });

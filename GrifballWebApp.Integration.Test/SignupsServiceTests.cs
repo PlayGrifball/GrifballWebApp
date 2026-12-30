@@ -344,6 +344,17 @@ public class SignupsServiceTests
         return (season, user);
     }
 
+    private async Task<(Season Season, User User)> SeedAnOpenSeasonAndAPlayer()
+    {
+        var now = DateTime.UtcNow;
+        var user = User.Seed(userName: "own", xboxUser: XboxUser.FromXbox(33198, "OwnPlayer"));
+        var season = Season.Seed(seasonName: "Open Season").WithDates(seasonStart: now.AddDays(10), seasonEnd: now.AddDays(40), signupsOpen: now.AddDays(-5), signupsClose: now.AddDays(5));
+        _context.Users.Add(user);
+        _context.Seasons.Add(season);
+        await _context.SaveChangesAsync();
+        return (season, user);
+    }
+
     private GrifballContext Racing(params Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor[] interceptors)
         => new(new DbContextOptionsBuilder<GrifballContext>().UseGrifballDatabase(TestDatabase.Provider, _context.Database.GetConnectionString()!).AddInterceptors(interceptors).Options);
 
@@ -410,5 +421,48 @@ public class SignupsServiceTests
             }
             return result;
         }
+    }
+
+    /// <summary>Saves staff's full signup for the player just before the context's own save, once, on another connection: a real rival.</summary>
+    private sealed class StaffSignupFirst(GrifballContext like, int seasonID, int userID) : Microsoft.EntityFrameworkCore.Diagnostics.SaveChangesInterceptor
+    {
+        private bool _done;
+
+        public override async ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int>> SavingChangesAsync(
+            Microsoft.EntityFrameworkCore.Diagnostics.DbContextEventData eventData, Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int> result, CancellationToken ct = default)
+        {
+            if (!_done)
+            {
+                _done = true;
+                await using var ctx = like.NewContextLike();
+                ctx.SeasonSignups.Add(SeasonSignup.Seed(seasonID, userID, DateTime.UtcNow, teamName: "Staff's Crew", willCaptain: true, requiresAssistanceDrafting: true));
+                await ctx.SaveChangesAsync(ct);
+            }
+            return result;
+        }
+    }
+
+    [Test]
+    public async Task UpsertSignup_BuiltFromNoSignup_LeavesAStaffSignupThatGotInFirstAsItIs()
+    {
+        var (season, user) = await SeedAnOpenSeasonAndAPlayer();
+        await using var racing = Racing(new StaffSignupFirst(_context, season.SeasonID, user.Id));
+
+        await new SignupsService(racing).UpsertSignup(new SignupRequestDto { SeasonID = season.SeasonID, UserID = user.Id, BuiltFromNoSignup = true }, CancellationToken.None);
+
+        var saved = await _context.SeasonSignups.AsNoTracking().SingleAsync();
+        Assert.That((saved.TeamName, saved.WillCaptain, saved.RequiresAssistanceDrafting), Is.EqualTo(((string?)"Staff's Crew", true, true)));
+    }
+
+    [Test]
+    public async Task UpsertSignup_AFullForm_OverwritesASignupThatGotInFirst()
+    {
+        var (season, user) = await SeedAnOpenSeasonAndAPlayer();
+        await using var racing = Racing(new StaffSignupFirst(_context, season.SeasonID, user.Id));
+
+        await new SignupsService(racing).UpsertSignup(new SignupRequestDto { SeasonID = season.SeasonID, UserID = user.Id, TeamName = "Mine" }, CancellationToken.None);
+
+        var saved = await _context.SeasonSignups.AsNoTracking().SingleAsync();
+        Assert.That((saved.TeamName, saved.WillCaptain), Is.EqualTo(((string?)"Mine", false)));
     }
 }

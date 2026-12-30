@@ -823,4 +823,25 @@ public class AdminCommandsHandlerActionsUnitTests : SqliteGrifballContextFixture
             Assert.That(withdraw.Content(), Is.EqualTo("SignedPlayer's signup for Winter is withdrawn."));
         }
     }
+
+    [Test]
+    public async Task TheSignupFormTitle_TellsTwoSeasonsOfOneNameApart_AndKeepsALongGamertag()
+    {
+        var (a, _) = await Caller(DiscordCaller.Roles.Commissioner);
+        var b = Another(42);
+        var winter26 = await AddSeason("Winter League 2026");
+        var winter27 = await AddSeason("Winter League 2027");
+        await AddUser(60, "ALongGamertag01");
+        var handler = await Handler();
+
+        await handler.SignupAdd(a.Context, winter26.SeasonID.ToString(), "ALongGamertag01");
+        await handler.SignupAdd(b.Context, winter27.SeasonID.ToString(), "ALongGamertag01");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(a.Modal().Title, Does.Contain("2026").And.Contain("ALongGamertag01"));
+            Assert.That(b.Modal().Title, Does.Contain("2027").And.Contain("ALongGamertag01"));
+            Assert.That(new[] { a.Modal().Title, b.Modal().Title }, Has.All.Length.LessThanOrEqualTo(45));
+        }
+            }
 }

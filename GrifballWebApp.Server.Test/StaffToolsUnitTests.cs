@@ -671,5 +671,6 @@ public class StaffToolsUnitTests : SqliteGrifballContextFixture
         };
 
         Assert.That(said.All(s => s.Contains("US Eastern") && !s.Contains("UTC")), Is.True);
+        Assert.That(Said(typeof(StaffTools), nameof(StaffTools.GetPlayerSignup)), Does.Contain("viewer's own time zone"), "the site's form converts the times, so an agent must not quote them as the form's");
     }
 }

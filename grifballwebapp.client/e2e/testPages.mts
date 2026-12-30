@@ -963,18 +963,24 @@ export const OVERLAYS: Overlay[] = [
   },
   // The season's Signups page as staff see it: adding, correcting and withdrawing a signup (and a withdrawal the server refuses)
   {
-    name: 'signups, staff controls', role: 'admin', path: '/season/12/signups', sheet: 'season-signups',
+    name: 'signups, staff controls', role: 'admin', path: '/season/12/signups', sheet: 'signups',
     parts: [HEADING, TABS],
     setup: async page => {
       await expect(page.getByRole('button', { name: 'Add a signup' })).toBeVisible();
       const table = page.locator('.hud-table-wrap');
-      await expect(table.getByRole('button', { name: 'Correct the signup of Plasma Pete' })).toBeVisible();
+      // One set of a row's links shows at any size (up to 900px they are under the player's name, above it in the Staff column): a second would be a strict-mode error here
+      const correct = table.getByRole('button', { name: 'Correct the signup of Plasma Pete' });
+      await expect(correct).toBeVisible();
+      // and it is reachable without scrolling the table sideways
+      const box = (await correct.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width, 'a row link is off the right of the screen').toBeLessThanOrEqual(page.viewportSize()!.width);
       return table;
     },
     close: null,
   },
   {
-    name: 'signups, add a signup dialog', role: 'admin', path: '/season/12/signups', sheet: 'season-signups',
+    name: 'signups, add a signup dialog', role: 'admin', path: '/season/12/signups', sheet: 'signups',
     setup: async page => {
       await page.getByRole('button', { name: 'Add a signup' }).click();
       const dialog = page.getByRole('dialog');
@@ -985,7 +991,7 @@ export const OVERLAYS: Overlay[] = [
     },
   },
   {
-    name: 'signups, correct a signup dialog', role: 'admin', path: '/season/12/signups', sheet: 'season-signups',
+    name: 'signups, correct a signup dialog', role: 'admin', path: '/season/12/signups', sheet: 'signups',
     setup: async page => {
       await page.getByRole('button', { name: 'Correct the signup of MasterChief117' }).click();
       const dialog = page.getByRole('dialog');
@@ -994,7 +1000,7 @@ export const OVERLAYS: Overlay[] = [
     },
   },
   {
-    name: 'signups, withdraw confirmation', role: 'admin', path: '/season/12/signups', sheet: 'season-signups',
+    name: 'signups, withdraw confirmation', role: 'admin', path: '/season/12/signups', sheet: 'signups',
     parts: [HEADING, TABS],
     setup: async page => {
       await page.getByRole('button', { name: 'Withdraw the signup of Plasma Pete' }).click();
@@ -1005,7 +1011,7 @@ export const OVERLAYS: Overlay[] = [
     close: null,
   },
   {
-    name: 'signups, withdrawal refused', role: 'admin', path: '/season/12/signups', sheet: 'season-signups',
+    name: 'signups, withdrawal refused', role: 'admin', path: '/season/12/signups', sheet: 'signups',
     parts: [HEADING, TABS],
     setup: async page => {
       await page.route('**/api/seasons/12/signups/1/withdraw', route => route.request().method() === 'POST'
