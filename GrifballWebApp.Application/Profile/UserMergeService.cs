@@ -77,6 +77,8 @@ public class UserMergeService : IUserMergeService
         // merge starts recording
         await _context.SaveChangesAsync(ct);
         var bidDrafts = await LockBidDrafts(mergeToId, mergeFromId, ct);
+        if (options.TransferTeamPlayers)
+            await RefuseTeamsSoldMeanwhile(mergeToId, mergeFromId, ct);
         _recorder = new MergeManifestRecorder(_context);
         var sourceUserName = mergeFrom.UserName;
         var targetUserName = mergeTo.UserName;
@@ -190,6 +192,23 @@ public class UserMergeService : IUserMergeService
             .Select(t => new { t.SeasonID, t.Captain.UserID }).ToListAsync(ct);
         var drafts = await _context.BidDrafts.Include(d => d.Players).Where(d => seasons.Contains(d.SeasonID)).ToListAsync(ct);
         return drafts.ConvertAll(d => (d, captains.Find(c => c.SeasonID == d.SeasonID)?.UserID));
+    }
+
+    /// <summary>
+    /// The check for different teams again, now that the draft locks are held: a sale may have finished since the first one. The
+    /// transaction is rolled back when it refuses.
+    /// </summary>
+    private async Task RefuseTeamsSoldMeanwhile(int mergeToId, int mergeFromId, CancellationToken ct)
+    {
+        try
+        {
+            await ThrowIfOnDifferentTeamsInASeason(mergeToId, mergeFromId, ct);
+        }
+        catch (MergeConflictException)
+        {
+            await _context.RollbackTransactionAsync(CancellationToken.None);
+            throw;
+        }
     }
 
     /// <summary>The conflicts no merge rule can settle, for what the options transfer: thrown.</summary>
