@@ -267,8 +267,11 @@ public class SeasonAggregateTests
         var season = Organized();
         var imported = Imported();
 
-        Assert.That(season.CorrectTitleOf(1, new ChampionMember(1, "One", false)), Is.EqualTo(new ChampionshipChanges(0, 0, 0)));
-        Assert.That(imported.CorrectTitleOf(1, new ChampionMember(1, "One", false)), Is.Null);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(season.CorrectTitleOf(1, new ChampionMember(1, "One", false)), Is.EqualTo(new ChampionshipChanges(0, 0, 0)));
+            Assert.That(imported.CorrectTitleOf(1, new ChampionMember(1, "One", false)), Is.Null);
+        }
     }
 
     private static readonly string[] expectedTiers = new[] { "Pro", "Amateur" };
