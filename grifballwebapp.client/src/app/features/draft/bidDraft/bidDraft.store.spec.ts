@@ -146,6 +146,15 @@ describe('BidDraftStore', () => {
     expect(got).toHaveBeenCalledOnceWith(last);
     expect(store.last()).toEqual(last);
 
+    // Another season is shown before the answer is in: it isn't that one's
+    store.loadLast(got);
+    const late = http.expectOne('/api/seasons/5/draft/last');
+    store.open(0);
+    late.flush(last);
+    expect(store.last()).toBeUndefined();
+    expect(got).toHaveBeenCalledTimes(1);
+    open();
+
     store.loadLast();
     http.expectOne('/api/seasons/5/draft/last').flush(null, { status: 204, statusText: 'No Content' });
     expect(store.last()).toBeNull();
