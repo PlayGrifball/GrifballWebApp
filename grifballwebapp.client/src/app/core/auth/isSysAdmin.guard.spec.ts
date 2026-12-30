@@ -1,45 +1,36 @@
-import { TestBed } from '@angular/core/testing';
-import { ActivatedRouteSnapshot, RouterStateSnapshot } from '@angular/router';
-import { Observable, Subject, firstValueFrom } from 'rxjs';
 import { isSysAdminGuard } from './isSysAdmin.guard';
-import { AccountService } from './account.service';
-import { MetaInfoResponse } from './accessTokenResponse';
+import { setUpGuard } from './guard.testing';
 
 describe('isSysAdminGuard', () => {
-  let known: Subject<MetaInfoResponse | null>;
-  let allowed: boolean;
+  let sysAdmin = false;
+  const set = () => setUpGuard(isSysAdminGuard, { isSysAdmin: () => sysAdmin });
 
-  beforeEach(() => {
-    known = new Subject();
-    allowed = false;
-    TestBed.configureTestingModule({
-      providers: [
-        { provide: AccountService, useValue: { whenKnown: () => known, isSysAdmin: () => allowed } },
-      ],
-    });
+  beforeEach(() => { sysAdmin = false; });
+
+  it('allows a sys admin', async () => {
+    const g = set();
+    g.state.loggedIn = true;
+    sysAdmin = true;
+    expect(await g.decide()).toBe(true);
   });
 
-  const run = () => TestBed.runInInjectionContext(() =>
-    isSysAdminGuard({} as ActivatedRouteSnapshot, {} as RouterStateSnapshot)) as Observable<boolean>;
-
-  it('allows a sys admin once the user is known', async () => {
-    const result = firstValueFrom(run());
-    allowed = true;
-    known.next({ isSysAdmin: true } as MetaInfoResponse);
-    expect(await result).toBe(true);
+  it('refuses someone signed in who is not one', async () => {
+    const g = set();
+    g.state.loggedIn = true;
+    expect(await g.decide()).toBe(false);
   });
 
-  it('refuses anyone else', async () => {
-    const result = firstValueFrom(run());
-    known.next(null);
-    expect(await result).toBe(false);
+  it('sends a visitor to Login, to come back to the page', async () => {
+    const g = set();
+    expect(g.serialize(await g.decide('/usermanagement/edituser/2'))).toBe('/login?followUp=%2Fusermanagement%2Fedituser%2F2');
   });
 
   it('does not decide before the API has said who is signed in', () => {
+    const g = set();
     let decided = false;
-    run().subscribe(() => decided = true);
+    g.run().subscribe(() => decided = true);
     expect(decided).toBe(false);
-    known.next(null);
+    g.known.next(null);
     expect(decided).toBe(true);
   });
 });

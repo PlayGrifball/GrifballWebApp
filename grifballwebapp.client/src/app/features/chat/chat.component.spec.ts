@@ -6,6 +6,7 @@ import type { ChatActionDto, ChatConfirmDto } from '@api/models';
 import { AccountService } from '@core/auth/account.service';
 import { CHAT_STORAGE_KEY, CONFIRMED, MAX_QUESTION_LENGTH } from './chat.store';
 import { ChatComponent } from './chat.component';
+import { visit } from '@core/auth/signIn.testing';
 
 describe('ChatComponent', () => {
   let fixture: ComponentFixture<ChatComponent>;
@@ -68,6 +69,13 @@ describe('ChatComponent', () => {
   });
 
   afterEach(() => sessionStorage.removeItem(CHAT_STORAGE_KEY));
+
+  it('sends a signed-out visitor back to the chat after logging in', async () => {
+    await visit('/chat');
+    fixture.detectChanges();
+
+    expect(el().querySelector('a[href="/login?followUp=%2Fchat"]')).not.toBeNull();
+  });
 
   it('says what it is, and asks a signed-out visitor to name the player or log in', () => {
     expect(el().querySelector('h1')!.textContent!.trim()).toBe('Chat');

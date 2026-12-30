@@ -761,6 +761,69 @@ Add a new migration instead. The "Master migrations unchanged" check (`.github/w
 that does. A PR's own new migrations can be regenerated freely: its preview resets its database when they no longer
 match ([the chart's README](../charts/grifballwebapp/README.md), "Preview reset").
 
+### Making a migration without the SDK
+
+The **Add migration** workflow (`.github/workflows/add-migration.yml`) makes the migration on your branch, so a model
+change needs no .NET SDK on your machine. It runs the three `dotnet ef migrations add` commands above (the EF tool version
+the migrations projects pin, placeholder connection strings, no database) and commits the three `Migrations` folders to
+the branch.
+
+1. Push the branch with the model change. The branch needs `add-migration.yml`, so merge master into it first if it
+   is older than that workflow.
+2. Actions, Add migration, Run workflow. In "Use workflow from" pick **the branch** (never master or a tag: both are
+   refused). Enter the `name` (PascalCase, for example `AddMedalPictures`; refused if a migration has it already).
+3. Or from a terminal: `gh workflow run add-migration.yml --ref <branch> -f name=AddMedalPictures` (add `-f replace=true`
+   to replace).
+
+A pull request adds at most one migration per project (`.github/scripts/check-one-migration.sh`), so:
+
+- A branch that already has a migration of its own is refused, with a message to use that one (edit its `Up`/`Down`, or
+  make the model change fit it).
+- Tick **replace** (`-f replace=true`) to remove the branch's own migrations first (only files the branch's own commits
+  added; master's are never touched) and put each `GrifballContextModelSnapshot.cs` back to master's, then make the new one. Use it also
+  when another pull request with a migration was merged: merge master into the branch, then run it with `replace`. The
+  workflow refuses a branch that lacks master's latest migrations.
+- If the model has no change since master (an empty `Up` and `Down` in all three projects), nothing is committed and
+  the summary says so.
+
+- **Replace throws away hand edits.** The branch's own migrations are deleted and a new one is generated from the model, so
+  any hand-written SQL or edited `Up`/`Down` in them is gone: put it back into the new migration afterwards.
+- A migration that a commit on another branch of the repository also has is refused, with and without `replace` (the
+  message names the branch). When that branch is one yours contains (you merged another unmerged branch in, or yours is
+  stacked on it) the migration is that pull request's: wait until it is merged, then merge master into your branch. When
+  that branch has commits yours lacks (a branch stacked on yours, or one that merged yours in) git can't tell whose the
+  migration is, so the run asks: tick **These migrations are mine** (`-f mine=true`) if they are your branch's own (the
+  usual case: someone stacked a branch on yours). It covers only that unclear case; the clear one stays refused. A
+  migration made on the branch itself and pulled back with an ordinary `git pull` is still the branch's own.
+- When the branch has no migration of its own (or `replace` removed it), each snapshot is put back to master's, so a
+  snapshot left changed by hand can't hide the branch's model changes. That is done in the run's checkout only: if the run
+  then finds no model change and commits nothing, the branch keeps its stale snapshots. The run says so in a warning and in
+  its summary, with the command: `git checkout origin/master -- <the three snapshots>`, then commit and push.
+- Folding two or more of the branch's migrations into one works the same way: `replace` removes them all.
+
+The commit is made by GitHub's `createCommitOnBranch` (verified, only onto the commit the run started on: if the branch
+moved meanwhile, nothing is committed and you run it again). The commit job does not trust the files the first job
+uploaded: it compares them with master's Migrations folders and refuses a master file added over or deleted, a path
+outside the folders, a symlink, an oversized file, or anything but one new migration, its Designer and the snapshot per
+project. A dispatch runs the picked branch's own copy of the workflow, so the first job runs that branch's scripts and code
+(read-only); the commit job runs master's scripts and none of the branch's code. Its message names the migration and who started the run. The
+run's summary lists the files and each project's `Up` body.
+
+**Approve the checks.** A commit made with the workflow's token does not start workflows as a push does. For a branch with
+an open pull request GitHub creates the pull request's check runs but they wait for approval (see
+[GitHub's note on `GITHUB_TOKEN`](https://docs.github.com/en/actions/concepts/security/github_token)): open the pull
+request and choose **Approve workflows to run**. If none is waiting (no pull request yet, or nothing appeared), a push of
+yours starts them. From your clone:
+```sh
+git pull
+git commit --allow-empty -m 'ci: run the checks'
+git push
+```
+The workflow's scripts are `.github/scripts/add-migration-prepare.sh` (the checks and the clean-up),
+`add-migration-run.sh` (the `dotnet ef` commands), `add-migration.mjs` (the files and the summary) and
+`add-migration-commit.mjs` (the commit), tested by `.github/scripts/tests/add-migration.sh` and
+`add-migration.test.mjs`.
+
 ## Row history
 Every table keeps the history of its rows except the background jobs' bookkeeping, whose rows churn and whose history
 would only grow:

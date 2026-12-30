@@ -1,15 +1,23 @@
 <div class="hud-page hud-page--narrow">
-<section class="hud-panel hud-panel--chamfer-lg hud-section" aria-labelledby="register-title">
+<section class="register-panel hud-panel hud-panel--chamfer-lg hud-section" aria-labelledby="register-title">
 <div class="hud-page-head">
   <span class="hud-kicker">&gt; Enlist</span>
   <h1 id="register-title" class="hud-title hud-title--md">Register</h1>
 </div>
 
-<form class="example-form" #registerForm="ngForm" (ngSubmit)="onSubmit()"
+<app-external-sign-in [followUp]="followUp()" />
+
+<button type="button" class="hud-quiet-link" aria-controls="register-password" [attr.aria-expanded]="formOpen()" (click)="toggleForm()">
+  Use a username and password instead
+</button>
+
+@if (formOpen()) {
+<div id="register-password" class="register-password">
+<form class="example-form" aria-label="Register with a username and password" #registerForm="ngForm" (ngSubmit)="onSubmit()"
       matchFields [field1]="registerForm.controls['password']" [field2]="registerForm.controls['confirmPassword']">
   <mat-form-field appearance="outline" class="example-full-width">
     <mat-label>Username</mat-label>
-    <input matInput required [(ngModel)]="model.username" name="username">
+    <input matInput #usernameInput required [(ngModel)]="model.username" name="username" autocomplete="username">
     <app-error-message [control]="registerForm.controls['username']" />
   </mat-form-field>
 
@@ -17,7 +25,7 @@
     <mat-label>Password</mat-label>
     <input matInput [type]="hidePassword ? 'password' : 'text'" required [regexExpression]="regex" [errorMessage]="regexErrorMessage"
            [(ngModel)]="model.password" name="password">
-    <button mat-icon-button matSuffix (click)="hidePassword = !hidePassword" [attr.aria-label]="'Hide password'" [attr.aria-pressed]="hidePassword">
+    <button mat-icon-button matSuffix type="button" (click)="hidePassword = !hidePassword" [attr.aria-label]="'Hide password'" [attr.aria-pressed]="hidePassword">
       <mat-icon>{{hidePassword ? 'visibility_off' : 'visibility'}}</mat-icon>
     </button>
     <app-error-message [control]="registerForm.controls['password']" />
@@ -27,7 +35,7 @@
     <mat-label>Confirm Password</mat-label>
     <input matInput [type]="hideConfirmPassword ? 'password' : 'text'" required
            [(ngModel)]="model.confirmPassword" name="confirmPassword">
-    <button mat-icon-button matSuffix (click)="hideConfirmPassword = !hideConfirmPassword" [attr.aria-label]="'Hide password'" [attr.aria-pressed]="hideConfirmPassword">
+    <button mat-icon-button matSuffix type="button" (click)="hideConfirmPassword = !hideConfirmPassword" [attr.aria-label]="'Hide password'" [attr.aria-pressed]="hideConfirmPassword">
       <mat-icon>{{hideConfirmPassword ? 'visibility_off' : 'visibility'}}</mat-icon>
     </button>
     <app-error-message [control]="registerForm.controls['confirmPassword']" />
@@ -36,18 +44,15 @@
   <!-- Display errors when passwords do not match -->
   <app-error-message [control]="registerForm" />
 
-  <button mat-flat-button color="primary" [disabled]="!registerForm.form.valid">
+  <button class="hud-btn" [disabled]="!registerForm.form.valid">
     Submit
   </button>
 
 </form>
 
-<div class="space"></div>
-
-<p>Already registered?</p>
-<button mat-flat-button color="primary" [routerLink]="['/login']">
-  Login
-</button>
+<a class="hud-quiet-link" [routerLink]="['/login']" [queryParams]="loginQuery()">Already have a username and password? Login</a>
+</div>
+}
 
 </section>
 </div>

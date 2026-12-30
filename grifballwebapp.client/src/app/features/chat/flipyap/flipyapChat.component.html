@@ -15,7 +15,7 @@
       <p class="flipyap-chat__empty">
         Big Demon! Ask Flipyap about seasons, standings, teams, players and matches. Flipyap sometimes get things wrong, so check the pages Flipyap point you to.
         @if (!signedIn()) {
-          Signed out, Flipyap no know who you are! Name the player you mean. Or <a routerLink="/login" (click)="closed.emit()">log in</a>, and Flipyap
+          Signed out, Flipyap no know who you are! Name the player you mean. Or <a routerLink="/login" [queryParams]="signIn.queryParams()" (click)="closed.emit()">log in</a>, and Flipyap
           get big brain: Frontier models!
         }
       </p>
