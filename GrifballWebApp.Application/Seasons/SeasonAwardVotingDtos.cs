@@ -17,6 +17,10 @@ public class AwardVotingDto
     public DateTime? OpenedAt { get; set; }
     /// <summary>When voting closes by itself (open voting: staff may change it); null before it opens.</summary>
     public DateTime? ClosesAt { get; set; }
+    /// <summary>When voting closed: its closing time, or the moment staff closed it early; null while it is open or before it opens.</summary>
+    public DateTime? ClosedAt { get; set; }
+    /// <summary>Voting is closed and its votes are counted: the winners are drafts. False while the closing time has passed but nobody has counted yet (staff may).</summary>
+    public bool IsCounted { get; set; }
     public List<AwardBallotDto> Awards { get; set; } = [];
 }
 

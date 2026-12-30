@@ -21,10 +21,10 @@ describe('SeasonAwardsEditComponent', () => {
   const button = (label: string) => el().querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
   const text = (button: string) => Array.from(el().querySelectorAll('button')).find(b => b.textContent!.trim() === button)!;
 
-  const votes = signal<AwardVotingDto | null>({ stage: 'NotOpened', openedAt: null, closesAt: null, awards: [{ name: 'Rookie', candidates: 'Team' }] });
+  const votes = signal<AwardVotingDto | null>({ stage: 'NotOpened', openedAt: null, closesAt: null, closedAt: null, isCounted: false, awards: [{ name: 'Rookie', candidates: 'Team' }] });
 
   beforeEach(() => {
-    votes.set({ stage: 'NotOpened', openedAt: null, closesAt: null, awards: [{ name: 'Rookie', candidates: 'Team' }] });
+    votes.set({ stage: 'NotOpened', openedAt: null, closesAt: null, closedAt: null, isCounted: false, awards: [{ name: 'Rookie', candidates: 'Team' }] });
     store = jasmine.createSpyObj<SeasonAwardsEditStore>('SeasonAwardsEditStore', ['give', 'change', 'remove', 'arrange', 'publish', 'withdraw', 'find', 'clearCandidates', 'setUpVote', 'removeVote', 'openVoting', 'changeVotingClose', 'closeVoting'], {
       seasonID: { use: () => undefined, value: signal(12) } as never,
       awards: signal(awards), firstLoad: signal(false), failed: signal(false), suggestions: signal([
@@ -83,7 +83,7 @@ describe('SeasonAwardsEditComponent', () => {
   });
 
   it('shows the closing time open voting has, for staff to move', () => {
-    votes.set({ stage: 'Open', openedAt: '2026-12-20T00:00:00Z', closesAt: '2026-12-31T20:00:00Z', awards: [{ name: 'Rookie', candidates: 'Team' }] });
+    votes.set({ stage: 'Open', openedAt: '2026-12-20T00:00:00Z', closesAt: '2026-12-31T20:00:00Z', closedAt: null, isCounted: false, awards: [{ name: 'Rookie', candidates: 'Team' }] });
     fixture.detectChanges();
 
     expect(fixture.componentInstance.closes.value).toMatch(/^2026-12-(31|30)T\d\d:\d\d$/);
@@ -128,18 +128,19 @@ describe('SeasonAwardsEditComponent', () => {
     expect(store.openVoting).toHaveBeenCalledWith(new Date('2026-12-31T20:00').toISOString());
     expect(closes).not.toBeNull();
 
-    votes.set({ stage: 'Open', openedAt: '2026-12-20T00:00:00Z', closesAt: '2026-12-31T20:00:00Z', awards: [{ name: 'Rookie', candidates: 'Team' }] });
+    votes.set({ stage: 'Open', openedAt: '2026-12-20T00:00:00Z', closesAt: '2026-12-31T20:00:00Z', closedAt: null, isCounted: false, awards: [{ name: 'Rookie', candidates: 'Team' }] });
     fixture.detectChanges();
     expect(el().textContent).toContain('Voting is open until');
     expect(el().querySelector('button[aria-label="Take Rookie off the ballot"]')).toBeNull();
     text('Change the closing time').click();
     expect(store.changeVotingClose).toHaveBeenCalled();
+    spyOn(window, 'confirm').and.returnValue(true);
     text('Close voting now').click();
     expect(store.closeVoting).toHaveBeenCalled();
   });
 
   it('asks before ending the vote, which can not be opened again', () => {
-    votes.set({ stage: 'Open', openedAt: '2026-12-20T00:00:00Z', closesAt: '2026-12-31T20:00:00Z', awards: [{ name: 'Rookie', candidates: 'Team' }] });
+    votes.set({ stage: 'Open', openedAt: '2026-12-20T00:00:00Z', closesAt: '2026-12-31T20:00:00Z', closedAt: null, isCounted: false, awards: [{ name: 'Rookie', candidates: 'Team' }] });
     fixture.detectChanges();
     const confirm = spyOn(window, 'confirm').and.returnValue(false);
 

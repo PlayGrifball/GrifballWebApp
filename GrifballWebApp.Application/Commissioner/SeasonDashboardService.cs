@@ -92,10 +92,11 @@ public class SeasonDashboardService
                 s.Awards.Any(),
                 s.Awards.Where(a => a.IsDraft).Select(a => a.Name).Distinct().Count(),
                 s.Ballots.Any(),
-                s.AwardVotingOpenedAt != null && s.AwardVotingClosedAt == null && s.AwardVotingClosesAt > now ? s.AwardVotingClosesAt : null))
+                s.AwardVotingOpenedAt != null && s.AwardVotingClosedAt == null && s.AwardVotingClosesAt > now ? s.AwardVotingClosesAt : null),
+                s.AwardVotingOpenedAt != null))
             .FirstAsync(ct);
 
-    private sealed record Counts(int Signups, int WillCaptain, int Teams, bool HasTimeslots, bool HasChampions, bool HasAwards, int DraftAwards, bool HasBallots, DateTime? VotingClosesAt);
+    private sealed record Counts(int Signups, int WillCaptain, int Teams, bool HasTimeslots, bool HasChampions, bool HasAwards, int DraftAwards, bool HasBallots, DateTime? VotingClosesAt, bool VotingOpened);
 
     private sealed record MatchState(bool InBracket, bool Decided, bool HasBothTeams, bool HasTime, bool AwaitsSeed);
 
@@ -197,7 +198,8 @@ public class SeasonDashboardService
             [
                 None("Every match has a result", matches.Count(m => m.HasBothTeams && !m.Decided), "without a result", $"/season/{id}?tab=schedule"),
                 Check("Champions recorded", counts.HasChampions, $"/season/{id}?tab=bracket"),
-                Check("Awards set up for voting, or given", counts.HasAwards || counts.HasBallots, $"/seasonAwardsEdit/{id}"),
+                // Done with an award given or drafted, or voting open: awards put to the vote and never opened, or a vote that gave none, leave a season without
+                Check("Awards set up for voting, or given", counts.HasAwards || counts.VotingClosesAt is not null, $"/seasonAwardsEdit/{id}", AwardsMissing(counts)),
             ],
         };
     }
@@ -246,6 +248,10 @@ public class SeasonDashboardService
         => matches.Exists(m => m.HasBothTeams)
             ? [None("Every match has a time", matches.Count(m => m.HasBothTeams && !m.Decided && !m.HasTime), "without a time", $"/season/{seasonID}?tab=schedule")]
             : [];
+
+    /// <summary>Which step of the awards is missing.</summary>
+    private static string AwardsMissing(Counts counts)
+        => !counts.HasBallots ? "no award set up or given" : !counts.VotingOpened ? "voting not opened" : "no award given";
 
     private static SeasonCheckDto Check(string title, bool done, string link, string? detail = null)
         => new() { Title = title, Done = done, Detail = done ? null : detail, Link = link };

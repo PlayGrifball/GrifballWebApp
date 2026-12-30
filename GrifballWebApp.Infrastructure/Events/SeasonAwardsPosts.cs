@@ -65,7 +65,7 @@ public sealed class SeasonAwardsAnnouncementHandler(IDiscordRestClient discord, 
         if (message.Attempts > 1)
         {
             var since = new DateTimeOffset(message.CreatedAt, TimeSpan.Zero).AddSeconds(-5);
-            if (await discord.FindBotPostAsync(channel, x => x.Content.Contains(url, StringComparison.Ordinal) && x.CreatedAt >= since, ct, count: 20) is not null)
+            if (await discord.FindBotPostAsync(channel, x => x.Content == $"{title}: {url}" && x.Embeds.Any(e => e.Description == description) && x.CreatedAt >= since, ct, count: 20) is not null)
                 return OutboxOutcome.Done;
         }
 
@@ -109,20 +109,22 @@ public sealed class AwardVotingAnnouncementHandler(IDiscordRestClient discord, I
             return OutboxOutcome.Done;
         var urls = new UrlService((configuration["BaseUrl"] ?? throw new InvalidOperationException("Missing BaseUrl from configuration")).TrimEnd('/'));
         var ballot = urls.Page($"season/{payload.SeasonId}/vote");
-        // A retry finds the message an earlier try sent
+        var content = $"Voting on {payload.SeasonName}'s awards is open: {ballot}";
+        var description = $"Players of the season: choose the winners of {string.Join(", ", payload.Awards)}.\nVoting closes {payload.ClosesAt.DiscordTimeEmbed()}.";
+        // A retry finds the message an earlier try sent: the same words and the same description (another post about the season has neither)
         if (message.Attempts > 1)
         {
             var since = new DateTimeOffset(message.CreatedAt, TimeSpan.Zero).AddSeconds(-5);
-            if (await discord.FindBotPostAsync(channel, x => x.Content.Contains(ballot, StringComparison.Ordinal) && x.CreatedAt >= since, ct, count: 20) is not null)
+            if (await discord.FindBotPostAsync(channel, x => x.Content == content && x.Embeds.Any(e => e.Description == description) && x.CreatedAt >= since, ct, count: 20) is not null)
                 return OutboxOutcome.Done;
         }
         var embed = new EmbedProperties
         {
             Color = new Color(250, 168, 26),
             Title = $"Vote on {payload.SeasonName}'s awards",
-            Description = $"Players of the season: choose the winners of {string.Join(", ", payload.Awards)}.\nVoting closes {payload.ClosesAt.DiscordTimeEmbed()}.",
+            Description = description,
         };
-        await discord.SendMessageAsync(channel, new MessageProperties().WithContent($"Voting on {payload.SeasonName}'s awards is open: {ballot}")
+        await discord.SendMessageAsync(channel, new MessageProperties().WithContent(content)
             .WithEmbeds([embed]).WithComponents([new ActionRowProperties([new LinkButtonProperties(ballot, "Open the ballot")])]).WithAllowedMentions(AllowedMentionsProperties.None), cancellationToken: ct);
         return OutboxOutcome.Done;
     }

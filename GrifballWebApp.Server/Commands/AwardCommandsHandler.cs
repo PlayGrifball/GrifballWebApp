@@ -87,13 +87,18 @@ public class AwardCommandsHandler
         var request = new SeasonAwardRequestDto { Name = name };
         foreach (var token in winners.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
         {
-            if (await _lookups.Player(token) is int userID)
+            // The season's own team of that exact name first, then a player, then a team the name is part of: a team called Blue is not a player whose gamertag has "blue" in it
+            if (await _lookups.TeamOfSeason(id, token, exact: true) is int exactTeam)
+            {
+                request.Winners.Add(new SeasonAwardWinnerRequestDto { TeamID = exactTeam, Value = value });
+            }
+            else if (await _lookups.Player(token) is int userID)
             {
                 request.Winners.Add(new SeasonAwardWinnerRequestDto { UserID = userID, Value = value });
             }
-            else if (await _lookups.Team(token, SeasonViewer.Staff) is { } team && team.SeasonID == id)
+            else if (await _lookups.TeamOfSeason(id, token) is int team)
             {
-                request.Winners.Add(new SeasonAwardWinnerRequestDto { TeamID = team.TeamID, Value = value });
+                request.Winners.Add(new SeasonAwardWinnerRequestDto { TeamID = team, Value = value });
             }
             else
             {
@@ -107,7 +112,9 @@ public class AwardCommandsHandler
             return;
         }
         await _awards.GiveAsync(id, request);
-        await context.Reply($"The award {name.Trim()} is given, as a draft: /admin awards publish shows it. {EditorUrl(id)}");
+        // Who it went to, as listed: staff see it before they publish
+        var given = (await _awards.GetAsync(id)).Find(a => a.GivenByStaff && string.Equals(a.Name, name.Trim(), StringComparison.OrdinalIgnoreCase));
+        await context.Reply($"The award {name.Trim()} is given, as a draft. Winners: {string.Join(", ", given?.Winners.Select(w => w.Name) ?? [])}. /admin awards publish shows it. {EditorUrl(id)}");
     }
 
     public async Task Remove(IDiscordInteractionContext context, string? season, string name)
@@ -177,10 +184,15 @@ public class AwardCommandsHandler
     }
 
     /// <summary>Closes open voting now and counts it: the winners are drafts for /admin awards publish. No count is shown.</summary>
-    public async Task Close(IDiscordInteractionContext context, string? season)
+    public async Task Close(IDiscordInteractionContext context, string? season, bool confirm = false)
     {
         if (await Season(context, season) is not int id)
             return;
+        if (!confirm)
+        {
+            await context.Reply("This ends the season's vote for good: it can't be opened again, and the votes are counted now. Run the command again with confirm set to True to close it.");
+            return;
+        }
         await _voting.CloseAsync(id);
         await context.Reply("Voting is closed and counted: the winners are drafts, /admin awards publish shows them.");
     }

@@ -26,17 +26,20 @@
       </mat-form-field>
 
       @for (award of v.awards; track award.name) {
-        <fieldset class="hud-panel vote-award" [disabled]="!v.canVote || saving() === award.name">
+        <fieldset class="hud-panel vote-award" [disabled]="!v.canVote">
           <legend class="hud-kicker">{{award.name}} · {{award.candidates === 'Player' ? 'a player' : 'a team'}}</legend>
           <ul class="vote-options">
             @for (option of optionsOf(award); track option.userID ?? 'team' + option.teamID) {
               <li>
-                <mat-radio-button class="vote-option" [name]="award.name" [checked]="isChosen(award, option)" (change)="choose(award, option)">{{option.name}}@if (option.userID != null && option.teamName) { <span class="hud-muted"> ({{option.teamName}})</span>}</mat-radio-button>
+                <mat-radio-button class="vote-option" [name]="award.name" [checked]="shownChoice(award, option)" (change)="pick(award, option)">{{option.name}}@if (option.userID != null && option.teamName) { <span class="hud-muted"> ({{option.teamName}})</span>}</mat-radio-button>
               </li>
             } @empty {
               <li class="hud-muted">Nobody matches.</li>
             }
           </ul>
+          @if (v.canVote) {
+            <button type="button" class="hud-btn hud-btn--primary" [attr.aria-label]="'Save your vote for ' + award.name" [disabled]="!canSave(award) || saving() === award.name" (click)="save(award)">Save vote</button>
+          }
         </fieldset>
       }
     }

@@ -86,9 +86,12 @@ public partial class Season
         return AwardVotingResult.Done;
     }
 
-    /// <summary>Staff close open voting now, and its votes are counted (<see cref="Count"/>).</summary>
+    /// <summary>Staff close open voting now, and its votes are counted (<see cref="Count"/>). Voting past its closing time that the job has not counted is counted too.</summary>
     public AwardVotingResult CloseVoting(DateTime now, VotingRoll roll)
     {
+        // Past its closing time and not counted yet (the job is paused, or failed): staff count it, closed at its closing time as the job does
+        if (CloseVotingIfDue(now, roll))
+            return AwardVotingResult.Done;
         if (VotingStageAt(now) is not AwardVotingStage.Open)
             return AwardVotingResult.NotOpen;
         AwardVotingClosedAt = now;
@@ -162,8 +165,8 @@ public partial class Season
         var tallies = ballot.Votes
             .Where(v => roll.Players.ContainsKey(v.VoterUserID) && v.CandidateUserID is int candidate && roll.Players.ContainsKey(candidate))
             .GroupBy(v => v.CandidateUserID.Value).Select(g => (Candidate: g.Key, Count: g.Count())).ToList();
-        return [.. MostVoted(tallies).Select(user => new SeasonAwardWinner(ballot.Name, roll.Players[user].Name, user, roll.Players[user].Team))
-            .OrderBy(w => w.WinnerName, StringComparer.OrdinalIgnoreCase)];
+        return WithDistinctNames([.. MostVoted(tallies).Select(user => new SeasonAwardWinner(ballot.Name, roll.Players[user].Name, user, roll.Players[user].Team))
+            .OrderBy(w => w.WinnerName, StringComparer.OrdinalIgnoreCase)]);
     }
 
     private static List<SeasonAwardWinner> TeamWinners(SeasonAwardBallot ballot, VotingRoll roll)
@@ -171,8 +174,19 @@ public partial class Season
         var tallies = ballot.Votes
             .Where(v => roll.Players.ContainsKey(v.VoterUserID) && v.CandidateTeamID is int candidate && roll.Teams.ContainsKey(candidate))
             .GroupBy(v => v.CandidateTeamID.Value).Select(g => (Candidate: g.Key, Count: g.Count())).ToList();
-        return [.. MostVoted(tallies).Select(team => new SeasonAwardWinner(ballot.Name, roll.Teams[team].TeamName, null, roll.Teams[team]))
-            .OrderBy(w => w.WinnerName, StringComparer.OrdinalIgnoreCase)];
+        return WithDistinctNames([.. MostVoted(tallies).Select(team => new SeasonAwardWinner(ballot.Name, roll.Teams[team].TeamName, null, roll.Teams[team]))
+            .OrderBy(w => w.WinnerName, StringComparer.OrdinalIgnoreCase)]);
+    }
+
+    /// <summary>Tied winners listed by the same name (gamertags are not unique) get their team's name, and then their number, after it: an award lists each winner once.</summary>
+    private static List<SeasonAwardWinner> WithDistinctNames(List<SeasonAwardWinner> winners)
+    {
+        var named = winners.GroupBy(w => w.WinnerName, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (named.Count == 0)
+            return winners;
+        var withTeam = winners.Select(w => named.Contains(w.WinnerName) && w.Team is not null ? w with { WinnerName = $"{w.WinnerName} ({w.Team.TeamName})" } : w).ToList();
+        var still = withTeam.GroupBy(w => w.WinnerName, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return [.. withTeam.Select(w => still.Contains(w.WinnerName) && w.UserID is int id ? w with { WinnerName = $"{w.WinnerName} #{id}" } : w)];
     }
 
     /// <summary>The candidates with the most votes: all of those tied.</summary>
@@ -181,6 +195,10 @@ public partial class Season
         var most = tallies.Count == 0 ? 0 : tallies.Max(t => t.Count);
         return tallies.Where(t => t.Count == most).Select(t => t.Candidate);
     }
+
+    /// <summary>A team goes (its captain removed, its season's teams copied over): the votes for it go with it, once the count is done. Returns how many.</summary>
+    public int RemoveVotesForTeams(IReadOnlyCollection<int> teamIDs)
+        => _ballots.Sum(b => b.RemoveVotesForTeams(teamIDs));
 
     /// <summary>A user merge: a voter's votes and the votes for them become the user kept's. Returns how many changed; nothing is raised (who
     /// voted for whom is never told).</summary>

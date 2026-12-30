@@ -423,8 +423,9 @@ public class AdminCommands : ApplicationCommandModule<ApplicationCommandContext>
 
         [SubSlashCommand("close", "Close open voting now and count it: the winners become drafts")]
         public Task Close(
-            [SlashCommandParameter(Description = SeasonDescription, AutocompleteProviderType = typeof(StaffSeasonAutocomplete))] string? season = null)
-            => _handler.Close(Context.ToDiscordContext(), season);
+            [SlashCommandParameter(Description = SeasonDescription, AutocompleteProviderType = typeof(StaffSeasonAutocomplete))] string? season = null,
+            [SlashCommandParameter(Description = "True to confirm: the vote ends for good and is counted now")] bool confirm = false)
+            => _handler.Close(Context.ToDiscordContext(), season, confirm);
     }
 
     [SubSlashCommand("lowpriority", "Late League low priority")]

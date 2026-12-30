@@ -93,7 +93,7 @@ public class SeasonAwardVotingDatabaseTests
     {
         var kept = await _context.AddUser("kept", "Kept");
         var time = TimeProvider.System;
-        var merges = new UserMergeService(_context, Substitute.For<ICurrentUserService>(), time);
+        var merges = new UserMergeService(_context, Substitute.For<ICurrentUserService>(), time, new ContextDatabaseLocks(_context));
         var audit = new UserMergeAuditService(_context, time, Substitute.For<ICurrentUserService>());
 
         // Alpha voted for Bravo: merging Alpha into Kept moves the vote, and merging Bravo moves the vote for them

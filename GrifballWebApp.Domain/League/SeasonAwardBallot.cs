@@ -69,6 +69,14 @@ public class SeasonAwardBallot : AuditableEntity
             _votes.Add(SeasonAwardVote.By(this, voterUserID, candidateUserID, candidateTeamID));
     }
 
+    internal int RemoveVotesForTeams(IReadOnlyCollection<int> teamIDs)
+    {
+        var gone = _votes.Where(v => v.CandidateTeamID is int team && teamIDs.Contains(team)).ToList();
+        foreach (var vote in gone)
+            _votes.Remove(vote);
+        return gone.Count;
+    }
+
     /// <summary>A user merge: <paramref name="fromUserID"/>'s vote becomes <paramref name="toUserID"/>'s (theirs stays when they voted too),
     /// and votes for them are for <paramref name="toUserID"/>. Returns how many votes changed.</summary>
     internal int Merge(int fromUserID, int toUserID)

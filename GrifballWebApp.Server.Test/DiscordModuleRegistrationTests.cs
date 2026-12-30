@@ -135,7 +135,8 @@ public class DiscordModuleRegistrationTests
         Assert.That(commands, Is.EqualTo(new[]
         {
             "/admin awards close \"Close open voting now and count it: the winners become drafts\" permissions: default, preconditions: 0"
-                + " [season: String = null \"The season (default: the current one)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
+                + " [season: String = null \"The season (default: the current one)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]"
+                + " [confirm: Boolean = False \"True to confirm: the vote ends for good and is counted now\" autocomplete: none, preconditions: 0]",
             "/admin awards closing \"Change when open voting closes\" permissions: default, preconditions: 0"
                 + " [hours: Int32 \"Hours from now until voting closes\" autocomplete: none, preconditions: 0]"
                 + " [season: String = null \"The season (default: the current one)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
@@ -366,7 +367,7 @@ public class DiscordModuleRegistrationTests
             "/voice optout \"Stop the bot hearing you in voice channels\" permissions: default, preconditions: 0",
             "/vote cast \"Vote on an award, or change your vote (one vote an award, until voting closes)\" permissions: default, preconditions: 0"
                 + " [award: String \"The award, as /vote show lists it\" autocomplete: none, preconditions: 0]"
-                + " [candidate: String \"The player (a gamertag) or the team you choose\" autocomplete: PlayerAutocomplete, preconditions: 0]"
+                + " [candidate: String \"The player (a gamertag) or the team you choose\" autocomplete: AwardCandidateAutocomplete, preconditions: 0]"
                 + " [season: String = null \"The season (default: the current one)\" autocomplete: SeasonAutocomplete, preconditions: 0]",
             "/vote show \"The awards open to your vote, and who you chose\" permissions: default, preconditions: 0"
                 + " [season: String = null \"The season (default: the current one)\" autocomplete: SeasonAutocomplete, preconditions: 0]",

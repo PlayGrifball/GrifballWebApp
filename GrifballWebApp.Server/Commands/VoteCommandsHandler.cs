@@ -4,6 +4,9 @@ using GrifballWebApp.Application.Extensions;
 using GrifballWebApp.Application.Seasons;
 using GrifballWebApp.Domain.League;
 using GrifballWebApp.Infrastructure.Discord;
+using NetCord;
+using NetCord.Rest;
+using NetCord.Services.ApplicationCommands;
 
 namespace GrifballWebApp.Server.Commands;
 
@@ -62,7 +65,11 @@ public class VoteCommandsHandler
         return award.MyTeamID is int team ? award.Options.Find(o => o.UserID is null && o.TeamID == team)?.Name : null;
     }
 
-    /// <summary>The caller's vote on an award: <paramref name="candidate"/> is a player's gamertag, or a team's name for a team's award.</summary>
+    /// <summary>
+    /// The caller's vote on an award. <paramref name="candidate"/> is looked up among the award's own options (what /vote show lists): the name
+    /// typed, or what the autocomplete gives ("user:12" for a player award, "team:3" for a team award; a player's "id:12" too). Never in another
+    /// season's teams, and never a player's ID read as a team's. The reply names the choice.
+    /// </summary>
     public async Task Cast(IDiscordInteractionContext context, string? season, string award, string candidate)
     {
         if (await Start(context, season) is not var (user, seasonID))
@@ -73,26 +80,59 @@ public class VoteCommandsHandler
             await context.Reply($"There is no award called {award.Trim()} open to vote on: /vote show lists them.");
             return;
         }
-        var request = new CastAwardVoteRequestDto { Award = open.Name };
-        if (open.Candidates is AwardCandidates.Player)
+        if (Choice(open, candidate) is not { } option)
         {
-            if (await _lookups.Player(candidate) is not int player)
-            {
-                await context.Reply(PlayerCommandsHandler.NoSuchPlayer);
-                return;
-            }
-            request.UserID = player;
-        }
-        else if (await _lookups.Team(candidate) is { } team && team.SeasonID == seasonID)
-        {
-            request.TeamID = team.TeamID;
-        }
-        else
-        {
-            await context.Reply("I found no single team for that: type the team's name.");
+            await context.Reply(open.Candidates is AwardCandidates.Player ? PlayerCommandsHandler.NoSuchPlayer : "I found no single team for that: pick one of the list, or type the team's name.");
             return;
         }
+        var request = new CastAwardVoteRequestDto { Award = open.Name, UserID = open.Candidates is AwardCandidates.Player ? option.UserID : null, TeamID = open.Candidates is AwardCandidates.Team ? option.TeamID : null };
         await _voting.CastAsync(seasonID, user.UserID, request);
-        await context.Reply($"Your vote for {open.Name} is in. You can change it until voting closes.");
+        await context.Reply($"Your vote for {open.Name} is in: {option.Name}. You can change it until voting closes.");
     }
+
+    /// <summary>The option of the award the typed or picked <paramref name="candidate"/> means: a picked one by its ID, a typed one by its exact name, else the only one it is part of.</summary>
+    public static AwardCandidateDto? Choice(MyAwardBallotDto award, string candidate)
+    {
+        var text = candidate.Trim();
+        var player = award.Candidates is AwardCandidates.Player;
+        var picked = player ? PickedID(text, "user:") ?? PickedID(text, CommandLookups.ChoicePrefix) : PickedID(text, "team:");
+        if (picked is int id)
+            return award.Options.Find(o => player ? o.UserID == id : o.UserID is null && o.TeamID == id);
+        if (text.StartsWith(CommandLookups.ChoicePrefix, StringComparison.Ordinal) || text.StartsWith("user:", StringComparison.Ordinal) || text.StartsWith("team:", StringComparison.Ordinal))
+            return null;
+        var exact = award.Options.FindAll(o => string.Equals(o.Name, text, StringComparison.OrdinalIgnoreCase));
+        if (exact.Count == 1)
+            return exact[0];
+        var part = award.Options.FindAll(o => o.Name.Contains(text, StringComparison.OrdinalIgnoreCase));
+        return exact.Count == 0 && part.Count == 1 ? part[0] : null;
+    }
+
+    private static int? PickedID(string text, string prefix) => text.StartsWith(prefix, StringComparison.Ordinal) && int.TryParse(text[prefix.Length..], out var id) ? id : null;
+}
+
+/// <summary>
+/// The choices of /vote cast's candidate option: the players (or teams) the award picked takes, for the caller's own ballot, filtered by what is typed.
+/// </summary>
+public class AwardCandidateAutocomplete(SeasonAwardVotingService voting, CommandLookups lookups, DiscordCaller caller) : IAutocompleteProvider<AutocompleteInteractionContext>
+{
+    private const int MostChoices = 25;
+
+    public async ValueTask<IEnumerable<ApplicationCommandOptionChoiceProperties>?> GetChoicesAsync(ApplicationCommandInteractionDataOption option,
+        AutocompleteInteractionContext context)
+    {
+        var award = Find(context.Interaction.Data.Options, "award")?.Value;
+        if (award is null || (await caller.AsToolCaller(context.User.Id)).UserID is not int userID
+            || await lookups.Season(Find(context.Interaction.Data.Options, "season")?.Value) is not int seasonID)
+            return [];
+        var ballot = (await voting.GetMineAsync(seasonID, userID)).Awards.Find(a => string.Equals(a.Name, award.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (ballot is null)
+            return [];
+        var text = (option.Value ?? "").Trim();
+        return ballot.Options.Where(o => text.Length == 0 || o.Name.Contains(text, StringComparison.OrdinalIgnoreCase)).Take(MostChoices)
+            .Select(o => new ApplicationCommandOptionChoiceProperties(CommandLookups.ChoiceName(o.TeamName is null || ballot.Candidates is AwardCandidates.Team ? o.Name : $"{o.Name} ({o.TeamName})"),
+                ballot.Candidates is AwardCandidates.Player ? $"user:{o.UserID}" : $"team:{o.TeamID}")).ToList();
+    }
+
+    private static ApplicationCommandInteractionDataOption? Find(IEnumerable<ApplicationCommandInteractionDataOption> options, string name)
+        => options.Select(o => o.Name == name ? o : Find(o.Options ?? [], name)).FirstOrDefault(o => o is not null);
 }

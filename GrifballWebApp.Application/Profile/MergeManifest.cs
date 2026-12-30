@@ -93,6 +93,9 @@ internal sealed class MergeManifestRecorder
         var added = new List<(EntityEntry Entry, MergeManifestEntry Item)>();
         foreach (var entry in _context.ChangeTracker.Entries())
         {
+            // Who voted for whom is never recorded, not even for an undo: the votes move with the merge, and stay with the user kept
+            if (entry.Entity is GrifballWebApp.Domain.League.SeasonAwardVote)
+                continue;
             switch (entry.State)
             {
                 case EntityState.Modified:

@@ -78,6 +78,7 @@ public class ProgramStartupTests
         "GrifballWebApp.Server.Commands.CommandViewButtonInteractions",
         "GrifballWebApp.Server.Commands.CommandViewStringMenuInteractions",
         "GrifballWebApp.Server.Commands.AvailabilityCommands",
+        "GrifballWebApp.Server.Commands.AwardCandidateAutocomplete",
         "GrifballWebApp.Server.Commands.BrowseCommands",
         "GrifballWebApp.Server.Commands.HelpCommands",
         "GrifballWebApp.Server.Commands.LateLeagueCommands",

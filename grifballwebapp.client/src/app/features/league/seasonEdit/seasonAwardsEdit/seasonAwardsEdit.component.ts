@@ -125,7 +125,14 @@ export class SeasonAwardsEditComponent {
       this.store.changeVotingClose(new Date(this.closes.value).toISOString());
   }
 
+  /** Ends the vote for good, so it asks first. */
   closeVoting(): void {
+    if (window.confirm('Close voting now? The votes are counted now, and voting can\'t be opened again.'))
+      this.store.closeVoting();
+  }
+
+  /** Counts voting whose time has passed and nobody has counted (the job is paused or failing). */
+  countVoting(): void {
     this.store.closeVoting();
   }
 

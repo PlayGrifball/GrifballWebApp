@@ -120,7 +120,7 @@ public class AwardCommandsUnitTests : SqliteGrifballContextFixture
         var moved = Staff();
         await Awards().Closing(moved.Context, SeasonName, 24);
         var close = Staff();
-        await Awards().Close(close.Context, SeasonName);
+        await Awards().Close(close.Context, SeasonName, confirm: true);
         var after = Staff();
         await Awards().List(after.Context, SeasonName);
 
@@ -185,9 +185,9 @@ public class AwardCommandsUnitTests : SqliteGrifballContextFixture
         using (Assert.EnterMultipleScope())
         {
             Assert.That(before.Embed().Description, Does.Contain("**MVP** (a player): not voted yet").And.Contain("**Best Team** (a team): not voted yet").And.Contain("Voting closes <t:"));
-            Assert.That(Said(forPlayer), Is.EqualTo("Your vote for MVP is in. You can change it until voting closes."));
-            Assert.That(Said(forTeam), Does.StartWith("Your vote for Best Team is in."));
-            Assert.That(Said(changed), Does.StartWith("Your vote for MVP is in."));
+            Assert.That(Said(forPlayer), Is.EqualTo("Your vote for MVP is in: Bravo. You can change it until voting closes."));
+            Assert.That(Said(forTeam), Does.StartWith("Your vote for Best Team is in: Red."));
+            Assert.That(Said(changed), Does.StartWith("Your vote for MVP is in: Alpha."));
             Assert.That(after.Embed().Description, Does.Contain("**MVP** (a player): Alpha").And.Contain("**Best Team** (a team): Red"));
         }
     }
@@ -208,7 +208,7 @@ public class AwardCommandsUnitTests : SqliteGrifballContextFixture
         {
             Assert.That(Said(noAward), Does.StartWith("There is no award called Rookie open to vote on"));
             Assert.That(Said(noPlayer), Is.EqualTo(PlayerCommandsHandler.NoSuchPlayer));
-            Assert.That(Said(noTeam), Is.EqualTo("I found no single team for that: type the team's name."));
+            Assert.That(Said(noTeam), Is.EqualTo("I found no single team for that: pick one of the list, or type the team's name."));
         }
     }
 
@@ -234,7 +234,7 @@ public class AwardCommandsUnitTests : SqliteGrifballContextFixture
         var bravo = await Db.Users.AsNoTracking().SingleAsync(u => u.UserName == "Bravo" || u.DisplayName == "Bravo");
         // A player picked from the list arrives as id:<userID>: for a team award that must not be read as a team's ID
         var clash = Player(1);
-        await Votes().Cast(clash.Context, SeasonName, "Best Team",  id:{bravo.Id}");
+        await Votes().Cast(clash.Context, SeasonName, "Best Team", $"id:{bravo.Id}");
         var typed = Player(1);
         await Votes().Cast(typed.Context, SeasonName, "Best Team", "Blue");
 

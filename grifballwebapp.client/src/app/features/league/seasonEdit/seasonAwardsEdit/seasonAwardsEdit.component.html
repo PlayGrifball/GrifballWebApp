@@ -45,7 +45,14 @@
           <p role="status">Voting is open until {{v.closesAt | date: 'MMM d, y, h:mm a'}}.</p>
         }
         @default {
-          <p role="status">Voting closed {{v.closesAt | date: 'MMM d, y, h:mm a'}}: its winners are below as drafts, for you to publish.</p>
+          @if (v.isCounted) {
+            <p role="status">Voting closed {{v.closedAt | date: 'MMM d, y, h:mm a'}}. The winners are below as drafts, for you to publish; an award nobody voted for has none (give it by hand).</p>
+          } @else {
+            <p role="status">Voting's time was up {{v.closedAt | date: 'MMM d, y, h:mm a'}} and its votes are not counted yet.</p>
+            <div class="hud-actions">
+              <button type="button" class="hud-btn hud-btn--primary" [disabled]="busy()" (click)="countVoting()">Count the votes</button>
+            </div>
+          }
         }
       }
 

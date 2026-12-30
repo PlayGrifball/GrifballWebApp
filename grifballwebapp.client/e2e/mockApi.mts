@@ -1102,7 +1102,7 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
         { name: 'Best Team', candidates: 'Team', myUserID: null, myTeamID: null, options: [{ userID: null, teamID: 1, name: 'Red Rampage', teamName: null }] },
       ],
     }),
-    '/api/seasons/12/awards/voting': answer('getSeasonAwardVoting', { stage: 'Open', openedAt: '2026-12-20T00:00:00Z', closesAt: '2026-12-31T20:00:00Z', awards: [{ name: 'MVP', candidates: 'Player' }, { name: 'Best Team', candidates: 'Team' }] }),
+    '/api/seasons/12/awards/voting': answer('getSeasonAwardVoting', { stage: 'Open', openedAt: '2026-12-20T00:00:00Z', closesAt: '2026-12-31T20:00:00Z', closedAt: null, isCounted: false, awards: [{ name: 'MVP', candidates: 'Player' }, { name: 'Best Team', candidates: 'Team' }] }),
     // The awards editor (/seasonAwardsEdit/12): a published and a draft award staff gave, the archive's, and a suggestion
     '/api/seasons/12/awards/staff': answer('getStaffSeasonAwards', [
       { name: 'MVP', isPublished: true, givenByStaff: true, winners: [{ userID: 7, teamID: 1, name: 'Plasma Pete', teamName: 'Red Rampage', value: null }] },

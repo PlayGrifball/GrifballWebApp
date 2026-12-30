@@ -36,13 +36,15 @@ public class UserMergeService : IUserMergeService
     private readonly IApplicationDbContext _context;
     private readonly TimeProvider _time;
     private readonly ICurrentUserService _currentUser;
+    private readonly Database.IDatabaseLocks? _locks;
     /// <summary>The merge in progress: every SaveChanges of it goes through this, so the audit record has all it changed.</summary>
     private MergeManifestRecorder _recorder = null!;
 
     /// <summary><paramref name="currentUser"/> is who a merge is audited as triggered by, when its options name nobody.
     /// A personal access token may merge, as its user: the audit record and Undo are the safety net.</summary>
-    public UserMergeService(IApplicationDbContext context, ICurrentUserService currentUser, TimeProvider? time = null)
+    public UserMergeService(IApplicationDbContext context, ICurrentUserService currentUser, TimeProvider? time = null, Database.IDatabaseLocks? locks = null)
     {
+        _locks = locks;
         _context = context;
         _time = time ?? TimeProvider.System;
         _currentUser = currentUser;
@@ -107,9 +109,7 @@ public class UserMergeService : IUserMergeService
         // So are a season's awards: what the player won, whichever account (their user key is restricted too)
         foreach (var season in await _context.Seasons.WithAwards().Where(s => s.Awards.Any(a => a.UserID == mergeFromId)).ToListAsync(ct))
             season.MergeAwards(mergeFromId, mergeToId);
-        // And the votes on awards: a voter's, and those for them (their user keys are restricted too); nobody is told which
-        foreach (var season in await _context.Seasons.WithVoting().Where(s => s.Ballots.Any(b => b.Votes.Any(v => v.VoterUserID == mergeFromId || v.CandidateUserID == mergeFromId))).ToListAsync(ct))
-            season.MergeVotes(mergeFromId, mergeToId);
+        await MergeVotes(mergeFromId, mergeToId, ct);
 
         // Historical stats and championships: their foreign keys to the user are restricted, so they move
         // before the source is deleted (a merge that would leave them on a deleted source was refused above).
@@ -214,6 +214,22 @@ public class UserMergeService : IUserMergeService
             user.UntieXbox();
         else
             user.UnlinkDiscord();
+    }
+
+    /// <summary>
+    /// The votes on awards: a voter's, and those for them (their user keys are restricted too). Each season that has a ballot is locked first, in
+    /// order, as its votes and count are (a vote cast meanwhile by the user going would block deleting them), and nobody is told which
+    /// vote moved: no table summary, count or wording of the merge says so, and the manifest keeps none (see MergeManifestRecorder).
+    /// </summary>
+    private async Task MergeVotes(int mergeFromId, int mergeToId, CancellationToken ct)
+    {
+        foreach (var seasonID in await _context.Seasons.Where(s => s.Ballots.Any()).OrderBy(s => s.SeasonID).Select(s => s.SeasonID).ToListAsync(ct))
+        {
+            if (_locks is not null)
+                await _locks.LockSeasonRowAsync(seasonID, ct);
+            var season = await _context.Seasons.WithVoting().FirstAsync(s => s.SeasonID == seasonID, ct);
+            season.MergeVotes(mergeFromId, mergeToId);
+        }
     }
 
     /// <summary>Why a merge with the default options would be refused (different teams in a season, clashing stats, both

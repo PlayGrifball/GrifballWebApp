@@ -43,7 +43,7 @@ public class SeasonStaffAwardTests
             Assert.That(season.Awards.OrderBy(a => a.Position).Select(a => a.Position), Is.EqualTo(new List<int> { 1, 2, 3 }));
             var mvp = season.Awards.Single(a => a.Name == "MVP");
             Assert.That((mvp.UserID, mvp.TeamID, mvp.Value), Is.EqualTo(((int?)1, (int?)4, "12")));
-            Assert.That(Events(season).OfType<SeasonAwardsChanged>().Select(e => e.UserIDs), Is.EqualTo(new List<List<int>> { new() { 1 }, new() { 2, 3 } }));
+            Assert.That(Events(season).OfType<SeasonAwardsChanged>().SelectMany(e => e.UserIDs ?? []), Is.Empty, "Drafts are staff's: no player is named to the public live topics");
         }
     }
 
@@ -159,7 +159,7 @@ public class SeasonStaffAwardTests
             Assert.That(result, Is.EqualTo(SeasonAwardResult.Done));
             Assert.That(Listed(season), Is.EqualTo(new List<string> { "MVP: A", "Rookie: D" }));
             Assert.That(season.Awards.Select(a => a.Position).Order(), Is.EqualTo(new List<int> { 1, 2 }));
-            Assert.That(Events(season).OfType<SeasonAwardsChanged>().Single().UserIDs, Is.EquivalentTo(new List<int> { 2, 3 }));
+            Assert.That(Events(season).OfType<SeasonAwardsChanged>().Single().UserIDs ?? [], Is.Empty, "A draft was taken away: no player is named");
             Assert.That(season.RemoveAward("Best Duo"), Is.EqualTo(SeasonAwardResult.NoSuchAward));
         }
     }

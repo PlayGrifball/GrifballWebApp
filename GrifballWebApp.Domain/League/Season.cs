@@ -605,7 +605,7 @@ public partial class Season : AuditableEntity
         var rows = winners.Select(w => NewRow(name, w, isDraft: true)).ToList();
         blocks.Add(rows);
         Renumber(blocks);
-        Raise(new SeasonAwardsChanged(this, UsersOf(rows)));
+        Raise(new SeasonAwardsChanged(this));
     }
 
     /// <summary>Staff change the award <paramref name="currentName"/> they gave: its name and its winners as listed (a winner kept
@@ -623,7 +623,7 @@ public partial class Season : AuditableEntity
             return SeasonAwardResult.NameTaken;
 
         var published = !block[0].IsDraft;
-        var users = UsersOf(block).ToList();
+        var users = PublishedUsersOf(block).ToList();
         var left = block.ToList();
         var rows = new List<SeasonAward>();
         foreach (var winner in winners)
@@ -646,7 +646,7 @@ public partial class Season : AuditableEntity
         blocks[blocks.IndexOf(block)] = rows;
         Renumber(blocks);
         // Always said: what changed is written (an unchanged row writes nothing), and a page showing it reads it again
-        Raise(new SeasonAwardsChanged(this, [.. users.Concat(UsersOf(rows)).Distinct()]));
+        Raise(new SeasonAwardsChanged(this, [.. users.Concat(PublishedUsersOf(rows)).Distinct()]));
         return SeasonAwardResult.Done;
     }
 
@@ -661,7 +661,7 @@ public partial class Season : AuditableEntity
             _awards.Remove(row);
         blocks.Remove(block);
         Renumber(blocks);
-        Raise(new SeasonAwardsChanged(this, UsersOf(block)));
+        Raise(new SeasonAwardsChanged(this, PublishedUsersOf(block)));
         return SeasonAwardResult.Done;
     }
 
@@ -681,7 +681,7 @@ public partial class Season : AuditableEntity
         }
         ordered.AddRange(blocks.Where(b => !ordered.Contains(b)));
         if (Renumber(ordered))
-            Raise(new SeasonAwardsChanged(this, UsersOf(ordered.SelectMany(b => b))));
+            Raise(new SeasonAwardsChanged(this, PublishedUsersOf(ordered.SelectMany(b => b))));
         return SeasonAwardResult.Done;
     }
 
@@ -719,6 +719,9 @@ public partial class Season : AuditableEntity
         => names is null or { Count: 0 } || names.Any(block[0].IsNamed);
 
     private static List<int> UsersOf(IEnumerable<SeasonAward> rows) => [.. rows.Where(r => r.UserID is not null).Select(r => r.UserID!.Value).Distinct()];
+
+    /// <summary>The players of the published rows: only a published award is on a profile, so only theirs are told to the live topics (a draft is staff's, and the topics of players are public).</summary>
+    private static List<int> PublishedUsersOf(IEnumerable<SeasonAward> rows) => UsersOf(rows.Where(r => !r.IsDraft));
 
     /// <summary>The awards staff gave, an award each (its winners in their order), in the order they are listed.</summary>
     private List<List<SeasonAward>> HandBlocks()

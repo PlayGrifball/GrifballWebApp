@@ -45,8 +45,8 @@ export class AwardVotingStore {
     liveReload(() => this.seasonID.value() ? [LiveTopics.season(this.seasonID.value()!)] : [], () => this.load.reload());
   }
 
-  /** Votes on <award> for the player or team <option>, or changes the vote. */
-  cast(award: MyAwardBallotDto, option: AwardCandidateDto): void {
+  /** Votes on <award> for the player or team <option>, or changes the vote; <done> is told whether it was saved. */
+  cast(award: MyAwardBallotDto, option: AwardCandidateDto, done?: (saved: boolean) => void): void {
     const seasonID = this.seasonID.value();
     if (!seasonID)
       return;
@@ -57,10 +57,12 @@ export class AwardVotingStore {
         this._saving.set(null);
         this.snackbar.open(`Your vote for ${award.name} is in`);
         this.load.reload();
+        done?.(true);
       },
       error: (err: HttpErrorResponse) => {
         this._saving.set(null);
         this.snackbar.open(errorText(err, 'Something went wrong, try again'));
+        done?.(false);
       },
     });
   }

@@ -185,6 +185,10 @@ public class EventOrganizerService
 
         if (dto.CopyTeams)
         {
+            // The teams it has now go: voting open, or an award that names one, keeps them (votes counted already go with them)
+            if (await GrifballWebApp.Application.Teams.TeamRemoval.WhyNotAsync(_context, season.SeasonID, null, "a team of this season", ct) is { } why)
+                throw new SeasonRefusedException(why, StatusCodes.Status409Conflict);
+            await GrifballWebApp.Application.Teams.TeamRemoval.DropVotesAsync(_context, season.SeasonID, null, ct);
             var captains = season.CopyTeamsFrom(copyFrom);
             await _context.SaveChangesAsync(ct);
             foreach (var (team, captainUserID) in captains)

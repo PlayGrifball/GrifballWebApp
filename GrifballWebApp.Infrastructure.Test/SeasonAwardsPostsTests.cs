@@ -1,6 +1,7 @@
 using System.Text.Json;
 using DiscordInterface.Generated;
 using GrifballWebApp.Application.Discord;
+using GrifballWebApp.Application.Extensions;
 using GrifballWebApp.Application.DomainEvents;
 using GrifballWebApp.Application.Outbox;
 using GrifballWebApp.Domain.League;
@@ -57,16 +58,6 @@ public class SeasonAwardsPostsTests : SqliteContextFixture
         CreatedAt = Now,
     };
 
-    private void BotPosted(string content)
-    {
-        var message = Substitute.For<IDiscordRestMessage>();
-        message.Id.Returns(55UL);
-        message.Author.Id.Returns(BotId);
-        message.Content.Returns(content);
-        message.CreatedAt.Returns(new DateTimeOffset(Now).AddSeconds(2));
-        _discord.GetMessagesAsync(EventsChannel, Arg.Any<PaginationProperties<ulong>>(), Arg.Any<RestRequestProperties>())
-            .Returns(_ => new[] { message }.ToAsyncEnumerable());
-    }
 
     private void BotPostedWith(string content, string description)
     {
@@ -184,7 +175,7 @@ public class SeasonAwardsPostsTests : SqliteContextFixture
     [Test]
     public async Task AwardsRetried_WhoseEarlierTrySent_SendNothingMore()
     {
-        BotPosted("Winter awards: https://grif.test/season/12");
+        BotPostedWith("Winter awards: https://grif.test/season/12", "x");
 
         var outcome = await AwardsHandler().HandleAsync(Message(EventsOutbox.SeasonAwards, new SeasonAwardsAnnouncement(12, "Winter", ["x"]), attempts: 2), Context, CancellationToken.None);
 
@@ -213,7 +204,7 @@ public class SeasonAwardsPostsTests : SqliteContextFixture
         await _discord.Received(1).SendMessageAsync(EventsChannel, Arg.Any<MessageProperties>(), Arg.Any<RestRequestProperties>(), Arg.Any<CancellationToken>());
         _discord.ClearReceivedCalls();
 
-        BotPosted("Voting on Winter's awards is open: https://grif.test/season/12/vote");
+        BotPostedWith("Voting on Winter's awards is open: https://grif.test/season/12/vote", $"Players of the season: choose the winners of MVP.\nVoting closes {Now.AddDays(2).DiscordTimeEmbed()}.");
         await VotingHandler().HandleAsync(Message(EventsOutbox.AwardVoting, payload, attempts: 2), Context, CancellationToken.None);
 
         await _discord.DidNotReceiveWithAnyArgs().SendMessageAsync(default, default!, default, default);

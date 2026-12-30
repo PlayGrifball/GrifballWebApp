@@ -11,9 +11,19 @@ export interface AwardVotingDto {
   awards: Array<AwardBallotDto>;
 
   /**
+   * When voting closed: its closing time, or the moment staff closed it early; null while it is open or before it opens.
+   */
+  closedAt: string | null;
+
+  /**
    * When voting closes by itself (open voting: staff may change it); null before it opens.
    */
   closesAt: string | null;
+
+  /**
+   * Voting is closed and its votes are counted: the winners are drafts. False while the closing time has passed but nobody has counted yet (staff may).
+   */
+  isCounted: boolean;
   openedAt: string | null;
 
   /**

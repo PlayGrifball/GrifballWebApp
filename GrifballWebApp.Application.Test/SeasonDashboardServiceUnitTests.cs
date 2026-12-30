@@ -343,7 +343,7 @@ internal sealed class SeasonDashboardServiceUnitTests : ApplicationDbContextTest
         {
             Assert.That(season!.Stage, Is.EqualTo(SeasonStage.Ended));
             Assert.That(season.NextLabel, Is.Null);
-            Assert.That(Checks(season), Is.EqualTo(new[] { ("Every match has a result", false, (string?)"1 without a result"), ("Champions recorded", false, null), ("Awards set up for voting, or given", false, null) }));
+            Assert.That(Checks(season), Is.EqualTo(new[] { ("Every match has a result", false, (string?)"1 without a result"), ("Champions recorded", false, null), ("Awards set up for voting, or given", false, "no award set up or given") }));
         }
     }
 
@@ -352,7 +352,7 @@ internal sealed class SeasonDashboardServiceUnitTests : ApplicationDbContextTest
     {
         var added = await AddSeason(-200);
         var user = await SignUp(added, "Seven");
-        Assert.That(Checks((await Get())!).Last(), Is.EqualTo(("Awards set up for voting, or given", false, (string?)null)));
+        Assert.That(Checks((await Get())!).Last(), Is.EqualTo(("Awards set up for voting, or given", false, (string?)"no award set up or given")));
 
         var loaded = await Context.Seasons.WithAwards().SingleAsync(s => s.SeasonID == added.SeasonID);
         loaded.GiveAward("MVP", [new SeasonAwardWinner("MVP", "Seven", user.Id, null)]);

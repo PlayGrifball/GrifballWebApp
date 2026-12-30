@@ -16849,7 +16849,9 @@
       "AwardVotingDto": {
         "required": [
           "awards",
+          "closedAt",
           "closesAt",
+          "isCounted",
           "openedAt",
           "stage"
         ],
@@ -16873,6 +16875,16 @@
             "description": "When voting closes by itself (open voting: staff may change it); null before it opens.",
             "format": "date-time",
             "nullable": true
+          },
+          "closedAt": {
+            "type": "string",
+            "description": "When voting closed: its closing time, or the moment staff closed it early; null while it is open or before it opens.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "isCounted": {
+            "type": "boolean",
+            "description": "Voting is closed and its votes are counted: the winners are drafts. False while the closing time has passed but nobody has counted yet (staff may)."
           },
           "awards": {
             "type": "array",

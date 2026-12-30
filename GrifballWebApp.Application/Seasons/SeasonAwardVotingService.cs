@@ -39,6 +39,8 @@ public class SeasonAwardVotingService
             Stage = season.VotingStageAt(Now),
             OpenedAt = season.AwardVotingOpenedAt,
             ClosesAt = season.AwardVotingClosesAt,
+            ClosedAt = season.AwardVotingClosedAt ?? (season.VotingIsDue(Now) ? season.AwardVotingClosesAt : null),
+            IsCounted = season.AwardVotingClosedAt is not null,
             Awards = [.. season.Ballots.OrderBy(b => b.Position).Select(b => new AwardBallotDto { Name = b.Name, Candidates = b.Candidates })],
         };
     }
@@ -97,11 +99,13 @@ public class SeasonAwardVotingService
             .Where(s => s.AwardVotingOpenedAt != null && s.AwardVotingClosedAt == null && s.AwardVotingClosesAt <= now)
             .Select(s => s.SeasonID).ToListAsync(ct);
         var closed = 0;
+        var failures = new List<Exception>();
         foreach (var seasonID in due)
         {
-            // Under the lock the season is read again: staff may have closed it, or moved its closing time, meanwhile
-            await using (var transaction = await LockAsync(seasonID, ct))
+            try
             {
+                // Under the lock the season is read again: staff may have closed it, or moved its closing time, meanwhile
+                await using var transaction = await LockAsync(seasonID, ct);
                 var season = await LoadAsync(seasonID, ct);
                 if (season.CloseVotingIfDue(now, await RollAsync(seasonID, ct)))
                 {
@@ -110,8 +114,15 @@ public class SeasonAwardVotingService
                     closed++;
                 }
             }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                // One season that can't be counted doesn't keep the others waiting: the job reports it once the rest are done
+                failures.Add(new InvalidOperationException($"Season {seasonID}'s award voting could not be counted", e));
+            }
             _context.ChangeTracker.Clear();
         }
+        if (failures.Count > 0)
+            throw new AggregateException("Award voting could not be counted", failures);
         return closed;
     }
 

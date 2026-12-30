@@ -25,7 +25,7 @@ public class VoteCommands : ApplicationCommandModule<ApplicationCommandContext>
     [SubSlashCommand("cast", "Vote on an award, or change your vote (one vote an award, until voting closes)")]
     public Task Cast(
         [SlashCommandParameter(Description = "The award, as /vote show lists it")] string award,
-        [SlashCommandParameter(Description = "The player (a gamertag) or the team you choose", AutocompleteProviderType = typeof(PlayerAutocomplete))] string candidate,
+        [SlashCommandParameter(Description = "The player (a gamertag) or the team you choose", AutocompleteProviderType = typeof(AwardCandidateAutocomplete))] string candidate,
         [SlashCommandParameter(Description = SeasonDescription, AutocompleteProviderType = typeof(SeasonAutocomplete))] string? season = null)
         => _handler.Cast(Context.ToDiscordContext(), season, award, candidate);
 }

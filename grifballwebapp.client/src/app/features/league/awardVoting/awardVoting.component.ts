@@ -8,6 +8,11 @@ import type { AwardCandidateDto, MyAwardBallotDto } from '@api/models';
 import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
 import { AwardVotingStore } from './awardVoting.store';
 
+/** Whether two options are the same player or team. */
+function sameOption(a: AwardCandidateDto, b: AwardCandidateDto): boolean {
+  return a.userID === b.userID && a.teamID === b.teamID;
+}
+
 /** Whether an option is the player's choice on the award: the player or the team they chose. */
 export function isChosen(award: MyAwardBallotDto, option: AwardCandidateDto): boolean {
   return award.candidates === 'Player' ? award.myUserID != null && award.myUserID === option.userID : award.myTeamID != null && award.myTeamID === option.teamID;
@@ -47,14 +52,40 @@ export class AwardVotingComponent {
 
   isChosen = isChosen;
 
+  /** What the player has picked but not saved yet, by award: a pick is only a pick until Save, so moving through the options with the keys casts nothing. */
+  private readonly picks = signal<Record<string, AwardCandidateDto>>({});
+
+  /** Whether <option> is the one shown as chosen: the pick, else the saved vote. */
+  shownChoice(award: MyAwardBallotDto, option: AwardCandidateDto): boolean {
+    const pick = this.picks()[award.name];
+    return pick ? sameOption(pick, option) : isChosen(award, option);
+  }
+
+  pick(award: MyAwardBallotDto, option: AwardCandidateDto): void {
+    this.picks.update(picks => ({ ...picks, [award.name]: option }));
+  }
+
+  /** Something is picked that is not the saved vote already. */
+  canSave(award: MyAwardBallotDto): boolean {
+    const pick = this.picks()[award.name];
+    return !!pick && !isChosen(award, pick);
+  }
+
+  /** Casts the pick; refused, the page shows the saved vote again. */
+  save(award: MyAwardBallotDto): void {
+    const pick = this.picks()[award.name];
+    if (!pick)
+      return;
+    this.store.cast(award, pick, saved => {
+      if (!saved)
+        this.picks.update(picks => Object.fromEntries(Object.entries(picks).filter(([name]) => name !== award.name)));
+    });
+  }
+
   /** The options of an award that match what is typed. */
   optionsOf(award: MyAwardBallotDto): AwardCandidateDto[] {
     const text = this.filter().trim().toLowerCase();
     return text ? award.options.filter(o => o.name.toLowerCase().includes(text)) : award.options;
-  }
-
-  choose(award: MyAwardBallotDto, option: AwardCandidateDto): void {
-    this.store.cast(award, option);
   }
 
   setFilter(event: Event): void {
