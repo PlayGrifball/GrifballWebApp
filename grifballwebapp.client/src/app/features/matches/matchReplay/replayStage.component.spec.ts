@@ -100,7 +100,7 @@ describe('ReplayStageComponent', () => {
     canvas().focus();
     expect((await key('Space')).defaultPrevented).toBeTrue();
     expect(playback.playing()).toBeTrue();
-    expect((await key('KeyP')).defaultPrevented).toBeFalse();
+    expect((await key('KeyT')).defaultPrevented).toBeFalse();
     // Held, it asks once
     await key('Space', { repeat: true });
     expect(playback.playing()).toBeTrue();

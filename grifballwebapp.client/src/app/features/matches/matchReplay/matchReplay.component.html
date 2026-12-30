@@ -56,6 +56,10 @@
               @if (view() === 'theater') {
                 <app-replay-choices of="court" />
                 <app-replay-choices of="outlines" />
+                <app-replay-choices of="pose" />
+                @if (lights()) {
+                  <app-replay-light />
+                }
                 <span class="mr-hint mr-spartans" aria-live="polite">{{spartansTold()}}</span>
                 @if (courtDropped()) {
                   <span class="mr-hint mr-court-dropped">The map itself needs more graphics memory than this browser has: shown on the plain court.</span>

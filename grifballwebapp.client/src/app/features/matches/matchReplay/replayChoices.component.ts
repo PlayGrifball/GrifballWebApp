@@ -3,7 +3,7 @@ import { cameras } from './replayKeys';
 import { ReplayPlayback, replaySpeeds } from './replayPlayback';
 
 /** What there is to choose of the replay's view. */
-export type ReplayChoice = 'view' | 'camera' | 'speed' | 'court' | 'outlines' | 'sound' | 'shown' | 'marks' | 'events';
+export type ReplayChoice = 'view' | 'camera' | 'speed' | 'court' | 'outlines' | 'sound' | 'shown' | 'marks' | 'events' | 'light' | 'pose';
 
 interface ChoiceOption { name: string, on: boolean, choose: () => void }
 
@@ -33,14 +33,16 @@ export class ReplayChoicesComponent {
 }
 
 const labels: Record<ReplayChoice, string> = {
-  view: 'View', camera: 'Camera', speed: 'Playback speed', court: 'Court', outlines: 'Outlines', sound: 'Sound', shown: 'Shown on the court', marks: 'In the picture', events: 'Jump to',
+  view: 'View', camera: 'Camera', speed: 'Playback speed', court: 'Court', outlines: 'Outlines', sound: 'Sound', shown: 'Shown on the court', marks: 'In the picture', events: 'Jump to', light: 'Light', pose: 'Pose',
 };
 
 const choices: Record<ReplayChoice, (playback: ReplayPlayback) => ChoiceOption[]> = {
   view: playback => ([['2d', '2D'], ['3d', '3D'], ['theater', 'Theater']] as const).map(([view, name]) => ({ name, on: playback.view() === view, choose: () => playback.view.set(view) })),
   camera: playback => cameras.map(({ mode, name }) => ({ name, on: playback.camera() === mode, choose: () => playback.hold(mode) })),
   speed: playback => replaySpeeds.map(speed => ({ name: `${speed}×`, on: playback.speed() === speed, choose: () => playback.speed.set(speed) })),
-  court: playback => ([['real', 'Real map'], ['plain', 'Plain court']] as const).map(([map, name]) => ({ name, on: playback.map() === map, choose: () => playback.chooseMap(map) })),
+  court: playback => ([['real', 'Real map'], ['none', 'No map'], ['plain', 'Plain court']] as const).map(([map, name]) => ({ name, on: playback.map() === map, choose: () => playback.chooseMap(map) })),
+  light: playback => ([['game', 'The game\'s'], ['day', 'Day'], ['sunset', 'Sunset'], ['night', 'Night']] as const).map(([light, name]) => ({ name, on: playback.light() === light, choose: () => playback.chooseLight(light) })),
+  pose: playback => [{ name: 'Pose a Spartan', on: playback.posing(), choose: () => playback.pose(!playback.posing()) }],
   outlines: playback => ([[true, 'Outlines on'], [false, 'Outlines off']] as const).map(([on, name]) => ({ name, on: playback.outlines() === on, choose: () => playback.chooseOutlines(on) })),
   sound: playback => ([[true, 'Sound on'], [false, 'Sound off']] as const).map(([on, name]) => ({ name, on: playback.sound() === on, choose: () => playback.chooseSound(on) })),
   shown: ({ names, trails }) => ([['Names', names], ['Trails', trails]] as const).map(([name, shown]) => ({ name, on: shown(), choose: () => shown.set(!shown()) })),
