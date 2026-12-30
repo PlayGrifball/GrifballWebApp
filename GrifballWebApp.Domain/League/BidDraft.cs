@@ -52,7 +52,9 @@ public sealed record BidMoney(int Budget, int Spent, int BidsOut, int PlacesLeft
 /// and its price is kept on the pick (<see cref="TeamPlayer.WinningBid"/>). A captain can't spend the money they need for
 /// their other places. Changed under the season's draft lock, its teams loaded with their rosters.
 /// </summary>
+// Gives the teams their money (Team.GiveDraftMoney), which only its rules may set
 [AggregateRoot]
+[AggregateAccess(typeof(Team))]
 public class BidDraft : RaisesDomainEvents
 {
     /// <summary>The rules until staff change them: the league's 2025 bid seasons', with five minutes a bid.</summary>
