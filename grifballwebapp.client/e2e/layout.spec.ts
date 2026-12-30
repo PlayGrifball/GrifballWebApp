@@ -116,6 +116,8 @@ const PAGES: PageCase[] = [
     parts: ['text:.season-head h1', ...TABS, 'app-match-calendar', '.sched-week'] },
   { name: 'season-bracket-commissioner', sheet: 'season-bracket', path: '/season/12?tab=bracket', role: 'admin', ready: '.brackets-viewer .match',
     parts: ['text:.season-head h1', ...TABS, '.bracket-box'] },
+  { name: 'draft-board-over', sheet: 'draft-board', path: '/season/12/draft', role: 'admin', ready: 'app-team-builder .draft-over',
+    parts: ['text:app-team-builder h1', 'app-team-builder .draft-over'] },
   { name: 'draft-board-commissioner', sheet: 'draft-board', path: '/season/13/draft', role: 'admin', ready: 'app-team-builder .player-pool-item',
     parts: ['text:app-team-builder h1'] },
   { name: 'season-archive', path: '/season/5', role: 'player', ready: 'app-season-player-stats tbody tr',

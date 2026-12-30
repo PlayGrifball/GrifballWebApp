@@ -1015,6 +1015,10 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
     '/api/teams/1/roster/changes': answer('getRosterChanges', [...rosterChanges,
       { teamID: 1, teamName: 'Red Rampage', userID: 121, gamertag: 'Wraith Wendy', at: '2026-09-28T21:00:00Z', joinedBy: null, leftBecause: 'Traded' }]),
     '/api/seasons/12/draft/player-pool': answer('getPlayerPool', draftPool),
+    // Autumn Brawl's draft is over: its board says so and shows no pool or suggested picks
+    '/api/seasons/12/draft/teams': answer('getTeams', draftTeams),
+    '/api/seasons/12/draft/captains/locked': answer('areCaptainsLocked', true),
+    '/api/seasons/12/draft/over': answer('isDraftOver', true),
     '/api/teams/1/matches': answer('matches', [
               { seasonMatchID: 21, scheduledTime: '2026-10-21T23:00:00Z', bestOf: 3, score: 2, result: 'Won', otherTeamID: 3, otherTeamName: 'Hammer Bros', otherScore: 1, otherResult: 'Loss', playoffs: false, timesRescheduled: 1 },
               { seasonMatchID: 31, scheduledTime: '2026-10-30T23:00:00Z', bestOf: 3, score: null, result: null, otherTeamID: 2, otherTeamName: 'Blue Bombers', otherScore: null, otherResult: null, playoffs: false, timesRescheduled: 0 },
