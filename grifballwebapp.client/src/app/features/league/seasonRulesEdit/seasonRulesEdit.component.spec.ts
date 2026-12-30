@@ -213,6 +213,52 @@ describe('SeasonRulesEditComponent', () => {
     expect(component.shown()).toBe(text('Typed'));
   });
 
+  it('keeps the notice and the rules read through a second visitor answer in a row, so a copy still asks before replacing them', async () => {
+    await open(draft);
+    await changedElsewhere({ ...none });
+    expect(element().querySelector('.rules-unreadable')).not.toBeNull();
+
+    // The second change: while its read is on its way, nothing about the page changes
+    jasmine.clock().install();
+    try {
+      watchers.at(-1)!({ topic: 'season:12' });
+      jasmine.clock().tick(10_000);
+    } finally {
+      jasmine.clock().uninstall();
+    }
+    fixture.detectChanges();
+    const second = http.expectOne('/api/seasons/12/rules');
+    expect(element().querySelector('.rules-unreadable')).not.toBeNull();
+    expect(element().textContent).not.toContain('Nothing is written yet');
+    expect(component.rules()?.content).toBe(text('Test draft'));
+
+    second.flush({ ...none });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(element().querySelector('.rules-unreadable')).not.toBeNull();
+    expect(element().textContent).not.toContain('Nothing is written yet');
+    expect(component.rules()?.content).toBe(text('Test draft'));
+    const confirm = spyOn(window, 'confirm').and.returnValue(false);
+    chooseOption(fixture, element().querySelector('mat-select')!, 'Older season');
+    component.copy();
+    expect(confirm).toHaveBeenCalled();
+    http.expectNone('/api/seasons/12/rules/copy');
+  });
+
+  it('says why a publish failed, and keeps the rules a draft', async () => {
+    await open(draft);
+    spyOn(console, 'error');
+
+    component.publish();
+    http.expectOne('/api/seasons/12/rules').flush({ ...draft, version: 'v3' });
+    http.expectOne('/api/seasons/12/rules/publish').flush({ title: 'Request refused', detail: 'The rules are empty.' }, { status: 400, statusText: 'Bad Request' });
+    fixture.detectChanges();
+
+    expect(element().querySelector('[role="alert"]')!.textContent).toContain('The rules are empty.');
+    expect(element().querySelector('.rules-status')!.textContent).toContain('A draft');
+  });
+
   it('still says it could not load the rules when the first read fails', async () => {
     TestBed.configureTestingModule({ providers: [provideHttpClient(withXhr()), provideHttpClientTesting(), provideRouter([]), { provide: LiveService, useValue: { watch: () => () => undefined } }] });
     fixture = TestBed.createComponent(SeasonRulesEditComponent);

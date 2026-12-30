@@ -91,7 +91,7 @@ public static class RichTextMarkdown
             var piece = Rendered(run.Text.ToString(), run.Style, siteUrl, EndsHere(runs, i));
             // A mark that ends where another begins is kept apart by an invisible space, or "**a***b*" would be read any way
             if (text.Length > 0 && text[^1] == '*' && piece.StartsWith('*'))
-                text.Append('​');
+                text.Append('\u200b');
             text.Append(piece);
         }
         return AtLineStart(text.ToString().Trim());

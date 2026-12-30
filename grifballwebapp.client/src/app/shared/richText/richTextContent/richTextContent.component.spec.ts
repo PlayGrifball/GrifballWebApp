@@ -237,7 +237,9 @@ describe('RichTextContentComponent', () => {
       const harness = await RouterTestingHarness.create('/season/12/rules#section-part-two');
       await new Promise(resolve => setTimeout(resolve));
 
-      harness.routeDebugElement!.componentInstance.content.set(doc.replace('Part two', 'Part two, changed'));
+      const longer = JSON.parse(doc) as { content: unknown[] };
+      longer.content.push({ type: 'paragraph', content: [{ type: 'text', text: 'One more paragraph' }] });
+      harness.routeDebugElement!.componentInstance.content.set(JSON.stringify(longer));
       harness.detectChanges();
       TestBed.inject(ApplicationRef).tick();
       await new Promise(resolve => setTimeout(resolve));
