@@ -78,7 +78,28 @@ public static class RichTextMarkdown
     // `breaks`: whether a hard break is a line break; not in a heading or a list item, which a line break would end
     private static string Inlines(JsonElement block, string? siteUrl, bool marks, bool breaks)
     {
-        // Neighbors with the same marks are one run (so two bold ones aren't "****"); null: a hard break
+        var runs = Runs(block, marks);
+        var text = new StringBuilder();
+        for (var i = 0; i < runs.Count; i++)
+        {
+            if (runs[i] is not { } run)
+            {
+                text.Append(breaks ? '\n' : ' ');
+                continue;
+            }
+
+            var piece = Rendered(run.Text.ToString(), run.Style, siteUrl, EndsHere(runs, i));
+            // A mark that ends where another begins is kept apart by an invisible space, or "**a***b*" would be read any way
+            if (text.Length > 0 && text[^1] == '*' && piece.StartsWith('*'))
+                text.Append('​');
+            text.Append(piece);
+        }
+        return AtLineStart(text.ToString().Trim());
+    }
+
+    /// <summary>Neighbors with the same marks are one run (so two bold ones aren't "****"); null: a hard break.</summary>
+    private static List<(Style Style, StringBuilder Text)?> Runs(JsonElement block, bool marks)
+    {
         var runs = new List<(Style Style, StringBuilder Text)?>();
         foreach (var inline in Children(block))
         {
@@ -93,26 +114,12 @@ public static class RichTextMarkdown
                 runs.Add((style, new StringBuilder()));
             runs[^1]!.Value.Text.Append(String(inline, "text") ?? "");
         }
-
-        var text = new StringBuilder();
-        for (var i = 0; i < runs.Count; i++)
-        {
-            if (runs[i] is not { } run)
-            {
-                text.Append(breaks ? '\n' : ' ');
-                continue;
-            }
-
-            // What follows decides whether an address can stand bare: a space, a line break or the end, else its words would run into it
-            var endsThere = i + 1 >= runs.Count || runs[i + 1] is not { } next || next.Text.Length == 0 || char.IsWhiteSpace(next.Text[0]);
-            var piece = Rendered(run.Text.ToString(), run.Style, siteUrl, endsThere);
-            // A mark that ends where another begins is kept apart by an invisible space, or "**a***b*" would be read any way
-            if (text.Length > 0 && text[^1] == '*' && piece.StartsWith('*'))
-                text.Append('\u200b');
-            text.Append(piece);
-        }
-        return AtLineStart(text.ToString().Trim());
+        return runs;
     }
+
+    /// <summary>What follows a run decides whether an address can stand bare: a space, a line break or the end, else its words would run into it.</summary>
+    private static bool EndsHere(List<(Style Style, StringBuilder Text)?> runs, int i)
+        => i + 1 >= runs.Count || runs[i + 1] is not { } next || next.Text.Length == 0 || char.IsWhiteSpace(next.Text[0]);
 
     /// <summary>The marks that decide how a run is written; a size or a font changes nothing in Markdown.</summary>
     private readonly record struct Style(bool Bold, bool Italic, string? Href);
