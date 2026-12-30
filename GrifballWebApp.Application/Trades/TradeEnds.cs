@@ -19,8 +19,6 @@ internal static class TradeEnds
     public static async Task RemoveAsync(IApplicationDbContext context, Expression<Func<Trade, bool>> which, CancellationToken ct)
     {
         var trades = await context.Trades.Where(which).ToListAsync(ct);
-        foreach (var trade in trades)
-            trade.Remove();
         context.Trades.RemoveRange(trades);
     }
 

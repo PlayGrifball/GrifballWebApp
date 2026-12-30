@@ -259,6 +259,7 @@ internal sealed class TradeServiceUnitTests : ApplicationDbContextTests
     {
         await Offer();
         Context.ChangeTracker.Clear();
+        var trade = await Context.Trades.SingleAsync();
 
         await new TeamService(Context, _locks, _time).RemoveCaptain(new RemoveCaptainDto { SeasonID = SeasonID, PersonID = BlueCap });
 
@@ -266,6 +267,7 @@ internal sealed class TradeServiceUnitTests : ApplicationDbContextTests
         {
             Assert.That(await Context.Teams.AnyAsync(t => t.TeamID == Blues), Is.False);
             Assert.That(await Context.Trades.AnyAsync(), Is.False);
+            Assert.That(((IHasDomainEvents)trade).DomainEvents.OfType<TradeRemoved>().Count(), Is.EqualTo(1), "so its lists update and its post ends");
         }
     }
 
@@ -282,6 +284,33 @@ internal sealed class TradeServiceUnitTests : ApplicationDbContextTests
         Context.ChangeTracker.Clear();
 
         Assert.That((await _service.TeamAsync(Reds, TradeViewer.Staff))!.WhyClosed, Is.EqualTo(Trade.PlayoffsStarted), "1-0 in a playoff series, a regular match never played");
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task Trades_CloseOnceABracketMatchIsPlayed_BeforeTheSeasonsStartDate(bool decided)
+    {
+        // Only a bracket, whose first match is played the evening before the season's start date; the draft is over by then
+        var season = await Context.Seasons.SingleAsync();
+        season.ScheduleSeeded(Now.AddDays(-30), Now.AddDays(-20), Now.AddDays(-15), Now.AddHours(12), Now.AddDays(30));
+        season.LockCaptains(true);
+        await AddMatch(bracket: true, played: false);
+        var made = (await _service.TeamAsync(Reds, TradeViewer.Staff))!.WhyClosed;
+        var id = await Accepted();
+        var match = await Context.SeasonMatches.SingleAsync();
+        if (decided)
+            match.WonBy(SeasonMatchSide.Home);
+        else
+            match.AddGame(Domain.Archive.RecordedGame.Seed("playoffs/1", seasonID: SeasonID), 1);
+        await Context.SaveChangesAsync();
+        Context.ChangeTracker.Clear();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(made, Is.Null, "a bracket only made isn't its playoffs yet");
+            Assert.That((await _service.TeamAsync(Reds, TradeViewer.Staff))!.WhyClosed, Is.EqualTo(Trade.PlayoffsStarted));
+            Assert.That(await Refused(() => _service.DecideAsync(id, Approval(), Staff)), Is.EqualTo((StatusCodes.Status400BadRequest, Trade.PlayoffsStarted)));
+        }
     }
 
     /// <summary>The Greens, whose captain is <see cref="Staff"/>.</summary>
@@ -406,6 +435,22 @@ internal sealed class TradeServiceUnitTests : ApplicationDbContextTests
         {
             Assert.That(answer?.ToString(), Is.EqualTo($"Refused: {TradeService.NotYourTeam}"));
             Assert.That(tools.Select(t => t.Name), Does.Contain("get_team_trades"), "how a chat finds a trade's ID, and the players'");
+        }
+    }
+
+    [Test]
+    public async Task TheCaptainsTools_SayWhyAnAnswerOrAWithdrawalIsRefused()
+    {
+        var id = await Offer();
+        CaptainTools Tools(int userID) => new(new ToolCaller(userID, [SiteRoles.Player]), _service);
+        static async Task<string> Why(Func<Task> tool) => (await Assert.ThrowsAsync<ToolException>(() => tool()))!.Message;
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await Why(() => Tools(RedCap).AnswerTrade(id, accept: true)), Is.EqualTo(TradeService.NotYourAnswer));
+            Assert.That(await Why(() => Tools(BlueCap).WithdrawTrade(id)), Is.EqualTo(TradeService.NotYourOffer));
+            Assert.That(await Why(() => Tools(BlueCap).AnswerTrade(999, accept: false)), Is.EqualTo(TradeService.NoSuchTrade));
+            Assert.That((await Saved(id)).Status, Is.EqualTo(TradeStatus.Offered));
         }
     }
 

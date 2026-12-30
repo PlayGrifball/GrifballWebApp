@@ -73,7 +73,7 @@ public class CaptainTools(ToolCaller caller, TradeService trades)
         CancellationToken ct = default)
     {
         caller.RequireRolesOf();
-        await TradeCallers.OrRefused(() => trades.AnswerAsync(tradeID, accept, caller.Me(), ct));
+        await trades.AnswerAsync(tradeID, accept, caller.Me(), ct);
         return accept ? "Accepted: a commissioner decides it next." : "Declined.";
     }
 
@@ -81,7 +81,7 @@ public class CaptainTools(ToolCaller caller, TradeService trades)
     public async Task<string> WithdrawTrade([Description("The trade's ID.")] int tradeID, CancellationToken ct = default)
     {
         caller.RequireRolesOf();
-        await TradeCallers.OrRefused(() => trades.WithdrawAsync(tradeID, caller.Me(), ct));
+        await trades.WithdrawAsync(tradeID, caller.Me(), ct);
         return "Withdrawn.";
     }
 }

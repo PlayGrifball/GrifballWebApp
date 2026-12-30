@@ -146,6 +146,41 @@ public class EventOrganizerControllerTests
     }
 
     [Test]
+    public async Task UpsertSeason_CopyTeamsOverASeasonsOwn_WithAnOpenTrade_ReplacesThem()
+    {
+        var source = await TeamsTestData.AddCurrentSeason(_context, "Teams Source");
+        await TeamsTestData.AddTeamWithCaptain(_context, source, "Kept", 41);
+        var target = await TeamsTestData.AddCurrentSeason(_context, "Teams Target");
+        async Task<(Team Team, int Captain, int Player)> TradingTeam(string name, long xuid)
+        {
+            var captain = await _context.AddUser($"cap{name}");
+            var player = await _context.AddUser($"player{name}");
+            var team = await _context.AddTeam(target, name, captain, (int)xuid);
+            team.Draft(player.Id);
+            await _context.SaveChangesAsync();
+            return (team, captain.Id, player.Id);
+        }
+        var reds = await TradingTeam("Reds", 1);
+        var blues = await TradingTeam("Blues", 2);
+        var when = new TradeSeason(target, RostersOpen: true, ReachedPlayoffs: false, DateTime.UtcNow);
+        _context.Trades.Add(Trade.Offer(when, reds.Team, reds.Player, blues.Team, blues.Player, reds.Captain).Trade!);
+        await _context.SaveChangesAsync();
+        _context.ChangeTracker.Clear();
+
+        var dto = Dto("Teams Target", target.SeasonID);
+        dto.CopyFromSeasonID = source.SeasonID;
+        dto.CopyTeams = true;
+        await _controller.UpsertSeason(dto, CancellationToken.None);
+
+        _context.ChangeTracker.Clear();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await _context.Trades.AnyAsync(), Is.False);
+            Assert.That(await _context.Teams.Where(t => t.SeasonID == target.SeasonID).Select(t => t.TeamName).ToListAsync(), Is.EqualTo(new List<string> { "Team Kept" }));
+        }
+    }
+
+    [Test]
     public async Task UpsertSeason_ExistingSeason_CopyAvailabilityOnly_ReplacesAvailability()
     {
         var source = await TeamsTestData.AddCurrentSeason(_context, "Avail Source");

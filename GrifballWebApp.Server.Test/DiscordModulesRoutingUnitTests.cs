@@ -432,6 +432,41 @@ public class DiscordModulesRoutingUnitTests : SqliteGrifballContextFixture
     [TestCase("tradeapprove", null, true, TradeStatus.Approved)]
     public async Task ATradeButton_DoesWhatItSays(string button, bool? callersOffer, bool accepted, TradeStatus expected)
     {
+        var id = await SeedTrade(callersOffer, accepted);
+        var interaction = new ButtonInteraction(DiscordInteractionJson.Button($"{button}:{id}", CallerDiscordID), null, SendResponse, Rest());
+
+        var result = await ButtonModules.ExecuteAsync(new ButtonInteractionContext(interaction, null!), Services());
+
+        await AssertTradeEnded(result, id, expected);
+    }
+
+    /// <summary>The captain's commands by a trade's number, on a trade that is there.</summary>
+    [TestCase("trade answer", "accept=true", false, TradeStatus.Accepted)]
+    [TestCase("trade answer", "accept=false", false, TradeStatus.Declined)]
+    [TestCase("trade withdraw", "", true, TradeStatus.Withdrawn)]
+    public async Task ATradeCommand_DoesWhatItSays(string path, string options, bool callersOffer, TradeStatus expected)
+    {
+        var id = await SeedTrade(callersOffer, accepted: false);
+        var given = options.Length > 0 ? $"trade={id}|{options}" : $"trade={id}";
+        var interaction = new SlashCommandInteraction(DiscordInteractionJson.SubCommand(path, CallerDiscordID, OptionsOf(given)), null, SendResponse, Rest());
+
+        var result = await SlashCommands.ExecuteAsync(new ApplicationCommandContext(interaction, null!), Services());
+
+        await AssertTradeEnded(result, id, expected);
+    }
+
+    private async Task AssertTradeEnded(IExecutionResult result, int tradeID, TradeStatus expected)
+    {
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result, Is.Not.InstanceOf<IFailResult>(), (result as IFailResult)?.Message);
+            Assert.That(await Db.Trades.AsNoTracking().Where(t => t.TradeID == tradeID).Select(t => t.Status).SingleAsync(), Is.EqualTo(expected));
+        }
+    }
+
+    /// <summary>A trade the caller's team was offered, or offered (<paramref name="callersOffer"/>), or between two others' (null); its ID.</summary>
+    private async Task<int> SeedTrade(bool? callersOffer, bool accepted)
+    {
         await Seed();
         // The season has started, so its trades are open
         var season = await Db.Seasons.SingleAsync();
@@ -459,15 +494,7 @@ public class DiscordModulesRoutingUnitTests : SqliteGrifballContextFixture
         Db.Trades.Add(trade);
         await Db.SaveChangesAsync();
         Db.ChangeTracker.Clear();
-        var interaction = new ButtonInteraction(DiscordInteractionJson.Button($"{button}:{trade.TradeID}", CallerDiscordID), null, SendResponse, Rest());
-
-        var result = await ButtonModules.ExecuteAsync(new ButtonInteractionContext(interaction, null!), Services());
-
-        using (Assert.EnterMultipleScope())
-        {
-            Assert.That(result, Is.Not.InstanceOf<IFailResult>(), (result as IFailResult)?.Message);
-            Assert.That(await Db.Trades.AsNoTracking().Where(t => t.TradeID == trade.TradeID).Select(t => t.Status).SingleAsync(), Is.EqualTo(expected));
-        }
+        return trade.TradeID;
     }
 
     [TestCase("votetokick:999", "This match does not exist")]
