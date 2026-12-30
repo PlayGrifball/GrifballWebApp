@@ -15,6 +15,7 @@ using GrifballWebApp.Application.SeasonMatchPage;
 using GrifballWebApp.Application.StatFlags;
 using GrifballWebApp.Domain.Archive;
 using GrifballWebApp.Domain.League;
+using GrifballWebApp.Domain.Shared;
 using GrifballWebApp.Infrastructure.Discord;
 using GrifballWebApp.Infrastructure.Jobs;
 using GrifballWebApp.Infrastructure.Scheduler;
@@ -818,7 +819,7 @@ public class AdminCommandsHandlerActionsUnitTests : SqliteGrifballContextFixture
         using (Assert.EnterMultipleScope())
         {
             Assert.That(add.Modal().Title, Does.Contain("LatePlayer").And.Contain("Winter"));
-            Assert.That(add.Modal().Title!.Length, Is.LessThanOrEqualTo(45));
+            Assert.That(add.Modal().Title, Has.Length.LessThanOrEqualTo(45));
             Assert.That(withdraw.Content(), Is.EqualTo("SignedPlayer's signup for Winter is withdrawn."));
         }
     }

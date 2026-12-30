@@ -670,6 +670,6 @@ public class StaffToolsUnitTests : SqliteGrifballContextFixture
             Said(typeof(CommissionerTools), nameof(CommissionerTools.AddSeasonSignup)),
         };
 
-        Assert.That(said, Has.All.Matches<string>(s => s.Contains("US Eastern") && !s.Contains("UTC")));
+        Assert.That(said.All(s => s.Contains("US Eastern") && !s.Contains("UTC")), Is.True);
     }
 }
