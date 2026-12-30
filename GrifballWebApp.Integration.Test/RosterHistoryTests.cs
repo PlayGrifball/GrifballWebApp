@@ -227,6 +227,54 @@ public class RosterHistoryTests
     }
 
     [Test]
+    public async Task AReplacementAddedAfterTheirFirstGame_HasItCountForTheTeam_FromWhenTheyJoined()
+    {
+        var replacement = SeasonMatchTestData.OtherXbox[0];
+        var user = User.Seed(userName: "replacement");
+        user.TieToXbox(await _context.XboxUsers.SingleAsync(x => x.XboxUserID == replacement));
+        _context.Users.Add(user);
+        await _context.SaveChangesAsync();
+        var played = Now;
+        await Play(home: [101, 102, 103, replacement]);
+        var before = await GamesByTeam(replacement);
+
+        await _rosters.AddAsync(Home, user.Id, played.AddHours(-1));
+        _context.ChangeTracker.Clear();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(before, Is.EqualTo(new[] { ((int?)null, 1) }), "Played as a substitute, until they are added");
+            Assert.That(await GamesByTeam(replacement), Is.EqualTo(new[] { ((int?)Home, 1) }));
+        }
+    }
+
+    [Test]
+    public async Task APlayerCantHaveJoined_BeforeTheSeason_InTheFuture_NorWhileOnAnotherTeam()
+    {
+        var userID = await UserOf(Mover);
+        var left = Now;
+        await _rosters.RemoveAsync(Home, userID, RosterLeave.QuitSeasonEarly);
+        _context.ChangeTracker.Clear();
+        NextDay();
+
+        var early = await Assert.ThrowsAsync<TeamServiceException>(() => _rosters.AddAsync(Away, userID, Now.AddDays(-30)));
+        var future = await Assert.ThrowsAsync<TeamServiceException>(() => _rosters.AddAsync(Away, userID, Now.AddHours(1)));
+        var onHome = await Assert.ThrowsAsync<TeamServiceException>(() => _rosters.AddAsync(Away, userID, left.AddHours(-1)));
+        var onThis = await Assert.ThrowsAsync<TeamServiceException>(() => _rosters.AddAsync(Home, userID, left.AddHours(-1)));
+        _context.ChangeTracker.Clear();
+        await _rosters.AddAsync(Away, userID, left.AddHours(1));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(early!.Message, Is.EqualTo("A player can't have joined before the season started"));
+            Assert.That(future!.Message, Is.EqualTo("The time they joined can't be in the future"));
+            Assert.That(onHome!.Message, Does.StartWith("That player was on a team of the season then"));
+            Assert.That(onThis!.Message, Is.EqualTo(onHome.Message));
+            Assert.That((await _context.Teams.Rosters().SingleAsync(p => p.UserID == userID)).JoinedAt, Is.EqualTo(left.AddHours(1)).Within(TimeSpan.FromSeconds(1)));
+        }
+    }
+
+    [Test]
     public async Task Staff_ChangeTheCaptain_ThenTheOldOneMayLeave()
     {
         var (old, next, stranger) = (await UserOf(101), await UserOf(102), await UserOf(201));

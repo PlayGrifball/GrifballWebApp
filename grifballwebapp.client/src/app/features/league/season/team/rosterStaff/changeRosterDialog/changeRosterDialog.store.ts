@@ -53,8 +53,9 @@ export class ChangeRosterDialogStore {
   private readonly _error = signal<string | null>(null);
   readonly error = this._error.asReadonly();
 
-  add(teamID: number, userID: number, done: () => void): void {
-    this.send(this.rosters.addRosterPlayer({ teamID, body: { userID } }), done);
+  /** `joinedAt`: when they joined, in UTC; null for now. */
+  add(teamID: number, userID: number, joinedAt: string | null, done: () => void): void {
+    this.send(this.rosters.addRosterPlayer({ teamID, body: { userID, joinedAt } }), done);
   }
 
   remove(teamID: number, userID: number, reason: RosterLeave, done: () => void): void {

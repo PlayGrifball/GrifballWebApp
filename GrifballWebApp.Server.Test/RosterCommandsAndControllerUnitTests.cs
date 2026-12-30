@@ -84,6 +84,23 @@ public class RosterCommandsAndControllerUnitTests : SqliteGrifballContextFixture
     }
 
     [Test]
+    public async Task TheAddCommand_TakesWhenTheyJoined_InUtc()
+    {
+        var (team, one, _) = await ATeam();
+
+        var unreadable = await Say(d => Handler().Add(d.Context, "Grifs", "Grifter1", "last Sunday"));
+        var added = await Say(d => Handler().Add(d.Context, "Grifs", "Grifter1", "2026-10-25 18:00"));
+
+        var joinedAt = await Db.Teams.Where(t => t.TeamID == team.TeamID).SelectMany(t => t.TeamPlayers).Where(p => p.UserID == one.Id).Select(p => p.JoinedAt).SingleAsync();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(unreadable, Is.EqualTo(RosterCommandsHandler.NoSuchTime));
+            Assert.That(added, Does.StartWith("Added to the team, since <t:"));
+            Assert.That(joinedAt, Is.EqualTo(new DateTime(2026, 10, 25, 18, 0, 0, DateTimeKind.Utc)));
+        }
+    }
+
+    [Test]
     public async Task TheCommands_AreStaffsAlone()
     {
         var (team, _, _) = await ATeam();
@@ -100,17 +117,19 @@ public class RosterCommandsAndControllerUnitTests : SqliteGrifballContextFixture
         var controller = new RosterController(Rosters(), Db);
         var ct = CancellationToken.None;
 
-        var added = await controller.AddRosterPlayer(team.TeamID, new RosterPlayerRequestDto { UserID = one.Id }, ct);
+        var added = await controller.AddRosterPlayer(team.TeamID, new AddRosterPlayerRequestDto { UserID = one.Id, JoinedAt = Now.AddDays(-2) }, ct);
         _time.Advance(TimeSpan.FromHours(1));
-        await controller.AddRosterPlayer(team.TeamID, new RosterPlayerRequestDto { UserID = two.Id }, ct);
+        await controller.AddRosterPlayer(team.TeamID, new AddRosterPlayerRequestDto { UserID = two.Id }, ct);
         var captain = await controller.ChangeTeamCaptain(team.TeamID, new RosterPlayerRequestDto { UserID = one.Id }, ct);
         _time.Advance(TimeSpan.FromHours(1));
         var removed = await controller.RemoveRosterPlayer(team.TeamID, new RemoveRosterPlayerRequestDto { UserID = two.Id, Reason = RosterLeave.Banned }, ct);
         var changes = await controller.GetRosterChanges(team.TeamID, ct);
+        var since = changes.Single(c => c.UserID == one.Id).At;
 
         using (Assert.EnterMultipleScope())
         {
             Assert.That(new[] { added, captain, removed }, Is.All.InstanceOf<NoContentResult>());
+            Assert.That(since, Is.EqualTo(Now.AddDays(-2)));
             Assert.That(changes.Select(c => (c.Gamertag, c.TeamName, c.JoinedBy, c.LeftBecause)), Is.EqualTo(new[]
             {
                 ("Grifter2", "Grifs", (RosterJoin?)null, (RosterLeave?)RosterLeave.Banned),

@@ -7,7 +7,15 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace GrifballWebApp.Server.Teams;
 
-/// <summary>A player to add to a team's roster, or to make its captain.</summary>
+/// <summary>A player to add to a team's roster.</summary>
+public class AddRosterPlayerRequestDto
+{
+    public required int UserID { get; set; }
+    /// <summary>When they joined (UTC), for a player who has played for the team already; null: now.</summary>
+    public DateTime? JoinedAt { get; set; }
+}
+
+/// <summary>A player of a team to make its captain.</summary>
 public class RosterPlayerRequestDto
 {
     public required int UserID { get; set; }
@@ -38,13 +46,13 @@ public class RosterController(RosterService rosters, IApplicationDbContext conte
     public Task<List<RosterChangeDto>> GetRosterChanges([FromRoute] int teamID, CancellationToken ct)
         => RosterChanges.OfTeamAsync(context, teamID, ct);
 
-    /// <summary>Puts a player on the team. Refused for one on a team of the season already.</summary>
+    /// <summary>Puts a player on the team, now or since an earlier time of the season. Refused for one on a team of the season already, or then.</summary>
     [HttpPost("teams/{teamID:int}/roster", Name = "AddRosterPlayer")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
-    public async Task<IActionResult> AddRosterPlayer([FromRoute] int teamID, [FromBody] RosterPlayerRequestDto dto, CancellationToken ct)
+    public async Task<IActionResult> AddRosterPlayer([FromRoute] int teamID, [FromBody] AddRosterPlayerRequestDto dto, CancellationToken ct)
     {
-        await rosters.AddAsync(teamID, dto.UserID, ct);
+        await rosters.AddAsync(teamID, dto.UserID, dto.JoinedAt, ct);
         return NoContent();
     }
 

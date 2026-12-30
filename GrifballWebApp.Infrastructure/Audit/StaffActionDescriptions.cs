@@ -43,7 +43,7 @@ internal static class StaffActionDescriptions
     public static StaffActionEntry Of(TeamRosterChanged e) => ForTeam("Team roster changed", e.Team,
         $"{TeamName(e.Team)}: {Count(e.UserIDs.Count, "player")} changed");
     public static StaffActionEntry Of(PlayerJoinedTeam e) => ForTeam("Player joined a team", e.Team,
-        $"{UserLabel(e.UserID)} to {TeamName(e.Team)}", e.UserID);
+        $"{UserLabel(e.UserID)} to {TeamName(e.Team)}" + (e.Since is { } since ? $", since {Time(since)}" : ""), e.UserID);
     public static StaffActionEntry Of(PlayerLeftTeam e) => ForTeam("Player left a team", e.Team,
         $"{UserLabel(e.UserID)} off {TeamName(e.Team)}: {Why(e.Why)}", e.UserID);
     private static string Why(RosterLeave why) => why switch

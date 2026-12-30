@@ -6,16 +6,20 @@ using Microsoft.EntityFrameworkCore;
 namespace GrifballWebApp.Application.Teams;
 
 /// <summary>
-/// Staff's changes of a team's roster once its season has started: a player added, one taken off with a reason, another
-/// captain. The team page, /admin roster and the agents' tools all use it. Each keeps when and why (<see cref="Team.Join"/>,
+/// Staff's changes of a team's roster once its season has started: a player added (since an earlier time, for one who has played already), one taken off with a reason, another
+/// captain. The team page, /admin roster and the agents' tools all use it. Each keeps when and why (<see cref="Team.JoinSince"/>,
 /// <see cref="Team.Leave"/>); a refusal is a <see cref="TeamServiceException"/>, its message for whoever asked. Before the
 /// season starts, the draft board (<see cref="TeamService"/>) changes the teams. Free agents and substitutes are never put on
 /// a roster: they play the matches they are needed for.
 /// </summary>
 public class RosterService(IApplicationDbContext context, IDatabaseLocks locks, TimeProvider time)
 {
-    /// <summary>Puts the player on the team; refused for one on a team of the season already.</summary>
-    public Task AddAsync(int teamID, int userID, CancellationToken ct = default) => ChangeAsync(teamID, async team =>
+    /// <summary>
+    /// Puts the player on the team; refused for one on a team of the season already. <paramref name="joinedAt"/> (UTC): when they
+    /// joined, for a player who has played for it already, whose games since then count for it; null: now. Refused before the
+    /// season's start, in the future, or while they were on a team of the season (<see cref="Team.JoinSince"/>).
+    /// </summary>
+    public Task AddAsync(int teamID, int userID, DateTime? joinedAt = null, CancellationToken ct = default) => ChangeAsync(teamID, async (team, season) =>
     {
         if (!await context.Users.AnyAsync(u => u.Id == userID, ct))
             throw new TeamServiceException("There is no such player");
@@ -23,15 +27,30 @@ public class RosterService(IApplicationDbContext context, IDatabaseLocks locks, 
             .Select(p => p.Team.TeamName).FirstOrDefaultAsync(ct);
         if (other is not null)
             throw new TeamServiceException($"That player is on {other}: a player is on one team of a season");
-        if (team.Join(userID, RosterJoin.AddedByStaff, Now) is TeamRosterResult.AlreadyOnTeam)
-            throw new TeamServiceException("That player is on the team already");
+        var leftAnotherAt = await context.Teams.Memberships().Where(m => m.UserID == userID && m.SeasonID == team.SeasonID && m.TeamID != teamID)
+            .MaxAsync(m => m.Until, ct);
+        var now = Now;
+        switch (team.JoinSince(userID, joinedAt is { } at ? Utc(at) : now, season, leftAnotherAt is { } left ? Utc(left) : null, now))
+        {
+            case TeamRosterResult.AlreadyOnTeam:
+                throw new TeamServiceException("That player is on the team already");
+            case TeamRosterResult.BeforeSeason:
+                throw new TeamServiceException("A player can't have joined before the season started");
+            case TeamRosterResult.InTheFuture:
+                throw new TeamServiceException("The time they joined can't be in the future");
+            case TeamRosterResult.OnATeamThen:
+                throw new TeamServiceException("That player was on a team of the season then: give a time after they left it");
+        }
     }, ct);
+
+    /// <summary>A time given with no zone is UTC, as the API's are.</summary>
+    private static DateTime Utc(DateTime time) => time.Kind is DateTimeKind.Local ? time.ToUniversalTime() : DateTime.SpecifyKind(time, DateTimeKind.Utc);
 
     /// <summary>
     /// Takes the player off the team, for one of the reasons staff may give (<see cref="RosterLeave.Traded"/> is a trade's);
     /// refused for its captain.
     /// </summary>
-    public Task RemoveAsync(int teamID, int userID, RosterLeave why, CancellationToken ct = default) => ChangeAsync(teamID, team =>
+    public Task RemoveAsync(int teamID, int userID, RosterLeave why, CancellationToken ct = default) => ChangeAsync(teamID, (team, _) =>
     {
         if (why is not (RosterLeave.QuitSeasonEarly or RosterLeave.Banned or RosterLeave.RemovedByStaff))
             throw new TeamServiceException("Say why they leave: they quit the season early, were banned, or were removed");
@@ -44,7 +63,7 @@ public class RosterService(IApplicationDbContext context, IDatabaseLocks locks, 
     }, ct);
 
     /// <summary>Makes another of the team's players its captain; the captain before stays on the team.</summary>
-    public Task ChangeCaptainAsync(int teamID, int userID, CancellationToken ct = default) => ChangeAsync(teamID, team =>
+    public Task ChangeCaptainAsync(int teamID, int userID, CancellationToken ct = default) => ChangeAsync(teamID, (team, _) =>
     {
         if (team.IsCaptainedBy(userID))
             throw new TeamServiceException("That player is the captain already");
@@ -56,7 +75,7 @@ public class RosterService(IApplicationDbContext context, IDatabaseLocks locks, 
     private DateTime Now => time.GetUtcNow().UtcDateTime;
 
     /// <summary>One change at a time per season (as the draft's): each one's checks see the one before it.</summary>
-    private async Task ChangeAsync(int teamID, Func<Team, Task> change, CancellationToken ct)
+    private async Task ChangeAsync(int teamID, Func<Team, Season, Task> change, CancellationToken ct)
     {
         var seasonID = await context.Teams.Where(t => t.TeamID == teamID).Select(t => (int?)t.SeasonID).FirstOrDefaultAsync(ct)
             ?? throw new TeamServiceException("There is no such team");
@@ -67,9 +86,9 @@ public class RosterService(IApplicationDbContext context, IDatabaseLocks locks, 
             throw new TeamServiceException("This season is from the archive: its rosters are those of its sheets");
         if (season.SeasonStart > Now)
             throw new TeamServiceException("The season hasn't started: change its teams on the draft board");
-        var team = await context.Teams.WithRoster().SingleOrDefaultAsync(t => t.TeamID == teamID, ct)
+        var team = await context.Teams.WithRosterHistory().SingleOrDefaultAsync(t => t.TeamID == teamID, ct)
             ?? throw new TeamServiceException("There is no such team");
-        await change(team);
+        await change(team, season);
         await context.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
     }

@@ -7,11 +7,11 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { RosterPlayerRequestDto } from '../../models/roster-player-request-dto';
+import { AddRosterPlayerRequestDto } from '../../models/add-roster-player-request-dto';
 
 export interface AddRosterPlayer$Params {
   teamID: number;
-      body?: RosterPlayerRequestDto
+      body?: AddRosterPlayerRequestDto
 }
 
 export function addRosterPlayer(http: HttpClient, rootUrl: string, params: AddRosterPlayer$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {

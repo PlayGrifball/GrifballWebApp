@@ -140,8 +140,9 @@ public class AdminCommands : ApplicationCommandModule<ApplicationCommandContext>
         [SubSlashCommand("add", "Add a player to a team (not a free agent or a substitute)")]
         public Task Add(
             [SlashCommandParameter(Description = TeamDescription, AutocompleteProviderType = typeof(TeamAutocomplete))] string team,
-            [SlashCommandParameter(Description = "The player", AutocompleteProviderType = typeof(PlayerAutocomplete))] string player)
-            => _handler.Add(Context.ToDiscordContext(), team, player);
+            [SlashCommandParameter(Description = "The player", AutocompleteProviderType = typeof(PlayerAutocomplete))] string player,
+            [SlashCommandParameter(Description = "When they joined in UTC, like 2026-11-20 20:00, if they played already (default: now)")] string? joined = null)
+            => _handler.Add(Context.ToDiscordContext(), team, player, joined);
 
         [SubSlashCommand("remove", "Take a player off a team (their games for it still count for it)")]
         public Task Remove(

@@ -6,12 +6,15 @@ import { MatInputModule } from '@angular/material/input';
 import { MatRadioModule } from '@angular/material/radio';
 import { MatSelectModule } from '@angular/material/select';
 import type { RosterLeave, TeamPagePlayerDto } from '@api/models';
+import { DateTime } from 'luxon';
 import { ChangeRosterDialogStore } from './changeRosterDialog.store';
 
 export interface ChangeRosterDialogData {
   teamID: number,
   seasonID: number,
   teamName: string,
+  /** When the season started, as the API sends it. */
+  seasonStart: string,
   players: TeamPagePlayerDto[],
 }
 
@@ -23,7 +26,12 @@ const REASONS: { reason: RosterLeave, label: string }[] = [
   { reason: 'RemovedByStaff', label: 'Removed for another reason' },
 ];
 
-/** Staff change a team's roster: a player added, one taken off with a reason, or another captain. Closes with true once saved. */
+/** A time as a datetime-local input takes it, to the minute. */
+function localInput(time: DateTime): string {
+  return time.toFormat("yyyy-MM-dd'T'HH:mm");
+}
+
+/** Staff change a team's roster: a player added (now, or since an earlier time of the season), one taken off with a reason, or another captain. Closes with true once saved. */
 @Component({
   selector: 'app-change-roster-dialog',
   imports: [MatButtonModule, MatDialogModule, MatFormFieldModule, MatInputModule, MatRadioModule, MatSelectModule],
@@ -42,6 +50,11 @@ export class ChangeRosterDialogComponent {
   readonly userID = signal<number | null>(null);
   readonly reason = signal<RosterLeave | null>(null);
   readonly query = signal('');
+  /** When an added player joined: the datetime-local input's value (local time), '' for now. */
+  readonly joined = signal('');
+  /** The times that input offers: from the season's start to now. */
+  readonly earliest = localInput(DateTime.fromISO(this.data.seasonStart).toLocal());
+  readonly latest = localInput(DateTime.now());
 
   readonly saving = this.store.saving;
   readonly error = this.store.error;
@@ -79,11 +92,17 @@ export class ChangeRosterDialogComponent {
     const { teamID } = this.data;
     const reason = this.reason();
     if (this.action() === 'add')
-      this.store.add(teamID, userID, done);
+      this.store.add(teamID, userID, this.joinedAt(), done);
     else if (this.action() === 'captain')
       this.store.changeCaptain(teamID, userID, done);
     else if (reason)
       this.store.remove(teamID, userID, reason, done);
+  }
+
+  /** The time picked, as the API takes it; null for none, or one half typed. */
+  private joinedAt(): string | null {
+    const joined = DateTime.fromISO(this.joined());
+    return joined.isValid ? joined.toUTC().toISO() : null;
   }
 
   cancel(): void {

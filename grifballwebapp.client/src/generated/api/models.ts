@@ -8,6 +8,7 @@ export type { ActivityDayDto } from './models/activity-day-dto';
 export type { AddExternalLoginDto } from './models/add-external-login-dto';
 export type { AddGamertagHistoryRequest } from './models/add-gamertag-history-request';
 export type { AddPlayerToTeamRequestDto } from './models/add-player-to-team-request-dto';
+export type { AddRosterPlayerRequestDto } from './models/add-roster-player-request-dto';
 export type { AdjustMmrRequest } from './models/adjust-mmr-request';
 export type { AnswerTradeDto } from './models/answer-trade-dto';
 export type { AntiforgeryTokenResponse } from './models/antiforgery-token-response';

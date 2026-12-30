@@ -88,7 +88,7 @@
                 </ul>
             }
             @if (canChangeRoster()) {
-                <app-roster-staff [teamID]="teamID()" [seasonID]="seasonID()" [teamName]="team()!.teamName" [players]="team()!.players" (changed)="reload()" />
+                <app-roster-staff [teamID]="teamID()" [seasonID]="seasonID()" [teamName]="team()!.teamName" [seasonStart]="team()!.season.start" [players]="team()!.players" (changed)="reload()" />
             }
             @if (signedIn() && team() && !team()!.season.isHistorical && !team()!.season.hasEnded) {
                 <app-team-availability [teamID]="teamID()" />

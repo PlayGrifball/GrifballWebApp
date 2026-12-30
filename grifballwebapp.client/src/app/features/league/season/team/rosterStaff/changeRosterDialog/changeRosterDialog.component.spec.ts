@@ -5,6 +5,7 @@ import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import type { TeamPagePlayerDto } from '@api/models';
 import { chooseOption, optionLabels } from '@shared/testing/matSelect';
 import { noMaterialAnimations } from '@shared/testing/noMaterialAnimations';
+import { DateTime } from 'luxon';
 import { ChangeRosterDialogComponent } from './changeRosterDialog.component';
 import { SEARCH_WAIT_MS } from './changeRosterDialog.store';
 
@@ -27,7 +28,7 @@ describe('ChangeRosterDialogComponent', () => {
       providers: [
         provideHttpClient(withXhr()), provideHttpClientTesting(), noMaterialAnimations,
         { provide: MatDialogRef, useValue: dialogRef },
-        { provide: MAT_DIALOG_DATA, useValue: { teamID: 7, seasonID: 2, teamName: 'Reds', players: [player(1, 'Grif', true), player(2, 'Simmons')] } },
+        { provide: MAT_DIALOG_DATA, useValue: { teamID: 7, seasonID: 2, teamName: 'Reds', seasonStart: '2026-01-01T00:00:00Z', players: [player(1, 'Grif', true), player(2, 'Simmons')] } },
       ],
     }).compileComponents();
     http = TestBed.inject(HttpTestingController);
@@ -52,9 +53,22 @@ describe('ChangeRosterDialogComponent', () => {
     save().click();
 
     const sent = http.expectOne('/api/teams/7/roster');
-    expect([sent.request.method, sent.request.body]).toEqual(['POST', { userID: 6 }]);
+    expect([sent.request.method, sent.request.body]).toEqual(['POST', { userID: 6, joinedAt: null }]);
     sent.flush(null);
     expect(dialogRef.close).toHaveBeenCalledOnceWith(true);
+  });
+
+  it('sends when the player joined, in UTC', () => {
+    chooseOption(fixture, selects()[0], 'Tucker');
+    const input = el().querySelector<HTMLInputElement>('input[type="datetime-local"]')!;
+    expect(input.min).toBe(DateTime.fromISO('2026-01-01T00:00:00Z').toLocal().toFormat("yyyy-MM-dd'T'HH:mm"));
+    input.value = '2026-02-01T18:30';
+    input.dispatchEvent(new Event('input'));
+    save().click();
+
+    const sent = http.expectOne('/api/teams/7/roster');
+    expect(sent.request.body).toEqual({ userID: 6, joinedAt: DateTime.fromISO('2026-02-01T18:30').toUTC().toISO() });
+    sent.flush(null);
   });
 
   it('finds any other player by name, but none of the team already', async () => {

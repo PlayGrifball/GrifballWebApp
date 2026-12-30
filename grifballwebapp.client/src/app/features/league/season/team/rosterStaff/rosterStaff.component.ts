@@ -29,6 +29,8 @@ export class RosterStaffComponent {
   readonly teamID = input.required<number>();
   readonly seasonID = input.required<number>();
   readonly teamName = input.required<string>();
+  /** When the season started, as the API sends it: no player joined before. */
+  readonly seasonStart = input.required<string>();
   readonly players = input.required<TeamPagePlayerDto[]>();
   /** The roster was changed: the page reads the team again. */
   readonly changed = output<void>();
@@ -43,7 +45,7 @@ export class RosterStaffComponent {
   }
 
   open(): void {
-    const data: ChangeRosterDialogData = { teamID: this.teamID(), seasonID: this.seasonID(), teamName: this.teamName(), players: this.players() };
+    const data: ChangeRosterDialogData = { teamID: this.teamID(), seasonID: this.seasonID(), teamName: this.teamName(), seasonStart: this.seasonStart(), players: this.players() };
     this.dialog.open<ChangeRosterDialogComponent, ChangeRosterDialogData, boolean>(ChangeRosterDialogComponent, { data, width: '520px', maxWidth: '95vw' })
       .afterClosed().pipe(takeUntilDestroyed(this.destroyRef)).subscribe(saved => {
         if (saved) {
