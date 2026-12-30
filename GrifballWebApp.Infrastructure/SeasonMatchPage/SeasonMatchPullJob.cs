@@ -114,15 +114,18 @@ public sealed class ActiveSeasonPullJob : IJob
         _time = time;
     }
 
-    /// <summary>The players with an Xbox account on a team in a season under way (started, not ended).</summary>
+    /// <summary>How long after a player left a team their games are still looked for: the last ones they played for it may not be pulled yet.</summary>
+    public static readonly TimeSpan AfterLeaving = TimeSpan.FromDays(2);
+
+    /// <summary>The players with an Xbox account on a team in a season under way (started, not ended), or who left one lately (<see cref="AfterLeaving"/>).</summary>
     public Task<List<long>> PlayersInActiveSeasons(CancellationToken ct = default)
     {
         var now = _time.GetUtcNow().UtcDateTime;
         var running = _context.Seasons.Where(Season.RunningAt(now)).Select(s => s.SeasonID);
-        return _context.Teams.Rosters()
-            .Where(tp => running.Contains(tp.Team.SeasonID))
-            .Where(tp => tp.User.XboxUserID != null)
-            .Select(tp => tp.User.XboxUserID!.Value)
+        var leftAfter = now - AfterLeaving;
+        return _context.Teams.Where(t => running.Contains(t.SeasonID)).Memberships()
+            .Where(m => m.Until == null || m.Until > leftAfter)
+            .Join(_context.Users.Where(u => u.XboxUserID != null), m => m.UserID, u => u.Id, (m, u) => u.XboxUserID!.Value)
             .Distinct()
             .ToListAsync(ct);
     }

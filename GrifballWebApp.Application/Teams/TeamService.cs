@@ -327,7 +327,7 @@ public class TeamService
     private async Task ThrowIfPlayed(int seasonID, CancellationToken ct)
     {
         if (await _context.SeasonMatches.AnyAsync(m => m.SeasonID == seasonID && m.SeriesGames.Any(), ct))
-            throw new TeamServiceException("The season's games have begun, so its draft is over. Change a roster on the team's page");
+            throw new TeamServiceException("The season's games have begun, so the draft board no longer changes its teams. A commissioner adds a player, takes one off or changes the captain on the team's page (Change roster)");
     }
 
     /// <summary>A person's name as the draft shows it (<see cref="GetTeams"/>, <see cref="UserNames.Pick"/>).</summary>

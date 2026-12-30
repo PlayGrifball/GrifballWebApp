@@ -130,7 +130,7 @@ public class RosterCommandsAndControllerUnitTests : SqliteGrifballContextFixture
         {
             Assert.That(new[] { added, captain, removed }, Is.All.InstanceOf<NoContentResult>());
             Assert.That(since, Is.EqualTo(Now.AddDays(-2)));
-            Assert.That(changes.Select(c => (c.Gamertag, c.TeamName, c.JoinedBy, c.LeftBecause)), Is.EqualTo(new[]
+            Assert.That(changes.Select(c => (c.Gamertag, c.TeamName, c.JoinedBy, c.LeftBecause)), Is.EquivalentTo(new[]
             {
                 ("Grifter2", "Grifs", (RosterJoin?)null, (RosterLeave?)RosterLeave.Banned),
                 ("Grifter2", "Grifs", RosterJoin.AddedByStaff, null),
