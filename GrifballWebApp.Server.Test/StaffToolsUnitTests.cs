@@ -652,7 +652,7 @@ public class StaffToolsUnitTests : SqliteGrifballContextFixture
             Assert.That(changed, Does.StartWith("The signup is saved."));
             Assert.That((shown.TeamName, shown.WillCaptain, shown.RequiresAssistanceDrafting), Is.EqualTo(("Later Ones", true, true)));
             Assert.That(again!.Status, Is.EqualTo(StatusCodes.Status409Conflict));
-            Assert.That(withdrawn, Does.StartWith("The signup is withdrawn."));
+            Assert.That(withdrawn, Does.StartWith("The signup is withdrawn"));
             Assert.That(await Db.SeasonSignups.AnyAsync(), Is.False);
         }
     }
