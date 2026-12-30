@@ -81,7 +81,7 @@ public class RichTextMarkdownUnitTests
     {
         var content = Doc(Paragraph(Text("page", "{\"type\":\"link\",\"attrs\":{\"href\":\"https://example.com/a_(b)\"}}")));
 
-        Assert.That(RichTextMarkdown.From(content), Is.EqualTo("[page](https://example.com/a_%28b%29)"));
+        Assert.That(RichTextMarkdown.From(content), Is.EqualTo("[page](https://example.com/a%5F%28b%29)"));
     }
 
     [Test]
