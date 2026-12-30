@@ -12,20 +12,22 @@ export const SITE = `http://localhost:${process.env.E2E_PORT ?? 4300}`;
 // for signing in, which a signed-in user has no use for.
 export const PUBLIC = [
   '/', '/season/12', '/season/12?tab=schedule', '/season/12?tab=bracket', '/season/12/signups',
-  '/season/13/signupForm', '/season/13/draft', '/season/12/teams', '/season/12/trades', '/season/12/team/1', '/season/12/playergrades', '/seasonmatch/31',
+  '/season/13/draft', '/season/12/teams', '/season/12/trades', '/season/12/team/1', '/season/12/playergrades', '/seasonmatch/31',
   '/match/0f8fad5b-d9cb-469f-a165-70867728950e',
   // A Waypoint match the site has no record of (a link to it from elsewhere): its "not found"
   '/match/00000000-0000-0000-0000-000000000000',
-  '/reschedule-request/31', '/no-such-page',
+  '/no-such-page',
   // A season backfilled from the historical archive: its banner, champions, stats and what-is-missing notices
   '/season/5', '/season/5?tab=schedule', '/season/5?tab=bracket', '/season/5/teams', '/season/5/leaderboards', '/season/5/team/41',
   '/seasons', '/leaderboards',
   // A franchise across seasons (the team page's history link), and Late League: the queue and an archived season
   '/history/team/1', '/late-league', '/late-league/3', '/late-league/events/1',
 ];
-export const VISITOR = ['/profile/117', '/login', '/register', '/reset-password?token=e2e-reset-token'];
+export const VISITOR = ['/profile/117', '/login', '/login?method=password', '/register', '/register?method=password', '/reset-password?token=e2e-reset-token'];
 // The commissioners' and admins' pages (a visitor is sent home from them)
 export const SIGNED_IN = [
+  // For someone signed in (a visitor is sent to Login and back): filling in a season's signup, asking to reschedule a match
+  '/season/13/signupForm', '/reschedule-request/31',
   '/profile/999', '/seasonManager', '/seasonEdit/0', '/seasonEdit/12', '/seasonAvailability/12', '/commissioner-dashboard', '/audit-log', '/stat-flags', '/trades', '/court-models', '/vod-review',
   '/excel', '/excel/1xGrifballAutumnBrawl2026/Week%203', '/sysadmin', '/infiniteclient', '/usermanagement', '/usermanagement/createuser',
   '/usermanagement/edituser/2', '/usermanagement/mergeuser', '/usermanagement/mergeuser/2', '/usermanagement/mergeuser/2/3',

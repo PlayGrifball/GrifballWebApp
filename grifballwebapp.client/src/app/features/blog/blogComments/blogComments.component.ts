@@ -6,6 +6,7 @@ import { RouterLink } from '@angular/router';
 import { AccountService } from '@core/auth/account.service';
 import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
 import { BlogCommentsStore } from './blogComments.store';
+import { SignInLink } from '@core/auth/signIn';
 
 /** The longest a comment can be (BlogComment.BodyMaxLength). */
 export const MAX_COMMENT_LENGTH = 2000;
@@ -25,6 +26,7 @@ export class BlogCommentsComponent {
   readonly blogPostID = input.required<number, unknown>({ transform: numberAttribute });
 
   readonly signedIn = inject(AccountService).isLoggedIn;
+  protected readonly signIn = inject(SignInLink);
   readonly comments = this.store.comments;
   readonly firstLoad = this.store.firstLoad;
   readonly failed = this.store.failed;

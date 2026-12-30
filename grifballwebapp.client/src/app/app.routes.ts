@@ -3,6 +3,7 @@ import { isBlogWriterGuard } from './core/auth/isBlogWriter.guard';
 import type { StaffArea } from './core/layout/staffNav/staffNav.component';
 import { isStaffGuard } from './core/auth/isStaff.guard';
 import { isSysAdminGuard } from './core/auth/isSysAdmin.guard';
+import { isSignedInGuard } from './core/auth/isSignedIn.guard';
 
 /** Which of the staff's areas a page is in: the app shows that area's menu beside it (AppComponent.staffArea). */
 const COMMISSIONER_AREA: { staffArea: StaffArea } = { staffArea: 'commissioner' };
@@ -27,7 +28,8 @@ export const APP_ROUTES: Routes = [
   {
     path: 'season/:seasonID/signupForm',
     loadComponent: () => import('./features/league/signupForm/signupForm.component').then(m => m.SignupFormComponent),
-    title: 'Signup Form'
+    title: 'Signup Form',
+    canActivate: [isSignedInGuard]
   },
   {
     path: 'season/:seasonID/teams',
@@ -358,7 +360,8 @@ export const APP_ROUTES: Routes = [
   {
     path: 'reschedule-request/:seasonMatchID',
     loadComponent: () => import('./features/league/rescheduleRequest/rescheduleRequest.component').then(m => m.RescheduleRequestComponent),
-    title: 'Request Reschedule'
+    title: 'Request Reschedule',
+    canActivate: [isSignedInGuard]
   },
   {
     path: '**',

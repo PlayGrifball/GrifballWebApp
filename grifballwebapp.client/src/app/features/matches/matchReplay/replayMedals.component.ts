@@ -1,11 +1,5 @@
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
-import { MatchReplayStore } from './matchReplay.store';
-import { MedalSheet, medalsAt, readMedals } from './replayMedals';
-import { ReplayPlayback } from './replayPlayback';
-import type { CameraMode } from './replayScene';
-
-/** The cameras that are with a player. */
-const WITH_ONE: readonly CameraMode[] = ['follow', 'third', 'first', 'helmet', 'visor'];
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ReplayMedalFeed } from './replayMedalFeed';
 
 /** The medals of the player the camera is with, over the picture as they earn them: the game's own pictures, where its HUD has them. */
 @Component({
@@ -26,45 +20,15 @@ const WITH_ONE: readonly CameraMode[] = ['follow', 'third', 'first', 'helmet', '
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ReplayMedalsComponent {
-  private readonly playback = inject(ReplayPlayback);
-  private readonly store = inject(MatchReplayStore);
-  private readonly pictures = signal<{ sheet: MedalSheet, url: string } | null>(null);
-  private asked = false;
-
-  /** Whom the camera is with, in a match whose film tells of medals. */
-  private readonly watched = computed(() => {
-    const follows = this.playback.view() !== '2d' && WITH_ONE.includes(this.playback.camera()) && (this.playback.replay()?.medals.length ?? 0) > 0;
-    return follows ? this.playback.selected() : null;
-  });
+  private readonly feed = inject(ReplayMedalFeed);
 
   protected readonly shown = computed(() => {
-    const [replay, player, pictures] = [this.playback.replay(), this.watched(), this.pictures()];
-    if (!replay || player === null || !pictures) return [];
-    const { sheet: { list, columns }, url } = pictures, rows = Math.ceil((Math.max(...list.map(m => m?.frame ?? 0)) + 1) / columns);
-    return medalsAt(replay, player, this.playback.tick()).flatMap(({ key, medal, pose }) => {
-      const own = list[medal];
-      if (!own) return [];
-      const place = `${(own.frame % columns) / (columns - 1) * 100}% ${Math.floor(own.frame / columns) / Math.max(rows - 1, 1) * 100}%`;
-      return [{ key, pose, name: own.name, image: `url("${url}")`, sheet: `${columns * 100}% ${rows * 100}%`, place }];
-    });
+    const pictures = this.feed.pictures();
+    if (!pictures) return [];
+    const { sheet: { columns }, rows, url } = pictures;
+    return this.feed.shown().map(({ key, pose, name, column, row }) => ({
+      key, pose, name, image: `url("${url}")`, sheet: `${columns * 100}% ${rows * 100}%`,
+      place: `${column / (columns - 1) * 100}% ${row / Math.max(rows - 1, 1) * 100}%`,
+    }));
   });
-
-  constructor() {
-    effect(() => {
-      if (this.watched() !== null) untracked(() => void this.load());
-    });
-    inject(DestroyRef).onDestroy(() => {
-      const pictures = this.pictures();
-      if (pictures) URL.revokeObjectURL(pictures.url);
-    });
-  }
-
-  /** The pictures, asked for the first time the camera is with someone. */
-  private async load(): Promise<void> {
-    if (this.asked) return;
-    this.asked = true;
-    const file = await (await this.store.medals())?.arrayBuffer();
-    const read = file ? readMedals(file) : null;
-    if (read) this.pictures.set({ sheet: read.sheet, url: URL.createObjectURL(read.picture) });
-  }
 }

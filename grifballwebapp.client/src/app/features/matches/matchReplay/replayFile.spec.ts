@@ -48,7 +48,7 @@ describe('replayFile', () => {
     delete file.map.level;
     const read = readReplay(file);
     expect([read.start, read.level]).toEqual([0, null]);
-    expect(read.loose[1]).toEqual({ from: 1101, to: 1800, x: 100, y: 0 });
+    expect(read.loose[1]).toEqual({ from: 1101, to: 1800, x: 100, y: 0, path: null, turns: null });
   });
 
   it('puts a player on the line between two samples, turning the shorter way', () => {
@@ -264,9 +264,9 @@ it('tells how far a player has gone this life, how fast, and how long since they
   it('knows who has the ball, and where it lies when nobody does', () => {
     expect([carrierAt(replay, 899), carrierAt(replay, 900), carrierAt(replay, 1100), carrierAt(replay, 1101)]).toEqual([null, 0, 0, null]);
     expect(momentsAt(replay, 1000).map(m => m.hasBall)).toEqual([true, false]);
-    expect(looseBallAt(replay, 300)).toEqual({ x: 0, y: 0 });
+    expect(looseBallAt(replay, 300)).toEqual({ x: 0, y: 0, z: null, turn: null });
     expect(looseBallAt(replay, 1000)).toBeNull();
-    expect(looseBallAt(replay, 1500)).toEqual({ x: 100, y: 0 });
+    expect(looseBallAt(replay, 1500)).toEqual({ x: 100, y: 0, z: null, turn: null });
   });
 
   it('gives the score as it stood', () => {
