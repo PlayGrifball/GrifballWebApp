@@ -23,6 +23,7 @@ internal sealed class BidDraftServiceUnitTests : ApplicationDbContextTests
     private const int SeasonID = 1, CapA = 1, CapB = 2, P1 = 3, P2 = 4, P3 = 5, NotSignedUp = 8, Staff = 9;
     private const int CommissionerRoleID = 2; // RoleConfiguration's HasData
     private static readonly int[] PoolThenCaptains = [P1, P2, P3, CapA, CapB];
+    private static readonly string[] NotFitting = ["3 players for 6 places.", "2 captains have no value."];
 
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 12, 29, 20, 0, 0, TimeSpan.Zero));
     private IDatabaseLocks _locks = null!;
@@ -404,13 +405,17 @@ internal sealed class BidDraftServiceUnitTests : ApplicationDbContextTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(warnings, Is.EqualTo(new[] { "3 players for 6 places.", "2 captains have no value." }));
+            Assert.That(warnings, Is.EqualTo(NotFitting));
             Assert.That(unlocking, Is.Empty);
             Assert.That((await Board()).Stage, Is.EqualTo(BidDraftStage.Waiting));
         }
-        Assert.That(await _teams.LockCaptains(SeasonID, @lock: true), Is.Not.Empty);
-        Assert.That((await Board()).Stage, Is.EqualTo(BidDraftStage.Bidding));
+        var again = await _teams.LockCaptains(SeasonID, @lock: true);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(again, Is.Not.Empty);
+            Assert.That((await Board()).Stage, Is.EqualTo(BidDraftStage.Bidding));
     }
+        }
 
     [Test]
     public async Task LockCaptains_WithEveryPlaceFillableAndEveryCaptainValued_SaysNothing()
