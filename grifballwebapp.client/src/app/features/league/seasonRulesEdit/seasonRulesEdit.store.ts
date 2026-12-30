@@ -50,8 +50,12 @@ export class SeasonRulesEditStore {
 
   /** The rules as the server has them now (staff see a draft too); no content: none written yet. A read that fails keeps the last ones. */
   readonly rules = computed(() => {
-    if (this.loaded.hasValue())
+    if (this.loaded.hasValue() && !this.unreadable())
       return this.loaded.value();
+    return this.lastReadHere();
+  });
+  /** The last rules read, when they are of this season. */
+  private readonly lastReadHere = computed(() => {
     const last = this.lastRead();
     return last !== null && last.seasonID === this.seasonID.value() ? last : null;
   });
@@ -61,7 +65,18 @@ export class SeasonRulesEditStore {
   readonly failed = computed(() => this.loaded.failing() && this.held()?.seasonID !== this.seasonID.value());
   readonly otherSeasons = computed(() => this.seasons.value().filter(s => s.seasonID !== this.seasonID.value()));
   /** There is no such season. */
-  readonly missing = computed(() => this.loaded.resolved() && this.loaded.value() === null);
+  readonly missing = computed(() => this.loaded.resolved() && this.loaded.value() === null && this.lastReadHere() === null);
+
+  /**
+   * Rules were held for this season and a later read finds none (not found) or only a visitor's empty draft (no version): the
+   * writer was signed out, or can't read them now. Not a change by someone else; the text typed stays, and the page says so.
+   */
+  readonly unreadable = computed(() => {
+    const held = this.held();
+    if (held === null || held.version === null || held.seasonID !== this.seasonID.value() || !this.loaded.resolved())
+      return false;
+    return (this.loaded.value()?.version ?? null) === null;
+  });
 
   /**
    * The version the text being written is based on: what was read when the page opened, then what each of its own saves
@@ -71,7 +86,7 @@ export class SeasonRulesEditStore {
   /** Someone else changed the rules since the text was read: it is kept, and the writer chooses what comes of it. */
   readonly changedUnderIt = computed(() => {
     const held = this.held();
-    return held !== null && held.seasonID === this.seasonID.value() && this.loaded.resolved() && (this.loaded.value()?.version ?? null) !== held.version;
+    return held !== null && held.seasonID === this.seasonID.value() && this.loaded.resolved() && !this.unreadable() && (this.loaded.value()?.version ?? null) !== held.version;
   });
 
   private readonly _busy = signal(false);

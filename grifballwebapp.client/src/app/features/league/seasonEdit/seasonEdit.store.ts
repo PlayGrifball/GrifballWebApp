@@ -9,6 +9,8 @@ import { catchError, of, tap } from 'rxjs';
 import type { SeasonSettings } from '../api/seasonSettings';
 import { SeasonSettingsApiService } from '../api/seasonSettingsApi.service';
 import { AppLog } from '@core/telemetry/appLog';
+import { errorText } from '@shared/errorText';
+import type { HttpErrorResponse } from '@angular/common/http';
 
 /**
  * The season editor's data: the season being edited (none for a new one), the games, leagues and seasons its selects
@@ -86,15 +88,25 @@ export class SeasonEditStore {
     });
   }
 
-  /** Saves the season; `saved` gets its ID (a new one's, once made). A failure is logged. */
+  private readonly _saveError = signal('');
+  /** Why the last save was refused, in the server's words; empty until one is. */
+  readonly saveError = this._saveError.asReadonly();
+
+  /** Saves the season; `saved` gets its ID (a new one's, once made). A failure is logged, and the page says why. */
   save(season: SeasonSettings, saved: (seasonID: number) => void): void {
+    this._saveError.set('');
     this.api.upsertSeason(season).subscribe({
       next: seasonID => {
         saved(seasonID);
         // What the save changed (a copy of rules made): the next save is asked about what is there now
         this.ownRules.reload();
       },
-      error: result => this.log.error('Failed to save the season', result),
+      error: (result: HttpErrorResponse) => {
+        this.log.error('Failed to save the season', result);
+        this._saveError.set(errorText(result, 'The season could not be saved.'));
+        // Rules written meanwhile are why a copy is refused: read again, the form asks to replace them
+        this.ownRules.reload();
+      },
     });
   }
 }

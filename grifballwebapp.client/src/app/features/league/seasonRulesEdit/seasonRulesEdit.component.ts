@@ -35,6 +35,8 @@ export class SeasonRulesEditComponent {
   readonly otherSeasons = this.store.otherSeasons;
   /** Someone else changed the rules while this text was being written. */
   readonly changedUnderIt = this.store.changedUnderIt;
+  /** The writer was signed out, or can't read the rules now: the text typed stays. */
+  readonly unreadable = this.store.unreadable;
   readonly uploadImage = this.store.uploadImage;
   readonly isPublished = computed(() => this.rules()?.isPublished === true);
 
@@ -46,8 +48,8 @@ export class SeasonRulesEditComponent {
   readonly copyFrom = signal<number | null>(null);
   /** The editor reads its text once, when it is made: a new number makes it again, from the text the server has. */
   readonly editorVersion = signal(0);
-  /** The text the editor was made with: what the screen shows until something is typed, whatever the server has by now. */
-  readonly shown = linkedSignal({ source: this.editorVersion, computation: () => untracked(() => this.rules()?.content ?? '') });
+  /** The text the editor was made with: the typed text if there is some (the editor is never made again to show another than Save sends), else the server's as it was read. */
+  readonly shown = linkedSignal({ source: this.editorVersion, computation: () => untracked(() => this.content ?? this.rules()?.content ?? '') });
   /** The editor's document, once it has changed it. */
   private content: string | null = null;
   private readonly changes = signal(0);

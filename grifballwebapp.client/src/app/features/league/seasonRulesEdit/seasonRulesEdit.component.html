@@ -21,6 +21,12 @@
       }
     </p>
 
+    @if (unreadable()) {
+      <div class="hud-empty hud-empty--error rules-unreadable" role="alert">
+        <p>You may be signed out, or can't change these rules right now. Your text is kept below: sign in again (in another tab if need be), then save.</p>
+      </div>
+    }
+
     @if (changedUnderIt()) {
       <div class="hud-empty hud-empty--error rules-changed" role="alert">
         <p>Someone else changed these rules while you were writing. Your text is kept below.</p>

@@ -48,7 +48,7 @@ public static class RichTextMarkdown
                 }
                 return string.Join("\n", lines);
             case "image":
-                return Attribute(block, "alt") is { Length: > 0 } alt ? $"[Image: {Escaped(alt.ReplaceLineEndings(" "))}]" : "[Image]";
+                return Attribute(block, "alt") is { Length: > 0 } alt ? $"\\[Image: {Escaped(alt.ReplaceLineEndings(" "))}\\]" : "\\[Image\\]";
             case "embed":
                 return "[Video]";
             case "siteCard":
@@ -78,41 +78,39 @@ public static class RichTextMarkdown
     // `breaks`: whether a hard break is a line break; not in a heading or a list item, which a line break would end
     private static string Inlines(JsonElement block, string? siteUrl, bool marks, bool breaks)
     {
-        var text = new StringBuilder();
-        var raw = new StringBuilder();
-        var open = new Style(false, false, null);
-
-        // Neighbors with the same marks are one run (so two bold ones aren't "****"); a mark that ends where another begins is kept
-        // apart by an invisible space, or "**a***b*" would be read any way
-        void Flush()
-        {
-            if (raw.Length == 0)
-                return;
-            var piece = Rendered(raw.ToString(), open, siteUrl);
-            if (text.Length > 0 && text[^1] == '*' && piece.StartsWith('*'))
-                text.Append('\u200b');
-            text.Append(piece);
-            raw.Clear();
-        }
-
+        // Neighbors with the same marks are one run (so two bold ones aren't "****"); null: a hard break
+        var runs = new List<(Style Style, StringBuilder Text)?>();
         foreach (var inline in Children(block))
         {
             if (Type(inline) == "hardBreak")
             {
-                Flush();
-                text.Append(breaks ? '\n' : ' ');
+                runs.Add(null);
                 continue;
             }
 
             var style = marks ? StyleOf(inline) : new Style(false, false, null);
-            if (style != open)
-            {
-                Flush();
-                open = style;
-            }
-            raw.Append(String(inline, "text") ?? "");
+            if (runs.Count == 0 || runs[^1] is not { } last || last.Style != style)
+                runs.Add((style, new StringBuilder()));
+            runs[^1]!.Value.Text.Append(String(inline, "text") ?? "");
         }
-        Flush();
+
+        var text = new StringBuilder();
+        for (var i = 0; i < runs.Count; i++)
+        {
+            if (runs[i] is not { } run)
+            {
+                text.Append(breaks ? '\n' : ' ');
+                continue;
+            }
+
+            // What follows decides whether an address can stand bare: a space, a line break or the end, else its words would run into it
+            var endsThere = i + 1 >= runs.Count || runs[i + 1] is not { } next || next.Text.Length == 0 || char.IsWhiteSpace(next.Text[0]);
+            var piece = Rendered(run.Text.ToString(), run.Style, siteUrl, endsThere);
+            // A mark that ends where another begins is kept apart by an invisible space, or "**a***b*" would be read any way
+            if (text.Length > 0 && text[^1] == '*' && piece.StartsWith('*'))
+                text.Append('\u200b');
+            text.Append(piece);
+        }
         return AtLineStart(text.ToString().Trim());
     }
 
@@ -138,7 +136,7 @@ public static class RichTextMarkdown
     }
 
     /// <summary>A run as Markdown: its text shown as written, then a link, bold and italic around it (whitespace stays outside the markers: "** text**" isn't bold).</summary>
-    private static string Rendered(string raw, Style style, string? siteUrl)
+    private static string Rendered(string raw, Style style, string? siteUrl, bool endsThere)
     {
         var run = Escaped(raw);
         var trimmed = run.Trim();
@@ -148,7 +146,7 @@ public static class RichTextMarkdown
         var after = run[run.TrimEnd().Length..];
         if (style.Href is { } href)
             // A link whose text is its own address is that address: nothing in it to escape, and no masked link for Discord to doubt
-            trimmed = raw.Trim() == href ? Absolute(href, siteUrl) : $"[{trimmed}]({Absolute(href, siteUrl)})";
+            trimmed = raw.Trim() == href && (endsThere || after.Length > 0) ? Absolute(href, siteUrl) : $"[{trimmed}]({Absolute(href, siteUrl)})";
         if (style.Bold)
             trimmed = $"**{trimmed}**";
         if (style.Italic)
@@ -170,9 +168,10 @@ public static class RichTextMarkdown
             return trimmed.Length > 1 && trimmed[0] is '-' or '+' && trimmed[1] == ' ' ? line[..indent] + "\\" + trimmed : line;
         }));
 
-    /// <summary>The address as a link's target: its parentheses made percent codes, so one inside it can't end the link early.</summary>
+    /// <summary>The address as a link's target, or alone: what Markdown reads in it (parentheses, brackets, stars, underscores) made percent codes, so nothing in it ends the link or opens a mark.</summary>
     private static string Absolute(string href, string? siteUrl)
-        => (href.StartsWith('/') && siteUrl is not null ? siteUrl.TrimEnd('/') + href : href).Replace("(", "%28", StringComparison.Ordinal).Replace(")", "%29", StringComparison.Ordinal);
+        => (href.StartsWith('/') && siteUrl is not null ? siteUrl.TrimEnd('/') + href : href).Replace("(", "%28", StringComparison.Ordinal).Replace(")", "%29", StringComparison.Ordinal)
+            .Replace("*", "%2A", StringComparison.Ordinal).Replace("[", "%5B", StringComparison.Ordinal).Replace("]", "%5D", StringComparison.Ordinal).Replace("_", "%5F", StringComparison.Ordinal);
 
     /// <summary>What would be Markdown in the writer's own text, shown as written.</summary>
     private static string Escaped(string text)

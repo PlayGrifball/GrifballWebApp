@@ -112,10 +112,14 @@ export class RichTextContentComponent {
 
   constructor() {
     // A link to a heading from another page: the router scrolls once, when the navigation ends, and the text may not be drawn yet
+    // Once for each address: the text changing later (staff save it, live) doesn't pull a reader back to the heading
+    let scrolledTo: string | null = null;
     effect(() => {
       const fragment = this.fragment();
-      if (this.anchors() && fragment && this.blocks().length > 0)
+      if (this.anchors() && fragment && fragment !== scrolledTo && this.blocks().length > 0) {
+        scrolledTo = fragment;
         untracked(() => afterNextRender(() => document.getElementById(fragment)?.scrollIntoView(), { injector: this.injector }));
+      }
     });
   }
 

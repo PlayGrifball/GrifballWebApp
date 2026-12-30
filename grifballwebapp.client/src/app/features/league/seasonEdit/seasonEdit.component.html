@@ -150,6 +150,10 @@
       }
     </section>
 
+    @if (saveError()) {
+      <p class="hud-empty hud-empty--error save-error" role="alert">{{ saveError() }}</p>
+    }
+
     <div class="hud-actions">
       <button mat-flat-button [disabled]="!seasonForm.form.valid || replaceUnconfirmed()">
         {{model().seasonID > 0 ? 'Save Season' : 'Create New Season'}}

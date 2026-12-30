@@ -86,6 +86,8 @@ export class SeasonEditComponent implements OnInit {
 
   /** The season copied from has rules (staff read a draft too): without them "Copy Rules" can't be ticked. */
   readonly sourceHasRules = this.store.sourceHasRules;
+  /** Why the last save was refused. */
+  readonly saveError = this.store.saveError;
   /** This season has rules of its own: copying would replace them, which the editor must say it wants. */
   readonly ownHasRules = this.store.ownHasRules;
   /** Rules would be replaced and the editor has not said to. */
