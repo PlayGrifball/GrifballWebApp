@@ -61,6 +61,7 @@ public interface IApplicationDbContext
     DbSet<Vod> Vods { get; }
     DbSet<SeasonMatch> SeasonMatches { get; }
     DbSet<SeasonSignup> SeasonSignups { get; }
+    DbSet<SignupWithdrawal> SignupWithdrawals { get; }
     DbSet<Team> Teams { get; }
     DbSet<XboxUser> XboxUsers { get; }
     DbSet<Rank> Ranks { get; }

@@ -14,7 +14,7 @@ import { availability, availabilityOption, cumulativeByDay, describeAvailability
 import { missing } from '../season/seasonSummary';
 import { SignupsStore } from './signups.store';
 import { StaffSignupDialogComponent, type StaffSignupDialogData } from './staffSignup/staffSignupDialog.component';
-import { StaffWithdrawDialogComponent, type StaffWithdrawDialogData } from './staffSignup/staffWithdrawDialog.component';
+import { StaffWithdrawDialogComponent, type StaffWithdrawDialogData, type StaffWithdrawal } from './staffSignup/staffWithdrawDialog.component';
 
 const BASE_COLUMNS = ['personName', 'timestamp', 'teamName', 'willCaptain', 'requiresAssistanceDrafting'];
 
@@ -102,13 +102,13 @@ export class SignupsComponent {
   /** Asks staff which kind of withdrawal (the player can sign up again, or can't this season: the default), then withdraws the signup. */
   withdraw(signup: SignupResponseDto): void {
     this.store.clearWithdrawError();
-    this.dialog.open<StaffWithdrawDialogComponent, StaffWithdrawDialogData, boolean>(StaffWithdrawDialogComponent, {
+    this.dialog.open<StaffWithdrawDialogComponent, StaffWithdrawDialogData, StaffWithdrawal>(StaffWithdrawDialogComponent, {
       width: '480px',
       maxWidth: '96vw',
       data: { playerName: signup.personName ?? '' },
-    }).afterClosed().subscribe(canSignUpAgain => {
-      if (canSignUpAgain !== undefined)
-        this.store.withdraw(signup.userID, canSignUpAgain);
+    }).afterClosed().subscribe(choice => {
+      if (choice !== undefined)
+        this.store.withdraw(signup.userID, choice.canSignUpAgain, choice.reason);
     });
   }
 

@@ -93,9 +93,9 @@ export class SignupsStore {
   }
 
   /** Staff withdraw the player's signup; the list reads again once the server takes it, and the reason shows when it doesn't. */
-  withdraw(userID: number, canSignUpAgain: boolean): void {
+  withdraw(userID: number, canSignUpAgain: boolean, reason: string | null): void {
     this._withdrawError.set(null);
-    this.signups.withdrawSignupByStaff({ seasonID: this.shownSeasonID(), userID, body: { canSignUpAgain } }).subscribe({
+    this.signups.withdrawSignupByStaff({ seasonID: this.shownSeasonID(), userID, body: { canSignUpAgain, reason } }).subscribe({
       next: result => this.reload(result.playerNotice),
       error: (e: HttpErrorResponse) => {
         this.log.error('Failed to withdraw the signup', e);

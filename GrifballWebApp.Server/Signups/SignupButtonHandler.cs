@@ -80,6 +80,11 @@ public class SignupButtonHandler
             await discordContext.EphemeralResponse(SignupsClosed);
             return;
         }
+        catch (SignupWithdrawnByStaffException refused)
+        {
+            await discordContext.EphemeralResponse(refused.ForDiscord());
+            return;
+        }
 
         await WithDetailsButton(discordContext, seasonId, $"You have signed up for the season. Remember you can do more things like set your availability {"here".LinkMarkdown(signupUrl)}");
     }
@@ -113,6 +118,12 @@ public class SignupButtonHandler
         if (!await _signupsService.SignupsAreOpen(seasonId))
         {
             await context.EphemeralResponse(SignupsClosed);
+            return;
+        }
+
+        if (await _signupsService.GetSignupStatus(seasonId, userId) is { CannotSignUpAgain: true } status && !await _signupsService.HasSignup(seasonId, userId))
+        {
+            await context.EphemeralResponse(new SignupWithdrawnByStaffException(status.Reason).ForDiscord());
             return;
         }
 
@@ -210,6 +221,11 @@ public class SignupButtonHandler
         catch (SignupsClosedException)
         {
             await context.Reply(SignupsClosed);
+            return;
+        }
+        catch (SignupWithdrawnByStaffException refused)
+        {
+            await context.Reply(refused.ForDiscord());
             return;
         }
 

@@ -1031,6 +1031,7 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
     '/api/me/external-logins': answer('getMyExternalLogins', { hasPassword: true, logins: [{ loginProvider: 'Discord', providerKey: '81234567890123456', providerDisplayName: 'Discord', isMain: true, canBeMain: false }], providers: [{ name: 'Discord', displayName: 'Discord' }] }),
     '/api/me/xbox-verification': answer('getMyXboxVerification', { offered: true, discordOffered: true, gamertag: null }),
     '/api/seasons/13/signups/mine': answer('getSignup', null),
+    '/api/seasons/13/signups/mine/status': answer('getSignupStatus', { cannotSignUpAgain: false, reason: null }),
     '/api/seasons/13/signups/mine/timeslots': answer('getTimeslots', timeslots),
     '/api/seasons/12/signups': answer('getSignups', players.map((personName, i) => ({ seasonID: 12, userID: i, personName, timestamp: `2026-10-2${i}T18:0${i}:00Z`,
               teamName: i % 3 === 0 ? `${personName}'s Crew` : null, willCaptain: i % 3 === 0, requiresAssistanceDrafting: i === 3, region: null, timeslots: [] }))),
@@ -1041,7 +1042,10 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
       timeslots: timeslots.map(t => ({ ...t, isChecked: userID !== 117 && t.isChecked })),
     })])),
     ...Object.fromEntries([...players.keys(), 117].flatMap(userID => ([['add', 'addSignupByStaff'], ['change', 'changeSignupByStaff'], ['withdraw', 'withdrawSignupByStaff']] as const)
-      .map(([action, operation]) => [`/api/seasons/12/signups/${userID}/${action}`, answer(operation, null)]))),
+      .map(([action, operation]) => [`/api/seasons/12/signups/${userID}/${action}`, answer(operation, { playerNotice: '' })]))),
+    // Staff's list of who can't sign up again (the Signups page): one player, with the reason staff gave
+    '/api/seasons/12/signups/withdrawn': answer('getWithdrawals', [{ userID: 4, personName: 'Needler Nan', timestamp: '2026-10-25T18:00:00Z', reason: 'No show to the first two games' }]),
+    ...Object.fromEntries([...players.keys(), 117].map(userID => [`/api/seasons/12/signups/${userID}/allow`, answer('allowSignupByStaff', { playerNotice: '' })])),
     '/api/seasons/12/grades': answer('getGrades', { totals: [], perMinutes: [], letters: players.slice(0, 5).map((p, i) => grades(i, p)) }),
     '/api/seasons/settings': answer('getSeasons', [12, 13, 11].map(season)),
     '/api/seasons/12/settings': answer('getSeason', season(12)),

@@ -7,4 +7,9 @@
  */
 export interface WithdrawSignupBodyDto {
   canSignUpAgain: boolean;
+
+  /**
+   * Why, for the player to see (and staff): at most 300 characters, refused when longer; none when staff give none.
+   */
+  reason?: string | null;
 }

@@ -74,6 +74,7 @@ public class GrifballContext :
     public virtual DbSet<Vod> Vods { get; set; }
     public virtual DbSet<SeasonMatch> SeasonMatches { get; set; }
     public virtual DbSet<SeasonSignup> SeasonSignups { get; set; }
+    public virtual DbSet<SignupWithdrawal> SignupWithdrawals { get; set; }
     public virtual DbSet<Team> Teams { get; set; }
     public virtual DbSet<XboxUser> XboxUsers { get; set; }
     public virtual DbSet<Rank> Ranks { get; set; }
@@ -225,6 +226,7 @@ public class GrifballContext :
         builder.ApplyConfiguration(new SeasonAvailabilityConfiguration());
         builder.ApplyConfiguration(new SeasonMatchConfiguration());
         builder.ApplyConfiguration(new SeasonSignupConfiguration());
+        builder.ApplyConfiguration(new SignupWithdrawalConfiguration());
         builder.ApplyConfiguration(new SignupAvailabilityConfiguration());
         builder.ApplyConfiguration(new TeamConfiguration());
         builder.ApplyConfiguration(new TeamAvailabilityConfiguration());

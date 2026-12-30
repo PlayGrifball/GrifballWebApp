@@ -9,6 +9,11 @@ export interface SignupWithdrawalDto {
   personName: string | null;
 
   /**
+   * The reason staff gave, if they did: staff's to see, and the player's own.
+   */
+  reason: string | null;
+
+  /**
    * When staff withdrew the signup.
    */
   timestamp: string;

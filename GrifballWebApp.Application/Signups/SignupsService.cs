@@ -1,4 +1,5 @@
 ﻿using GrifballWebApp.Application.Database;
+using GrifballWebApp.Application.Outbox;
 using GrifballWebApp.Domain.League;
 using GrifballWebApp.Domain.Players;
 using GrifballWebApp.Domain.Shared;
@@ -14,15 +15,18 @@ public class SignupsService
     private readonly IApplicationDbContext _context;
     private readonly TimeProvider _time;
     private readonly IDatabaseLocks? _locks;
+    private readonly IOutbox? _outbox;
 
     /// <param name="grifballContext">The database.</param>
     /// <param name="time">The clock (the system's when none).</param>
     /// <param name="locks">Staff's changes take the season's draft lock with it, as the draft's own changes do (none: nothing is locked, for a caller with no draft to race).</param>
-    public SignupsService(IApplicationDbContext grifballContext, TimeProvider? time = null, IDatabaseLocks? locks = null)
+    /// <param name="outbox">Where the private message to a player is queued when staff change their signup (none: nobody is told).</param>
+    public SignupsService(IApplicationDbContext grifballContext, TimeProvider? time = null, IDatabaseLocks? locks = null, IOutbox? outbox = null)
     {
         _time = time ?? TimeProvider.System;
         _context = grifballContext;
         _locks = locks;
+        _outbox = outbox;
     }
     public Task<List<SignupResponseDto>> GetSignups(int seasonID, CancellationToken ct = default)
     {
@@ -144,8 +148,9 @@ public class SignupsService
 
         var choices = new SignupChoices(dto.TeamName, dto.WillCaptain, dto.RequiresAssistanceDrafting,
             dto.Timeslots.Where(x => x.IsChecked).Select(x => x.OptionID).ToArray());
+        var withdrawal = seasonSignup is null ? await _context.SignupWithdrawals.AsNoTracking().FirstOrDefaultAsync(SignupWithdrawal.Of(dto.SeasonID, dto.UserID), ct) : null;
         var outcome = seasonSignup is null
-            ? SeasonSignup.SignUp(season, dto.UserID, now, choices)
+            ? SeasonSignup.SignUp(season, dto.UserID, now, choices, cannotSignUpAgain: withdrawal is not null)
             : seasonSignup.Change(season, now, choices);
 
         // Refused for a captain's team name too long first, then while signups are closed, then without a gamertag (the
@@ -154,6 +159,8 @@ public class SignupsService
             throw new SignupTeamNameTooLongException();
         if (outcome.Result is SignupResult.SignupsClosed)
             throw new SignupsClosedException();
+        if (outcome.Result is SignupResult.WithdrawnByStaff)
+            throw new SignupWithdrawnByStaffException(withdrawal?.Reason);
         if (!await _context.Users.AnyAsync(u => u.Id == dto.UserID && u.XboxUserID != null, ct))
             throw new SignupNeedsGamertagException();
 
@@ -220,12 +227,12 @@ public class SignupsService
 
     /// <summary>
     /// Staff add a signup for the player (<see cref="SeasonSignup.AddByStaff"/>), under the season's draft lock, as the draft's own
-    /// changes are. Two adds at once, or one beside the player's own signup, leave one the loser: told the player is signed up already.
+    /// changes are. Adding them lifts a withdrawal that said they can't sign up again. Two adds at once, or one beside the player's
+    /// own signup, leave one the loser: told the player is signed up already. The player is told (<see cref="PlayerNotice"/>).
     /// </summary>
-    /// <exception cref="SeasonRefusedException">Thrown when the season is imported, the player is not found or already signed up, or a timeslot isn't the season's</exception>
+    /// <exception cref="SeasonRefusedException">Thrown when the season is imported, the player is not found or already signed up, has no gamertag, or a timeslot isn't the season's</exception>
     /// <exception cref="SignupTeamNameTooLongException">Thrown for a captain's team name that is too long</exception>
-    /// <exception cref="SeasonRefusedException">Also thrown (400) when the player has no gamertag set</exception>
-    public async Task AddSignupByStaff(SignupRequestDto dto, CancellationToken ct = default)
+    public async Task<PlayerNotice> AddSignupByStaff(SignupRequestDto dto, CancellationToken ct = default)
     {
         await using var transaction = await _context.Database.BeginTransactionAsync(ct);
         await LockSeason(dto.SeasonID, ct);
@@ -242,6 +249,12 @@ public class SignupsService
             throw new SeasonRefusedException(PlayerHasNoGamertag);
 
         _context.SeasonSignups.Add(outcome.Signup!);
+        // Adding them back lifts the withdrawal that said they can't sign up again
+        if (await _context.SignupWithdrawals.FirstOrDefaultAsync(SignupWithdrawal.Of(dto.SeasonID, dto.UserID), ct) is { } held)
+        {
+            held.Lift();
+            _context.SignupWithdrawals.Remove(held);
+        }
         try
         {
             await _context.SaveChangesAsync(ct);
@@ -256,7 +269,9 @@ public class SignupsService
                 throw AlreadySignedUp();
             throw;
         }
-        await transaction.CommitAsync(ct);
+        var notice = await TellThePlayer(season, dto.UserID, changed: true, SignupNoticeText.Added(SeasonLabel(season)), ct);
+        await SaveAndCommit(notice, transaction, ct);
+        return notice;
     }
 
     private static SeasonRefusedException AlreadySignedUp()
@@ -265,16 +280,17 @@ public class SignupsService
     /// <summary>
     /// Staff correct the player's signup (<see cref="SeasonSignup.ChangeByStaff"/>), under the season's draft lock: a captain added at the draft
     /// reads the signup's team name under it. A timeslot the signup keeps from before the season changed its times stays when the request
-    /// doesn't name it (an unticked one named is taken off on purpose).
+    /// doesn't name it (an unticked one named is taken off on purpose). The player is told what changed, and nothing when nothing did.
     /// </summary>
     /// <exception cref="SeasonRefusedException">Thrown when the season is imported, the player has no signup, or a new timeslot isn't the season's</exception>
     /// <exception cref="SignupTeamNameTooLongException">Thrown for a captain's team name that is too long</exception>
-    public async Task ChangeSignupByStaff(SignupRequestDto dto, CancellationToken ct = default)
+    public async Task<PlayerNotice> ChangeSignupByStaff(SignupRequestDto dto, CancellationToken ct = default)
     {
         await using var transaction = await _context.Database.BeginTransactionAsync(ct);
         await LockSeason(dto.SeasonID, ct);
         var season = await SeasonOf(dto.SeasonID, ct);
         var signup = await SignupOf(dto.SeasonID, dto.UserID, ct);
+        var before = (signup.TeamName, signup.WillCaptain, signup.RequiresAssistanceDrafting, Times: signup.SignupAvailability.Select(a => a.AvailabilityOptionID).Order().ToList());
 
         var named = dto.Timeslots.Select(t => t.OptionID).ToHashSet();
         var offered = season.SeasonAvailability.Select(a => a.AvailabilityOptionID).ToHashSet();
@@ -282,16 +298,29 @@ public class SignupsService
         var choices = ChoicesOf(dto);
         var outcome = signup.ChangeByStaff(season, choices with { Timeslots = [.. choices.Timeslots, .. kept] });
         Refuse(outcome.Result, outcome.RefusedTimeslots, dto.SeasonID);
+
+        var what = new List<string>();
+        if (before.TeamName != signup.TeamName)
+            what.Add("your team name");
+        if (before.WillCaptain != signup.WillCaptain)
+            what.Add("whether you will captain");
+        if (before.RequiresAssistanceDrafting != signup.RequiresAssistanceDrafting)
+            what.Add("whether you need help drafting");
+        if (!before.Times.SequenceEqual(signup.SignupAvailability.Select(a => a.AvailabilityOptionID).Order()))
+            what.Add("the times you can play");
         await _context.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
+        var notice = await TellThePlayer(season, dto.UserID, changed: what.Count > 0, what.Count > 0 ? SignupNoticeText.Changed(SeasonLabel(season), what) : "", ct);
+        await SaveAndCommit(notice, transaction, ct);
+        return notice;
     }
 
     /// <summary>
-    /// Staff withdraw the player's signup (<see cref="SeasonSignup.WithdrawByStaff"/>): the signup goes, and the player may sign up again
-    /// while signups are open. Under the season's draft lock, so a captain can't pick the player as they are withdrawn.
+    /// Staff withdraw the player's signup (<see cref="SeasonSignup.WithdrawByStaff"/>): the signup goes, with a reason for the player when staff give one (at most <see cref="SignupWithdrawal.MaxReasonLength"/> characters). With <paramref name="canSignUpAgain"/>
+    /// false the player can't sign up again for this season either (<see cref="SignupWithdrawal"/>), until staff add them back or allow it.
+    /// Under the season's draft lock, so a captain can't pick the player as they are withdrawn. The player is told, the choice included.
     /// </summary>
     /// <exception cref="SeasonRefusedException">Thrown when the season is imported, the player has no signup, or the player is on one of the season's teams (409: the roster change comes first)</exception>
-    public async Task WithdrawSignupByStaff(int seasonID, int userID, CancellationToken ct = default)
+    public async Task<PlayerNotice> WithdrawSignupByStaff(int seasonID, int userID, bool canSignUpAgain, string? reason = null, CancellationToken ct = default)
     {
         await using var transaction = await _context.Database.BeginTransactionAsync(ct);
         await LockSeason(seasonID, ct);
@@ -299,9 +328,79 @@ public class SignupsService
         var signup = await SignupOf(seasonID, userID, ct);
         var onATeam = await _context.Teams.AnyAsync(t => t.SeasonID == seasonID && t.TeamPlayers.Any(p => p.UserID == userID), ct);
 
-        Refuse(signup.WithdrawByStaff(season, onATeam), null, seasonID);
+        Refuse(signup.WithdrawByStaff(season, onATeam, canSignUpAgain, reason), null, seasonID);
+        var kept = SignupWithdrawal.CleanReason(reason);
         _context.SeasonSignups.Remove(signup);
+        if (!canSignUpAgain && !await _context.SignupWithdrawals.AnyAsync(SignupWithdrawal.Of(seasonID, userID), ct)
+            && SignupWithdrawal.Record(season, userID, _time.GetUtcNow().UtcDateTime, kept) is { } withdrawal)
+            _context.SignupWithdrawals.Add(withdrawal);
         await _context.SaveChangesAsync(ct);
+        var notice = await TellThePlayer(season, userID, changed: true, SignupNoticeText.Withdrawn(SeasonLabel(season), canSignUpAgain, kept), ct);
+        await SaveAndCommit(notice, transaction, ct);
+        return notice;
+    }
+
+    /// <summary>
+    /// Staff let a player sign up again for the season without adding a signup: a withdrawal that said they can't is lifted
+    /// (<see cref="SignupWithdrawal.Lift"/>). The player is told.
+    /// </summary>
+    /// <exception cref="SeasonRefusedException">Thrown (404) when the player isn't one staff said can't sign up again</exception>
+    public async Task<PlayerNotice> AllowSignupAgain(int seasonID, int userID, CancellationToken ct = default)
+    {
+        await using var transaction = await _context.Database.BeginTransactionAsync(ct);
+        await LockSeason(seasonID, ct);
+        var season = await SeasonOf(seasonID, ct);
+        var held = await _context.SignupWithdrawals.FirstOrDefaultAsync(SignupWithdrawal.Of(seasonID, userID), ct)
+            ?? throw new SeasonRefusedException("That player can sign up for this season already.", StatusCodes.Status404NotFound);
+        held.Lift();
+        _context.SignupWithdrawals.Remove(held);
+        await _context.SaveChangesAsync(ct);
+        var notice = await TellThePlayer(season, userID, changed: true, SignupNoticeText.Allowed(SeasonLabel(season)), ct);
+        await SaveAndCommit(notice, transaction, ct);
+        return notice;
+    }
+
+    /// <summary>Whether the signed-in player can't sign up again for the season (staff withdrew them and chose so).</summary>
+    public async Task<SignupStatusDto> GetSignupStatus(int seasonID, int userID, CancellationToken ct = default)
+    {
+        var held = await _context.SignupWithdrawals.AsNoTracking().FirstOrDefaultAsync(SignupWithdrawal.Of(seasonID, userID), ct);
+        return new SignupStatusDto { CannotSignUpAgain = held is not null, Reason = held?.Reason };
+    }
+
+    /// <summary>The players staff withdrew from the season and chose that they can't sign up again, newest first (staff's list).</summary>
+    public Task<List<SignupWithdrawalDto>> GetWithdrawals(int seasonID, CancellationToken ct = default)
+        => _context.SignupWithdrawals.Where(w => w.SeasonID == seasonID).OrderByDescending(w => w.Timestamp)
+            .Select(w => new SignupWithdrawalDto
+            {
+                UserID = w.UserID,
+                PersonName = UserNames.Pick(w.User.XboxUser!.Gamertag, w.User.DiscordUser!.DiscordUsername, w.User.DisplayName, w.User.UserName),
+                Timestamp = w.Timestamp,
+                Reason = w.Reason,
+            }).AsNoTracking().ToListAsync(ct);
+
+    private static string SeasonLabel(Season season) => string.IsNullOrWhiteSpace(season.SeasonName) ? $"Season {season.SeasonID}" : season.SeasonName;
+
+    /// <summary>
+    /// Queues the private Discord message to the player with the change (the outbox adds it to the context: nothing is sent for a change
+    /// that fails, nor twice), unless nothing changed, the season isn't announced (the player can't know of it) or they have no Discord linked.
+    /// </summary>
+    private async Task<PlayerNotice> TellThePlayer(Season season, int userID, bool changed, string content, CancellationToken ct)
+    {
+        if (!changed)
+            return PlayerNotice.NothingChanged;
+        if (!season.IsPublicAsOf(_time.GetUtcNow().UtcDateTime))
+            return PlayerNotice.SeasonNotAnnounced;
+        if (_outbox is null || !await _context.Users.AnyAsync(u => u.Id == userID && u.DiscordUserID != null, ct))
+            return PlayerNotice.NoDiscordLinked;
+        await _outbox.EnqueueAsync(SignupNoticePayload.Kind, new SignupNoticePayload(userID, content), ct: ct);
+        return PlayerNotice.Told;
+    }
+
+    /// <summary>Saves the message queued (when there is one) and commits the change with it.</summary>
+    private async Task SaveAndCommit(PlayerNotice notice, Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction, CancellationToken ct)
+    {
+        if (notice is PlayerNotice.Told)
+            await _context.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
     }
 
@@ -339,6 +438,8 @@ public class SignupsService
                 throw new SignupTeamNameTooLongException();
             case SignupResult.TimeslotsNotOffered:
                 throw new SeasonRefusedException($"Season {seasonID} doesn't offer these timeslots: {string.Join(", ", refusedTimeslots ?? [])}");
+            case SignupResult.ReasonTooLong:
+                throw new SeasonRefusedException($"The reason can be at most {SignupWithdrawal.MaxReasonLength} characters.");
             case SignupResult.OnATeam:
                 throw new SeasonRefusedException("That player is on one of the season's teams: take them off the roster first, then withdraw their signup.", StatusCodes.Status409Conflict);
         }

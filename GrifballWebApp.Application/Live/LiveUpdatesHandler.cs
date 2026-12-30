@@ -67,6 +67,8 @@ public static class LiveChanges
         PlayerSignedUp e => OfSignup(e.Signup),
         SignupChanged e => OfSignup(e.Signup),
         SignupWithdrawn e => OfSignup(e.Signup),
+        SignupWithdrawalRecorded e => OfSignup(e.Withdrawal.SeasonID, e.Withdrawal.UserID),
+        SignupWithdrawalLifted e => OfSignup(e.Withdrawal.SeasonID, e.Withdrawal.UserID),
 
         RescheduleRequested e => All(T.SeasonMatch(e.Reschedule.SeasonMatchID), T.StaffReschedules),
         RescheduleChanged e => All(T.SeasonMatch(e.Reschedule.SeasonMatchID), T.StaffReschedules),
@@ -132,6 +134,9 @@ public static class LiveChanges
 
     private static IEnumerable<LiveChange> OfSignup(SeasonSignup signup)
         => All(T.Signups(signup.SeasonID), T.Draft(signup.SeasonID), T.Season(signup.SeasonID), T.Player(signup.UserID));
+
+    private static IEnumerable<LiveChange> OfSignup(int seasonID, int userID)
+        => All(T.Signups(seasonID), T.Draft(seasonID), T.Season(seasonID), T.Player(userID));
 
     private static IEnumerable<LiveChange> OfVod(Vod vod)
         => All(T.StaffVods)

@@ -241,16 +241,25 @@ public class PersonalCommandsHandler
         var name = (await _seasons.GetSeasonName(seasonID))!;
 
         var existing = await _signups.GetSignup(seasonID, 0, caller.UserID);
-        await _signups.UpsertSignup(new SignupRequestDto
+        try
         {
-            SeasonID = seasonID,
-            UserID = caller.UserID,
-            TeamName = teamName ?? existing?.TeamName,
-            WillCaptain = willCaptain ?? existing?.WillCaptain ?? false,
-            RequiresAssistanceDrafting = needsDraftHelp ?? existing?.RequiresAssistanceDrafting ?? false,
-            Timeslots = existing?.Timeslots ?? [],
-            BuiltFromNoSignup = existing is null,
-        });
+            await _signups.UpsertSignup(new SignupRequestDto
+            {
+                SeasonID = seasonID,
+                UserID = caller.UserID,
+                TeamName = teamName ?? existing?.TeamName,
+                WillCaptain = willCaptain ?? existing?.WillCaptain ?? false,
+                RequiresAssistanceDrafting = needsDraftHelp ?? existing?.RequiresAssistanceDrafting ?? false,
+                Timeslots = existing?.Timeslots ?? [],
+                BuiltFromNoSignup = existing is null,
+            });
+        }
+        catch (SignupWithdrawnByStaffException refused)
+        {
+            // What staff wrote is shown as plain text, not as the markdown it may hold
+            await context.Reply(refused.ForDiscord());
+            return;
+        }
 
         var form = "the signup form".LinkMarkdown(_urls.SignupForm(seasonID));
         await context.Reply(existing is null

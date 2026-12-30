@@ -11,4 +11,9 @@ export interface SignupStatusDto {
    * Staff withdrew their signup and chose that they can't sign up again this season.
    */
   cannotSignUpAgain: boolean;
+
+  /**
+   * The reason staff gave when they withdrew the player's signup, if they gave one: the player's own to see.
+   */
+  reason: string | null;
 }

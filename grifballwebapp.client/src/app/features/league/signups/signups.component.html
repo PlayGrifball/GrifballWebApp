@@ -24,6 +24,24 @@
 <p class="hud-empty hud-empty--error" role="alert">{{message}}</p>
 }
 
+@if (notice()) {
+<p class="hud-label" role="status">{{notice()}}</p>
+}
+
+@if (canEdit() && withdrawals().length > 0) {
+<section class="signup-withdrawn hud-panel hud-panel--soft" aria-labelledby="signup-withdrawn">
+  <h2 id="signup-withdrawn" class="signup-chart__title">Can't sign up again</h2>
+  <ul class="signup-withdrawn__list">
+    @for (withdrawal of withdrawals(); track withdrawal.userID) {
+    <li class="signup-withdrawn__row">
+      <span class="signup-withdrawn__who"><a class="hud-text-link" [routerLink]="['/profile', withdrawal.userID]">{{withdrawal.personName}}</a>@if (withdrawal.reason) {<span class="hud-muted"> · {{withdrawal.reason}}</span>}</span>
+      <button type="button" class="signup-action" (click)="allow(withdrawal.userID)" [attr.aria-label]="'Allow ' + withdrawal.personName + ' to sign up again'">Allow</button>
+    </li>
+    }
+  </ul>
+</section>
+}
+
 @if (signUps().length > 0) {
 <div class="signup-charts">
   @if (availability().times.length > 0) {
@@ -44,14 +62,8 @@
 <!-- A row's staff actions: in the Staff column, and on screens up to 1100px under the player's name (that column may be off screen there) -->
 <ng-template #rowActions let-row>
   <div class="signup-actions">
-  @if (confirming() === row.userID) {
-  <span class="signup-confirm">Withdraw?</span>
-  <button type="button" class="signup-action" (click)="withdraw(row.userID)" [attr.aria-label]="'Yes, withdraw the signup of ' + row.personName">Yes</button>
-  <button type="button" class="signup-action" (click)="confirming.set(null)">No</button>
-  } @else {
   <button type="button" class="signup-action" (click)="openForm(row)" [attr.aria-label]="'Correct the signup of ' + row.personName">Correct</button>
-  <button type="button" class="signup-action" (click)="confirming.set(row.userID)" [attr.aria-label]="'Withdraw the signup of ' + row.personName">Withdraw</button>
-  }
+  <button type="button" class="signup-action" (click)="withdraw(row)" [attr.aria-label]="'Withdraw the signup of ' + row.personName">Withdraw</button>
   </div>
 </ng-template>
 

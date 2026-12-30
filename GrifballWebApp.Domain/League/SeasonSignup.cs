@@ -32,7 +32,7 @@ public class SeasonSignup : AuditableEntity
     /// signups aren't open, and for a timeslot the season doesn't offer (the season is loaded with its
     /// <see cref="Season.SeasonAvailability"/> when any is chosen). The signup is the outcome's when signed up.
     /// </summary>
-    public static SignupOutcome SignUp(Season season, int userID, DateTime now, SignupChoices choices)
+    public static SignupOutcome SignUp(Season season, int userID, DateTime now, SignupChoices choices, bool cannotSignUpAgain = false)
     {
         ArgumentNullException.ThrowIfNull(season);
         ArgumentNullException.ThrowIfNull(choices);
@@ -40,6 +40,8 @@ public class SeasonSignup : AuditableEntity
             return new(SignupResult.TeamNameTooLong);
         if (!season.SignupsAreOpenAt(now))
             return new(SignupResult.SignupsClosed);
+        if (cannotSignUpAgain)
+            return new(SignupResult.WithdrawnByStaff);
         var refused = NotOffered(season, choices.Timeslots);
         if (refused.Count > 0)
             return new(SignupResult.TimeslotsNotOffered, RefusedTimeslots: refused);
@@ -178,16 +180,19 @@ public class SeasonSignup : AuditableEntity
     /// says whether the player is on a team (a team is its own aggregate) and removes the signup when the answer is
     /// <see cref="SignupResult.Withdrawn"/>.
     /// </summary>
-    public SignupResult WithdrawByStaff(Season season, bool isOnATeam)
+    public SignupResult WithdrawByStaff(Season season, bool isOnATeam, bool canSignUpAgain, string? reason = null)
     {
         ArgumentNullException.ThrowIfNull(season);
         if (season.SeasonID != SeasonID)
             throw new ArgumentException($"Signup {SeasonSignupID} is for season {SeasonID}, not {season.SeasonID}", nameof(season));
         if (season.IsImported)
             return SignupResult.SeasonImported;
+        var kept = SignupWithdrawal.CleanReason(reason);
+        if (kept?.Length > SignupWithdrawal.MaxReasonLength)
+            return SignupResult.ReasonTooLong;
         if (isOnATeam)
             return SignupResult.OnATeam;
-        Raise(new SignupWithdrawn(this, ByStaff: true));
+        Raise(new SignupWithdrawn(this, ByStaff: true, CannotSignUpAgain: !canSignUpAgain, Reason: kept));
         return SignupResult.Withdrawn;
     }
 
@@ -279,4 +284,8 @@ public enum SignupResult
     Withdrawn,
     /// <summary>The player is on one of the season's teams: their roster change comes before their signup's withdrawal.</summary>
     OnATeam,
+    /// <summary>Staff withdrew the player's signup and chose that they can't sign up again this season (<see cref="SignupWithdrawal"/>): ask a commissioner.</summary>
+    WithdrawnByStaff,
+    /// <summary>The reason staff gave for a withdrawal is longer than <see cref="SignupWithdrawal.MaxReasonLength"/> characters.</summary>
+    ReasonTooLong,
 }

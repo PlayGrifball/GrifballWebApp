@@ -436,7 +436,8 @@ public class UserMergeService : IUserMergeService
 
     /// <summary>
     /// The source's signups move to the target, except for seasons the target signed up for itself: (UserID, SeasonID)
-    /// is unique, and the target's own signup (and availability) is the one kept.
+    /// is unique, and the target's own signup (and availability) is the one kept. Withdrawals staff chose that the player can't sign up again from
+    /// move the same way (the stricter wins: one is kept, the target's when both have one).
     /// </summary>
     private async Task TransferSignups(int mergeToId, int mergeFromId, CancellationToken ct)
     {
@@ -451,6 +452,17 @@ public class UserMergeService : IUserMergeService
             }
             else
                 signup.MoveToUser(mergeToId);
+        }
+
+        // A withdrawal staff chose they can't sign up again from keeps: the stricter one wins, so it moves to the target, or the target's own stays
+        var withdrawals = await _context.SignupWithdrawals.Where(x => x.UserID == mergeFromId).ToListAsync(ct);
+        var targetWithdrawn = await _context.SignupWithdrawals.Where(x => x.UserID == mergeToId).Select(x => x.SeasonID).ToListAsync(ct);
+        foreach (var withdrawal in withdrawals)
+        {
+            if (targetWithdrawn.Contains(withdrawal.SeasonID))
+                _context.SignupWithdrawals.Remove(withdrawal);
+            else
+                withdrawal.MoveToUser(mergeToId);
         }
     }
 

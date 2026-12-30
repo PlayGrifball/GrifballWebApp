@@ -229,8 +229,8 @@ public class CommissionerTools
         CancellationToken ct = default)
     {
         _caller.RequireRolesOf();
-        await _signups.AddSignupByStaff(await Request(seasonID, userID, teamName, willCaptain, needsDraftingHelp, timeslotIDs, ct), ct);
-        return "The signup is added.";
+        var notice = await _signups.AddSignupByStaff(await Request(seasonID, userID, teamName, willCaptain, needsDraftingHelp, timeslotIDs, ct), ct);
+        return Told("The signup is added.", notice);
     }
 
     [Description("Corrects a player's signup (team name, will captain, needs drafting help, timeslots): what is given replaces what it had, so give all of it (get_player_signup shows it). "
@@ -249,22 +249,38 @@ public class CommissionerTools
         _caller.RequireRolesOf();
         var request = await Request(seasonID, userID, teamName, willCaptain, needsDraftingHelp, timeslotIDs, ct);
         request.Timeslots = [.. request.Timeslots, .. (dropTimeslotIDs ?? []).Except(timeslotIDs ?? []).Distinct().Select(id => new TimeslotDto { OptionID = id, IsChecked = false })];
-        await _signups.ChangeSignupByStaff(request, ct);
-        return "The signup is saved.";
+        var notice = await _signups.ChangeSignupByStaff(request, ct);
+        return Told("The signup is saved.", notice);
     }
 
-    [Description("Withdraws a player's signup, as the season's Signups page does. Refused, with the reason, for a player already on one of the season's teams (take them off the roster first) "
-        + "and for an imported season. Commissioners and sysadmins.")]
+    [Description("Withdraws a player's signup, as the season's Signups page does. The player chooses nothing: staff do. Withdrawn with canSignUpAgain false (the default), the player can't sign up again for this season (their own signup is refused everywhere) until staff add them back or allow_season_signup lets them; with it true they may sign up again while signups are open. The player is sent a private Discord message naming the season and the choice, where they have a Discord linked and the season is announced. Refused, with the reason, for a player already on one of the season's teams (take them off the roster first) and for an imported season. Commissioners and sysadmins.")]
     [ToolRoles(SiteRoles.Commissioner, SiteRoles.Sysadmin)]
     public async Task<string> WithdrawSeasonSignup(
+        [Description("The player's user ID.")] int userID,
+        [Description("True: the player can sign up again while signups are open. False (the default): they can't sign up again this season.")] bool canSignUpAgain = false,
+        [Description("A short reason (at most 300 characters) for the player: it is in the message they are sent, and on the signup page and the replies that refuse them when they can't sign up again. Staff see it too; nobody else does. Optional.")] string? reason = null,
+        [Description("The season's ID; left out, the next season to start, else the running one.")] int? seasonID = null,
+        CancellationToken ct = default)
+    {
+        _caller.RequireRolesOf();
+        var notice = await _signups.WithdrawSignupByStaff(await Season(seasonID, SeasonPurpose.Upcoming, ct), userID, canSignUpAgain, reason, ct);
+        return Told(canSignUpAgain ? "The signup is withdrawn: the player can sign up again." : "The signup is withdrawn: the player can't sign up again this season.", notice);
+    }
+
+    [Description("Lets a player sign up for a season again after staff withdrew them and chose that they can't (withdraw_season_signup with canSignUpAgain false), without adding a signup for them: they can sign up themselves again, while signups are open. The player is sent a private Discord message. Commissioners and sysadmins.")]
+    [ToolRoles(SiteRoles.Commissioner, SiteRoles.Sysadmin)]
+    public async Task<string> AllowSeasonSignup(
         [Description("The player's user ID.")] int userID,
         [Description("The season's ID; left out, the next season to start, else the running one.")] int? seasonID = null,
         CancellationToken ct = default)
     {
         _caller.RequireRolesOf();
-        await _signups.WithdrawSignupByStaff(await Season(seasonID, SeasonPurpose.Upcoming, ct), userID, ct);
-        return "The signup is withdrawn.";
+        var notice = await _signups.AllowSignupAgain(await Season(seasonID, SeasonPurpose.Upcoming, ct), userID, ct);
+        return Told("The player can sign up again.", notice);
     }
+
+    /// <summary>What the tool says: what was done, and whether the player was told (and why not).</summary>
+    private static string Told(string done, PlayerNotice notice) => PlayerNotices.Say(notice) is { Length: > 0 } said ? $"{done} {said}" : done;
 
     private async Task<SignupRequestDto> Request(int? seasonID, int userID, string? teamName, bool willCaptain, bool needsDraftingHelp, int[]? timeslotIDs, CancellationToken ct) => new()
     {

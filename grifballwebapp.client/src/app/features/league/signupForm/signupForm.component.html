@@ -8,6 +8,11 @@
 
     @if (!loaded()) {
     <app-skeleton label="your signup" shape="block" height="520px" />
+    } @else if (cannotSignUpAgain()) {
+    <p class="hud-empty">Staff withdrew your signup for this season and chose that you can't sign up again this season: ask a commissioner if that is a mistake.</p>
+    @if (staffReason(); as reason) {
+    <p class="hud-well enlist-reason"><span class="hud-label">Reason from staff</span> {{reason}}</p>
+    }
     } @else {
     @if (accountService.displayName(); as name) {
     <div class="enlist-who hud-well">

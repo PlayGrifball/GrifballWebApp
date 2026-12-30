@@ -35,7 +35,7 @@ describe('StaffWithdrawDialogComponent', () => {
     component.confirm();
     component.cancel();
 
-    expect(dialogRef.close.calls.allArgs()).toEqual([[{ canSignUpAgain: true, reason: 'Left the league' }], [undefined]]);
+    expect(dialogRef.close.calls.allArgs()).toEqual([[{ canSignUpAgain: true, reason: 'Left the league' }], []]);
   });
 
   it('asks for an optional reason the player sees, of at most 300 characters, and gives none when it is left blank', () => {

@@ -777,19 +777,19 @@ public class AdminCommandsHandler
             RequiresAssistanceDrafting = form.DraftHelp,
             Timeslots = current.Timeslots,
         };
-        if (adding)
-            await _signups.AddSignupByStaff(request);
-        else
-            await _signups.ChangeSignupByStaff(request);
+        var notice = adding ? await _signups.AddSignupByStaff(request) : await _signups.ChangeSignupByStaff(request);
         var draftHelp = form.DraftHelp && !form.WillCaptain ? " Draft help is only for captains, so it is off." : "";
         var more = current.Timeslots.Length > SignupButtonHandler.MaxTimeslotGroups * SignupButtonHandler.TimeslotsPerGroup
             ? $" This season has more times than fit here: set them on {"the season's Signups page".LinkMarkdown(_urls.Page($"season/{seasonID}/signups"))}."
             : "";
-        await context.Reply($"{current.PersonName}'s signup for {await _signups.SeasonName(seasonID)} is {(adding ? "added" : "saved")}.{draftHelp}{more}");
+        await context.Reply($"{current.PersonName}'s signup for {await _signups.SeasonName(seasonID)} is {(adding ? "added" : "saved")}.{draftHelp}{more}{Said(notice)}");
     }
 
-    /// <summary><c>/admin signup withdraw</c>: the player's signup withdrawn, refused with the reason for a player on a team.</summary>
-    public async Task SignupWithdraw(IDiscordInteractionContext context, string? season, string player)
+    /// <summary>
+    /// <c>/admin signup withdraw</c>: the player's signup withdrawn, refused with the reason for a player on a team. <paramref name="canSignUpAgain"/>
+    /// false (the default) is the choice that they can't sign up again this season. The reply says whether the player was told.
+    /// </summary>
+    public async Task SignupWithdraw(IDiscordInteractionContext context, string? season, string player, bool canSignUpAgain = false, string? reason = null)
     {
         if (await Staff(context, DiscordCaller.Roles.Staff) is null || await _lookups.SeasonFor(context, season, SeasonPurpose.Upcoming, SeasonViewer.Staff) is not int seasonID)
             return;
@@ -799,7 +799,26 @@ public class AdminCommandsHandler
             return;
         }
         var name = (await _signups.GetSignupForStaff(seasonID, userID, 0)).PersonName;
-        await _signups.WithdrawSignupByStaff(seasonID, userID);
-        await context.Reply($"{name}'s signup for {await _signups.SeasonName(seasonID)} is withdrawn.");
+        var notice = await _signups.WithdrawSignupByStaff(seasonID, userID, canSignUpAgain, reason);
+        var choice = canSignUpAgain ? "They can sign up again." : "They can't sign up again this season: /admin signup allow lets them.";
+        await context.Reply($"{name}'s signup for {await _signups.SeasonName(seasonID)} is withdrawn. {choice}{Said(notice)}");
     }
+
+    /// <summary><c>/admin signup allow</c>: a withdrawal that said the player can't sign up again is lifted, with no signup added.</summary>
+    public async Task SignupAllow(IDiscordInteractionContext context, string? season, string player)
+    {
+        if (await Staff(context, DiscordCaller.Roles.Staff) is null || await _lookups.SeasonFor(context, season, SeasonPurpose.Upcoming, SeasonViewer.Staff) is not int seasonID)
+            return;
+        if (await _lookups.Player(player) is not int userID)
+        {
+            await context.Reply(NoSuchPlayer);
+            return;
+        }
+        var name = (await _signups.GetSignupForStaff(seasonID, userID, 0)).PersonName;
+        var notice = await _signups.AllowSignupAgain(seasonID, userID);
+        await context.Reply($"{name} can sign up for {await _signups.SeasonName(seasonID)} again.{Said(notice)}");
+    }
+
+    /// <summary>What staff are told about the message to the player, after a space; nothing when there is none to tell.</summary>
+    private static string Said(PlayerNotice notice) => PlayerNotices.Say(notice) is { Length: > 0 } said ? " " + said : "";
 }

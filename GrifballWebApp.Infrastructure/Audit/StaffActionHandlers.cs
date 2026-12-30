@@ -67,7 +67,7 @@ public sealed class TeamStaffActions(StaffActionLog log)
 
 /// <summary>The log's signups: a signup staff added, corrected or withdrew for a player. A player's own, a copy's and a merge's write nothing.</summary>
 public sealed class SignupStaffActions(StaffActionLog log)
-    : IBeforeCommitHandler<PlayerSignedUp>, IBeforeCommitHandler<SignupChanged>, IBeforeCommitHandler<SignupWithdrawn>
+    : IBeforeCommitHandler<PlayerSignedUp>, IBeforeCommitHandler<SignupChanged>, IBeforeCommitHandler<SignupWithdrawn>, IBeforeCommitHandler<SignupWithdrawalLifted>
 {
     public Task Handle(PlayerSignedUp domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken)
         => domainEvent.ByStaff ? log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken) : Task.CompletedTask;
@@ -75,6 +75,9 @@ public sealed class SignupStaffActions(StaffActionLog log)
         => domainEvent.ByStaff ? log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken) : Task.CompletedTask;
     public Task Handle(SignupWithdrawn domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken)
         => domainEvent.ByStaff ? log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken) : Task.CompletedTask;
+    // Only staff lift one (a merge removes its rows without the event)
+    public Task Handle(SignupWithdrawalLifted domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken)
+        => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
 }
 
 /// <summary>The log's accounts: user merges, gamertag claims, stat flags, and a user changed by someone else.</summary>

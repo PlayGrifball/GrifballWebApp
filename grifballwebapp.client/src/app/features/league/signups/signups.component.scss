@@ -8,7 +8,6 @@
 
 .signup-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .signup-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.signup-confirm { font-weight: 700; }
 .signup-action {
   min-height: 44px;
   min-width: 44px;
@@ -30,3 +29,8 @@
   .signup-col-staff { display: none; }
   .signup-under-name { display: block; }
 }
+
+.signup-withdrawn { padding: 14px 18px; margin: 0 0 20px; }
+.signup-withdrawn__list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.signup-withdrawn__row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.signup-withdrawn__who { overflow-wrap: anywhere; min-width: 0; }

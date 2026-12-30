@@ -51,6 +51,9 @@ export class SignupFormComponent {
   /** The signup and its timeslots are in (or failed to load): the form is shown then, in one go,
    * so the availability table does not push the rest of the page down as it arrives. */
   readonly loaded = this.store.loaded;
+  /** Staff withdrew them and chose that they can't sign up again this season: the page says so (with the reason, if staff gave one) in place of the form. */
+  readonly cannotSignUpAgain = computed(() => this.store.status()?.cannotSignUpAgain === true);
+  readonly staffReason = computed(() => this.store.status()?.reason ?? null);
 
   constructor() {
     this.store.seasonID.use(this.seasonID);

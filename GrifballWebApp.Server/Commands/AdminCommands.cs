@@ -149,11 +149,19 @@ public class AdminCommands : ApplicationCommandModule<ApplicationCommandContext>
             [SlashCommandParameter(Description = UpcomingSeasonDescription, AutocompleteProviderType = typeof(StaffSeasonAutocomplete))] string? season = null)
             => _handler.SignupEdit(Context.ToDiscordContext(), season, player);
 
+        [SubSlashCommand("allow", "Let a player sign up again (lifts a withdrawal that said they can't)")]
+        public Task Allow(
+            [SlashCommandParameter(Description = PlayerDescription, AutocompleteProviderType = typeof(PlayerAutocomplete))] string player,
+            [SlashCommandParameter(Description = UpcomingSeasonDescription, AutocompleteProviderType = typeof(StaffSeasonAutocomplete))] string? season = null)
+            => _handler.SignupAllow(Context.ToDiscordContext(), season, player);
+
         [SubSlashCommand("withdraw", "Withdraw a player's signup (refused for a player already on a team)")]
         public Task Withdraw(
             [SlashCommandParameter(Description = PlayerDescription, AutocompleteProviderType = typeof(PlayerAutocomplete))] string player,
-            [SlashCommandParameter(Description = UpcomingSeasonDescription, AutocompleteProviderType = typeof(StaffSeasonAutocomplete))] string? season = null)
-            => _handler.SignupWithdraw(Context.ToDiscordContext(), season, player);
+            [SlashCommandParameter(Description = UpcomingSeasonDescription, AutocompleteProviderType = typeof(StaffSeasonAutocomplete))] string? season = null,
+            [SlashCommandParameter(Name = "signup_again", Description = "They can sign up again (default: no, not this season)")] bool signupAgain = false,
+            [SlashCommandParameter(Description = "Why, shown to the player (optional, up to 300 characters)", MaxLength = Domain.League.SignupWithdrawal.MaxReasonLength)] string? reason = null)
+            => _handler.SignupWithdraw(Context.ToDiscordContext(), season, player, signupAgain, reason);
     }
 
     [SubSlashCommand("schedule", "Schedule recommendations")]

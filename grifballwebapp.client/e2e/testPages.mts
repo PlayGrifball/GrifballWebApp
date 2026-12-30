@@ -1000,13 +1000,37 @@ export const OVERLAYS: Overlay[] = [
     },
   },
   {
-    name: 'signups, withdraw confirmation', role: 'admin', path: '/season/12/signups', sheet: 'signups',
-    parts: [HEADING, TABS],
+    name: 'signups, withdraw choice', role: 'admin', path: '/season/12/signups', sheet: 'signups',
     setup: async page => {
       await page.getByRole('button', { name: 'Withdraw the signup of Plasma Pete' }).click();
-      const confirm = page.getByRole('button', { name: 'Yes, withdraw' });
-      await expect(confirm).toBeVisible();
-      return page.locator('.hud-table-wrap');
+      const dialog = page.getByRole('dialog');
+      await expect(dialog).toContainText("Can't sign up again this season");
+      await dialog.getByRole('textbox', { name: /Reason/ }).fill('No show to the first two games');
+      return dialog;
+    },
+  },
+  {
+    name: 'signups, who cannot sign up again', role: 'admin', path: '/season/12/signups', sheet: 'signups',
+    parts: [HEADING, TABS],
+    setup: async page => {
+      const list = page.getByRole('region', { name: "Can't sign up again" }).or(page.locator('section[aria-labelledby="signup-withdrawn"]'));
+      await expect(list).toContainText('Needler Nan');
+      await expect(list.getByRole('button', { name: 'Allow Needler Nan to sign up again' })).toBeVisible();
+      return list;
+    },
+    close: null,
+  },
+  {
+    name: 'signup form, withdrawn by staff', role: 'player', path: '/season/13/signupForm', sheet: 'signup',
+    parts: [HEADING],
+    setup: async page => {
+      await page.route('**/api/seasons/13/signups/mine/status', route => route.fulfill({ status: 200, contentType: 'application/json',
+        body: JSON.stringify({ cannotSignUpAgain: true, reason: 'No show to the first two games' }) }));
+      await page.reload({ waitUntil: 'networkidle' });
+      const note = page.getByText("can't sign up again this season");
+      await expect(note).toBeVisible();
+      await expect(page.getByText('No show to the first two games')).toBeVisible();
+      return note;
     },
     close: null,
   },
@@ -1019,7 +1043,7 @@ export const OVERLAYS: Overlay[] = [
           detail: "That player is on one of the season's teams: take them off the roster first, then withdraw their signup." }) })
         : route.fallback());
       await page.getByRole('button', { name: 'Withdraw the signup of Plasma Pete' }).click();
-      await page.getByRole('button', { name: 'Yes, withdraw' }).click();
+      await page.getByRole('dialog').getByRole('button', { name: 'Withdraw', exact: true }).click();
       const refusal = page.getByRole('alert').filter({ hasText: 'take them off the roster first' });
       await expect(refusal).toBeVisible();
       return refusal;
