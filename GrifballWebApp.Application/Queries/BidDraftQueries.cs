@@ -21,20 +21,47 @@ public sealed record BidDraftBoard(BidDraft Draft, IReadOnlyCollection<Team> Tea
 public static class BidDraftQueries
 {
     /// <summary>
-    /// <paramref name="seasonID"/>'s bid draft, to read or to change (under the season's draft lock); null for a season drafted in
-    /// turns, or no such season.
+    /// Takes the season's draft lock (<see cref="IDatabaseLocks.LockSeasonRowAsync"/>) for a change of its draft, and has the context
+    /// forget what it read before: EF gives a tracked row back as it was, and another change may have been saved until now. The first
+    /// thing in the change's transaction.
+    /// </summary>
+    public static async Task LockSeasonDraftAsync(this IApplicationDbContext context, IDatabaseLocks locks, int seasonID, CancellationToken ct = default)
+    {
+        await locks.LockSeasonRowAsync(seasonID, ct);
+        context.ChangeTracker.Clear();
+    }
+
+    /// <summary>
+    /// <paramref name="seasonID"/>'s bid draft, only to read: nothing of it is tracked. Null for a season drafted in turns, or no such
+    /// season.
+    /// </summary>
+    public static async Task<BidDraftBoard?> ReadBidDraftBoardAsync(this IApplicationDbContext context, int seasonID, CancellationToken ct = default)
+    {
+        if (await CaptainsLockedAsync(context, seasonID, ct) is not bool captainsLocked)
+            return null;
+        var draft = await context.BidDrafts.AsNoTracking().Include(d => d.Players).FirstOrDefaultAsync(d => d.SeasonID == seasonID, ct);
+        var teams = await context.Teams.AsNoTracking().WithRoster().Where(t => t.SeasonID == seasonID).ToListAsync(ct);
+        return new BidDraftBoard(draft ?? BidDraft.Of(seasonID), teams, captainsLocked);
+    }
+
+    /// <summary>Whether the captains of a season drafted by bids are locked; null for any other season.</summary>
+    private static async Task<bool?> CaptainsLockedAsync(IApplicationDbContext context, int seasonID, CancellationToken ct)
+        => await context.Seasons.AsNoTracking().Where(s => s.SeasonID == seasonID && s.DraftType == DraftType.Bid)
+            .Select(s => (bool?)s.CaptainsLocked).FirstOrDefaultAsync(ct);
+
+    /// <summary>
+    /// <paramref name="seasonID"/>'s bid draft, to change under the season's draft lock (<see cref="LockSeasonDraftAsync"/>); null for a
+    /// season drafted in turns, or no such season.
     /// </summary>
     public static async Task<BidDraftBoard?> BidDraftBoardAsync(this IApplicationDbContext context, int seasonID, CancellationToken ct = default)
     {
-        var season = await context.Seasons.AsNoTracking().Where(s => s.SeasonID == seasonID)
-            .Select(s => new { s.DraftType, s.CaptainsLocked }).FirstOrDefaultAsync(ct);
-        if (season?.DraftType is not DraftType.Bid)
+        if (await CaptainsLockedAsync(context, seasonID, ct) is not bool captainsLocked)
             return null;
         var draft = await context.BidDrafts.Include(d => d.Players).FirstOrDefaultAsync(d => d.SeasonID == seasonID, ct);
         if (draft is null)
             context.BidDrafts.Add(draft = BidDraft.Of(seasonID));
         var teams = await context.Teams.WithRoster().Where(t => t.SeasonID == seasonID).ToListAsync(ct);
-        return new BidDraftBoard(draft, teams, season.CaptainsLocked);
+        return new BidDraftBoard(draft, teams, captainsLocked);
     }
 
     /// <summary>

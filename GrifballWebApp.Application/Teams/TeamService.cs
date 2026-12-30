@@ -340,9 +340,10 @@ public class TeamService
     /// Locks the season's row until the transaction ends, so that changes to one season's draft run one at a time and
     /// each one's checks see the one before it. Reading the row this way writes nothing (no history). SQLite needs no
     /// lock: its transactions start IMMEDIATE (Microsoft.Data.Sqlite's default), holding the whole file's write lock
-    /// from the start, so one season's changes, and every other write, already run one at a time.
+    /// from the start, so one season's changes, and every other write, already run one at a time. What the context read
+    /// before is read again.
     /// </summary>
-    private Task LockSeasonDraft(int seasonID, CancellationToken ct) => _locks.LockSeasonRowAsync(seasonID, ct);
+    private Task LockSeasonDraft(int seasonID, CancellationToken ct) => _context.LockSeasonDraftAsync(_locks, seasonID, ct);
 
     /// <summary>Captains can't be added, moved or removed once they are locked (the draft order is set): unlock them first.</summary>
     private async Task ThrowIfCaptainsLocked(int seasonID, CancellationToken ct)
@@ -390,6 +391,8 @@ public class TeamService
     {
         // A bid draft's players won by now are sold before it is paused
         await new BidDraftService(_context, _locks, _time).SellDueAsync(seasonID, ct);
+        await using var transaction = await _context.Database.BeginTransactionAsync(ct);
+        await LockSeasonDraft(seasonID, ct);
         var season = await _context.Seasons
             .Where(s => s.SeasonID == seasonID)
             .FirstOrDefaultAsync(ct);
@@ -400,13 +403,10 @@ public class TeamService
         // Locked again while locked: a bid draft's open bids keep their time
         var changes = season.CaptainsLocked != @lock;
         season.LockCaptains(@lock);
-
-        await using var transaction = await _context.Database.BeginTransactionAsync(ct);
         // The draft channel hears of it in the same transaction (the event's DraftDiscordPosts, before it commits)
         await _context.SaveChangesAsync(ct);
 
-        // Unlocked, a bid draft is paused: its open bids' time stops, and starts over once locked again. The season's row is
-        // locked by the save above, so no bid is made meanwhile
+        // Unlocked, a bid draft is paused: its open bids' time stops, and starts over once locked again
         if (changes && season.DraftType is DraftType.Bid && await _context.BidDraftBoardAsync(seasonID, ct) is { } bids)
         {
             if (@lock)

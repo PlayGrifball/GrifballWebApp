@@ -44,7 +44,7 @@ public class BidDraftService(IApplicationDbContext context, IDatabaseLocks locks
     /// <summary>The season's bid draft as its board shows it; null for a season drafted in turns.</summary>
     public virtual async Task<BidDraftDto?> BoardAsync(int seasonID, CancellationToken ct = default)
     {
-        if (await context.BidDraftBoardAsync(seasonID, ct) is not { } board)
+        if (await context.ReadBidDraftBoardAsync(seasonID, ct) is not { } board)
             return null;
         var (draft, teams) = (board.Draft, board.Teams);
         var captains = teams.SelectMany(t => t.TeamPlayers.Where(p => t.IsCaptainedBy(p.UserID))).Select(p => p.UserID).ToHashSet();
@@ -117,7 +117,7 @@ public class BidDraftService(IApplicationDbContext context, IDatabaseLocks locks
         if (!Enum.IsDefined(settings.DraftType))
             throw new TeamServiceException("There is no such draft type");
         await using var transaction = await context.Database.BeginTransactionAsync(ct);
-        await locks.LockSeasonRowAsync(seasonID, ct);
+        await context.LockSeasonDraftAsync(locks, seasonID, ct);
         var season = await context.Seasons.FirstOrDefaultAsync(s => s.SeasonID == seasonID, ct) ?? throw new TeamServiceException("Season does not exist");
         var hasPicks = await context.Teams.Rosters().AnyAsync(p => p.Team.SeasonID == seasonID && p.DraftRound != null, ct);
         var before = season.DraftType;
@@ -273,7 +273,7 @@ public class BidDraftService(IApplicationDbContext context, IDatabaseLocks locks
 
     /// <summary>
     /// Sells the season's players whose highest bid has stood its time, before anything else is done to its draft (a bid, a pause, the
-    /// bidding's end): a sale never waits on the job. Nothing tracked by the context stays, when there was one to sell.
+    /// bidding's end): a sale never waits on the job.
     /// </summary>
     public virtual async Task<int> SellDueAsync(int seasonID, CancellationToken ct = default)
     {
@@ -293,10 +293,9 @@ public class BidDraftService(IApplicationDbContext context, IDatabaseLocks locks
     /// <summary>Sells the season's next player due: null when there is none, false when the sale couldn't be (their bid goes).</summary>
     private async Task<bool?> SellNext(int seasonID, CancellationToken ct)
     {
-        // Read again under the lock: a bid may have come in, or another worker sold them
-        context.ChangeTracker.Clear();
         await using var transaction = await context.Database.BeginTransactionAsync(ct);
-        await locks.LockSeasonRowAsync(seasonID, ct);
+        // Read again under the lock: a bid may have come in, or another worker sold them
+        await context.LockSeasonDraftAsync(locks, seasonID, ct);
         if (await context.BidDraftBoardAsync(seasonID, ct) is not { CaptainsLocked: true } board
             || board.Draft.WonAt(Now) is not [var userID, ..])
             return null;
@@ -311,7 +310,7 @@ public class BidDraftService(IApplicationDbContext context, IDatabaseLocks locks
 
     private async Task<BidDraftBoard> LockedBoard(int seasonID, CancellationToken ct)
     {
-        await locks.LockSeasonRowAsync(seasonID, ct);
+        await context.LockSeasonDraftAsync(locks, seasonID, ct);
         return await context.BidDraftBoardAsync(seasonID, ct) ?? throw new TeamServiceException(NotABidDraft);
     }
 }
