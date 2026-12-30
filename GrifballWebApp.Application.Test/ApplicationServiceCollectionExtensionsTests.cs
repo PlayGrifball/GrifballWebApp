@@ -91,6 +91,7 @@ internal sealed class ApplicationServiceCollectionExtensionsTests
         yield return Of(typeof(RegionService), typeof(RegionService), ServiceLifetime.Transient);
         yield return Of(typeof(QuickSearchService), typeof(QuickSearchService), ServiceLifetime.Transient);
         yield return Of(typeof(TeamService), typeof(TeamService), ServiceLifetime.Transient);
+        yield return Of(typeof(RosterService), typeof(RosterService), ServiceLifetime.Transient);
         yield return Of(typeof(IUserManagementService), typeof(UserManagementService), ServiceLifetime.Transient);
         yield return Of(typeof(MatchPlannerService), typeof(MatchPlannerService), ServiceLifetime.Transient);
         yield return Of(typeof(ChampionshipService), typeof(ChampionshipService), ServiceLifetime.Transient);

@@ -16,7 +16,7 @@ namespace GrifballWebApp.Integration.Test;
 
 /// <summary>
 /// The one rule for a Waypoint game's home and away sides (<see cref="SeriesSides"/>), over the one read of the rosters
-/// (<see cref="SeriesRosters"/>): the box score, the match details page and scoring the series decide alike.
+/// (<see cref="SeriesPlayers"/>): the box score, the match details page and scoring the series decide alike.
 /// </summary>
 [TestFixture]
 [FixtureLifeCycle(LifeCycle.InstancePerTestCase)]
@@ -48,16 +48,16 @@ public class SeriesSidesTests
     {
         var seeded = await SeasonMatchTestData.SeedAsync(_context);
 
-        var rosters = await SeriesRosters.LoadAsync(_context, seeded.SeasonMatch.SeasonMatchID);
-        var noMatch = await SeriesRosters.LoadAsync(_context, -1);
-        var noTeams = await SeriesRosters.LoadAsync(_context, null, null);
+        var rosters = (await SeriesPlayers.LoadAsync(_context, seeded.SeasonMatch.SeasonMatchID)).At(DateTime.UtcNow);
+        var noMatch = await SeriesPlayers.LoadAsync(_context, -1);
+        var noTeams = await SeriesPlayers.LoadAsync(_context, null, null);
 
         using (Assert.EnterMultipleScope())
         {
             Assert.That(rosters.Home, Is.EquivalentTo(SeasonMatchTestData.HomeXbox));
             Assert.That(rosters.Away, Is.EquivalentTo(SeasonMatchTestData.AwayXbox));
-            Assert.That(noMatch, Is.SameAs(SeriesRosters.None), "No such match");
-            Assert.That(noTeams, Is.SameAs(SeriesRosters.None), "Teams not decided");
+            Assert.That(noMatch, Is.SameAs(SeriesPlayers.None), "No such match");
+            Assert.That(noTeams, Is.SameAs(SeriesPlayers.None), "Teams not decided");
         }
     }
 

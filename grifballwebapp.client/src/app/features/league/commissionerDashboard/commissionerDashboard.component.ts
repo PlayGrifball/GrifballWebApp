@@ -14,6 +14,7 @@ import { ProcessRescheduleDialogComponent } from './processRescheduleDialog/proc
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import type { CommissionerDashboardDto, RescheduleDto, SeasonStage } from '@api/models';
 import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
+import { rosterChangeText } from '../season/team/rosterStaff/rosterChangeText';
 import { CommissionerDashboardStore } from './commissionerDashboard.store';
 
 export type { CommissionerDashboardDto, RescheduleDto };
@@ -70,6 +71,8 @@ export class CommissionerDashboardComponent implements OnInit, OnChanges {
   readonly dashboardData = this.store.dashboardData;
   readonly loading = this.store.loading;
   readonly error = this.store.error;
+
+  readonly rosterChangeText = rosterChangeText;
 
   rescheduleDisplayedColumns: string[] = ['match', 'originalTime', 'newTime', 'requestedBy', 'reason', 'requestedAt', 'process', 'thread'];
   overdueDisplayedColumns: string[] = ['match', 'scheduledTime', 'hoursOverdue', 'severity'];

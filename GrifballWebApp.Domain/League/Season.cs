@@ -155,6 +155,12 @@ public partial class Season : AuditableEntity
     /// <summary>Imported from the historical archive (<see cref="ImportedFromArchive"/>): only the import changes it.</summary>
     public bool IsImported => IsImportedRule(this);
 
+    /// <summary>How long before the season starts a game of it can be played: a day, for one played early.</summary>
+    public static readonly TimeSpan BeforeStart = TimeSpan.FromDays(1);
+
+    /// <summary>The earliest a game of the season can be played (<see cref="BeforeStart"/>), and so a player join a team after its draft.</summary>
+    public DateTime EarliestGame => SeasonStart - BeforeStart;
+
     /// <summary>The tier the season's champions win (<see cref="RecordChampions"/>): its division, <see cref="DefaultChampionTier"/> without one.</summary>
     public string ChampionTier => string.IsNullOrWhiteSpace(Division) ? DefaultChampionTier : Division;
 
@@ -323,12 +329,73 @@ public partial class Season : AuditableEntity
     /// <summary>
     /// Records the champions of a season of the app's, decided by its playoff bracket: <paramref name="team"/> (one of the
     /// season's) wins its <see cref="ChampionTier"/>, a title for each of <paramref name="roster"/> (its captain flagged),
-    /// and the tier's titles of anyone else (a champion a corrected result replaced) go. A null team takes the tier's titles
-    /// away. Idempotent. An imported season keeps its record's titles: null, nothing changed (its bracket is rebuilt from
+    /// and the tier's titles of anyone else (a champion a corrected result replaced) go. A team that holds the title already keeps it
+    /// as it is, whoever has joined or left since (<see cref="CorrectTitleOf"/> corrects one player's). A null team takes the tier's
+    /// titles away. Idempotent. An imported season keeps its record's titles: null, nothing changed (its bracket is rebuilt from
     /// game order and decides nothing).
     /// </summary>
     public ChampionshipChanges RecordChampions(Team team, IReadOnlyCollection<ChampionMember> roster)
-        => IsImported ? null : SetChampions(ChampionTier, team, roster, GameVersionID);
+    {
+        if (IsImported)
+            return null;
+        // Champions still: who won the title doesn't change with the team's roster since
+        return IsChampion(team) ? new ChampionshipChanges(0, 0, 0) : SetChampions(ChampionTier, team, roster, GameVersionID);
+    }
+
+    /// <summary>Whether <paramref name="team"/> holds the season's title (<see cref="ChampionTier"/>) already, alone.</summary>
+    public bool IsChampion(Team team)
+    {
+        var titles = TitlesOfTier();
+        return team is not null && titles.Count > 0 && titles.TrueForAll(c => c.TeamID == team.TeamID);
+    }
+
+    /// <summary>
+    /// A roster corrected with an earlier date changes whether one player was on the champions' team at its final: their title
+    /// is given, or goes, and no one else's (a player who left after the final, or was merged, keeps theirs).
+    /// <paramref name="onTheTeamThen"/>: the player as they were on the team at the final; null: they weren't. Nothing for a season with no
+    /// champion; an imported season keeps its record's titles: null. The title always has a captain: when the correction leaves it with none, the
+    /// team's (<paramref name="captainUserID"/>) is flagged, if they hold it.
+    /// </summary>
+    public ChampionshipChanges CorrectTitleOf(int userID, ChampionMember onTheTeamThen, int? captainUserID = null)
+    {
+        if (IsImported)
+            return null;
+        var titles = TitlesOfTier();
+        // No champion, or the titles of two teams (a corrected result replaces them all at once, not this)
+        if (titles.Count == 0 || !titles.TrueForAll(c => c.TeamID == titles[0].TeamID))
+            return new ChampionshipChanges(0, 0, 0);
+        var held = titles.Find(c => c.UserID == userID);
+        if (onTheTeamThen is null)
+        {
+            if (held is null)
+                return new ChampionshipChanges(0, 0, 0);
+            _playerChampionships.Remove(held);
+            titles.Remove(held);
+            KeepACaptain(titles, captainUserID);
+            Raise(new SeasonChampionsChanged(this));
+            return new ChampionshipChanges(0, 0, 1);
+        }
+        if (held is not null)
+            return new ChampionshipChanges(0, 0, 0);
+        var title = PlayerChampionship.Won(this, titles[0].Tier, userID);
+        _playerChampionships.Add(title);
+        title.HeldBy(titles[0].TeamID, GameVersionID, false, onTheTeamThen.Gamertag);
+        titles.Add(title);
+        KeepACaptain(titles, captainUserID);
+        Raise(new SeasonChampionsChanged(this));
+        return new ChampionshipChanges(1, 0, 0);
+    }
+
+    /// <summary>The title has a captain: the team's, if they hold it, when none of its holders is flagged.</summary>
+    private void KeepACaptain(List<PlayerChampionship> titles, int? captainUserID)
+    {
+        if (titles.Exists(c => c.IsCaptain) || titles.Find(c => c.UserID == captainUserID) is not { } captain)
+            return;
+        captain.HeldBy(captain.TeamID, GameVersionID, true, captain.GamertagUsed);
+    }
+
+    private List<PlayerChampionship> TitlesOfTier()
+        => _playerChampionships.Where(c => string.Equals(c.Tier, ChampionTier.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
 
     /// <summary>
     /// Records a title of the archive's champions record: <paramref name="team"/> (one of the season's) won
@@ -836,6 +903,17 @@ public partial class Season : AuditableEntity
 
     /// <summary>The season hasn't ended by <paramref name="now"/>: running, or still to come.</summary>
     public static Expression<Func<Season, bool>> NotEndedAt(DateTime now) => s => now < s.SeasonEnd;
+
+    /// <summary>
+    /// The seasons whose draft is over at <paramref name="now"/>, for queries: a game of it is reported, or its captains are locked, the draft has
+    /// begun and everyone who signed up is on a team. The season's start alone doesn't end it: a draft still running keeps its board. Over, the
+    /// draft board changes no team (a roster change staff made, a trade or someone leaving keeps it over: <c>RosterRules</c>). Staff change rosters
+    /// (and players are traded) once the draft is over or the season has started (<see cref="StartedAt"/>): between the start and the first
+    /// change both can work, and one always does.
+    /// </summary>
+    public static Expression<Func<Season, bool>> DraftOverAt(DateTime now) => s => s.SeasonMatches.Any(m => m.SeriesGames.Count > 0)
+        || (s.DraftStart <= now && s.CaptainsLocked && s.Teams.Any()
+            && !s.SeasonSignups.Any(u => !s.Teams.Any(t => t.TeamPlayers.Any(p => p.UserID == u.UserID))));
 
     /// <summary>Announced by <paramref name="now"/>: its <see cref="PublicAt"/> has passed.</summary>
     public static Expression<Func<Season, bool>> AnnouncedAt(DateTime now) => s => s.PublicAt != null && s.PublicAt <= now;

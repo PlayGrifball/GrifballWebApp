@@ -28,6 +28,7 @@ public partial class SeasonConfiguration : IEntityTypeConfiguration<Season>
         // Worked out from its fields, not stored
         entity.Ignore(e => e.IsImported);
         entity.Ignore(e => e.ChampionTier);
+        entity.Ignore(e => e.EarliestGame);
 
         entity.Property(e => e.SeasonName).HasMaxLength(100).IsRequired();
         entity.Property(e => e.Division).HasMaxLength(50);

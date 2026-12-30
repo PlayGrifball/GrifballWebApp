@@ -1,4 +1,5 @@
 using GrifballWebApp.Application.Database;
+using GrifballWebApp.Application.Queries;
 using GrifballWebApp.Domain.Archive;
 using GrifballWebApp.Domain.League;
 using Microsoft.EntityFrameworkCore;
@@ -227,9 +228,32 @@ public partial class VodService
     public Task<List<VodDto>> ForTeam(int teamId, CancellationToken ct = default)
         => Visible(_context.Vods.AsNoTracking().Where(v => v.Teams.Any(t => t.TeamID == teamId))).ToListAsync(ct);
 
-    /// <summary>The VODs of the teams the player played on.</summary>
-    public Task<List<VodDto>> ForPlayer(int userId, CancellationToken ct = default)
-        => Visible(_context.Vods.AsNoTracking().Where(v => v.Teams.Any(t => t.Team.TeamPlayers.Any(p => p.UserID == userId)))).Take(PlayerVodLimit).ToListAsync(ct);
+    /// <summary>How long after a player left a team a video of it with no match still counts as theirs: it goes up after the game it shows.</summary>
+    public static readonly TimeSpan PublishedAfterLeaving = TimeSpan.FromDays(7);
+
+    /// <summary>
+    /// The VODs of the teams the player played on, of the time they were on them: by the match's time, or by the video's for one
+    /// with no match (up to <see cref="PublishedAfterLeaving"/> after they left).
+    /// </summary>
+    public async Task<List<VodDto>> ForPlayer(int userId, CancellationToken ct = default)
+    {
+        var times = (await _context.Teams.Memberships().Where(m => m.UserID == userId).ToListAsync(ct)).ToLookup(m => m.TeamID);
+        var teamIDs = times.Select(t => t.Key).ToList();
+        if (teamIDs.Count == 0)
+            return [];
+        var vods = await _context.Vods.AsNoTracking().Where(Vod.Visible).Where(v => v.Teams.Any(t => teamIDs.Contains(t.TeamID)))
+            .Select(v => new { v.VodID, v.PublishedAt, PlayedAt = v.SeasonMatch != null ? v.SeasonMatch.ScheduledTime : null, TeamIDs = v.Teams.Select(t => t.TeamID).ToList() })
+            .ToListAsync(ct);
+
+        static bool Holds(TeamMembership time, DateTime? playedAt, DateTime publishedAt)
+        {
+            var at = playedAt ?? publishedAt;
+            var until = playedAt is null ? time.Until + PublishedAfterLeaving : time.Until;
+            return (time.From is null || time.From <= at) && (until is null || until > at);
+        }
+        var theirs = vods.Where(v => v.TeamIDs.Exists(t => times[t].Any(time => Holds(time, v.PlayedAt, v.PublishedAt)))).Select(v => v.VodID).ToList();
+        return await Visible(_context.Vods.AsNoTracking().Where(v => theirs.Contains(v.VodID))).Take(PlayerVodLimit).ToListAsync(ct);
+    }
 
     // The review list (sysadmins)
 

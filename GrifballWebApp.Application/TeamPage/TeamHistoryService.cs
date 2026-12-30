@@ -60,6 +60,7 @@ public class TeamHistoryService
                 SeasonID = t.SeasonID,
                 Titles = t.PlayerChampionships.Select(c => c.Tier).Distinct().ToArray(),
                 Players = t.TeamPlayers.AsQueryable().Select(RosterPlayer.Of).ToList(),
+                FormerUserIDs = t.FormerPlayers.Select(p => p.UserID).ToList(),
             }))
             .AsSplitQuery()
             .ToListAsync(ct);
@@ -94,7 +95,7 @@ public class TeamHistoryService
             Wins = lines.Sum(l => l.Wins),
             Losses = lines.Sum(l => l.Losses),
             Championships = lines.Sum(l => l.Titles.Length),
-            Players = lines.SelectMany(l => l.Players).Select(p => p.UserID).Distinct().Count(),
+            Players = teams.SelectMany(t => t.Players.Select(p => p.UserID).Concat(t.FormerUserIDs)).Distinct().Count(),
             Seasons = lines,
         };
     }
@@ -105,6 +106,7 @@ public class TeamHistoryService
         public int SeasonID { get; set; }
         public string[] Titles { get; set; } = [];
         public List<RosterPlayer> Players { get; set; } = [];
+        public List<int> FormerUserIDs { get; set; } = [];
     }
 }
 
@@ -121,7 +123,7 @@ public class TeamHistoryDto
     public int Losses { get; set; }
     /// <summary>The titles it won, across seasons and tiers.</summary>
     public int Championships { get; set; }
-    /// <summary>The players who played for it, each once.</summary>
+    /// <summary>The players who played for it, those who left mid-season too, each once.</summary>
     public int Players { get; set; }
     /// <summary>Newest first.</summary>
     public required TeamHistorySeasonDto[] Seasons { get; set; }

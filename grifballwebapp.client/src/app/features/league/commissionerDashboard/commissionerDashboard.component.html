@@ -110,6 +110,39 @@
       </section>
       }
       }
+
+      <!-- The season's teams with fewer players than the others -->
+      @if (data.season?.shortTeams?.length) {
+      <section class="hud-panel cd-list" aria-labelledby="cd-short-title">
+        <h2 class="hud-label" id="cd-short-title">Teams short of players</h2>
+        <ul>
+          @for (team of data.season!.shortTeams; track team.teamID) {
+          <li>
+            <a class="cd-row cd-attention" [routerLink]="['/season', data.season!.seasonID, 'team', team.teamID]">
+              <span>{{ team.teamName }}</span>
+              <span class="hud-muted">{{ team.playerCount }} players, {{ team.missing }} short</span>
+            </a>
+          </li>
+          }
+        </ul>
+      </section>
+      }
+
+      <!-- Who joined and left its teams since the draft -->
+      @if (data.season?.rosterChanges?.length) {
+      <section class="hud-panel cd-list" aria-labelledby="cd-roster-title">
+        <h2 class="hud-label" id="cd-roster-title">Recent roster changes</h2>
+        <ul>
+          @for (change of data.season!.rosterChanges; track $index) {
+          <li class="cd-row cd-recent">
+            <span class="cd-roster-change"><strong>{{ change.gamertag }}</strong> {{ rosterChangeText(change) }}</span>
+            <a class="hud-text-link cd-roster-team" [routerLink]="['/season', data.season!.seasonID, 'team', change.teamID]">{{ change.teamName }}</a>
+            <span class="hud-muted">{{ formatDateTime(change.at) }}</span>
+          </li>
+          }
+        </ul>
+      </section>
+      }
     </div>
 
     <!-- Details -->

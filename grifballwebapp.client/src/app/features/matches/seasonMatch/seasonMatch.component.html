@@ -159,7 +159,7 @@
           [homeName]="match?.homeTeamName ?? 'Home'" [awayName]="match?.awayTeamName ?? 'Away'" />
       }
       <!-- Entering a game by hand, and editing or deleting one (from the box score above) -->
-      <app-manual-games #manualGames [seasonMatchID]="seasonMatchID()" [match]="match" [homeRoster]="store.homeRoster()" [awayRoster]="store.awayRoster()"
+      <app-manual-games #manualGames [seasonMatchID]="seasonMatchID()" [match]="match" [homeRoster]="store.homeEverOn()" [awayRoster]="store.awayEverOn()"
         [canEdit]="accountService.isEventOrganizer()" [blocked]="submitting()" (started)="dropWaiting()" (changed)="onManualChanged()" />
     </section>
 

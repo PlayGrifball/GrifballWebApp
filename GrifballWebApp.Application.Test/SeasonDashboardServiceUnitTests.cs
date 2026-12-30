@@ -3,6 +3,7 @@ using GrifballWebApp.Application.Queries;
 using GrifballWebApp.Application.Test.TestDoubles;
 using GrifballWebApp.Domain.League;
 using GrifballWebApp.Domain.Players;
+using GrifballWebApp.Domain.Shared;
 using GrifballWebApp.Domain.Test;
 using Microsoft.EntityFrameworkCore;
 
@@ -190,6 +191,114 @@ internal sealed class SeasonDashboardServiceUnitTests : ApplicationDbContextTest
         await AddSeason(-20, format: SeasonFormat.Tournament);
 
         Assert.That(Checks(await Get()), Is.EqualTo(new[] { (OnATeam, true, (string?)null), ("Bracket created", false, null) }));
+    }
+
+    private async Task<Team> AddTeamOf(Season season, string name, params string[] players)
+    {
+        var team = await AddTeam(season, name);
+        foreach (var player in players)
+            team.AddPlayer((await SignUp(season, player)).Id);
+        await Context.SaveChangesAsync();
+        return team;
+    }
+
+    [Test]
+    public async Task ARunningSeason_ShowsTheTeamsShortOfPlayers_AgainstItsUsualTeam()
+    {
+        var added = await AddSeason(-20);
+        await AddTeamOf(added, "Usual", "u1", "u2");
+        await AddTeamOf(added, "Usual Too", "v1", "v2");
+        await AddTeamOf(added, "Bigger", "b1", "b2", "b3");
+        var shorter = await AddTeamOf(added, "Shorter", "s1");
+
+        var one = (await Get())!;
+        await AddTeam(added, "Empty");
+        var two = (await Get())!;
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(one.ShortTeams.Select(t => (t.TeamName, t.PlayerCount, t.Missing)), Is.EqualTo(new[] { ("Shorter", 1, 1) }), "one bigger team makes none of the others short");
+            Assert.That(Checks(one)[^1], Is.EqualTo(("Every team has its players", false, (string?)"Shorter is short")));
+            Assert.That(one.Checklist[^1].Link, Is.EqualTo($"/season/{added.SeasonID}/team/{shorter.TeamID}"));
+            Assert.That(two.ShortTeams.Select(t => (t.TeamName, t.Missing)), Is.EqualTo(new[] { ("Empty", 2), ("Shorter", 1) }));
+            Assert.That((two.Checklist[^1].Detail, two.Checklist[^1].Link), Is.EqualTo(("2 teams are short", $"/season/{added.SeasonID}/teams")));
+        }
+    }
+
+    [Test]
+    public async Task ASeasonStillDrafting_HasNoShortTeams()
+    {
+        var added = await AddSeason(-1);
+        await AddTeamOf(added, "Two", "one", "two");
+        await AddTeam(added, "None yet");
+
+        Assert.That((await Get())!.ShortTeams, Is.Empty);
+    }
+
+    [Test]
+    public async Task TheSeason_ShowsItsLatestRosterChanges_ATradeOnce_AndAPlayerWhoLeftIsNotWaitingForATeam()
+    {
+        var added = await AddSeason(-20);
+        var home = await AddTeamOf(added, "Home", "stays", "quits", "traded");
+        var away = await AddTeamOf(added, "Away", "other");
+        var ids = await Context.Users.ToDictionaryAsync(u => u.UserName!, u => u.Id);
+        home.Leave(ids["quits"], RosterLeave.QuitSeasonEarly, Now.AddDays(-3));
+        home.Leave(ids["traded"], RosterLeave.Traded, Now.AddDays(-2));
+        away.Join(ids["traded"], RosterJoin.Traded, Now.AddDays(-2));
+        var late = User.Seed(userName: "late", displayName: "Late");
+        Context.Users.Add(late);
+        await Context.SaveChangesAsync();
+        home.Join(late.Id, RosterJoin.AddedByStaff, Now.AddDays(-1));
+        await Context.SaveChangesAsync();
+
+        var season = (await Get())!;
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(season.RosterChanges.Select(c => (c.UserID, c.TeamName, c.JoinedBy, c.LeftBecause)), Is.EqualTo(new[]
+            {
+                (late.Id, "Home", (RosterJoin?)RosterJoin.AddedByStaff, (RosterLeave?)null),
+                (ids["traded"], "Away", RosterJoin.Traded, null),
+                (ids["quits"], "Home", null, RosterLeave.QuitSeasonEarly),
+            }));
+            Assert.That(season.RosterChanges[0].Gamertag, Is.EqualTo("Late"));
+            Assert.That(Checks(season)[0], Is.EqualTo((OnATeam, true, (string?)null)));
+        }
+    }
+
+    [Test]
+    public async Task ARosterChangeDatedBack_IsAmongTheLatest_ByWhenItWasMade()
+    {
+        var added = await AddSeason(-20);
+        var home = await AddTeamOf(added, "Home", "quits");
+        var away = await AddTeamOf(added, "Away", "backdated");
+        var ids = await Context.Users.ToDictionaryAsync(u => u.UserName!, u => u.Id);
+        away.Leave(ids["backdated"], RosterLeave.RemovedByStaff, Now.AddDays(-12));
+        home.Leave(ids["quits"], RosterLeave.QuitSeasonEarly, Now.AddDays(-3));
+        await Context.SaveChangesAsync();
+        home.Join(ids["backdated"], RosterJoin.AddedByStaff, Now.AddDays(-10));
+        await Context.SaveChangesAsync();
+        ((IAuditStamp)home.PlayerOf(ids["backdated"])!).CreatedAt = Now;
+        await Context.SaveChangesAsync();
+
+        var season = (await Get())!;
+
+        Assert.That(season.RosterChanges.Select(c => c.At), Is.EqualTo(new List<DateTime> { Now.AddDays(-10), Now.AddDays(-3), Now.AddDays(-12) }));
+    }
+
+    [Test]
+    public async Task ALeavingDatedBack_IsAmongTheLatest_ByWhenItWasRecorded()
+    {
+        var added = await AddSeason(-20);
+        var home = await AddTeamOf(added, "Home", "first", "dated back");
+        var ids = await Context.Users.ToDictionaryAsync(u => u.UserName!, u => u.Id);
+        home.Leave(ids["first"], RosterLeave.QuitSeasonEarly, Now.AddDays(-3));
+        home.Leave(ids["dated back"], RosterLeave.QuitSeasonEarly, Now.AddDays(-10));
+        await Context.SaveChangesAsync();
+        ((IAuditStamp)home.FormerPlayers.Single(p => p.UserID == ids["dated back"])).CreatedAt = Now;
+        await Context.SaveChangesAsync();
+
+        Assert.That((await Get())!.RosterChanges.Select(c => c.UserID), Is.EqualTo(new List<int> { ids["dated back"], ids["first"] }));
     }
 
     [Test]

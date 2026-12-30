@@ -123,6 +123,20 @@ public partial class EntityConfigurationUnitTests
     }
 
     [Test]
+    public void FormerTeamPlayerConfiguration_KeepsEachTimeOnATeam()
+    {
+        var former = Configured(new FormerTeamPlayerConfiguration());
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(TableOf(former), Is.EqualTo(("Event", "FormerTeamPlayers")));
+            Assert.That(KeyOf(former), Is.EqualTo(new List<string> { nameof(FormerTeamPlayer.FormerTeamPlayerID) }));
+            Assert.That(IndexIsUnique(former, nameof(FormerTeamPlayer.UserID), nameof(FormerTeamPlayer.TeamID)), Is.False, "On a team more than once");
+            Assert.That(ColumnsOf(ForeignKeyOf(former, nameof(FormerTeamPlayer.Team))), Is.EqualTo(new List<string> { nameof(FormerTeamPlayer.TeamID) }));
+            Assert.That(ColumnsOf(ForeignKeyOf(former, nameof(FormerTeamPlayer.User))), Is.EqualTo(new List<string> { nameof(FormerTeamPlayer.UserID) }));
+        }
+    }
+
+    [Test]
     public void AvailabilityConfigurations_KeyedByOwnerAndOption()
     {
         var season = Configured(new SeasonAvailabilityConfiguration());

@@ -73,11 +73,13 @@ public class DraftStringMenuInteractionsTests
 
     private async Task<(Season season, User captain, User player)> SeedDraft()
     {
-        var season = await _context.AddSeason(captainsLocked: true); // Discord picks start once captains are locked
+        var season = await _context.AddDraftSeason(captainsLocked: true); // Discord picks start once captains are locked
         var captain = await _context.AddUser("cap", "Cap", gamertag: "CapGT");
         captain.LinkDiscord(DiscordUser.FromDiscord((long)DiscordId, "capdiscord"));
         await _context.SaveChangesAsync();
         await _context.AddTeam(season, "Cap Team", captain, 1);
+        // Someone signed up has no team yet, so the draft is not over
+        await _context.AddSignup(season, await _context.AddUser("spare", "Spare"));
         var player = await _context.AddUser("player", "Player");
         return (season, captain, player);
     }
@@ -126,7 +128,7 @@ public class DraftStringMenuInteractionsTests
     public async Task DraftPick_FromAnEarlierPicksMenu_IsRefused_EvenForACommissioner()
     {
         // The menu was posted while A was on deck; A has picked since, so B is now
-        var season = await _context.AddSeason(captainsLocked: true);
+        var season = await _context.AddDraftSeason(captainsLocked: true);
         var commish = await _context.AddUser("commish", "Commish", gamertag: "CommishGT", commissioner: true);
         commish.LinkDiscord(DiscordUser.FromDiscord((long)DiscordId, "commish"));
         await _context.SaveChangesAsync();

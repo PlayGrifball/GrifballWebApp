@@ -1,0 +1,30 @@
+:host {
+  display: block;
+  margin: 16px 0;
+}
+
+.rs {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+
+  h2, p { margin: 0; }
+}
+
+.rs-list {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 2px 12px;
+    padding: 8px 0;
+    overflow-wrap: anywhere;
+  }
+
+  li + li { border-top: 1px solid var(--hud-hairline); }
+}
