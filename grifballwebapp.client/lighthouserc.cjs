@@ -43,7 +43,6 @@ const publicPages = [
   '/season/12?tab=schedule',
   '/season/12?tab=bracket',
   '/season/12/signups',
-  '/season/13/signupForm',
   // The draft board, and the read-only rosters page
   '/season/13/draft',
   '/season/12/teams',
@@ -55,7 +54,6 @@ const publicPages = [
   '/seasonmatch/31',
   // A reported game's details
   '/match/0f8fad5b-d9cb-469f-a165-70867728950e',
-  '/reschedule-request/31',
   // A season backfilled from the historical archive, its schedule and bracket (none recorded), rosters and a team
   '/season/5',
   '/season/5?tab=schedule',
@@ -82,7 +80,9 @@ const publicPages = [
 const signedOutPages = [
   '/profile/117',
   '/login',
+  '/login?method=password',
   '/register',
+  '/register?method=password',
   // Opened from the link in a reset email; without its token the page sends the visitor to /login
   '/reset-password?token=e2e-reset-token',
 ];
@@ -90,6 +90,9 @@ const signedOutPages = [
 // pages. Not login, register and reset-password, for visitors: a signed-in user has no use for them.
 const signedInPages = [
   '/profile/999',
+  // For someone signed in (a visitor is sent to Login and back): a season's signup form, asking to reschedule a match
+  '/season/13/signupForm',
+  '/reschedule-request/31',
   '/seasonManager',
   // A new season (0), and an existing one
   '/seasonEdit/0',

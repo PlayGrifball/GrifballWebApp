@@ -52,7 +52,8 @@ export function watchConsole(page: Page): ConsoleErrors {
 
 /** Signs in through the login page, as a person would. */
 export async function login(page: Page, user: Credentials): Promise<void> {
-  await page.goto('/login');
+  // Its form open: it is behind a link otherwise
+  await page.goto('/login?method=password');
   await page.locator('input[name="username"]').fill(user.username);
   await page.locator('input[name="password"]').fill(user.password);
   await page.getByRole('button', { name: 'Submit' }).click();

@@ -46,6 +46,7 @@ import { ExcelComponent } from './features/admin/excel/excel.component';
 import { CommissionerDashboardComponent } from './features/league/commissionerDashboard/commissionerDashboard.component';
 import { StatFlagsComponent } from './features/league/statFlags/statFlags.component';
 import { AuditLogComponent } from './features/admin/auditLog/auditLog.component';
+import { isSignedInGuard } from './core/auth/isSignedIn.guard';
 import { isStaffGuard } from './core/auth/isStaff.guard';
 import { isSysAdminGuard } from './core/auth/isSysAdmin.guard';
 import { VodReviewComponent } from './features/league/vodReview/vodReview.component';
@@ -332,7 +333,7 @@ describe('APP_ROUTES lazy loading', () => {
     expect([guard({ canLeave: () => true }), guard({ canLeave: () => false })]).toEqual([true, false]);
   });
 
-  it('guards every admin and organizer page', () => {
+  it('guards every admin and organizer page, and those of use only to someone signed in', () => {
     const guarded = APP_ROUTES.filter(r => r.canActivate?.length).map(r => r.path);
     expect(guarded).toEqual(jasmine.arrayWithExactContents([
       'seasonManager', 'seasonEdit/:seasonID', 'seasonAvailability/:seasonID', 'seasonRulesEdit/:seasonID',
@@ -342,7 +343,10 @@ describe('APP_ROUTES lazy loading', () => {
       'usermanagement/mergeuser/:fromInput', 'usermanagement/mergeuser/:fromInput/:toInput', 'usermanagement/claims',
       'usermanagement/merges', 'usermanagement/pastgamertags', 'excel', 'excel/:inputSpreadsheetId/:inputSheetName', 'commissioner-dashboard',
       'stat-flags', 'audit-log', 'court-models', 'vod-review', 'late-league/events/new', 'late-league/events/:eventID/edit', 'blog/new', 'blog/:blogPostID/edit',
+      'season/:seasonID/signupForm', 'reschedule-request/:seasonMatchID',
     ]));
+    expect(APP_ROUTES.find(r => r.path === 'season/:seasonID/signupForm')!.canActivate).toEqual([isSignedInGuard]);
+    expect(APP_ROUTES.find(r => r.path === 'reschedule-request/:seasonMatchID')!.canActivate).toEqual([isSignedInGuard]);
   });
 });
 

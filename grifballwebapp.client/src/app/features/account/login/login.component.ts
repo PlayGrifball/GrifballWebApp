@@ -1,4 +1,4 @@
-import { Component, input, OnInit, ChangeDetectionStrategy, PLATFORM_ID, computed, inject, signal } from '@angular/core';
+import { Component, input, OnInit, ChangeDetectionStrategy, PLATFORM_ID, computed, inject, linkedSignal, viewChild, ElementRef, Injector, afterNextRender } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { MatInputModule } from '@angular/material/input';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -6,13 +6,12 @@ import { FormsModule } from '@angular/forms';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
 import type { LoginDto } from '@api/models';
-import { ExternalLoginsService } from '@api/services/external-logins.service';
 import { RouterLink } from '@angular/router';
 import { ErrorMessageComponent } from '@shared/validation/errorMessage.component';
-import { xboxErrorText } from '@shared/xboxError';
 import { AccountService, appRelativePath } from '@core/auth/account.service';
 import { MatCardModule } from '@angular/material/card';
 import { AppLog } from '@core/telemetry/appLog';
+import { ExternalSignInComponent } from '../externalSignIn/externalSignIn.component';
 
 @Component({
     selector: 'app-login',
@@ -24,7 +23,8 @@ import { AppLog } from '@core/telemetry/appLog';
         MatButtonModule,
         RouterLink,
         ErrorMessageComponent,
-        MatCardModule
+        MatCardModule,
+        ExternalSignInComponent
     ],
     templateUrl: './login.component.html',
     styleUrl: './login.component.css',
@@ -34,10 +34,9 @@ export class LoginComponent implements OnInit {
   private readonly log = inject(AppLog);
   accountService = inject(AccountService);
   private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
-  private readonly externalLogins = inject(ExternalLoginsService);
 
-  /** The server offers "Sign in with Xbox" (it has a Microsoft app for it). */
-  readonly xboxOffered = signal(false);
+  private readonly injector = inject(Injector);
+  private readonly username = viewChild<ElementRef<HTMLInputElement>>('usernameInput');
 
   hide = true;
 
@@ -45,26 +44,19 @@ export class LoginComponent implements OnInit {
 
   callback = input<string>();
   followUp = input<string>();
+  /** `password` when the visitor chose the form (from Register): it is open from the start. */
+  method = input<string>();
   /** Why an Xbox sign-in failed, as the server's code for it (the browser comes back here from Microsoft). */
   xboxError = input<string>();
 
-  /** What that code means to the person. */
-  readonly xboxErrorText = computed(() => xboxErrorText(this.xboxError()));
+  /** The username and password form: shut until asked for, open from the start for `?method=password`; it stays open after a failed sign-in. */
+  readonly formOpen = linkedSignal(() => this.method() === 'password');
 
-  /** Discord's sign-in, through the API, coming back to the follow-up if it is a path on this site. */
-  readonly discordUrl = computed(() => {
-    const followUp = appRelativePath(this.followUp());
-    return followUp === null ? '/api/identity/external-login' : '/api/identity/external-login?followUp=' + encodeURIComponent(followUp);
-  });
-
-  /** Xbox's sign-in, the same way. */
-  readonly xboxUrl = computed(() => {
-    const url = this.discordUrl();
-    return url + (url.includes('?') ? '&' : '?') + 'provider=Xbox';
-  });
+  /** Register's query: the follow-up, to come back to once signed in, and its form (the visitor is on the password side). */
+  readonly registerQuery = computed(() => appRelativePath(this.followUp()) === null ? { method: 'password' } : { followUp: this.followUp(), method: 'password' });
 
   ngOnInit(): void {
-    // Signing in sets the browser's cookie, and leaving for Discord needs the window: the server only draws the form.
+    // Signing in sets the browser's cookie: the server only draws the page.
     if (!this.isBrowser)
       return;
     if (this.callback() === 'true') {
@@ -72,10 +64,6 @@ export class LoginComponent implements OnInit {
       this.log.info('Sign-in: back from the external login');
       this.accountService.loginExternal(this.followUp());
     } else { // Just loading the page... still check for a follow-up
-      this.externalLogins.getExternalProviders().subscribe({
-        next: providers => this.xboxOffered.set(providers.some(p => p.name === 'Xbox')),
-        error: e => this.log.warn('Failed to load the sign-in providers', e),
-      });
       if (appRelativePath(this.followUp()) !== null) {
         // Once the API has said whether this browser is signed in
         this.accountService.whenKnown().subscribe(() => {
@@ -83,18 +71,18 @@ export class LoginComponent implements OnInit {
             // Go right to the follow-up
             this.log.info('Sign-in: already signed in, going to the follow-up');
             this.accountService.goToFollowUp(this.followUp());
-          } else {
-            this.log.info('Sign-in: not signed in, signing in before the follow-up');
-            this.leaveFor(this.discordUrl());
           }
+          // Else they choose how to sign in here: every way goes on to the follow-up after
         });
       }
     }
   }
 
-  /** Leaves the app for `url` (Discord's sign-in, through the API). */
-  protected leaveFor(url: string): void {
-    window.location.href = url;
+  toggleForm(): void {
+    const open = !this.formOpen();
+    this.formOpen.set(open);
+    if (open)
+      afterNextRender(() => this.username()?.nativeElement.focus(), { injector: this.injector });
   }
 
   onSubmit() {

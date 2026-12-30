@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core
 import { RouterLink } from '@angular/router';
 import { LateLeagueQueueStore } from './lateLeagueQueue.store';
 import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
+import { SignInLink } from '@core/auth/signIn';
 
 /**
  * The Late League queue, on the home page and the Late League page: how many players are in it, live, and Join / Leave for a signed-in
@@ -21,6 +22,7 @@ import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
 })
 export class LateLeagueQueueComponent {
   private readonly store = inject(LateLeagueQueueStore);
+  protected readonly signIn = inject(SignInLink);
 
   /** Link to the Late League page: not on that page itself. */
   readonly showLink = input(true);
