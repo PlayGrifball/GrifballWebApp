@@ -415,6 +415,7 @@ internal sealed class LiveUpdatesUnitTests : ApplicationDbContextTests
         yield return Case(new PlayerSeasonStatsChanged(PlayerSeasonStat.Seed(totals, seasonID: 5, userID: 7)), "season:5 player:7");
         yield return Case(new PlayerSeasonStatsChanged(PlayerSeasonStat.Seed(totals, seasonID: 5, userID: 7, teamID: 3)), "season:5 player:7 team:3", "PlayerSeasonStatsChanged of a team");
         yield return Case(new SchedulingRulesChanged(SeasonSchedulingRules.Defaults(5)), "season:5");
+        yield return Case(new SeasonRulesChanged(SeasonRules.Draft(5, "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Hi\"}]}]}"), SeasonRulesChange.Published), "season:5");
         yield return Case(new ScheduleRecommendationChanged(ScheduleRecommendation.Propose(5, null, 0.5, 1, [])), "season:5");
 
         // Late League

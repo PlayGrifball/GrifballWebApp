@@ -1,3 +1,4 @@
+using GrifballWebApp.Domain.Shared;
 using GrifballWebApp.Application.Blog;
 using GrifballWebApp.Domain.Blog;
 using GrifballWebApp.Server.Blog;
@@ -108,6 +109,7 @@ public class BlogControllerUnitTests : SqliteGrifballContextFixture
         using (Assert.EnterMultipleScope())
         {
             Assert.That(GlobalExceptionHandler.Expected(new BlogRuleException("A post needs a title."))?.Status, Is.EqualTo(StatusCodes.Status400BadRequest));
+            Assert.That(GlobalExceptionHandler.Expected(new RichTextRuleException("A document needs some text or an image."))?.Status, Is.EqualTo(StatusCodes.Status400BadRequest));
             Assert.That(GlobalExceptionHandler.Expected(new BlogPostNotFoundException(3))?.Status, Is.EqualTo(StatusCodes.Status404NotFound));
         }
     }

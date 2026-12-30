@@ -216,6 +216,10 @@ public class DiscordModuleRegistrationTests
                 + " [player: String \"The player\" autocomplete: PlayerAutocomplete, preconditions: 0]"
                 + " [reason: RosterRemoveReason \"Why they leave\" autocomplete: none, preconditions: 0]"
                 + " [left: String = null \"When they left in UTC, like 2026-11-20 20:00, if earlier (default: now)\" autocomplete: none, preconditions: 0]",
+            "/admin rules publish \"Show the season's rules to everyone\" permissions: default, preconditions: 0"
+                + " [season: String = null \"The season (default: the next to start)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
+            "/admin rules unpublish \"Take the season's rules back to a draft only staff see\" permissions: default, preconditions: 0"
+                + " [season: String = null \"The season (default: the next to start)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
             "/admin schedule apply \"Schedule the matches as recommended\" permissions: default, preconditions: 0"
                 + " [recommendation: Int32 \"The recommendation's number\" autocomplete: none, preconditions: 0]",
             "/admin schedule run \"Work out a new recommendation\" permissions: default, preconditions: 0"
@@ -304,6 +308,8 @@ public class DiscordModuleRegistrationTests
             "/season info \"A season's league, dates, teams and champions\" permissions: default, preconditions: 0"
                 + " [season: String = null \"The season (default: the current one)\" autocomplete: SeasonAutocomplete, preconditions: 0]",
             "/season list \"The latest seasons\" permissions: default, preconditions: 0",
+            "/season rules \"A season's rules\" permissions: default, preconditions: 0"
+                + " [season: String = null \"The season (default: the current one)\" autocomplete: SeasonAutocomplete, preconditions: 0]",
             "/season schedule \"A season's upcoming matches\" permissions: default, preconditions: 0"
                 + " [season: String = null \"The season (default: the current one)\" autocomplete: SeasonAutocomplete, preconditions: 0]",
             "/season signups \"Who signed up for a season\" permissions: default, preconditions: 0"

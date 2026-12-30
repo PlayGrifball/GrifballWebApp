@@ -31,6 +31,8 @@ export class SeasonsComponent {
   readonly year = input<string | undefined>(undefined);
 
   readonly seasons = this.store.seasons;
+  /** The season running now, when it has published rules: the page links to them. */
+  readonly currentRulesSeasonID = this.store.currentRulesSeasonID;
   readonly loaded = this.store.loaded;
   /** Nothing to show yet: the list is a skeleton until the first one is in. */
   readonly waiting = computed(() => !this.loaded() && this.seasons().length === 0);
@@ -64,6 +66,7 @@ export class SeasonsComponent {
   private optionsLoaded = false;
 
   constructor() {
+    this.store.loadCurrentRules();
     // Opened, or linked to again, with filters in the URL (a league or game label elsewhere): the list they make. A
     // change made here is in the URL already (filtered) and loaded, so it is not loaded twice.
     effect(() => {

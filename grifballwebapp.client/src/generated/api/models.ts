@@ -47,6 +47,7 @@ export type { ClientTelemetryBatchDto } from './models/client-telemetry-batch-dt
 export type { ClientVitalDto } from './models/client-vital-dto';
 export type { CommendationDto } from './models/commendation-dto';
 export type { CommissionerDashboardDto } from './models/commissioner-dashboard-dto';
+export type { CopySeasonRulesRequest } from './models/copy-season-rules-request';
 export type { CourtModelQueueItemDto } from './models/court-model-queue-item-dto';
 export type { CourtModelQueueState } from './models/court-model-queue-state';
 export type { CreateAccessTokenRequest } from './models/create-access-token-request';
@@ -238,6 +239,7 @@ export type { RoundRobinMode } from './models/round-robin-mode';
 export type { RouteStatsDto } from './models/route-stats-dto';
 export type { SaveBlogPostRequest } from './models/save-blog-post-request';
 export type { SaveLateLeagueEventRequest } from './models/save-late-league-event-request';
+export type { SaveSeasonRulesRequest } from './models/save-season-rules-request';
 export type { ScheduleConflict } from './models/schedule-conflict';
 export type { ScheduleConflictKind } from './models/schedule-conflict-kind';
 export type { ScheduledMatchDto } from './models/scheduled-match-dto';
@@ -266,6 +268,8 @@ export type { SeasonMatchSeriesTotalsDto } from './models/season-match-series-to
 export type { SeasonNotPublicBySignupsDto } from './models/season-not-public-by-signups-dto';
 export type { SeasonPlayerStatDto } from './models/season-player-stat-dto';
 export type { SeasonRefDto } from './models/season-ref-dto';
+export type { SeasonRulesDto } from './models/season-rules-dto';
+export type { SeasonRulesVersionRequest } from './models/season-rules-version-request';
 export type { SeasonSchedulingRulesDto } from './models/season-scheduling-rules-dto';
 export type { SeasonSignupTimesDto } from './models/season-signup-times-dto';
 export type { SeasonsLiveDto } from './models/seasons-live-dto';

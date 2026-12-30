@@ -167,6 +167,27 @@ public class AdminCommandsHandlerActionsUnitTests : SqliteGrifballContextFixture
     }
 
     [Test]
+    public async Task Dashboard_ListsAnOptionalItem_ApartFromWhatIsStillToDo()
+    {
+        var now = DateTime.UtcNow;
+        var season = Season.Seed(seasonName: "Open").WithDates(signupsOpen: now.AddDays(-5), signupsClose: now.AddDays(5), draftStart: now.AddDays(8),
+            seasonStart: now.AddDays(12), seasonEnd: now.AddDays(60));
+        Db.Seasons.Add(season);
+        await Db.SaveChangesAsync();
+        var (discord, _) = await Caller(DiscordCaller.Roles.Commissioner);
+
+        await (await Handler()).Dashboard(discord.Context, "id:" + season.SeasonID);
+
+        var fields = discord.Embed().Fields!.ToList();
+        var todo = fields.Single(f => f.Name == "Still to do").Value;
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(todo, Does.Not.Contain("Rules published"));
+            Assert.That(fields.Single(f => f.Name == "Optional").Value, Does.Contain($"[Rules published](https://grif.test/seasonRulesEdit/{season.SeasonID})"));
+        }
+    }
+
+    [Test]
     public async Task Dashboard_SaysSo_WhenThereIsNoSuchSeason()
     {
         var (discord, _) = await Caller(DiscordCaller.Roles.Commissioner);

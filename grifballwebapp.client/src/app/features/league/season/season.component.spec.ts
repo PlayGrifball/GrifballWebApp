@@ -26,7 +26,7 @@ import { stubSourceButton } from '@shared/testing/stubSourceButton';
 /** A season as GetSeasonSummary answers: one played in the app unless changed. */
 function seasonSummary(id: number, changes: Partial<SeasonSummaryDto> = {}): SeasonSummaryDto {
   return {
-    ...seasonInfo(id, { hasEnded: false }), teamCount: 4, signupCount: 10, matchCount: 6, bracketMatchCount: 3, scheduledBracketMatchCount: 0, playerStatCount: 0, champions: [], awards: [],
+    ...seasonInfo(id, { hasEnded: false }), teamCount: 4, signupCount: 10, matchCount: 6, bracketMatchCount: 3, scheduledBracketMatchCount: 0, playerStatCount: 0, hasRules: false, champions: [], awards: [],
     ...changes,
   };
 }

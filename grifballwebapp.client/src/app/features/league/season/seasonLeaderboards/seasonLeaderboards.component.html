@@ -8,7 +8,7 @@
     <app-backfilled-banner [sourceUrl]="summary()?.historicalSourceUrl" [sources]="summary()?.historicalSourceLinks" />
   }
 
-  <app-season-tabs [seasonID]="shownSeasonID()" active="leaderboards" [showLeaderboards]="true" />
+  <app-season-tabs [seasonID]="shownSeasonID()" active="leaderboards" [showLeaderboards]="true" [showRules]="summary()?.hasRules ?? false" />
 
   @if (noStats()) {
     <app-data-notice message="Player stats weren't recorded for this season." [sourceUrl]="summary()?.historicalSourceUrl" />
