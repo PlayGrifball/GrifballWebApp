@@ -82,6 +82,7 @@ public class RescheduleTimeAutocomplete(RescheduleSuggestions suggestions) : IAu
     /// <summary>The match option's value among the command's options (a subcommand's too); null before one is picked.</summary>
     public static string? MatchPicked(IEnumerable<ApplicationCommandInteractionDataOption> options) => Find(options, "match")?.Value;
 
-    private static ApplicationCommandInteractionDataOption? Find(IEnumerable<ApplicationCommandInteractionDataOption> options, string name)
+    /// <summary>The option named, among a command's options and its subcommands'; null: not filled in.</summary>
+    internal static ApplicationCommandInteractionDataOption? Find(IEnumerable<ApplicationCommandInteractionDataOption> options, string name)
         => options.Select(o => o.Name == name ? o : Find(o.Options ?? [], name)).FirstOrDefault(o => o is not null);
 }

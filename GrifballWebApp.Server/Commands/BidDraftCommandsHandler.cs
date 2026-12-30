@@ -224,11 +224,13 @@ public class BidDraftCommandsHandler
         await context.Reply(ended ? "The bidding is over." : "The bidding is open again.");
     }
 
-    /// <summary>The players (or captains) of the next draft's board whose name has <paramref name="input"/>, for an option's choices.</summary>
+    /// <summary>
+    /// The players (or captains) of a season's bid draft whose name has <paramref name="input"/>, for an option's choices: the season
+    /// picked (<paramref name="season"/>), else the next to start.
+    /// </summary>
     public async Task<List<ApplicationCommandOptionChoiceProperties>> Choices(string? input, ulong discordUserID, bool captains, string? season = null)
     {
-        _ = season;
-        if (await _lookups.Season(null, SeasonPurpose.Upcoming, await _caller.Viewer(discordUserID)) is not int id)
+        if (await _lookups.Season(season, SeasonPurpose.Upcoming, await _caller.Viewer(discordUserID)) is not int id)
             return [];
         var players = await _cache.GetOrCreateAsync($"bid-draft-choices:{id}", async ct => (await _bids.BoardAsync(id, ct))?.Players ?? [], ForAFewSeconds);
         return [.. players
@@ -244,7 +246,10 @@ public class DraftPlayerAutocomplete(BidDraftCommandsHandler bids) : IAutocomple
 {
     public async ValueTask<IEnumerable<ApplicationCommandOptionChoiceProperties>?> GetChoicesAsync(NetCord.ApplicationCommandInteractionDataOption option,
         AutocompleteInteractionContext context)
-        => await bids.Choices(option.Value, context.User.Id, captains: false);
+        => await bids.Choices(option.Value, context.User.Id, captains: false, SeasonPicked(context.Interaction.Data.Options));
+
+    /// <summary>The season option's value among the command's options; null before one is picked.</summary>
+    internal static string? SeasonPicked(IEnumerable<NetCord.ApplicationCommandInteractionDataOption> options) => RescheduleTimeAutocomplete.Find(options, "season")?.Value;
 }
 
 /// <summary>The choices for a bid draft's captain option.</summary>
@@ -252,5 +257,5 @@ public class DraftCaptainAutocomplete(BidDraftCommandsHandler bids) : IAutocompl
 {
     public async ValueTask<IEnumerable<ApplicationCommandOptionChoiceProperties>?> GetChoicesAsync(NetCord.ApplicationCommandInteractionDataOption option,
         AutocompleteInteractionContext context)
-        => await bids.Choices(option.Value, context.User.Id, captains: true);
+        => await bids.Choices(option.Value, context.User.Id, captains: true, DraftPlayerAutocomplete.SeasonPicked(context.Interaction.Data.Options));
 }
