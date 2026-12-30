@@ -50,7 +50,10 @@ internal sealed class SignupsServiceUnitTests : ApplicationDbContextTests
     {
         var season = Season.Seed(seasonName: "S1", seasonID: SeasonID);
         if (open)
+        {
             season.Schedule(Now.AddDays(-5), Now.AddDays(5), Now.AddDays(6), Now.AddDays(10), Now.AddDays(60));
+            season.Announce(Now.AddDays(-6), Now);
+        }
         Context.Seasons.AddRange(season, Season.Seed(seasonName: "S2", seasonID: OtherSeasonID));
         Context.Availability.AddRange(
             AvailabilityOption.Seed(SaturdayLate, DayOfWeek.Saturday, new TimeOnly(23, 0)),
@@ -1040,7 +1043,8 @@ internal sealed class SignupsServiceUnitTests : ApplicationDbContextTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(shown, Does.Contain("\\*\\*bold\\*\\*").And.Contain("\\`c\\`").And.Contain("\\~\\~s\\~\\~").And.Contain("\\|\\| spoiler \\|\\|"), "every markdown character is escaped");
-            Assert.That(shown, Does.Not.Contain("@everyone").And.Not.Contain("<@123>"));
+            // Ordinal: a culture-aware compare ignores the zero-width space that breaks the ping
+            Assert.That(shown.Contains("@everyone", StringComparison.Ordinal) || shown.Contains("<@123>", StringComparison.Ordinal), Is.False);
             Assert.That(shown, Does.Contain("bold").And.Contain("everyone").And.Contain("spoiler"));
         }
     }

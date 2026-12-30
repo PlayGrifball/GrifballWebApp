@@ -38,7 +38,7 @@ public class StaffActionDescriptionsTests
         {
             Assert.That(entries.Select(e => e.Action), Is.EqualTo(new List<string> { "Signup added", "Signup changed", "Signup withdrawn" }));
             Assert.That(entries[0].Summary, Is.EqualTo("User #0 added to the signups of Winter"));
-            Assert.That(entries[2].Summary, Is.EqualTo("User #9 withdrawn from the signups of Season 7"));
+            Assert.That(entries[2].Summary, Is.EqualTo("User #9 withdrawn from the signups of Season 7 (can sign up again)"));
             Assert.That(entries[2].Subject, Is.EqualTo("signup:7:9"));
             Assert.That(entries[2].Link, Is.EqualTo("/season/7/signups"));
         }

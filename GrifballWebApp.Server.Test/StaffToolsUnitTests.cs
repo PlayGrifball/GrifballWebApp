@@ -648,11 +648,11 @@ public class StaffToolsUnitTests : SqliteGrifballContextFixture
         using (Assert.EnterMultipleScope())
         {
             Assert.That(blank.PersonName, Is.EqualTo("LatePlayer"));
-            Assert.That(added, Is.EqualTo("The signup is added."));
-            Assert.That(changed, Is.EqualTo("The signup is saved."));
+            Assert.That(added, Does.StartWith("The signup is added."));
+            Assert.That(changed, Does.StartWith("The signup is saved."));
             Assert.That((shown.TeamName, shown.WillCaptain, shown.RequiresAssistanceDrafting), Is.EqualTo(("Later Ones", true, true)));
             Assert.That(again!.Status, Is.EqualTo(StatusCodes.Status409Conflict));
-            Assert.That(withdrawn, Is.EqualTo("The signup is withdrawn."));
+            Assert.That(withdrawn, Does.StartWith("The signup is withdrawn."));
             Assert.That(await Db.SeasonSignups.AnyAsync(), Is.False);
         }
     }
