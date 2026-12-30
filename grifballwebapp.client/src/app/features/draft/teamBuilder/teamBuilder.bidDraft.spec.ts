@@ -84,7 +84,7 @@ describe('TeamBuilderComponent, a bid draft', () => {
   it('gives the pool back once the bidding is over, the captain the server says on deck', () => {
     render(bidDraft({ stage: 'PickingTheRest', biddingEnded: true, onDeckCaptainID: 1 }));
 
-    expect(headings()).toContain('Draft Pool');
+    expect(headings()).toEqual(['Players Left', 'Teams', 'Draft Pool']);
     expect(text(el().querySelector('[role="status"]'))).toBe('Cap is on deck');
     button('Reopen Bidding')!.click();
     expect(bids.endBidding).toHaveBeenCalledOnceWith(false);

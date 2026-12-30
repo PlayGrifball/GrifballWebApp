@@ -87,6 +87,8 @@ export class TeamBuilderComponent {
   readonly bidDraft = computed(() => this.bids?.board() ?? null);
   /** The players are up for bids: no one is on deck, and the pool is the bid draft's list. */
   readonly bidding = computed(() => this.bidDraft()?.stage === 'Bidding');
+  /** The players of a bid draft are bid on or picked: they come before the teams. */
+  readonly playersFirst = computed(() => this.bidding() || this.bidDraft()?.stage === 'PickingTheRest');
   /** Whose pick it is; a bid draft's is the server's to say (who began with the most money picks first). */
   readonly onDeck = computed<CaptainDto | null>(() => {
     const bids = this.bidDraft();

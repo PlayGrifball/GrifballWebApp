@@ -895,7 +895,7 @@
         "tags": [
           "BidDraft"
         ],
-        "summary": "The bid draft's board: the captains' money and the players still up; a 204 for a season drafted in turns.",
+        "summary": "The bid draft's board: the teams' money and the players still up; a 204 for a season drafted in turns.",
         "operationId": "GetBidDraft",
         "parameters": [
           {
@@ -16343,7 +16343,7 @@
                 "$ref": "#/components/schemas/BidDraftStage"
               }
             ],
-            "description": "Where a season's bid draft is (M:GrifballWebApp.Domain.League.BidDraft.StageOf(System.Collections.Generic.IReadOnlyCollection{GrifballWebApp.Domain.League.Team},System.Boolean))."
+            "description": "Where a season's bid draft is (M:GrifballWebApp.Domain.League.BidDraft.StageOf(System.Collections.Generic.IReadOnlyCollection{GrifballWebApp.Domain.League.Team},System.Collections.Generic.IReadOnlyCollection{System.Int32},System.Boolean))."
           },
           "biddingEnded": {
             "type": "boolean",
@@ -16378,7 +16378,7 @@
             "items": {
               "type": "string"
             },
-            "description": "What staff are told before they lock the captains, in numbers (GrifballWebApp.Domain.League.BidDraft.CheckBeforeLocking(System.Collections.Generic.IReadOnlyCollection{GrifballWebApp.Domain.League.Team},System.Int32)); none once they are locked."
+            "description": "What staff are told before they lock the captains, in numbers (M:GrifballWebApp.Domain.League.BidDraft.CheckBeforeLocking(System.Collections.Generic.IReadOnlyCollection{GrifballWebApp.Domain.League.Team},System.Int32)); none once they are locked."
           }
         },
         "additionalProperties": false,
@@ -16392,7 +16392,7 @@
           "Over"
         ],
         "type": "string",
-        "description": "Where a season's bid draft is (M:GrifballWebApp.Domain.League.BidDraft.StageOf(System.Collections.Generic.IReadOnlyCollection{GrifballWebApp.Domain.League.Team},System.Boolean))."
+        "description": "Where a season's bid draft is (M:GrifballWebApp.Domain.League.BidDraft.StageOf(System.Collections.Generic.IReadOnlyCollection{GrifballWebApp.Domain.League.Team},System.Collections.Generic.IReadOnlyCollection{System.Int32},System.Boolean))."
       },
       "BidPlayerDto": {
         "required": [
@@ -16478,13 +16478,13 @@
           },
           "budget": {
             "type": "integer",
-            "format": "int32",
-            "description": "What the team began with."
+            "description": "What the team began with.",
+            "format": "int32"
           },
           "typedMoney": {
             "type": "integer",
-            "format": "int32",
             "description": "What staff typed as the team's money; null: it has the season's amount.",
+            "format": "int32",
             "nullable": true
           },
           "checkMoney": {
@@ -18118,7 +18118,6 @@
           "bidSeconds",
           "budget",
           "draftType",
-          "extraPicks",
           "minimumBid",
           "minimumRaise",
           "teamSize"
@@ -28551,6 +28550,7 @@
       },
       "TeamMoneyDto": {
         "required": [
+          "money",
           "teamID"
         ],
         "type": "object",

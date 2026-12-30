@@ -3,7 +3,7 @@
 
 
 /**
- * Where a season's bid draft is (M:GrifballWebApp.Domain.League.BidDraft.StageOf(System.Collections.Generic.IReadOnlyCollection{GrifballWebApp.Domain.League.Team},System.Boolean)).
+ * Where a season's bid draft is (M:GrifballWebApp.Domain.League.BidDraft.StageOf(System.Collections.Generic.IReadOnlyCollection{GrifballWebApp.Domain.League.Team},System.Collections.Generic.IReadOnlyCollection{System.Int32},System.Boolean)).
  */
 export type BidDraftStage = 'Waiting' | 'Bidding' | 'PickingTheRest' | 'Over';
 

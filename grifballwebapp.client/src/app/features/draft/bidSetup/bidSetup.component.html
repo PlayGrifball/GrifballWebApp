@@ -21,6 +21,10 @@
     <div class="who">
       <strong>{{ team.captainName }}</strong>
       <span class="hud-muted">{{ team.teamName }}</span>
+    </div>
+    <input class="number" type="number" [min]="team.spent + team.bidsOut" max="1000000" [attr.aria-label]="'Money of ' + team.captainName"
+           [placeholder]="rules().budget" [value]="money(team) ?? ''" (input)="typeMoney(team, $event)">
+    <div class="details">
       @if (team.spent + team.bidsOut > 0) {
       <span class="hud-label">{{ team.spent + team.bidsOut }} spent and bid</span>
       }
@@ -29,11 +33,9 @@
       }
       @if (team.checkMoney) {
       <span class="hud-label hud-label--accent">New captain: check it</span>
-      <button mat-button type="button" [attr.aria-label]="'Keep the money of ' + team.captainName" (click)="keep(team)">Keep {{ team.budget }}</button>
+      <button mat-button type="button" [attr.aria-label]="'Keep ' + team.budget + ' for ' + team.teamName" (click)="keep(team)">Keep {{ team.budget }}</button>
       }
     </div>
-    <input class="number" type="number" [min]="team.spent + team.bidsOut" max="1000000" [attr.aria-label]="'Money of ' + team.captainName"
-           [placeholder]="rules().budget" [value]="money(team) ?? ''" (input)="typeMoney(team, $event)">
   </li>
   }
 </ul>
@@ -44,7 +46,7 @@
   A player's value is the lowest bid on them; leave it empty for {{ rules().minimumBid }}.
 </p>
 @if (last(); as before) {
-<button mat-stroked-button type="button" (click)="fill()">Fill Empty Values from {{ before.seasonName }}</button>
+<button class="fill" mat-stroked-button type="button" (click)="fill()">Fill Empty Values from {{ before.seasonName }}</button>
 <p class="hud-muted" role="status">{{ fillNote() }}</p>
 }
 <ul class="boxes">
@@ -63,10 +65,10 @@
 <button mat-flat-button type="button" [disabled]="!valuesChanged()" (click)="saveValues()">Save Values</button>
 } @else {
 @for (team of toCheck(); track team.teamID) {
-<div class="notice" role="status">
+<div class="notice notice--row" role="status">
   <span><strong>{{ team.teamName }}</strong> has a new captain, {{ team.captainName }}. It kept its money, {{ team.budget }}: check it.
     Unlock the captains to change it.</span>
-  <button mat-button type="button" [attr.aria-label]="'Keep the money of ' + team.captainName" (click)="keep(team)">Keep {{ team.budget }}</button>
+  <button mat-button type="button" [attr.aria-label]="'Keep ' + team.budget + ' for ' + team.teamName" (click)="keep(team)">Keep {{ team.budget }}</button>
 </div>
 }
 }

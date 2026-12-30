@@ -310,7 +310,8 @@ export const OVERLAYS: Overlay[] = [
     name: 'draft board, outbid', role: 'player', path: '/season/14/draft', sheet: 'draft-board',
     parts: [HEADING, 'app-bid-draft .outbid'],
     setup: async page => {
-      const hub = await routeLiveHub(page);
+      // No one else on the site: the footer is not what this is about
+      const hub = await routeLiveHub(page, { online: 0, members: 0, guests: 0, pages: [] });
       await page.reload();
       await expect(page.locator('app-bid-draft .player').first()).toBeVisible();
       await expect.poll(() => hub.open()).toBeGreaterThan(0);
@@ -330,6 +331,18 @@ export const OVERLAYS: Overlay[] = [
       const warning = page.locator('app-bid-setup .notice');
       await expect(warning).toContainText('3 players for 4 places.');
       return warning;
+    },
+    close: null,
+  },
+  {
+    // The bidding is over: the captain on deck is asked before their pick is made
+    name: 'draft board, picking a player left', role: 'player', path: '/season/16/draft', sheet: 'draft-board',
+    parts: [HEADING, 'app-bid-draft .question'],
+    setup: async page => {
+      await page.getByRole('button', { name: 'Pick Spartan Sam' }).click();
+      const question = page.locator('app-bid-draft .question');
+      await expect(question).toContainText("Pick Spartan Sam for MasterChief117's Crew?");
+      return question;
     },
     close: null,
   },

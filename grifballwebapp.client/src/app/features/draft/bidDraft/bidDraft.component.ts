@@ -52,10 +52,12 @@ export class BidDraftComponent {
     return seconds === 60 ? '1 minute' : `${seconds / 60} minutes`;
   });
   readonly bidding = computed(() => this.board().stage === 'Bidding');
-  /** The players up for bids, or, of a draft paused, those with a bid on them: before the order and the search. */
+  /** The bidding is over: the captains pick the players left in turn. */
+  readonly picking = computed(() => this.board().stage === 'PickingTheRest');
+  /** The players up for bids, or left to pick, or, of a draft paused, those with a bid on them: before the order and the search. */
   private readonly listed = computed(() => {
     const players = this.board().players;
-    if (this.bidding())
+    if (this.bidding() || this.picking())
       return players;
     return this.board().stage === 'Waiting' ? players.filter(p => p.highestBid !== null) : [];
   });
@@ -335,6 +337,29 @@ export class BidDraftComponent {
 
   findPlayer(event: Event): void {
     this.search.set((event.target as HTMLInputElement).value);
+  }
+
+  /** The team on deck, when the viewer may pick for it: its captain, or staff for a captain who doesn't. */
+  readonly picker = computed(() => {
+    const onDeck = this.board().teams.find(t => t.captainID === this.board().onDeckCaptainID);
+    return onDeck && this.picking() && (this.isStaff() || onDeck.captainID === this.account.personID()) ? onDeck : undefined;
+  });
+  /** The player asked about ("Pick Ace for Reds?"): a pick is the captain's only one of the turn. Gone with the turn. */
+  readonly picked = linkedSignal<number | null, number | null>({ source: () => this.board().onDeckCaptainID, computation: () => null });
+
+  askPick(player: BidPlayerDto): void {
+    this.picked.set(player.personID);
+    this.focusAfterRender(`.question[data-player="${player.personID}"] .yes`);
+  }
+
+  cancelPick(player: BidPlayerDto): void {
+    this.picked.set(null);
+    this.focusAfterRender(`button[data-pick="${player.personID}"]`);
+  }
+
+  pick(player: BidPlayerDto, team: BidTeamDto): void {
+    this.picked.set(null);
+    this.store.pick(player.personID, team.captainID);
   }
 
   removeBid(player: BidPlayerDto): void {

@@ -107,11 +107,12 @@ describe('BidDraftStore', () => {
     expect(store.clockAhead()).toBeGreaterThan(55_000);
   });
 
-  it("sends a bid, a bid taken away, money, values, and the bidding's end", () => {
+  it("sends a bid, a pick, a bid taken away, money, values, and the bidding's end", () => {
     open();
     const saved = jasmine.createSpy('saved');
 
     store.bid(11, 120, 1);
+    store.pick(12, 2);
     store.removeBid(11);
     store.setValues([{ personID: 11, value: 50 }], saved);
     store.setMoney([{ teamID: 1, money: 380 }], saved);
@@ -125,6 +126,7 @@ describe('BidDraftStore', () => {
       return request.request.body as unknown;
     };
     expect(sent('bids')).toEqual({ personID: 11, amount: 120, captainID: 1 });
+    expect(sent('picks')).toEqual({ seasonID: 5, personID: 12, captainID: 2 });
     expect(sent('bids/remove')).toEqual({ personID: 11 });
     expect(sent('values')).toEqual([{ personID: 11, value: 50 }]);
     expect(sent('money')).toEqual([{ teamID: 1, money: 380 }]);

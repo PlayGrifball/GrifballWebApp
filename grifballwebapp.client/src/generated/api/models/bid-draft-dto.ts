@@ -12,7 +12,7 @@ import { DraftSettingsDto } from '../models/draft-settings-dto';
 export interface BidDraftDto {
 
   /**
-   * What staff are told before they lock the captains, in numbers (GrifballWebApp.Domain.League.BidDraft.CheckBeforeLocking(System.Collections.Generic.IReadOnlyCollection{GrifballWebApp.Domain.League.Team},System.Int32)); none once they are locked.
+   * What staff are told before they lock the captains, in numbers (M:GrifballWebApp.Domain.League.BidDraft.CheckBeforeLocking(System.Collections.Generic.IReadOnlyCollection{GrifballWebApp.Domain.League.Team},System.Int32)); none once they are locked.
    */
   beforeLocking: Array<string>;
 
@@ -43,7 +43,7 @@ export interface BidDraftDto {
   settings: DraftSettingsDto;
 
   /**
-   * Where a season's bid draft is (M:GrifballWebApp.Domain.League.BidDraft.StageOf(System.Collections.Generic.IReadOnlyCollection{GrifballWebApp.Domain.League.Team},System.Boolean)).
+   * Where a season's bid draft is (M:GrifballWebApp.Domain.League.BidDraft.StageOf(System.Collections.Generic.IReadOnlyCollection{GrifballWebApp.Domain.League.Team},System.Collections.Generic.IReadOnlyCollection{System.Int32},System.Boolean)).
    */
   stage: BidDraftStage;
   teams: Array<BidTeamDto>;

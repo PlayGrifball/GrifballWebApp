@@ -53,7 +53,7 @@
   }
 </ul>
 
-@if (bidding() && bidDraft(); as bids) {
+@if (playersFirst() && bidDraft(); as bids) {
 <app-bid-draft [board]="bids" />
 }
 
@@ -123,7 +123,7 @@
 </div>
 
 @if (!bidding()) {
-@if (bidDraft(); as bids) {
+@if (!playersFirst() && bidDraft(); as bids) {
 <app-bid-draft [board]="bids" />
 }
 

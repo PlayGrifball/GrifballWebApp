@@ -6,6 +6,6 @@
  * A team's money as staff typed it; null: the season's amount.
  */
 export interface TeamMoneyDto {
-  money?: number | null;
+  money: number | null;
   teamID: number;
 }

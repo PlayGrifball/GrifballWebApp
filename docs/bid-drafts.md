@@ -34,7 +34,8 @@ They are the season's settings (`BidDraft.Rules`), and start as the league ran i
   left, or when staff end it (not while a bid is open).
 - **The players left.** Every one gets a team: after the bidding the captains pick whoever they want of them, in turn, for no money, until none are
   left, with no limit a team. Whose turn it is is worked out again after each pick: the team with the fewest players, then the one with
-  the most money left, then the captains' order. Staff can pick for a captain who doesn't. Someone who signs up meanwhile joins them, and the
+  the most money left, then the captains' order. Staff can pick for a captain who doesn't. The captain on deck, or
+  staff, press Pick on a player's card (asked first: "Pick Ace for Reds?"), drag the player to the team, or use the draft channel's menus. Someone who signs up meanwhile joins them, and the
   draft channel says again who is on deck. While the players are up for bids, not even staff put a player on a team past its places.
 - **Staff** may bid for a captain, take a bid away, end the bidding and open it again, and still move or remove any pick. A player
   taken off a team is up again, and their price is the captain's to spend again; bidding that ended by itself (or

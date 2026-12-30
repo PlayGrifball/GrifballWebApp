@@ -32,10 +32,10 @@ export const PRESENCE = { online: 1, members: 0, guests: 1, pages: [{ path: '/',
 
 /**
  * The answers to what the client sent (`text`: one or more JSON Hub Protocol messages, each ending in RS): a
- * completion for each live hub invocation the client waits on (Watch: no topic refused; Unwatch; Viewing: PRESENCE),
+ * completion for each live hub invocation the client waits on (Watch: no topic refused; Unwatch; Viewing: `presence`),
  * each ending in RS. Anything else (pings, the chat hub's calls) gets none.
  */
-export function liveHubReplies(text: string): string[] {
+export function liveHubReplies(text: string, presence: object = PRESENCE): string[] {
   const replies: string[] = [];
   for (const raw of text.split(RS)) {
     if (!raw.trim())
@@ -54,7 +54,7 @@ export function liveHubReplies(text: string): string[] {
     else if (message.target === 'Unwatch')
       replies.push(JSON.stringify({ type: 3, invocationId: id }) + RS);
     else if (message.target === 'Viewing')
-      replies.push(JSON.stringify({ type: 3, invocationId: id, result: PRESENCE }) + RS);
+      replies.push(JSON.stringify({ type: 3, invocationId: id, result: presence }) + RS);
   }
   return replies;
 }

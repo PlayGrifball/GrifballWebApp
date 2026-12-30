@@ -114,7 +114,7 @@ export class BidDraftService extends BaseService {
   static readonly GetBidDraftPath = '/seasons/{seasonID}/draft/bids';
 
   /**
-   * The bid draft's board: the captains' money and the players still up; a 204 for a season drafted in turns.
+   * The bid draft's board: the teams' money and the players still up; a 204 for a season drafted in turns.
    *
    *
    *
@@ -129,7 +129,7 @@ export class BidDraftService extends BaseService {
   }
 
   /**
-   * The bid draft's board: the captains' money and the players still up; a 204 for a season drafted in turns.
+   * The bid draft's board: the teams' money and the players still up; a 204 for a season drafted in turns.
    *
    *
    *

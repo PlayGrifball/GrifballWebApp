@@ -8,8 +8,9 @@ import { RS, liveHubReplies, negotiateResponse } from './hubMock.mts';
  * e2e/hubMock.mts, which answers the same hub for Lighthouse and the layout test (over a real socket there, so it can't
  * share the rest of this route-based code). `changed(topic)` sends a Changed (a notice: the page reads it again) down the
  * newest open socket, `snapshot(topic, data)` a Snapshot (the topic's data with it, as JSON: the page shows it as it is).
+ * `presence`: who is on the site (PRESENCE unless given).
  */
-export async function routeLiveHub(page: Page) {
+export async function routeLiveHub(page: Page, presence?: object) {
   let negotiated = false;
   const watched = new Set<string>();
   await page.route('**/hub/LiveHub/negotiate**', route => {
@@ -34,7 +35,7 @@ export async function routeLiveHub(page: Page) {
           for (const topic of invocation.arguments?.[0] as string[])
             watched.add(topic);
       }
-      for (const reply of liveHubReplies(text))
+      for (const reply of liveHubReplies(text, presence))
         ws.send(reply);
     });
   });
