@@ -6,6 +6,7 @@ import { AccountService } from '@core/auth/account.service';
 import { ChatQuestionForm } from '../chatQuestionForm';
 import { ChatStore, type AskedFrom } from '../chat.store';
 import { chatParts } from '../chatLinks';
+import { SignInLink } from '@core/auth/signIn';
 
 /**
  * Flipyap's chat, small enough for a corner of any page: the league's chat (the same as the chat page, its conversation
@@ -37,6 +38,7 @@ export class FlipyapChatComponent {
   readonly error = this.store.error;
   readonly waiting = this.store.waiting;
   readonly signedIn = inject(AccountService).isLoggedIn;
+  protected readonly signIn = inject(SignInLink);
 
   /** The user closed the chat (its button, or Escape on the pet). */
   readonly closed = output<void>();

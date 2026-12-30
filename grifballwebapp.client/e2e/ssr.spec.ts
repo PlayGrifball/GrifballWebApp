@@ -244,6 +244,19 @@ test('a visitor gets no signed-in page, and nothing private', async ({ request }
   expect(html).not.toContain('MasterChief117');
 });
 
+// Each visitor's redirect is for the page they asked for: nothing is shared between pages
+for (const path of ['/seasonManager', '/usermanagement', '/blog/new', '/season/13/signupForm']) {
+  test(`a visitor to ${path} is sent to Login, which comes back to ${path}`, async ({ request }) => {
+    const response = await request.get(SITE + path);
+
+    expect(response.headers()['cache-control']).toBe('no-cache');
+    const html = await response.text();
+    expect(html).toContain('Continue with Discord');
+    expect(html).toContain('followUp=' + encodeURIComponent(path));
+    expect(headerName(html)).toBeNull();
+  });
+}
+
 test('the server passes /api on to the backend, without its prefix', async ({ request }) => {
   const response = await request.get(SITE + '/api/seasons/current');
   expect(response.status()).toBe(200);

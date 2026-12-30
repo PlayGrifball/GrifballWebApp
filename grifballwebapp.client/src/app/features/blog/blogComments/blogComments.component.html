@@ -38,6 +38,6 @@
       <button mat-flat-button type="submit" [disabled]="busy() || !body.value.trim()">Post comment</button>
     </form>
   } @else {
-    <p class="hud-muted"><a class="hud-text-link" routerLink="/login">Sign in</a> to comment.</p>
+    <p class="hud-muted"><a class="hud-text-link" routerLink="/login" [queryParams]="signIn.queryParams()">Sign in</a> to comment.</p>
   }
 </section>

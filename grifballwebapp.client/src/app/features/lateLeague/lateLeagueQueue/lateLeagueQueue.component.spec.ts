@@ -8,6 +8,7 @@ import { LiveService, type LiveMessage } from '@core/live/live.service';
 import { LIVE_RELOAD_MS, LIVE_SPREAD_MS } from '@core/live/liveReload';
 import type { QueueStatusDto } from '@api/models';
 import { LateLeagueQueueComponent } from './lateLeagueQueue.component';
+import { visit } from '@core/auth/signIn.testing';
 
 /** The live service as the page sees it: who watches what, and a message to send them. */
 class FakeLive {
@@ -116,6 +117,15 @@ describe('LateLeagueQueueComponent', () => {
     expect(text()).toContain('1 player in the queue');
     expect(el().querySelector('a')!.getAttribute('href')).toBe('/login');
     expect(button()).toBeNull();
+  });
+
+  it('sends a visitor back to the queue after signing in', async () => {
+    create();
+    show(anonymous);
+    await visit('/late-league');
+    fixture.detectChanges();
+
+    expect(el().querySelector('a')!.getAttribute('href')).toBe('/login?followUp=%2Flate-league');
   });
 
   it('tells a player without a gamertag to verify it', () => {
