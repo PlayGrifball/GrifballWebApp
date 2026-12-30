@@ -1,7 +1,10 @@
 import type { SeasonPlayerStatDto } from '@api/models';
 import { ratio } from './combinePhases';
 
-/** Minimum games played required to be ranked on rate metrics (K/D, Win %, per-game rates, Halo 3 averages). */
+/**
+ * Minimum games required to be ranked on rate metrics (K/D, Win %, per-game rates, Halo 3 averages): of the games the
+ * rate is over (games with stats; for Stops / Game the games that record stops; for Win % the games played).
+ */
 export const MIN_RATE_GAMES = 5;
 
 export type SortDirection = 'asc' | 'desc';
@@ -62,6 +65,8 @@ export interface MetricDefinition {
   isRate: boolean;
   requiresBall?: boolean;
   requiresGrabs?: boolean;
+  /** The games a rate is over, which the minimum counts: the games with stats unless said otherwise. */
+  rateGames?: (p: SeasonPlayerStatDto) => number;
   value: (p: SeasonPlayerStatDto) => number | null;
 }
 
@@ -84,8 +89,9 @@ export interface RankedStatRow {
   subLabel: string | null;
 }
 
-const perGame = (total: number, gamesPlayed: number): number | null =>
-  gamesPlayed > 0 ? ratio(total, gamesPlayed, 2) : null;
+/** A total per game, over the games it counts: those with a box score, as the server's per-game stats are (games decided by a vote have none). */
+const perGame = (total: number, games: number): number | null =>
+  games > 0 ? ratio(total, games, 2) : null;
 
 export const winPercentOf = (p: SeasonPlayerStatDto): number | null =>
   p.winPercent ?? (p.gamesPlayed > 0 ? ratio(100 * p.wins, p.gamesPlayed, 1) : null);
@@ -99,22 +105,27 @@ export const kdSpreadOf = (p: SeasonPlayerStatDto): number =>
 export const subLabelOf = (p: SeasonPlayerStatDto): string | null =>
   p.roleNote ?? (p.teamID == null ? 'Sub' : null);
 
+/** The games a metric's rate is over for a row: what the 5-game minimum counts. */
+export const rateGamesOf = (def: MetricDefinition, p: SeasonPlayerStatDto): number =>
+  def.rateGames ? def.rateGames(p) : p.gamesWithStats;
+
 export const METRICS: MetricDefinition[] = [
   { id: 'goals', label: 'Goals', column: 'goals', isRate: false, value: p => p.goals },
-  { id: 'goalsPerGame', label: 'Goals / Game', column: 'goalsPerGame', isRate: true, value: p => perGame(p.goals, p.gamesPlayed) },
+  { id: 'goalsPerGame', label: 'Goals / Game', column: 'goalsPerGame', isRate: true, value: p => perGame(p.goals, p.gamesWithStats) },
   { id: 'kills', label: 'Kills', column: 'kills', isRate: false, value: p => p.kills },
-  { id: 'killsPerGame', label: 'Kills / Game', column: 'killsPerGame', isRate: true, value: p => perGame(p.kills, p.gamesPlayed) },
+  { id: 'killsPerGame', label: 'Kills / Game', column: 'killsPerGame', isRate: true, value: p => perGame(p.kills, p.gamesWithStats) },
   { id: 'kdRatio', label: 'K/D', column: 'kdRatio', isRate: true, value: kdRatioOf },
   { id: 'kdSpread', label: 'K/D Spread (+/-)', column: 'kdSpread', isRate: false, value: kdSpreadOf },
-  { id: 'carrierKills', label: 'Carrier stops', column: 'carrierKills', isRate: false, value: p => p.carrierKills },
-  { id: 'stopsPerGame', label: 'Stops / Game', column: 'stopsPerGame', isRate: true, value: p => perGame(p.carrierKills, p.gamesPlayed) },
+  // None for a player whose games never recorded carrier stops: not a 0
+  { id: 'carrierKills', label: 'Carrier stops', column: 'carrierKills', isRate: false, value: p => p.stopGames > 0 ? p.carrierKills : null },
+  { id: 'stopsPerGame', label: 'Stops / Game', column: 'stopsPerGame', isRate: true, rateGames: p => p.stopGames, value: p => perGame(p.carrierKills, p.stopGames) },
   { id: 'assists', label: 'Assists', column: 'assists', isRate: false, value: p => p.assists },
-  { id: 'assistsPerGame', label: 'Assists / Game', column: 'assistsPerGame', isRate: true, value: p => perGame(p.assists, p.gamesPlayed) },
+  { id: 'assistsPerGame', label: 'Assists / Game', column: 'assistsPerGame', isRate: true, value: p => perGame(p.assists, p.gamesWithStats) },
   { id: 'deaths', label: 'Deaths', column: 'deaths', isRate: false, value: p => p.deaths },
   { id: 'gamesPlayed', label: 'Games played', column: 'gamesPlayed', isRate: false, value: p => p.gamesPlayed },
   { id: 'wins', label: 'Wins', column: 'record', isRate: false, value: p => p.wins },
   { id: 'losses', label: 'Losses', column: 'record', isRate: false, value: p => p.losses },
-  { id: 'winPercent', label: 'Win %', column: 'winPercent', isRate: true, value: winPercentOf },
+  { id: 'winPercent', label: 'Win %', column: 'winPercent', isRate: true, rateGames: p => p.gamesPlayed, value: winPercentOf },
   { id: 'sprees', label: 'Sprees', column: 'sprees', isRate: false, value: p => p.sprees },
   { id: 'multiKills', label: 'MultiKills', column: 'multiKills', isRate: false, value: p => p.multiKills },
   { id: 'exterminations', label: 'Exterminations', column: 'exterminations', isRate: false, value: p => p.exterminations },
@@ -198,7 +209,7 @@ function compareTieBreak(a: SeasonPlayerStatDto, b: SeasonPlayerStatDto): number
 
 function isQualified(row: SeasonPlayerStatDto, def: MetricDefinition): boolean {
   if (def.value(row) == null) return false;
-  return !def.isRate || row.gamesPlayed >= MIN_RATE_GAMES;
+  return !def.isRate || rateGamesOf(def, row) >= MIN_RATE_GAMES;
 }
 
 function assignCompetitionRanks(descending: SeasonPlayerStatDto[], def: MetricDefinition): Map<SeasonPlayerStatDto, number> {
@@ -219,10 +230,10 @@ function toRankedRow(row: SeasonPlayerStatDto, rank: number | null): RankedStatR
   return {
     row,
     rank,
-    goalsPerGame: perGame(row.goals, row.gamesPlayed),
-    killsPerGame: perGame(row.kills, row.gamesPlayed),
-    assistsPerGame: perGame(row.assists, row.gamesPlayed),
-    stopsPerGame: perGame(row.carrierKills, row.gamesPlayed),
+    goalsPerGame: perGame(row.goals, row.gamesWithStats),
+    killsPerGame: perGame(row.kills, row.gamesWithStats),
+    assistsPerGame: perGame(row.assists, row.gamesWithStats),
+    stopsPerGame: perGame(row.carrierKills, row.stopGames),
     winPercent: winPercentOf(row),
     kdRatio: kdRatioOf(row),
     kdSpread: kdSpreadOf(row),
@@ -264,4 +275,29 @@ export function rankSeasonStats(
     ...orderedQualified.map(r => toRankedRow(r, ranks.get(r) ?? null)),
     ...orderedUnqualified.map(r => toRankedRow(r, null)),
   ];
+}
+
+/** One team a player played for in a phase, with its notes (traded from, sub). */
+export interface TeamStint {
+  teamID: number | null;
+  teamName: string | null;
+  notes: string[];
+}
+
+/** A player's teams (in the order of the rows), each with the notes of its own rows: for a row that puts a player's teams together. */
+export function teamStintsByUser(rows: readonly SeasonPlayerStatDto[]): Map<number, TeamStint[]> {
+  const map = new Map<number, TeamStint[]>();
+  for (const row of rows) {
+    const stints = map.get(row.userID) ?? [];
+    let stint = stints.find(s => s.teamID === row.teamID);
+    if (!stint) {
+      stint = { teamID: row.teamID, teamName: row.teamName, notes: [] };
+      stints.push(stint);
+    }
+    for (const note of [row.tradeNote, subLabelOf(row)])
+      if (note && !stint.notes.includes(note))
+        stint.notes.push(note);
+    map.set(row.userID, stints);
+  }
+  return map;
 }

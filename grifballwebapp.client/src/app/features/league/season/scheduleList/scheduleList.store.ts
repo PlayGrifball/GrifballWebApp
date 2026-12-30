@@ -11,6 +11,7 @@ import { DateTime } from 'luxon';
 import { map, Subscription, switchMap, takeWhile, timer } from 'rxjs';
 import { parseScheduledMatch } from './scheduledMatchDto';
 import { scheduleWeeks, WeekDto } from './weekDto';
+import { backgroundRead } from '@core/http/backgroundRead';
 import { liveData } from '@core/live/liveReload';
 import { seasonTopics } from '@core/live/liveTopics';
 
@@ -184,7 +185,7 @@ export class ScheduleListStore {
       return;
     this.recommendationWatch?.unsubscribe();
     this.recommendationWatch = timer(RECOMMEND_POLL_MS, RECOMMEND_POLL_MS).pipe(
-      switchMap(() => this.scheduler.getScheduleRecommendation({ seasonID: this.seasonID() })),
+      switchMap(() => this.scheduler.getScheduleRecommendation({ seasonID: this.seasonID() }, backgroundRead())),
       takeWhile(next => next.run.state !== 'Idle', true),
       takeUntilDestroyed(this.destroyRef),
     ).subscribe({

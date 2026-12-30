@@ -6,6 +6,7 @@ import { map, Observable, Subscription, switchMap, takeWhile, timer } from 'rxjs
 import type { OnDemandJobStatusDto, PossibleMatchDto, TeamPagePlayerDto } from '@api/models';
 import { SeasonMatchService } from '@api/services/season-match.service';
 import { TeamService } from '@api/services/team.service';
+import { backgroundRead } from '@core/http/backgroundRead';
 import { nullWhenNotFound } from '@core/http/nullWhenNotFound';
 import { errorText } from '@shared/errorText';
 import { parseSeasonMatchPage, SeasonMatchPageDto } from './seasonMatchPageDto';
@@ -192,7 +193,7 @@ export class SeasonMatchStore {
     // Look again every few seconds until it's done, then read the games it found
     this.pullWatch?.unsubscribe();
     this.pullWatch = timer(PULL_POLL_MS, PULL_POLL_MS).pipe(
-      switchMap(() => this.seasonMatchService.getMatchPullStatus({ seasonMatchID: this.seasonMatchID })),
+      switchMap(() => this.seasonMatchService.getMatchPullStatus({ seasonMatchID: this.seasonMatchID }, backgroundRead())),
       takeWhile(next => next.state !== 'Idle', true),
       takeUntilDestroyed(this.destroyRef),
     ).subscribe({
