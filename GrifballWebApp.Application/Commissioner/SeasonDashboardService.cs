@@ -92,7 +92,7 @@ public class SeasonDashboardService
                 s.Awards.Any(),
                 s.Awards.Where(a => a.IsDraft).Select(a => a.Name).Distinct().Count(),
                 s.Ballots.Any(),
-                s.AwardVotingOpenedAt != null && s.AwardVotingClosedAt == null && s.AwardVotingClosesAt > now ? s.AwardVotingClosesAt : null),
+                s.AwardVotingOpenedAt != null && s.AwardVotingClosedAt == null && s.AwardVotingClosesAt > now ? s.AwardVotingClosesAt : null,
                 s.AwardVotingOpenedAt != null))
             .FirstAsync(ct);
 
