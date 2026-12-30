@@ -102,7 +102,7 @@ function roster(teamID: number): TeamDto {
     teamName: name, season: seasonInfo(12, { hasEnded: false }), wins: 7 - teamID, losses: teamID - 1, tbd: 2, recordFromSource: false, titles: [],
     players: [
       { teamPlayerID: teamID * 10, userID: teamID * 10, gamertag: captain, draftCaptainOrder: teamID, draftRound: null, isCaptain: true, region: null },
-      ...[0, 1, 2].map(i => ({ teamPlayerID: teamID * 10 + i + 1, userID: teamID * 10 + i + 1, gamertag: base[(teamID + i) % 8], draftCaptainOrder: null, draftRound: i + 1, isCaptain: false, region: null })),
+      ...[0, 1, 2].map(i => ({ teamPlayerID: teamID * 10 + i + 1, userID: teamID * 10 + i + 1, gamertag: base[(teamID + i) % 8], draftCaptainOrder: null, draftRound: i + 1, winningBid: 210 - 90 * i, isCaptain: false, region: null })),
     ],
   };
 }
@@ -274,7 +274,7 @@ const draftTeams: TeamResponseDto[] = [
 // A bid draft while its players are up for bids (/season/14/draft), and one before it starts, where staff set the values (/season/15/draft)
 const bidSettings: DraftSettingsDto = { draftType: 'Bid', budget: 600, teamSize: 4, minimumBid: 10, minimumRaise: 10, bidSeconds: 300, extraPicks: 1 };
 const bidTeams: TeamResponseDto[] = [
-  { teamID: 1, teamName: "MasterChief117's Crew", captain: { name: 'MasterChief117', personID: 117, order: 1, region: 'East North America' }, players: [{ ...draftPlayer(301, 'Plasma Pete', 1), winningBid: 210 }] },
+  { teamID: 1, teamName: "MasterChief117's Crew", captain: { name: 'MasterChief117', personID: 117, order: 1, region: null }, players: [{ ...draftPlayer(301, 'Plasma Pete', 1), winningBid: 210 }] },
   { teamID: 2, teamName: "Caboose42's Crew", captain: { name: 'Caboose42', personID: 202, order: 2, region: null }, players: [{ ...draftPlayer(302, 'Banshee Bri', 1), winningBid: 90 }, { ...draftPlayer(303, 'Sticky Stu', 2), winningBid: 10 }] },
   { teamID: 3, teamName: 'Gravity Wells', captain: { name: 'Donut Delta', personID: 203, order: 3, region: null }, players: [] },
 ];
@@ -974,6 +974,7 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
               teamID, teamName: name, wins: 7 - i - (i > 2 ? 1 : 0), losses: i + 1, tbd: 0, recordFromSource: false, titles: [], draftCaptainOrder: i + 1,
               players: [
                 { teamPlayerID: teamID * 10 + 1, userID: teamID * 100 + 1, gamertag: `${name} Captain`, isCaptain: true, draftCaptainOrder: i + 1, draftPick: null, draftRound: null, region: null },
+                { teamPlayerID: teamID * 10 + 2, userID: teamID * 100 + 2, gamertag: `${name} Runner`, isCaptain: false, draftCaptainOrder: null, draftPick: null, draftRound: 1, winningBid: 120, region: null },
               ],
             }))),
     // Where the archive's season came from (its Source button); every other page has nothing recorded (NO_SOURCES)

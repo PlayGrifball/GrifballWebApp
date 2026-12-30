@@ -61,11 +61,10 @@
 }
 
 .money {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
   margin: 8px 0 0;
-}
-
-.end-bidding {
-  margin-left: 8px;
 }
 
 .viewers {

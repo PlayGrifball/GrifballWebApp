@@ -2,6 +2,10 @@
   display: block;
 }
 
+mat-form-field {
+  margin-top: 16px;
+}
+
 .money {
   margin: 12px 0;
 }
@@ -41,8 +45,22 @@
   overflow-wrap: anywhere;
 }
 
+// Big enough to tap
+.who a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
 .act {
-  min-height: 40px;
+  min-height: 48px;
+}
+
+// A name and its value, side by side
+.values .player {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
 }
 
 .amount {
@@ -57,7 +75,7 @@
 .number {
   box-sizing: border-box;
   width: 96px;
-  height: 40px;
+  height: 48px;
   padding: 0 10px;
   border: 1px solid var(--hud-control-outline);
   background: var(--hud-input);

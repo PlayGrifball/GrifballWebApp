@@ -52,12 +52,12 @@
       <button mat-flat-button type="button" [attr.aria-label]="'Bid on ' + player.name" (click)="bid(player)">Bid</button>
       }
       @if (isStaff() && player.highestBid !== null) {
-      <button mat-stroked-button type="button" [attr.aria-label]="'Take the bid on ' + player.name + ' away'" (click)="removeBid(player)">Take away</button>
+      <button mat-button type="button" [attr.aria-label]="'Take the bid on ' + player.name + ' away'" (click)="removeBid(player)">Take away</button>
       }
     </div>
     } @else if (isStaff() && player.highestBid !== null) {
     <div class="act">
-      <button mat-stroked-button type="button" [attr.aria-label]="'Take the bid on ' + player.name + ' away'" (click)="removeBid(player)">Take away</button>
+      <button mat-button type="button" [attr.aria-label]="'Take the bid on ' + player.name + ' away'" (click)="removeBid(player)">Take away</button>
     </div>
     }
   </li>
@@ -70,7 +70,7 @@
 <p class="hud-muted">
   A captain's value comes out of their {{ rules().budget }}. Any other player's is the lowest bid on them; leave it empty for {{ rules().minimumBid }}.
 </p>
-<ul class="players">
+<ul class="players values">
   @for (player of board().players; track player.personID) {
   <li class="player">
     <div class="who">

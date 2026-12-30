@@ -65,7 +65,7 @@ describe('TeamBuilderComponent, a bid draft', () => {
     render(bidDraft());
 
     expect(bids.open).toHaveBeenCalledWith(5);
-    expect(headings()).toEqual(['Teams', 'Players Up for Bids']);
+    expect(headings()).toEqual(['Players Up for Bids', 'Teams']);
     expect(text(el().querySelector('[role="status"]'))).toBe('The players are up for bids');
     expect(fixture.componentInstance.onDeck()).toBeNull();
   });
@@ -74,7 +74,7 @@ describe('TeamBuilderComponent, a bid draft', () => {
     render(bidDraft());
 
     const cards = Array.from(el().querySelectorAll('mat-card.item')).map(text);
-    expect(cards.find(c => c.includes('Reds'))).toContain('500 left of 600 · 2 places');
+    expect(cards.find(c => c.includes('Reds'))).toContain('500 left of 600 2 places');
     expect(cards.find(c => c.includes('Reds'))).toContain('1 Dee · 120');
   });
 
