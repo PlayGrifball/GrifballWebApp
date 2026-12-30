@@ -19,6 +19,10 @@ export interface FormerPlayerDto {
    * When the player left (UTC).
    */
   leftAt: string;
+
+  /**
+   * Why the player left: traded, quit the season early, banned or removed by staff. Public: who made the change is the staff audit log's.
+   */
   leftBecause: RosterLeave;
   userID: number;
 }
