@@ -1,5 +1,5 @@
 import { isPlatformBrowser } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, linkedSignal, PLATFORM_ID, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, linkedSignal, PLATFORM_ID, signal, untracked } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
@@ -68,8 +68,21 @@ export class BidDraftComponent {
 
   /** What the viewer typed for each player, until their bid is made; null: they emptied the box. */
   private readonly typed = signal<ReadonlyMap<number, number | null>>(new Map());
-  /** The player whose bid the viewer is at (its box or its button), and the number it had when they came to it. */
-  private readonly held = signal<{ personID: number, amount: number } | null>(null);
+  /**
+   * The player whose bid the viewer is at (its box or its button), and the number it had when they came to it. Once their bid is
+   * `sent`, the next board (it was refused, or they were outbid) gives the number to hold from then on.
+   */
+  private readonly held = linkedSignal<BidDraftDto, { personID: number, amount: number, sent: boolean } | null>({
+    source: () => this.board(),
+    computation: (board, previous) => {
+      const held = previous?.value;
+      const player = held && board.players.find(p => p.personID === held.personID);
+      // No box any more (they lead on the player, or can't bid): they are not at it
+      if (!player || untracked(() => this.cannotBid(player)))
+        return null;
+      return held.sent ? { ...held, amount: player.lowestBid, sent: false } : held;
+    },
+  });
 
   /** This browser's time, each second while a bid is open. */
   private readonly now = signal(Date.now());
@@ -124,7 +137,7 @@ export class BidDraftComponent {
   /** The viewer came to a player's bid (from its box to its button is no news). */
   hold(player: BidPlayerDto): void {
     if (this.held()?.personID !== player.personID)
-      this.held.set({ personID: player.personID, amount: player.lowestBid });
+      this.held.set({ personID: player.personID, amount: player.lowestBid, sent: false });
   }
 
   /** They left it: the number follows the bids again, unless one was typed. */
@@ -133,10 +146,10 @@ export class BidDraftComponent {
       this.held.set(null);
   }
 
-  /** What was typed for a player goes: their bid is made. */
-  private forget(player: BidPlayerDto): void {
+  /** What was typed for a player goes: their bid of `amount` is sent. It stays in the box they are still at until the next board. */
+  private forget(player: BidPlayerDto, amount: number): void {
     this.typed.update(typed => new Map([...typed].filter(([personID]) => personID !== player.personID)));
-    this.held.set(null);
+    this.held.update(held => held?.personID === player.personID ? { ...held, amount, sent: true } : held);
   }
 
   /** Why the viewer's team can't bid on the player now; empty: it can. */
@@ -159,7 +172,7 @@ export class BidDraftComponent {
     if (!team || amount === null || this.cannotBid(player))
       return;
     this.store.bid(player.personID, amount, team.captainID);
-    this.forget(player);
+    this.forget(player, amount);
   }
 
   removeBid(player: BidPlayerDto): void {
