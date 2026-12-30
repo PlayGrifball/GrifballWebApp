@@ -696,7 +696,7 @@ public class StaffToolsUnitTests : SqliteGrifballContextFixture
             Assert.That(withdrawn, Does.StartWith("The signup is withdrawn").And.Contain("can't sign up again"));
             Assert.That((barred, lifted), Is.EqualTo((true, false)));
             Assert.That(allowed, Does.Contain("can sign up"));
-            Assert.That(GrifTools.RolesByName["allow_season_signup"], Is.EquivalentTo(Staff));
+            Assert.That(GrifTools.RolesByName["allow_season_signup"], Is.EquivalentTo(new[] { SiteRoles.Commissioner, SiteRoles.Sysadmin }));
         }
     }
 

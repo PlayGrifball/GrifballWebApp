@@ -171,7 +171,7 @@ public class SignupsControllerDatabaseUnitTests : SqliteGrifballContextFixture
     {
         var season = await AddSeason("Winter");
         var user = await AddUser(discordUserId: 1, gamertag: "Grifter1");
-        Db.Set<GrifballWebApp.Domain.League.SignupWithdrawal>().Add(GrifballWebApp.Domain.League.SignupWithdrawal.Record(Db.Seasons.Single(), user.Id, DateTime.UtcNow)!);
+        Db.Set<GrifballWebApp.Domain.League.SignupWithdrawal>().Add(GrifballWebApp.Domain.League.SignupWithdrawal.Record(season, user.Id, DateTime.UtcNow)!);
         await Db.SaveChangesAsync();
 
         var status = await Controller().WithUser(user.Id.ToString()).GetSignupStatus(season.SeasonID, CancellationToken.None);
