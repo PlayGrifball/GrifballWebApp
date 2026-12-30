@@ -73,7 +73,7 @@ export class SeasonRulesEditStore {
    */
   readonly unreadable = computed(() => {
     const held = this.held();
-    if (held === null || held.version === null || held.seasonID !== this.seasonID.value() || !this.loaded.resolved())
+    if (held === null || held.version === null || held.seasonID !== this.seasonID.value() || !this.loaded.hasValue())
       return false;
     return (this.loaded.value()?.version ?? null) === null;
   });
@@ -133,10 +133,6 @@ export class SeasonRulesEditStore {
       switchMap(() => this.api.publishSeasonRules({ seasonID, body: { version: this.version() } })),
     );
     this.change(chain, 'Failed to save and publish the rules', done);
-  }
-
-  publish(done: () => void): void {
-    this.change(this.api.publishSeasonRules({ seasonID: this.seasonID.value()!, body: { version: this.version() } }), 'Failed to publish the rules', done);
   }
 
   unpublish(): void {

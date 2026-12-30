@@ -1076,6 +1076,38 @@ export const OVERLAYS: Overlay[] = [
     close: null,
   },
   {
+    // Signed out in another tab while writing: the next read answers a visitor's empty draft, and the typed text stays
+    name: 'season rules editor, signed out', role: 'admin', path: '/seasonRulesEdit/12', sheet: 'season-rules-editor',
+    parts: [HEADING, '.rules-unreadable', 'app-rich-text-editor'],
+    setup: async page => {
+      await page.route('**/api/seasons/12/rules', route => route.request().method() === 'POST'
+        ? route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ title: 'Conflict', detail: 'The rules could not be saved.' }) })
+        : route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ seasonID: 12, isPublished: false, content: null, publishedAt: null, version: null }) }));
+      await page.locator('app-rich-text-editor .ProseMirror').click();
+      await page.keyboard.type('A rule written before signing out.');
+      await page.getByRole('button', { name: 'Save draft' }).click();
+      const notice = page.locator('.rules-unreadable');
+      await expect(notice).toContainText('signed out');
+      return notice;
+    },
+    close: null,
+  },
+  {
+    // A save the server refused: its reason, in place, above the buttons
+    name: 'season editor, save refused', role: 'admin', path: '/seasonEdit/12', sheet: 'season-editor',
+    parts: [HEADING, '.save-error'],
+    setup: async page => {
+      await page.route('**/api/seasons/settings', route => route.request().method() === 'POST'
+        ? route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ title: 'Request refused', detail: 'This season already has rules, and copying replaces them with a draft.' }) })
+        : route.fallback());
+      await page.getByRole('button', { name: 'Save Season' }).click();
+      const refused = page.locator('.save-error');
+      await expect(refused).toContainText('already has rules');
+      return refused;
+    },
+    close: null,
+  },
+  {
     name: 'availability, time picker', role: 'admin', path: '/seasonAvailability/12', sheet: 'season-editor',
     setup: async page => {
       await page.locator('mtx-datetimepicker-toggle button').first().click();
