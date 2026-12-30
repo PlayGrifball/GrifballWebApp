@@ -834,8 +834,8 @@ The availability group's backup retention, run on each replica after #known and 
 replica's full and log backups still in the folder, as recorded in its msdb): ranks the group's full backups as the
 single-server retention ranks one server's, deletes the ones not kept that this replica recorded writing, then this
 replica's log backups that ended before the oldest full backup the group keeps, when every replica answered (ALL).
-The primary, when every replica answered, also takes on orphans: chart-named backups no replica recorded (written by
-a replica since scaled away or replaced, its msdb lost with it).
+When every replica answered, orphans are ranked with them: chart-named backups no replica recorded (written by a
+replica since scaled away or replaced, its msdb lost with it). The primary deletes the ones not kept.
 */}}
 {{- define "grif.mssqlGroupRetentionSql" -}}
 DECLARE @path nvarchar(4000), @n int = 0;
@@ -846,12 +846,13 @@ SELECT full_filesystem_path AS path, file_or_directory_name AS name, last_write_
 FROM sys.dm_os_enumerate_filesystem(N'\$$(BACKUP_DIR)', N'\$$(DB_NAME)_*.bak') WHERE is_directory = 0;
 SELECT full_filesystem_path AS path, file_or_directory_name AS name, last_write_time INTO #trn
 FROM sys.dm_os_enumerate_filesystem(N'\$$(BACKUP_DIR)', N'\$$(DB_NAME)_log_*.trn') WHERE is_directory = 0;
+/* Orphans count on every replica, as one that is kept needs its log backups; only the primary deletes them. */
 DECLARE @orphans bit = CASE WHEN N'\$$(ALL)' = N'1' AND EXISTS (SELECT 1 FROM sys.dm_hadr_availability_replica_states
   WHERE is_local = 1 AND role_desc = N'PRIMARY') THEN 1 ELSE 0 END;
 SELECT f.path, CAST(f.last_write_time AS datetime) AS started
 INTO #orphan
 FROM #bak f
-WHERE @orphans = 1
+WHERE N'\$$(ALL)' = N'1'
   AND f.name = CONCAT(N'\$$(DB_NAME)_', RIGHT(f.name, 19))
   AND RIGHT(f.name, 19) LIKE N'[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][_][0-9][0-9][0-9][0-9][0-9][0-9].bak'
   AND NOT EXISTS (SELECT 1 FROM #known k WHERE k.path = f.path);
@@ -870,7 +871,7 @@ DECLARE old CURSOR LOCAL FAST_FORWARD FOR
   WHERE p.gone = 1
     AND EXISTS (SELECT 1 FROM #bak f WHERE f.path = p.path)
     AND (EXISTS (SELECT 1 FROM msdb.dbo.backupmediafamily m WHERE m.physical_device_name = p.path)
-         OR EXISTS (SELECT 1 FROM #orphan o WHERE o.path = p.path));
+         OR (@orphans = 1 AND EXISTS (SELECT 1 FROM #orphan o WHERE o.path = p.path)));
 OPEN old; FETCH NEXT FROM old INTO @path;
 WHILE @@FETCH_STATUS = 0
 BEGIN

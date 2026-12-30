@@ -26,7 +26,8 @@
 #      migrates it again (the image's migrations, no marker), and a second finds nothing to reset;
 #   6. the scheduled backup CronJob run by hand, then backup retention: the newest kept, older ones
 #      deleted, anything else in the folder left alone. Both CronJobs are installed suspended, so their
-#      own schedule (03:00 and 03:30 UTC) can't run beside the test's (two failures, 2026-10-12);
+#      own schedule (03:00 and 03:30 UTC) can't run beside the test's (two failures, 2026-10-12).
+#      bundled also runs the availability group's retention, against its one server with 1,500 log backups recorded;
 #   7. restore (migrations.restore): a marked database backed up, then a first deploy restores it -
 #      SQL Server: the same release with its database dropped (external: and made again, empty, as a
 #      managed server's often is), from its own backup folder;
@@ -839,6 +840,7 @@ else
     # backup in the folder: 1,500 recorded log backups are more than one command-line argument holds (128 KiB).
     helm template grif "$chart" -n "$ns" -f "$work/values.yaml" "${images[@]}" -s templates/backup-retention.yaml \
       --set mssql.availabilityGroup.enabled=true --set migrations.backup.log.enabled=true \
+      --set migrations.backup.retention.keepLast=3 \
       | sed -e 's/^  name: grif-backup-retention$/  name: grif-group-retention/' \
             -e '/- name: REPLICA_HOSTS/{n;s/value: .*/value: sqlserver/;}' > "$work/group-retention.yaml"
     grep -q "value: sqlserver$" "$work/group-retention.yaml" || fail "the group's retention has no REPLICA_HOSTS"
@@ -850,12 +852,15 @@ else
       SELECT TOP 1500 1 FROM sys.all_objects;
       INSERT msdb.dbo.backupmediafamily (media_set_id, family_sequence_number, physical_device_name, mirror)
       SELECT id, 1, CONCAT(N'$dir/GrifballWebApp_log_20260101_00', 999 + ROW_NUMBER() OVER (ORDER BY id), N'.trn'), 0 FROM @sets;" >/dev/null
-    # Real log backups (of a database made for them, as this release's is in SIMPLE recovery): two from before the
-    # full backup that's kept, and one from after it.
+    # Real log backups (of a database made for them, as this release's is in SIMPLE recovery), and
+    # between the first two the stray file made the third newest full backup: no server recorded it, as one left by a
+    # replica since replaced. It's kept, so the log backups after it are, though this server isn't a primary.
     sql "CREATE DATABASE LogE2e;" >/dev/null
     sql "ALTER DATABASE LogE2e SET RECOVERY FULL; BACKUP DATABASE LogE2e TO DISK = N'NUL';" >/dev/null
     log_backup() { sql "BACKUP LOG LogE2e TO DISK = N'$dir/GrifballWebApp_log_2026010${1}_000000.trn' WITH FORMAT, INIT;" >/dev/null; sleep 2; }
     log_backup 2
+    kubectl -n "$sql_ns" exec "deploy/$sql_deploy" -- touch "$dir/GrifballWebApp_20200101_000000.bak"
+    sleep 2
     log_backup 3
     for n in 3 4; do
       sql "BACKUP DATABASE GrifballWebApp TO DISK = N'$dir/GrifballWebApp_2026010${n}_000000.bak' WITH FORMAT, INIT;" >/dev/null
@@ -867,17 +872,17 @@ else
     wait_for 300 sh -c "kubectl -n $ns get job group-retention-now -o jsonpath='{.status.succeeded}' | grep -q 1" \
       || { kubectl -n "$ns" logs job/group-retention-now >&2 || true; fail "the group's retention job didn't succeed"; }
     kubectl -n "$ns" logs job/group-retention-now | tee "$work/group-retention.txt"
-    expect "Deleted 2 backup(s); the group keeps its newest 1" "$work/group-retention.txt"
-    # The two log backups from before the full backup kept; not the one after it, nor the 1,500 not recorded as such.
-    expect "Deleted 2 log backup(s)" "$work/group-retention.txt"
+    expect "Deleted 1 backup(s); the group keeps its newest 3" "$work/group-retention.txt"
+    # The log backup from before the oldest full backup kept; not the two after it, nor the 1,500 not recorded as such.
+    expect "Deleted 1 log backup(s)" "$work/group-retention.txt"
     logs=$(kubectl -n "$sql_ns" exec "deploy/$sql_deploy" -- sh -c "ls $dir | grep '_log_2026010[2-5]_000000'; ls $dir | grep -c '_log_20260101_'")
-    [[ "$logs" = "GrifballWebApp_log_20260105_000000.trn"$'\n'"1500" ]] || fail "the wrong log backups were deleted; left: $logs"
+    [[ "$logs" = "GrifballWebApp_log_20260103_000000.trn"$'\n'"GrifballWebApp_log_20260105_000000.trn"$'\n'"1500" ]] || fail "the wrong log backups were deleted; left: $logs"
     left=$(kubectl -n "$sql_ns" exec "deploy/$sql_deploy" -- sh -c "ls $dir/GrifballWebApp_*.bak")
     echo "$left"
-    [[ "$left" = "$dir/GrifballWebApp_20200101_000000.bak"$'\n'"$dir/GrifballWebApp_20260104_000000.bak" ]] \
-      || fail "expected only the newest backup and the stray file left"
+    [[ "$left" = "$dir/GrifballWebApp_20200101_000000.bak"$'\n'"$dir/GrifballWebApp_20260103_000000.bak"$'\n'"$dir/GrifballWebApp_20260104_000000.bak" ]] \
+      || fail "expected only the newest two backups and the stray file left"
     kubectl -n "$ns" delete cronjob grif-group-retention
-    echo "Kept the newest backup, the log backup after it and the stray file, with 1,500 log backups listed."
+    echo "Kept the newest three, the unrecorded one included, and the log backups after it, with 1,500 more listed."
   fi
 
   step "Restore: the database dropped, a deploy with restore on brings back the newest backup"

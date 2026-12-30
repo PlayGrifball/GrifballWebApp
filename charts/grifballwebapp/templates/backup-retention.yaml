@@ -32,9 +32,9 @@ spec:
     spec:
       backoffLimit: 1
       {{- if and (not $pg) (include "grif.mssqlAG" .) }}
-      # The availability group: the wait, then up to 30 s (listing) and 180 s (its pass) per replica, and a minute;
+      # The availability group: the wait, then up to 30 s (listing) and 600 s (its pass) per replica, and a minute;
       # twice, for the retry (backoffLimit).
-      activeDeadlineSeconds: {{ mul 2 (add (int $m.databaseWaitSeconds) (mul 210 (int .Values.mssql.availabilityGroup.replicas)) 60) }}
+      activeDeadlineSeconds: {{ mul 2 (add (int $m.databaseWaitSeconds) (mul 630 (int .Values.mssql.availabilityGroup.replicas)) 60) }}
       {{- else }}
       {{- /* The wait for SQL Server, then 5 minutes for the deletes (at least 10 minutes in all). PostgreSQL's waits for no server. */}}
       activeDeadlineSeconds: {{ if $pg }}600{{ else }}{{ max 600 (add (int $m.databaseWaitSeconds) 300) }}{{ end }}
@@ -140,7 +140,8 @@ spec:
                   $known
                   {{- include "grif.mssqlGroupRetentionSql" . | nindent 18 }}
                   SQL
-                    timeout -s KILL 180 sqlcmd -S "$h,$DB_PORT" -U "$DB_USER" -N -C -b -h -1 -W \
+                    # 10 minutes: a first run, or one after a break, can have thousands of files to delete over NFS.
+                    timeout -s KILL 600 sqlcmd -S "$h,$DB_PORT" -U "$DB_USER" -N -C -b -h -1 -W \
                       -v BACKUP_DIR="$BACKUP_DIR" DB_NAME="$DB_NAME" KEEP_LAST="$KEEP_LAST" KEEP_DAYS="$KEEP_DAYS" ALL="$all" \
                       -i /tmp/retention.sql || { echo "$h's cleanup failed: backups may be left this run"; failed=1; }
                   done

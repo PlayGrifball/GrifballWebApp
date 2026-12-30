@@ -471,7 +471,7 @@ tests:
       mssql.availabilityGroup.replicas: 3
     asserts:
       - equal: { path: spec.jobTemplate.spec.backoffLimit, value: 1 }
-      - equal: { path: spec.jobTemplate.spec.activeDeadlineSeconds, value: 1980 }
+      - equal: { path: spec.jobTemplate.spec.activeDeadlineSeconds, value: 4500 }
 
   - it: keeps retention's deadline without the group
     template: templates/backup-retention.yaml
@@ -512,7 +512,7 @@ tests:
           pattern: 'rows=\$\(timeout -s KILL 30 sqlcmd -S "\$h,\$DB_PORT"'
       - matchRegex:
           path: "spec.jobTemplate.spec.template.spec.containers[0].args[0]"
-          pattern: '\n\s*timeout -s KILL 180 sqlcmd -S "\$h,\$DB_PORT"'
+          pattern: '\n\s*timeout -s KILL 600 sqlcmd -S "\$h,\$DB_PORT"'
       # The SQL names every backup in the folder, so it's a file: as an argument it passed Linux's 128 KiB at about
       # 1,200 files, and every run after that deleted nothing.
       - matchRegex:

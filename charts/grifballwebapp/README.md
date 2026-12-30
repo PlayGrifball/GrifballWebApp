@@ -350,7 +350,8 @@ replica, as each keeps its own backup history (`msdb`). It ranks the group's ful
 environment's on a shared export are never touched. A log backup goes once it ended before the oldest full backup the
 group keeps. When every replica answers, the primary also deletes, by the same rules, orphans: backups named as the
 chart names them (`<database>_YYYYMMDD_HHMMSS.bak`, `<database>_log_YYYYMMDD_HHMMSS.trn`) in this release's folder that
-no replica recorded, left by a replica since scaled away or replaced. With a replica not answering, log backups and
+no replica recorded, left by a replica since scaled away or replaced; one that is kept keeps the log backups after it
+too. With a replica not answering, log backups and
 orphans are kept that run, and a replica that takes the connection but never answers costs 30 s. The Job then fails,
 after the other replicas' cleanup, so that one that has stopped working is noticed.
 
