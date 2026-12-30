@@ -29,9 +29,9 @@ there are no rules yet.
   every change. A save, publish, unpublish or copy from the editor sends the version it read, and one from an older version is a
   409 ("Someone else changed these rules"); so are two first drafts at once. The editor then keeps the typed text, says the rules
   changed under it (also when the change arrives live), and lets the writer keep their text (the next save replaces the other's)
-  or take the other's version. `/admin rules` and `publish_season_rules` publish the rules as they are.
+  or take the other's version. A later read that finds nothing (signed out in another tab) is not a change by someone else: the editor and the typed text stay, and the page says the rules can't be read now. `/admin rules` and `publish_season_rules` publish the rules as they are.
 - The season form's "Copy Rules" is off for a season copied from that has no rules; and it never replaces rules the season has
-  unasked: it warns and needs "Replace this season's rules" ticked (`SeasonDto.ReplaceRules`), the server refusing otherwise.
+  unasked: it warns and needs "Replace this season's rules" ticked (`SeasonDto.ReplaceRules`), the server refusing otherwise; a refused save says why and reads the season's rules again, so the warning and the box appear.
 - Headings on the page have an address of their own (`#section-rules-of-play`) and a link, so a part of the rules can be linked to.
   Opened from a link on another page, it scrolls to the heading once the text is drawn, and each link names its heading for screen readers.
   The page is rendered by the server like every other.
