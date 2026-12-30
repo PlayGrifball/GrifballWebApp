@@ -21,7 +21,7 @@ public static class SignupOutboxExtensions
 /// player with no Discord linked by now, and a player whose private messages are closed is no failure: the change stands, and it is logged. A retry
 /// finds the message an earlier try sent.
 /// </summary>
-public sealed class SignupNoticeHandler(IDiscordRestClient discord, ILogger<SignupNoticeHandler> logger) : OutboxHandler<SignupNoticePayload>
+public sealed partial class SignupNoticeHandler(IDiscordRestClient discord, ILogger<SignupNoticeHandler> logger) : OutboxHandler<SignupNoticePayload>
 {
     public override string Kind => SignupNoticePayload.Kind;
 
@@ -49,8 +49,11 @@ public sealed class SignupNoticeHandler(IDiscordRestClient discord, ILogger<Sign
         }
         catch (RestException ex) when (ex.StatusCode == HttpStatusCode.Forbidden)
         {
-            logger.LogInformation("Could not tell user {UserID} on Discord that staff changed their signup: their private messages are closed", payload.UserID);
+            LogClosedMessages(logger, payload.UserID);
         }
         return OutboxOutcome.Done;
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Could not tell user {UserID} on Discord that staff changed their signup: their private messages are closed")]
+    private static partial void LogClosedMessages(ILogger logger, int userID);
 }

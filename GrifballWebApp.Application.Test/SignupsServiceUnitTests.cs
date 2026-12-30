@@ -728,7 +728,7 @@ internal sealed class SignupsServiceUnitTests : ApplicationDbContextTests
     [SetUp]
     public void SetUpOutbox() => _outbox = Substitute.For<IOutbox>();
 
-    private IEnumerable<SignupNoticePayload> Notices() => _outbox.ReceivedCalls()
+    private List<SignupNoticePayload> Notices() => _outbox.ReceivedCalls()
         .Where(c => c.GetMethodInfo().Name == nameof(IOutbox.EnqueueAsync))
         .Select(c => c.GetArguments()[1]).OfType<SignupNoticePayload>().ToList();
 
@@ -784,7 +784,7 @@ internal sealed class SignupsServiceUnitTests : ApplicationDbContextTests
         await Context.SaveChangesAsync();
         await _service.UpsertSignup(new SignupRequestDto { SeasonID = 9, UserID = PlayerID, Timeslots = [] });
 
-        Assert.That(await Context.SeasonSignups.AsNoTracking().Select(s => (s.SeasonID, s.UserID)).OrderBy(x => x.UserID).ToListAsync(), Is.EqualTo(new List<(int, int)> { (9, PlayerID), (SeasonID, 3) }));
+        Assert.That((await Context.SeasonSignups.AsNoTracking().Select(s => new { s.SeasonID, s.UserID }).OrderBy(x => x.UserID).ToListAsync()).Select(s => (s.SeasonID, s.UserID)), Is.EqualTo(new List<(int, int)> { (9, PlayerID), (SeasonID, 3) }));
     }
 
     [Test]
