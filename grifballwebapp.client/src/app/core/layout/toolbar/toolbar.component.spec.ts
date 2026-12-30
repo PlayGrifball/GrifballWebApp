@@ -8,6 +8,7 @@ import { MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { Subject } from 'rxjs';
 import { QuickSearchComponent } from '../quickSearch/quickSearch.component';
 import { noMaterialAnimations } from '@shared/testing/noMaterialAnimations';
+import { visit } from '@core/auth/signIn.testing';
 
 describe('ToolbarComponent', () => {
   let component: ToolbarComponent;
@@ -65,6 +66,13 @@ describe('ToolbarComponent', () => {
   it('links the chat, signed in or out', () => {
     fixture.detectChanges();
     expect(el().querySelector('a[aria-label="Chat"]')!.getAttribute('href')).toBe('/chat');
+  });
+
+  it('sends a visitor back to the page they are on once they have signed in, from the Login button', async () => {
+    await visit('/season/12?tab=bracket');
+    fixture.detectChanges();
+
+    expect(el().querySelector('a[aria-label="Login icon"]')!.getAttribute('href')).toBe('/login?followUp=%2Fseason%2F12%3Ftab%3Dbracket');
   });
 
   it('offers a login link to visitors', () => {

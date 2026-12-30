@@ -145,7 +145,7 @@ describe('PasswordResetComponent', () => {
         'Close',
         { duration: 5000 }
       );
-      expect(mockRouter.navigate).toHaveBeenCalledWith(['/login']);
+      expect(mockRouter.navigate).toHaveBeenCalledWith(['/login'], { queryParams: { method: 'password' } });
     });
 
     it('should show generic error message on error without specific message', () => {

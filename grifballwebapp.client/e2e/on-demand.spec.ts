@@ -28,9 +28,10 @@ test('the theme editor is a section of the player\'s own profile', async ({ page
 test('a failed login says so in a snack bar that closes itself after 5 seconds', async ({ page }) => {
   await mockBackend(page, 'anon');
   await page.goto('/login');
+  await page.getByRole('button', { name: 'Sign in with a username and password' }).click();
   await page.locator('input[name="username"]').fill('grif');
   await page.locator('input[name="password"]').fill('wrong');
-  await page.locator('.login-panel button.hud-btn--primary').click();
+  await page.locator('.login-panel form button.hud-btn').click();
 
   const snackBar = page.locator('mat-snack-bar-container');
   await expect(snackBar).toContainText('Login failed');

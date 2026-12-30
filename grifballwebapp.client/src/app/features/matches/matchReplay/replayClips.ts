@@ -4,11 +4,12 @@ import { ClipPoint, shotAt, withPoint } from './replayClipPath';
 import { clock } from './replayFile';
 import { ReplayHearing } from './replayHearing';
 import { ReplayPlayback } from './replayPlayback';
+import { ReplayClipCanvas } from './replayClipCanvas';
 import { CANVAS_RECORDER, endingOf, FILE_SAVER, Recording } from './replayRecorder';
 import type { ReplayScene } from './replayScene';
 
 /** What a clip is made of: the scene whose camera it moves, and the canvas it is drawn on. */
-export interface ClipStage { readonly scene: Pick<ReplayScene, 'shot' | 'film' | 'drawUnseen'>, readonly canvas: HTMLCanvasElement }
+export interface ClipStage { readonly scene: Pick<ReplayScene, 'shot' | 'film' | 'drawUnseen' | 'onDrawn'>, readonly canvas: HTMLCanvasElement }
 
 /** The longest a clip is recorded, in milliseconds: it is kept in the browser's memory until it is saved. */
 export const longestClip = 180_000;
@@ -22,6 +23,7 @@ export class ReplayClips {
   private readonly playback = inject(ReplayPlayback);
   private readonly hearing = inject(ReplayHearing);
   private readonly recorder = inject(CANVAS_RECORDER);
+  private readonly picture = inject(ReplayClipCanvas);
   private readonly save = inject(FILE_SAVER);
 
   /** The 3D view, while there is one. */
@@ -115,7 +117,8 @@ export class ReplayClips {
     if (!this.begin('recording')) return;
     try {
       // One before this may tell of its end only now
-      const started = this.recorder.start(stage.canvas, () => { if (this.recording === started) void this.stop(); }, this.hearing.stream());
+      const canvas = this.playback.clipHud() ? this.picture.begin(stage) : stage.canvas;
+      const started = this.recorder.start(canvas, () => { if (this.recording === started) void this.stop(); }, this.hearing.stream());
       this.recording = started;
       stage.scene.drawUnseen(true);
     } catch {
@@ -155,9 +158,13 @@ export class ReplayClips {
     this.playback.playing.set(false);
     if (this.gliding) stage?.scene.film(null);
     this.gliding = false;
-    if (!recording) return;
+    if (!recording) {
+      this.picture.end();
+      return;
+    }
     stage?.scene.drawUnseen(false);
     const video = await recording.stop();
+    this.picture.end();
     if (video.size === 0) {
       this.playback.say('Nothing was recorded');
       return;

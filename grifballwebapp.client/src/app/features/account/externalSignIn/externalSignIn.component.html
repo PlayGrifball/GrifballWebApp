@@ -1,0 +1,13 @@
+<section class="external" aria-labelledby="external-sign-in-title">
+  <h2 id="external-sign-in-title" class="hud-h2">{{ heading() }}</h2>
+  <p class="external-note">No need to register first: this signs you in, and makes your account the first time.</p>
+  @if (xboxErrorText(); as error) {
+  <p class="login-error" role="alert">{{ error }}</p>
+  }
+  <a class="hud-btn login-discord" [href]="discordUrl()">Continue with Discord</a>
+  @if (xboxOffered()) {
+  <a class="hud-btn login-xbox" [href]="xboxUrl()">Continue with Xbox</a>
+  } @else if (!providersKnown()) {
+  <span class="external-pending" aria-hidden="true"></span>
+  }
+</section>

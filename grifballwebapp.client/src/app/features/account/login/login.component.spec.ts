@@ -6,7 +6,7 @@ import { PLATFORM_ID } from '@angular/core';
 import { of } from 'rxjs';
 import { noMaterialAnimations } from '@shared/testing/noMaterialAnimations';
 import { provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 
 describe('LoginComponent', () => {
   let component: LoginComponent;
@@ -53,50 +53,100 @@ describe('LoginComponent', () => {
     expect(component.accountService).toBe(mockAccountService);
   });
 
-  for (const [providers, offered] of [[['Discord', 'Xbox'], true], [['Discord'], false]] as const) {
-    it(`${offered ? 'offers' : 'does not offer'} Xbox sign-in when the server has ${providers.join(' and ')}`, async () => {
-      fixture.componentRef.setInput('followUp', undefined);
-      component.ngOnInit();
-      TestBed.inject(HttpTestingController).expectOne('/api/external-logins/providers').flush(providers.map(name => ({ name, displayName: name })));
-      await fixture.whenStable();
-
-      expect(!!fixture.nativeElement.querySelector('.login-xbox')).toBe(offered);
-    });
-  }
-
-  it('offers no Xbox sign-in when the providers fail to load', async () => {
+  it('is the providers first: they are in the panel with the page heading, and there is no second column', async () => {
     fixture.componentRef.setInput('followUp', undefined);
-    component.ngOnInit();
-    TestBed.inject(HttpTestingController).expectOne('/api/external-logins/providers').flush('no', { status: 500, statusText: 'Server Error' });
     await fixture.whenStable();
 
-    expect(component.xboxOffered()).toBeFalse();
-    expect(fixture.nativeElement.querySelector('.login-xbox')).toBeNull();
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('.login-panel h1')).not.toBeNull();
+    expect(el.querySelector('.login-panel app-external-sign-in .login-discord')).not.toBeNull();
+    expect(el.querySelector('.login-side')).toBeNull();
   });
 
-  for (const [code, words] of [['noProfile', 'no Xbox profile'], ['child', 'child account'], ['failed', 'Try again'], ['somethingNew', 'Try again']]) {
-    it(`says why an Xbox sign-in failed (${code})`, async () => {
-      fixture.componentRef.setInput('xboxError', code);
-      await fixture.whenStable();
-
-      expect(fixture.nativeElement.querySelector('[role="alert"]').textContent).toContain(words);
-    });
-  }
-
-  it('says nothing of Xbox when no sign-in failed', async () => {
+  it('keeps the username and password form shut, behind one quiet link', async () => {
+    fixture.componentRef.setInput('followUp', undefined);
     await fixture.whenStable();
 
-    expect(fixture.nativeElement.querySelector('[role="alert"]')).toBeNull();
+    const el: HTMLElement = fixture.nativeElement;
+    const link = el.querySelector('.hud-quiet-link') as HTMLButtonElement;
+    expect(link.textContent).toContain('Sign in with a username and password');
+    expect(link.getAttribute('aria-expanded')).toBe('false');
+    expect(el.querySelector('form')).toBeNull();
+    expect(el.querySelector('input[name="username"]')).toBeNull();
   });
 
-  it('sends the follow-up to Xbox sign-in too', () => {
+  it('opens the form on a click, with the Register link inside it, and moves focus to the username', async () => {
+    fixture.componentRef.setInput('followUp', undefined);
+    await fixture.whenStable();
+    const el: HTMLElement = fixture.nativeElement;
+    document.body.appendChild(el);
+
+    (el.querySelector('.hud-quiet-link') as HTMLButtonElement).click();
+    await fixture.whenStable();
+
+    expect(el.querySelector('.hud-quiet-link')!.getAttribute('aria-expanded')).toBe('true');
+    expect(el.querySelector('input[name="username"]')).not.toBeNull();
+    expect(el.querySelector('input[name="password"]')).not.toBeNull();
+    expect(el.querySelector('.login-password a.hud-quiet-link')!.textContent).toContain('Register');
+    expect(document.activeElement).toBe(el.querySelector('input[name="username"]'));
+    el.remove();
+  });
+
+  it('closes the form again on a second click', async () => {
+    fixture.componentRef.setInput('followUp', undefined);
+    await fixture.whenStable();
+    const link = fixture.nativeElement.querySelector('.hud-quiet-link') as HTMLButtonElement;
+
+    link.click();
+    await fixture.whenStable();
+    link.click();
+    await fixture.whenStable();
+
+    expect(fixture.nativeElement.querySelector('form')).toBeNull();
+  });
+
+  it('has the form open from the start for ?method=password, and keeps it open after a failed sign-in', async () => {
+    fixture.componentRef.setInput('method', 'password');
+    await fixture.whenStable();
+    expect(fixture.nativeElement.querySelector('input[name="username"]')).not.toBeNull();
+
+    component.model = { username: 'u', password: 'wrong' };
+    component.onSubmit();
+    await fixture.whenStable();
+
+    expect(fixture.nativeElement.querySelector('input[name="username"]')).not.toBeNull();
+  });
+
+  it('hands the Xbox error and the follow-up to the provider list', async () => {
+    fixture.componentRef.setInput('xboxError', 'child');
+    fixture.componentRef.setInput('followUp', '/season/3');
+    await fixture.whenStable();
+
+    expect(fixture.nativeElement.querySelector('.login-panel [role="alert"]').textContent).toContain('child account');
+    expect(fixture.nativeElement.querySelector('.login-panel .login-discord').getAttribute('href'))
+      .toBe('/api/identity/external-login?followUp=%2Fseason%2F3');
+  });
+
+  it('carries the follow-up to Register, and asks for its form', () => {
+    fixture.componentRef.setInput('followUp', '/season/3');
+    expect(component.registerQuery()).toEqual({ followUp: '/season/3', method: 'password' });
+    fixture.componentRef.setInput('followUp', 'https://evil.example/');
+    expect(component.registerQuery()).toEqual({ method: 'password' });
+  });
+
+  it('still goes on to the follow-up for someone signed in who chose the password', () => {
     fixture.componentRef.setInput('followUp', '/dashboard');
-    expect(component.xboxUrl()).toBe('/api/identity/external-login?followUp=%2Fdashboard&provider=Xbox');
-    fixture.componentRef.setInput('followUp', undefined);
-    expect(component.xboxUrl()).toBe('/api/identity/external-login?provider=Xbox');
+    fixture.componentRef.setInput('method', 'password');
+    mockAccountService.isLoggedIn.and.returnValue(true);
+
+    component.ngOnInit();
+
+    expect(mockAccountService.goToFollowUp).toHaveBeenCalledOnceWith('/dashboard');
   });
 
   describe('ngOnInit', () => {
+    const discordLink = () => (fixture.nativeElement as HTMLElement).querySelector('.login-discord')!.getAttribute('href');
+
     it('should call loginExternal when callback is true', () => {
       fixture.componentRef.setInput('callback', 'true');
       fixture.componentRef.setInput('followUp', '/dashboard');
@@ -125,16 +175,16 @@ describe('LoginComponent', () => {
       expect(mockAccountService.goToFollowUp).toHaveBeenCalledOnceWith('/dashboard');
     });
 
-    it('sends a visitor to Discord\'s sign-in, with the follow-up', () => {
+    it('lets a visitor with a follow-up choose how to sign in: the page stays, each way going on to it after', async () => {
       fixture.componentRef.setInput('callback', undefined);
-      fixture.componentRef.setInput('followUp', '/dashboard');
+      fixture.componentRef.setInput('followUp', '/verify');
       mockAccountService.isLoggedIn.and.returnValue(false);
-      const leaveFor = spyOn(component as unknown as { leaveFor: (url: string) => void }, 'leaveFor');
 
-      component.ngOnInit();
+      await fixture.whenStable();
 
-      expect(leaveFor).toHaveBeenCalledOnceWith('/api/identity/external-login?followUp=%2Fdashboard');
       expect(mockAccountService.goToFollowUp).not.toHaveBeenCalled();
+      expect(mockAccountService.loginExternal).not.toHaveBeenCalled();
+      expect(discordLink()).toBe('/api/identity/external-login?followUp=%2Fverify');
     });
 
     // The follow-up goes to the API as one query value: its own ?, & and # stay part of it
@@ -143,30 +193,25 @@ describe('LoginComponent', () => {
       ['/profile/5#linked', '%2Fprofile%2F5%23linked'],
       ['/season/3/team/7', '%2Fseason%2F3%2Fteam%2F7'],
     ]) {
-      it(`escapes the follow-up ${followUp} for Discord's sign-in, in the link and the redirect`, () => {
+      it(`escapes the follow-up ${followUp} in the providers' links`, async () => {
         fixture.componentRef.setInput('followUp', followUp);
         mockAccountService.isLoggedIn.and.returnValue(false);
-        const leaveFor = spyOn(component as unknown as { leaveFor: (url: string) => void }, 'leaveFor');
 
-        component.ngOnInit();
+        await fixture.whenStable();
 
-        const url = '/api/identity/external-login?followUp=' + encoded;
-        expect(leaveFor).toHaveBeenCalledOnceWith(url);
-        expect(component.discordUrl()).toBe(url);
+        expect(discordLink()).toBe('/api/identity/external-login?followUp=' + encoded);
       });
     }
 
     for (const followUp of ['https://evil.example/', '//evil.example', '/\\evil.example', 'javascript:alert(1)']) {
-      it(`ignores a follow-up off this site (${followUp})`, () => {
+      it(`ignores a follow-up off this site (${followUp})`, async () => {
         fixture.componentRef.setInput('followUp', followUp);
         mockAccountService.isLoggedIn.and.returnValue(true);
-        const leaveFor = spyOn(component as unknown as { leaveFor: (url: string) => void }, 'leaveFor');
 
-        component.ngOnInit();
+        await fixture.whenStable();
 
-        expect(leaveFor).not.toHaveBeenCalled();
         expect(mockAccountService.goToFollowUp).not.toHaveBeenCalled();
-        expect(component.discordUrl()).toBe('/api/identity/external-login');
+        expect(discordLink()).toBe('/api/identity/external-login');
       });
     }
 
@@ -230,7 +275,7 @@ describe('LoginComponent', () => {
   });
 
   describe('on the server', () => {
-    it('only draws the form: no sign-in and no trip to Discord', () => {
+    it('only draws the page: no sign-in', () => {
       TestBed.resetTestingModule();
       TestBed.configureTestingModule({
         imports: [LoginComponent],

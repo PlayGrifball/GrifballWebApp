@@ -154,5 +154,15 @@ check "helm-chart: release reads publish outputs that the publish step declares,
   elif ($outs | index($o)) == null then "chart-publish.sh writes \($outs), not \($o)"
   else empty end' --argjson outs "$publish_outputs"
 
+# add-migration.yml
+check "add-migration: only the commit job can write the repository, and it needs make" add-migration.yml '
+(writers | if . != ["commit"] then "the jobs that can write the repository are \(.)" else empty end),
+(.jobs.make.permissions | if . != {"contents": "read"} then "make has permissions \(.)" else empty end),
+(.jobs.commit | needs_of | if . != ["make"] then "commit needs \(.)" else empty end),
+(.jobs.commit.if // "" | if contains("needs.make.outputs.changed == '"'true'"'") then empty else "commit if (\(.)) is not on make changed" end),
+(.jobs.commit.if // "" | if contains("github.ref_type == '"'branch'"'") and contains("github.ref_name != github.event.repository.default_branch") then empty else "commit if (\(.)) does not repeat the branch check" end),
+([.jobs.commit.steps[] | select(.uses // "" | startswith("actions/checkout"))][0].with.ref // "" | if contains("default_branch") then empty else "commit checks its scripts out from \(.), not the default branch" end),
+(.on | keys | if . != ["workflow_dispatch"] then "triggers: \(.)" else empty end)'
+
 if [[ "$failures" != 0 ]]; then echo "$failures workflow check(s) failed"; exit 1; fi
 echo "All workflow checks passed."

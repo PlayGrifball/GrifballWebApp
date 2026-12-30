@@ -44,6 +44,8 @@ export class ReplayPlayback {
   /** A key held to run through the match: forward (1) or back (-1), whether or not it plays; 0 for none. */
   readonly scanning = signal<-1 | 0 | 1>(0);
   readonly names = signal(true);
+  /** Whether a recorded clip has the score, the kills and the medals in it. */
+  readonly clipHud = signal(true);
   readonly trails = signal(true);
   /** The player picked in the list; null for none. */
   readonly selected = signal<number | null>(null);

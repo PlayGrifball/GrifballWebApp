@@ -68,6 +68,7 @@ test('the toolbar lays out its links again on signing in, at every screen size',
     await expect(page.locator('.hud-header__login')).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
 
+    await page.getByRole('button', { name: 'Sign in with a username and password' }).click();
     await page.locator('input[name="username"]').fill('grif');
     await page.locator('input[name="password"]').fill('pw');
     await page.getByRole('button', { name: 'Submit' }).click();

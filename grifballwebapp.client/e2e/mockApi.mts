@@ -1054,7 +1054,7 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
     '/api/me/spartan': answer('getMySpartan', noSpartan),
     '/api/me/theme': answer('getMyTheme', null),
     // The providers the login and register pages offer
-    '/api/external-logins/providers': answer('getExternalProviders', [{ name: 'Discord', displayName: 'Discord' }]),
+    '/api/external-logins/providers': answer('getExternalProviders', [{ name: 'Discord', displayName: 'Discord' }, { name: 'Xbox', displayName: 'Xbox' }]),
     '/api/me/external-logins': answer('getMyExternalLogins', { hasPassword: true, logins: [{ loginProvider: 'Discord', providerKey: '81234567890123456', providerDisplayName: 'Discord', isMain: true, canBeMain: false }], providers: [{ name: 'Discord', displayName: 'Discord' }] }),
     '/api/me/xbox-verification': answer('getMyXboxVerification', { offered: true, discordOffered: true, gamertag: null }),
     '/api/seasons/13/signups/mine': answer('getSignup', null),

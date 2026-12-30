@@ -192,6 +192,25 @@ describe('createReplayScene', () => {
     scene.dispose();
   });
 
+  it('has a loose ball where the film has it in the air, and tells of each picture it has drawn', async () => {
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics), drawn = jasmine.createSpy('drawn');
+    scene.show([], { x: 100, y: 20, z: replay.floor + 10, turn: [0, 0, 0, 1] }, 1500);
+    const ball = named('ball');
+    expect(ball.visible).toBeTrue();
+    expect(ball.position.toArray().map(v => +v.toFixed(4))).toEqual([100, 10, -20].map(v => +(v * metersPerFoot).toFixed(4)));
+    // The plain court has its floor
+    scene.show([], { x: 100, y: 20, z: replay.floor - 10, turn: null }, 1510);
+    expect(ball.position.y).toBeGreaterThan(0);
+
+    scene.onDrawn(drawn);
+    draw();
+    draw();
+    scene.onDrawn(null);
+    draw();
+    expect(drawn).toHaveBeenCalledTimes(2);
+    scene.dispose();
+  });
+
   it('looks straight down on the court from the top, and back from the side again', async () => {
     const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
     const side = draw().camera.position.clone();
