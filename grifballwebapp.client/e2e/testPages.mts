@@ -1078,7 +1078,7 @@ export const OVERLAYS: Overlay[] = [
   {
     // Signed out in another tab while writing: the next read answers a visitor's empty draft, and the typed text stays
     name: 'season rules editor, signed out', role: 'admin', path: '/seasonRulesEdit/12', sheet: 'season-rules-editor',
-    parts: [HEADING, '.rules-unreadable', 'app-rich-text-editor'],
+    parts: ['text:app-season-rules-edit .hud-title', '.rules-unreadable', 'app-season-rules-edit app-rich-text-editor'],
     setup: async page => {
       await page.route('**/api/seasons/12/rules', route => route.request().method() === 'POST'
         ? route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ title: 'Conflict', detail: 'The rules could not be saved.' }) })
