@@ -84,7 +84,7 @@ describe('BidDraftComponent', () => {
     click('Bid on Bee');
     confirm('Bee');
 
-    expect(store.bid.calls.allArgs()).toEqual([[11, 110, 2], [12, 75, 2], [12, 10, 2]]);
+    expect(store.bid.calls.allArgs()).toEqual([[11, 110, 2], [12, 75, 2], [12, 75, 2]]);
     expect(text(row('Cid'))).toContain('Not enough money');
     expect(el().querySelector('mat-select')).toBeNull();
   });
@@ -161,8 +161,10 @@ describe('BidDraftComponent', () => {
     expect(lowest(260)).toBe('160');
     aceBid().dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter' }));
     fixture.detectChanges();
-    confirmIfAsked('Ace');
-    expect(store.bid.calls.allArgs()).toEqual([[11, 120, 2], [11, 160, 2]]);
+    // 160 can't win any more: the question says so
+    expect(text(row('Ace'))).toContain('the lowest bid is 260');
+    click('Cancel bid on Ace');
+    expect(store.bid.calls.allArgs()).toEqual([[11, 120, 2]]);
 
     aceBid().dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
     fixture.detectChanges();
