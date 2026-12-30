@@ -254,6 +254,8 @@ public sealed class DraftBidHandler(IDiscordRestClient discord, IOptions<Discord
         var properties = DiscordOnDeckMessages.Render(content);
         // An edit keeps what it doesn't name: a player sold has no Bid button
         properties.Components ??= [];
+        // A team's name is its captain's own text
+        properties.AllowedMentions = AllowedMentionsProperties.None;
         IDiscordRestMessage sent;
         try
         {
