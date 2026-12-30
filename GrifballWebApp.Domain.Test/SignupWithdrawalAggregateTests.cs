@@ -47,7 +47,7 @@ public class SignupWithdrawalAggregateTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That((withdrawal.Timestamp, withdrawal.Reason), Is.EqualTo((later, (string?)"New reason")));
-            Assert.That(EventsOf(withdrawal).Last(), Is.EqualTo(new SignupWithdrawalRecorded(withdrawal)));
+            Assert.That(EventsOf(withdrawal)[^1], Is.EqualTo(new SignupWithdrawalRecorded(withdrawal)));
         }
     }
 
