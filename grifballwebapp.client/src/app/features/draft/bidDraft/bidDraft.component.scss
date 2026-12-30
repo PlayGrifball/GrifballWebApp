@@ -153,3 +153,11 @@ mat-form-field {
     padding-left: 20px;
   }
 }
+
+// The words, the number and what is left, each its own item
+.ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 6px;
+}
