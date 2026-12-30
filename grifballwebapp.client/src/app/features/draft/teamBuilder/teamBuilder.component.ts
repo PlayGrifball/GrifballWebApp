@@ -2,7 +2,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatListModule } from '@angular/material/list';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, numberAttribute, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import type { BidDraftDto, TeamResponseDto } from '@api/models';
+import type { TeamResponseDto } from '@api/models';
 import type { BidDraftDto, BidTeamDto, CaptainDto, TeamsPlayerDto } from '@api/models';
 import { DndDropEvent, DndModule } from 'ngx-drag-drop';
 import { GrabbedPlayer, GrabbedThing, GrabbedThingTypes } from './personStatus';

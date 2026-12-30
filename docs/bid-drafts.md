@@ -22,7 +22,7 @@ They are the season's settings (`BidDraft.Rules`), and start as the league ran i
   captain's highest bids is held until they are beaten.
 - **Places.** A captain keeps the lowest bid for each place they still have to fill, and can't have more highest bids than places.
 - **Pausing.** Unlocking the captains pauses every open bid, also one whose time runs out in that moment: no one bids, and the open
-  bids' time starts over once the captains are locked again. A bid whose time was up before is sold first. The rules and the values
+  bids' time starts over once the captains are locked again; the board still shows them, and staff can take one away. A bid whose time was up before is sold first. The rules and the values
   change only while unlocked, and not to what the players bought and the open bids no longer fit. Changing the draft type clears the
   values and the bids.
 - **The end.** The bidding ends once every team is full, by itself once no bid is open and no team with a place can pay for a player
@@ -30,7 +30,10 @@ They are the season's settings (`BidDraft.Rules`), and start as the league ran i
 - **The players left.** After it, the captains pick them in turn for no money: the team with the fewest players first, then the
   captain who began with the most money, then the captains' order. Staff can't put a player on a team past its places either.
 - **Staff** may bid for a captain, take a bid away, end the bidding and open it again, and still move or remove any pick. A player
-  taken off a team is up again, and their price is the captain's to spend again.
+  taken off a team is up again, and their price is the captain's to spend again; the bidding opens again if a team can pay for a
+  player left. A player with a bid on them who is made a captain has it taken away.
+- **Merged accounts.** What a player is worth and the bid on them go to the account kept, but a captain's money stays what it was once
+  the draft has started.
 
 ## Where it runs
 
@@ -47,5 +50,5 @@ They are the season's settings (`BidDraft.Rules`), and start as the league ran i
 `BidDraft` (Domain, `League`) is the aggregate: the rules, the values, the highest bid on each player still up, and every rule about
 money. A sold player is a pick of their team like any other, with its price, so the money spent is always what the rosters say.
 `BidDraftService` changes it under the season's draft lock (`IDatabaseLocks.LockSeasonRowAsync`), so two bids are weighed one after
-the other. A player whose bid has stood its time is sold by the `draft-bids` job ([Background jobs](jobs.md)), and before any bid,
+the other, each reading the draft again once it has the lock (`LockSeasonDraftAsync`): a context may have read it before. A player whose bid has stood its time is sold by the `draft-bids` job ([Background jobs](jobs.md)), and before any bid,
 pause or end of the season's draft. Known: each bid pushes the whole board to everyone watching, not only what changed.
