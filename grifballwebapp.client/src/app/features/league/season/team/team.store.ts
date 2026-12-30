@@ -84,16 +84,17 @@ export class TeamStore {
     }, () => this.reload());
     // What team:N doesn't hear: its season edited, scheduled or announced, its champions (the title badges), an opponent
     // renamed (the matches name it). The season's teams page topic does, so a change there reads the team again (its data
-    // is that page's, not this one's). The alternative: the server tells each of the season's teams' topics of those
+    // is that page's, not this one's). The season's draft topic too: a game reported, the captains locked, a signup or another team's pick change
+    // whether staff may change this roster (the team's `rosterOpen` and `draftOpen`). The alternative: the server tells each of the season's teams' topics of those
     // events, looking the teams up as it delivers them (as it looks up a changed Xbox account's profiles).
     liveReload(() => {
       const seasonID = this.seasonID.value();
-      return seasonID ? [LiveTopics.teams(seasonID)] : [];
+      return seasonID ? [LiveTopics.teams(seasonID), LiveTopics.draft(seasonID)] : [];
     }, () => this.reload());
   }
 
   /** Reads the team and its matches again, in place: what is shown stays until the answers come. */
-  private reload(): void {
+  reload(): void {
     this.loadedTeam.reload();
     this.loadedMatches.reload();
   }

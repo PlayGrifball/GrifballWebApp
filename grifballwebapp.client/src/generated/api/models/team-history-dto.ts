@@ -25,7 +25,7 @@ export interface TeamHistoryDto {
   losses: number;
 
   /**
-   * The players who played for it, each once.
+   * The players who played for it, those who left mid-season too, each once.
    */
   players: number;
 

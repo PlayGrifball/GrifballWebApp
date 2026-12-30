@@ -5,7 +5,7 @@
 import type { BrowserContext } from '@playwright/test';
 import type { AnswerOf, Operation } from './apiOperations.mts';
 import type {
-  CalendarMatchDto, SeasonCalendarDto,
+  CalendarMatchDto, RosterChangeDto, SeasonCalendarDto,
   BracketsMatch, CommissionerDashboardDto, CourtModelQueueItemDto, DayOfWeek, GamertagClaimDto, HistoricalImportJobDto, LetterDto, MatchDetailsDto, MatchDetailsMedalDto,
   LateLeagueEventDetailDto, LateLeagueEventDto, LateLeagueEventListDto, MatchDetailsTeamDto, MatchmakingLadderRankDto, MatchmakingPlayerStatDto, MatchmakingSeasonDto, MetricLeaderDto, Outcomes, ParticpantResult, Participant, PossibleTeamDto,
   ProfileCommendationsDto, ProfileStatsDto, QuickSearchDto, QuickSearchPlayerDto, SeasonDto, SeasonInfoDto, SeasonListItemDto, SeasonPlayerStatDto,
@@ -101,9 +101,19 @@ function roster(teamID: number): TeamDto {
   return {
     teamName: name, season: seasonInfo(12, { hasEnded: false }), wins: 7 - teamID, losses: teamID - 1, tbd: 2, recordFromSource: false, titles: [],
     players: [
-      { teamPlayerID: teamID * 10, userID: teamID * 10, gamertag: captain, draftCaptainOrder: teamID, draftRound: null, isCaptain: true, region: null },
-      ...[0, 1, 2].map(i => ({ teamPlayerID: teamID * 10 + i + 1, userID: teamID * 10 + i + 1, gamertag: base[(teamID + i) % 8], draftCaptainOrder: null, draftRound: i + 1, isCaptain: false, region: null })),
+      { teamPlayerID: teamID * 10, userID: teamID * 10, gamertag: captain, draftCaptainOrder: teamID, draftRound: null, isCaptain: true, region: null, joinedAt: '2026-09-02T00:00:00Z', joinedBy: 'Drafted' },
+      ...[0, 1, 2].map(i => ({ teamPlayerID: teamID * 10 + i + 1, userID: teamID * 10 + i + 1, gamertag: base[(teamID + i) % 8], draftCaptainOrder: null, isCaptain: false, region: null,
+        // Red Rampage's last player joined since the draft, in place of one who left
+        ...(teamID === 1 && i === 2 ? { draftRound: null, joinedAt: '2026-10-12T19:00:00Z', joinedBy: 'AddedByStaff' as const }
+          : { draftRound: i + 1, joinedAt: '2026-09-02T00:00:00Z', joinedBy: 'Drafted' as const }) })),
     ],
+    rosterOpen: true,
+    // Its draft still has players waiting to be picked: Change roster says it closes the draft board
+    draftOpen: teamID === 1,
+    formerPlayers: teamID === 1 ? [
+      { userID: 120, gamertag: 'Ghost Gary', joinedAt: '2026-09-02T00:00:00Z', leftAt: '2026-10-11T18:30:00Z', leftBecause: 'QuitSeasonEarly' },
+      { userID: 121, gamertag: 'Wraith Wendy', joinedAt: '2026-09-02T00:00:00Z', leftAt: '2026-09-28T21:00:00Z', leftBecause: 'Traded' },
+    ] : [],
   };
 }
 
@@ -275,6 +285,12 @@ const draftPool = ['Warthog Wes', 'Needler Nan', 'Spartan Sam', 'Elite Eli', 'Gr
 
 // The commissioner dashboard: a reschedule waiting for a decision, one whose match was reported since (Reject only),
 // and a match past its time.
+// Red Rampage's roster changes since the draft, as staff see them (its page, and the dashboard)
+const rosterChanges: RosterChangeDto[] = [
+  { teamID: 1, teamName: 'Red Rampage', userID: 13, gamertag: 'Needler Nan', at: '2026-10-12T19:00:00Z', joinedBy: 'AddedByStaff', leftBecause: null },
+  { teamID: 1, teamName: 'Red Rampage', userID: 120, gamertag: 'Ghost Gary', at: '2026-10-11T18:30:00Z', joinedBy: null, leftBecause: 'QuitSeasonEarly' },
+];
+
 const commissionerDashboard: CommissionerDashboardDto = {
   seasons: [{ seasonID: 13, seasonName: 'Winter Campaign' }, { seasonID: 12, seasonName: 'Autumn Brawl' }, { seasonID: 11, seasonName: 'Summer Smash' }],
   season: { seasonID: 12, seasonName: 'Autumn Brawl', stage: 'RegularSeason', nextLabel: 'Season ends', nextAt: '2026-11-30T00:00:00Z', signupCount: 24,
@@ -282,7 +298,10 @@ const commissionerDashboard: CommissionerDashboardDto = {
       { title: 'Everyone who signed up is on a team', done: true, detail: null, link: '/season/12/draft' },
       { title: 'Matches created', done: true, detail: null, link: '/season/12?tab=schedule' },
       { title: 'Every match has a time', done: false, detail: '2 without a time', link: '/season/12?tab=schedule' },
-    ] },
+      { title: 'Every team has its players', done: false, detail: 'Sticky Situation is short', link: '/season/12/team/6' },
+    ],
+    shortTeams: [{ teamID: 6, teamName: 'Sticky Situation', playerCount: 3, missing: 1 }],
+    rosterChanges: rosterChanges },
   attention: [
     { severity: 'Normal', title: '2 reschedules to decide', link: '/commissioner-dashboard?seasonID=12&list=reschedules' },
     { severity: 'Normal', title: '1 match overdue', link: '/commissioner-dashboard?seasonID=12&list=overdue' },
@@ -653,7 +672,7 @@ const courtModels = [
 const franchiseSeason = (teamID: number, teamName: string, season: SeasonInfoDto, wins: number, losses: number, titles: string[], players: [number, string, boolean][],
   extra: Partial<TeamHistorySeasonDto> = {}): TeamHistorySeasonDto => ({
   teamID, teamName, season, wins, losses, titles, recordFromSource: false, ...extra,
-  players: players.map(([userID, gamertag, isCaptain], i) => ({ teamPlayerID: teamID * 100 + i, userID, gamertag, draftCaptainOrder: isCaptain ? 1 : null, draftRound: isCaptain ? null : i, isCaptain, region: null })),
+  players: players.map(([userID, gamertag, isCaptain], i) => ({ teamPlayerID: teamID * 100 + i, userID, gamertag, draftCaptainOrder: isCaptain ? 1 : null, draftRound: isCaptain ? null : i, isCaptain, region: null, joinedAt: null, joinedBy: null })),
 });
 const teamHistory: TeamHistoryDto = {
   teamName: 'Red Rampage', leagueName: 'AGLA', appearances: 3, wins: 22, losses: 9, championships: 1, players: 9,
@@ -968,9 +987,10 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
               teamName: 'Relentless', season: historicalSeason, recordFromSource: true,
               wins: 9, losses: 1, tbd: 0, titles: ['Pro'],
               players: [
-                { teamPlayerID: 4101, userID: 501, gamertag: 'Legendary', draftCaptainOrder: null, draftRound: null, isCaptain: true, region: null },
-                { teamPlayerID: 4102, userID: 502, gamertag: 'Old Timer', draftCaptainOrder: null, draftRound: null, isCaptain: false, region: null },
+                { teamPlayerID: 4101, userID: 501, gamertag: 'Legendary', draftCaptainOrder: null, draftRound: null, isCaptain: true, region: null, joinedAt: null, joinedBy: null },
+                { teamPlayerID: 4102, userID: 502, gamertag: 'Old Timer', draftCaptainOrder: null, draftRound: null, isCaptain: false, region: null, joinedAt: null, joinedBy: null },
               ],
+              formerPlayers: [], rosterOpen: false, draftOpen: false,
             }),
     '/api/teams/41/matches': answer('matches', []),
     '/api/seasons/12/standings': answer('getTeamStandings', teams.map(([teamID, name], i) => ({ teamID, teamName: name, wins: 7 - i - (i > 2 ? 1 : 0), losses: i + 1, recordFromSource: false, finish: null }))),
@@ -992,6 +1012,13 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
     '/api/matches/0f8fad5b-d9cb-469f-a165-70867728950e': answer('getMatchDetails', matchDetails()),
     '/api/matches/0f8fad5b-d9cb-469f-a165-70867728950e/replay': answer('getMatchReplay', matchReplay()),
     ...Object.fromEntries(teams.map(([id]) => [`/api/teams/${id}`, answer('team', roster(id))])),
+    '/api/teams/1/roster/changes': answer('getRosterChanges', [...rosterChanges,
+      { teamID: 1, teamName: 'Red Rampage', userID: 121, gamertag: 'Wraith Wendy', at: '2026-09-28T21:00:00Z', joinedBy: null, leftBecause: 'Traded' }]),
+    '/api/seasons/12/draft/player-pool': answer('getPlayerPool', draftPool),
+    // Autumn Brawl's draft is over: its board says so and shows no pool or suggested picks
+    '/api/seasons/12/draft/teams': answer('getTeams', draftTeams),
+    '/api/seasons/12/draft/captains/locked': answer('areCaptainsLocked', true),
+    '/api/seasons/12/draft/over': answer('isDraftOver', true),
     '/api/teams/1/matches': answer('matches', [
               { seasonMatchID: 21, scheduledTime: '2026-10-21T23:00:00Z', bestOf: 3, score: 2, result: 'Won', otherTeamID: 3, otherTeamName: 'Hammer Bros', otherScore: 1, otherResult: 'Loss', playoffs: false, timesRescheduled: 1 },
               { seasonMatchID: 31, scheduledTime: '2026-10-30T23:00:00Z', bestOf: 3, score: null, result: null, otherTeamID: 2, otherTeamName: 'Blue Bombers', otherScore: null, otherResult: null, playoffs: false, timesRescheduled: 0 },
@@ -1002,8 +1029,8 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
     '/api/users/999/stats': answer('getProfileStats', profileStats(999, 'CommanderGrif')),
     // The profile's deployment history: each team the player was on
     '/api/users/117/deployment-history': answer('getDeploymentHistory', [
-              { season: seasonInfo(12, { leagueName: 'Grifball League', leagueSlug: 'gl', division: 'Pro' }), teamID: 2, teamName: 'Blue Bombers', isCaptain: true, wins: 5, losses: 1, recordFromSource: false, finish: 'Champion', championshipTiers: ['Pro'] },
-              { season: historicalSeason, teamID: 41, teamName: 'Relentless', isCaptain: false, wins: 4, losses: 4, recordFromSource: true, finish: 'Playoffs', championshipTiers: [] },
+              { season: seasonInfo(12, { leagueName: 'Grifball League', leagueSlug: 'gl', division: 'Pro' }), teamID: 2, teamName: 'Blue Bombers', isCaptain: true, wins: 5, losses: 1, recordFromSource: false, finish: 'Champion', championshipTiers: ['Pro'], leftAt: null },
+              { season: historicalSeason, teamID: 41, teamName: 'Relentless', isCaptain: false, wins: 4, losses: 4, recordFromSource: true, finish: 'Playoffs', championshipTiers: [], leftAt: null },
             ]),
     '/api/users/999/deployment-history': answer('getDeploymentHistory', []),
     // The signed-in user's own profile lists their access tokens (none here)
@@ -1068,6 +1095,7 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
     '/api/seasons/13/draft/teams': answer('getTeams', draftTeams),
     '/api/seasons/13/draft/player-pool': answer('getPlayerPool', draftPool),
     '/api/seasons/13/draft/captains/locked': answer('areCaptainsLocked', true),
+    '/api/seasons/13/draft/over': answer('isDraftOver', false),
     // The draft helper: the pool in detail (a career for the first two, the rest new) and the picks for the team on deck
     '/api/seasons/13/draft/pool-details': answer('getDraftPoolDetails', draftPool.map((p, i) => ({
       userID: p.personID, name: p.name, region: p.region ?? null, willCaptain: false,

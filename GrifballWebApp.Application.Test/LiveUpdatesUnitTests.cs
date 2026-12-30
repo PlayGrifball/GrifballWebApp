@@ -383,6 +383,8 @@ internal sealed class LiveUpdatesUnitTests : ApplicationDbContextTests
         yield return Case(new TeamCaptainChanged(team), "season:5 teams:5 team:3 bracket:5 draft:5");
         yield return Case(new TeamRosterChanged(team, [7, 7]), "season:5 teams:5 team:3 bracket:5 draft:5 player:7");
         yield return Case(new PlayerDrafted(team, 7, 1, 2), "season:5 teams:5 team:3 bracket:5 draft:5 player:7");
+        yield return Case(new PlayerJoinedTeam(team, 7, RosterJoin.AddedByStaff), "season:5 teams:5 team:3 bracket:5 draft:5 player:7");
+        yield return Case(new PlayerLeftTeam(team, 7, RosterLeave.Banned), "season:5 teams:5 team:3 bracket:5 draft:5 player:7");
         yield return Case(new PlayerUndrafted(team, 7, 2), "season:5 teams:5 team:3 bracket:5 draft:5 player:7");
         yield return Case(new PickMoved(team, other, 7, 1, 2, 3), "season:5 teams:5 team:3 bracket:5 draft:5 player:7 team:4");
         yield return Case(new TeamTimeslotsChanged(team), "season:5 team:3");
@@ -397,7 +399,7 @@ internal sealed class LiveUpdatesUnitTests : ApplicationDbContextTests
         yield return Case(new SeasonMatchResultChanged(match), "seasons season:5 bracket:5 teams:5 seasonmatch:11 team:3 team:4");
         yield return Case(new SeasonMatchDecided(match, SeasonMatchDecision.Games), "seasons season:5 bracket:5 teams:5 seasonmatch:11 team:3 team:4");
         yield return Case(new SeasonMatchReopened(match), "seasons season:5 bracket:5 teams:5 seasonmatch:11 team:3 team:4");
-        yield return Case(new SeriesGamesChanged(match), "seasons season:5 bracket:5 teams:5 seasonmatch:11 team:3 team:4");
+        yield return Case(new SeriesGamesChanged(match), "seasons season:5 bracket:5 teams:5 seasonmatch:11 team:3 team:4 draft:5");
 
         // Its signups, reschedules, VODs, stats and schedules
         yield return Case(new PlayerSignedUp(signup), "signups:5 draft:5 season:5 player:7");

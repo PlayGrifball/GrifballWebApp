@@ -13,9 +13,11 @@ public class TeamService
 {
     private readonly IApplicationDbContext _context;
     private readonly IDatabaseLocks _locks;
+    private readonly TimeProvider _time;
 
-    public TeamService(IApplicationDbContext context, IDatabaseLocks locks)
+    public TeamService(IApplicationDbContext context, IDatabaseLocks locks, TimeProvider? time = null)
     {
+        _time = time ?? TimeProvider.System;
         _locks = locks;
         _context = context;
     }
@@ -39,6 +41,9 @@ public class TeamService
                     Region = team.Captain.User.Region != null ? team.Captain.User.Region.RegionName : null,
                 },
                 Players = team.Apply(Team.PicksOf)
+                    // Those with no round of their own last, so the rounds shown are the picks' places
+                    .OrderBy(tp => tp.JoinedBy == RosterJoin.Traded || tp.JoinedBy == RosterJoin.AddedByStaff)
+                    .ThenBy(tp => tp.DraftRound)
                     .Select(tp => new PlayerDto()
                     {
                         Name = UserNames.Pick(tp.User.XboxUser!.Gamertag, tp.User.DiscordUser!.DiscordUsername, tp.User.DisplayName, tp.User.UserName),
@@ -47,7 +52,6 @@ public class TeamService
                         Round = tp.DraftRound,
                         Region = tp.User.Region != null ? tp.User.Region.RegionName : null,
                     })
-                    .OrderBy(tp => tp.Round)
                     .ToList(),
             }))
             .ToListAsync(ct);
@@ -79,6 +83,7 @@ public class TeamService
         using var transaction = await _context.Database.BeginTransactionAsync(ct);
         await LockSeasonDraft(dto.SeasonID, ct);
         await ThrowIfCaptainsLocked(dto.SeasonID, ct);
+        await ThrowIfDraftOver(dto.SeasonID, ct);
         // Grab the season's captained teams, in the captains' order
         var captainedTeams = await CaptainedTeams(dto.SeasonID, ct);
 
@@ -109,7 +114,7 @@ public class TeamService
             if (teamNameTaken)
                 teamName = $"{Truncate(teamName, TeamNameMaxLength - 5)} {Guid.NewGuid().ToString()[..4]}"; // Add a random suffix to make it unique
 
-            team = Team.Drafted(dto.SeasonID, Truncate(teamName, TeamNameMaxLength), dto.PersonID, dto.OrderNumber);
+            team = Team.Drafted(dto.SeasonID, Truncate(teamName, TeamNameMaxLength), dto.PersonID, dto.OrderNumber, _time.GetUtcNow().UtcDateTime);
             _context.Teams.Add(team);
             // The captain is one of the roster, which is saved with the team first (each points at the other)
             await _context.SaveChangesAsync(ct);
@@ -146,6 +151,7 @@ public class TeamService
         using var transaction = await _context.Database.BeginTransactionAsync(ct);
         await LockSeasonDraft(dto.SeasonID, ct);
         await ThrowIfCaptainsLocked(dto.SeasonID, ct);
+        await ThrowIfDraftOver(dto.SeasonID, ct);
         // Grab the season's captained teams, in the captains' order
         var captainedTeams = await CaptainedTeams(dto.SeasonID, ct);
 
@@ -176,10 +182,14 @@ public class TeamService
     {
         using var transaction = await _context.Database.BeginTransactionAsync(ct);
         await LockSeasonDraft(dto.SeasonID, ct);
+        await ThrowIfDraftOver(dto.SeasonID, ct);
         var team = await CaptainsTeam(seasonID: dto.SeasonID, captainID: dto.CaptainID, ct);
 
         // The pick goes, and the picks after it move up a round
-        if (team?.Undraft(dto.PersonID) is not TeamRosterResult.Done)
+        var result = team?.Undraft(dto.PersonID);
+        if (result is TeamRosterResult.JoinedAfterTheDraft)
+            throw new TeamServiceException(NotAPick);
+        if (result is not TeamRosterResult.Done)
             throw new TeamServiceException("Player is not on this team");
 
         // The draft channel hears of it in the same transaction (the event's DraftDiscordPosts, before it commits)
@@ -197,6 +207,7 @@ public class TeamService
         // One pick at a time per season: without it two picks of one player (or two picks in one turn) both pass the
         // checks below before either is saved.
         await LockSeasonDraft(dto.SeasonID, ct);
+        await ThrowIfDraftOver(dto.SeasonID, ct);
 
         var isPlayerAlreadyOnTeam = await _context.Teams.Rosters().AnyAsync(x => x.Team.SeasonID == dto.SeasonID && x.UserID == dto.PersonID, ct);
         if (isPlayerAlreadyOnTeam)
@@ -239,7 +250,7 @@ public class TeamService
         }
 
         // Always added at the end, or round 1 (a player on a team of the season was refused above)
-        team.Draft(dto.PersonID);
+        team.Draft(dto.PersonID, _time.GetUtcNow().UtcDateTime);
 
         // The draft channel hears of it in the same transaction (the event's DraftDiscordPosts, before it commits)
         await _context.SaveChangesAsync(ct);
@@ -269,6 +280,7 @@ public class TeamService
     {
         using var transaction = await _context.Database.BeginTransactionAsync(ct);
         await LockSeasonDraft(dto.SeasonID, ct);
+        await ThrowIfDraftOver(dto.SeasonID, ct);
         var team = await CaptainsTeam(seasonID: dto.SeasonID, captainID: dto.NewCaptainID, ct);
 
         TeamRosterResult result;
@@ -289,6 +301,8 @@ public class TeamService
             result = team?.MovePick(dto.PersonID, dto.RoundNumber) ?? TeamRosterResult.NotOnTeam;
         }
 
+        if (result is TeamRosterResult.JoinedAfterTheDraft)
+            throw new TeamServiceException(NotAPick);
         if (result is TeamRosterResult.RoundOutOfRange)
             throw new TeamServiceException("Round number is out of range");
         if (result is not TeamRosterResult.Done)
@@ -313,6 +327,25 @@ public class TeamService
         if (await AreCaptainsLocked(seasonID, ct))
             throw new TeamServiceException("Captains are locked for this season. Unlock them to change the captains");
     }
+
+    private const string NotAPick = "That player joined the team after the draft: change that on the team's page (Change roster)";
+
+    /// <summary>
+    /// The draft board is only for the draft: its changes keep nothing of who was on a team, so once the draft is over (<see cref="RosterRules"/>)
+    /// rosters are changed on the team's page (<see cref="RosterService"/>), which does: a game stays with the team it was played for.
+    /// </summary>
+    private async Task ThrowIfDraftOver(int seasonID, CancellationToken ct)
+    {
+        if (await IsDraftOver(seasonID, ct))
+            throw new TeamServiceException(DraftOver);
+    }
+
+    /// <summary>What the draft board says once the draft is over.</summary>
+    public const string DraftOver = "The draft is over, so the draft board no longer changes teams. A commissioner adds a player, takes one off or changes the captain on the team's page (Change roster). To fix a pick, unlock the captains first: that works until a game is reported or a roster is changed there";
+
+    /// <summary>Whether the season's draft is over now: the draft board is closed and staff change rosters instead (<see cref="RosterRules.DraftIsOverAsync"/>).</summary>
+    public Task<bool> IsDraftOver(int seasonID, CancellationToken ct = default)
+        => RosterRules.DraftIsOverAsync(_context, seasonID, _time.GetUtcNow().UtcDateTime, ct);
 
     /// <summary>A person's name as the draft shows it (<see cref="GetTeams"/>, <see cref="UserNames.Pick"/>).</summary>
     private async Task<string> PersonName(int userID, CancellationToken ct)

@@ -108,7 +108,7 @@ done by someone (a schedule applied, a job paused) is the token's user name (`To
 
 | Tool | Roles | What it does |
 | --- | --- | --- |
-| `get_commissioner_dashboard` | Commissioner, Sysadmin | A season's stage, counts and checklist (the running one unless named), what waits for staff, pending reschedules, overdue matches, seasons that won't be public by their signups, and staff's latest changes |
+| `get_commissioner_dashboard` | Commissioner, Sysadmin | A season's stage, counts and checklist (the running one unless named), what waits for staff, pending reschedules, overdue matches, seasons that won't be public by their signups, the season's roster changes and teams short a player, and staff's latest changes |
 | `list_pending_gamertag_claims` | Sysadmin | The claims waiting for a decision, of one kind or every kind, with the user approving each would merge it into |
 | `list_duplicate_users` | Sysadmin | Possible duplicate users, as the claims page lists them |
 | `list_user_merges` | Sysadmin | The merges of users, newest first, with their IDs |
@@ -121,6 +121,9 @@ done by someone (a schedule applied, a job paused) is the token's user name (`To
 | `create_season_bracket` | Commissioner, Sysadmin | Makes the playoff bracket (refused once it's played) |
 | `seed_season_bracket` | Commissioner, Sysadmin | Seeds the bracket by the standings |
 | `set_captains_locked` | Commissioner, Sysadmin | Locks or unlocks the draft's captains |
+| `add_player_to_roster` | Commissioner, Sysadmin | Puts a player on a team once its draft is over or its season has started, now or since an earlier time of the season; one who didn't sign up is added all the same, and the answer says so |
+| `remove_player_from_roster` | Commissioner, Sysadmin | Takes a player off a team, with why (quit, banned, removed), now or since an earlier time; their games for it still count for it |
+| `change_team_captain` | Commissioner, Sysadmin | Makes another of a team's players its captain |
 | `get_player_signup` | Commissioner, Sysadmin | A player's signup for a season as staff see it, with every timeslot the season offers (a player with no signup gets none checked) |
 | `add_season_signup` | Commissioner, Sysadmin | Adds a signup for a player with a gamertag, also after signups close; never for an imported season |
 | `change_season_signup` | Commissioner, Sysadmin | Corrects a signup's team name, will captain, needs drafting help and timeslots |

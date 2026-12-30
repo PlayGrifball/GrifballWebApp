@@ -1,5 +1,6 @@
 using GrifballWebApp.Application.Database;
 using GrifballWebApp.Application.Queries;
+using GrifballWebApp.Application.Teams;
 using GrifballWebApp.Domain.League;
 using Microsoft.EntityFrameworkCore;
 
@@ -13,6 +14,9 @@ public class SeasonDashboardService
 {
     /// <summary>The fewest captains (and teams) a season can be drafted with.</summary>
     public const int FewestCaptains = 2;
+
+    /// <summary>How many of the season's latest roster changes it shows.</summary>
+    public const int RecentRosterChangeCount = 8;
 
     private readonly IApplicationDbContext _context;
     private readonly TimeProvider _time;
@@ -64,6 +68,7 @@ public class SeasonDashboardService
 
         var stage = StageOf(season, matches, now);
         var (nextLabel, nextAt) = Next(season, now);
+        var shortTeams = stage is SeasonStage.RegularSeason or SeasonStage.Playoffs && !season.IsImported ? await ShortTeams(season.SeasonID, ct) : [];
         return new SeasonDashboardDto
         {
             SeasonID = season.SeasonID,
@@ -76,7 +81,9 @@ public class SeasonDashboardService
             TeamCount = counts.Teams,
             MatchCount = matches.Count,
             DecidedMatchCount = matches.Count(m => m.Decided),
-            Checklist = season.IsImported ? [] : await Checklist(season, stage, counts, matches, now, ct),
+            Checklist = season.IsImported ? [] : [.. await Checklist(season, stage, counts, matches, now, ct), .. ShortTeamsCheck(season.SeasonID, shortTeams)],
+            RosterChanges = await RosterChanges.OfSeasonAsync(_context, season.SeasonID, RecentRosterChangeCount, ct),
+            ShortTeams = shortTeams,
         };
     }
 
@@ -166,9 +173,33 @@ public class SeasonDashboardService
         };
     }
 
+    /// <summary>
+    /// The teams with fewer players than the season's usual team: the size most of its teams have (the larger of two as
+    /// common), so one team with a player more doesn't make the rest short.
+    /// </summary>
+    private async Task<List<ShortTeamDto>> ShortTeams(int seasonID, CancellationToken ct)
+    {
+        var teams = await _context.Teams.AsNoTracking().Where(t => t.SeasonID == seasonID)
+            .Select(t => new { t.TeamID, t.TeamName, Players = t.TeamPlayers.Count })
+            .ToListAsync(ct);
+        if (teams.Count == 0)
+            return [];
+        var usual = teams.GroupBy(t => t.Players).OrderByDescending(g => g.Count()).ThenByDescending(g => g.Key).First().Key;
+        return [.. teams.Where(t => t.Players < usual).OrderBy(t => t.Players).ThenBy(t => t.TeamName, StringComparer.OrdinalIgnoreCase)
+            .Select(t => new ShortTeamDto { TeamID = t.TeamID, TeamName = t.TeamName, PlayerCount = t.Players, Missing = usual - t.Players })];
+    }
+
+    /// <summary>Asked for only while a team is short of a player: its page for one, the season's teams for more.</summary>
+    private static SeasonCheckDto[] ShortTeamsCheck(int seasonID, List<ShortTeamDto> shortTeams) => shortTeams.Count == 0 ? [] :
+    [
+        Check("Every team has its players", false, shortTeams.Count == 1 ? $"/season/{seasonID}/team/{shortTeams[0].TeamID}" : $"/season/{seasonID}/teams",
+            shortTeams.Count == 1 ? $"{shortTeams[0].TeamName} is short" : $"{shortTeams.Count} teams are short"),
+    ];
+
+    /// <summary>Everyone who signed up is on a team, or was: a player who left one isn't waiting to be drafted.</summary>
     private async Task<SeasonCheckDto> EveryoneOnATeam(int seasonID, CancellationToken ct)
     {
-        var rostered = _context.Teams.Where(t => t.SeasonID == seasonID).Rosters();
+        var rostered = _context.Teams.Where(t => t.SeasonID == seasonID).Memberships();
         var without = await _context.SeasonSignups.AsNoTracking()
             .CountAsync(s => s.SeasonID == seasonID && !rostered.Any(p => p.UserID == s.UserID), ct);
         return None("Everyone who signed up is on a team", without, "without a team", $"/season/{seasonID}/draft");

@@ -18,6 +18,21 @@ internal static class TeamsTestData
         return season;
     }
 
+    /// <summary>
+    /// A season whose draft is on: it began a month ago, and the season starts in a month, so the draft board changes its teams
+    /// (<see cref="GrifballWebApp.Application.Teams.RosterRules"/>: it is over once the season has started, a game is reported, or everyone who signed up
+    /// is on a team with the captains locked).
+    /// </summary>
+    public static async Task<Season> AddDraftSeason(this GrifballContext context, string name = "Season", bool captainsLocked = false)
+    {
+        var now = DateTime.UtcNow;
+        var season = Season.Seed(seasonName: name, captainsLocked: captainsLocked).WithDates(signupsOpen: now.AddDays(-60), signupsClose: now.AddDays(-50),
+            draftStart: now.AddDays(-40), seasonStart: now.AddDays(30), seasonEnd: now.AddDays(90), publicAt: now.AddDays(-70));
+        context.Seasons.Add(season);
+        await context.SaveChangesAsync();
+        return season;
+    }
+
     private static long _nextExternalId = 100_000;
 
     public static async Task<User> AddUser(this GrifballContext context, string userName, string? displayName = null,

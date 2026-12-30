@@ -9,6 +9,7 @@ import { TeamsPlayerDto } from '../models/teams-player-dto';
  */
 export interface DraftLiveDto {
   captainsLocked: boolean;
+  draftOver: boolean;
   pool: Array<TeamsPlayerDto>;
   seasonID: number;
   teams: Array<TeamResponseDto>;

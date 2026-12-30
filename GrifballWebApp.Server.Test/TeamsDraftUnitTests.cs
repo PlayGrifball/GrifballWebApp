@@ -36,7 +36,7 @@ public class TeamsDraftUnitTests : SqliteGrifballContextFixture
 
     private async Task<Draft> Signed()
     {
-        var season = await AddSeason("Winter");
+        var season = await AddDraftSeason("Winter");
         var alpha = await AddUser(1, "Alpha");
         var bravo = await AddUser(2, "Bravo");
         var player = await AddUser(3, "Player1");

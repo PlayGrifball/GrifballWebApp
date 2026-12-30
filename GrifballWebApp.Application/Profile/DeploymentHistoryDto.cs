@@ -31,6 +31,9 @@ public class DeploymentHistoryDto
     /// <summary>The record is the source spreadsheet's: the season's matches are not in the app.</summary>
     public bool RecordFromSource { get; set; }
     public DeploymentFinish Finish { get; set; }
-    /// <summary>The tiers of the titles the team won (Pro, Open, ...), A to Z; empty unless <see cref="Finish"/> is Champion.</summary>
+    /// <summary>When the player left the team (UTC), for one they are no longer on: how far it went after says nothing of them.</summary>
+    public DateTime? LeftAt { get; set; }
+    /// <summary>The tiers of the titles the team won (Pro, Open, ...), A to Z; empty unless <see cref="Finish"/> is Champion.
+    /// Of a team the player left, only the titles they hold themselves.</summary>
     public List<string> ChampionshipTiers { get; set; } = [];
 }

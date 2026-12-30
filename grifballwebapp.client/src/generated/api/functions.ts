@@ -367,6 +367,14 @@ export type { GetPendingReschedules$Params as GetPendingReschedules$Params } fro
 export { getPendingReschedules as getPendingReschedules } from './fn/reschedule/get-pending-reschedules';
 export type { CreateDiscordThread$Params as CreateDiscordThread$Params } from './fn/reschedule/create-discord-thread';
 export { createDiscordThread as createDiscordThread } from './fn/reschedule/create-discord-thread';
+export type { GetRosterChanges$Params as GetRosterChanges$Params } from './fn/roster/get-roster-changes';
+export { getRosterChanges as getRosterChanges } from './fn/roster/get-roster-changes';
+export type { AddRosterPlayer$Params as AddRosterPlayer$Params } from './fn/roster/add-roster-player';
+export { addRosterPlayer as addRosterPlayer } from './fn/roster/add-roster-player';
+export type { RemoveRosterPlayer$Params as RemoveRosterPlayer$Params } from './fn/roster/remove-roster-player';
+export { removeRosterPlayer as removeRosterPlayer } from './fn/roster/remove-roster-player';
+export type { ChangeTeamCaptain$Params as ChangeTeamCaptain$Params } from './fn/roster/change-team-captain';
+export { changeTeamCaptain as changeTeamCaptain } from './fn/roster/change-team-captain';
 export type { GetScheduleRecommendation$Params as GetScheduleRecommendation$Params } from './fn/scheduler/get-schedule-recommendation';
 export { getScheduleRecommendation as getScheduleRecommendation } from './fn/scheduler/get-schedule-recommendation';
 export type { RecommendSchedule$Params as RecommendSchedule$Params } from './fn/scheduler/recommend-schedule';
@@ -517,6 +525,8 @@ export type { UnlockCaptains$Params as UnlockCaptains$Params } from './fn/teams/
 export { unlockCaptains as unlockCaptains } from './fn/teams/unlock-captains';
 export type { AreCaptainsLocked$Params as AreCaptainsLocked$Params } from './fn/teams/are-captains-locked';
 export { areCaptainsLocked as areCaptainsLocked } from './fn/teams/are-captains-locked';
+export type { IsDraftOver$Params as IsDraftOver$Params } from './fn/teams/is-draft-over';
+export { isDraftOver as isDraftOver } from './fn/teams/is-draft-over';
 export type { GetTeamStandings$Params as GetTeamStandings$Params } from './fn/team-standings/get-team-standings';
 export { getTeamStandings as getTeamStandings } from './fn/team-standings/get-team-standings';
 export type { GetStandingsRace$Params as GetStandingsRace$Params } from './fn/team-standings/get-standings-race';

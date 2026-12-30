@@ -155,7 +155,23 @@ public class AdminCommandsHandler
             var left = shown.Checklist.Where(c => !c.Done).Select(c => c.Title.LinkMarkdown(_urls.Page(c.Link)) + (c.Detail is null ? "" : $" · {c.Detail}")).ToList();
             fields.Add(new() { Name = "Still to do", Value = CommandReplies.FieldLines(left, "Everything this stage needs is done.") });
         }
+        if (shown is { RosterChanges.Count: > 0 })
+            fields.Add(new() { Name = "Roster changes", Value = CommandReplies.FieldLines([.. shown.RosterChanges.Select(c => RosterLine(c, shown.SeasonID, _urls))], "None yet.") });
         await context.Reply(embed.WithFields(fields));
+    }
+
+    /// <summary>A roster change in a line, its team linked.</summary>
+    internal static string RosterLine(RosterChangeDto change, int seasonID, UrlService urls)
+    {
+        var team = change.TeamName.LinkMarkdown(urls.Team(seasonID, change.TeamID));
+        return $"{change.Gamertag} " + change.LeftBecause switch
+        {
+            null when change.JoinedBy is Domain.League.RosterJoin.Traded => $"traded to {team}",
+            null => $"joined {team}",
+            Domain.League.RosterLeave.QuitSeasonEarly => $"off {team}: quit the season early",
+            Domain.League.RosterLeave.Banned => $"off {team}: banned",
+            _ => $"off {team}: removed by staff",
+        };
     }
 
     private static string SeasonLine(SeasonDashboardDto season)

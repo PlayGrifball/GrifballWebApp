@@ -34,7 +34,7 @@ public class TeamServiceLockAndRaceTests
     [Test]
     public async Task CaptainChanges_AreRefused_WhileCaptainsAreLocked()
     {
-        var season = await _context.AddSeason(captainsLocked: true);
+        var season = await _context.AddDraftSeason(captainsLocked: true);
         var cap = await _context.AddUser("cap", "Cap");
         await _context.AddTeam(season, "T", cap, 1);
         var newCap = await _context.AddUser("new", "New");
@@ -54,7 +54,7 @@ public class TeamServiceLockAndRaceTests
     [Test]
     public async Task CaptainPick_BeforeCaptainsAreLocked_IsRefused_ButACommissionerMayPlaceAPlayer()
     {
-        var season = await _context.AddSeason(captainsLocked: false);
+        var season = await _context.AddDraftSeason(captainsLocked: false);
         var cap = await _context.AddUser("cap", "Cap");
         var team = await _context.AddTeam(season, "T", cap, 1);
         var p1 = await _context.AddUser("p1", "P1");
@@ -76,7 +76,7 @@ public class TeamServiceLockAndRaceTests
     [Test]
     public async Task SimultaneousPicksOfOnePlayer_PutThemOnOneTeamOnly()
     {
-        var season = await _context.AddSeason(captainsLocked: true);
+        var season = await _context.AddDraftSeason(captainsLocked: true);
         var capA = await _context.AddUser("capA", "Cap A");
         var capB = await _context.AddUser("capB", "Cap B");
         await _context.AddTeam(season, "A", capA, 1);
@@ -108,14 +108,14 @@ public class TeamServiceLockAndRaceTests
         {
             Assert.That(await fresh.Set<TeamPlayer>().CountAsync(x => x.UserID == player.Id), Is.EqualTo(1));
             Assert.That(results.Count(x => x is null), Is.EqualTo(1), "One pick wins");
-            Assert.That(results.Where(x => x is not null), Is.All.EqualTo("This player is already on a team"), "The others are told why");
+            Assert.That(results.Where(x => x is not null), Is.All.EqualTo(TeamService.DraftOver), "The others are told why: the one pick put everyone who signed up on a team");
         }
     }
 
     [Test]
     public async Task AddCaptain_RequestedTeamNameTaken_GetsASuffix_AndFitsTheColumn()
     {
-        var season = await _context.AddSeason();
+        var season = await _context.AddDraftSeason();
         var other = await _context.AddUser("other", "Other");
         const string name = "The Thirty Character Team Name";
         await _context.AddTeam(season, name, other, 1);

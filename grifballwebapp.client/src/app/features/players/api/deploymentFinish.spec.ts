@@ -16,4 +16,9 @@ describe('deploymentFinishLabel', () => {
   it('shows a finish it does not know by its name', () => {
     expect(deploymentFinishLabel({ finish: 'Relegated' as DeploymentFinish, championshipTiers: [] })).toBe('Relegated');
   });
+
+  it('says a team the player left was left, unless they hold its title', () => {
+    expect(deploymentFinishLabel({ finish: 'RegularSeason', championshipTiers: [], leftAt: '2026-02-01T00:00:00Z' })).toBe('Left the team');
+    expect(deploymentFinishLabel({ finish: 'Champion', championshipTiers: ['Pro'], leftAt: '2026-02-01T00:00:00Z' })).toBe('Pro Champion');
+  });
 });

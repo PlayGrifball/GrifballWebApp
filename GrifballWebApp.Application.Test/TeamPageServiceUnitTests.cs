@@ -189,6 +189,16 @@ internal sealed class TeamPageServiceUnitTests : ApplicationDbContextTests
     }
 
     [Test]
+    public void RosterPlayerToPlayers_APlayerWithoutARound_IsBeforeThePicks_ButOneWhoJoinedLaterIsLast()
+    {
+        static RosterPlayer Row(int userID, int? round, RosterJoin? joinedBy) => new() { UserID = userID, Gamertag = $"P{userID}", DraftRound = round, JoinedBy = joinedBy };
+
+        var players = RosterPlayer.ToPlayers([Row(1, null, RosterJoin.AddedByStaff), Row(2, 1, RosterJoin.Drafted), Row(3, null, null), Row(4, null, RosterJoin.Traded)]);
+
+        Assert.That(players.Select(p => p.UserID), Is.EqualTo(new List<int> { 3, 2, 1, 4 }));
+    }
+
+    [Test]
     public void RosterPlayerToPlayers_NoNameAtAll_IsEmpty()
     {
         var players = RosterPlayer.ToPlayers([new RosterPlayer { TeamPlayerID = 5, UserID = 9 }]);

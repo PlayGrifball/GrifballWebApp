@@ -66,6 +66,16 @@ describe('manualGameForm', () => {
     expect(formLines(null, [], [roster(3, 'Tucker')]).map(l => l.played)).toEqual([false]);
   });
 
+  it('has a player who moved from one team to the other once on each side, with the line entered on the side it was for', () => {
+    const roster = (userID: number, gamertag: string) => ({ userID, gamertag }) as TeamPagePlayerDto;
+    const line = { userID: 5, gamertag: 'Moved', kills: 7, deaths: 3, assists: 1, bombScores: 2, score: 2 };
+    const lines = (game: Partial<ReportedGameDto>) => formLines({ homePlayers: [], awayPlayers: [], ...game } as unknown as ReportedGameDto, [roster(5, 'Moved (left the team)')], [roster(5, 'Moved')])
+      .map(l => [l.isHomeTeam, l.played, l.kills]);
+
+    expect(lines({ awayPlayers: [line] })).toEqual([[true, false, 0], [false, true, 7]]);
+    expect(lines({ homePlayers: [line] })).toEqual([[true, true, 7], [false, false, 0]]);
+  });
+
   it('says the scores tie only once both are in and equal', () => {
     expect(scoresTie({ homeTeamScore: 3, awayTeamScore: 3 })).toBeTrue();
     expect(scoresTie({ homeTeamScore: 3, awayTeamScore: 2 })).toBeFalse();

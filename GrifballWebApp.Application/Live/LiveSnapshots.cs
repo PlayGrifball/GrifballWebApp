@@ -9,7 +9,7 @@ using GrifballWebApp.Application.TeamStandings;
 namespace GrifballWebApp.Application.Live;
 
 /// <summary>A season's draft as its page shows it: what its three reads give (the teams, the player pool, the lock).</summary>
-public sealed record DraftLiveDto(int SeasonID, List<TeamResponseDto> Teams, List<PlayerDto> Pool, bool CaptainsLocked);
+public sealed record DraftLiveDto(int SeasonID, List<TeamResponseDto> Teams, List<PlayerDto> Pool, bool CaptainsLocked, bool DraftOver);
 
 /// <summary>
 /// A season's page as it shows it: its summary (header, champions, awards), standings, scheduled and unscheduled matches
@@ -69,7 +69,7 @@ public class LiveSnapshots(TeamService teams, SeasonService seasons, TeamStandin
         return kind switch
         {
             LiveTopics.DraftKind => new DraftLiveDto(id, await teams.GetTeams(id, ct), await teams.GetPlayerPool(id, ct),
-                await teams.AreCaptainsLocked(id, ct)),
+                await teams.AreCaptainsLocked(id, ct), await teams.IsDraftOver(id, ct)),
             LiveTopics.SeasonKind => new SeasonLiveDto(id, await seasons.GetSeasonSummary(id, ct), await standings.GetTeamStandings(id, ct),
                 await planner.GetScheduledMatches(id, ct), await planner.GetUnscheduledMatches(id, ct),
                 await planner.GetSeasonCalendar(id, ct), await seasons.GetSeasonPlayerStats(id, null, ct)),

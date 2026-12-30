@@ -89,7 +89,7 @@ internal sealed class ChampionshipServiceRecordUnitTests : ApplicationDbContextT
         using (Assert.EnterMultipleScope())
         {
             Assert.That(changes!.Inserted, Is.Zero);
-            Assert.That(changes.Updated, Is.EqualTo(2));
+            Assert.That(changes.Updated, Is.Zero);
             Assert.That(await Context.Set<PlayerChampionship>().CountAsync(), Is.EqualTo(2));
         }
     }
