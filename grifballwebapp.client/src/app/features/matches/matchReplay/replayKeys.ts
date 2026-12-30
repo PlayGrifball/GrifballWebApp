@@ -5,9 +5,9 @@ import type { CameraMode } from './replayScene';
 export type PlayerCommand =
   | 'play' | 'back' | 'forward' | 'stepBack' | 'stepForward' | 'previousEvent' | 'nextEvent' | 'eventChoice'
   | 'slower' | 'faster' | 'previousPlayer' | 'nextPlayer' | 'nextCamera' | CameraMode
-  | 'outlines' | 'sound' | 'point' | 'record' | 'interface' | 'help' | 'fullScreen';
+  | 'outlines' | 'pose' | 'sound' | 'point' | 'record' | 'interface' | 'help' | 'fullScreen';
 
-/** The cameras, in the order of their keys (1 to 6) and their buttons. */
+/** The cameras, in the order of their keys (1 to 8) and their buttons. */
 export const cameras: readonly { mode: CameraMode, name: string }[] = [
   { mode: 'orbit', name: 'Court' },
   { mode: 'top', name: 'Top' },
@@ -15,6 +15,8 @@ export const cameras: readonly { mode: CameraMode, name: string }[] = [
   { mode: 'follow', name: 'Follow' },
   { mode: 'third', name: 'Third person' },
   { mode: 'first', name: 'First person' },
+  { mode: 'helmet', name: 'Behind helmet' },
+  { mode: 'visor', name: 'Visor' },
 ];
 
 /** By the key's place on the keyboard (KeyboardEvent.code), so W A S D lie together whatever the layout. */
@@ -22,9 +24,9 @@ const commands: Record<string, PlayerCommand> = {
   Space: 'play', ArrowLeft: 'back', ArrowRight: 'forward', Comma: 'stepBack', Period: 'stepForward',
   KeyB: 'previousEvent', KeyN: 'nextEvent', KeyG: 'eventChoice', Minus: 'slower', Equal: 'faster',
   KeyZ: 'previousPlayer', KeyX: 'nextPlayer', KeyV: 'nextCamera',
-  Digit1: 'orbit', Digit2: 'top', Digit3: 'free', Digit4: 'follow', Digit5: 'third', Digit6: 'first',
+  Digit1: 'orbit', Digit2: 'top', Digit3: 'free', Digit4: 'follow', Digit5: 'third', Digit6: 'first', Digit7: 'helmet', Digit8: 'visor',
   KeyK: 'point', KeyR: 'record',
-  KeyO: 'outlines', KeyU: 'interface', KeyH: 'help', KeyM: 'sound', Slash: 'help', KeyF: 'fullScreen',
+  KeyO: 'outlines', KeyP: 'pose', KeyU: 'interface', KeyH: 'help', KeyM: 'sound', Slash: 'help', KeyF: 'fullScreen',
 };
 
 /** The keys that fly the free camera: to the right, up and ahead. */
@@ -75,9 +77,10 @@ export const keyGroups: readonly { name: string, hints: readonly KeyHint[] }[] =
   ] },
   { name: 'Camera', hints: [
     { keys: ['V'], does: 'Next camera' },
-    { keys: ['1 – 6'], does: 'Court, Top, Free, Follow, Third, First' },
+    { keys: ['1 – 8'], does: 'Court, Top, Free, Follow, Third, First, Behind helmet, Visor' },
     { keys: ['Z', 'X'], does: 'Previous, next player' },
     { keys: ['O'], does: 'Outlines' },
+    { keys: ['P'], does: 'Pose a Spartan (theater), and stop' },
   ] },
   { name: 'Clip', hints: [
     { keys: ['K'], does: 'Set a camera point' },

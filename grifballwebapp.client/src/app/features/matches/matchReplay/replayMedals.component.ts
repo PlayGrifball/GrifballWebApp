@@ -5,7 +5,7 @@ import { ReplayPlayback } from './replayPlayback';
 import type { CameraMode } from './replayScene';
 
 /** The cameras that are with a player. */
-const WITH_ONE: readonly CameraMode[] = ['follow', 'third', 'first'];
+const WITH_ONE: readonly CameraMode[] = ['follow', 'third', 'first', 'helmet', 'visor'];
 
 /** The medals of the player the camera is with, over the picture as they earn them: the game's own pictures, where its HUD has them. */
 @Component({

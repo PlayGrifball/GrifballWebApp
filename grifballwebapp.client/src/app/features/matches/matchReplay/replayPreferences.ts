@@ -4,8 +4,8 @@ import type { EventChoice } from './replayEvents';
 /** The one place the theater's choices are kept (localStorage), as JSON. */
 export const THEATER_STORAGE_KEY = 'replayTheaterOptions';
 
-/** Which court the theater shows: the map's own, or the plain stand-in. */
-export type TheaterMap = 'real' | 'plain';
+/** Which court the theater shows: the map's own, none (the players stand where they are, lit as on the map's own), or the plain stand-in. */
+export type TheaterMap = 'real' | 'none' | 'plain';
 
 export interface TheaterPreferences {
   map: TheaterMap,
@@ -24,7 +24,7 @@ export function readTheaterPreferences(): TheaterPreferences {
   try {
     const kept = JSON.parse(localStorage.getItem(THEATER_STORAGE_KEY) ?? 'null') as Partial<Record<keyof TheaterPreferences, unknown>> | null;
     return {
-      map: kept?.map === 'plain' ? 'plain' : defaultTheaterPreferences.map,
+      map: kept?.map === 'plain' || kept?.map === 'none' ? kept.map : defaultTheaterPreferences.map,
       outlines: typeof kept?.outlines === 'boolean' ? kept.outlines : defaultTheaterPreferences.outlines,
       events: kept?.events === 'all' ? 'all' : defaultTheaterPreferences.events,
       sound: kept?.sound === true,

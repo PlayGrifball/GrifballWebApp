@@ -14,6 +14,7 @@ import { ReplayFeedComponent } from './replayFeed.component';
 import { ReplayHearing } from './replayHearing';
 import { ReplayFlight } from './replayFlight';
 import { ReplayIconComponent } from './replayIcon.component';
+import { ReplayLightComponent } from './replayLight.component';
 import { ReplayPlayback, ReplayView } from './replayPlayback';
 import { ReplayRosterComponent } from './replayRoster.component';
 import { ReplayStageComponent } from './replayStage.component';
@@ -39,7 +40,7 @@ const maxClipTries = 10;
  */
 @Component({
   selector: 'app-match-replay',
-  imports: [SkeletonComponent, ReplayChoicesComponent, ReplayClipsComponent, ReplayFeedComponent, ReplayIconComponent, ReplayRosterComponent, ReplayStageComponent, ReplayTimelineComponent, ReplayTransportComponent],
+  imports: [SkeletonComponent, ReplayChoicesComponent, ReplayClipsComponent, ReplayFeedComponent, ReplayIconComponent, ReplayLightComponent, ReplayRosterComponent, ReplayStageComponent, ReplayTimelineComponent, ReplayTransportComponent],
   templateUrl: './matchReplay.component.html',
   styleUrl: './matchReplay.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -89,6 +90,9 @@ export class MatchReplayComponent {
   readonly camera = this.playback.camera;
   readonly map = this.playback.map;
   readonly outlines = this.playback.outlines;
+  readonly lights = this.playback.lights;
+  /** The map's own court is not wanted. (Left out of the picture it is: its light is on the players.) */
+  private readonly plain = computed(() => this.map() === 'plain');
   readonly sides = this.playback.sides;
   readonly roster = this.playback.roster;
   readonly clock = this.playback.clock;
@@ -198,6 +202,7 @@ export class MatchReplayComponent {
         scene.flight(this.flight);
         this.scene.set(scene);
         this.clips.stage.set({ scene, canvas });
+        this.playback.posable.set(scene);
         this.hearing.court.set(this.courtMarks());
         this.hearing.scene.set(scene);
       }).catch(() => {
@@ -208,6 +213,7 @@ export class MatchReplayComponent {
         gone = true;
         this.scene.set(null);
         this.clips.stage.set(null);
+        this.playback.posable.set(null);
         this.hearing.scene.set(null);
         this.spartansShown.set(0);
         this.spartansArriving.set(0);
@@ -298,7 +304,7 @@ export class MatchReplayComponent {
       const url = this.courtModel();
       if (!scene || this.view() !== 'theater') return;
       const came = () => this.courtCame.set(scene);
-      if (!url || this.courtDropped() || this.map() === 'plain') {
+      if (!url || this.courtDropped() || this.plain()) {
         scene.plainCourt();
         came();
       } else if (this.seated() === scene) {
@@ -307,8 +313,10 @@ export class MatchReplayComponent {
       }
     });
 
-    // The outlines, on every Spartan (those still to come too: the scene keeps the choice)
+    // The outlines, on every Spartan (those still to come too: the scene keeps the choice), the court's light, and whether the map is seen
     effect(() => this.scene()?.outlines(this.outlines()));
+    effect(() => this.scene()?.light(this.playback.lights() ? this.playback.ownLight() : null));
+    effect(() => this.scene()?.hideMap(this.view() === 'theater' && this.map() === 'none'));
 
     // The canvas's size follows the page (never on the server: there is no canvas to measure)
     afterNextRender(() => {
