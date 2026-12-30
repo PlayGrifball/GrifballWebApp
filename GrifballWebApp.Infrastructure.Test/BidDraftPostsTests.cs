@@ -2,7 +2,10 @@ using System.Text.Json;
 using DiscordInterface.Generated;
 using GrifballWebApp.Application.Discord;
 using GrifballWebApp.Application.Draft;
+using GrifballWebApp.Application.LateLeague;
+using GrifballWebApp.Application.Leaderboards;
 using GrifballWebApp.Application.Outbox;
+using GrifballWebApp.Application.Stats;
 using GrifballWebApp.Application.Teams;
 using GrifballWebApp.Domain.League;
 using GrifballWebApp.Domain.Players;
@@ -95,6 +98,18 @@ public class BidDraftPostsTests : SqliteContextFixture
             Assert.That(queued[1].Menus.Single().CustomId, Is.EqualTo($"draftbid:{_season.SeasonID}:0"));
             Assert.That(queued[1].Menus.Single().Options.Select(o => o.Label), Is.EqualTo(new List<string> { "Ace", "Bee" }));
         }
+    }
+
+    [Test]
+    public async Task ThePlayersUp_HaveTheirStatsInTheMenu()
+    {
+        var leaderboards = new LeaderboardsService(Context, new SeasonStatsService(Context), new MatchmakingStatsService(Context), HybridCaches.InMemory(), new MemoryLeaderboardsGeneration());
+        await new DraftDiscordPosts(Context, new ContextOutbox(Context), Teams(), _time, new DraftHelperService(Context, leaderboards))
+            .Handle(new CaptainsLockChanged(_season), Commit, CancellationToken.None);
+
+        var menu = (await Queued())[^1];
+        var sent = (StringMenuProperties)DiscordOnDeckMessages.Render(menu).Components!.Single();
+        Assert.That(sent.Options!.Select(o => o.Description), Is.All.EqualTo("No stats yet"));
     }
 
     private readonly IDiscordRestClient _discord = Substitute.For<IDiscordRestClient>();

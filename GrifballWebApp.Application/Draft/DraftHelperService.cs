@@ -6,6 +6,7 @@ using GrifballWebApp.Application.Stats;
 using GrifballWebApp.Domain.League;
 using GrifballWebApp.Domain.Players;
 using Microsoft.EntityFrameworkCore;
+using System.Globalization;
 
 namespace GrifballWebApp.Application.Draft;
 
@@ -13,7 +14,18 @@ namespace GrifballWebApp.Application.Draft;
 public sealed record DraftTimeslot(int AvailabilityOptionID, DayOfWeek DayOfWeek, TimeOnly Time);
 
 /// <summary>A player's career across every format: seasons, games, wins, goals and kills a game, and titles.</summary>
-public sealed record DraftCareer(int Seasons, int Games, decimal? WinPercent, decimal? GoalsPerGame, decimal? KillsPerGame, int Titles);
+public sealed record DraftCareer(int Seasons, int Games, decimal? WinPercent, decimal? GoalsPerGame, decimal? KillsPerGame, int Titles)
+{
+    /// <summary>The career in a line, as the draft board's cards have it: "2 seasons · 12 games · 58.3% won · 1.4 goals a game · 1 title".</summary>
+    public string InWords()
+    {
+        static string Plural(int n, string word) => $"{n} {word}{(n == 1 ? "" : "s")}";
+        static string? One(decimal? n, string what) => n is { } value ? string.Create(CultureInfo.InvariantCulture, $"{value:0.#}{what}") : null;
+        string?[] parts = [Plural(Seasons, "season"), Plural(Games, "game"), One(WinPercent, "% won"), One(GoalsPerGame, " goals a game"),
+            One(KillsPerGame, " kills a game"), Titles > 0 ? Plural(Titles, "title") : null];
+        return string.Join(" · ", parts.OfType<string>());
+    }
+}
 
 /// <summary>A player still to be drafted, with what a captain weighs; <see cref="Career"/> is null for one who never played.</summary>
 public sealed record DraftPoolPlayer(int UserID, string Name, string? Region, bool WillCaptain, IReadOnlyList<DraftTimeslot> Timeslots, DraftCareer? Career);

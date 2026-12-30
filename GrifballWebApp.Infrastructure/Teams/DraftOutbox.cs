@@ -83,7 +83,7 @@ public static class DraftOutbox
         {
             await outbox.EnqueuePostAsync(seasonId, "Captains are now locked", ct);
             if (bids is { Stage: BidDraftStage.Bidding })
-                await outbox.EnqueuePlayersUpAsync(teams, seasonId, ct);
+                await outbox.EnqueuePlayersUpAsync(teams, seasonId, helper, ct);
             else if (!ended)
                 await outbox.EnqueueOnDeckAsync(context, teams, seasonId, helper, ct);
         }
@@ -147,17 +147,21 @@ public static class DraftOutbox
     }
 
     /// <summary>The pool's menus, 25 players each, named by their first and last player.</summary>
-    private static List<DraftMenu> Menus(List<PlayerDto> pool, string action, Func<int, string> customId)
+    private static List<DraftMenu> Menus(List<PlayerDto> pool, string action, Func<int, string> customId, Func<PlayerDto, string?>? describe = null)
         => [.. pool.Chunk(25).Select((players, index) => new DraftMenu(customId(index), $"{action} - {Short(players[0].Name)} - {Short(players[^1].Name)}",
-            [.. players.Select(x => new DraftMenuOption(x.Name, x.PersonID.ToString()))]))];
+            [.. players.Select(x => new DraftMenuOption(x.Name, x.PersonID.ToString(), describe?.Invoke(x)))]))];
 
     private static string Short(string name) => name[..Math.Min(4, name.Length)];
 
-    /// <summary>That the bidding is open, with menus of the players up: picking one asks for the bid.</summary>
-    public static async Task EnqueuePlayersUpAsync(this IOutbox outbox, TeamService teams, int seasonId, CancellationToken ct)
+    /// <summary>That the bidding is open, with menus of the players up, each with their stats (with <paramref name="helper"/>): picking one asks for the bid.</summary>
+    public static async Task EnqueuePlayersUpAsync(this IOutbox outbox, TeamService teams, int seasonId, DraftHelperService? helper, CancellationToken ct)
     {
+        var careers = helper is null ? null : (await helper.PoolAsync(seasonId, ct)).ToDictionary(p => p.UserID, p => p.Career);
+        // Discord's limit for the line below a choice: 100 characters
+        string? Stats(PlayerDto player) => careers is null ? null
+            : careers.GetValueOrDefault(player.PersonID)?.InWords() is { } line ? line[..Math.Min(line.Length, 100)] : "No stats yet";
         var pool = (await teams.GetPlayerPool(seasonId, ct)).OrderBy(x => x.Name).ToList();
-        var messages = Menus(pool, "Bid on", index => DiscordStringMenuContants.DraftBidWithParams(seasonId, index))
+        var messages = Menus(pool, "Bid on", index => DiscordStringMenuContants.DraftBidWithParams(seasonId, index), Stats)
             .Chunk(5)
             .Select((menus, index) => new DraftMessage(index == 0 ? BiddingOpen : null, [.. menus]))
             .ToList();
@@ -177,7 +181,7 @@ public static class DraftOutbox
             return;
         if (board.Stage is BidDraftStage.Bidding)
         {
-            await outbox.EnqueuePlayersUpAsync(teams, draft.SeasonID, ct);
+            await outbox.EnqueuePlayersUpAsync(teams, draft.SeasonID, helper, ct);
             return;
         }
         await outbox.EnqueuePostAsync(draft.SeasonID, "The bidding is over", ct);
@@ -189,7 +193,8 @@ public static class DraftOutbox
 
 public sealed record DraftPostPayload(int SeasonId, string Content);
 
-public sealed record DraftMenuOption(string Label, string Value);
+/// <summary>A choice of a menu: <paramref name="Description"/>, a line below its label.</summary>
+public sealed record DraftMenuOption(string Label, string Value, string? Description = null);
 
 public sealed record DraftMenu(string CustomId, string Placeholder, List<DraftMenuOption> Options);
 
@@ -339,7 +344,7 @@ public sealed class DiscordOnDeckMessages(IDiscordRestClient discord, IOptions<D
             {
                 Placeholder = menu.Placeholder,
                 CustomId = menu.CustomId,
-                Options = [.. menu.Options.Select(x => new StringMenuSelectOptionProperties(x.Label, x.Value))],
+                Options = [.. menu.Options.Select(x => new StringMenuSelectOptionProperties(x.Label, x.Value) { Description = x.Description })],
             }).ToList());
         }
         if (draftMessage.Buttons is { Count: > 0 } buttons)

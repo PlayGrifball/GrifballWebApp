@@ -894,6 +894,16 @@ internal sealed class BidDraftServiceUnitTests : ApplicationDbContextTests
     }
 
     [Test]
+    public void ACareer_InWords_SaysWhatIsKnown()
+    {
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(new DraftCareer(2, 12, 58.33m, 1.4m, 6.25m, 1).InWords(), Is.EqualTo("2 seasons · 12 games · 58.3% won · 1.4 goals a game · 6.3 kills a game · 1 title"));
+            Assert.That(new DraftCareer(1, 1, null, null, null, 0).InWords(), Is.EqualTo("1 season · 1 game"));
+        }
+    }
+
+    [Test]
     public async Task PlayerUp_IsThePlayersNameAndLowestBid_WhileTheyAreOnNoTeam()
     {
         var snake = await _service.PlayerUpAsync(SeasonID, P1);

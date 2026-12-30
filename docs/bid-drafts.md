@@ -73,7 +73,7 @@ They are the season's settings (`BidDraft.Rules`), and start as the league ran i
 
 - The draft board (`/season/{id}/draft`) shows each team's money, each player's price and the players up, live
   ([Live updates](architecture.md#domain-events-and-live-updates): the draft's topic comes with the bids).
-- On Discord, the draft channel gets the players up, one message a player with their highest bid
+- On Discord, the draft channel gets the players up in menus with a line of each one's stats, one message a player with their highest bid
   and a button to beat it (edited as the bids go up), and each sale; `/draft` and `/admin draft`
   do the rest ([Discord commands](discord-commands.md)).
 - The agents' tools: `get_bid_draft`, `place_bid` and staff's ([MCP server](mcp-server.md)).
