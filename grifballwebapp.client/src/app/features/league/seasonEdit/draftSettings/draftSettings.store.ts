@@ -26,6 +26,8 @@ export class DraftSettingsStore {
   }), null);
   /** The season's settings; null for a new one, or until they are in. */
   readonly settings = this.loaded.value;
+  /** They couldn't be loaded. */
+  readonly failed = this.loaded.failing;
 
   /** Saves the settings; `saved` once they are. A refusal (the draft has started) says why. */
   save(seasonID: number, settings: DraftSettingsDto, saved: () => void): void {

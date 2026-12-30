@@ -1,5 +1,8 @@
 <section class="hud-panel hud-form-group" aria-labelledby="season-draft">
   <h2 id="season-draft" class="hud-kicker">Draft</h2>
+  @if (failed()) {
+  <p class="hud-empty hud-empty--error" role="alert">The draft settings couldn't be loaded, and stay as they are. Refresh the page to change them.</p>
+  } @else {
   <mat-form-field appearance="outline">
     <mat-label>Draft type</mat-label>
     <mat-select [ngModel]="model().draftType" (ngModelChange)="patch({ draftType: $event })" name="draftType">
@@ -43,5 +46,6 @@
     </mat-form-field>
   </div>
   <p class="hud-muted">The players' and captains' values are set on the draft board, before the captains are locked.</p>
+  }
   }
 </section>

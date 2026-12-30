@@ -26,6 +26,9 @@ export class DraftSettingsComponent {
   /** The season edited (0: a new one). */
   readonly seasonID = input.required<number>();
 
+  /** The season's settings couldn't be loaded: nothing to show or save in their place. */
+  readonly failed = this.store.failed;
+
   readonly model = linkedSignal(() => this.store.settings() ?? newDraft());
   private readonly changed = signal(false);
 
@@ -45,9 +48,9 @@ export class DraftSettingsComponent {
     this.patch({ bidSeconds: Math.round((minutes ?? 0) * 60) });
   }
 
-  /** Saves the settings of the season just saved, when any was changed. */
+  /** Saves the settings of the season just saved, when any was changed; never over ones that aren't in (or couldn't be loaded). */
   save(seasonID: number): void {
-    if (this.changed())
+    if (this.changed() && (this.seasonID() === 0 || this.store.settings()))
       this.store.save(seasonID, this.model(), () => this.changed.set(false));
   }
 }
