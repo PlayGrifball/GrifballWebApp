@@ -48,7 +48,7 @@ other_branch_with() { # <file>: prints a branch other than this one that has a c
   local commit ref
   while read -r commit; do
     while read -r ref; do
-      case "$ref" in "origin/${BRANCH:-}" | "$base" | origin/HEAD | origin) continue ;; esac
+      [[ "$ref" == "origin/${BRANCH:-}" || "$ref" == "$base" || "$ref" == origin/HEAD || "$ref" == origin ]] && continue
       echo "$ref"
       return 0
     done < <(git for-each-ref --contains "$commit" --format='%(refname:short)' refs/remotes/origin)
