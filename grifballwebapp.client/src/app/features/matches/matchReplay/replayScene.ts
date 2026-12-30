@@ -49,7 +49,7 @@ import { AoRenderer, GameAo, gameAo, unshadedLayers } from './gameAo';
 import { gameProbes, gameProbeUniforms, readGameLightProbes } from './gameProbes';
 import { gameWater, readGameWater, WaterRenderer } from './gameWater';
 import { gameLights } from './gameLights';
-import { LightSwitch, lightSwitch, OwnLight } from './gameOwnLight';
+import { LightParts, LightSwitch, lightSwitch, OwnLight } from './gameOwnLight';
 import { gameAmbientUniforms, readGameAmbient, withGameAmbient } from './gameAmbient';
 import { gameDiffuseUniforms, withGameDiffuse, withGameDiffuseChunk } from './gameDiffuse';
 import { BAKED_CUBEMAP_HEIGHT, GameBakedUniforms, gameBakedUniforms, withGameBakedMirrors } from './gameBakedMirrors';
@@ -1063,6 +1063,8 @@ export const createReplayScene = async (
     if (explosions.blur.any()) explosions.blur.draw(renderer, pass.seen());
     pass.wash(color, share);
   };
+  /** Leaves the map out of the view, when the visitor wants none. */
+  const leaveOut = () => { view.hide(mapHidden ? stillCourt : null); };
   const frame = () => {
     if (making === courtTurn) {
       drawingScale.pause();
@@ -1086,7 +1088,7 @@ export const createReplayScene = async (
     camera.updateMatrixWorld();
     if (shadowDue) drawOnce();
     else copies?.seenBy(camera);
-    view.hide(mapHidden ? stillCourt : null);
+    leaveOut();
     view.see(camera, drawCourt);
     // Only while a hammer's blast is out: what it bends and lights is the picture so far
     if (display && hammerBlasts?.over.any()) hammerBlasts.over.draw(renderer, camera, display.seen());
@@ -1638,13 +1640,11 @@ export const createReplayScene = async (
       const shining = sky;
       const unshade = onPhone() ? shadeOnce(model, sun, middle) : shadeCourt(model, sun, middle, renderer as AoRenderer, pass, [fogged?.ready, lit?.ready, grazed.ready, mirror?.ready, diffused?.ready, dimmed?.ready, clouded?.ready]);
       // The probes' light comes later: it is told of it then (lightByProbes)
-      const switched = lightSwitch(THREE, {
+      const unswitch = armLight({
         sun, middle, cascades: cascades?.csm ?? null, rays: towardSun, sky: skyUniforms, ambient: lit?.uniforms ?? null, fog: fogged?.uniforms ?? null, clouds: clouded?.show ?? null, scene,
       });
-      lighting = switched;
-      if (ownLight) switched.set(ownLight);
       sky = { dispose: () => {
-        if (lighting === switched) lighting = null;
+        unswitch();
         shining?.dispose();
         unshade();
       } };
@@ -1654,6 +1654,14 @@ export const createReplayScene = async (
       log.warn('The game\'s sky could not be built: the court keeps its own', error);
       return false;
     }
+  };
+
+  /** Makes what the visitor's own light is put on a court by, and puts it on when there is one. Gives what lets go of it. */
+  const armLight = (parts: LightParts): (() => void) => {
+    const made = lightSwitch(THREE, parts);
+    lighting = made;
+    if (ownLight) made.set(ownLight);
+    return () => { if (lighting === made) lighting = null; };
   };
 
   /**
@@ -2136,6 +2144,11 @@ export const createReplayScene = async (
   const keepOn = (id: number, actor: Actor) => {
     if (mode === 'follow' && followed === id) shift(actor.group.position.clone().add(new THREE.Vector3(0, figureHeight * 0.6, 0)).sub(controls.target));
   };
+  /** Shows the name over a player who lives, but not before a camera on their own head. */
+  const showTag = (id: number) => {
+    const tag = actors.get(id)?.tag;
+    if (tag) tag.visible = named && !(worn(mode) && followed === id);
+  };
   /** Shows a player who lives as they are at a moment. */
   const showLiving = (id: number, actor: Actor, moment: PlayerMoment): boolean => {
     fallen.rise(id);
@@ -2145,8 +2158,7 @@ export const createReplayScene = async (
     // Through their own eyes a player is not seen
     actor.group.visible = !unseen(id);
     actor.ring.visible = named;
-    // Not before a camera on their own head
-    actor.tag.visible = named && !(worn(mode) && followed === id);
+    showTag(id);
     actor.carrier.visible = named && moment.hasBall;
     if (moment.hasBall) carry(actor, posed);
     keepOn(id, actor);
@@ -2190,7 +2202,6 @@ export const createReplayScene = async (
   const look = (next: CameraMode, player: number | null) => {
     const changed = next !== mode;
     if (changed || player !== followed) snap = true;
-    const wornBefore = worn(mode) ? followed : null;
     const direction = camera.getWorldDirection(aim);
     // Out of their eyes: a player who is down is seen from outside already
     if (changed) leaving = next === 'free' && mode === 'first' && followed !== null && alive.has(followed) ? followed : null;
@@ -2200,10 +2211,7 @@ export const createReplayScene = async (
     // Flown freely or riding with a player, the camera is not the orbit controls' to move
     controls.enabled = next !== 'free' && !rides(next);
     for (const [id, actor] of actors) actor.group.visible = onCourt.has(id) && !(unseen(id) && alive.has(id));
-    for (const id of [wornBefore, worn(next) ? player : null]) {
-      const actor = id === null ? undefined : actors.get(id);
-      if (actor) actor.tag.visible = named && alive.has(id!) && !(worn(next) && id === player);
-    }
+    for (const id of alive) showTag(id);
     if (!changed) return;
     if (next === 'free') {
       // From where the camera is, looking as it looks and as wide

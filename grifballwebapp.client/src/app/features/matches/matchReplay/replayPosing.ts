@@ -25,6 +25,7 @@ const turnPerPixel = 0.01;
 const limbs = { leftArm: ['b_l_upperarm', 'b_l_forearm', 'b_l_hand'], rightArm: ['b_r_upperarm', 'b_r_forearm', 'b_r_hand'], leftLeg: ['b_l_thigh', 'b_l_calf', 'b_l_foot'], rightLeg: ['b_r_thigh', 'b_r_calf', 'b_r_foot'] } as const;
 type Limb = keyof typeof limbs;
 const spine = ['b_spine1', 'b_spine2', 'b_spine3'] as const;
+const partOf = { middle: 1, end: 2 } as const;
 /** What each handle has hold of: the end or the middle of a limb, or a bone by itself. */
 const holds: Record<PoseHandle, { limb: Limb, part: 'end' | 'middle' } | { bone: string }> = {
   head: { bone: 'b_head' }, chest: { bone: 'b_spine3' }, hips: { bone: 'b_pelvis' },
@@ -151,7 +152,7 @@ export function handPoses(THREE: Three, tickRate: number) {
     /** Where a handle is, in the scene. */
     place(bones: PosedBones, handle: PoseHandle, out: Vector3): Vector3 {
       const held = holds[handle];
-      const of = bone(bones, 'limb' in held ? limbs[held.limb][held.part === 'end' ? 2 : 1] : held.bone);
+      const of = bone(bones, 'limb' in held ? limbs[held.limb][partOf[held.part]] : held.bone);
       of.updateWorldMatrix(true, false);
       out.setFromMatrixPosition(of.matrixWorld);
       // The head's bone is where the neck ends: its handle is in the helmet

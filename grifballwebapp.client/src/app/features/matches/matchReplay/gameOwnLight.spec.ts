@@ -41,7 +41,7 @@ describe('gameOwnLight', () => {
     }
     expect(of.sky.rayleighStrength.value).toBe(5);
     expect(of.ambient.gameSkyUp.value.toArray()).toEqual([0.25, 0.5, 0.75]);
-    expect(of.ambient.gameSkyReach.value).toBe(0.43);
+    expect(of.ambient.gameSkyReach.value).toBeCloseTo(0.43, 9);
     expect(of.fog.gameFogB.value.toArray()).toEqual([1, 0.5, 0.75, 4]);
     expect(of.fog.gameFogVolumeSun.value.x).toBe(0.5);
     expect(of.fog.gameFogVolumeSky.value.map(v => v.x)).toEqual([0.5, 1]);
