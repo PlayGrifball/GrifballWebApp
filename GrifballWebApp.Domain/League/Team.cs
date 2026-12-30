@@ -171,8 +171,8 @@ public class Team : AuditableEntity
     /// <summary>The draft's picks: the players but the captain, in their draft rounds' order (<see cref="PicksOf"/> for queries).</summary>
     public IEnumerable<TeamPlayer> Picks => _teamPlayers.Where(p => !IsCaptainRow(p)).OrderBy(p => p.DraftRound);
 
-    /// <summary>The picks the draft board moves and numbers: not a player traded to the team or added by staff, who has no round.</summary>
-    private IEnumerable<TeamPlayer> BoardPicks => Picks.Where(p => !JoinedAfterTheDraft(p));
+    /// <summary>The picks the draft board moves and numbers: not a player traded to the team or added by staff, nor the captain before a change of captain, who have no round.</summary>
+    private IEnumerable<TeamPlayer> BoardPicks => Picks.Where(p => p.DraftRound is not null && !JoinedAfterTheDraft(p));
 
     private static bool JoinedAfterTheDraft(TeamPlayer player) => player.JoinedBy is RosterJoin.Traded or RosterJoin.AddedByStaff;
 

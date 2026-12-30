@@ -67,6 +67,7 @@ export class TeamBuilderComponent {
   readonly captainLocked = this.store.captainLocked;
   /** The draft is over: the board only shows the teams; rosters are changed on the team page. */
   readonly draftOver = this.store.draftOver;
+  readonly canReopen = this.store.canReopen;
   readonly teams = this.store.teams;
   readonly playerPool = this.store.playerPool;
   readonly onDeck = this.store.onDeck;

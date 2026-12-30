@@ -17,10 +17,23 @@ public static class RosterRules
     /// Whether the season's draft is over at <paramref name="now"/> (<see cref="Season.DraftOverAt"/>), or a roster change has been made:
     /// a player staff added, a trade, or one who has left a team. Those aren't the draft board's to take back, so the draft stays over
     /// whoever signs up or leaves later. Before any of that, a late signup turns it back on (the board drafts them), and staff unlock the
-    /// captains to reopen it, until a game is reported. The season's start doesn't end it.
+    /// captains to reopen it, until a game is reported. The season's start doesn't end it. A season from the archive has no draft to run:
+    /// its rosters are its sheets', so its draft is over.
     /// </summary>
     public static async Task<bool> DraftIsOverAsync(IApplicationDbContext context, int seasonID, DateTime now, CancellationToken ct = default)
-        => await context.Seasons.Where(s => s.SeasonID == seasonID).Where(Season.DraftOverAt(now)).AnyAsync(ct) || await ChangedAsync(context, seasonID, ct);
+        => await context.Seasons.Where(s => s.SeasonID == seasonID).Where(Season.DraftOverAt(now)).AnyAsync(ct) || await DraftStaysOverAsync(context, seasonID, ct);
+
+    /// <summary>
+    /// Whether the season's draft is over whatever the captains' lock says: it is from the archive, a game is reported, or a roster was
+    /// changed (<see cref="ChangedAsync"/>). Unlocking the captains reopens a draft that is over and isn't this (<see cref="UnlockingReopensAsync"/>).
+    /// </summary>
+    public static async Task<bool> DraftStaysOverAsync(IApplicationDbContext context, int seasonID, CancellationToken ct = default)
+        => await context.Seasons.AnyAsync(s => s.SeasonID == seasonID && (s.HistoricalSourceID != null || s.SeasonMatches.Any(m => m.SeriesGames.Count > 0)), ct)
+            || await ChangedAsync(context, seasonID, ct);
+
+    /// <summary>Whether the season's draft is over, and unlocking its captains would reopen it (no game reported, no roster changed, not from the archive).</summary>
+    public static async Task<bool> UnlockingReopensAsync(IApplicationDbContext context, int seasonID, DateTime now, CancellationToken ct = default)
+        => await DraftIsOverAsync(context, seasonID, now, ct) && !await DraftStaysOverAsync(context, seasonID, ct);
 
     /// <summary>
     /// Whether staff may change the season's rosters (and players be traded) at <paramref name="now"/>: the draft is over, or the season has

@@ -22,7 +22,11 @@
   The draft is over, so this board no longer changes any team. A commissioner changes a roster on its team's page (Change roster) from the
   <a class="hud-text-link" [routerLink]="['/season', shownSeasonID(), 'teams']">Teams &amp; Rosters</a> page.
   @if (accountService.isEventOrganizer()) {
+  @if (canReopen()) {
   To fix a pick instead, unlock the captains: that works until a game is reported or a roster is changed there.
+  } @else {
+  This board is closed for good: a game was reported, a roster was changed, or the season is from the archive.
+  }
   }
 </p>
 }

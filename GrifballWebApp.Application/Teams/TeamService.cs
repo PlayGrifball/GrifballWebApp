@@ -42,7 +42,7 @@ public class TeamService
                 },
                 Players = team.Apply(Team.PicksOf)
                     // Those with no round of their own last, so the rounds shown are the picks' places
-                    .OrderBy(tp => tp.JoinedBy == RosterJoin.Traded || tp.JoinedBy == RosterJoin.AddedByStaff)
+                    .OrderBy(tp => tp.DraftRound == null || tp.JoinedBy == RosterJoin.Traded || tp.JoinedBy == RosterJoin.AddedByStaff)
                     .ThenBy(tp => tp.DraftRound)
                     .Select(tp => new PlayerDto()
                     {
@@ -337,19 +337,22 @@ public class TeamService
     private async Task ThrowIfDraftOver(int seasonID, CancellationToken ct)
     {
         if (await IsDraftOver(seasonID, ct))
-            throw new TeamServiceException(DraftOver);
+            throw new TeamServiceException(await CanDraftReopen(seasonID, ct) ? DraftOver : DraftOverForGood);
     }
 
-    /// <summary>What the draft board says once the draft is over.</summary>
+    /// <summary>What the draft board says once the draft is over, when unlocking the captains would reopen it.</summary>
     public const string DraftOver = "The draft is over, so the draft board no longer changes teams. A commissioner adds a player, takes one off or changes the captain on the team's page (Change roster). To fix a pick, unlock the captains first: that works until a game is reported or a roster is changed there";
 
-    public const string DraftOverForGood = DraftOver;
-
-    public Task<bool> CanDraftReopen(int seasonID, CancellationToken ct = default) => Task.FromResult(true);
+    /// <summary>What the draft board says once the draft is over for good (a game is reported, a roster was changed, or the season is from the archive): unlocking the captains doesn't reopen it.</summary>
+    public const string DraftOverForGood = "The draft is over for good, so the draft board no longer changes teams. A commissioner adds a player, takes one off or changes the captain on the team's page (Change roster)";
 
     /// <summary>Whether the season's draft is over now: the draft board is closed and staff change rosters instead (<see cref="RosterRules.DraftIsOverAsync"/>).</summary>
     public Task<bool> IsDraftOver(int seasonID, CancellationToken ct = default)
         => RosterRules.DraftIsOverAsync(_context, seasonID, _time.GetUtcNow().UtcDateTime, ct);
+
+    /// <summary>Whether the draft is over and unlocking the captains would reopen it: staff are told to do so only then (<see cref="RosterRules.UnlockingReopensAsync"/>).</summary>
+    public Task<bool> CanDraftReopen(int seasonID, CancellationToken ct = default)
+        => RosterRules.UnlockingReopensAsync(_context, seasonID, _time.GetUtcNow().UtcDateTime, ct);
 
     /// <summary>A person's name as the draft shows it (<see cref="GetTeams"/>, <see cref="UserNames.Pick"/>).</summary>
     private async Task<string> PersonName(int userID, CancellationToken ct)

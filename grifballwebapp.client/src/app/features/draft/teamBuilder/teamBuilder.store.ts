@@ -34,6 +34,7 @@ export class TeamBuilderStore {
   readonly captainLocked = signal(true);
   /** The draft is over (a game is reported, a roster was changed, or the captains are locked and everyone signed up is on a team): the board changes no team; staff change rosters on the team page. */
   readonly draftOver = signal(false);
+  /** Unlocking the captains would reopen the draft (it is over, with no game reported and no roster changed): staff are told to do it only then. */
   readonly canReopen = signal(false);
   readonly teams = signal<TeamResponseDto[]>([]);
   readonly playerPool = signal<TeamsPlayerDto[]>([]);
@@ -86,7 +87,11 @@ export class TeamBuilderStore {
           teams: part(this.draft.getTeams({ seasonID })),
           pool: part(this.draft.getPlayerPool({ seasonID })),
           locked: part(this.draft.areCaptainsLocked({ seasonID })),
-          over: part(this.draft.isDraftOver({ seasonID })),
+          // Whether unlocking would reopen it is asked only of a draft that is over
+          over: part(this.draft.isDraftOver({ seasonID }).pipe(
+            switchMap(over => over
+              ? this.draft.canDraftReopen({ seasonID }).pipe(catchError(() => of(false)), map(reopens => ({ over, reopens })))
+              : of({ over, reopens: false })))),
         }).pipe(whileCurrent(seasonID, this.shownSeasonID), map(snapshot => ({ ...snapshot, savesStarted, taken })));
       }),
       takeUntilDestroyed(),
@@ -110,8 +115,10 @@ export class TeamBuilderStore {
       }
       if (locked !== undefined)
         this.captainLocked.set(locked);
-      if (over !== undefined)
-        this.draftOver.set(over);
+      if (over !== undefined) {
+        this.draftOver.set(over.over);
+        this.canReopen.set(over.reopens);
+      }
       if (teams === undefined || pool === undefined || locked === undefined || over === undefined)
         this.snackBarService.open('Failed to load the draft', 'Close');
     });
@@ -132,6 +139,7 @@ export class TeamBuilderStore {
     this.state.set('loading');
     this.captainLocked.set(true);
     this.draftOver.set(false);
+    this.canReopen.set(false);
     if (seasonID === 0) {
       this.seasons.getCurrentSeasonId()
         .pipe(whileCurrent(seasonID, this.routeSeasonID))
@@ -181,6 +189,7 @@ export class TeamBuilderStore {
     this.state.set('loaded');
     this.captainLocked.set(draft.captainsLocked);
     this.draftOver.set(draft.draftOver);
+    this.canReopen.set(draft.canReopen);
     return true;
   }
 

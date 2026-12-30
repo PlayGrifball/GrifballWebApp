@@ -34,7 +34,12 @@ public class RosterCommandsHandler(DiscordCaller caller, CommandLookups lookups,
         var (since, unreadable) = Typed(joined);
         var added = since is { } time ? $"Added to the team, since {time.DiscordTimeEmbed()}." : Added;
         // A player who hadn't signed up is added all the same, and the reply says so
-        return Change(context, team, player, async (t, p) => await rosters.AddAsync(t, p, since) ? added : $"{added} {RosterService.NotSignedUp}", unreadable);
+        return Change(context, team, player, async (t, p) =>
+        {
+            var open = await rosters.DraftBoardIsOpenAsync(t);
+            var reply = await rosters.AddAsync(t, p, since) ? added : $"{added} {RosterService.NotSignedUp}";
+            return open ? $"{reply} {RosterService.ClosedTheBoard}" : reply;
+        }, unreadable);
     }
 
     /// <summary>Takes the player off, who left at <paramref name="left"/> (UTC, as typed) when given, else now.</summary>
@@ -44,13 +49,14 @@ public class RosterCommandsHandler(DiscordCaller caller, CommandLookups lookups,
         var removed = on is { } time ? $"Taken off the team, since {time.DiscordTimeEmbed()}. Their games for it before then still count for it." : Removed;
         return Change(context, team, player, async (t, p) =>
         {
+            var open = await rosters.DraftBoardIsOpenAsync(t);
             await rosters.RemoveAsync(t, p, reason switch
             {
                 RosterRemoveReason.QuitSeasonEarly => RosterLeave.QuitSeasonEarly,
                 RosterRemoveReason.Banned => RosterLeave.Banned,
                 _ => RosterLeave.RemovedByStaff,
             }, on);
-            return removed;
+            return open ? $"{removed} {RosterService.ClosedTheBoard}" : removed;
         }, unreadable);
     }
 
