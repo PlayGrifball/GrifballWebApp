@@ -6,11 +6,42 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace GrifballWebApp.Migrations.Postgres.Migrations;
 
 /// <inheritdoc />
-public partial class _20261230143832_AddBidDrafts : Migration
+public partial class _20261230183720_AddBidDrafts : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
     {
+        migrationBuilder.AddColumn<int>(
+            name: "DraftMoney",
+            schema: "Event",
+            table: "TeamsHistory",
+            type: "integer",
+            nullable: true);
+
+        migrationBuilder.AddColumn<bool>(
+            name: "DraftMoneyToCheck",
+            schema: "Event",
+            table: "TeamsHistory",
+            type: "boolean",
+            nullable: true);
+
+        migrationBuilder.AddColumn<int>(
+            name: "DraftMoney",
+            schema: "Event",
+            table: "Teams",
+            type: "integer",
+            nullable: true);
+
+        migrationBuilder.AddColumn<bool>(
+            name: "DraftMoneyToCheck",
+            schema: "Event",
+            table: "Teams",
+            type: "boolean",
+            nullable: false,
+            defaultValue: false);
+
+        migrationBuilder.Sql("CALL public.grif_refresh_versioning('\"Event\".\"Teams\"');");
+
         migrationBuilder.AddColumn<int>(
             name: "WinningBid",
             schema: "Event",
@@ -44,6 +75,22 @@ public partial class _20261230143832_AddBidDrafts : Migration
 
         migrationBuilder.Sql("CALL public.grif_refresh_versioning('\"Event\".\"Seasons\"');");
 
+        migrationBuilder.AddColumn<int>(
+            name: "WinningBid",
+            schema: "Event",
+            table: "FormerTeamPlayersHistory",
+            type: "integer",
+            nullable: true);
+
+        migrationBuilder.AddColumn<int>(
+            name: "WinningBid",
+            schema: "Event",
+            table: "FormerTeamPlayers",
+            type: "integer",
+            nullable: true);
+
+        migrationBuilder.Sql("CALL public.grif_refresh_versioning('\"Event\".\"FormerTeamPlayers\"');");
+
         migrationBuilder.CreateTable(
             name: "BidDraftPlayersHistory",
             schema: "Event",
@@ -73,7 +120,6 @@ public partial class _20261230143832_AddBidDrafts : Migration
                 MinimumBid = table.Column<int>(type: "integer", nullable: false),
                 MinimumRaise = table.Column<int>(type: "integer", nullable: false),
                 BidSeconds = table.Column<int>(type: "integer", nullable: false),
-                ExtraPicks = table.Column<int>(type: "integer", nullable: false),
                 BiddingEnded = table.Column<bool>(type: "boolean", nullable: false),
                 EndedByStaff = table.Column<bool>(type: "boolean", nullable: false),
                 PeriodEnd = table.Column<DateTime>(type: "timestamp with time zone", nullable: false, computedColumnSql: "'infinity'::timestamp with time zone", stored: true),
@@ -100,7 +146,6 @@ public partial class _20261230143832_AddBidDrafts : Migration
                 BiddingEnded = table.Column<bool>(type: "boolean", nullable: true),
                 Budget = table.Column<int>(type: "integer", nullable: true),
                 EndedByStaff = table.Column<bool>(type: "boolean", nullable: true),
-                ExtraPicks = table.Column<int>(type: "integer", nullable: true),
                 MinimumBid = table.Column<int>(type: "integer", nullable: true),
                 MinimumRaise = table.Column<int>(type: "integer", nullable: true),
                 PeriodEnd = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
@@ -224,6 +269,28 @@ public partial class _20261230143832_AddBidDrafts : Migration
             schema: "Event");
 
         migrationBuilder.DropColumn(
+            name: "DraftMoney",
+            schema: "Event",
+            table: "TeamsHistory");
+
+        migrationBuilder.DropColumn(
+            name: "DraftMoneyToCheck",
+            schema: "Event",
+            table: "TeamsHistory");
+
+        migrationBuilder.DropColumn(
+            name: "DraftMoney",
+            schema: "Event",
+            table: "Teams");
+
+        migrationBuilder.DropColumn(
+            name: "DraftMoneyToCheck",
+            schema: "Event",
+            table: "Teams");
+
+        migrationBuilder.Sql("CALL public.grif_refresh_versioning('\"Event\".\"Teams\"');");
+
+        migrationBuilder.DropColumn(
             name: "WinningBid",
             schema: "Event",
             table: "TeamPlayersHistory");
@@ -246,5 +313,17 @@ public partial class _20261230143832_AddBidDrafts : Migration
             table: "Seasons");
 
         migrationBuilder.Sql("CALL public.grif_refresh_versioning('\"Event\".\"Seasons\"');");
+
+        migrationBuilder.DropColumn(
+            name: "WinningBid",
+            schema: "Event",
+            table: "FormerTeamPlayersHistory");
+
+        migrationBuilder.DropColumn(
+            name: "WinningBid",
+            schema: "Event",
+            table: "FormerTeamPlayers");
+
+        migrationBuilder.Sql("CALL public.grif_refresh_versioning('\"Event\".\"FormerTeamPlayers\"');");
     }
 }

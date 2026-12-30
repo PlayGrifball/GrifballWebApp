@@ -6,11 +6,26 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace GrifballWebApp.Migrations.SqlServer.Migrations;
 
 /// <inheritdoc />
-public partial class _20261230143804_AddBidDrafts : Migration
+public partial class _20261230183651_AddBidDrafts : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
     {
+        migrationBuilder.AddColumn<int>(
+            name: "DraftMoney",
+            schema: "Event",
+            table: "Teams",
+            type: "int",
+            nullable: true);
+
+        migrationBuilder.AddColumn<bool>(
+            name: "DraftMoneyToCheck",
+            schema: "Event",
+            table: "Teams",
+            type: "bit",
+            nullable: false,
+            defaultValue: false);
+
         migrationBuilder.AddColumn<int>(
             name: "WinningBid",
             schema: "Event",
@@ -26,6 +41,13 @@ public partial class _20261230143804_AddBidDrafts : Migration
             nullable: false,
             defaultValue: 0);
 
+        migrationBuilder.AddColumn<int>(
+            name: "WinningBid",
+            schema: "Event",
+            table: "FormerTeamPlayers",
+            type: "int",
+            nullable: true);
+
         migrationBuilder.CreateTable(
             name: "BidDrafts",
             schema: "Event",
@@ -37,7 +59,6 @@ public partial class _20261230143804_AddBidDrafts : Migration
                 MinimumBid = table.Column<int>(type: "int", nullable: false),
                 MinimumRaise = table.Column<int>(type: "int", nullable: false),
                 BidSeconds = table.Column<int>(type: "int", nullable: false),
-                ExtraPicks = table.Column<int>(type: "int", nullable: false),
                 BiddingEnded = table.Column<bool>(type: "bit", nullable: false),
                 EndedByStaff = table.Column<bool>(type: "bit", nullable: false),
                 PeriodEnd = table.Column<DateTime>(type: "datetime2", nullable: false)
@@ -151,6 +172,16 @@ public partial class _20261230143804_AddBidDrafts : Migration
             .Annotation("SqlServer:TemporalPeriodStartColumnName", "PeriodStart");
 
         migrationBuilder.DropColumn(
+            name: "DraftMoney",
+            schema: "Event",
+            table: "Teams");
+
+        migrationBuilder.DropColumn(
+            name: "DraftMoneyToCheck",
+            schema: "Event",
+            table: "Teams");
+
+        migrationBuilder.DropColumn(
             name: "WinningBid",
             schema: "Event",
             table: "TeamPlayers");
@@ -159,5 +190,10 @@ public partial class _20261230143804_AddBidDrafts : Migration
             name: "DraftType",
             schema: "Event",
             table: "Seasons");
+
+        migrationBuilder.DropColumn(
+            name: "WinningBid",
+            schema: "Event",
+            table: "FormerTeamPlayers");
     }
 }

@@ -12,8 +12,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace GrifballWebApp.Migrations.SqlServer.Migrations;
 
 [DbContext(typeof(GrifballContext))]
-[Migration("20261230143804_AddBidDrafts")]
-partial class _20261230143804_AddBidDrafts
+[Migration("20261230183651_AddBidDrafts")]
+partial class _20261230183651_AddBidDrafts
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -2814,9 +2814,6 @@ partial class _20261230143804_AddBidDrafts
                 b.Property<bool>("EndedByStaff")
                     .HasColumnType("bit");
 
-                b.Property<int>("ExtraPicks")
-                    .HasColumnType("int");
-
                 b.Property<int>("MinimumBid")
                     .HasColumnType("int");
 
@@ -2959,6 +2956,9 @@ partial class _20261230143804_AddBidDrafts
                     .HasColumnType("int");
 
                 b.Property<int>("UserID")
+                    .HasColumnType("int");
+
+                b.Property<int?>("WinningBid")
                     .HasColumnType("int");
 
                 b.HasKey("FormerTeamPlayerID");
@@ -3879,6 +3879,48 @@ partial class _20261230143804_AddBidDrafts
                         }));
             });
 
+        modelBuilder.Entity("GrifballWebApp.Domain.League.SeasonRules", b =>
+            {
+                b.Property<int>("SeasonID")
+                    .HasColumnType("int");
+
+                b.Property<string>("Content")
+                    .IsRequired()
+                    .HasColumnType("nvarchar(max)");
+
+                b.Property<DateTime>("PeriodEnd")
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("datetime2")
+                    .HasColumnName("PeriodEnd");
+
+                b.Property<DateTime>("PeriodStart")
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("datetime2")
+                    .HasColumnName("PeriodStart");
+
+                b.Property<DateTime?>("PublishedAt")
+                    .HasColumnType("datetime2");
+
+                b.Property<Guid>("Version")
+                    .IsConcurrencyToken()
+                    .HasColumnType("uniqueidentifier");
+
+                b.HasKey("SeasonID");
+
+                b.ToTable("SeasonRules", "Event");
+
+                b.ToTable(tb => tb.IsTemporal(ttb =>
+                        {
+                            ttb.UseHistoryTable("SeasonRulesHistory", "Event");
+                            ttb
+                                .HasPeriodStart("PeriodStart")
+                                .HasColumnName("PeriodStart");
+                            ttb
+                                .HasPeriodEnd("PeriodEnd")
+                                .HasColumnName("PeriodEnd");
+                        }));
+            });
+
         modelBuilder.Entity("GrifballWebApp.Domain.League.SeasonSchedulingRules", b =>
             {
                 b.Property<int>("SeasonID")
@@ -4138,6 +4180,12 @@ partial class _20261230143804_AddBidDrafts
 
                 b.Property<int?>("CreatedByID")
                     .HasColumnType("int");
+
+                b.Property<int?>("DraftMoney")
+                    .HasColumnType("int");
+
+                b.Property<bool>("DraftMoneyToCheck")
+                    .HasColumnType("bit");
 
                 b.Property<DateTime>("ModifiedAt")
                     .HasColumnType("datetime2");
@@ -7449,6 +7497,15 @@ partial class _20261230143804_AddBidDrafts
                 b.Navigation("HomeTeam");
 
                 b.Navigation("Season");
+            });
+
+        modelBuilder.Entity("GrifballWebApp.Domain.League.SeasonRules", b =>
+            {
+                b.HasOne("GrifballWebApp.Domain.League.Season", null)
+                    .WithOne()
+                    .HasForeignKey("GrifballWebApp.Domain.League.SeasonRules", "SeasonID")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
             });
 
         modelBuilder.Entity("GrifballWebApp.Domain.League.SeasonSchedulingRules", b =>
