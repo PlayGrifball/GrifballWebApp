@@ -201,19 +201,6 @@ public class TeamRosterHistoryTests
     }
 
     [Test]
-    public void Draft_OfAPlayerWhoLeftATeam_CountsFromThePick()
-    {
-        _team.Draft(New, Later, leftATeam: true);
-
-        var row = _team.PlayerOf(New)!;
-        using (Assert.EnterMultipleScope())
-        {
-            Assert.That((row.JoinedBy, row.JoinedAt, row.DraftRound), Is.EqualTo(((RosterJoin?)RosterJoin.DraftedAfterLeaving, (DateTime?)Later, (int?)2)));
-            Assert.That(() => _team.Draft(7, leftATeam: true), Throws.ArgumentException, "It needs when");
-        }
-    }
-
-    [Test]
     public void TheDraftBoard_LeavesPlayersStaffAdded_AndTheirRoundsAlone()
     {
         _team.Join(New, RosterJoin.AddedByStaff, Later);

@@ -32,7 +32,7 @@ public class RemoveRosterPlayerRequestDto
 }
 
 /// <summary>
-/// A team's roster once its draft is over, for commissioners and sysadmins: adding a player, taking one off with a
+/// A team's roster once its draft is over or its season has started, for commissioners and sysadmins: adding a player, taking one off with a
 /// reason, changing the captain, and the changes made so far. Before then, the draft board (<see cref="TeamsController"/>).
 /// </summary>
 [ApiController]

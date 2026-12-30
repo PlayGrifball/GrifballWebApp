@@ -243,8 +243,8 @@ test('says the draft is over and lets nothing be dragged once it is', async ({ p
 
   await expect(page.getByText('The draft is over, so this board no longer changes any team.')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Teams & Rosters' }).last()).toHaveAttribute('href', `/season/${SEASON_ID}/teams`);
-  await drag(poolItem(page, 'Pool Blair'), playersArea(page, 'Blue Team'));
-
-  await expect.poll(() => poolNames(page)).toEqual(['Pool Alex', 'Pool Blair', 'Pool Casey']);
+  // The pool and the helper's suggested picks are not shown: no one picks next
+  await expect(page.getByRole('heading', { name: 'Draft Pool' })).toHaveCount(0);
+  await expect(poolItem(page, 'Pool Blair')).toHaveCount(0);
   expect(calls).toEqual([]);
 });

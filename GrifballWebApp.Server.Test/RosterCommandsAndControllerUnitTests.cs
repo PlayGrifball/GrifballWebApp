@@ -190,7 +190,6 @@ public class RosterCommandsAndControllerUnitTests : SqliteGrifballContextFixture
 
     [TestCase(RosterJoin.Traded, null, "Tucker traded to [Reds](https://grif.test/season/3/team/4)")]
     [TestCase(RosterJoin.AddedByStaff, null, "Tucker joined [Reds](https://grif.test/season/3/team/4)")]
-    [TestCase(RosterJoin.DraftedAfterLeaving, null, "Tucker drafted to [Reds](https://grif.test/season/3/team/4)")]
     [TestCase(null, RosterLeave.QuitSeasonEarly, "Tucker off [Reds](https://grif.test/season/3/team/4): quit the season early")]
     [TestCase(null, RosterLeave.Banned, "Tucker off [Reds](https://grif.test/season/3/team/4): banned")]
     [TestCase(null, RosterLeave.RemovedByStaff, "Tucker off [Reds](https://grif.test/season/3/team/4): removed by staff")]

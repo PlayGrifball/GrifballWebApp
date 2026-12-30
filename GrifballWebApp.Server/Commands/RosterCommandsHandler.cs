@@ -16,7 +16,7 @@ public enum RosterRemoveReason
 }
 
 /// <summary>
-/// /admin roster: a team's roster once its draft is over, as its page changes it (<see cref="RosterService"/>, whose
+/// /admin roster: a team's roster once its draft is over or its season has started, as its page changes it (<see cref="RosterService"/>, whose
 /// refusal is the reply). Commissioner or Sysadmin, as on the site; every reply ephemeral.
 /// </summary>
 public class RosterCommandsHandler(DiscordCaller caller, CommandLookups lookups, RosterService rosters)

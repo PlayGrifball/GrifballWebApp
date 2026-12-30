@@ -7,6 +7,10 @@
     <mat-radio-button value="captain" [disabled]="others.length === 0">Change the captain</mat-radio-button>
   </mat-radio-group>
 
+  @if (data.draftOpen && action() !== 'captain') {
+  <p class="hud-muted cr-warning" role="note">Players are still waiting to be picked. Adding or taking off a player here closes the draft board for good: picks and moves are made here after that.</p>
+  }
+
   @if (action() === 'add') {
   <p class="hud-muted">Not for a free agent or a substitute: they play the matches they are needed for, and are not on the team. Anyone with an account who is on no other team of the season can be added.</p>
   <mat-form-field appearance="outline">

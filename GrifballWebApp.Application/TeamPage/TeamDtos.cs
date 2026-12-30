@@ -16,8 +16,10 @@ public class TeamDto
     public required PlayerDto[] Players { get; set; }
     /// <summary>The players no longer on it, the last to leave first: one line for each time on the team.</summary>
     public FormerPlayerDto[] FormerPlayers { get; set; } = [];
-    /// <summary>Staff change its roster here: the season has started, or a game of it is reported. Before, on the draft board; never the archive's.</summary>
+    /// <summary>Staff change its roster here (Change roster) and players are traded: the season's draft is over, or the season has started. Never the archive's.</summary>
     public bool RosterOpen { get; set; }
+    /// <summary>The draft board still works for the season: its draft is not over. Staff are told that using Change roster closes it for good.</summary>
+    public bool DraftOpen { get; set; }
 }
 
 /// <summary>A time a player was on the team, now over, and why it ended: public, as is when.

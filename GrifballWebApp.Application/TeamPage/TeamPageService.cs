@@ -52,7 +52,8 @@ public class TeamPageService
             return null;
         // Counted as the standings count it
         var record = await _context.Teams.Where(x => x.TeamID == teamID).Select(TeamRecord.Of).FirstAsync(ct);
-        var season = (await SeasonInfoDto.LoadAsync(_context, [team.SeasonID], _time.GetUtcNow().UtcDateTime, ct))[team.SeasonID];
+        var now = _time.GetUtcNow().UtcDateTime;
+        var season = (await SeasonInfoDto.LoadAsync(_context, [team.SeasonID], now, ct))[team.SeasonID];
         return new TeamDto
         {
             TeamName = team.TeamName,
@@ -63,7 +64,8 @@ public class TeamPageService
             TBD = team.TBD,
             Titles = team.Titles,
             Players = RosterPlayer.ToPlayers(team.Players),
-            RosterOpen = await RosterRules.StaffMayChangeAsync(_context, team.SeasonID, _time.GetUtcNow().UtcDateTime, ct),
+            RosterOpen = await RosterRules.StaffMayChangeAsync(_context, team.SeasonID, now, ct),
+            DraftOpen = !season.IsHistorical && !await RosterRules.DraftIsOverAsync(_context, team.SeasonID, now, ct),
             FormerPlayers = [.. team.FormerPlayers.OrderByDescending(p => p.LeftAt).ThenBy(p => p.Gamertag)],
         };
     }

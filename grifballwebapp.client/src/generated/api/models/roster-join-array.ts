@@ -9,6 +9,5 @@ import { RosterJoin } from './roster-join';
 export const ROSTER_JOIN: RosterJoin[] = [
   'Drafted',
   'Traded',
-  'AddedByStaff',
-  'DraftedAfterLeaving'
+  'AddedByStaff'
 ];

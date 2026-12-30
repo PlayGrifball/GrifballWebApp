@@ -56,7 +56,7 @@ describe('TeamComponent', () => {
     players: [
       { teamPlayerID: 1, userID: 10, gamertag: 'Captain Grif', draftCaptainOrder: 1, draftRound: null, isCaptain: false, region: null, joinedAt: null, joinedBy: null },
       { teamPlayerID: 2, userID: 11, gamertag: 'Simmons', draftCaptainOrder: null, draftRound: 2, isCaptain: false, region: null, joinedAt: null, joinedBy: null },
-    ], formerPlayers: [], rosterOpen: true, recordFromSource: false, titles: []
+    ], formerPlayers: [], rosterOpen: true, draftOpen: false, recordFromSource: false, titles: []
   };
 
   const match = (overrides: Partial<MatchDto>): MatchDto => ({
@@ -431,7 +431,7 @@ describe('TeamComponent', () => {
     const url = 'https://docs.google.com/spreadsheets/d/x';
     const historical: TeamDto = {
       teamName: 'Relentless', wins: 9, losses: 1, tbd: 0, season: seasonInfo(2, { isHistorical: true, historicalSourceUrl: url }),
-      recordFromSource: true, titles: ['Pro'], formerPlayers: [], rosterOpen: false,
+      recordFromSource: true, titles: ['Pro'], formerPlayers: [], rosterOpen: false, draftOpen: false,
       players: [
         { teamPlayerID: 5, userID: 30, gamertag: 'Captain R', draftCaptainOrder: null, draftRound: null, isCaptain: true, region: null, joinedAt: null, joinedBy: null },
         { teamPlayerID: 6, userID: 31, gamertag: 'Runner', draftCaptainOrder: null, draftRound: null, isCaptain: false, region: null, joinedAt: null, joinedBy: null },

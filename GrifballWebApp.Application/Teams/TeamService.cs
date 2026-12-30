@@ -250,8 +250,7 @@ public class TeamService
         }
 
         // Always added at the end, or round 1 (a player on a team of the season was refused above)
-        var leftATeam = await _context.Teams.Where(t => t.SeasonID == dto.SeasonID).SelectMany(t => t.FormerPlayers).AnyAsync(p => p.UserID == dto.PersonID, ct);
-        team.Draft(dto.PersonID, _time.GetUtcNow().UtcDateTime, leftATeam);
+        team.Draft(dto.PersonID, _time.GetUtcNow().UtcDateTime);
 
         // The draft channel hears of it in the same transaction (the event's DraftDiscordPosts, before it commits)
         await _context.SaveChangesAsync(ct);
@@ -342,7 +341,7 @@ public class TeamService
     }
 
     /// <summary>What the draft board says once the draft is over.</summary>
-    public const string DraftOver = "The draft is over, so the draft board no longer changes teams. A commissioner adds a player, takes one off or changes the captain on the team's page (Change roster). To fix a pick, unlock the captains first: that works until the season starts, a game is reported or a roster is changed there";
+    public const string DraftOver = "The draft is over, so the draft board no longer changes teams. A commissioner adds a player, takes one off or changes the captain on the team's page (Change roster). To fix a pick, unlock the captains first: that works until a game is reported or a roster is changed there";
 
     /// <summary>Whether the season's draft is over now: the draft board is closed and staff change rosters instead (<see cref="RosterRules.DraftIsOverAsync"/>).</summary>
     public Task<bool> IsDraftOver(int seasonID, CancellationToken ct = default)

@@ -7,6 +7,11 @@ import { TeamPagePlayerDto } from '../models/team-page-player-dto';
 export interface TeamDto {
 
   /**
+   * The draft board still works for the season: its draft is not over. Staff are told that using Change roster closes it for good.
+   */
+  draftOpen: boolean;
+
+  /**
    * The players no longer on it, the last to leave first: one line for each time on the team.
    */
   formerPlayers: Array<FormerPlayerDto>;
@@ -19,7 +24,7 @@ export interface TeamDto {
   recordFromSource: boolean;
 
   /**
-   * Staff change its roster here: the season has started, or a game of it is reported. Before, on the draft board; never the archive's.
+   * Staff change its roster here (Change roster) and players are traded: the season's draft is over, or the season has started. Never the archive's.
    */
   rosterOpen: boolean;
 

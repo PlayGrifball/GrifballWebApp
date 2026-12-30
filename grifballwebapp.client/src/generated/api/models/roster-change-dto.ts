@@ -5,8 +5,8 @@ import { RosterJoin } from '../models/roster-join';
 import { RosterLeave } from '../models/roster-leave';
 
 /**
- * A player joining a team after the draft, or leaving it, as staff see it: with why they left, which the team's public
- * page doesn't say.
+ * A player joining a team after the draft, or leaving it, as staff see it, in the order they were made. The team's public
+ * page shows why those who left did, too.
  */
 export interface RosterChangeDto {
 

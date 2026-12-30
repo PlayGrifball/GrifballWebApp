@@ -22,7 +22,7 @@
   The draft is over, so this board no longer changes any team. A commissioner changes a roster on its team's page (Change roster) from the
   <a class="hud-text-link" [routerLink]="['/season', shownSeasonID(), 'teams']">Teams &amp; Rosters</a> page.
   @if (accountService.isEventOrganizer()) {
-  To fix a pick instead, unlock the captains: that works until the season starts, a game is reported or a roster is changed there.
+  To fix a pick instead, unlock the captains: that works until a game is reported or a roster is changed there.
   }
 </p>
 }
@@ -107,6 +107,7 @@
 
 </div>
 
+@if (!draftOver()) {
 <h2 class="hud-h2">Draft Pool</h2>
 
 @if (!draftSettled()) {
@@ -141,6 +142,7 @@
 
 @if (shownSeasonID() > 0 && draftLoaded()) {
 <app-draft-helper [seasonID]="shownSeasonID()" [draftKey]="draftKey()" />
+}
 }
 
 </div>

@@ -129,7 +129,7 @@ export class TeamComponent {
 
   /** The team's availability is shown to those signed in (its API is theirs alone); it says who may change it. */
   readonly signedIn = this.account.isLoggedIn;
-  /** Staff change the roster here while it is open to them (the server says: once the season has started, or a game of it is reported). */
+  /** Staff change the roster here while it is open to them (the server says: once its draft is over or the season has started). */
   readonly canChangeRoster = computed(() => this.account.isEventOrganizer() && (this.team()?.rosterOpen ?? false));
   displayedColumns: string[] = ['otherTeam', 'score', 'result', 'scheduledTime', 'matchPage'];
 

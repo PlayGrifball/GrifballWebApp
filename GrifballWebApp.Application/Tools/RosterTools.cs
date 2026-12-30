@@ -7,7 +7,7 @@ using GrifballWebApp.Domain.League;
 namespace GrifballWebApp.Application.Tools;
 
 /// <summary>
-/// Staff's changes of a team's roster once its draft is over, as the team page and /admin roster make them
+/// Staff's changes of a team's roster once its draft is over or its season has started, as the team page and /admin roster make them
 /// (<see cref="RosterService"/>). A refusal of the service (on another team, the captain) is the answer.
 /// </summary>
 public class RosterTools(ToolCaller caller, SeasonVisibility visibility, RosterService rosters)
@@ -34,7 +34,7 @@ public class RosterTools(ToolCaller caller, SeasonVisibility visibility, RosterS
         return done;
     };
 
-    [Description("Puts a player on a team's roster once its draft is over, as the team page does. Anyone with an account on no other team of the season: one who didn't sign up is added all the same, and the answer says so. Not for a free agent or a substitute: they play "
+    [Description("Puts a player on a team's roster once its draft is over or its season has started, as the team page does. Anyone with an account on no other team of the season: one who didn't sign up is added all the same, and the answer says so. Not for a free agent or a substitute: they play "
         + "the matches they are needed for and are never on a roster. A trade is not this either. Commissioners and sysadmins.")]
     [ToolRoles(SiteRoles.Commissioner, SiteRoles.Sysadmin)]
     public async Task<string> AddPlayerToRoster(
@@ -51,7 +51,7 @@ public class RosterTools(ToolCaller caller, SeasonVisibility visibility, RosterS
             : $"The player is on the team. {RosterService.NotSignedUp}");
     }
 
-    [Description("Takes a player off a team's roster once its draft is over, as the team page does. Their games for the team still count for it. "
+    [Description("Takes a player off a team's roster once its draft is over or its season has started, as the team page does. Their games for the team still count for it. "
         + "The captain can't be taken off: change the captain first (change_team_captain). Commissioners and sysadmins.")]
     [ToolRoles(SiteRoles.Commissioner, SiteRoles.Sysadmin)]
     public async Task<string> RemovePlayerFromRoster(
@@ -74,7 +74,7 @@ public class RosterTools(ToolCaller caller, SeasonVisibility visibility, RosterS
         return await Change(Answer(() => rosters.RemoveAsync(team, userID, why, leftAt, ct), "The player is off the team."));
     }
 
-    [Description("Makes another of a team's players its captain once its draft is over, as the team page does; the captain before stays on the team. "
+    [Description("Makes another of a team's players its captain once its draft is over or its season has started, as the team page does; the captain before stays on the team. "
         + "Commissioners and sysadmins.")]
     [ToolRoles(SiteRoles.Commissioner, SiteRoles.Sysadmin)]
     public async Task<string> ChangeTeamCaptain(

@@ -32,7 +32,7 @@ export class TeamBuilderStore {
   private readonly _shownSeasonID = signal(0);
   readonly shownSeasonID = this._shownSeasonID.asReadonly();
   readonly captainLocked = signal(true);
-  /** The draft is over (the season has started, a game is reported, or everyone signed up is on a team): the board changes no team; staff change rosters on the team page. */
+  /** The draft is over (a game is reported, a roster was changed, or the captains are locked and everyone signed up is on a team): the board changes no team; staff change rosters on the team page. */
   readonly draftOver = signal(false);
   readonly teams = signal<TeamResponseDto[]>([]);
   readonly playerPool = signal<TeamsPlayerDto[]>([]);

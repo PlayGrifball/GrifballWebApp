@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 namespace GrifballWebApp.Application.Teams;
 
 /// <summary>
-/// Staff's changes of a team's roster once its season's draft is over (<see cref="RosterRules"/>): a
+/// Staff's changes of a team's roster once its season's draft is over or the season has started (<see cref="RosterRules"/>): a
 /// player added (since an earlier time, for one who has played already), one taken off with a reason (and when, if earlier),
 /// another captain. The team page, /admin roster and the agents' tools all use it. Each keeps when and why (<see cref="Team.JoinSince"/>,
 /// <see cref="Team.LeaveOn"/>); a refusal is a <see cref="TeamServiceException"/>, its message for whoever asked. Before
@@ -112,7 +112,7 @@ public class RosterService(IApplicationDbContext context, IDatabaseLocks locks, 
         await context.SaveChangesAsync(ct);
         // Dated back, it can change whether this player was on the champions' team at its final: their title only, no one else's
         if (datedBack)
-            await new ChampionshipService(context, time).CorrectTitleOfAsync(seasonID, userID, ct);
+            await new ChampionshipService(context, time).CorrectTitleOfAsync(seasonID, team.TeamID, userID, ct);
         await transaction.CommitAsync(ct);
     }
 }

@@ -65,17 +65,17 @@ public class ChampionshipService
     }
 
     /// <summary>
-    /// A roster corrected with an earlier date (a join or a leave dated back) corrects <paramref name="userID"/>'s title and no one
-    /// else's: they hold it if they were on the champions' team when its final was played, and not if they weren't. The others who held
+    /// A roster of <paramref name="teamID"/> corrected with an earlier date (a join or a leave dated back) corrects <paramref name="userID"/>'s title
+    /// and no one else's, when that team is the champion (a change to another team says nothing of the title won with this one): they hold it if they were on the champions' team when its final was played, and not if they weren't. The others who held
     /// it keep it, whoever has joined or left since, and a title stays when the champion's roster is no longer the roster at the final
     /// (a merge that left someone's time on the team behind, a final decided before its scheduled time). Nothing without a decided
     /// bracket; a bracket whose champion holds no title yet is awarded from it (<see cref="AwardFromBracketAsync"/>). Saves.
     /// </summary>
-    public async Task<ChampionshipChanges?> CorrectTitleOfAsync(int seasonID, int userID, CancellationToken ct = default)
+    public async Task<ChampionshipChanges?> CorrectTitleOfAsync(int seasonID, int teamID, int userID, CancellationToken ct = default)
     {
         var bracket = await _context.SeasonMatches.AsNoTracking().Include(m => m.BracketMatch)
             .Where(m => m.SeasonID == seasonID && m.BracketMatch != null).ToListAsync(ct);
-        if (DecidingMatchOf(bracket) is not { WinnerTeamID: int champion } final)
+        if (DecidingMatchOf(bracket) is not { WinnerTeamID: int champion } final || champion != teamID)
             return null;
         var season = await _context.Seasons.WithChampionships().SingleAsync(s => s.SeasonID == seasonID, ct);
         if (season.IsImported)
@@ -84,7 +84,8 @@ public class ChampionshipService
         if (!season.IsChampion(team))
             return await AwardFromBracketAsync(seasonID, ct);
         var then = (await RosterAsync(champion, await PlayedAtAsync(final, ct), ct)).Find(m => m.UserID == userID);
-        var changes = season.CorrectTitleOf(userID, then!);
+        var captain = await _context.Teams.Where(t => t.TeamID == champion).Select(t => t.Captain != null ? (int?)t.Captain.UserID : null).FirstAsync(ct);
+        var changes = season.CorrectTitleOf(userID, then!, captain);
         await _context.SaveChangesAsync(ct);
         return changes;
     }
@@ -114,13 +115,15 @@ public class ChampionshipService
     }
 
     /// <summary>
-    /// When the match was played: its last game with a time, else its scheduled time; null when neither is known. Never later than now:
-    /// a final decided before its scheduled time (a forfeit, or games entered with no time) was played by now.
+    /// When the match was played: its last game with a time, else its scheduled time, or when it was decided (last changed) if that was before:
+    /// a final decided early (a forfeit, or games entered with no time) is judged by when it was decided. Null when none is known. Never later than now.
     /// </summary>
     private async Task<DateTime?> PlayedAtAsync(SeasonMatch match, CancellationToken ct)
     {
-        var at = (await _context.SeasonSeriesGames.Where(g => g.SeasonMatchID == match.SeasonMatchID)
-            .Select(g => g.Match != null ? g.Match.StartTime : g.RecordedGame!.PlayedAt).ToListAsync(ct)).Max() ?? match.ScheduledTime;
+        var played = (await _context.SeasonSeriesGames.Where(g => g.SeasonMatchID == match.SeasonMatchID)
+            .Select(g => g.Match != null ? g.Match.StartTime : g.RecordedGame!.PlayedAt).ToListAsync(ct)).Max();
+        // Decided before it was due: when it was decided
+        var at = played ?? (match.ScheduledTime is { } due && due > match.ModifiedAt ? match.ModifiedAt : match.ScheduledTime);
         var now = _time.GetUtcNow().UtcDateTime;
         return at > now ? now : at;
     }

@@ -353,9 +353,10 @@ public class Season : AuditableEntity
     /// A roster corrected with an earlier date changes whether one player was on the champions' team at its final: their title
     /// is given, or goes, and no one else's (a player who left after the final, or was merged, keeps theirs).
     /// <paramref name="onTheTeamThen"/>: the player as they were on the team at the final; null: they weren't. Nothing for a season with no
-    /// champion; an imported season keeps its record's titles: null.
+    /// champion; an imported season keeps its record's titles: null. The title always has a captain: when the correction leaves it with none, the
+    /// team's (<paramref name="captainUserID"/>) is flagged, if they hold it.
     /// </summary>
-    public ChampionshipChanges CorrectTitleOf(int userID, ChampionMember onTheTeamThen)
+    public ChampionshipChanges CorrectTitleOf(int userID, ChampionMember onTheTeamThen, int? captainUserID = null)
     {
         if (IsImported)
             return null;
@@ -369,6 +370,8 @@ public class Season : AuditableEntity
             if (held is null)
                 return new ChampionshipChanges(0, 0, 0);
             _playerChampionships.Remove(held);
+            titles.Remove(held);
+            KeepACaptain(titles, captainUserID);
             Raise(new SeasonChampionsChanged(this));
             return new ChampionshipChanges(0, 0, 1);
         }
@@ -376,10 +379,19 @@ public class Season : AuditableEntity
             return new ChampionshipChanges(0, 0, 0);
         var title = PlayerChampionship.Won(this, titles[0].Tier, userID);
         _playerChampionships.Add(title);
-        // Never the captain: the titles have theirs already
         title.HeldBy(titles[0].TeamID, GameVersionID, false, onTheTeamThen.Gamertag);
+        titles.Add(title);
+        KeepACaptain(titles, captainUserID);
         Raise(new SeasonChampionsChanged(this));
         return new ChampionshipChanges(1, 0, 0);
+    }
+
+    /// <summary>The title has a captain: the team's, if they hold it, when none of its holders is flagged.</summary>
+    private void KeepACaptain(List<PlayerChampionship> titles, int? captainUserID)
+    {
+        if (titles.Exists(c => c.IsCaptain) || titles.Find(c => c.UserID == captainUserID) is not { } captain)
+            return;
+        captain.HeldBy(captain.TeamID, GameVersionID, true, captain.GamertagUsed);
     }
 
     private List<PlayerChampionship> TitlesOfTier()
@@ -700,13 +712,13 @@ public class Season : AuditableEntity
     public static Expression<Func<Season, bool>> NotEndedAt(DateTime now) => s => now < s.SeasonEnd;
 
     /// <summary>
-    /// The seasons whose draft is over at <paramref name="now"/>, for queries: the season has started or a game of it is reported,
-    /// or before that, its captains are locked, the draft has begun and everyone who signed up is on a team. The one rule for it:
-    /// the draft board changes no team from then on, staff change rosters (and players are traded) from then on, and the team page
-    /// says so. A roster change staff made keeps it over (<c>RosterRules</c>), whoever signs up or leaves later.
+    /// The seasons whose draft is over at <paramref name="now"/>, for queries: a game of it is reported, or its captains are locked, the draft has
+    /// begun and everyone who signed up is on a team. The season's start alone doesn't end it: a draft still running keeps its board. Over, the
+    /// draft board changes no team (a roster change staff made, a trade or someone leaving keeps it over: <c>RosterRules</c>). Staff change rosters
+    /// (and players are traded) once the draft is over or the season has started (<see cref="StartedAt"/>): between the start and the first
+    /// change both can work, and one always does.
     /// </summary>
-    public static Expression<Func<Season, bool>> DraftOverAt(DateTime now) => s => s.SeasonStart <= now
-        || s.SeasonMatches.Any(m => m.SeriesGames.Count > 0)
+    public static Expression<Func<Season, bool>> DraftOverAt(DateTime now) => s => s.SeasonMatches.Any(m => m.SeriesGames.Count > 0)
         || (s.DraftStart <= now && s.CaptainsLocked && s.Teams.Any()
             && !s.SeasonSignups.Any(u => !s.Teams.Any(t => t.TeamPlayers.Any(p => p.UserID == u.UserID))));
 
