@@ -47,7 +47,7 @@ public class TeamPlayer : AuditableEntity
     public Team CaptainTeam { get; private set; }
     /// <summary>Where the player's team is among the season's captains (<see cref="Team.OrderCaptain"/>), for a captain.</summary>
     public int? DraftCaptainOrder { get; private set; }
-    /// <summary>The draft round the player was picked in (<see cref="Team.Draft"/>); null: not drafted (a captain, an import).</summary>
+    /// <summary>The draft round the player was picked in (<see cref="Team.Draft(int, DateTime?)"/>); null: not drafted (a captain, an import).</summary>
     public int? DraftRound { get; private set; }
     /// <summary>The pick's number in the whole draft, as an archived draft's board gives it (<see cref="Team.RecordArchivedDraft"/>);
     /// null: none given.</summary>

@@ -274,6 +274,7 @@ public class BidDraftPostsTests : SqliteContextFixture
         await Tell(_ace);
         await Send(_ace);
 
+        Assert.That(new DraftBidHandler(_discord, Options.Create(new DiscordOptions())).DeadLetterSkipsGroup, Is.False, "A later message says it all again");
         Assert.That(JsonSerializer.Serialize(_sent[0].Message.AllowedMentions), Is.EqualTo(JsonSerializer.Serialize(AllowedMentionsProperties.None)));
     }
 

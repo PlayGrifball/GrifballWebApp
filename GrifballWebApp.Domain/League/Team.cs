@@ -8,7 +8,7 @@ namespace GrifballWebApp.Domain.League;
 /// <summary>
 /// A season's team: the root of its roster (<see cref="TeamPlayers"/>, with its captain among them) and its timeslots
 /// (<see cref="TeamAvailability"/>), and of who was on it before (<see cref="FormerPlayers"/>). It begins one of two ways: the draft's (<see cref="Drafted"/>), a captain's team the
-/// draft fills (<see cref="Draft"/>, <see cref="MovePick"/>, <see cref="TradePick"/>), or the historical archive's
+/// draft fills (<see cref="Draft(int, DateTime?)"/>, <see cref="MovePick"/>, <see cref="TradePick"/>), or the historical archive's
 /// (<see cref="Imported"/>), whose roster and record the import keeps as the archive gives them (<see cref="AddPlayer"/>,
 /// <see cref="RecordArchive"/>). Once the draft is over players come and go through <see cref="Join"/> and <see cref="Leave"/>,
 /// which keep when and why. Nothing outside it sets its fields: only its own methods, and EF (which uses the private setters).

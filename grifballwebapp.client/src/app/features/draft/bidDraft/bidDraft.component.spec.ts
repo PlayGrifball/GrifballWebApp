@@ -334,6 +334,8 @@ describe('BidDraftComponent', () => {
     expect(says({ players: [{ ...board.players[0], teamID: 2 }] })).toBe('Blues leads on Ace now.');
     expect(says(blues({ placesLeft: 0 }))).toBe('Blues has no place left.');
     expect(says(blues({ highestNextBid: 90 }))).toBe('Blues can bid 90 at most now.');
+    says({ stage: 'Waiting' });
+    expect(fixture.componentInstance.question()!.problem).toBe('The bidding is paused.');
     says({ players: board.players.slice(1) });
     expect(el().querySelector('.question')).toBeNull();
     expect(fixture.componentInstance.question()).toBeNull();

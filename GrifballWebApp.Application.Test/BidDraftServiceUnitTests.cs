@@ -288,6 +288,21 @@ internal sealed class BidDraftServiceUnitTests : ApplicationDbContextTests
     }
 
     [Test]
+    public async Task Bid_WhoseTimeRunsOutWhileItWaitsForTheLock_IsRefused()
+    {
+        await StartDraft();
+        await Bid(CapA, P1, 100);
+        _time.Advance(TimeSpan.FromSeconds(299));
+        _locks.LockSeasonRowAsync(SeasonID, Arg.Any<CancellationToken>()).Returns(_ =>
+        {
+            _time.Advance(TimeSpan.FromSeconds(1));
+            return Task.CompletedTask;
+        });
+
+        Assert.That(await Refusal(() => Bid(CapB, P1, 200)), Is.EqualTo("The bidding on this player is over"));
+    }
+
+    [Test]
     public async Task Bid_ByStaffForACaptain_IsTheCaptains()
     {
         await StartDraft();

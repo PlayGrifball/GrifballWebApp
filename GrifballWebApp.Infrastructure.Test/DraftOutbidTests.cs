@@ -270,6 +270,18 @@ public class DraftOutbidTests : SqliteContextFixture
     }
 
     [Test]
+    public async Task ACaptainToldBefore_WhoLeadsAgain_HasTheirMessageSetRight_BesideTheOneOutbidNow()
+    {
+        await EarlierMessageAsync(_reds.Id);
+
+        await Outbox().EnqueueAsync(Context, _season.SeasonID, _player.Id, _bluesTeam.TeamID, _redsTeam.TeamID, CancellationToken.None);
+        await Context.SaveChangesAsync();
+
+        var queued = await Context.Outbox.AsNoTracking().Where(m => m.Kind == DraftOutbid.Kind && m.Status == OutboxStatus.Pending).Select(m => m.GroupKey).ToListAsync();
+        Assert.That(queued, Is.EquivalentTo(new[] { DraftOutbid.Group(_season.SeasonID, _player.Id, _blues.Id), DraftOutbid.Group(_season.SeasonID, _player.Id, _reds.Id) }));
+    }
+
+    [Test]
     public async Task AFirstBid_QueuesNothing_AndAnEndedBiddingQueuesOnlyForCaptainsAlreadyTold()
     {
         await Outbox().EnqueueAsync(Context, _season.SeasonID, _player.Id, previousTeamID: null, _bluesTeam.TeamID, CancellationToken.None);
