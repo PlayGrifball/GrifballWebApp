@@ -54,4 +54,5 @@
 <ng-template #text let-run><span [class.bold]="run.bold" [class.italic]="run.italic" [style.font-size]="run.fontSize" [style.font-family]="run.fontFamily">{{ run.text }}</span></ng-template>
 
 <!-- A heading's own link, for pointing at that part of the page -->
-<ng-template #anchor let-id><a class="anchor" [href]="'#' + id" aria-label="Link to this heading">#</a></ng-template>
+<ng-template #anchor let-id><!-- The page's own address with the fragment: a bare '#id' would follow the document's base address to the home page -->
+<a class="anchor" routerLink="." [fragment]="id" aria-label="Link to this heading">#</a></ng-template>

@@ -1,6 +1,6 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { EmbedProvider, parseDocument, RichTextBlock, RichTextInline, SiteCardKind } from '../richText';
 import { RichTextCardComponent } from '../richTextCard/richTextCard.component';
 import { RichTextEmbedComponent } from '../richTextEmbed/richTextEmbed.component';
@@ -61,13 +61,16 @@ export function headingSlug(text: string): string {
   return text.toLowerCase().normalize('NFKD').replace(/\p{M}+/gu, '').split(/[^\p{L}\p{N}]+/u).filter(word => word.length > 0).join('-');
 }
 
+/** What each heading's address starts with, so it can't be the address of anything else on the page (a form field, a section). */
+export const ANCHOR_PREFIX = 'section-';
+
 /** The blocks with each heading given an address of its own (the same text twice gets '-2', '-3'). */
 function withAnchors(blocks: Block[]): Block[] {
   const used = new Set<string>();
   return blocks.map(block => {
     if (block.kind !== 'text' || block.tag === 'p')
       return block;
-    const base = headingSlug(block.runs.map(run => run.text).join('')) || 'section';
+    const base = ANCHOR_PREFIX + (headingSlug(block.runs.map(run => run.text).join('')) || 'heading');
     let id = base;
     let n = 2;
     while (used.has(id))
@@ -80,7 +83,7 @@ function withAnchors(blocks: Block[]): Block[] {
 /** A post's rich text, drawn element by element from its document: never as HTML. */
 @Component({
   selector: 'app-rich-text-content',
-  imports: [NgTemplateOutlet, RichTextCardComponent, RichTextEmbedComponent],
+  imports: [NgTemplateOutlet, RouterLink, RichTextCardComponent, RichTextEmbedComponent],
   templateUrl: './richTextContent.component.html',
   styleUrl: './richTextContent.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

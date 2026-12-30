@@ -1,9 +1,11 @@
+import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { RouterTestingHarness } from '@angular/router/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RichTextDocument } from '../richText';
-import { headingSlug, RichTextContentComponent } from './richTextContent.component';
+import { ANCHOR_PREFIX, headingSlug, RichTextContentComponent } from './richTextContent.component';
 
 const document_: RichTextDocument = {
   type: 'doc',
@@ -170,10 +172,24 @@ describe('RichTextContentComponent', () => {
       await fixture.whenStable();
       element = fixture.nativeElement as HTMLElement;
 
-      expect([...element.querySelectorAll('h2, h3, h4')].map(h => h.id)).toEqual(['first-part', 'first-part-2', 'section']);
+      expect([...element.querySelectorAll('h2, h3, h4')].map(h => h.id)).toEqual(['section-first-part', 'section-first-part-2', 'section-heading']);
       expect(element.querySelector('p')!.hasAttribute('id')).toBeFalse();
-      expect(element.querySelector('h2 a.anchor')!.getAttribute('href')).toBe('#first-part');
+      expect(element.querySelector('h2 a.anchor')!.getAttribute('href')).toContain('#section-first-part');
     });
+  });
+
+  it("links a heading to the page it is on, not to the document's base address (the home page)", async () => {
+    @Component({ imports: [RichTextContentComponent], changeDetection: ChangeDetectionStrategy.OnPush, template: '<app-rich-text-content [content]="content" [anchors]="true" />' })
+    class Host {
+      readonly content = JSON.stringify({ type: 'doc', content: [{ type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'Part one' }] }] });
+    }
+    TestBed.configureTestingModule({ providers: [provideRouter([{ path: 'season/:id/rules', component: Host }]), provideHttpClient(), provideHttpClientTesting()] });
+
+    const harness = await RouterTestingHarness.create('/season/12/rules');
+    const anchor = (harness.routeNativeElement as HTMLElement).querySelector<HTMLAnchorElement>('h2 a.anchor')!;
+
+    expect(anchor.href).toBe(`${location.origin}/season/12/rules#${ANCHOR_PREFIX}part-one`);
+    expect((harness.routeNativeElement as HTMLElement).querySelector('h2')!.id).toBe(`${ANCHOR_PREFIX}part-one`);
   });
 
   it('makes an address of a heading by its words', () => {
