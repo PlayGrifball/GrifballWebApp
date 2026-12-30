@@ -173,12 +173,16 @@ describe('TeamBuilderComponent', () => {
     expect(el.querySelector('.draft-over a')!.getAttribute('href')).toBe('/season/5/teams');
     expect(el.querySelector('[role="status"]')!.textContent).toBe('The draft is over');
     expect([component.DisableDraggingTeams(), component.DisableDraggingPlayerFromTeam(), component.DisableDraggingPlayerFromPool({} as TeamsPlayerDto)]).toEqual([true, true, true]);
+    expect(el.textContent).withContext("the pool is no longer a place to pick from").not.toContain("Draft Pool");
+    expect(fixture.debugElement.query(By.directive(StubDraftHelper))).withContext("nor the helper's suggested picks").toBeNull();
   });
 
   it('says nothing of the draft being over while it is on', () => {
     fixture.detectChanges();
 
     expect((fixture.nativeElement as HTMLElement).querySelector('.draft-over')).toBeNull();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain("Draft Pool");
+    expect(fixture.debugElement.query(By.directive(StubDraftHelper))).not.toBeNull();
   });
 
   it('heads the page as the draft board, with one link back to the rosters page', () => {

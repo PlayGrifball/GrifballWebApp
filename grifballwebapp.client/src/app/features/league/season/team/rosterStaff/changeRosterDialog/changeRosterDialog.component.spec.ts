@@ -162,3 +162,36 @@ describe('ChangeRosterDialogComponent', () => {
     expect(dialogRef.close).toHaveBeenCalledOnceWith(false);
   });
 });
+
+describe('ChangeRosterDialogComponent, while the draft still has players without a team', () => {
+  let fixture: ComponentFixture<ChangeRosterDialogComponent>;
+  const el = () => fixture.nativeElement as HTMLElement;
+
+  async function open(draftOpen: boolean): Promise<void> {
+    await TestBed.configureTestingModule({
+      imports: [ChangeRosterDialogComponent],
+      providers: [
+        provideHttpClient(withXhr()), provideHttpClientTesting(), noMaterialAnimations,
+        { provide: MatDialogRef, useValue: jasmine.createSpyObj('MatDialogRef', ['close']) },
+        { provide: MAT_DIALOG_DATA, useValue: { teamID: 7, seasonID: 2, teamName: 'Reds', seasonStart: '2026-01-01T00:00:00Z', draftOpen, players: [] } },
+      ],
+    }).compileComponents();
+    fixture = TestBed.createComponent(ChangeRosterDialogComponent);
+    fixture.detectChanges();
+    TestBed.inject(HttpTestingController).expectOne('/api/seasons/2/draft/player-pool').flush([]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+  }
+
+  it('says, before saving, that changing the roster closes the draft board for good', async () => {
+    await open(true);
+
+    expect(el().querySelector('.cr-warning')!.textContent).toContain('closes the draft board for good');
+  });
+
+  it('says nothing of it once the draft is over', async () => {
+    await open(false);
+
+    expect(el().querySelector('.cr-warning')).toBeNull();
+  });
+});

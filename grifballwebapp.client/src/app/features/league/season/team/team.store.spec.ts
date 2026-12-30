@@ -124,7 +124,7 @@ describe('TeamStore', () => {
     await settle();
     const renamed = { ...team, teamName: 'Red Rampage' } as TeamDto;
 
-    expect(live.watching.map(w => w.topics)).toEqual([['team:7'], ['teams:2']]);
+    expect(live.watching.map(w => w.topics)).toEqual([['team:7'], ['teams:2', 'draft:2']]);
     live.send({ topic: 'team:7', data: { teamID: 8, team: renamed, matches: [match], playerStats: [] } });
     expect(store.team()).toEqual(team);
     live.send({ topic: 'team:7', data: { teamID: 7, team: renamed, matches: [match], playerStats: [] } });
@@ -179,5 +179,27 @@ describe('TeamStore', () => {
     http.expectOne('/api/teams/7/matches').flush([]);
     await settle();
     expect(store.team()!.titles).toEqual(['Gold']);
+  });
+
+  it("reads the team again when its season's draft changes: a game reported, the captains locked, a signup, another team's pick", async () => {
+    store.teamID.use(signal(7));
+    store.seasonID.use(signal(2));
+    TestBed.tick();
+    http.expectOne('/api/teams/7').flush(team);
+    http.expectOne('/api/teams/7/matches').flush([]);
+    await settle();
+    jasmine.clock().install();
+    spyOn(Math, 'random').and.returnValue(0);
+    try {
+      live.send({ topic: 'draft:2', data: { seasonID: 2, teams: [], pool: [], captainsLocked: true, draftOver: true } });
+      jasmine.clock().tick(LIVE_RELOAD_MS);
+    } finally {
+      jasmine.clock().uninstall();
+    }
+    TestBed.tick();
+    http.expectOne('/api/teams/7').flush({ ...team, rosterOpen: true });
+    http.expectOne('/api/teams/7/matches').flush([]);
+    await settle();
+    expect(store.team()!.rosterOpen).toBeTrue();
   });
 });

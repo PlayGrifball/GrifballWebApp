@@ -399,7 +399,7 @@ internal sealed class LiveUpdatesUnitTests : ApplicationDbContextTests
         yield return Case(new SeasonMatchResultChanged(match), "seasons season:5 bracket:5 teams:5 seasonmatch:11 team:3 team:4");
         yield return Case(new SeasonMatchDecided(match, SeasonMatchDecision.Games), "seasons season:5 bracket:5 teams:5 seasonmatch:11 team:3 team:4");
         yield return Case(new SeasonMatchReopened(match), "seasons season:5 bracket:5 teams:5 seasonmatch:11 team:3 team:4");
-        yield return Case(new SeriesGamesChanged(match), "seasons season:5 bracket:5 teams:5 seasonmatch:11 team:3 team:4");
+        yield return Case(new SeriesGamesChanged(match), "seasons season:5 bracket:5 teams:5 seasonmatch:11 team:3 team:4 draft:5");
 
         // Its signups, reschedules, VODs, stats and schedules
         yield return Case(new PlayerSignedUp(signup), "signups:5 draft:5 season:5 player:7");

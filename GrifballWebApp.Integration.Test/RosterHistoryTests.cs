@@ -724,13 +724,13 @@ public class RosterHistoryTests
 
     private Task<bool> DraftIsOver(DateTime at) => RosterRules.DraftIsOverAsync(_context, SeasonID, at);
 
-    /// <summary>The captains locked and someone signed up with no team yet: the draft is on, before the season starts.</summary>
-    private async Task<(TeamService Draft, RosterService Staff, FakeTimeProvider Time, User Waiting, int Captain, int Commissioner)> TheDraftIsOn()
+    /// <summary>The captains locked and someone signed up with no team yet: the draft is on, before the season starts (or after, <paramref name="seasonStarted"/>).</summary>
+    private async Task<(TeamService Draft, RosterService Staff, FakeTimeProvider Time, User Waiting, int Captain, int Commissioner)> TheDraftIsOn(bool seasonStarted = false)
     {
         var captain = await UserOf(101);
         await _rosters.ChangeCaptainAsync(Home, captain);
         _context.ChangeTracker.Clear();
-        var time = new FakeTimeProvider(BeforeTheSeason);
+        var time = seasonStarted ? _time : new FakeTimeProvider(BeforeTheSeason);
         var season = await _context.Seasons.SingleAsync(s => s.SeasonID == SeasonID);
         season.LockCaptains(true);
         var waiting = await _context.AddUser("waiting");
@@ -752,9 +752,14 @@ public class RosterHistoryTests
         (await _context.Seasons.SingleAsync(s => s.SeasonID == SeasonID)).LockCaptains(false);
         await _context.SaveChangesAsync();
         states.Add(("the captains are unlocked", await DraftIsOver(early)));
-        states.Add(("the season has started", await DraftIsOver(Now)));
+        states.Add(("the season has started, the captains unlocked", await DraftIsOver(Now)));
+        var open = (Before: await RosterRules.StaffMayChangeAsync(_context, SeasonID, early), Started: await RosterRules.StaffMayChangeAsync(_context, SeasonID, Now));
 
-        Assert.That(states, Is.EqualTo(new[] { ("someone has no team", false), ("everyone is on a team", true), ("the captains are unlocked", false), ("the season has started", true) }));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(states, Is.EqualTo(new[] { ("someone has no team", false), ("everyone is on a team", true), ("the captains are unlocked", false), ("the season has started, the captains unlocked", false) }), "The date alone doesn't end a draft");
+            Assert.That(open, Is.EqualTo((false, true)), "Change roster opens with the draft being over or the season's start");
+        }
     }
 
     [Test]
@@ -786,6 +791,105 @@ public class RosterHistoryTests
         }
     }
 
+
+    [Test]
+    public async Task ADraftStillRunning_WhenTheSeasonStarts_KeepsItsBoard_UntilTheFirstChangeRoster()
+    {
+        var (draft, staff, time, waiting, captain, commissioner) = await TheDraftIsOn(seasonStarted: true);
+        var page = () => new TeamPageService(_context, time).GetAsync(Home);
+        var newcomer = await _context.AddUser("newcomer");
+        var late = await _context.AddUser("late");
+        _context.SeasonSignups.Add(SeasonSignup.Seed(SeasonID, late.Id, timestamp: new DateTime(2024, 12, 2)));
+        await _context.SaveChangesAsync();
+        var both = (Roster: (await page())!.RosterOpen, Over: await draft.IsDraftOver(SeasonID));
+
+        await draft.AddPlayerToTeam(new AddPlayerToTeamRequestDto { SeasonID = SeasonID, CaptainID = captain, PersonID = waiting.Id }, commissioner);
+        await staff.AddAsync(Home, newcomer.Id);
+        var refused = await Assert.ThrowsAsync<TeamServiceException>(() => draft.AddPlayerToTeam(new AddPlayerToTeamRequestDto { SeasonID = SeasonID, CaptainID = captain, PersonID = late.Id }, commissioner));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(both, Is.EqualTo((true, false)), "Both places work, the draft not being over");
+            Assert.That(refused!.Message, Is.EqualTo(TeamService.DraftOver), "The first use of Change roster closed the board for good");
+        }
+    }
+
+    [Test]
+    public async Task ASeasonWithNoCaptainsYet_ThoughItsStartHasPassed_StillHasItsBoard()
+    {
+        var season = await _context.AddSeason("Tournament");
+        var captain = await _context.AddUser("tournament captain");
+        await _context.AddSignup(season, captain);
+        var draft = new TeamService(_context, new ContextDatabaseLocks(_context), _time);
+
+        var teamName = await draft.AddCaptain(new CaptainPlacementDto { SeasonID = season.SeasonID, PersonID = captain.Id, OrderNumber = 1 }, resortOnly: false);
+
+        Assert.That(teamName, Is.Not.Null);
+    }
+
+    [Test]
+    public async Task ALateSignup_AfterTheLastPick_MayBeDraftedOnTheBoard_BeforeTheSeasonStartsAndAnyRosterChange()
+    {
+        var (draft, staff, time, waiting, captain, commissioner) = await TheDraftIsOn();
+        var early = time.GetUtcNow().UtcDateTime;
+        await draft.AddPlayerToTeam(new AddPlayerToTeamRequestDto { SeasonID = SeasonID, CaptainID = captain, PersonID = waiting.Id }, commissioner);
+        var late = await _context.AddUser("late");
+        _context.SeasonSignups.Add(SeasonSignup.Seed(SeasonID, late.Id, timestamp: new DateTime(2024, 12, 2)));
+        await _context.SaveChangesAsync();
+        var newcomer = await _context.AddUser("newcomer");
+
+        var over = await DraftIsOver(early);
+        var staffRefused = await Assert.ThrowsAsync<TeamServiceException>(() => staff.AddAsync(Home, newcomer.Id));
+        await draft.AddPlayerToTeam(new AddPlayerToTeamRequestDto { SeasonID = SeasonID, CaptainID = captain, PersonID = late.Id }, commissioner);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(over, Is.False, "The draft is back on: the board is the one place that works");
+            Assert.That(staffRefused!.Message, Does.StartWith("The draft isn't over yet"));
+            Assert.That(await DraftIsOver(early), Is.True, "And over again once they are picked");
+        }
+    }
+
+    [Test]
+    public async Task ADatedChange_OnATeamThatDidNotWinIt_TakesNoTitle()
+    {
+        await MakeItTheFinal();
+        for (var game = 0; game < 3; game++)
+            await Play();
+        // A title the champions' team B won, held by one now on team A (a merge without Transfer Team Players)
+        var onAway = await UserOf(SeasonMatchTestData.AwayXbox[1]);
+        var season = await _context.Seasons.WithChampionships().SingleAsync(s => s.SeasonID == SeasonID);
+        season.MergeTitles(await UserOf(Mover), onAway);
+        await _context.SaveChangesAsync();
+        _context.ChangeTracker.Clear();
+        var holders = await TitleHolders();
+
+        await _rosters.RemoveAsync(Away, onAway, RosterLeave.QuitSeasonEarly, Now.AddHours(-2));
+        _context.ChangeTracker.Clear();
+
+        Assert.That(await TitleHolders(), Is.EqualTo(holders), "Nothing changed about the team that won it");
+    }
+
+    [Test]
+    public async Task ACorrectedTitle_AlwaysHasACaptain_TheTeamsIfTheyHoldIt()
+    {
+        var oldCaptain = await UserOf(101);
+        await _rosters.ChangeCaptainAsync(Home, oldCaptain);
+        await MakeItTheFinal();
+        var before = Now;
+        NextDay();
+        for (var game = 0; game < 3; game++)
+            await Play();
+        // The captain quit before the final, which was not recorded: another captains the team, and the old one goes with a date
+        var next = await UserOf(102);
+        await _rosters.ChangeCaptainAsync(Home, next);
+        _context.ChangeTracker.Clear();
+
+        await _rosters.RemoveAsync(Home, oldCaptain, RosterLeave.QuitSeasonEarly, before);
+        _context.ChangeTracker.Clear();
+
+        Assert.That(await _context.Seasons.SelectMany(s => s.PlayerChampionships).Where(c => c.IsCaptain).Select(c => c.UserID).ToListAsync(), Is.EqualTo(new List<int> { next }));
+    }
     [Test]
     public async Task APlayerAdded_WhoDidNotSignUp_IsAddedAllTheSame_AndTheReplySaysSo()
     {
