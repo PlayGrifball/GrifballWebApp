@@ -296,9 +296,9 @@ describe('SignupsComponent', () => {
       click('Withdraw');
       await render();
       expect(api.withdrawSignupByStaff).not.toHaveBeenCalled();
-      expect((fixture.nativeElement as HTMLElement).textContent).toContain('Withdraw Ana?');
+      expect((fixture.nativeElement as HTMLElement).textContent).toContain('Withdraw?');
 
-      click('Yes, withdraw');
+      click('Yes');
       await render();
       expect(api.withdrawSignupByStaff).toHaveBeenCalledOnceWith({ seasonID: 3, userID: 7 });
     });

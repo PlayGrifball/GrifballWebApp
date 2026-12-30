@@ -15,6 +15,8 @@ public class SignupsService
     private readonly TimeProvider _time;
     private readonly IDatabaseLocks? _locks;
 
+    /// <param name="grifballContext">The database.</param>
+    /// <param name="time">The clock (the system's when none).</param>
     /// <param name="locks">Staff's changes take the season's draft lock with it, as the draft's own changes do (none: nothing is locked, for a caller with no draft to race).</param>
     public SignupsService(IApplicationDbContext grifballContext, TimeProvider? time = null, IDatabaseLocks? locks = null)
     {

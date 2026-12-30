@@ -81,8 +81,8 @@
     <td mat-cell *matCellDef="let row">
       <div class="signup-actions">
       @if (confirming() === row.userID) {
-      <span class="signup-confirm">Withdraw {{row.personName}}?</span>
-      <button type="button" class="hud-cell-btn" (click)="withdraw(row.userID)">Yes, withdraw</button>
+      <span class="signup-confirm">Withdraw?</span>
+      <button type="button" class="hud-cell-btn" (click)="withdraw(row.userID)" [attr.aria-label]="'Yes, withdraw the signup of ' + row.personName">Yes</button>
       <button type="button" class="hud-cell-btn" (click)="confirming.set(null)">No</button>
       } @else {
       <button type="button" class="hud-cell-btn" (click)="openForm(row)" [attr.aria-label]="'Correct the signup of ' + row.personName">Correct</button>
