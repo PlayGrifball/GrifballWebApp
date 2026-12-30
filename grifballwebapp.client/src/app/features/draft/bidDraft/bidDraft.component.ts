@@ -70,9 +70,10 @@ export class BidDraftComponent {
   private readonly typed = signal<ReadonlyMap<number, number | null>>(new Map());
   /**
    * The player whose bid the viewer is at (its box or its button), and the number it had when they came to it. Once their bid is
-   * `sent`, the next board (it was refused, or they were outbid) gives the number to hold from then on.
+   * `sent`, the number waits for its answer: a board where the player's highest bid is no longer `seen` (what it was when the
+   * bid went out) gives the number to hold from then on, a board about other players does not.
    */
-  private readonly held = linkedSignal<BidDraftDto, { personID: number, amount: number, sent: boolean } | null>({
+  private readonly held = linkedSignal<BidDraftDto, { personID: number, amount: number, sent: boolean, seen: number | null } | null>({
     source: () => this.board(),
     computation: (board, previous) => {
       const held = previous?.value;
@@ -80,7 +81,7 @@ export class BidDraftComponent {
       // No box any more (they lead on the player, or can't bid): they are not at it
       if (!player || untracked(() => this.cannotBid(player)))
         return null;
-      return held.sent ? { ...held, amount: player.lowestBid, sent: false } : held;
+      return held.sent && player.highestBid !== held.seen ? { ...held, amount: player.lowestBid, sent: false } : held;
     },
   });
 
@@ -137,7 +138,7 @@ export class BidDraftComponent {
   /** The viewer came to a player's bid (from its box to its button is no news). */
   hold(player: BidPlayerDto): void {
     if (this.held()?.personID !== player.personID)
-      this.held.set({ personID: player.personID, amount: player.lowestBid, sent: false });
+      this.held.set({ personID: player.personID, amount: player.lowestBid, sent: false, seen: null });
   }
 
   /** They left it: the number follows the bids again, unless one was typed. */
@@ -146,10 +147,10 @@ export class BidDraftComponent {
       this.held.set(null);
   }
 
-  /** What was typed for a player goes: their bid of `amount` is sent. It stays in the box they are still at until the next board. */
+  /** What was typed for a player goes: their bid of `amount` is sent. It stays in the box they are still at until the answer: a board where this player's highest bid changed. */
   private forget(player: BidPlayerDto, amount: number): void {
     this.typed.update(typed => new Map([...typed].filter(([personID]) => personID !== player.personID)));
-    this.held.update(held => held?.personID === player.personID ? { ...held, amount, sent: true } : held);
+    this.held.update(held => held?.personID === player.personID ? { ...held, amount, sent: true, seen: player.highestBid } : held);
   }
 
   /** Why the viewer's team can't bid on the player now; empty: it can. */
