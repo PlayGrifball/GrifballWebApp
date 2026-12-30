@@ -8,6 +8,7 @@ import { ClipsFile, REPLAY_SCENE, ReplayScene } from './replayScene';
 import { onPhone, phoneCopy } from '../../players';
 import { WeaponClass } from './replayAnimation';
 import { ReplayChoicesComponent } from './replayChoices.component';
+import { ReplayClipCanvas } from './replayClipCanvas';
 import { ReplayClips } from './replayClips';
 import { ReplayClipsComponent } from './replayClips.component';
 import { ReplayFeedComponent } from './replayFeed.component';
@@ -16,6 +17,7 @@ import { ReplayFlight } from './replayFlight';
 import { ReplayIconComponent } from './replayIcon.component';
 import { ReplayLightComponent } from './replayLight.component';
 import { ReplayPlayback, ReplayView } from './replayPlayback';
+import { ReplayMedalFeed } from './replayMedalFeed';
 import { ReplayRosterComponent } from './replayRoster.component';
 import { ReplayStageComponent } from './replayStage.component';
 import { hasThrusters } from './replayThruster';
@@ -51,7 +53,7 @@ const maxClipTries = 10;
     '[style.--team-second]': '`var(--hud-${teamHues[1]})`',
     '[style.--team-second-text]': '`var(--hud-${teamHues[1]}-text)`',
   },
-  providers: [MatchReplayStore, ReplayPlayback, ReplayHearing, ReplayClips, { provide: ReplayFlight, useFactory: () => new ReplayFlight(!prefersStill()) }],
+  providers: [MatchReplayStore, ReplayPlayback, ReplayHearing, ReplayMedalFeed, ReplayClipCanvas, ReplayClips, { provide: ReplayFlight, useFactory: () => new ReplayFlight(!prefersStill()) }],
 })
 export class MatchReplayComponent {
   protected readonly teamHues = teamHues;

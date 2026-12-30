@@ -3,6 +3,6 @@
 # by that repository's release v<version>. The Dockerfile downloads it from there and checks it against the sha256 below.
 # To update: change version and put the lines of the release's SHA256SUMS here (film-replay-<arch> as <arch> <sha256>).
 # A new version reads every saved film again: the film job decodes the films the decoder in use hasn't tried.
-# version: 0.2.5
-aarch64 da34b2d788fe372085be22c9cdc7a203f3fe1d1baf72091891ad7793e9a402cc
-x86_64 4d40f71c28919aab01b2abfc7b78f0f5a97d6a11a7dea00b703f6c54be2b1431
+# version: 0.2.6
+aarch64 c506bff64c53d6bd0ffcb98ad1c01c192846e488ad400dc406a14ad3f24e85f4
+x86_64 6e01c82e197de6b2513112b147bcd07af33fc1aaf1902f61bcf9ed2f0f113a11
