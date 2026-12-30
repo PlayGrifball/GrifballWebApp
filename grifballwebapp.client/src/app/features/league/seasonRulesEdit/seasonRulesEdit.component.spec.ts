@@ -174,4 +174,65 @@ describe('SeasonRulesEditComponent', () => {
     expect(component.canLeave()).toBeFalse();
     expect(confirm).toHaveBeenCalledTimes(1);
   });
+
+  it('asks before a copy replaces the text written here, and copies when the writer agrees', async () => {
+    await open(draft);
+    chooseOption(fixture, element().querySelector('mat-select')!, 'Older season');
+    const confirm = spyOn(window, 'confirm').and.returnValues(false, true);
+
+    component.copy();
+    http.expectNone('/api/seasons/12/rules/copy');
+    component.copy();
+    http.expectOne('/api/seasons/12/rules/copy').flush({ ...draft, content: text('Copied'), version: 'v8' });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(element().querySelector('.ProseMirror')!.textContent).toBe('Copied');
+  });
+
+  it('copies nothing until a season to copy from is chosen', async () => {
+    await open(none);
+
+    component.copy();
+
+    expect(http.match('/api/seasons/12/rules/copy')).toEqual([]);
+  });
+
+  it('starts over when the route moves to another season', async () => {
+    await open(draft);
+    component.contentChanged(text('Changed'));
+    expect(component.unsaved()).toBeTrue();
+
+    fixture.componentRef.setInput('seasonID', 9);
+    fixture.detectChanges();
+    http.expectOne('/api/seasons/9/rules').flush({ ...none, seasonID: 9 });
+    http.expectOne('/api/seasons/9/settings').flush(season(9, 'Older season'));
+    http.expectOne('/api/seasons/settings').flush([season(12, 'Test season'), season(9, 'Older season')]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(component.unsaved()).toBeFalse();
+    expect(element().querySelector('.rules-status')!.textContent).toContain('Nothing is written yet');
+  });
+
+  it('stops the tab from closing over unsaved writing, and lets it close otherwise', async () => {
+    await open(draft);
+    const event = new Event('beforeunload', { cancelable: true }) as BeforeUnloadEvent;
+
+    component.beforeUnload(event);
+    expect(event.defaultPrevented).toBeFalse();
+    component.contentChanged(text('Changed'));
+    component.beforeUnload(event);
+
+    expect(event.defaultPrevented).toBeTrue();
+  });
+
+  it('leaves when the writer says so, even with unsaved writing', async () => {
+    await open(draft);
+    component.contentChanged(text('Changed'));
+    spyOn(window, 'confirm').and.returnValue(true);
+
+    expect(component.canLeave()).toBeTrue();
+  });
 });

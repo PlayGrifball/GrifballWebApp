@@ -93,4 +93,44 @@ public class RichTextMarkdownUnitTests
 
         Assert.That(RichTextMarkdown.From(content), Is.EqualTo("## a b\n\n- one two"));
     }
+
+    [Test]
+    public void AHeading_WithoutAUsableLevel_IsTheFirstLevel()
+    {
+        var content = Doc("{\"type\":\"heading\",\"content\":[" + Text("a") + "]},"
+            + "{\"type\":\"heading\",\"attrs\":{\"level\":\"big\"},\"content\":[" + Text("b") + "]},"
+            + "{\"type\":\"heading\",\"attrs\":{},\"content\":[" + Text("c") + "]}");
+
+        Assert.That(RichTextMarkdown.From(content), Is.EqualTo("# a\n\n# b\n\n# c"));
+    }
+
+    [Test]
+    public void TheSitesCards_ArePlacedByKind_AndOneWithoutAnIdOrKindStillReads()
+    {
+        var content = Doc("{\"type\":\"siteCard\",\"attrs\":{\"kind\":\"player\",\"id\":5}},"
+            + "{\"type\":\"siteCard\",\"attrs\":{\"kind\":\"match\",\"id\":7}},"
+            + "{\"type\":\"siteCard\",\"attrs\":{\"kind\":\"season\",\"id\":\"x\"}},"
+            + "{\"type\":\"siteCard\",\"attrs\":{\"kind\":\"other\",\"id\":2}},"
+            + "{\"type\":\"siteCard\"}");
+
+        Assert.That(RichTextMarkdown.From(content, "https://grif.test"), Is.EqualTo("[Player 5](https://grif.test/profile/5)\n\n[Match 7](https://grif.test/seasonmatch/7)\n\n[Season 0](https://grif.test/season/0)\n\n[other 2]\n\n[ 0]"));
+    }
+
+    [Test]
+    public void AnImage_WithoutAnAlt_AndTextWithoutText_AreLeftBare()
+    {
+        var content = Doc("{\"type\":\"image\",\"attrs\":{\"alt\":\"\"}}," + Paragraph("{\"type\":\"text\"}," + Text("kept")));
+
+        Assert.That(RichTextMarkdown.From(content), Is.EqualTo("[Image]\n\nkept"));
+    }
+
+    [Test]
+    public void Marks_ThatCannotApply_LeaveTheTextAlone()
+    {
+        var spaces = Text(" ", "{\"type\":\"bold\"}");
+        var noAddress = Text("plain", "{\"type\":\"link\",\"attrs\":{}},{\"type\":\"underline\"}");
+        var notAList = "{\"type\":\"text\",\"text\":\"as is\",\"marks\":{}}";
+
+        Assert.That(RichTextMarkdown.From(Doc(Paragraph(Text("a") + "," + spaces + "," + Text("b")) + "," + Paragraph(noAddress) + "," + Paragraph(notAList))), Is.EqualTo("a b\n\nplain\n\nas is"));
+    }
 }

@@ -126,3 +126,23 @@ describe('SeasonRulesEditStore', () => {
     expect(url).toBe('/api/blog/images/x');
   });
 });
+
+describe('SeasonRulesEditStore with the seasons list failing', () => {
+  it('offers no other seasons to copy from, and still loads the rules', async () => {
+    TestBed.configureTestingModule({ providers: [SeasonRulesEditStore, provideHttpClient(withXhr()), provideHttpClientTesting(),
+      { provide: LiveService, useValue: { watch: () => () => undefined } }] });
+    const store = TestBed.inject(SeasonRulesEditStore);
+    const http = TestBed.inject(HttpTestingController);
+    const app = TestBed.inject(ApplicationRef);
+    TestBed.runInInjectionContext(() => store.seasonID.use(signal(12)));
+    app.tick();
+    http.expectOne('/api/seasons/12/rules').flush(none);
+    http.expectOne('/api/seasons/12/settings').flush({ seasonID: 12, seasonName: 'Test season' } as SeasonDto);
+    http.expectOne('/api/seasons/settings').flush('', { status: 500, statusText: 'Server Error' });
+    await app.whenStable();
+
+    expect(store.otherSeasons()).toEqual([]);
+    expect(store.rules()).toEqual(none);
+    http.verify();
+  });
+});
