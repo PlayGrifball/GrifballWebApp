@@ -23,7 +23,7 @@
     @for (player of outbid(); track player.personID) {
     <li>
       <span><strong>Outbid on {{ player.name }}</strong>: {{ player.highestBid }} by {{ teams().get(player.teamID ?? 0)?.teamName }}, {{ left(player) }} left</span>
-      <button mat-button type="button" [attr.aria-label]="'Go to ' + player.name" (click)="goTo(player)">Go to card</button>
+      <button mat-button type="button" [attr.aria-label]="'Go to card of ' + player.name" (click)="goTo(player)">Go to card</button>
       <button mat-button type="button" [attr.aria-label]="'Dismiss the notice about ' + player.name" (click)="dismiss(player)">Dismiss</button>
     </li>
     }
@@ -90,12 +90,12 @@
       <button mat-flat-button type="button" [disabled]="amount(player) === null" [attr.aria-label]="'Bid on ' + player.name" (click)="bid(player)">Bid</button>
       }
       @if (isStaff() && player.highestBid !== null) {
-      <button mat-button type="button" [attr.aria-label]="'Take the bid on ' + player.name + ' away'" (click)="removeBid(player)">Take away</button>
+      <button mat-button type="button" [attr.aria-label]="'Take away the bid on ' + player.name" (click)="removeBid(player)">Take away</button>
       }
     </div>
     } @else if (isStaff() && player.highestBid !== null) {
     <div class="act">
-      <button mat-button type="button" [attr.aria-label]="'Take the bid on ' + player.name + ' away'" (click)="removeBid(player)">Take away</button>
+      <button mat-button type="button" [attr.aria-label]="'Take away the bid on ' + player.name" (click)="removeBid(player)">Take away</button>
     </div>
     }
   </li>

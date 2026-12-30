@@ -175,7 +175,9 @@ export class BidDraftComponent {
 
   /** The viewer came to a player's bid (from its box to its button is no news). */
   hold(player: BidPlayerDto): void {
-    if (this.held()?.personID !== player.personID)
+    if (this.sentFromTheQuestion?.personID === player.personID)
+      this.held.set(this.sentFromTheQuestion);
+    else if (this.held()?.personID !== player.personID)
       this.held.set({ personID: player.personID, amount: player.lowestBid, sent: false, seen: null });
   }
 
@@ -220,11 +222,21 @@ export class BidDraftComponent {
     const question = this.question();
     if (!question || question.problem)
       return;
+    const { player, amount } = question;
     this.asking.set(null);
-    this.store.bid(question.player.personID, question.amount, question.captainID);
-    this.forget(question.player, question.amount);
-    this.focusAfterRender(`input[data-player="${question.player.personID}"]`);
+    this.store.bid(player.personID, amount, question.captainID);
+    this.forget(player, amount);
+    // The question's button goes with its focus, which lets the number go: it is the box, got focus again, that holds it
+    const sent = { personID: player.personID, amount, sent: true, seen: player.highestBid };
+    this.sentFromTheQuestion = sent;
+    afterNextRender(() => {
+      this.host.nativeElement.querySelector<HTMLElement>(`input[data-player="${player.personID}"]`)?.focus();
+      this.sentFromTheQuestion = null;
+    }, { injector: this.injector });
   }
+
+  /** The bid just sent from a question, for the box to hold when it has the focus back. */
+  private sentFromTheQuestion: { personID: number, amount: number, sent: boolean, seen: number | null } | null = null;
 
   /** The question's answer is no: the number stays in the box. */
   cancel(): void {

@@ -103,9 +103,11 @@ describe('BidDraftComponent', () => {
     outbid(board);
 
     click('Bid on Ace');
-    confirm('Ace');
 
-    expect(store.bid).toHaveBeenCalledOnceWith(11, 120, 2);
+    // 120 can't win any more: the question says so, and nothing is sent
+    expect(text(row('Ace'))).toContain('Ace is at 200 now: the lowest bid is 210.');
+    expect(el().querySelector<HTMLButtonElement>('button[aria-label="Confirm bid on Ace"]')!.disabled).toBeTrue();
+    expect(store.bid).not.toHaveBeenCalled();
   });
 
   it('leaves the box as it is typed in, whoever bids meanwhile', () => {
@@ -234,7 +236,7 @@ describe('BidDraftComponent', () => {
 
   it('lets staff bid for the captain they choose, and take a bid away', () => {
     render(bidDraft(), 99, true);
-    click("Take the bid on Ace away");
+    click("Take away the bid on Ace");
     expect(el().querySelector('input[type=number]')).toBeNull();
 
     chooseOption(fixture, el().querySelector('mat-select')!, 'Blues');
@@ -344,7 +346,7 @@ describe('BidDraftComponent', () => {
     fixture.detectChanges();
 
     const notice = el().querySelector('.outbid[role=alert]')!;
-    expect(text(notice)).toContain('Outbid on Ace: 150 by Reds,');
+    expect(text(notice)).toContain('Outbid on Ace : 150 by Reds, ');
     click('Dismiss the notice about Ace');
     expect(el().querySelector('.outbid')).toBeNull();
   });
@@ -429,7 +431,7 @@ describe('BidDraftComponent', () => {
 
     TestBed.resetTestingModule();
     render(paused, 99, true);
-    click('Take the bid on Ace away');
+    click('Take away the bid on Ace');
     expect(store.removeBid).toHaveBeenCalledOnceWith(11);
   });
 
