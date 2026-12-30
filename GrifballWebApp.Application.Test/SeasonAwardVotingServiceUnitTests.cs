@@ -204,7 +204,7 @@ internal sealed class SeasonAwardVotingServiceUnitTests : ApplicationDbContextTe
         await OpenAsync();
         var awards = new SeasonAwardService(Context, new GrifballWebApp.Application.Stats.SeasonStatsService(Context, _time), _locks);
 
-        var refused = Assert.ThrowsAsync<SeasonRefusedException>(() => awards.GiveAsync(1, new SeasonAwardRequestDto { Name = "mvp", Winners = [new SeasonAwardWinnerRequestDto { UserID = 1 }] }));
+        var refused = await Assert.ThrowsAsync<SeasonRefusedException>(() => awards.GiveAsync(1, new SeasonAwardRequestDto { Name = "mvp", Winners = [new SeasonAwardWinnerRequestDto { UserID = 1 }] }));
 
         Assert.That(refused!.Message, Does.Contain("already"));
     }
