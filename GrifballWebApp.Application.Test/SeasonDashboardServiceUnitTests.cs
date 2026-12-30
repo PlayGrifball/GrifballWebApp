@@ -13,6 +13,8 @@ namespace GrifballWebApp.Application.Test;
 internal sealed class SeasonDashboardServiceUnitTests : ApplicationDbContextTests
 {
     private const string OnATeam = "Everyone who signed up is on a team";
+    private const string RulesPublished = "Rules published";
+    private const string RulesText = """{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Test text"}]}]}""";
     private static readonly DateTime Now = DateTime.UtcNow;
     private static readonly string[] LatestFirst = ["Next", "Running", "Ended"];
 
@@ -142,7 +144,7 @@ internal sealed class SeasonDashboardServiceUnitTests : ApplicationDbContextTest
             Assert.That(season!.Stage, Is.EqualTo(SeasonStage.Drafting));
             Assert.That(Checks(season), Is.EqualTo(new[]
             {
-                ("At least 2 captains added", true, (string?)null), ("Captains locked", true, null), (OnATeam, false, "1 without a team"),
+                ("At least 2 captains added", true, (string?)null), ("Captains locked", true, null), (OnATeam, false, "1 without a team"), (RulesPublished, false, null),
             }));
         }
     }
@@ -162,9 +164,9 @@ internal sealed class SeasonDashboardServiceUnitTests : ApplicationDbContextTest
         using (Assert.EnterMultipleScope())
         {
             Assert.That(before!.Stage, Is.EqualTo(SeasonStage.RegularSeason));
-            Assert.That(Checks(before)[^1], Is.EqualTo(("Matches created", false, (string?)null)), "no times asked for before there are matches");
-            Assert.That(Checks(played)[^1], Is.EqualTo(("Playoff bracket created", false, (string?)null)));
-            Assert.That(Checks(untimed)[^1], Is.EqualTo(("Every match has a time", false, (string?)"1 without a time")));
+            Assert.That(Checks(before)[^2], Is.EqualTo(("Matches created", false, (string?)null)), "no times asked for before there are matches");
+            Assert.That(Checks(played)[^2], Is.EqualTo(("Playoff bracket created", false, (string?)null)));
+            Assert.That(Checks(untimed)[^2], Is.EqualTo(("Every match has a time", false, (string?)"1 without a time")));
             Assert.That((untimed!.DecidedMatchCount, untimed.MatchCount), Is.EqualTo((1, 2)));
         }
     }
@@ -180,7 +182,7 @@ internal sealed class SeasonDashboardServiceUnitTests : ApplicationDbContextTest
         using (Assert.EnterMultipleScope())
         {
             Assert.That(season!.Stage, Is.EqualTo(SeasonStage.Playoffs));
-            Assert.That(Checks(season), Is.EqualTo(new[] { ("Bracket seeded", false, (string?)"1 not seeded") }));
+            Assert.That(Checks(season), Is.EqualTo(new[] { ("Bracket seeded", false, (string?)"1 not seeded"), (RulesPublished, false, null) }));
         }
     }
 
@@ -189,7 +191,35 @@ internal sealed class SeasonDashboardServiceUnitTests : ApplicationDbContextTest
     {
         await AddSeason(-20, format: SeasonFormat.Tournament);
 
-        Assert.That(Checks(await Get()), Is.EqualTo(new[] { (OnATeam, true, (string?)null), ("Bracket created", false, null) }));
+        Assert.That(Checks(await Get()), Is.EqualTo(new[] { (OnATeam, true, (string?)null), ("Bracket created", false, null), (RulesPublished, false, null) }));
+    }
+
+    [Test]
+    public async Task RulesPublished_IsAskedFor_FromSignupsOpenOn_AndDoneOnceTheyArePublished()
+    {
+        var upcoming = await AddSeason(20, "Upcoming");
+        var open = await AddSeason(5, "Open");
+        var upcomingChecks = Checks(await Get(upcoming.SeasonID));
+        var withoutRules = Checks(await Get(open.SeasonID));
+        var rules = SeasonRules.Draft(open.SeasonID, RulesText);
+        Context.SeasonRules.Add(rules);
+        await Context.SaveChangesAsync();
+        var draft = Checks(await Get(open.SeasonID));
+        rules.Publish(Now);
+        await Context.SaveChangesAsync();
+        var published = Checks(await Get(open.SeasonID));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(upcomingChecks.Select(c => c.Item1), Does.Not.Contain(RulesPublished), "Not before signups open");
+            Assert.That(withoutRules[^1], Is.EqualTo((RulesPublished, false, (string?)null)));
+            Assert.That(draft[^1], Is.EqualTo((RulesPublished, false, (string?)null)), "A draft is not published");
+            Assert.That(published[^1], Is.EqualTo((RulesPublished, true, (string?)null)));
+            Assert.That((await Get(open.SeasonID))!.Checklist[^1].Link, Is.EqualTo($"/seasonRulesEdit/{open.SeasonID}"));
+            Assert.That(published[^1].Item1, Is.EqualTo(RulesPublished));
+            Assert.That(withoutRules.Count(c => c.Item1 == RulesPublished), Is.EqualTo(1));
+            Assert.That((await Get(open.SeasonID))!.Checklist.Where(c => c.Optional).Select(c => c.Title), Is.EqualTo(new[] { RulesPublished }), "The only optional item");
+        }
     }
 
     private async Task<Team> AddTeamOf(Season season, string name, params string[] players)

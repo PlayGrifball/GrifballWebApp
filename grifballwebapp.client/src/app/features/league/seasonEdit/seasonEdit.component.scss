@@ -1,3 +1,13 @@
 :host {
   display: block;
 }
+
+.copy-rules-warning {
+  margin: 8px 0;
+  padding: 8px 12px;
+  border-left: 3px solid var(--hud-accent);
+}
+
+.copy-rules-note {
+  margin: 4px 0 0;
+}

@@ -606,6 +606,7 @@ public class GrifToolsTests
             Assert.That(GrifTools.RolesByName["pull_xbox_account_games"], Is.EquivalentTo(Pullers));
             Assert.That(GrifTools.RolesByName["get_commissioner_dashboard"], Is.EquivalentTo(Staff));
             Assert.That(GrifTools.RolesByName["decide_reschedule"], Is.EquivalentTo(Staff));
+            Assert.That(GrifTools.RolesByName["publish_season_rules"], Is.EquivalentTo(Staff));
             Assert.That(GrifTools.RolesByName["forfeit_season_match"], Is.EquivalentTo(Staff));
             Assert.That(GrifTools.RolesByName["decide_gamertag_claim"], Is.EquivalentTo(SysadminOnly));
             Assert.That(GrifTools.RolesByName["list_pending_gamertag_claims"], Is.EquivalentTo(SysadminOnly));

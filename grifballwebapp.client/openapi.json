@@ -10994,6 +10994,370 @@
         ]
       }
     },
+    "/seasons/{seasonID}/rules": {
+      "get": {
+        "tags": [
+          "SeasonRules"
+        ],
+        "summary": "A season's rules: the published ones, and for staff a draft too. No rules to show is a 200 with no content, not a 404, so\na season's page can say there are none yet.",
+        "operationId": "GetSeasonRules",
+        "parameters": [
+          {
+            "name": "seasonID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeasonRulesDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "SeasonRules"
+        ],
+        "summary": "Saves a season's rules: a new draft, or the text over the rules there. Staff only.",
+        "operationId": "WriteSeasonRules",
+        "parameters": [
+          {
+            "name": "seasonID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/SaveSeasonRulesRequest"
+                  }
+                ],
+                "description": "What staff save of a season's rules."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeasonRulesDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/seasons/{seasonID}/rules/publish": {
+      "post": {
+        "tags": [
+          "SeasonRules"
+        ],
+        "summary": "Shows a season's rules to everyone. Staff only.",
+        "operationId": "PublishSeasonRules",
+        "parameters": [
+          {
+            "name": "seasonID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/SeasonRulesVersionRequest"
+                  }
+                ],
+                "description": "What staff publish or unpublish a season's rules at."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeasonRulesDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/seasons/{seasonID}/rules/unpublish": {
+      "post": {
+        "tags": [
+          "SeasonRules"
+        ],
+        "summary": "Takes a season's rules back to a draft only staff see. Staff only.",
+        "operationId": "UnpublishSeasonRules",
+        "parameters": [
+          {
+            "name": "seasonID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/SeasonRulesVersionRequest"
+                  }
+                ],
+                "description": "What staff publish or unpublish a season's rules at."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeasonRulesDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/seasons/{seasonID}/rules/copy": {
+      "post": {
+        "tags": [
+          "SeasonRules"
+        ],
+        "summary": "Starts a season's rules from another season's: a copy of the text as an unpublished draft, in place of any the season has.\nEditing one never changes the other. Staff only.",
+        "operationId": "CopySeasonRules",
+        "parameters": [
+          {
+            "name": "seasonID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/CopySeasonRulesRequest"
+                  }
+                ],
+                "description": "Where staff start a season's rules from."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeasonRulesDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
     "/medals/refresh": {
       "post": {
         "tags": [
@@ -16403,6 +16767,28 @@
           }
         },
         "additionalProperties": false
+      },
+      "CopySeasonRulesRequest": {
+        "required": [
+          "fromSeasonID",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "fromSeasonID": {
+            "type": "integer",
+            "description": "The season whose rules are copied.",
+            "format": "int32"
+          },
+          "version": {
+            "type": "string",
+            "description": "The version of this season's own rules that the copy replaces; null when it has none.",
+            "format": "uuid",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "Where staff start a season's rules from."
       },
       "CourtModelQueueItemDto": {
         "required": [
@@ -23532,6 +23918,28 @@
         "additionalProperties": false,
         "description": "What staff give to make or change a Late League event."
       },
+      "SaveSeasonRulesRequest": {
+        "required": [
+          "content",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "content": {
+            "type": "string",
+            "description": "The rich text, a JSON document as GrifballWebApp.Application.Rules.SeasonRulesDto.Content.",
+            "nullable": true
+          },
+          "version": {
+            "type": "string",
+            "description": "The version the text was written from (GrifballWebApp.Application.Rules.SeasonRulesDto.Version); null when there were no rules yet.",
+            "format": "uuid",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "What staff save of a season's rules."
+      },
       "ScheduleConflict": {
         "required": [
           "kind",
@@ -23916,6 +24324,7 @@
           "detail",
           "done",
           "link",
+          "optional",
           "title"
         ],
         "type": "object",
@@ -23934,6 +24343,10 @@
           "link": {
             "type": "string",
             "description": "The site's page where it is done (\"/season/12/draft\")."
+          },
+          "optional": {
+            "type": "boolean",
+            "description": "Nice to have, not needed: the page doesn't ask for it as it does the rest (the rules, which the league has none of to start)."
           }
         },
         "additionalProperties": false,
@@ -24035,6 +24448,7 @@
         "required": [
           "copyAvailability",
           "copyFromSeasonID",
+          "copyRules",
           "copySignups",
           "copyTeams",
           "division",
@@ -24043,6 +24457,7 @@
           "gameVersionID",
           "leagueID",
           "publicAt",
+          "replaceRules",
           "seasonEnd",
           "seasonID",
           "seasonName",
@@ -24131,6 +24546,14 @@
           },
           "copyTeams": {
             "type": "boolean"
+          },
+          "copyRules": {
+            "type": "boolean",
+            "description": "Also start the season's rules text from GrifballWebApp.Application.EventOrganizer.SeasonDto.CopyFromSeasonID's: a copy as an unpublished draft, in place of any it has."
+          },
+          "replaceRules": {
+            "type": "boolean",
+            "description": "Allows GrifballWebApp.Application.EventOrganizer.SeasonDto.CopyRules to replace rules the season already has (published or not) with the copy, a draft. Without it, a season with rules refuses the copy: nothing is replaced by accident."
           }
         },
         "additionalProperties": false
@@ -24978,6 +25401,61 @@
         "additionalProperties": false,
         "description": "A season named in a list (the seasons a user played), with what its link needs."
       },
+      "SeasonRulesDto": {
+        "required": [
+          "content",
+          "isPublished",
+          "publishedAt",
+          "seasonID",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "seasonID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "content": {
+            "type": "string",
+            "description": "The rules, a rich text JSON document; null when the reader sees none: none were written, or they aren't published and the reader isn't staff.",
+            "nullable": true
+          },
+          "isPublished": {
+            "type": "boolean",
+            "description": "Whether everyone can read them. A draft is shown to staff alone."
+          },
+          "publishedAt": {
+            "type": "string",
+            "description": "When they were published (UTC); null for a draft or none.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "version": {
+            "type": "string",
+            "description": "Which version of the rules this is, for staff to send back with a save: it changes with every change, so a save of an older\nversion is refused (409). Null when the reader sees none.",
+            "format": "uuid",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "A season's rules as a reader sees them."
+      },
+      "SeasonRulesVersionRequest": {
+        "required": [
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string",
+            "description": "The version the page showed (GrifballWebApp.Application.Rules.SeasonRulesDto.Version).",
+            "format": "uuid",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "What staff publish or unpublish a season's rules at."
+      },
       "SeasonSchedulingRulesDto": {
         "required": [
           "maxConcurrentMatches",
@@ -25077,6 +25555,7 @@
           "gameVersionName",
           "gameVersionSlug",
           "hasEnded",
+          "hasRules",
           "historicalSourceLinks",
           "historicalSourceUrl",
           "isHistorical",
@@ -25200,6 +25679,10 @@
           "playerStatCount": {
             "type": "integer",
             "format": "int32"
+          },
+          "hasRules": {
+            "type": "boolean",
+            "description": "Whether the season has published rules: its rules tab shows."
           },
           "champions": {
             "type": "array",
@@ -28587,6 +29070,9 @@
     },
     {
       "name": "SeasonMatch"
+    },
+    {
+      "name": "SeasonRules"
     },
     {
       "name": "Seed"

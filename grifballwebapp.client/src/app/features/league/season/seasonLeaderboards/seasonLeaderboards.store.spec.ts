@@ -13,6 +13,7 @@ function summaryDto(id: number, changes: Partial<SeasonSummaryDto> = {}): Season
   return {
     ...seasonInfo(id, { hasEnded: true }),
     teamCount: 4,
+    hasRules: false,
     signupCount: 0,
     matchCount: 6,
     bracketMatchCount: 3,

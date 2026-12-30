@@ -26,8 +26,8 @@ agents' tools use too):
 
 | Purpose | Commands | Season |
 |---|---|---|
-| Current | `/season info\|standings\|schedule\|stats\|grades\|bracket`, `/admin bracket seed` | The running one, else the one that ended last, else the next to start |
-| Upcoming | `/season signups\|draft`, `/signup`, `/availability show`, `/admin draft` | The next to start, else the running one, else the one that ended last |
+| Current | `/season info\|standings\|schedule\|stats\|grades\|bracket\|rules`, `/admin bracket seed` | The running one, else the one that ended last, else the next to start |
+| Upcoming | `/season signups\|draft`, `/signup`, `/availability show`, `/admin draft`, `/admin rules` | The next to start, else the running one, else the one that ended last |
 | Active | `/admin schedule show\|run`, `/admin dashboard` | The running one, else the next to start, else the one that ended last |
 
 **A season not announced yet** (it hasn't started and its `PublicAt` hasn't passed) is a commissioner's and sysadmin's
@@ -49,7 +49,7 @@ test sends every registered command and fails one whose first answer isn't a def
 
 | Command | What it shows |
 |---|---|
-| `/season list\|info\|standings\|schedule\|stats\|grades\|signups\|bracket\|draft` | A season's pages; with no season named, the one its purpose means (see above) |
+| `/season list\|info\|standings\|schedule\|stats\|grades\|signups\|bracket\|rules\|draft` | A season's pages; with no season named, the one its purpose means (see above) |
 | `/team info\|roster\|history\|matches\|vods` | A team's page |
 | `/player profile\|stats\|commendations\|history\|vods` | A player's profile; with no player named, the caller's own (needs their gamertag) |
 | `/matches` | An Xbox account's recent Halo matches as the site saved them (the agents' `get_recent_games`); with no gamertag, the caller's own. It pulls nothing from Halo: `/player pull` does |
@@ -84,6 +84,7 @@ test sends every registered command and fails one whose first answer isn't a def
 |---|---|
 | `/admin dashboard\|overdue`, `/reschedule pending\|decide` | Commissioner or Sysadmin. `dashboard` is the site's Commissioner Dashboard for a `season`: its stage and counts, what waits for staff, and what the season still needs, each linked to its page |
 | `/admin match report\|forfeit\|undo\|time` | Commissioner or Sysadmin |
+| `/admin rules publish\|unpublish` | Commissioner or Sysadmin. Shows a season's rules to everyone, or takes them back to a draft. The text is written on the site ([season rules](season-rules.md)); `/season rules` shows the published text, a long one cut with a link |
 | `/admin season generate`, `/admin bracket create\|seed`, `/admin draft lock\|unlock` | Commissioner or Sysadmin. Generate and create name their season and are refused once a match is played (on the site too): they replace the matches |
 | `/admin schedule show\|run\|apply` | Commissioner or Sysadmin |
 | `/admin roster add\|remove\|captain` | Commissioner or Sysadmin. A `team`'s roster once its draft is over or its season has started, as its page changes it: add a `player` (anyone with an account on no other team of the season; one who didn't sign up is added all the same, and the reply says so; not a free agent or a substitute; `joined`, in UTC, for one who has played for the team already: their games since then count for it), take one off with a `reason` (quit the season early, banned, removed by staff; `left`, in UTC, for one who left earlier), or make another of its players captain. The captain can't be taken off. Their games for the team still count for it. While players are still waiting to be picked, adding or taking off a player closes the draft board for good: the description says so and the reply says so when it did. Unlocking the captains announces a paused draft only when it would reopen the board (no game reported, no roster changed). The agents' `add_player_to_roster`, `remove_player_from_roster` and `change_team_captain` |

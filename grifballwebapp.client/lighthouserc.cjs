@@ -48,6 +48,9 @@ const publicPages = [
   '/season/12/teams',
   '/season/12/team/1',
   '/season/12/playergrades',
+  // A season's rules, and one with none yet
+  '/season/12/rules',
+  '/season/13/rules',
   '/seasonmatch/31',
   // A reported game's details
   '/match/0f8fad5b-d9cb-469f-a165-70867728950e',
@@ -95,6 +98,7 @@ const signedInPages = [
   '/seasonEdit/0',
   '/seasonEdit/12',
   '/seasonAvailability/12',
+  '/seasonRulesEdit/12',
   '/commissioner-dashboard',
   '/vod-review',
   '/excel',

@@ -87,6 +87,8 @@ internal sealed class GlobalExceptionHandler : IExceptionHandler
         LateLeagueEventRuleException => Refusal(StatusCodes.Status400BadRequest, "Request refused", exception.Message),
         QueueBusyException => Refusal(StatusCodes.Status409Conflict, "Conflict", exception.Message),
         BlogRuleException => Refusal(StatusCodes.Status400BadRequest, "Request refused", exception.Message),
+        GrifballWebApp.Application.Rules.SeasonRulesConflictException => Refusal(StatusCodes.Status409Conflict, "Conflict", exception.Message),
+        GrifballWebApp.Domain.Shared.RichTextRuleException => Refusal(StatusCodes.Status400BadRequest, "Request refused", exception.Message),
         BlogPostNotFoundException => Refusal(StatusCodes.Status404NotFound, "Not found", exception.Message),
         BlogCommentNotFoundException => Refusal(StatusCodes.Status404NotFound, "Not found", exception.Message),
         BlogForbiddenException => Refusal(StatusCodes.Status403Forbidden, ApiProblems.Title(StatusCodes.Status403Forbidden), exception.Message),

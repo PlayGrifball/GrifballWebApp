@@ -66,6 +66,7 @@ public class SeasonDashboardService
                         || (m.BracketMatch.AwayTeamSeedNumber != null && m.AwayTeamID == null))))
             .ToListAsync(ct);
 
+        var hasRules = await _context.SeasonRules.AsNoTracking().AnyAsync(r => r.SeasonID == season.SeasonID && r.PublishedAt != null, ct);
         var stage = StageOf(season, matches, now);
         var (nextLabel, nextAt) = Next(season, now);
         var shortTeams = stage is SeasonStage.RegularSeason or SeasonStage.Playoffs && !season.IsImported ? await ShortTeams(season.SeasonID, ct) : [];
@@ -81,7 +82,7 @@ public class SeasonDashboardService
             TeamCount = counts.Teams,
             MatchCount = matches.Count,
             DecidedMatchCount = matches.Count(m => m.Decided),
-            Checklist = season.IsImported ? [] : [.. await Checklist(season, stage, counts, matches, now, ct), .. ShortTeamsCheck(season.SeasonID, shortTeams)],
+            Checklist = season.IsImported ? [] : [.. await Checklist(season, stage, counts, matches, hasRules, now, ct), .. ShortTeamsCheck(season.SeasonID, shortTeams)],
             RosterChanges = await RosterChanges.OfSeasonAsync(_context, season.SeasonID, RecentRosterChangeCount, ct),
             ShortTeams = shortTeams,
         };
@@ -123,7 +124,7 @@ public class SeasonDashboardService
         return coming.Count == 0 ? (null, null) : (coming[0].Label, coming[0].At);
     }
 
-    private async Task<List<SeasonCheckDto>> Checklist(Season season, SeasonStage stage, Counts counts, List<MatchState> matches, DateTime now, CancellationToken ct)
+    private async Task<List<SeasonCheckDto>> Checklist(Season season, SeasonStage stage, Counts counts, List<MatchState> matches, bool hasRules, DateTime now, CancellationToken ct)
     {
         var id = season.SeasonID;
         var isTournament = season.Format is SeasonFormat.Tournament;
@@ -139,17 +140,20 @@ public class SeasonDashboardService
                 Check("Public", season.IsPublicAsOf(now), $"/seasonEdit/{id}"),
                 Check("Times players can pick are set", counts.HasTimeslots, $"/seasonAvailability/{id}"),
                 Check($"At least {FewestCaptains} players willing to captain", counts.WillCaptain >= FewestCaptains, $"/season/{id}/signups", $"{counts.WillCaptain} so far"),
+                RulesPublished(id, hasRules),
             ],
             SeasonStage.Drafting =>
             [
                 Check($"At least {FewestCaptains} captains added", counts.Teams >= FewestCaptains, $"/season/{id}/draft", $"{counts.Teams} so far"),
                 Check("Captains locked", season.CaptainsLocked, $"/season/{id}/draft"),
                 await EveryoneOnATeam(id, ct),
+                RulesPublished(id, hasRules),
             ],
             SeasonStage.RegularSeason when isTournament =>
             [
                 await EveryoneOnATeam(id, ct),
                 Check("Bracket created", matches.Exists(m => m.InBracket), $"/season/{id}?tab=bracket"),
+                RulesPublished(id, hasRules),
             ],
             SeasonStage.RegularSeason =>
             [
@@ -159,11 +163,13 @@ public class SeasonDashboardService
                 // Asked for only once it is due: when the regular matches are played
                 .. matches.Count > 0 && matches.TrueForAll(m => m.Decided)
                     ? new[] { Check("Playoff bracket created", false, $"/season/{id}?tab=bracket") } : [],
+                RulesPublished(id, hasRules),
             ],
             SeasonStage.Playoffs =>
             [
                 None("Bracket seeded", matches.Count(m => m.AwaitsSeed), "not seeded", $"/season/{id}?tab=bracket"),
                 .. EveryMatchHasATime(id, matches),
+                RulesPublished(id, hasRules),
             ],
             _ =>
             [
@@ -172,6 +178,10 @@ public class SeasonDashboardService
             ],
         };
     }
+
+    /// <summary>From signups opening on, the rules players play under can be read: optional, and never among what needs attention.</summary>
+    private static SeasonCheckDto RulesPublished(int seasonID, bool published)
+        => new() { Title = "Rules published", Done = published, Link = $"/seasonRulesEdit/{seasonID}", Optional = true };
 
     /// <summary>
     /// The teams with fewer players than the season's usual team: the size most of its teams have (the larger of two as

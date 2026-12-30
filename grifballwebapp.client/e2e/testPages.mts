@@ -12,7 +12,7 @@ export const SITE = `http://localhost:${process.env.E2E_PORT ?? 4300}`;
 // for signing in, which a signed-in user has no use for.
 export const PUBLIC = [
   '/', '/season/12', '/season/12?tab=schedule', '/season/12?tab=bracket', '/season/12/signups',
-  '/season/13/draft', '/season/12/draft', '/season/12/teams', '/season/12/team/1', '/season/12/playergrades', '/seasonmatch/31',
+  '/season/13/draft', '/season/12/draft', '/season/12/teams', '/season/12/team/1', '/season/12/playergrades', '/season/12/rules', '/season/13/rules', '/seasonmatch/31',
   '/match/0f8fad5b-d9cb-469f-a165-70867728950e',
   // A Waypoint match the site has no record of (a link to it from elsewhere): its "not found"
   '/match/00000000-0000-0000-0000-000000000000',
@@ -28,7 +28,7 @@ export const VISITOR = ['/profile/117', '/login', '/login?method=password', '/re
 export const SIGNED_IN = [
   // For someone signed in (a visitor is sent to Login and back): filling in a season's signup, asking to reschedule a match
   '/season/13/signupForm', '/reschedule-request/31',
-  '/profile/999', '/seasonManager', '/seasonEdit/0', '/seasonEdit/12', '/seasonAvailability/12', '/commissioner-dashboard', '/audit-log', '/stat-flags', '/court-models', '/vod-review',
+  '/profile/999', '/seasonManager', '/seasonEdit/0', '/seasonEdit/12', '/seasonAvailability/12', '/seasonRulesEdit/12', '/seasonRulesEdit/13', '/commissioner-dashboard', '/audit-log', '/stat-flags', '/court-models', '/vod-review',
   '/excel', '/excel/1xGrifballAutumnBrawl2026/Week%203', '/sysadmin', '/infiniteclient', '/usermanagement', '/usermanagement/createuser',
   '/usermanagement/edituser/2', '/usermanagement/mergeuser', '/usermanagement/mergeuser/2', '/usermanagement/mergeuser/2/3',
   '/usermanagement/claims', '/usermanagement/merges', '/usermanagement/pastgamertags', '/usermanagement/pastgamertags?xboxUserID=2535400000000117',
@@ -1091,6 +1091,52 @@ export const OVERLAYS: Overlay[] = [
       await expect(listbox).toContainText('Winter Campaign');
       return listbox;
     },
+  },
+  {
+    // Copy Rules ticked for a season that has rules of its own: the warning, and the box to replace them
+    name: 'season editor, copy rules warning', role: 'admin', path: '/seasonEdit/12', sheet: 'season-editor',
+    parts: [HEADING, 'section[aria-labelledby="season-copy"]'],
+    setup: async page => {
+      await page.getByRole('combobox', { name: 'Copy from' }).click();
+      await page.getByRole('option', { name: 'Summer Smash' }).click();
+      await page.getByRole('checkbox', { name: 'Copy Rules' }).check();
+      const panel = page.locator('section[aria-labelledby="season-copy"]');
+      await expect(panel.getByRole('alert')).toContainText('already has rules');
+      return panel;
+    },
+    close: null,
+  },
+  {
+    // Signed out in another tab while writing: the next read answers a visitor's empty draft, and the typed text stays
+    name: 'season rules editor, signed out', role: 'admin', path: '/seasonRulesEdit/12', sheet: 'season-rules-editor',
+    parts: ['text:app-season-rules-edit .hud-title', '.rules-unreadable', 'app-season-rules-edit app-rich-text-editor'],
+    setup: async page => {
+      await page.route('**/api/seasons/12/rules', route => route.request().method() === 'POST'
+        ? route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ title: 'Conflict', detail: 'The rules could not be saved.' }) })
+        : route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ seasonID: 12, isPublished: false, content: null, publishedAt: null, version: null }) }));
+      await page.locator('app-rich-text-editor .ProseMirror').click();
+      await page.keyboard.type('A rule written before signing out.');
+      await page.getByRole('button', { name: 'Save changes' }).click();
+      const notice = page.locator('.rules-unreadable');
+      await expect(notice).toContainText('signed out');
+      return notice;
+    },
+    close: null,
+  },
+  {
+    // A save the server refused: its reason, in place, above the buttons
+    name: 'season editor, save refused', role: 'admin', path: '/seasonEdit/12', sheet: 'season-editor',
+    parts: [HEADING, '.save-error'],
+    setup: async page => {
+      await page.route('**/api/seasons/settings', route => route.request().method() === 'POST'
+        ? route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ title: 'Request refused', detail: 'This season already has rules, and copying replaces them with a draft.' }) })
+        : route.fallback());
+      await page.getByRole('button', { name: 'Save Season' }).click();
+      const refused = page.locator('.save-error');
+      await expect(refused).toContainText('already has rules');
+      return refused;
+    },
+    close: null,
   },
   {
     name: 'availability, time picker', role: 'admin', path: '/seasonAvailability/12', sheet: 'season-editor',
