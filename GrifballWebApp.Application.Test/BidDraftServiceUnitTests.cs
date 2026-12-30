@@ -414,8 +414,8 @@ internal sealed class BidDraftServiceUnitTests : ApplicationDbContextTests
         {
             Assert.That(again, Is.Not.Empty);
             Assert.That((await Board()).Stage, Is.EqualTo(BidDraftStage.Bidding));
-    }
         }
+    }
 
     [Test]
     public async Task LockCaptains_WithEveryPlaceFillableAndEveryCaptainValued_SaysNothing()
