@@ -172,7 +172,7 @@ public class SeasonRulesToolsAndCommandsUnitTests : SqliteGrifballContextFixture
             Assert.That(cutLink, Is.EqualTo(new string('a', 2850) + Rest), "The whole link waits for the page");
             Assert.That(cutBold, Is.EqualTo(new string('a', 2900) + Rest), "No bold left open");
             Assert.That(cutWords, Does.EndWith("word" + Rest), "At a word, not in one");
-            Assert.That(cutWords.Length, Is.LessThanOrEqualTo(SeasonRulesCommandsHandler.ShownLimit + Rest.Length));
+            Assert.That(cutWords, Has.Length.LessThanOrEqualTo(SeasonRulesCommandsHandler.ShownLimit + Rest.Length));
         }
     }
 
