@@ -27,7 +27,7 @@ namespace GrifballWebApp.Infrastructure.Test;
 [Parallelizable(ParallelScope.All)]
 public class DraftOutbidTests : SqliteContextFixture
 {
-    private const ulong CaptainDiscord = 4242UL;
+    private const long CaptainDiscord = 4242;
     private const ulong DmChannel = 777UL;
     private readonly IDiscordRestClient _discord = Substitute.For<IDiscordRestClient>();
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 11, 13, 9, 0, 30, TimeSpan.Zero));
@@ -69,10 +69,10 @@ public class DraftOutbidTests : SqliteContextFixture
 
     private DraftOutbidHandler Handler() => new(_discord, _time, NullLogger<DraftOutbidHandler>.Instance);
 
-    private Task BidAsync(Team team, int amount)
+    private async Task BidAsync(Team team, int amount)
     {
         _draft.Bid(team, [_redsTeam, _bluesTeam], _player.Id, amount, Now);
-        return Context.SaveChangesAsync();
+        await Context.SaveChangesAsync();
     }
 
     private OutboxMessage Message(int captainUserId, int sequence = 1)
@@ -110,7 +110,7 @@ public class DraftOutbidTests : SqliteContextFixture
         var outcome = await Handler().HandleAsync(message, Context, CancellationToken.None);
 
         Assert.That(outcome, Is.EqualTo(OutboxOutcome.Done));
-        await _discord.Received(1).GetDMChannelAsync(CaptainDiscord, Arg.Any<RestRequestProperties>(), Arg.Any<CancellationToken>());
+        await _discord.Received(1).GetDMChannelAsync((ulong)CaptainDiscord, Arg.Any<RestRequestProperties>(), Arg.Any<CancellationToken>());
         await _discord.Received(1).DeleteMessageAsync(DmChannel, 555UL, Arg.Any<RestRequestProperties>(), Arg.Any<CancellationToken>());
         await _discord.Received(1).SendMessageAsync(DmChannel, Arg.Is<MessageProperties>(m =>
             m.Content!.Contains("You've been outbid on") && m.Content.Contains("350 by Blues Crew") && m.Content.Contains(":R>") && m.Content.Contains("600 left") && m.Components!.Count() == 1),
