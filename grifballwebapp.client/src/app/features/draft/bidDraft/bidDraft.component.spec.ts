@@ -339,7 +339,7 @@ describe('BidDraftComponent', () => {
     expect(fixture.componentInstance.question()).toBeNull();
   });
 
-  it('goes from a notice to the card of the player, whatever was searched for', async () => {
+  it('goes from a notice to the card of the player, whatever was searched for', () => {
     const board = bidDraft();
     render(board, 1);
     fixture.componentRef.setInput('board', { ...board, players: [{ ...board.players[0], teamID: 2, highestBid: 150, lowestBid: 160 }, ...board.players.slice(1)] });
@@ -351,7 +351,7 @@ describe('BidDraftComponent', () => {
     expect(row('Ace')).toBeUndefined();
 
     click('Go to card of Ace');
-    await fixture.whenStable();
+    TestBed.tick();
 
     expect(document.activeElement).toBe(row('Ace').querySelector('a'));
   });

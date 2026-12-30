@@ -362,7 +362,7 @@ public class BidDraftPostsTests : SqliteContextFixture
         await Posts().Handle(new DraftBidsClosed(draft), Commit, CancellationToken.None);
         var said = await Queued();
 
-        _season.AnnounceAt(null);
+        (await Context.Seasons.SingleAsync()).AnnounceAt(null);
         await Context.SaveChangesAsync();
         await Posts().Handle(new DraftBidsClosed(draft), Commit, CancellationToken.None);
         await Posts().Handle(new BidPlaced(draft, team, _ace.Id, 110, _capB.Id, PreviousTeamID: draft.OpenBidOn(_ace.Id)!.TeamID), Commit, CancellationToken.None);
