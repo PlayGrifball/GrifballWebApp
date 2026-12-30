@@ -318,6 +318,44 @@ describe('BidDraftComponent', () => {
     expect(store.bid).not.toHaveBeenCalled();
   });
 
+  it('says in the question each reason the bid became impossible, and lets the cards move again once the player is sold', () => {
+    const board = bidDraft();
+    render(board, 2);
+    type('Your bid on Ace', '120', 'input');
+    click('Bid on Ace');
+    const says = (changes: Partial<BidDraftDto>) => {
+      fixture.componentRef.setInput('board', { ...board, ...changes });
+      fixture.detectChanges();
+      return el().querySelector('.question .problem') === null ? '' : text(el().querySelector('.question .problem'));
+    };
+    const blues = (changes: Partial<BidDraftDto['teams'][number]>) => ({ teams: [board.teams[0], { ...board.teams[1], ...changes }] });
+
+    expect(says({})).toBe('');
+    expect(says({ players: [{ ...board.players[0], teamID: 2 }] })).toBe('Blues leads on Ace now.');
+    expect(says(blues({ placesLeft: 0 }))).toBe('Blues has no place left.');
+    expect(says(blues({ highestNextBid: 90 }))).toBe('Blues can bid 90 at most now.');
+    says({ players: board.players.slice(1) });
+    expect(el().querySelector('.question')).toBeNull();
+    expect(fixture.componentInstance.question()).toBeNull();
+  });
+
+  it('goes from a notice to the card of the player, whatever was searched for', async () => {
+    const board = bidDraft();
+    render(board, 1);
+    fixture.componentRef.setInput('board', { ...board, players: [{ ...board.players[0], teamID: 2, highestBid: 150, lowestBid: 160 }, ...board.players.slice(1)] });
+    fixture.detectChanges();
+    const search = el().querySelector<HTMLInputElement>('input[type=search]')!;
+    search.value = 'bee';
+    search.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(row('Ace')).toBeUndefined();
+
+    click('Go to card of Ace');
+    await fixture.whenStable();
+
+    expect(document.activeElement).toBe(row('Ace').querySelector('a'));
+  });
+
   describe('order and search', () => {
     const soon = (seconds: number) => new Date(Date.now() + seconds * 1000).toISOString();
     const board = () => {

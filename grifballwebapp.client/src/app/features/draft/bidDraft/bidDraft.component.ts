@@ -66,7 +66,7 @@ export class BidDraftComponent {
   /** A finger or button is down on the list. */
   readonly touching = signal(false);
   /** Someone is at the board: touching it, in a bid's box, or at a question. Its cards stay where they are then. */
-  private readonly busy = computed(() => this.touching() || this.held() !== null || this.typed().size > 0 || this.asking() !== null);
+  private readonly busy = computed(() => this.touching() || this.held() !== null || this.typed().size > 0 || this.question() !== null);
   /** The order the cards were last put in. */
   private order: number[] = [];
   /**

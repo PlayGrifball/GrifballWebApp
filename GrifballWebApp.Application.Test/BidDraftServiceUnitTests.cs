@@ -891,6 +891,31 @@ internal sealed class BidDraftServiceUnitTests : ApplicationDbContextTests
     }
 
     [Test]
+    public async Task AFinishedDraftThatCannotBeClosed_IsSaid_WhenTheOthersAreDone()
+    {
+        await StartDraft();
+        await StaffAddsAPlayer();
+        _locks.LockSeasonRowAsync(SeasonID, Arg.Any<CancellationToken>()).Returns(Task.FromException(new TimeoutException("Down")));
+
+        var failed = await Assert.ThrowsAsync<AggregateException>(() => _service.SellDueAsync());
+
+        Assert.That(failed!.InnerExceptions.Single().Message, Is.EqualTo("Season 1's bid draft couldn't be closed"));
+    }
+
+    [Test]
+    public async Task ASeasonDraftedByBids_WithNoRulesSaved_HasTheDefaults()
+    {
+        (await Context.Seasons.SingleAsync()).ChooseDraftType(DraftType.Bid, hasPicks: false);
+        await Context.SaveChangesAsync();
+
+        await _teams.AddCaptain(new CaptainPlacementDto { SeasonID = SeasonID, PersonID = CapA, OrderNumber = 1 }, resortOnly: false);
+        await Money(CapA, 380);
+
+        var board = await Board();
+        Assert.That((board.Settings.Budget, board.Teams.Single().Budget), Is.EqualTo((600, 380)));
+    }
+
+    [Test]
     public async Task AnotherDraftType_ClearsTheValues_TheBids_AndTheTeamsMoney()
     {
         await StartDraft();

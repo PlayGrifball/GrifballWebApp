@@ -182,6 +182,59 @@ public class DraftOutbidTests : SqliteContextFixture
         await _discord.DidNotReceiveWithAnyArgs().SendMessageAsync(default, default!, default, default);
     }
 
+    [TestCase(350, "Elite Eli was sold to Blues Crew for 350.")]
+    [TestCase(null, "Elite Eli was picked by Blues Crew.")]
+    public async Task OnceThePlayerIsOnATeam_TheLastMessageSaysWhose_AndIsLeftThen(int? price, string text)
+    {
+        await BidAsync(_redsTeam, 100);
+        _draft.RemoveBid(_player.Id);
+        if (price is int paid)
+            _bluesTeam.Draft(_player.Id, paid);
+        else
+            _bluesTeam.Draft(_player.Id);
+        await Context.SaveChangesAsync();
+        await EarlierMessageAsync(_reds.Id);
+        // Deleted by the captain meanwhile: no failure either
+        _discord.UpsertMessageAsync(Arg.Any<ulong>(), Arg.Any<ulong?>(), Arg.Any<MessageProperties>(), Arg.Any<RestRequestProperties>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new RestException(HttpStatusCode.NotFound, "Not Found", new RestError(10008, "Unknown Message", null)));
+        var message = Message(_reds.Id);
+
+        await Handler().HandleAsync(message, Context, CancellationToken.None);
+
+        await _discord.Received(1).UpsertMessageAsync(DmChannel, 555UL, Arg.Is<MessageProperties>(m => m.Content == text), Arg.Any<RestRequestProperties>(), Arg.Any<CancellationToken>());
+        Assert.That(JsonSerializer.Deserialize<DraftOutbidResult>(message.Result!, OutboxJson.Options)!.Over, Is.True);
+    }
+
+    [Test]
+    public async Task AnEarlierMessageTheCaptainDeleted_IsNoFailure()
+    {
+        await BidAsync(_redsTeam, 100);
+        await BidAsync(_bluesTeam, 350);
+        await EarlierMessageAsync(_reds.Id);
+        _discord.DeleteMessageAsync(Arg.Any<ulong>(), Arg.Any<ulong>(), Arg.Any<RestRequestProperties>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new RestException(HttpStatusCode.NotFound, "Not Found", new RestError(10008, "Unknown Message", null)));
+        var message = Message(_reds.Id);
+
+        await Handler().HandleAsync(message, Context, CancellationToken.None);
+
+        Assert.That(JsonSerializer.Deserialize<DraftOutbidResult>(message.Result!, OutboxJson.Options), Is.EqualTo(new DraftOutbidResult(DmChannel, 900, false)));
+    }
+
+    [Test]
+    public async Task ASeasonDraftedInTurnsNow_SendsNothing_AndTheMessageWaitsTenMinutesAtMost()
+    {
+        var snake = Season.Seed(seasonName: "Turns");
+        Context.Seasons.Add(snake);
+        await Context.SaveChangesAsync();
+        var message = Message(_reds.Id);
+        message.Payload = JsonSerializer.Serialize(new DraftOutbidPayload(snake.SeasonID, _player.Id, _reds.Id), OutboxJson.Options);
+
+        await Handler().HandleAsync(message, Context, CancellationToken.None);
+
+        await _discord.DidNotReceiveWithAnyArgs().SendMessageAsync(default, default!, default, default);
+        Assert.That((Handler().MaxAge, Handler().DeadLetterSkipsGroup), Is.EqualTo((TimeSpan.FromMinutes(10), false)));
+    }
+
     [Test]
     public async Task ACaptainWithNoDiscordLinked_OrClosedMessages_IsNoFailure()
     {

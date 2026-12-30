@@ -354,6 +354,42 @@ public class BidDraftPostsTests : SqliteContextFixture
     }
 
     [Test]
+    public async Task ADraftOverWhileItRan_IsSaid_AndNothingAtAllOfASeasonNotAnnounced()
+    {
+        await Bid(_capA, _ace, 100);
+        var (team, draft) = await Read(_capB);
+        await Context.Outbox.ExecuteDeleteAsync();
+        await Posts().Handle(new DraftBidsClosed(draft), Commit, CancellationToken.None);
+        var said = await Queued();
+
+        _season.AnnounceAt(null);
+        await Context.SaveChangesAsync();
+        await Posts().Handle(new DraftBidsClosed(draft), Commit, CancellationToken.None);
+        await Posts().Handle(new BidPlaced(draft, team, _ace.Id, 110, _capB.Id, PreviousTeamID: draft.OpenBidOn(_ace.Id)!.TeamID), Commit, CancellationToken.None);
+        await Posts().Handle(new BidRemoved(draft, _ace.Id), Commit, CancellationToken.None);
+        await Posts().Handle(new BiddingEndedChanged(draft), Commit, CancellationToken.None);
+        await Context.SaveChangesAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(said.Select(m => m.Content), Is.EqualTo(new List<string?> { "The draft is over, so the bidding has ended and the open bids were taken away" }));
+            Assert.That(await Context.Outbox.CountAsync(), Is.Zero);
+        }
+    }
+
+    [Test]
+    public async Task TheBiddingOpenedAgain_WhileTheCaptainsAreUnlocked_SaysNothingYet()
+    {
+        await Teams().LockCaptains(_season.SeasonID, @lock: false);
+        var (_, draft) = await Read(_capA);
+        await Context.Outbox.ExecuteDeleteAsync();
+
+        await Posts().Handle(new BiddingEndedChanged(draft), Commit, CancellationToken.None);
+
+        Assert.That(await Queued(), Is.Empty);
+    }
+
+    [Test]
     public async Task ASignup_WhileThePlayersAreUpForBids_PostsNothing()
     {
         var late = await AddUser("Late");
@@ -403,6 +439,7 @@ public class BidDraftPostsTests : SqliteContextFixture
                 "Money 600, lowest bid 10, raise 10, 2 a team, 5 minutes a bid", "User #7 is worth 50", "User #7 has no value",
                 "CapA's Team has 380", "CapA's Team has 600", "CapA's Team bids 50 on User #7", "The bid on User #7", "The bidding is open again",
             }));
+            Assert.That(StaffActionDescriptions.UsersNamed([new PlayerValueChanged(draft, 7, 50)]), Does.Contain(7));
             Assert.That(entries.Select(e => e.Link), Is.All.EqualTo($"/season/{_season.SeasonID}/draft"));
         }
     }
