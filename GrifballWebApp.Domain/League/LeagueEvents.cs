@@ -135,5 +135,7 @@ public enum SeasonRulesChange
 }
 
 /// <summary>A season's rules were written, published, taken back to a draft, or copied from another season's.</summary>
+/// <param name="Rules">The season's rules.</param>
+/// <param name="Change">What happened to them.</param>
 /// <param name="FromSeasonID">The season they were copied from, for <see cref="SeasonRulesChange.CopiedFrom"/>.</param>
 public sealed record SeasonRulesChanged(SeasonRules Rules, SeasonRulesChange Change, int? FromSeasonID = null) : IDomainEvent;

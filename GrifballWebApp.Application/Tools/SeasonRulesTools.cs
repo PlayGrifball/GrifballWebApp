@@ -6,6 +6,10 @@ using GrifballWebApp.Domain.Shared;
 namespace GrifballWebApp.Application.Tools;
 
 /// <summary>A season's rules for a model to read: the league's own text as Markdown, and where it is on the site.</summary>
+/// <param name="SeasonID">The season.</param>
+/// <param name="SeasonName">Its name.</param>
+/// <param name="IsPublished">Whether everyone can read these rules (staff also get a draft).</param>
+/// <param name="Link">The rules page on the site.</param>
 /// <param name="Text">The rules as Markdown; null when the caller sees none (see <paramref name="Note"/>).</param>
 /// <param name="Note">Why there is no text, or that it is a draft; null otherwise.</param>
 public sealed record SeasonRulesText(int SeasonID, string SeasonName, bool IsPublished, string? Text, string? Note, string Link);

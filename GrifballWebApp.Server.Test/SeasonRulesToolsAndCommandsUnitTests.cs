@@ -116,7 +116,7 @@ public class SeasonRulesToolsAndCommandsUnitTests : SqliteGrifballContextFixture
             Assert.That(none!.Message, Is.EqualTo("This season has no rules yet: write them first."));
             Assert.That((published, publishedNow), Is.EqualTo(("The rules are published.", true)));
             Assert.That(back, Does.Contain("draft again"));
-            Assert.That(asPlayer!.Message, Does.Contain("Commissioner"));
+            Assert.That(asPlayer!.Message, Does.Contain("commissioner"));
             Assert.That((await RulesService().GetAsync(season.SeasonID, staff: false)).IsPublished, Is.False);
         }
     }

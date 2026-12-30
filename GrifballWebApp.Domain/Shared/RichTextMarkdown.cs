@@ -75,7 +75,7 @@ public static class RichTextMarkdown
 
     private static string Capitalized(string? text) => string.IsNullOrEmpty(text) ? "" : char.ToUpperInvariant(text[0]) + text[1..];
 
-    /// <param name="breaks">Whether a hard break is a line break: not in a heading or a list item, which a line break would end.</param>
+    // `breaks`: whether a hard break is a line break; not in a heading or a list item, which a line break would end
     private static string Inlines(JsonElement block, string? siteUrl, bool marks, bool breaks)
     {
         var text = new StringBuilder();

@@ -345,11 +345,11 @@ internal sealed class EventOrganizerServiceUnitTests : ApplicationDbContextTests
 
         var refused = await Assert.ThrowsAsync<SeasonRefusedException>(() => _service.UpsertSeason(edit));
         Context.ChangeTracker.Clear();
-        var kept = await Context.SeasonRules.SingleAsync(r => r.SeasonID == targetId);
+        var kept = await Context.SeasonRules.AsNoTracking().SingleAsync(r => r.SeasonID == targetId);
         edit.ReplaceRules = true;
         await _service.UpsertSeason(edit);
         Context.ChangeTracker.Clear();
-        var replaced = await Context.SeasonRules.SingleAsync(r => r.SeasonID == targetId);
+        var replaced = await Context.SeasonRules.AsNoTracking().SingleAsync(r => r.SeasonID == targetId);
 
         using (Assert.EnterMultipleScope())
         {
