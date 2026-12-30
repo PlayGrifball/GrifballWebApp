@@ -53,7 +53,7 @@ export class RegisterComponent implements OnInit {
 
   private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
 
-  /** Login's query: the follow-up, and the password form instead of the trip to Discord that a follow-up alone makes. */
+  /** Login's query: the follow-up, and its form open. */
   readonly loginQuery = computed(() => appRelativePath(this.followUp()) === null ? { method: 'password' } : { followUp: this.followUp(), method: 'password' });
 
   readonly registerForm = viewChild<NgForm>('registerForm');

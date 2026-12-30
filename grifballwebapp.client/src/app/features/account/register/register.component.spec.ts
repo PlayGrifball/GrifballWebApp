@@ -83,7 +83,7 @@ describe('RegisterComponent', () => {
     expect(fixture.nativeElement.querySelector('input[name="username"]')).not.toBeNull();
   });
 
-  it('carries the follow-up to Login, and asks for its form so Login does not go on to Discord', () => {
+  it('carries the follow-up to Login, and asks for its form', () => {
     fixture.componentRef.setInput('followUp', '/season/3?tab=bracket');
     expect(component.loginQuery()).toEqual({ followUp: '/season/3?tab=bracket', method: 'password' });
   });

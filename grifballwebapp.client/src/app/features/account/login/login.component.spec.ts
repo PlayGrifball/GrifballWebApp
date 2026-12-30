@@ -120,7 +120,6 @@ describe('LoginComponent', () => {
   it('hands the Xbox error and the follow-up to the provider list', async () => {
     fixture.componentRef.setInput('xboxError', 'child');
     fixture.componentRef.setInput('followUp', '/season/3');
-    fixture.componentRef.setInput('method', 'password'); // else drawing the page leaves for Discord
     await fixture.whenStable();
 
     expect(fixture.nativeElement.querySelector('.login-panel [role="alert"]').textContent).toContain('child account');
@@ -135,17 +134,6 @@ describe('LoginComponent', () => {
     expect(component.registerQuery()).toEqual({ method: 'password' });
   });
 
-  it('shows the form, without going to Discord, for a visitor who chose the password (from Register)', () => {
-    fixture.componentRef.setInput('followUp', '/dashboard');
-    fixture.componentRef.setInput('method', 'password');
-    mockAccountService.isLoggedIn.and.returnValue(false);
-    const leaveFor = spyOn(component as unknown as { leaveFor: (url: string) => void }, 'leaveFor');
-
-    component.ngOnInit();
-
-    expect(leaveFor).not.toHaveBeenCalled();
-  });
-
   it('still goes on to the follow-up for someone signed in who chose the password', () => {
     fixture.componentRef.setInput('followUp', '/dashboard');
     fixture.componentRef.setInput('method', 'password');
@@ -157,6 +145,8 @@ describe('LoginComponent', () => {
   });
 
   describe('ngOnInit', () => {
+    const discordLink = () => (fixture.nativeElement as HTMLElement).querySelector('.login-discord')!.getAttribute('href');
+
     it('should call loginExternal when callback is true', () => {
       fixture.componentRef.setInput('callback', 'true');
       fixture.componentRef.setInput('followUp', '/dashboard');
@@ -185,16 +175,16 @@ describe('LoginComponent', () => {
       expect(mockAccountService.goToFollowUp).toHaveBeenCalledOnceWith('/dashboard');
     });
 
-    it('sends a visitor to Discord\'s sign-in, with the follow-up', () => {
+    it('lets a visitor with a follow-up choose how to sign in: the page stays, each way going on to it after', async () => {
       fixture.componentRef.setInput('callback', undefined);
-      fixture.componentRef.setInput('followUp', '/dashboard');
+      fixture.componentRef.setInput('followUp', '/verify');
       mockAccountService.isLoggedIn.and.returnValue(false);
-      const leaveFor = spyOn(component as unknown as { leaveFor: (url: string) => void }, 'leaveFor');
 
-      component.ngOnInit();
+      await fixture.whenStable();
 
-      expect(leaveFor).toHaveBeenCalledOnceWith('/api/identity/external-login?followUp=%2Fdashboard');
       expect(mockAccountService.goToFollowUp).not.toHaveBeenCalled();
+      expect(mockAccountService.loginExternal).not.toHaveBeenCalled();
+      expect(discordLink()).toBe('/api/identity/external-login?followUp=%2Fverify');
     });
 
     // The follow-up goes to the API as one query value: its own ?, & and # stay part of it
@@ -203,30 +193,25 @@ describe('LoginComponent', () => {
       ['/profile/5#linked', '%2Fprofile%2F5%23linked'],
       ['/season/3/team/7', '%2Fseason%2F3%2Fteam%2F7'],
     ]) {
-      it(`escapes the follow-up ${followUp} for Discord's sign-in, in the link and the redirect`, () => {
+      it(`escapes the follow-up ${followUp} in the providers' links`, async () => {
         fixture.componentRef.setInput('followUp', followUp);
         mockAccountService.isLoggedIn.and.returnValue(false);
-        const leaveFor = spyOn(component as unknown as { leaveFor: (url: string) => void }, 'leaveFor');
 
-        component.ngOnInit();
+        await fixture.whenStable();
 
-        const url = '/api/identity/external-login?followUp=' + encoded;
-        expect(leaveFor).toHaveBeenCalledOnceWith(url);
-        expect(component.discordUrl()).toBe(url);
+        expect(discordLink()).toBe('/api/identity/external-login?followUp=' + encoded);
       });
     }
 
     for (const followUp of ['https://evil.example/', '//evil.example', '/\\evil.example', 'javascript:alert(1)']) {
-      it(`ignores a follow-up off this site (${followUp})`, () => {
+      it(`ignores a follow-up off this site (${followUp})`, async () => {
         fixture.componentRef.setInput('followUp', followUp);
         mockAccountService.isLoggedIn.and.returnValue(true);
-        const leaveFor = spyOn(component as unknown as { leaveFor: (url: string) => void }, 'leaveFor');
 
-        component.ngOnInit();
+        await fixture.whenStable();
 
-        expect(leaveFor).not.toHaveBeenCalled();
         expect(mockAccountService.goToFollowUp).not.toHaveBeenCalled();
-        expect(component.discordUrl()).toBe('/api/identity/external-login');
+        expect(discordLink()).toBe('/api/identity/external-login');
       });
     }
 
@@ -290,7 +275,7 @@ describe('LoginComponent', () => {
   });
 
   describe('on the server', () => {
-    it('only draws the form: no sign-in and no trip to Discord', () => {
+    it('only draws the page: no sign-in', () => {
       TestBed.resetTestingModule();
       TestBed.configureTestingModule({
         imports: [LoginComponent],

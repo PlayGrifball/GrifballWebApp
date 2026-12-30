@@ -12,7 +12,6 @@ import { AccountService, appRelativePath } from '@core/auth/account.service';
 import { MatCardModule } from '@angular/material/card';
 import { AppLog } from '@core/telemetry/appLog';
 import { ExternalSignInComponent } from '../externalSignIn/externalSignIn.component';
-import { externalSignInUrl } from '../externalSignIn/externalSignInUrl';
 
 @Component({
     selector: 'app-login',
@@ -45,7 +44,7 @@ export class LoginComponent implements OnInit {
 
   callback = input<string>();
   followUp = input<string>();
-  /** `password` when the visitor chose the form (from Register): no trip to Discord for a follow-up. */
+  /** `password` when the visitor chose the form (from Register): it is open from the start. */
   method = input<string>();
   /** Why an Xbox sign-in failed, as the server's code for it (the browser comes back here from Microsoft). */
   xboxError = input<string>();
@@ -53,14 +52,11 @@ export class LoginComponent implements OnInit {
   /** The username and password form: shut until asked for, open from the start for `?method=password`; it stays open after a failed sign-in. */
   readonly formOpen = linkedSignal(() => this.method() === 'password');
 
-  /** Discord's sign-in, through the API, coming back to the follow-up if it is a path on this site. */
-  readonly discordUrl = computed(() => externalSignInUrl(this.followUp()));
-
   /** Register's query: the follow-up, to come back to once signed in, and its form (the visitor is on the password side). */
   readonly registerQuery = computed(() => appRelativePath(this.followUp()) === null ? { method: 'password' } : { followUp: this.followUp(), method: 'password' });
 
   ngOnInit(): void {
-    // Signing in sets the browser's cookie, and leaving for Discord needs the window: the server only draws the form.
+    // Signing in sets the browser's cookie: the server only draws the page.
     if (!this.isBrowser)
       return;
     if (this.callback() === 'true') {
@@ -75,18 +71,11 @@ export class LoginComponent implements OnInit {
             // Go right to the follow-up
             this.log.info('Sign-in: already signed in, going to the follow-up');
             this.accountService.goToFollowUp(this.followUp());
-          } else if (this.method() !== 'password') {
-            this.log.info('Sign-in: not signed in, signing in before the follow-up');
-            this.leaveFor(this.discordUrl());
           }
+          // Else they choose how to sign in here: every way goes on to the follow-up after
         });
       }
     }
-  }
-
-  /** Leaves the app for `url` (Discord's sign-in, through the API). */
-  protected leaveFor(url: string): void {
-    window.location.href = url;
   }
 
   toggleForm(): void {
