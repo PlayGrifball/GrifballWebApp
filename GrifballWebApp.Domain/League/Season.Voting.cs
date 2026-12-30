@@ -30,6 +30,8 @@ public partial class Season
     /// for no name, a name the season has already (given, the archive's or set up) and voting that has started.</summary>
     public AwardVotingResult SetUpVoting(string name, AwardCandidates candidates)
     {
+        if (IsImported)
+            return AwardVotingResult.Imported;
         if (AwardVotingOpenedAt is not null)
             return AwardVotingResult.VotingStarted;
         if (string.IsNullOrWhiteSpace(name))

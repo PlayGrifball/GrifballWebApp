@@ -1,3 +1,5 @@
+using NSubstitute;
+using GrifballWebApp.Application.Database;
 using GrifballWebApp.Application.EventOrganizer;
 using GrifballWebApp.Application.Seasons;
 using GrifballWebApp.Application.Test.TestDoubles;
@@ -22,7 +24,7 @@ internal sealed class SeasonAwardVotingServiceUnitTests : ApplicationDbContextTe
     public async Task SetUp()
     {
         _time = new FakeTimeProvider(Now);
-        _service = new SeasonAwardVotingService(Context, _time);
+        _service = new SeasonAwardVotingService(Context, _locks, _time);
         Context.Seasons.Add(Season.Seed(seasonName: "Spring", seasonID: 1));
         Context.Teams.AddRange(Team.Seed(teamName: "Red", seasonID: 1, teamID: 10), Team.Seed(teamName: "Blue", seasonID: 1, teamID: 11));
         Context.Users.AddRange(
@@ -40,6 +42,8 @@ internal sealed class SeasonAwardVotingServiceUnitTests : ApplicationDbContextTe
         await _service.SetUpAsync(1, new SetUpAwardVoteRequestDto { Name = "Best Team", Candidates = AwardCandidates.Team });
         await _service.OpenAsync(1, closes ?? Now.AddDays(2));
     }
+
+    private readonly IDatabaseLocks _locks = Substitute.For<IDatabaseLocks>();
 
     private static CastAwardVoteRequestDto ForPlayer(string award, int userID) => new() { Award = award, UserID = userID };
 
@@ -143,7 +147,7 @@ internal sealed class SeasonAwardVotingServiceUnitTests : ApplicationDbContextTe
 
         await _service.CloseAsync(1);
 
-        var awards = await new SeasonAwardService(Context, new GrifballWebApp.Application.Stats.SeasonStatsService(Context, _time)).GetAsync(1);
+        var awards = await new SeasonAwardService(Context, new GrifballWebApp.Application.Stats.SeasonStatsService(Context, _time), Substitute.For<IDatabaseLocks>()).GetAsync(1);
         using (Assert.EnterMultipleScope())
         {
             Assert.That(awards.Select(a => (a.Name, a.IsPublished, a.Winners.Single().Name)), Is.EqualTo(new[] { ("MVP", false, "Charlie"), ("Best Team", false, "Red") }));
@@ -181,5 +185,27 @@ internal sealed class SeasonAwardVotingServiceUnitTests : ApplicationDbContextTe
 
         Assert.That(((before!.AwardVotingOpen, before.AwardVotingClosesAt), (during!.AwardVotingOpen, during.AwardVotingClosesAt), (after!.AwardVotingOpen, after.AwardVotingClosesAt)),
             Is.EqualTo(((false, (DateTime?)null), (true, (DateTime?)Now.AddDays(2)), (false, (DateTime?)null))));
+    }
+
+    [Test]
+    public async Task EveryChangeAndEveryVote_TakesTheSeasonsLock_SoTheyRunOneAfterTheOther()
+    {
+        await OpenAsync();
+        await _service.CastAsync(1, 1, ForPlayer("MVP", 2));
+        await _service.CloseAsync(1);
+
+        // Two awards set up, open, one vote, close
+        await _locks.Received(5).LockSeasonRowAsync(1, Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task StaffGivingAnAwardOnTheBallot_IsRefused_WhileVotingIsNotClosed()
+    {
+        await OpenAsync();
+        var awards = new SeasonAwardService(Context, new GrifballWebApp.Application.Stats.SeasonStatsService(Context, _time), _locks);
+
+        var refused = Assert.ThrowsAsync<SeasonRefusedException>(() => awards.GiveAsync(1, new SeasonAwardRequestDto { Name = "mvp", Winners = [new SeasonAwardWinnerRequestDto { UserID = 1 }] }));
+
+        Assert.That(refused!.Message, Does.Contain("already"));
     }
 }

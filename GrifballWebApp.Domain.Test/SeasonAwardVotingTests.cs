@@ -62,6 +62,23 @@ public class SeasonAwardVotingTests
     }
 
     [Test]
+    public void SetUpVoting_IsRefused_ForASeasonImportedFromTheArchive()
+    {
+        var imported = Season.Imported("wb:sheet", "Old", Shared.League.DefaultLeagueID, null, null!, null!, SeasonFormat.LeagueSeason);
+
+        Assert.That(imported.SetUpVoting("MVP", AwardCandidates.Player), Is.EqualTo(AwardVotingResult.Imported));
+    }
+
+    [Test]
+    public void ChangeAward_TakesNoNameOfAnAwardOnTheBallot_UntilVotingIsClosed()
+    {
+        _season.GiveAward("Rookie", [new SeasonAwardWinner("Rookie", "Alpha", 1, null)]);
+        _season.SetUpVoting("MVP", AwardCandidates.Player);
+
+        Assert.That(_season.ChangeAward("Rookie", "mvp", [new SeasonAwardWinner("mvp", "Alpha", 1, null)]), Is.EqualTo(SeasonAwardResult.NameTaken));
+    }
+
+    [Test]
     public void RemoveFromVoting_TakesTheAwardOff_AndClosesUp()
     {
         _season.SetUpVoting("A", AwardCandidates.Player);

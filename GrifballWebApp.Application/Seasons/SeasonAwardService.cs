@@ -6,6 +6,7 @@ using GrifballWebApp.Application.Stats;
 using GrifballWebApp.Domain.League;
 using GrifballWebApp.Domain.Players;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace GrifballWebApp.Application.Seasons;
 
@@ -24,11 +25,13 @@ public class SeasonAwardService
 
     private readonly IApplicationDbContext _context;
     private readonly SeasonStatsService _stats;
+    private readonly IDatabaseLocks _locks;
 
-    public SeasonAwardService(IApplicationDbContext context, SeasonStatsService stats)
+    public SeasonAwardService(IApplicationDbContext context, SeasonStatsService stats, IDatabaseLocks locks)
     {
         _context = context;
         _stats = stats;
+        _locks = locks;
     }
 
     /// <summary>The season's awards as staff see them, drafts too: the archive's first, then the ones staff gave in their order.</summary>
@@ -59,53 +62,73 @@ public class SeasonAwardService
     /// <summary>Gives the season an award, as a draft.</summary>
     public async Task GiveAsync(int seasonID, SeasonAwardRequestDto request, CancellationToken ct = default)
     {
+        await using var transaction = await LockAsync(seasonID, ct);
         var season = await LoadSeason(seasonID, ct);
         var winners = await WinnersAsync(season, request, ct);
         Require(season.GiveAward(request.Name, winners), request.Name);
         await _context.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
     }
 
     /// <summary>Changes the award <paramref name="name"/> staff gave to <paramref name="request"/>: its name and winners.</summary>
     public async Task ChangeAsync(int seasonID, string name, SeasonAwardRequestDto request, CancellationToken ct = default)
     {
+        await using var transaction = await LockAsync(seasonID, ct);
         var season = await LoadSeason(seasonID, ct);
         var winners = await WinnersAsync(season, request, ct);
         Require(season.ChangeAward(name, request.Name, winners), request.Name);
         await _context.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
     }
 
     /// <summary>Takes the award <paramref name="name"/> staff gave away.</summary>
     public async Task RemoveAsync(int seasonID, string name, CancellationToken ct = default)
     {
+        await using var transaction = await LockAsync(seasonID, ct);
         var season = await LoadSeason(seasonID, ct);
         Require(season.RemoveAward(name), name);
         await _context.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
     }
 
     /// <summary>Puts the awards staff gave in this order.</summary>
     public async Task ArrangeAsync(int seasonID, IReadOnlyList<string> names, CancellationToken ct = default)
     {
+        await using var transaction = await LockAsync(seasonID, ct);
         var season = await LoadSeason(seasonID, ct);
         Require(season.ArrangeAwards(names), string.Join(", ", names));
         await _context.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
     }
 
     /// <summary>Publishes the drafts named (all of them when none are); the names it published.</summary>
     public async Task<List<string>> PublishAsync(int seasonID, IReadOnlyCollection<string>? names, CancellationToken ct = default)
     {
+        await using var transaction = await LockAsync(seasonID, ct);
         var season = await LoadSeason(seasonID, ct);
         var published = season.PublishAwards(names);
         await _context.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
         return [.. published];
     }
 
     /// <summary>Takes the published awards named (all of staff's when none are) back to drafts; the names it took back.</summary>
     public async Task<List<string>> WithdrawAsync(int seasonID, IReadOnlyCollection<string>? names, CancellationToken ct = default)
     {
+        await using var transaction = await LockAsync(seasonID, ct);
         var season = await LoadSeason(seasonID, ct);
         var taken = season.WithdrawAwards(names);
         await _context.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
         return [.. taken];
+    }
+
+    /// <summary>A transaction holding the season's row: staff's changes, and a count of the votes, of one season run one after the other.</summary>
+    private async Task<IDbContextTransaction> LockAsync(int seasonID, CancellationToken ct)
+    {
+        var transaction = await _context.Database.BeginTransactionAsync(ct);
+        await _locks.LockSeasonRowAsync(seasonID, ct);
+        return transaction;
     }
 
     private async Task RequireSeason(int seasonID, CancellationToken ct)
@@ -115,7 +138,7 @@ public class SeasonAwardService
     }
 
     private async Task<Season> LoadSeason(int seasonID, CancellationToken ct)
-        => await _context.Seasons.WithAwards().FirstOrDefaultAsync(s => s.SeasonID == seasonID, ct)
+        => await _context.Seasons.WithVoting().FirstOrDefaultAsync(s => s.SeasonID == seasonID, ct)
             ?? throw new SeasonRefusedException(NoSuchSeason, StatusCodes.Status404NotFound);
 
     public const string NoSuchSeason = "There is no such season";

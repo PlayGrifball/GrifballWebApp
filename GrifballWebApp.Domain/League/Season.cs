@@ -552,7 +552,7 @@ public partial class Season : AuditableEntity
             return SeasonAwardResult.NoSuchAward;
         if (CheckAward(name, winners) is var refused and not SeasonAwardResult.Done)
             return refused;
-        if (_awards.Any(a => a.IsNamed(name) && !block.Contains(a)))
+        if (_awards.Any(a => a.IsNamed(name) && !block.Contains(a)) || (AwardVotingClosedAt is null && _ballots.Any(b => b.IsNamed(name))))
             return SeasonAwardResult.NameTaken;
 
         var published = !block[0].IsDraft;

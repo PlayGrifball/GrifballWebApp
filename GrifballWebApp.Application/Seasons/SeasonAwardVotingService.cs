@@ -4,6 +4,7 @@ using GrifballWebApp.Application.Queries;
 using GrifballWebApp.Domain.League;
 using GrifballWebApp.Domain.Players;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace GrifballWebApp.Application.Seasons;
 
@@ -18,10 +19,12 @@ public class SeasonAwardVotingService
 {
     private readonly IApplicationDbContext _context;
     private readonly TimeProvider _time;
+    private readonly IDatabaseLocks _locks;
 
-    public SeasonAwardVotingService(IApplicationDbContext context, TimeProvider? time = null)
+    public SeasonAwardVotingService(IApplicationDbContext context, IDatabaseLocks locks, TimeProvider? time = null)
     {
         _context = context;
+        _locks = locks;
         _time = time ?? TimeProvider.System;
     }
 
@@ -42,38 +45,48 @@ public class SeasonAwardVotingService
 
     public async Task SetUpAsync(int seasonID, SetUpAwardVoteRequestDto request, CancellationToken ct = default)
     {
+        await using var transaction = await LockAsync(seasonID, ct);
         var season = await LoadAsync(seasonID, ct);
         Require(season.SetUpVoting(request.Name, request.Candidates), request.Name);
         await _context.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
     }
 
     public async Task RemoveAsync(int seasonID, string name, CancellationToken ct = default)
     {
+        await using var transaction = await LockAsync(seasonID, ct);
         var season = await LoadAsync(seasonID, ct);
         Require(season.RemoveFromVoting(name), name);
         await _context.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
     }
 
     public async Task OpenAsync(int seasonID, DateTime closesAt, CancellationToken ct = default)
     {
+        await using var transaction = await LockAsync(seasonID, ct);
         var season = await LoadAsync(seasonID, ct);
         Require(season.OpenVoting(Utc(closesAt), Now), "");
         await _context.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
     }
 
     public async Task ChangeCloseAsync(int seasonID, DateTime closesAt, CancellationToken ct = default)
     {
+        await using var transaction = await LockAsync(seasonID, ct);
         var season = await LoadAsync(seasonID, ct);
         Require(season.ChangeVotingClose(Utc(closesAt), Now), "");
         await _context.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
     }
 
-    /// <summary>Closes open voting now and counts it: the winners are drafts.</summary>
+    /// <summary>Closes open voting now and counts it: the winners are drafts. Under the season's lock, so a vote at that moment is counted or refused, never lost, and closing twice counts once.</summary>
     public async Task CloseAsync(int seasonID, CancellationToken ct = default)
     {
+        await using var transaction = await LockAsync(seasonID, ct);
         var season = await LoadAsync(seasonID, ct);
         Require(season.CloseVoting(Now, await RollAsync(seasonID, ct)), "");
         await _context.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
     }
 
     /// <summary>Counts the voting of every season whose closing time has passed; how many it closed. The job that runs every minute.</summary>
@@ -86,15 +99,28 @@ public class SeasonAwardVotingService
         var closed = 0;
         foreach (var seasonID in due)
         {
-            var season = await LoadAsync(seasonID, ct);
-            if (season.CloseVotingIfDue(now, await RollAsync(seasonID, ct)))
+            // Under the lock the season is read again: staff may have closed it, or moved its closing time, meanwhile
+            await using (var transaction = await LockAsync(seasonID, ct))
             {
-                await _context.SaveChangesAsync(ct);
-                closed++;
+                var season = await LoadAsync(seasonID, ct);
+                if (season.CloseVotingIfDue(now, await RollAsync(seasonID, ct)))
+                {
+                    await _context.SaveChangesAsync(ct);
+                    await transaction.CommitAsync(ct);
+                    closed++;
+                }
             }
             _context.ChangeTracker.Clear();
         }
         return closed;
+    }
+
+    /// <summary>A transaction holding the season's row, so staff's changes, votes and the count of one season run one after the other.</summary>
+    private async Task<IDbContextTransaction> LockAsync(int seasonID, CancellationToken ct)
+    {
+        var transaction = await _context.Database.BeginTransactionAsync(ct);
+        await _locks.LockSeasonRowAsync(seasonID, ct);
+        return transaction;
     }
 
     /// <summary>The voting as <paramref name="userID"/> sees it: whether it is open, whether they may vote, and while it is open its awards, who they may choose and their own choices.</summary>
@@ -129,6 +155,7 @@ public class SeasonAwardVotingService
     /// <summary>The player's vote on an award, or their changed vote.</summary>
     public async Task CastAsync(int seasonID, int userID, CastAwardVoteRequestDto request, CancellationToken ct = default)
     {
+        await using var transaction = await LockAsync(seasonID, ct);
         var season = await LoadAsync(seasonID, ct);
         var result = season.CastVote(userID, request.Award, request.UserID, request.TeamID, await RollAsync(seasonID, ct), Now);
         var refusal = result switch
@@ -143,6 +170,7 @@ public class SeasonAwardVotingService
         if (refusal is not null)
             throw new SeasonRefusedException(refusal, result is AwardVoteResult.NotAVoter ? StatusCodes.Status403Forbidden : StatusCodes.Status400BadRequest);
         await _context.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
     }
 
     private static DateTime Utc(DateTime time) => time.Kind is DateTimeKind.Local ? time.ToUniversalTime() : DateTime.SpecifyKind(time, DateTimeKind.Utc);
@@ -176,6 +204,7 @@ public class SeasonAwardVotingService
             AwardVotingResult.AlreadyOpened => "Voting has been opened already.",
             AwardVotingResult.NothingToVoteOn => "Set up an award to vote on first.",
             AwardVotingResult.ClosingInThePast => "Voting must close later than now.",
+            AwardVotingResult.Imported => "A season imported from the archive has no award voting.",
             _ => "Voting isn't open.",
         };
         if (refusal is not null)

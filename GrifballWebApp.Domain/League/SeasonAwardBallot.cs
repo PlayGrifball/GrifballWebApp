@@ -164,4 +164,6 @@ public enum AwardVotingResult
     NothingToVoteOn,
     ClosingInThePast,
     NotOpen,
+    /// <summary>The season is the historical archive's: its awards are the import's, and it has no season to vote on.</summary>
+    Imported,
 }

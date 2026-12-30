@@ -1,3 +1,5 @@
+using NSubstitute;
+using GrifballWebApp.Application.Database;
 using GrifballWebApp.Application.EventOrganizer;
 using GrifballWebApp.Application.Queries;
 using GrifballWebApp.Application.Seasons;
@@ -22,7 +24,7 @@ internal sealed class SeasonAwardServiceUnitTests : ApplicationDbContextTests
     [SetUp]
     public async Task SetUp()
     {
-        _service = new SeasonAwardService(Context, new SeasonStatsService(Context, new FakeTimeProvider(Now)));
+        _service = new SeasonAwardService(Context, new SeasonStatsService(Context, new FakeTimeProvider(Now)), Substitute.For<IDatabaseLocks>());
         _season = Season.Seed(seasonName: "Spring", seasonID: 1);
         _red = Team.Seed(teamName: "Red", seasonID: 1, teamID: 10);
         Context.Seasons.Add(_season);
