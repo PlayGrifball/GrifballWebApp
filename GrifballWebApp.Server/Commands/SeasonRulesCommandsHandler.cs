@@ -49,33 +49,51 @@ public class SeasonRulesCommandsHandler(DiscordCaller caller, CommandLookups loo
     /// <summary>Where to cut <paramref name="markdown"/> at or before <paramref name="limit"/>: a boundary outside any link or mark.</summary>
     private static int CutAt(string markdown, int limit)
     {
-        int lastParagraph = -1, lastLine = -1, lastWord = -1;
+        var boundaries = new Boundaries();
         var marks = new OpenMarks();
         for (var i = 0; i < limit; i++)
         {
-            var c = markdown[i];
-            if (c == '\\')
+            if (markdown[i] == '\\')
             {
                 i++;
                 continue;
             }
 
+            var c = markdown[i];
             marks.Advance(markdown, ref i);
-            if (c is not ('\n' or ' ') || !marks.NoneOpen)
-                continue;
-            if (c == ' ')
-                lastWord = i;
-            else if (i + 1 < markdown.Length && markdown[i + 1] == '\n')
-                lastParagraph = i;
-            else
-                lastLine = i;
+            if (marks.NoneOpen)
+                boundaries.Note(markdown, i, c);
         }
 
-        // A paragraph, if one is in the last half; else a line, else a word: never the middle of one
-        var found = new[] { lastParagraph, lastLine, lastWord }.FirstOrDefault(boundary => boundary >= limit / 2, -1);
-        if (found < 0)
-            found = Math.Max(lastParagraph, Math.Max(lastLine, lastWord));
+        var found = boundaries.Best(limit / 2);
         return found > 0 ? found : (char.IsHighSurrogate(markdown[limit - 1]) ? limit - 1 : limit);
+    }
+
+    /// <summary>The last paragraph, line and word boundary seen, outside any link or mark.</summary>
+    private sealed class Boundaries
+    {
+        private int _paragraph = -1, _line = -1, _word = -1;
+
+        public void Note(string text, int i, char c)
+        {
+            if (c == ' ')
+                _word = i;
+            else if (c == '\n' && i + 1 < text.Length && text[i + 1] == '\n')
+                _paragraph = i;
+            else if (c == '\n')
+                _line = i;
+        }
+
+        /// <summary>A paragraph, if one is at or after <paramref name="half"/>; else a line, else a word: never the middle of one. Else the last of any.</summary>
+        public int Best(int half)
+        {
+            foreach (var boundary in new[] { _paragraph, _line, _word })
+            {
+                if (boundary >= half)
+                    return boundary;
+            }
+            return Math.Max(_paragraph, Math.Max(_line, _word));
+        }
     }
 
     /// <summary>What is open where the text is read to: a link's text or address, bold, italic. A cut inside any would show half of it.</summary>

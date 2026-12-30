@@ -279,9 +279,10 @@ const commissionerDashboard: CommissionerDashboardDto = {
   seasons: [{ seasonID: 13, seasonName: 'Winter Campaign' }, { seasonID: 12, seasonName: 'Autumn Brawl' }, { seasonID: 11, seasonName: 'Summer Smash' }],
   season: { seasonID: 12, seasonName: 'Autumn Brawl', stage: 'RegularSeason', nextLabel: 'Season ends', nextAt: '2026-11-30T00:00:00Z', signupCount: 24,
     willCaptainCount: 7, teamCount: 6, matchCount: 30, decidedMatchCount: 17, checklist: [
-      { title: 'Everyone who signed up is on a team', done: true, detail: null, link: '/season/12/draft' },
-      { title: 'Matches created', done: true, detail: null, link: '/season/12?tab=schedule' },
-      { title: 'Every match has a time', done: false, detail: '2 without a time', link: '/season/12?tab=schedule' },
+      { title: 'Everyone who signed up is on a team', done: true, detail: null, link: '/season/12/draft', optional: false },
+      { title: 'Matches created', done: true, detail: null, link: '/season/12?tab=schedule', optional: false },
+      { title: 'Every match has a time', done: false, detail: '2 without a time', link: '/season/12?tab=schedule', optional: false },
+      { title: 'Rules published', done: false, detail: null, link: '/seasonRulesEdit/12', optional: true },
     ] },
   attention: [
     { severity: 'Normal', title: '2 reschedules to decide', link: '/commissioner-dashboard?seasonID=12&list=reschedules' },
@@ -320,7 +321,7 @@ const seasonInfo = (seasonID: number, changes: Partial<SeasonInfoDto> = {}): Sea
 // The season editor's form (/seasonEdit/12), in the shape GetSeasons lists them
 const season = (seasonID: number): SeasonDto => ({ seasonID, seasonName: seasonNames[seasonID], publicAt: null, signupsOpen: '2026-08-01T00:00:00Z',
   signupsClose: '2026-08-31T00:00:00Z', draftStart: '2026-09-02T00:00:00Z', seasonStart: '2026-09-07T00:00:00Z', seasonEnd: '2026-11-30T00:00:00Z', signupsCount: 24,
-  gameVersionID: 6, leagueID: 1, division: null, format: 'LeagueSeason', copyFromSeasonID: null, copyAvailability: false, copySignups: false, copyTeams: false });
+  gameVersionID: 6, leagueID: 1, division: null, format: 'LeagueSeason', copyFromSeasonID: null, copyAvailability: false, copySignups: false, copyTeams: false, copyRules: false, replaceRules: false });
 
 // A user as User Management edits and merges them (/usermanagement/edituser/2, /usermanagement/mergeuser/2/3)
 const roleNames = ['Sysadmin', 'Commissioner', 'Player'];
@@ -934,7 +935,7 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
     ...Object.fromEntries(Object.keys(seasonNames).map(id => [`/api/seasons/${id}/summary`, answer('getSeasonSummary', summary(Number(id)))])),
     '/api/seasons/5/summary': answer('getSeasonSummary', {
               ...historicalSeason, teamCount: 3, signupCount: 0,
-              matchCount: 0, bracketMatchCount: 0, scheduledBracketMatchCount: 0, playerStatCount: historicalStats.length,
+              matchCount: 0, bracketMatchCount: 0, scheduledBracketMatchCount: 0, playerStatCount: historicalStats.length, hasRules: false,
               champions: [{ tier: 'Pro', teamID: 41, teamName: 'Relentless', roster: [
                 { userID: 501, gamertag: 'Legendary', isCaptain: true }, { userID: 502, gamertag: 'Old Timer', isCaptain: false }] }],
               awards: [],
