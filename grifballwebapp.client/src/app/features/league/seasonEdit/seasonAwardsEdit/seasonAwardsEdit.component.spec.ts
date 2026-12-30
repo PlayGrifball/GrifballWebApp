@@ -82,6 +82,21 @@ describe('SeasonAwardsEditComponent', () => {
     expect(store.change).toHaveBeenCalledWith('Best Duo', { name: 'Best Duo', winners: [{ userID: 9, teamID: null, value: '#1' }, { userID: null, teamID: 3, value: null }] }, jasmine.any(Function));
   });
 
+  it('adds a player once, reorders and drops winners, and closes the form on cancel', () => {
+    const component = fixture.componentInstance;
+    component.newAward();
+    component.addPlayer({ userID: 5, name: 'Ann' } as never);
+    component.addPlayer({ userID: 5, name: 'Ann' } as never);
+    component.addPlayer({ userID: 6, name: 'Bo' } as never);
+    component.moveWinner(0, 1);
+    expect(component.winners().map(w => w.label)).toEqual(['Bo', 'Ann']);
+    component.removeWinner(0);
+    expect(component.winners().map(w => w.label)).toEqual(['Ann']);
+    expect(store.clearCandidates).toHaveBeenCalledTimes(3);
+    component.cancel();
+    expect(component.formOpen()).toBeFalse();
+  });
+
   it('will not save an award with no winner', () => {
     text('Add an award').click();
     fixture.detectChanges();

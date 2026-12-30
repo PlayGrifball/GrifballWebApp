@@ -1,3 +1,4 @@
+using GrifballWebApp.Domain.League;
 using GrifballWebApp.Application.Identity;
 using GrifballWebApp.Application.Seasons;
 using GrifballWebApp.Application.Stats;
@@ -66,6 +67,40 @@ public class AwardToolsUnitTests : SqliteGrifballContextFixture
             Assert.That(back, Is.EqualTo("Back to drafts: MVP."));
             Assert.That(removed, Is.EqualTo("The award MVP is removed."));
             Assert.That(await Reading(Commissioner).GetSeasonAwards(season.SeasonID), Is.Empty);
+        }
+    }
+
+    [Test]
+    public async Task TheVoting_IsSetUp_Opened_Moved_Closed_AndRead_ThroughTheTools()
+    {
+        var season = await AddSeason("Spring");
+        var id = season.SeasonID;
+        var closes = DateTime.UtcNow.AddDays(2);
+
+        var badKind = await Assert.ThrowsAsync<ToolException>(() => Giving(Commissioner).SetUpAwardVoting("MVP", "Everyone", id));
+        var setUp = await Giving(Commissioner).SetUpAwardVoting("MVP", "player", id);
+        await Giving(Commissioner).SetUpAwardVoting("Rookie", "Team", id);
+        var removed = await Giving(Commissioner).RemoveAwardFromVoting("Rookie", id);
+        var before = await Reading(Commissioner).GetSeasonAwardVoting(id);
+        var opened = await Giving(Commissioner).OpenAwardVoting(closes, id);
+        var moved = await Giving(Commissioner).ChangeAwardVotingClose(closes.AddDays(1), id);
+        var during = await Reading(Commissioner).GetSeasonAwardVoting(id);
+        var closed = await Giving(Commissioner).CloseAwardVoting(id);
+        var after = await Reading(Commissioner).GetSeasonAwardVoting(id);
+        var suggestions = await Reading(Commissioner).SuggestSeasonAwards(id);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(badKind!.Message, Is.EqualTo("Say who can win it: Player or Team."));
+            Assert.That(setUp, Is.EqualTo("The award MVP is on the ballot."));
+            Assert.That(removed, Is.EqualTo("The award Rookie is off the ballot."));
+            Assert.That((before.Stage, before.Awards.Select(a => a.Name)), Is.EqualTo((AwardVotingStage.NotOpened, new List<string> { "MVP" })));
+            Assert.That(opened, Is.EqualTo("Voting is open."));
+            Assert.That(moved, Is.EqualTo("The closing time is changed."));
+            Assert.That((during.Stage, during.ClosesAt), Is.EqualTo((AwardVotingStage.Open, closes.AddDays(1))));
+            Assert.That(closed, Does.StartWith("Voting is closed and counted"));
+            Assert.That(after.Stage, Is.EqualTo(AwardVotingStage.Closed));
+            Assert.That(suggestions, Is.Empty);
         }
     }
 
