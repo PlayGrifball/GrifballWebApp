@@ -92,40 +92,7 @@ internal sealed class MergeManifestRecorder
         var batch = new MergeManifestBatch();
         var added = new List<(EntityEntry Entry, MergeManifestEntry Item)>();
         foreach (var entry in _context.ChangeTracker.Entries())
-        {
-            // Who voted for whom is never recorded, not even for an undo: the votes move with the merge, and stay with the user kept
-            if (entry.Entity is GrifballWebApp.Domain.League.SeasonAwardVote)
-                continue;
-            switch (entry.State)
-            {
-                case EntityState.Modified:
-                    var changes = new Dictionary<string, MergeManifestChange>();
-                    foreach (var property in entry.Properties.Where(p => p.IsModified && !IsSkipped(p.Metadata)))
-                    {
-                        if (MergeValues.Same(property.OriginalValue, property.CurrentValue))
-                            continue;
-                        changes[property.Metadata.Name] = new MergeManifestChange
-                        {
-                            Old = MergeValues.ToJson(property.OriginalValue, property.Metadata.ClrType),
-                            New = MergeValues.ToJson(property.CurrentValue, property.Metadata.ClrType),
-                        };
-                    }
-                    if (changes.Count > 0)
-                        batch.Entries.Add(NewEntry(entry, MergeManifestOp.Modified, original: true, changes: changes));
-                    break;
-                case EntityState.Deleted:
-                    var deleted = NewEntry(entry, MergeManifestOp.Deleted, original: true);
-                    deleted.Values = Values(entry, original: true);
-                    batch.Entries.Add(deleted);
-                    break;
-                case EntityState.Added:
-                    // Its key (an identity) is only known once saved
-                    var item = new MergeManifestEntry { Entity = entry.Metadata.Name, Table = TableOf(entry.Metadata), Op = MergeManifestOp.Added };
-                    added.Add((entry, item));
-                    batch.Entries.Add(item);
-                    break;
-            }
-        }
+            Collect(entry, batch, added);
 
         await _context.SaveChangesAsync(ct);
 
@@ -136,6 +103,43 @@ internal sealed class MergeManifestRecorder
         }
         if (batch.Entries.Count > 0)
             Manifest.Batches.Add(batch);
+    }
+
+    /// <summary>What one tracked row adds to the batch: its changes, its deletion or its insertion.</summary>
+    private static void Collect(EntityEntry entry, MergeManifestBatch batch, List<(EntityEntry Entry, MergeManifestEntry Item)> added)
+    {
+        // Who voted for whom is never recorded, not even for an undo: the votes move with the merge, and stay with the user kept
+        if (entry.Entity is GrifballWebApp.Domain.League.SeasonAwardVote)
+            return;
+        switch (entry.State)
+        {
+            case EntityState.Modified:
+                var changes = new Dictionary<string, MergeManifestChange>();
+                foreach (var property in entry.Properties.Where(p => p.IsModified && !IsSkipped(p.Metadata)))
+                {
+                    if (MergeValues.Same(property.OriginalValue, property.CurrentValue))
+                        continue;
+                    changes[property.Metadata.Name] = new MergeManifestChange
+                    {
+                        Old = MergeValues.ToJson(property.OriginalValue, property.Metadata.ClrType),
+                        New = MergeValues.ToJson(property.CurrentValue, property.Metadata.ClrType),
+                    };
+                }
+                if (changes.Count > 0)
+                    batch.Entries.Add(NewEntry(entry, MergeManifestOp.Modified, original: true, changes: changes));
+                break;
+            case EntityState.Deleted:
+                var deleted = NewEntry(entry, MergeManifestOp.Deleted, original: true);
+                deleted.Values = Values(entry, original: true);
+                batch.Entries.Add(deleted);
+                break;
+            case EntityState.Added:
+                // Its key (an identity) is only known once saved
+                var item = new MergeManifestEntry { Entity = entry.Metadata.Name, Table = TableOf(entry.Metadata), Op = MergeManifestOp.Added };
+                added.Add((entry, item));
+                batch.Entries.Add(item);
+                break;
+        }
     }
 
     private static MergeManifestEntry NewEntry(EntityEntry entry, MergeManifestOp op, bool original, Dictionary<string, MergeManifestChange>? changes = null) => new()
