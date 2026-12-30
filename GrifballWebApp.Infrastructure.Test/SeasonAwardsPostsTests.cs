@@ -27,6 +27,8 @@ public class SeasonAwardsPostsTests : SqliteContextFixture
 {
     private const ulong EventsChannel = 444UL;
     private const ulong BotId = 1UL;
+    private static readonly string[] MvpLines = ["**MVP**: Alpha (12), Bravo"];
+    private static readonly string[] BothAwards = ["MVP", "Best Team"];
     private static readonly DateTime Now = new(2026, 12, 1, 12, 0, 0, DateTimeKind.Utc);
 
     private readonly IDiscordRestClient _discord = Substitute.For<IDiscordRestClient>();
@@ -87,7 +89,7 @@ public class SeasonAwardsPostsTests : SqliteContextFixture
         await new SeasonAwardsDiscordPosts(Context, _outbox, _time).Handle(new SeasonAwardsPublished(season, ["MVP"], [1, 2]), [], CancellationToken.None);
 
         await _outbox.Received(1).EnqueueAsync(EventsOutbox.SeasonAwards,
-            Arg.Is<SeasonAwardsAnnouncement>(p => p.SeasonId == 12 && p.Lines.SequenceEqual(new[] { "**MVP**: Alpha (12), Bravo" })),
+            Arg.Is<SeasonAwardsAnnouncement>(p => p.SeasonId == 12 && p.Lines.SequenceEqual(MvpLines)),
             EventsOutbox.AwardsGroup(12), Arg.Any<CancellationToken>());
     }
 
@@ -117,7 +119,7 @@ public class SeasonAwardsPostsTests : SqliteContextFixture
         await posts.Handle(new AwardVotingChanged(season, AwardVotingChange.Opened), [], CancellationToken.None);
 
         await _outbox.Received(1).EnqueueAsync(EventsOutbox.AwardVoting,
-            Arg.Is<AwardVotingAnnouncement>(p => p.SeasonId == 12 && p.Awards.SequenceEqual(new[] { "MVP", "Best Team" }) && p.ClosesAt == Now.AddDays(2)),
+            Arg.Is<AwardVotingAnnouncement>(p => p.SeasonId == 12 && p.Awards.SequenceEqual(BothAwards) && p.ClosesAt == Now.AddDays(2)),
             EventsOutbox.AwardsGroup(12), Arg.Any<CancellationToken>());
         await _outbox.ReceivedWithAnyArgs(1).EnqueueAsync<AwardVotingAnnouncement>(default!, default!, default, default);
     }
