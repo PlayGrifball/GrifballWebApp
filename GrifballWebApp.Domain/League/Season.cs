@@ -669,7 +669,7 @@ public class Season : AuditableEntity
     public static readonly Expression<Func<Season, bool>> ReachedPlayoffs = s =>
         s.SeasonMatches.Any(m => m.BracketMatch != null && m.HomeTeamResult != SeasonMatchResult.Bye && m.AwayTeamResult != SeasonMatchResult.Bye)
         && (!s.SeasonMatches.Any(m => m.BracketMatch == null && m.HomeTeamResult == null && m.AwayTeamResult == null)
-            || s.SeasonMatches.Any(m => m.BracketMatch != null && (m.SeriesGames.Any() || m.HomeTeamResult != null || m.AwayTeamResult != null)
+            || s.SeasonMatches.Any(m => m.BracketMatch != null && (m.SeriesGames.Count > 0 || m.HomeTeamResult != null || m.AwayTeamResult != null)
                 && m.HomeTeamResult != SeasonMatchResult.Bye && m.AwayTeamResult != SeasonMatchResult.Bye));
 
     /// <summary>
@@ -678,7 +678,7 @@ public class Season : AuditableEntity
     /// (as the draft says it is completed).
     /// </summary>
     public static Expression<Func<Season, bool>> DraftOverAt(DateTime now) => s => s.SeasonStart <= now
-        || s.SeasonMatches.Any(m => m.SeriesGames.Any())
+        || s.SeasonMatches.Any(m => m.SeriesGames.Count > 0)
         || (s.DraftStart <= now && s.CaptainsLocked && s.Teams.Any()
             && !s.SeasonSignups.Any(u => !s.Teams.Any(t => t.TeamPlayers.Any(p => p.UserID == u.UserID))));
 
