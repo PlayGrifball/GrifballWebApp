@@ -5,7 +5,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { RegisterFormModel } from './registerFormModel';
 import { ErrorMessageComponent } from '@shared/validation/errorMessage.component';
 import { RegexMatchValidValidatorDirective } from '@shared/validation/directives/regexMatchValidValidatorDirective.directive';
@@ -39,6 +39,7 @@ export class RegisterComponent implements OnInit {
   private readonly log = inject(AppLog);
   private apiClient = inject(AccountService);
   private snackBar = inject(MatSnackBar);
+  private readonly router = inject(Router);
 
   /** A path on this site to go to once signed in through a provider, as on Login. */
   readonly followUp = input<string>();
@@ -97,8 +98,11 @@ export class RegisterComponent implements OnInit {
           this.log.error('Registration failed', e);
           this.snackBar.open(`Registration failed: ${errorText(e, 'the server refused it')}`, "Close");
         },
-        next: (e) => this.snackBar.open("Registration Success", "Close"),
-        //complete: () => console.log('Logged in'),
+        next: () => {
+          this.snackBar.open("Registration Success", "Close");
+          // On to signing in with it: Login's form, with the follow-up
+          void this.router.navigate(['/login'], { queryParams: this.loginQuery() });
+        },
       });
   }
 }

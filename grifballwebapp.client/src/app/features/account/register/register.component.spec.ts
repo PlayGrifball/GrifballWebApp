@@ -5,7 +5,7 @@ import { AccountService } from '@core/auth/account.service';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { of, throwError } from 'rxjs';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { noMaterialAnimations } from '@shared/testing/noMaterialAnimations';
@@ -16,6 +16,7 @@ describe('RegisterComponent', () => {
   let mockAccountService: jasmine.SpyObj<AccountService>;
   let mockSnackBar: jasmine.SpyObj<MatSnackBar>;
   let mockActivatedRoute: jasmine.SpyObj<ActivatedRoute>;
+  let navigate: jasmine.Spy;
 
   beforeEach(async () => {
     mockAccountService = jasmine.createSpyObj('AccountService', ['register', 'whenKnown', 'isLoggedIn', 'goToFollowUp']);
@@ -35,6 +36,7 @@ describe('RegisterComponent', () => {
       ]
     }).compileComponents();
 
+    navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
     fixture = TestBed.createComponent(RegisterComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
@@ -184,6 +186,18 @@ describe('RegisterComponent', () => {
       component.onSubmit();
 
       expect(mockAccountService.register).toHaveBeenCalledWith(component.model);
+    });
+
+    it('should go on to sign in with the new password, keeping the follow-up, only once registered', () => {
+      stubForm({ valid: true });
+      fixture.componentRef.setInput('followUp', '/season/3');
+      mockAccountService.register.and.returnValue(throwError(() => ({ error: 'taken' })));
+      component.onSubmit();
+      expect(navigate).not.toHaveBeenCalled();
+
+      mockAccountService.register.and.returnValue(of(undefined));
+      component.onSubmit();
+      expect(navigate).toHaveBeenCalledOnceWith(['/login'], { queryParams: { followUp: '/season/3', method: 'password' } });
     });
 
     it('should show success message on successful registration', () => {
