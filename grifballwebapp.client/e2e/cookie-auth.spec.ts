@@ -7,7 +7,7 @@ import { META, mockResponse, typed } from './mockApi.mts';
 
 interface Call { method: string; path: string; xsrf?: string; authorization?: string }
 
-async function mockBackend(page: Page): Promise<Call[]> {
+async function mockBackend(page: Page, who: typeof META.player | typeof META.admin = META.player): Promise<Call[]> {
   const calls: Call[] = [];
   let signedIn = false;
   const token = () => signedIn ? 'xsrf-signed-in' : 'xsrf-visitor';
@@ -22,7 +22,7 @@ async function mockBackend(page: Page): Promise<Call[]> {
     const json = (body: unknown) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
 
     if (path === '/api/identity/me')
-      return signedIn ? json(typed('me', META.player)) : route.fulfill({ status: 204, body: '' });
+      return signedIn ? json(typed('me', who)) : route.fulfill({ status: 204, body: '' });
     if (path === '/api/identity/antiforgery-token')
       return json(typed('antiforgery', { token: token() }));
     if (request.method() !== 'GET' && headers['x-xsrf-token'] !== token())
@@ -35,7 +35,7 @@ async function mockBackend(page: Page): Promise<Call[]> {
       signedIn = false;
       return route.fulfill({ status: 204, body: '' });
     }
-    const mocked = mockResponse('anon', path);
+    const mocked = mockResponse(signedIn && who === META.admin ? 'admin' : 'anon', path);
     return route.fulfill(mocked ?? { status: 404, body: '' });
   });
   return calls;
@@ -65,6 +65,7 @@ test('signs in with a password and out again, with the antiforgery token and no 
   const calls = await mockBackend(page);
 
   await page.goto('/login');
+  await page.getByRole('button', { name: 'Sign in with a username and password' }).click();
   await page.locator('input[name="username"]').fill('chief');
   await page.locator('input[name="password"]').fill('pw');
   await page.getByRole('button', { name: 'Submit' }).click();
@@ -87,9 +88,37 @@ test('signs in with a password and out again, with the antiforgery token and no 
   expect(calls.filter(c => c.path === '/api/identity/refresh')).toEqual([]);
 });
 
+test('a visitor who opens a commissioner page lands on Login, chooses how to sign in, and is on that page afterwards', async ({ page }) => {
+  await mockBackend(page, META.admin);
+
+  await page.goto('/seasonManager?tab=x');
+
+  await expect(page).toHaveURL(/\/login\?followUp=%2FseasonManager%3Ftab%3Dx$/);
+  await expect(page.getByRole('link', { name: 'Continue with Discord' })).toHaveAttribute('href', '/api/identity/external-login?followUp=%2FseasonManager%3Ftab%3Dx');
+  await expect(page.getByRole('link', { name: 'Continue with Xbox' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Sign in with a username and password' }).click();
+  await page.locator('input[name="username"]').fill('chief');
+  await page.locator('input[name="password"]').fill('pw');
+  await page.getByRole('button', { name: 'Submit' }).click();
+
+  await expect(page).toHaveURL(/\/seasonManager\?tab=x$/);
+  await expect(page.getByRole('heading', { name: 'Season Manager' })).toBeVisible();
+});
+
+test('the Login button carries the page the visitor is on', async ({ page }) => {
+  await mockBackend(page);
+
+  await page.goto('/seasons');
+  await expect(page.locator('.hud-header__login')).toHaveAttribute('href', '/login?followUp=%2Fseasons');
+  await page.goto('/');
+  await expect(page.locator('.hud-header__login')).toHaveAttribute('href', '/login');
+});
+
 test('the user chip opens a menu: Profile, and Log out, which goes home signed out', async ({ page }) => {
   const calls = await mockBackend(page);
   await page.goto('/login');
+  await page.getByRole('button', { name: 'Sign in with a username and password' }).click();
   await page.locator('input[name="username"]').fill('chief');
   await page.locator('input[name="password"]').fill('pw');
   await page.getByRole('button', { name: 'Submit' }).click();

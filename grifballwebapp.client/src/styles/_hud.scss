@@ -1127,3 +1127,23 @@ body:has(.rp--full) app-flipyap { display: none; }
   white-space: nowrap;
   border: 0;
 }
+
+/* A small text link that looks like one, for what few people need (a password sign-in) */
+.hud-quiet-link {
+  align-self: flex-start;
+  min-height: 44px;
+  // Its text starts where the text above it does, with the room a tap needs around it
+  margin-inline: -8px;
+  padding: 0 8px;
+  background: none;
+  border: 0;
+  font: inherit;
+  font-size: 0.9rem;
+  color: var(--hud-text);
+  text-decoration: underline;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+}
+
+.hud-quiet-link:hover { color: var(--hud-heading); }

@@ -39,7 +39,7 @@
           }
         </div>
       } @else {
-        <a class="hud-btn hud-btn--primary hud-header__login" routerLink="/login" aria-label="Login icon">Login</a>
+        <a class="hud-btn hud-btn--primary hud-header__login" routerLink="/login" [queryParams]="signIn.queryParams()" aria-label="Login icon">Login</a>
       }
     </div>
   </nav>
