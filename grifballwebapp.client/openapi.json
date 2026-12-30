@@ -17265,7 +17265,12 @@
             "type": "boolean"
           },
           "ending": {
-            "$ref": "#/components/schemas/DraftEnd"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DraftEnd"
+              }
+            ],
+            "description": "How a season's draft stands: still on, or over, and then whether unlocking the captains would reopen it."
           }
         },
         "additionalProperties": false,

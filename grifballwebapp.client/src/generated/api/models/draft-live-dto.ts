@@ -11,6 +11,10 @@ import { TeamsPlayerDto } from '../models/teams-player-dto';
 export interface DraftLiveDto {
   captainsLocked: boolean;
   draftOver: boolean;
+
+  /**
+   * How a season's draft stands: still on, or over, and then whether unlocking the captains would reopen it.
+   */
   ending: DraftEnd;
   pool: Array<TeamsPlayerDto>;
   seasonID: number;
