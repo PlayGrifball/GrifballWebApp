@@ -53,7 +53,7 @@ describe('AwardVotingComponent', () => {
 
     const save = el().querySelector<HTMLButtonElement>('button[aria-label="Save your vote for MVP"]')!;
     save.click();
-    expect(store.cast).toHaveBeenCalledOnceWith(open(true).awards[0], open(true).awards[0].options[0], jasmine.any(Function));
+    expect((store.cast as jasmine.Spy).calls.allArgs()).toEqual([[open(true).awards[0], open(true).awards[0].options[0], jasmine.any(Function)]]);
   });
 
   it('shows the saved vote again when the vote is refused', () => {
