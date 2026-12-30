@@ -28,8 +28,9 @@ public class ChampionshipService
     /// <summary>
     /// Makes <paramref name="teamID"/> the champions of the season's tier (its division, <see cref="DefaultTier"/> without
     /// one): a title for each player on the team's roster, its captain flagged, and the tier's titles of anyone else (a
-    /// champion a corrected result replaced) go. A team that holds the title already keeps it as it is, whoever has joined or left
-    /// since; a new champion's goes to its roster at <paramref name="wonAt"/> (UTC; null: now). A null team takes the tier's titles away. Idempotent: running it again
+    /// champion a corrected result replaced) go. It goes to the team's roster at <paramref name="wonAt"/> (UTC), so one
+    /// corrected since corrects the title. Null, not known: to the roster now, unless the team holds the title already, which then
+    /// stays as it is, whoever has joined or left since. A null team takes the tier's titles away. Idempotent: running it again
     /// changes nothing. An imported season keeps its record's titles: null, nothing changed. Saves.
     /// </summary>
     public async Task<ChampionshipChanges?> RecordChampionsAsync(int seasonID, int? teamID, DateTime? wonAt = null, CancellationToken ct = default)
@@ -39,7 +40,7 @@ public class ChampionshipService
             return null;
         var team = teamID is int id ? await _context.Teams.SingleAsync(t => t.TeamID == id, ct) : null;
         var roster = teamID is int rosterOf ? await RosterAsync(rosterOf, wonAt, ct) : [];
-        var changes = season.RecordChampions(team, roster);
+        var changes = season.RecordChampions(team, roster, whenItWon: wonAt is not null);
         await _context.SaveChangesAsync(ct);
         return changes;
     }

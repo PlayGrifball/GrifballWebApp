@@ -1,3 +1,4 @@
+using GrifballWebApp.Application.Championships;
 using GrifballWebApp.Application.Database;
 using GrifballWebApp.Application.Queries;
 using GrifballWebApp.Domain.League;
@@ -42,7 +43,7 @@ public class RosterService(IApplicationDbContext context, IDatabaseLocks locks, 
             case TeamRosterResult.OnATeamThen:
                 throw new TeamServiceException("That player was on a team of the season then: give a time after they left it");
         }
-    }, ct);
+    }, joinedAt is not null, ct);
 
     /// <summary>A time given with no zone is UTC, as the API's are.</summary>
     private static DateTime Utc(DateTime time) => time.Kind is DateTimeKind.Local ? time.ToUniversalTime() : DateTime.SpecifyKind(time, DateTimeKind.Utc);
@@ -65,7 +66,7 @@ public class RosterService(IApplicationDbContext context, IDatabaseLocks locks, 
             TeamRosterResult.BeforeTheyJoined => throw new TeamServiceException("That player can't have left before they joined the team"),
             _ => Task.CompletedTask,
         };
-    }, ct);
+    }, leftAt is not null, ct);
 
     /// <summary>Makes another of the team's players its captain; the captain before stays on the team. The team's open trades are
     /// closed: both captains agreed to them, and one is another now.</summary>
@@ -76,12 +77,12 @@ public class RosterService(IApplicationDbContext context, IDatabaseLocks locks, 
         if (team.ChangeCaptain(userID) is TeamCaptainResult.NotOnRoster)
             throw new TeamServiceException("That player is not on the team: a captain is one of its players");
         await Trades.TradeEnds.CaptainReplacedAsync(context, teamID, Now, ct);
-    }, ct);
+    }, false, ct);
 
     private DateTime Now => time.GetUtcNow().UtcDateTime;
 
     /// <summary>One change at a time per season (as the draft's): each one's checks see the one before it.</summary>
-    private async Task ChangeAsync(int teamID, Func<Team, Season, Task> change, CancellationToken ct)
+    private async Task ChangeAsync(int teamID, Func<Team, Season, Task> change, bool datedBack, CancellationToken ct)
     {
         var seasonID = await context.Teams.Where(t => t.TeamID == teamID).Select(t => (int?)t.SeasonID).FirstOrDefaultAsync(ct)
             ?? throw new TeamServiceException("There is no such team");
@@ -96,6 +97,9 @@ public class RosterService(IApplicationDbContext context, IDatabaseLocks locks, 
             ?? throw new TeamServiceException("There is no such team");
         await change(team, season);
         await context.SaveChangesAsync(ct);
+        // Dated back, it can change who was on the team for its final
+        if (datedBack && await context.SeasonMatches.AnyAsync(m => m.SeasonID == seasonID && m.BracketMatch != null, ct))
+            await new ChampionshipService(context).AwardFromBracketAsync(seasonID, ct);
         await transaction.CommitAsync(ct);
     }
 }

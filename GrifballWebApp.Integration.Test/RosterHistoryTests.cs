@@ -19,6 +19,8 @@ using GrifballWebApp.Domain.League;
 using GrifballWebApp.Domain.Players;
 using GrifballWebApp.Domain.Shared;
 using GrifballWebApp.Infrastructure;
+using GrifballWebApp.Server.UserManagement;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
@@ -412,6 +414,34 @@ public class RosterHistoryTests
         Assert.That((page.RosterOpen, page.Players.Length), Is.EqualTo((true, 3)));
     }
 
+    [TestCase("added")]
+    [TestCase("traded")]
+    [TestCase("left")]
+    public async Task OnceARosterWasChanged_ItStaysOpen_ThoughTheSeasonsStartIsMovedLater(string change)
+    {
+        var player = await _context.AddUser("late");
+        var (mover, captain) = (await UserOf(Mover), await UserOf(101));
+        if (change is "added")
+            await _rosters.AddAsync(Home, player.Id);
+        else if (change is "traded")
+        {
+            (await _context.Teams.WithRoster().SingleAsync(t => t.TeamID == Home)).Join(player.Id, RosterJoin.Traded, Now);
+            await _context.SaveChangesAsync();
+        }
+        else
+            await _rosters.RemoveAsync(Home, mover, RosterLeave.QuitSeasonEarly);
+        _context.ChangeTracker.Clear();
+        var season = await _context.Seasons.SingleAsync(s => s.SeasonID == _seeded.Season.SeasonID);
+        season.WithDates(seasonStart: Now.AddDays(10), seasonEnd: Now.AddDays(60));
+        await _context.SaveChangesAsync();
+        _context.ChangeTracker.Clear();
+
+        var page = (await new TeamPageService(_context, _time).GetAsync(Home))!;
+
+        Assert.That(page.RosterOpen, Is.True);
+        Assert.That(() => _rosters.ChangeCaptainAsync(Home, captain), Throws.Nothing);
+    }
+
     [Test]
     public async Task ThePageSaysWhetherStaffMayChangeTheRoster()
     {
@@ -536,6 +566,12 @@ public class RosterHistoryTests
         }
     }
 
+    /// <summary>The merge page's options, all on but the accounts' own links (each user here has their own Xbox account).</summary>
+    private static MergeTransfers EverythingMoves() => new()
+    {
+        TransferDiscord = false, TransferLogins = false, TransferXbox = false, TransferTeamPlayers = true, TransferExperiences = true, TransferSignups = true, DeleteMergeFrom = true,
+    };
+
     /// <summary>The seeded match as the season's final, a single game.</summary>
     private async Task MakeItTheFinal()
     {
@@ -567,6 +603,72 @@ public class RosterHistoryTests
     }
 
     [Test]
+    public async Task ARosterCorrectedAfterTheFinal_CorrectsTheTitle()
+    {
+        // Mover quit before the final and a replacement played it, but neither is recorded when it is reported
+        var replacement = SeasonMatchTestData.OtherXbox[0];
+        var user = User.Seed(userName: "replacement");
+        user.TieToXbox(await _context.XboxUsers.SingleAsync(x => x.XboxUserID == replacement));
+        _context.Users.Add(user);
+        await MakeItTheFinal();
+        var mover = await UserOf(Mover);
+        var quit = Now;
+        NextDay();
+        for (var game = 0; game < 3; game++)
+            await Play(home: [101, 102, 103, replacement]);
+        var reported = await TitleHolders();
+
+        await _rosters.RemoveAsync(Home, mover, RosterLeave.QuitSeasonEarly, quit);
+        _context.ChangeTracker.Clear();
+        var afterLeaving = await TitleHolders();
+        await _rosters.AddAsync(Home, user.Id, quit.AddHours(1));
+        _context.ChangeTracker.Clear();
+
+        List<int> played = [await UserOf(101), await UserOf(102), await UserOf(103), user.Id];
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(reported, Does.Contain(mover).And.Not.Contain(user.Id));
+            Assert.That(afterLeaving, Does.Not.Contain(mover));
+            Assert.That(await TitleHolders(), Is.EqualTo(played.Order()));
+        }
+    }
+
+    [Test]
+    public async Task ATitle_AndItsCaptain_StayAsTheyWere_WhenThePlayersChangeAfterTheFinal_AndAGameIsEdited()
+    {
+        var captain = await UserOf(101);
+        await _rosters.ChangeCaptainAsync(Home, captain);
+        await MakeItTheFinal();
+        await Play();
+        await Play();
+        var byHand = new ManualGameRequestDto
+        {
+            GameVersionID = 1, HomeTeamScore = 5, AwayTeamScore = 3, PlayedAt = Now,
+            Players = [new ManualGamePlayerRequestDto { UserID = await UserOf(Mover), IsHomeTeam = true, Kills = 1 }],
+        };
+        await SeasonMatches().AddManualGame(_seeded.SeasonMatch.SeasonMatchID, byHand);
+        _context.ChangeTracker.Clear();
+        var champions = await TitleHolders();
+        NextDay();
+        await _rosters.RemoveAsync(Home, await UserOf(Mover), RosterLeave.QuitSeasonEarly);
+        _context.ChangeTracker.Clear();
+        await _rosters.ChangeCaptainAsync(Home, await UserOf(102));
+        _context.ChangeTracker.Clear();
+
+        byHand.Players[0].Kills = 9;
+        var recorded = await _context.RecordedGames.Select(g => g.RecordedGameID).SingleAsync();
+        await SeasonMatches().EditManualGame(_seeded.SeasonMatch.SeasonMatchID, recorded, byHand);
+        _context.ChangeTracker.Clear();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(champions, Has.Count.EqualTo(4));
+            Assert.That(await TitleHolders(), Is.EqualTo(champions));
+            Assert.That(await _context.Seasons.SelectMany(s => s.PlayerChampionships).Where(c => c.IsCaptain).Select(c => c.UserID).ToListAsync(), Is.EqualTo(new List<int> { captain }));
+        }
+    }
+
+    [Test]
     public async Task ANewChampionsTitle_GoesToTheRosterOfTheDecidingMatch()
     {
         for (var game = 0; game < 3; game++)
@@ -585,7 +687,7 @@ public class RosterHistoryTests
     }
 
     [Test]
-    public async Task AMerge_OfTwoWhoWereOnDifferentTeamsAtOnce_IsRefused_ThoughOneHasLeft_AndSaysWhatToDo()
+    public async Task AMerge_OfTwoWhoWereOnDifferentTeamsAtOnce_IsRefused_ThoughOneHasLeft_AndTellsSysadminsWhatToDo()
     {
         var (kept, gone) = (await UserOf(101), await UserOf(201));
         await _rosters.RemoveAsync(Away, gone, RosterLeave.RemovedByStaff);
@@ -594,11 +696,16 @@ public class RosterHistoryTests
 
         var refused = await Assert.ThrowsAsync<MergeConflictException>(() => merges.Merge(kept, gone, new MergeOptions(), CancellationToken.None));
         _context.ChangeTracker.Clear();
+        var page = await new UserManagementController(null!, merges).MergeUser(new MergeRequest { MergeToId = kept, MergeFromId = gone, MergeOptions = EverythingMoves() }, CancellationToken.None);
+        var onTheMergePage = ((ProblemDetails)((ObjectResult)page).Value!).Detail;
+        _context.ChangeTracker.Clear();
         await merges.Merge(kept, gone, new MergeOptions { TransferTeamPlayers = false }, CancellationToken.None);
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(refused!.Message, Does.Contain("the one kept on Home Team, the other on Away Team").And.Contain("turn off Transfer Team Players"));
+            // Players joining their own accounts read it too: what clashes, and nothing only a sysadmin can do
+            Assert.That(refused!.Message, Does.Contain("Home Team").And.Contain("Away Team").And.Not.Contain("Transfer Team Players"));
+            Assert.That(onTheMergePage, Does.Contain("Home Team").And.Contain("turn off Transfer Team Players"));
             Assert.That(await _context.Teams.Memberships().Where(m => m.UserID == kept).Select(m => m.TeamID).ToListAsync(), Is.EqualTo(new List<int> { Home }));
         }
     }

@@ -287,9 +287,8 @@ public class UserMergeService : IUserMergeService
                          && (kept.From is null || gone.Until is null || kept.From < gone.Until) && (gone.From is null || kept.Until is null || gone.From < kept.Until)
                      select new { kept, gone }).FirstOrDefault();
         if (clash is not null)
-            throw new MergeConflictException($"The two users were on different teams of season {clash.kept.SeasonName} at the same time: the one kept on {clash.kept.TeamName}, "
-                + $"the other on {clash.gone.TeamName}. A player is on one team at a time. To merge them all the same, turn off Transfer Team Players: "
-                + $"the one kept stays with their own teams, and the other's time on {clash.gone.TeamName} is not taken over.");
+            throw new MergeConflictException($"The two were on different teams of season {clash.kept.SeasonName} at the same time: {clash.kept.TeamName} and {clash.gone.TeamName}.",
+                $"To merge them all the same, turn off Transfer Team Players on the merge page: the one kept stays with their own teams, and the other's time on {clash.gone.TeamName} is not taken over.");
     }
 
     /// <summary>
@@ -644,7 +643,13 @@ public class MergeOptions
 }
 
 /// <summary>The two users can't be merged as they are, e.g. both are on different teams in one season.</summary>
-public class MergeConflictException(string message) : Exception(message);
+/// <param name="message">What clashes: a player joining their own accounts reads it too.</param>
+/// <param name="sysadminAdvice">What a sysadmin can do about it, where they merge; null for nothing more.</param>
+public class MergeConflictException(string message, string? sysadminAdvice = null) : Exception(message)
+{
+    /// <summary>What clashes, and what a sysadmin can do: for where they merge.</summary>
+    public string ForSysadmins => sysadminAdvice is null ? Message : $"{Message} {sysadminAdvice}";
+}
 
 /// <summary>
 /// A user with historical stats or championships can't be deleted (the foreign keys are restricted): merge it

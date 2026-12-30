@@ -333,19 +333,22 @@ public class Season : AuditableEntity
     /// away. Idempotent. An imported season keeps its record's titles: null, nothing changed (its bracket is rebuilt from
     /// game order and decides nothing).
     /// </summary>
-    public ChampionshipChanges RecordChampions(Team team, IReadOnlyCollection<ChampionMember> roster)
+    /// <param name="team">The champion; null for none.</param>
+    /// <param name="roster">Its players.</param>
+    /// <param name="whenItWon">The roster is the one that won the title, not the team's now: champions still, their title is corrected
+    /// to it, its captain kept. Otherwise a title the team holds already is left as it is, whoever has joined or left since.</param>
+    public ChampionshipChanges RecordChampions(Team team, IReadOnlyCollection<ChampionMember> roster, bool whenItWon = false)
     {
         if (IsImported)
             return null;
-        // Champions still: who won the title doesn't change with the team's roster since
-        return IsChampion(team) ? new ChampionshipChanges(0, 0, 0) : SetChampions(ChampionTier, team, roster, GameVersionID);
-    }
-
-    /// <summary>Whether <paramref name="team"/> holds the season's title (<see cref="ChampionTier"/>) already, alone.</summary>
-    public bool IsChampion(Team team)
-    {
         var titles = _playerChampionships.Where(c => string.Equals(c.Tier, ChampionTier.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
-        return team is not null && titles.Count > 0 && titles.TrueForAll(c => c.TeamID == team.TeamID);
+        if (team is null || titles.Count == 0 || !titles.TrueForAll(c => c.TeamID == team.TeamID))
+            return SetChampions(ChampionTier, team, roster, GameVersionID);
+        if (!whenItWon || titles.Select(c => c.UserID).ToHashSet().SetEquals(roster.Select(m => m.UserID)))
+            return new ChampionshipChanges(0, 0, 0);
+        // Who captains the team may have changed since: the title keeps the captain it has, while they are on that roster
+        var captain = titles.Find(c => c.IsCaptain && roster.Any(m => m.UserID == c.UserID));
+        return SetChampions(ChampionTier, team, captain is null ? roster : [.. roster.Select(m => m with { IsCaptain = m.UserID == captain.UserID })], GameVersionID);
     }
 
     /// <summary>
