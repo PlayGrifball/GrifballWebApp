@@ -149,7 +149,7 @@ const PAGES: PageCase[] = [
   { name: 'season-availability', sheet: 'season-editor', path: '/seasonAvailability/12', role: 'admin', ready: 'app-season-availability mtx-datetimepicker-toggle',
     parts: ['text:app-season-availability h1'] },
   { name: 'season-rules-editor', path: '/seasonRulesEdit/12', role: 'admin', ready: 'app-season-rules-edit app-rich-text-editor .ProseMirror',
-    parts: ['text:app-season-rules-edit h1', 'app-season-rules-edit app-rich-text-editor', 'app-season-rules-edit .hud-actions > *'] },
+    parts: ['text:app-season-rules-edit .hud-title', 'app-season-rules-edit app-rich-text-editor', 'app-season-rules-edit .hud-actions > *'] },
   { name: 'blog-editor', path: '/blog/new', role: 'admin', ready: 'app-rich-text-editor .ProseMirror',
     parts: ['text:app-blog-editor h1', 'app-rich-text-editor'] },
   { name: 'late-league-event-form', path: '/late-league/events/new', role: 'admin', ready: 'app-late-league-event-form mat-select',
