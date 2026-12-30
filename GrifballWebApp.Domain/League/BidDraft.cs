@@ -306,6 +306,14 @@ public class BidDraft : RaisesDomainEvents
         return Ended(false);
     }
 
+    /// <summary>
+    /// The season's draft is over (<c>RosterRules.DraftIsOverAsync</c>: a game was reported, or a roster was changed by staff) while the
+    /// bidding ran: every open bid is taken away and the bidding ends for good, as staff ending it (nothing opens it again). False,
+    /// nothing changed: no bid is open and the bidding has ended.
+    /// </summary>
+    public bool CloseForDraftEnd()
+        => false;
+
     private BidDraftResult Ended(bool ended)
     {
         if (BiddingEnded == ended)

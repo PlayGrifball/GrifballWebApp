@@ -3,6 +3,7 @@ using GrifballWebApp.Application.Database;
 using GrifballWebApp.Application.Draft;
 using GrifballWebApp.Application.EventOrganizer;
 using GrifballWebApp.Application.Live;
+using GrifballWebApp.Application.Queries;
 using GrifballWebApp.Application.Seasons;
 using GrifballWebApp.Application.Teams;
 using GrifballWebApp.Application.Test.TestDoubles;
@@ -344,6 +345,53 @@ internal sealed class BidDraftServiceUnitTests : ApplicationDbContextTests
         await _teams.LockCaptains(SeasonID, @lock: true);
 
         Assert.That((await Board()).Stage, Is.EqualTo(BidDraftStage.Bidding));
+    }
+
+    /// <summary>Staff add a player to a team of the season: a roster change, which ends the draft for good (<see cref="RosterRules"/>).</summary>
+    private async Task StaffAddsAPlayer()
+    {
+        var team = await Context.Teams.WithRoster().FirstAsync(t => t.SeasonID == SeasonID && t.Captain.UserID == CapB);
+        team.Join(P3, RosterJoin.AddedByStaff, _time.GetUtcNow().UtcDateTime);
+        await Context.SaveChangesAsync();
+    }
+
+    [Test]
+    public async Task WhenTheDraftIsOver_ThroughARosterChange_TheJobEndsTheBiddingForGood_TakesTheOpenBidsAway_AndSaysSo()
+    {
+        await StartDraft();
+        await Bid(CapA, P1, 100);
+        await StaffAddsAPlayer();
+
+        await _service.SellDueAsync();
+
+        var board = await Board();
+        var draft = Context.ChangeTracker.Entries<BidDraft>().Single().Entity;
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(board.Players.Select(p => p.HighestBid), Is.All.Null);
+            Assert.That(board.Stage, Is.Not.EqualTo(BidDraftStage.Bidding));
+            Assert.That(board.BiddingEnded, Is.True);
+            Assert.That(((IHasDomainEvents)draft).DomainEvents.OfType<DraftBidsClosed>().Count(), Is.EqualTo(1));
+        }
+    }
+
+    [Test]
+    public async Task WhenTheDraftIsOver_ABidIsRefusedAsOver_AndStaffCannotOpenTheBiddingAgain()
+    {
+        await StartDraft();
+        await Bid(CapA, P1, 100);
+        await StaffAddsAPlayer();
+
+        var bid = await Refusal(() => Bid(CapB, P2, 10));
+        var reopen = await Refusal(() => _service.EndBiddingAsync(SeasonID, ended: false));
+        var left = (await Board()).Players.Select(p => p.HighestBid);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(bid, Is.EqualTo("The bidding is over"));
+            Assert.That(reopen, Is.EqualTo(TeamService.DraftOver));
+            Assert.That(left, Is.All.Null);
+        }
     }
 
     [Test]

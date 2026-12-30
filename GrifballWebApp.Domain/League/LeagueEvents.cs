@@ -147,3 +147,6 @@ public sealed record SchedulingRulesChanged(SeasonSchedulingRules Rules) : IDoma
 
 /// <summary>A schedule was proposed for a season's matches, or applied to them.</summary>
 public sealed record ScheduleRecommendationChanged(ScheduleRecommendation Recommendation) : IDomainEvent;
+
+/// <summary>The draft is over (a game was reported, or a roster changed) while bids were open or the bidding ran: it ended for good and the open bids were taken away.</summary>
+public sealed record DraftBidsClosed(BidDraft Draft) : IDomainEvent;

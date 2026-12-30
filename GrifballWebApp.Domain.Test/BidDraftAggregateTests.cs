@@ -138,6 +138,40 @@ public class BidDraftAggregateTests
     }
 
     [Test]
+    public void CloseForDraftEnd_TakesTheOpenBidsAway_AndEndsTheBiddingForGood()
+    {
+        var draft = BidDraft.Of(SeasonID);
+        var teams = TwoTeams();
+        draft.Bid(teams[0], teams, P1, 20, Start);
+        draft.Bid(teams[1], teams, P2, 30, Start);
+
+        var closed = draft.CloseForDraftEnd();
+        var again = draft.CloseForDraftEnd();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((closed, again), Is.EqualTo((true, false)));
+            Assert.That(draft.OpenBidOn(P1), Is.Null);
+            Assert.That(draft.OpenBidOn(P2), Is.Null);
+            Assert.That((draft.BiddingEnded, draft.EndedByStaff), Is.EqualTo((true, true)));
+            Assert.That(Events(draft).OfType<BidRemoved>().Select(e => e.UserID), Is.EquivalentTo(new[] { P1, P2 }));
+            Assert.That(Events(draft).OfType<DraftBidsClosed>().Count(), Is.EqualTo(1));
+            Assert.That(draft.Bid(teams[0], teams, P3, 10, Start), Is.EqualTo(BidDraftResult.BiddingIsOver));
+        }
+    }
+
+    [Test]
+    public void CloseForDraftEnd_WithNoBidOpenAndTheBiddingAlreadyEnded_ChangesNothing()
+    {
+        var draft = BidDraft.Of(SeasonID);
+
+        draft.EndBidding();
+        var closed = draft.CloseForDraftEnd();
+
+        Assert.That((closed, Events(draft).OfType<DraftBidsClosed>().Count()), Is.EqualTo((false, 0)));
+    }
+
+    [Test]
     public void Bid_IsTheHighest_UntilARaise_AndItsTimeStartsOver()
     {
         var draft = BidDraft.Of(SeasonID);
