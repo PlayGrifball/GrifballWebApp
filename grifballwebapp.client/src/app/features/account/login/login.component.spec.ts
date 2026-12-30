@@ -71,6 +71,15 @@ describe('LoginComponent', () => {
       .toBe('/api/identity/external-login?followUp=%2Fseason%2F3');
   });
 
+  it('puts the providers first in the page, before the form, for reading and tabbing', async () => {
+    fixture.componentRef.setInput('followUp', undefined);
+    await fixture.whenStable();
+
+    const side = fixture.nativeElement.querySelector('.login-side');
+    const panel = fixture.nativeElement.querySelector('.login-panel');
+    expect(side.compareDocumentPosition(panel)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
   it('carries the follow-up to Register', () => {
     fixture.componentRef.setInput('followUp', '/season/3');
     expect(component.registerQuery()).toEqual({ followUp: '/season/3' });

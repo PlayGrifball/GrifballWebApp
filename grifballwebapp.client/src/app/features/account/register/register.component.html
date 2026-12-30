@@ -1,4 +1,8 @@
 <div class="hud-page hud-page--narrow register">
+<aside class="register-side hud-section">
+  <app-external-sign-in [followUp]="followUp()" />
+</aside>
+
 <section class="register-panel hud-panel hud-panel--chamfer-lg hud-section" aria-labelledby="register-title">
 <div class="hud-page-head">
   <span class="hud-kicker">&gt; Enlist</span>
@@ -52,8 +56,4 @@
 </button>
 
 </section>
-
-<aside class="register-side hud-section">
-  <app-external-sign-in [followUp]="followUp()" />
-</aside>
 </div>

@@ -1,5 +1,9 @@
 <div class="hud-page hud-page--narrow login">
 
+  <aside class="login-side hud-section">
+    <app-external-sign-in [followUp]="followUp()" [xboxError]="xboxError()" />
+  </aside>
+
   <section class="login-panel hud-panel hud-panel--chamfer-lg" aria-labelledby="login-title">
     <div class="hud-page-head">
       <span class="hud-kicker">&gt; Identify, Spartan</span>
@@ -40,9 +44,5 @@
     </button>
     }
   </section>
-
-  <aside class="login-side hud-section">
-    <app-external-sign-in [followUp]="followUp()" [xboxError]="xboxError()" />
-  </aside>
 
 </div>

@@ -97,6 +97,12 @@ describe('RegisterComponent', () => {
       expect(button.getAttribute('type')).toBe('button');
   });
 
+  it('puts the providers first in the page, before the form, for reading and tabbing', () => {
+    const side = fixture.nativeElement.querySelector('.register-side');
+    const panel = fixture.nativeElement.querySelector('.register-panel');
+    expect(side.compareDocumentPosition(panel)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
   it('should initialize with hidePassword set to true', () => {
     expect(component.hidePassword).toBe(true);
   });

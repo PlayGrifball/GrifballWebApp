@@ -23,16 +23,12 @@
 }
 
 .register-panel {
-  flex: 3 1 420px;
+  flex: 1 1 400px;
   min-width: 0;
 }
 
 .register-side {
-  flex: 1 1 260px;
+  flex: 1 1 400px;
   align-items: flex-start;
 }
 
-/* On a phone the providers come before the form; beside it on a wide screen */
-@media (max-width: 799px) {
-  .register-side { order: -1; flex-basis: 100%; }
-}
