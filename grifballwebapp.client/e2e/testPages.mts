@@ -968,7 +968,7 @@ export const OVERLAYS: Overlay[] = [
     setup: async page => {
       await expect(page.getByRole('button', { name: 'Add a signup' })).toBeVisible();
       const table = page.locator('.hud-table-wrap');
-      // One set of a row's links shows at any size (up to 900px they are under the player's name, above it in the Staff column): a second would be a strict-mode error here
+      // One set of a row's links shows at any size (up to 1100px they are under the player's name, above it in the Staff column): a second would be a strict-mode error here
       const correct = table.getByRole('button', { name: 'Correct the signup of Plasma Pete' });
       await expect(correct).toBeVisible();
       // and it is reachable without scrolling the table sideways
