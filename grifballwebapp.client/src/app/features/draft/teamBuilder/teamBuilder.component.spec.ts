@@ -1406,6 +1406,7 @@ describe('TeamBuilderComponent remove captain request (HttpTestingController)', 
     ]);
     httpTesting.expectOne('/api/seasons/7/draft/player-pool').flush([pooled(30)]);
     httpTesting.expectOne('/api/seasons/7/draft/captains/locked').flush(false);
+    httpTesting.expectOne('/api/seasons/7/draft/over').flush(false);
   });
 
   afterEach(() => {

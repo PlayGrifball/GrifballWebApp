@@ -115,8 +115,8 @@ public class TeamAndPlayerCommandsTests
         var lines = discord.Embed().Description!.Split('\n');
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(lines, Has.One.Matches<string>(l => l.StartsWith($"[BannedGT](https://grif.test/profile/{banned.Id}) · banned <t:")));
-            Assert.That(lines, Has.One.Matches<string>(l => l.StartsWith($"[QuitGT](https://grif.test/profile/{quit.Id}) · quit the season early <t:")));
+            Assert.That(lines.Count(l => l.StartsWith($"[BannedGT](https://grif.test/profile/{banned.Id}) · banned <t:", StringComparison.Ordinal)), Is.EqualTo(1));
+            Assert.That(lines.Count(l => l.StartsWith($"[QuitGT](https://grif.test/profile/{quit.Id}) · quit the season early <t:", StringComparison.Ordinal)), Is.EqualTo(1));
         }
     }
     [Test]
