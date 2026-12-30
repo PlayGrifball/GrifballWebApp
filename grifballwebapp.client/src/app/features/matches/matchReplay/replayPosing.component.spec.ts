@@ -22,8 +22,10 @@ describe('ReplayPosingComponent', () => {
   };
   afterEach(() => localStorage.removeItem(THEATER_STORAGE_KEY));
 
-  it('puts a dot on each part the picture has, and hides the others', async () => {
+  it('puts a dot on each part the picture has, and hides the others, with the picture in sight', async () => {
+    const scrolled = spyOn(HTMLElement.prototype, 'scrollIntoView');
     const { fixture, element, dot } = made();
+    expect(scrolled.calls.mostRecent().object).toBe(element);
     await new Promise(resolve => requestAnimationFrame(resolve));
     expect([dot.hidden, dot.style.left, dot.style.top]).toEqual([false, '25%', '50%']);
     expect(element.querySelector<HTMLElement>('[aria-label="Drag: Head"]')!.hidden).toBeTrue();

@@ -1,4 +1,5 @@
-:host { display: grid; gap: 8px; }
+// A row of its own among the page's options: it grows and shrinks with what there is to change
+:host { display: grid; flex-basis: 100%; gap: 8px; }
 
 .rg {
   display: flex;

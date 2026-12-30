@@ -39,8 +39,10 @@ export class ReplayPosingComponent {
   private last: { pointer: number, x: number, y: number } | null = null;
 
   constructor() {
-    const destroyRef = inject(DestroyRef);
+    const destroyRef = inject(DestroyRef), host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
     afterNextRender(() => {
+      // On the page the button that asks for this lies under the picture, which may be out of sight then
+      host.scrollIntoView({ block: 'center' });
       let frame = 0;
       // By hand, not in the template: the dots go with the picture, which is drawn anew each frame
       const follow = () => {
