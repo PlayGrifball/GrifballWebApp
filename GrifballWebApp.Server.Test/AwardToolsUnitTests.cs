@@ -15,9 +15,9 @@ public class AwardToolsUnitTests : SqliteGrifballContextFixture
     private static readonly ToolCaller Player = new(3, [SiteRoles.Player]);
     private static readonly string[] StaffRoles = [SiteRoles.Commissioner, SiteRoles.Sysadmin];
 
-    private SeasonAwardService Awards() => new(Db, new SeasonStatsService(Db));
+    private SeasonAwardService Awards() => new(Db, new SeasonStatsService(Db), NSubstitute.Substitute.For<GrifballWebApp.Application.Database.IDatabaseLocks>());
 
-    private SeasonAwardVotingService Voting() => new(Db);
+    private SeasonAwardVotingService Voting() => new(Db, NSubstitute.Substitute.For<GrifballWebApp.Application.Database.IDatabaseLocks>());
 
     private SeasonService Seasons() => new(Db, new SeasonStatsService(Db), Visibility());
 
