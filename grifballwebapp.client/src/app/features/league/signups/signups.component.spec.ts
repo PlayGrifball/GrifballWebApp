@@ -288,14 +288,14 @@ describe('SignupsComponent', () => {
       expect(api.getSignups.calls.count()).toBeGreaterThan(calls);
     });
 
-    const chooses = (canSignUpAgain: boolean | undefined) => spyOn(TestBed.inject(MatDialog), 'open').and.returnValue({ afterClosed: () => of(canSignUpAgain) } as never);
+    const chooses = (canSignUpAgain: boolean | undefined, reason: string | null = null) => spyOn(TestBed.inject(MatDialog), 'open').and.returnValue({ afterClosed: () => of(canSignUpAgain === undefined ? undefined : { canSignUpAgain, reason }) } as never);
     const result = (playerNotice = ''): StaffSignupResultDto => ({ playerNotice });
 
     it('asks which kind of withdrawal, then withdraws the signup with that choice and reads the list again', async () => {
       organizer.set(true);
       api.getSignups.and.returnValue(of([signup('Ana', { userID: 7 })]));
       api.withdrawSignupByStaff.and.returnValue(of(result('They were sent a Discord message.')));
-      const open = chooses(false);
+      const open = chooses(false, 'Left the league');
       await render();
       const calls = api.getSignups.calls.count();
 
@@ -304,7 +304,7 @@ describe('SignupsComponent', () => {
 
       expect(open.calls.argsFor(0)[0]).toBe(StaffWithdrawDialogComponent);
       expect(open.calls.argsFor(0)[1]!.data).toEqual({ playerName: 'Ana' });
-      expect(api.withdrawSignupByStaff).toHaveBeenCalledOnceWith({ seasonID: 3, userID: 7, body: { canSignUpAgain: false } });
+      expect(api.withdrawSignupByStaff).toHaveBeenCalledOnceWith({ seasonID: 3, userID: 7, body: { canSignUpAgain: false, reason: 'Left the league' } });
       expect(api.getSignups.calls.count()).toBeGreaterThan(calls);
       expect((fixture.nativeElement as HTMLElement).querySelector('[role="status"]')!.textContent).toContain('They were sent a Discord message.');
     });
@@ -357,13 +357,14 @@ describe('SignupsComponent', () => {
     it('lists who cannot sign up again, for staff, and lets staff lift it without adding a signup', async () => {
       organizer.set(true);
       api.getSignups.and.returnValue(of([]));
-      api.getWithdrawals.and.returnValue(of([{ userID: 8, personName: 'Bo', timestamp: '2026-01-08T19:00:00Z' }]));
+      api.getWithdrawals.and.returnValue(of([{ userID: 8, personName: 'Bo', timestamp: '2026-01-08T19:00:00Z', reason: 'No show to two games' }]));
       api.allowSignupByStaff.and.returnValue(of(result('They have no Discord linked, so they were not told.')));
       await render();
       const el = fixture.nativeElement as HTMLElement;
 
       expect(el.textContent).toContain("Can't sign up again");
       expect(el.textContent).toContain('Bo');
+      expect(el.textContent).toContain('No show to two games');
       Array.from(el.querySelectorAll('button')).find(b => b.textContent!.trim() === 'Allow')!.click();
       await render();
 

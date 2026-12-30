@@ -30,10 +30,23 @@ describe('StaffWithdrawDialogComponent', () => {
 
   it('withdraws with the choice made, and closes without one when canceled', () => {
     component.canSignUpAgain.set(true);
+    component.reason.set('  Left the league  ');
 
     component.confirm();
     component.cancel();
 
-    expect(dialogRef.close.calls.allArgs()).toEqual([[true], [undefined]]);
+    expect(dialogRef.close.calls.allArgs()).toEqual([[{ canSignUpAgain: true, reason: 'Left the league' }], [undefined]]);
+  });
+
+  it('asks for an optional reason the player sees, of at most 300 characters, and gives none when it is left blank', () => {
+    const el = fixture.nativeElement as HTMLElement;
+    const box = el.querySelector('textarea')!;
+
+    component.reason.set('   ');
+    component.confirm();
+
+    expect(box.getAttribute('maxlength')).toBe('300');
+    expect(text()).toContain('the player sees');
+    expect(dialogRef.close).toHaveBeenCalledOnceWith({ canSignUpAgain: false, reason: null });
   });
 });

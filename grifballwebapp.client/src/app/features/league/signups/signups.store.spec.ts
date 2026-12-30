@@ -104,10 +104,10 @@ describe('SignupsStore', () => {
     await settle();
     const before = api.getSignups.calls.count();
 
-    store.withdraw(7, false);
+    store.withdraw(7, false, 'Left the league');
     await settle();
 
-    expect(api.withdrawSignupByStaff).toHaveBeenCalledOnceWith({ seasonID: 3, userID: 7, body: { canSignUpAgain: false } });
+    expect(api.withdrawSignupByStaff).toHaveBeenCalledOnceWith({ seasonID: 3, userID: 7, body: { canSignUpAgain: false, reason: 'Left the league' } });
     expect(api.getSignups.calls.count()).toBeGreaterThan(before);
     expect(store.withdrawError()).toBeNull();
   });
@@ -119,7 +119,7 @@ describe('SignupsStore', () => {
     await settle();
     const before = api.getSignups.calls.count();
 
-    store.withdraw(7, false);
+    store.withdraw(7, false, 'Left the league');
 
     expect(store.withdrawError()).toBe('Take them off the roster first.');
     expect(api.getSignups.calls.count()).toBe(before);
@@ -142,7 +142,7 @@ describe('SignupsStore', () => {
     const season = signal(3);
     store.seasonID.use(season);
     await settle();
-    store.withdraw(7, false);
+    store.withdraw(7, false, 'Left the league');
     expect(store.withdrawError()).toBe('Take them off the roster first.');
 
     season.set(4);
@@ -155,7 +155,7 @@ describe('SignupsStore', () => {
     spyOn(console, 'error');
     api.withdrawSignupByStaff.and.returnValue(throwError(() => new HttpErrorResponse({ status: 409, error: { detail: 'Take them off the roster first.' } })));
     store.seasonID.use(signal(3));
-    store.withdraw(7, false);
+    store.withdraw(7, false, 'Left the league');
 
     store.clearWithdrawError();
 
@@ -168,7 +168,7 @@ describe('SignupsStore', () => {
     store.seasonID.use(season);
     await settle();
 
-    store.withdraw(7, true);
+    store.withdraw(7, true, null);
     const shown = store.notice();
     season.set(4);
     await settle();
@@ -177,7 +177,7 @@ describe('SignupsStore', () => {
   });
 
   it('reads who cannot sign up again only for staff, and lifting it reads the list again', async () => {
-    const lifted = [{ userID: 8, personName: 'Bo', timestamp: '2026-01-08T19:00:00Z' }];
+    const lifted = [{ userID: 8, personName: 'Bo', timestamp: '2026-01-08T19:00:00Z', reason: null }];
     api.getWithdrawals.and.returnValues(of(lifted), of([]));
     api.allowSignupByStaff.and.returnValue(of({ playerNotice: '' }));
     store.seasonID.use(signal(3));

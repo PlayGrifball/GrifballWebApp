@@ -60,6 +60,7 @@ public class StaffActionDescriptionsTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(entries[0].Summary, Does.Contain("can't sign up again"));
+            Assert.That(StaffActionDescriptions.Of(new SignupWithdrawn(signup, ByStaff: true, CannotSignUpAgain: true, Reason: "No show to two games")).Summary, Does.Contain("reason: No show to two games"));
             Assert.That(entries[1].Summary, Does.Contain("can sign up again"));
             Assert.That((entries[2].Action, entries[2].Summary), Is.EqualTo(("Signup allowed again", "User #9 allowed to sign up for Season 12 again")));
         }

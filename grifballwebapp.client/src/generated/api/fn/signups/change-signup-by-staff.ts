@@ -8,6 +8,7 @@ import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
 import { SignupBodyDto } from '../../models/signup-body-dto';
+import { StaffSignupResultDto } from '../../models/staff-signup-result-dto';
 
 export interface ChangeSignupByStaff$Params {
   seasonID: number;
@@ -15,7 +16,7 @@ export interface ChangeSignupByStaff$Params {
       body?: SignupBodyDto
 }
 
-export function changeSignupByStaff(http: HttpClient, rootUrl: string, params: ChangeSignupByStaff$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+export function changeSignupByStaff(http: HttpClient, rootUrl: string, params: ChangeSignupByStaff$Params, context?: HttpContext): Observable<StrictHttpResponse<StaffSignupResultDto>> {
   const rb = new RequestBuilder(rootUrl, changeSignupByStaff.PATH, 'post');
   if (params) {
     rb.path('seasonID', params.seasonID, {});
@@ -24,11 +25,11 @@ export function changeSignupByStaff(http: HttpClient, rootUrl: string, params: C
   }
 
   return http.request(
-    rb.build({ responseType: 'text', accept: '*/*', context })
+    rb.build({ responseType: 'json', accept: 'application/json', context })
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return (r as HttpResponse<any>).clone({ body: undefined }) as StrictHttpResponse<void>;
+      return r as StrictHttpResponse<StaffSignupResultDto>;
     })
   );
 }

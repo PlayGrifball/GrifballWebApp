@@ -132,6 +132,7 @@ internal sealed class FakeApplicationDbContext :
     public DbSet<Vod> Vods { get; set; } = null!;
     public DbSet<SeasonMatch> SeasonMatches { get; set; } = null!;
     public DbSet<SeasonSignup> SeasonSignups { get; set; } = null!;
+    public DbSet<SignupWithdrawal> SignupWithdrawals { get; set; } = null!;
     public DbSet<Team> Teams { get; set; } = null!;
     public DbSet<XboxUser> XboxUsers { get; set; } = null!;
     public DbSet<Rank> Ranks { get; set; } = null!;
@@ -243,6 +244,7 @@ internal sealed class FakeApplicationDbContext :
         builder.ApplyConfiguration(new SeasonAvailabilityConfiguration());
         builder.ApplyConfiguration(new SeasonMatchConfiguration());
         builder.ApplyConfiguration(new SeasonSignupConfiguration());
+        builder.ApplyConfiguration(new SignupWithdrawalConfiguration());
         builder.ApplyConfiguration(new SignupAvailabilityConfiguration());
         builder.ApplyConfiguration(new TeamConfiguration());
         builder.ApplyConfiguration(new TeamAvailabilityConfiguration());

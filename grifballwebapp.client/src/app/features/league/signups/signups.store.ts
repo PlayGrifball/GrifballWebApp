@@ -61,6 +61,21 @@ export class SignupsStore {
   }), null);
   readonly previous = this.previousSignups.value;
 
+  /** Staff only (the page says so: `forStaff`): the list of who can't sign up again is read. */
+  readonly forStaff = new StoreInput<boolean>();
+
+  /** Whom staff withdrew from the season and chose they can't sign up again, for staff; empty for anyone else (nothing is asked of the server). */
+  private readonly withdrawnList = resourceView(rxResource({
+    params: () => this.forStaff.value() && this.shownSeasonID() ? this.shownSeasonID() : undefined,
+    stream: ({ params: seasonID }) => this.signups.getWithdrawals({ seasonID })
+      .pipe(tap({ error: e => this.log.error('Failed to load who can\'t sign up again', e) })),
+  }), []);
+  readonly withdrawals = this.withdrawnList.value;
+
+  /** What staff are told of the last change they made: whether the player was sent a message, and why not. Dropped with the season. */
+  private readonly _notice = linkedSignal<number, string>({ source: () => this.shownSeasonID(), computation: () => '' });
+  readonly notice = this._notice.asReadonly();
+
   /** Why the server refused the last withdrawal (a player on a team, say); null when there is none to show. */
   private readonly _withdrawError = linkedSignal<number, string | null>({ source: () => this.shownSeasonID(), computation: () => null });
   readonly withdrawError = this._withdrawError.asReadonly();
@@ -70,16 +85,18 @@ export class SignupsStore {
     this._withdrawError.set(null);
   }
 
-  /** Reads the signups again, after staff added or corrected one. */
-  reload(): void {
+  /** Reads the signups again, after staff added or corrected one, with what they were told of the player. */
+  reload(notice = ''): void {
+    this._notice.set(notice);
     this.list.reload();
+    this.withdrawnList.reload();
   }
 
   /** Staff withdraw the player's signup; the list reads again once the server takes it, and the reason shows when it doesn't. */
-  withdraw(userID: number): void {
+  withdraw(userID: number, canSignUpAgain: boolean): void {
     this._withdrawError.set(null);
-    this.signups.withdrawSignupByStaff({ seasonID: this.shownSeasonID(), userID }).subscribe({
-      next: () => this.list.reload(),
+    this.signups.withdrawSignupByStaff({ seasonID: this.shownSeasonID(), userID, body: { canSignUpAgain } }).subscribe({
+      next: result => this.reload(result.playerNotice),
       error: (e: HttpErrorResponse) => {
         this.log.error('Failed to withdraw the signup', e);
         this._withdrawError.set(errorText(e, 'The signup could not be withdrawn.'));
@@ -87,8 +104,23 @@ export class SignupsStore {
     });
   }
 
+  /** Staff let the player sign up again without adding a signup; the lists read again, and the refusal shows when the server refuses. */
+  allow(userID: number): void {
+    this._withdrawError.set(null);
+    this.signups.allowSignupByStaff({ seasonID: this.shownSeasonID(), userID }).subscribe({
+      next: result => this.reload(result.playerNotice),
+      error: (e: HttpErrorResponse) => {
+        this.log.error('Failed to allow the player to sign up again', e);
+        this._withdrawError.set(errorText(e, 'The player could not be allowed to sign up again.'));
+      },
+    });
+  }
+
   constructor() {
     // A signup made, changed or withdrawn: the list again, in place
-    liveReload(() => this.shownSeasonID() ? [LiveTopics.signups(this.shownSeasonID())] : [], () => this.list.reload());
+    liveReload(() => this.shownSeasonID() ? [LiveTopics.signups(this.shownSeasonID())] : [], () => {
+      this.list.reload();
+      this.withdrawnList.reload();
+    });
   }
 }

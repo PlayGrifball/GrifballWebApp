@@ -150,7 +150,7 @@ public class SignupsControllerDatabaseUnitTests : SqliteGrifballContextFixture
         body.RequiresAssistanceDrafting = true;
         var changed = await controller.ChangeSignupByStaff(season.SeasonID, user.Id, body, CancellationToken.None);
         var shown = await controller.GetSignupForStaff(season.SeasonID, user.Id, 0, CancellationToken.None);
-        var withdrawn = await controller.WithdrawSignupByStaff(season.SeasonID, user.Id, new WithdrawSignupBodyDto { CanSignUpAgain = false }, CancellationToken.None);
+        var withdrawn = await controller.WithdrawSignupByStaff(season.SeasonID, user.Id, new WithdrawSignupBodyDto { CanSignUpAgain = false, Reason = "Left the league" }, CancellationToken.None);
         var listed = await controller.GetWithdrawals(season.SeasonID, CancellationToken.None);
         var allowed = await controller.AllowSignupByStaff(season.SeasonID, user.Id, CancellationToken.None);
 
@@ -160,6 +160,7 @@ public class SignupsControllerDatabaseUnitTests : SqliteGrifballContextFixture
             Assert.That(new[] { added, changed, withdrawn, allowed }.Select(r => r.PlayerNotice), Is.All.Contain("message"));
             Assert.That((shown.TeamName, shown.WillCaptain, shown.RequiresAssistanceDrafting), Is.EqualTo(((string?)"Late", true, true)));
             Assert.That(listed.Select(w => w.UserID), Is.EqualTo(new[] { user.Id }));
+            Assert.That(listed.Single().Reason, Is.EqualTo("Left the league"));
             Assert.That(await Db.SeasonSignups.AnyAsync(), Is.False);
             Assert.That(await Db.SignupWithdrawals.AnyAsync(), Is.False);
         }

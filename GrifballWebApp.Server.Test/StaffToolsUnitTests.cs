@@ -712,4 +712,17 @@ public class StaffToolsUnitTests : SqliteGrifballContextFixture
 
         Assert.That(added, Does.StartWith("The signup is added").And.Contain("no Discord linked"));
     }
+
+    [Test]
+    public async Task TheWithdrawTool_TakesAnOptionalReason_ForThePlayer()
+    {
+        var season = await AddSeason("Winter");
+        var player = await AddUser(70, "LatePlayer");
+        Db.Set<SeasonSignup>().Add(SeasonSignup.Seed(season.SeasonID, player.Id));
+        await Db.SaveChangesAsync();
+
+        await Commissioners(Commissioner).WithdrawSeasonSignup(player.Id, reason: "Left the league", seasonID: season.SeasonID);
+
+        Assert.That((await Db.SignupWithdrawals.AsNoTracking().SingleAsync()).Reason, Is.EqualTo("Left the league"));
+    }
 }

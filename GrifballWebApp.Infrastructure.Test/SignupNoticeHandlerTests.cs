@@ -68,7 +68,7 @@ public class SignupNoticeHandlerTests : SqliteContextFixture
         {
             Assert.That(outcome, Is.EqualTo(OutboxOutcome.Done));
             await _discord.Received(1).GetDMChannelAsync(777UL, Arg.Any<RestRequestProperties>(), Arg.Any<CancellationToken>());
-            await _discord.Received(1).SendMessageAsync(DmChannel, Arg.Is<MessageProperties>(m => m.Content == "A commissioner added you."), Arg.Any<RestRequestProperties>(), Arg.Any<CancellationToken>());
+            await _discord.Received(1).SendMessageAsync(DmChannel, Arg.Is<MessageProperties>(m => m.Content == "A commissioner added you." && m.AllowedMentions != null), Arg.Any<RestRequestProperties>(), Arg.Any<CancellationToken>());
         }
     }
 

@@ -1,8 +1,8 @@
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal, numberAttribute } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, numberAttribute } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { MatDialog } from '@angular/material/dialog';
-import type { SignupResponseDto } from '@api/models';
+import type { SignupResponseDto, StaffSignupResultDto } from '@api/models';
 import { AccountService } from '@core/auth/account.service';
 import { MatTableModule } from '@angular/material/table';
 import { SeasonTabsComponent } from '../season/seasonTabs/seasonTabs.component';
@@ -14,6 +14,7 @@ import { availability, availabilityOption, cumulativeByDay, describeAvailability
 import { missing } from '../season/seasonSummary';
 import { SignupsStore } from './signups.store';
 import { StaffSignupDialogComponent, type StaffSignupDialogData } from './staffSignup/staffSignupDialog.component';
+import { StaffWithdrawDialogComponent, type StaffWithdrawDialogData } from './staffSignup/staffWithdrawDialog.component';
 
 const BASE_COLUMNS = ['personName', 'timestamp', 'teamName', 'willCaptain', 'requiresAssistanceDrafting'];
 
@@ -70,8 +71,9 @@ export class SignupsComponent {
     return this.account.isEventOrganizer() && !!summary && !summary.isHistorical;
   });
   readonly withdrawError = this.store.withdrawError;
-  /** The player whose withdrawal is being confirmed. */
-  readonly confirming = linkedSignal<number, number | null>({ source: () => this.shownSeasonID(), computation: () => null });
+  readonly withdrawals = this.store.withdrawals;
+  /** What staff were told of the last change: whether the player was sent a message, and why not. */
+  readonly notice = this.store.notice;
   readonly displayedColumns = computed(() => [...BASE_COLUMNS, ...(this.canEdit() ? ['actions'] : [])]);
   /** The :seasonID of the route (0: the current season). Angular keeps this page when only it changes, so a new one
    * loads that season's signups in place of the ones shown. */
@@ -81,24 +83,37 @@ export class SignupsComponent {
 
   constructor() {
     this.store.seasonID.use(this.seasonID);
+    this.store.forStaff.use(this.canEdit);
   }
 
   /** Opens staff's signup form: for a player to add (none given), or to correct. */
   openForm(signup: SignupResponseDto | null): void {
-    this.confirming.set(null);
     this.store.clearWithdrawError();
-    this.dialog.open<StaffSignupDialogComponent, StaffSignupDialogData, boolean>(StaffSignupDialogComponent, {
+    this.dialog.open<StaffSignupDialogComponent, StaffSignupDialogData, StaffSignupResultDto | false>(StaffSignupDialogComponent, {
       width: '720px',
       maxWidth: '96vw',
       data: { seasonID: this.shownSeasonID(), player: signup ? { userID: signup.userID, name: signup.personName ?? '' } : null, signedUp: this.signUps().map(s => s.userID) },
     }).afterClosed().subscribe(saved => {
       if (saved)
-        this.store.reload();
+        this.store.reload(saved.playerNotice);
     });
   }
 
-  withdraw(userID: number): void {
-    this.confirming.set(null);
-    this.store.withdraw(userID);
+  /** Asks staff which kind of withdrawal (the player can sign up again, or can't this season: the default), then withdraws the signup. */
+  withdraw(signup: SignupResponseDto): void {
+    this.store.clearWithdrawError();
+    this.dialog.open<StaffWithdrawDialogComponent, StaffWithdrawDialogData, boolean>(StaffWithdrawDialogComponent, {
+      width: '480px',
+      maxWidth: '96vw',
+      data: { playerName: signup.personName ?? '' },
+    }).afterClosed().subscribe(canSignUpAgain => {
+      if (canSignUpAgain !== undefined)
+        this.store.withdraw(signup.userID, canSignUpAgain);
+    });
+  }
+
+  /** Lets a player who can't sign up again sign up again, without adding a signup. */
+  allow(userID: number): void {
+    this.store.allow(userID);
   }
 }

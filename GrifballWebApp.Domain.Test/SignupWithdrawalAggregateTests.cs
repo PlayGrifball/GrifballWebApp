@@ -67,4 +67,20 @@ public class SignupWithdrawalAggregateTests
 
         Assert.That(withdrawal.UserID, Is.EqualTo(8));
     }
+
+    [Test]
+    public void Record_KeepsTheReasonStaffGave_Trimmed_AndNoneWhenBlank()
+    {
+        var season = Season.Seed(seasonName: "Winter", seasonID: 5);
+
+        var given = SignupWithdrawal.Record(season, 7, Now, "  No show to the first two games  ")!;
+        var blank = SignupWithdrawal.Record(season, 8, Now, "   ")!;
+        var none = SignupWithdrawal.Record(season, 9, Now)!;
+
+        Assert.That(new[] { given.Reason, blank.Reason, none.Reason }, Is.EqualTo(new string?[] { "No show to the first two games", null, null }));
+    }
+
+    [Test]
+    public void Record_WithAReasonOverTheLimit_IsRefused()
+        => Assert.Throws<ArgumentException>(() => SignupWithdrawal.Record(Season.Seed(seasonName: "Winter", seasonID: 5), 7, Now, new string('x', SignupWithdrawal.MaxReasonLength + 1)));
 }

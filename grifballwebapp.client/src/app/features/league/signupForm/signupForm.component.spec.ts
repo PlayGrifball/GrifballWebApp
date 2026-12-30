@@ -376,7 +376,7 @@ describe('SignupFormComponent', () => {
   it('tells a player staff withdrew them for the season, in place of the form', async () => {
     setup('5');
     fixture.detectChanges();
-    httpMock.expectOne('/api/seasons/5/signups/mine/status').flush({ cannotSignUpAgain: true });
+    httpMock.expectOne('/api/seasons/5/signups/mine/status').flush({ cannotSignUpAgain: true, reason: 'No show to two games' });
     httpMock.expectOne('/api/seasons/5/signups/mine?offset=0').flush(null);
     httpMock.expectOne('/api/seasons/5/signups/mine/timeslots?offset=0').flush(timeslots());
     await fixture.whenStable();
@@ -385,6 +385,7 @@ describe('SignupFormComponent', () => {
     const el = fixture.nativeElement as HTMLElement;
     expect(el.textContent).toContain("can't sign up again this season");
     expect(el.textContent).toContain('ask a commissioner');
+    expect(el.textContent).toContain('No show to two games');
     expect(el.querySelector('app-signup-fields')).toBeNull();
     expect(el.querySelector('button[type="submit"]')).toBeNull();
   });

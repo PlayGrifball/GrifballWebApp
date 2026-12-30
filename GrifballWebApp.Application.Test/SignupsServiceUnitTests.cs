@@ -942,7 +942,7 @@ internal sealed class SignupsServiceUnitTests : ApplicationDbContextTests
         await WithASignup(SaturdayLate);
         var staff = new SignupsService(Context, new FakeTimeProvider(Now));
         // Staff withdraw them (for the season) as the player's save of a change begins
-        await using var racing = Context.NewContextLike(new BeforeFirstSave(async ct => await staff.WithdrawSignupByStaff(SeasonID, PlayerID, canSignUpAgain: false, ct)));
+        await using var racing = Context.NewContextLike(new BeforeFirstSave(async ct => await staff.WithdrawSignupByStaff(SeasonID, PlayerID, canSignUpAgain: false, ct: ct)));
 
         var refused = await Assert.ThrowsAsync<SignupWithdrawnByStaffException>(() => new SignupsService(racing, new FakeTimeProvider(Now)).UpsertSignup(Request(BothOffered, "Mine")));
 
@@ -972,6 +972,76 @@ internal sealed class SignupsServiceUnitTests : ApplicationDbContextTests
             Assert.That((before.CannotSignUpAgain, after.CannotSignUpAgain), Is.EqualTo((false, true)));
             Assert.That(list.Select(w => (w.UserID, w.PersonName)), Is.EqualTo(new[] { (PlayerID, "Chief") }));
             Assert.That(other, Is.Empty);
+        }
+    }
+
+    [Test]
+    public async Task TheReasonStaffGive_IsTheirOwnToSeeInTheirStatus_StaffsToSeeInTheList_AndInTheMessage_AndInTheRefusal()
+    {
+        await SeedSeason();
+        await SeedLinkedPlayer();
+        await WithASignup();
+
+        await WithOutbox().WithdrawSignupByStaff(SeasonID, PlayerID, canSignUpAgain: false, reason: "  No show to the first two games ");
+        var status = await _service.GetSignupStatus(SeasonID, PlayerID);
+        var list = await _service.GetWithdrawals(SeasonID);
+        var refusal = await Assert.ThrowsAsync<SignupWithdrawnByStaffException>(() => _service.UpsertSignup(Request(OnlySaturdayLate)));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(status.Reason, Is.EqualTo("No show to the first two games"));
+            Assert.That(list.Single().Reason, Is.EqualTo("No show to the first two games"));
+            Assert.That(Notices().Single().Content, Does.Contain("No show to the first two games"));
+            Assert.That(refusal!.Message, Does.StartWith(SignupWithdrawnByStaffException.Reason).And.Contain("No show to the first two games"));
+            Assert.That(refusal.StaffReason, Is.EqualTo("No show to the first two games"));
+        }
+    }
+
+    [Test]
+    public async Task AWithdrawalWithNoReason_SaysNone_AndAReasonTooLongIsRefused()
+    {
+        await SeedSeason();
+        await SeedLinkedPlayer();
+        await WithASignup();
+
+        var tooLong = await Assert.ThrowsAsync<SeasonRefusedException>(() => _service.WithdrawSignupByStaff(SeasonID, PlayerID, canSignUpAgain: false, reason: new string('x', SignupWithdrawal.MaxReasonLength + 1)));
+        await _service.WithdrawSignupByStaff(SeasonID, PlayerID, canSignUpAgain: false);
+        var status = await _service.GetSignupStatus(SeasonID, PlayerID);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(tooLong!.Status, Is.EqualTo(400));
+            Assert.That(status.Reason, Is.Null);
+            Assert.That(await Context.SeasonSignups.CountAsync(), Is.Zero, "the refused one withdrew nothing, the second did");
+        }
+    }
+
+    [Test]
+    public async Task TheReason_IsInTheMessageWhenThePlayerCanSignUpAgainToo_ButIsNotKeptOnARow()
+    {
+        await SeedSeason();
+        await SeedLinkedPlayer();
+        await WithASignup();
+
+        await WithOutbox().WithdrawSignupByStaff(SeasonID, PlayerID, canSignUpAgain: true, reason: "Duplicate account");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(Notices().Single().Content, Does.Contain("Duplicate account"));
+            Assert.That(await Withdrawn(), Is.False);
+        }
+    }
+
+    [Test]
+    public void AStaffReasonShownInDiscord_IsPlainText_NoPings_NoMarkdown()
+    {
+        var shown = PlainText.ForDiscord("**bold** @everyone <@123> _it_ [x](http://a) `c` ~~s~~ > q || spoiler ||");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(shown, Does.Not.Contain("**").And.Not.Contain("`").And.Not.Contain("~~").And.Not.Contain("||"));
+            Assert.That(shown, Does.Not.Contain("@everyone").And.Not.Contain("<@123>"));
+            Assert.That(shown, Does.Contain("bold").And.Contain("everyone").And.Contain("spoiler"));
         }
     }
 }

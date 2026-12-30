@@ -1,0 +1,19 @@
+<h2 mat-dialog-title>Withdraw {{ data.playerName }}'s signup</h2>
+
+<mat-dialog-content class="swd-content">
+  <mat-radio-group class="swd-choices" aria-label="After the withdrawal" [ngModel]="canSignUpAgain()" (ngModelChange)="canSignUpAgain.set($event)">
+    <mat-radio-button [value]="false">
+      <span class="swd-choice">Can't sign up again this season</span>
+      <span class="swd-hint">Their own signup is refused until staff add them back or allow it. This season only.</span>
+    </mat-radio-button>
+    <mat-radio-button [value]="true">
+      <span class="swd-choice">Can sign up again</span>
+      <span class="swd-hint">They may sign up again while signups are open.</span>
+    </mat-radio-button>
+  </mat-radio-group>
+</mat-dialog-content>
+
+<mat-dialog-actions align="end">
+  <button mat-button type="button" (click)="cancel()">Cancel</button>
+  <button mat-flat-button type="button" (click)="confirm()">Withdraw</button>
+</mat-dialog-actions>

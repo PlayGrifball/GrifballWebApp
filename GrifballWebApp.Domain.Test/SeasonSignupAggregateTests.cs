@@ -399,4 +399,24 @@ public class SeasonSignupAggregateTests
             Assert.That(EventsOf(cannot), Is.EqualTo(new IDomainEvent[] { new SignupWithdrawn(cannot, ByStaff: true, CannotSignUpAgain: true) }));
         }
     }
+
+    [Test]
+    public void WithdrawByStaff_WithAReason_CarriesItInTheEvent_AtTheLimitButNotBeyond()
+    {
+        var at = SeasonSignup.Seed(5, 7);
+        var over = SeasonSignup.Seed(5, 8);
+        var tooLong = new string('x', SignupWithdrawal.MaxReasonLength + 1);
+
+        var ok = at.WithdrawByStaff(OpenSeason(), isOnATeam: false, canSignUpAgain: false, reason: "  Left the league  ");
+        var refused = over.WithdrawByStaff(OpenSeason(), isOnATeam: false, canSignUpAgain: false, reason: tooLong);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ok, Is.EqualTo(SignupResult.Withdrawn));
+            Assert.That(EventsOf(at), Is.EqualTo(new IDomainEvent[] { new SignupWithdrawn(at, ByStaff: true, CannotSignUpAgain: true, Reason: "Left the league") }));
+            Assert.That(refused, Is.EqualTo(SignupResult.ReasonTooLong));
+            Assert.That(EventsOf(over), Is.Empty);
+            Assert.That(SeasonSignup.Seed(5, 9).WithdrawByStaff(OpenSeason(), isOnATeam: false, canSignUpAgain: true, reason: new string('x', SignupWithdrawal.MaxReasonLength)), Is.EqualTo(SignupResult.Withdrawn));
+        }
+    }
 }

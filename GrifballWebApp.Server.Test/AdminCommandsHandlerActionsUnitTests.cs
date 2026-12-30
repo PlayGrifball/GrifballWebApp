@@ -883,4 +883,38 @@ public class AdminCommandsHandlerActionsUnitTests : SqliteGrifballContextFixture
 
         Assert.That(RepliedWith(reply), Does.StartWith("NoDisc's signup for Winter is added.").And.Contain("no Discord linked"));
     }
+
+    [Test]
+    public async Task SignupWithdraw_TakesAReason_ForThePlayer_NotRepeatedInTheStaffReply()
+    {
+        var (staff, _) = await Caller(DiscordCaller.Roles.Commissioner);
+        var season = await AddSeason("Winter");
+        var player = await AddUser(60, "LatePlayer");
+        Db.Set<SeasonSignup>().Add(SeasonSignup.Seed(season.SeasonID, player.Id));
+        await Db.SaveChangesAsync();
+        var handler = await Handler();
+
+        await handler.SignupWithdraw(staff.Context, season.SeasonID.ToString(), "LatePlayer", canSignUpAgain: false, reason: "No show to **two** games");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((await Db.SignupWithdrawals.AsNoTracking().SingleAsync()).Reason, Is.EqualTo("No show to **two** games"));
+            Assert.That(staff.Content(), Does.StartWith("LatePlayer's signup for Winter is withdrawn."));
+        }
+    }
+
+    [Test]
+    public async Task SignupWithdraw_AReasonOverTheLimit_IsRefusedWithTheLimit()
+    {
+        var (staff, _) = await Caller(DiscordCaller.Roles.Commissioner);
+        var season = await AddSeason("Winter");
+        var player = await AddUser(60, "LatePlayer");
+        Db.Set<SeasonSignup>().Add(SeasonSignup.Seed(season.SeasonID, player.Id));
+        await Db.SaveChangesAsync();
+        var handler = await Handler();
+
+        var ex = await Assert.ThrowsAsync<SeasonRefusedException>(() => handler.SignupWithdraw(staff.Context, season.SeasonID.ToString(), "LatePlayer", canSignUpAgain: false, reason: new string('x', 301)));
+
+        Assert.That(ex!.Message, Does.Contain("300"));
+    }
 }
