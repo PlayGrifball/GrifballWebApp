@@ -9,6 +9,7 @@ import { BidDraftStore } from './bidDraft.store';
 import { bidDraft } from './testBidDraft';
 
 describe('BidDraftStore', () => {
+  const careers = [{ userID: 11, name: 'Ace', region: null, willCaptain: false, timeslots: [], career: { seasons: 2, games: 12, winPercent: 58.3, goalsPerGame: 1.4, killsPerGame: 6.25, titles: 1 } }];
   let store: BidDraftStore;
   let http: HttpTestingController;
   let snackBar: jasmine.SpyObj<MatSnackBar>;
@@ -40,6 +41,9 @@ describe('BidDraftStore', () => {
     store.open(5);
     TestBed.tick();
     http.expectOne('/api/seasons/5/draft/bids').flush(board, board ? {} : { status: 204, statusText: 'No Content' });
+    // The players' careers are asked for once the season turns out to have a bid draft
+    if (board)
+      http.expectOne('/api/seasons/5/draft/pool-details').flush(careers);
   }
 
   it("loads the season's bid draft, and each team's money", () => {
@@ -48,6 +52,15 @@ describe('BidDraftStore', () => {
     expect(store.board()!.seasonID).toBe(5);
     expect(store.teams().get(1)!.left).toBe(500);
     expect(store.bidding()).toBeTrue();
+  });
+
+  it("loads the players' careers once, with the board, and not again for each change pushed", () => {
+    open();
+
+    expect(store.careers().get(11)).toEqual(careers[0].career);
+    expect(store.careers().get(99)).toBeUndefined();
+    watched[0].listener({ topic: 'draft:5', data: { seasonID: 5, teams: [], pool: [], captainsLocked: true, draftOver: false, bids: bidDraft({ stage: 'PickingTheRest' }) } satisfies DraftLiveDto });
+    http.expectNone('/api/seasons/5/draft/pool-details');
   });
 
   it('has nothing for a season drafted in turns, nor before a season is known', () => {

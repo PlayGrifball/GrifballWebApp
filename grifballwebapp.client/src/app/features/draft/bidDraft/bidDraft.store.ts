@@ -2,7 +2,7 @@ import type { HttpErrorResponse } from '@angular/common/http';
 import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import type { BidDraftDto, BidTeamDto, DraftLiveDto, PlayerValueDto } from '@api/models';
+import type { BidDraftDto, BidTeamDto, DraftCareer, DraftLiveDto, PlayerValueDto } from '@api/models';
 import { BidDraftService } from '@api/services/bid-draft.service';
 import { liveData } from '@core/live/liveReload';
 import { LiveTopics } from '@core/live/liveTopics';
@@ -29,6 +29,8 @@ export class BidDraftStore {
   /** How far the server's clock is ahead of this one (ms), as of the last answer: the bids end by the server's. */
   private readonly _clockAhead = signal(0);
   readonly clockAhead = this._clockAhead.asReadonly();
+  /** The players' careers, by player: loaded once with the board, not with each change pushed. */
+  readonly careers = signal(new Map<number, DraftCareer | null>()).asReadonly();
   /** Each captain's money, by their team. */
   readonly teams = computed(() => new Map<number, BidTeamDto>((this._board()?.teams ?? []).map(t => [t.teamID, t])));
   /** The players are up for bids. */

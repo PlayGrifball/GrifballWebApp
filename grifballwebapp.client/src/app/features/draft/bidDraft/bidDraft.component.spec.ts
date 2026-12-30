@@ -1,8 +1,12 @@
+import { provideHttpClient, withXhr } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import type { BidDraftDto } from '@api/models';
 import { AccountService } from '@core/auth/account.service';
+import { By } from '@angular/platform-browser';
+import { DraftHelperComponent } from '../draftHelper/draftHelper.component';
 import { chooseOption } from '@shared/testing/matSelect';
 import { BidDraftComponent, timeLeft } from './bidDraft.component';
 import { BidDraftStore } from './bidDraft.store';
@@ -10,12 +14,13 @@ import { bidDraft, bidPlayer } from './testBidDraft';
 
 describe('BidDraftComponent', () => {
   let fixture: ComponentFixture<BidDraftComponent>;
-  let store: { teams: () => Map<number, unknown>, clockAhead: () => number, bid: jasmine.Spy, removeBid: jasmine.Spy, setValues: jasmine.Spy };
+  let store: { teams: () => Map<number, unknown>, careers: () => Map<number, unknown>, clockAhead: () => number, bid: jasmine.Spy, removeBid: jasmine.Spy, setValues: jasmine.Spy };
 
   /** The bid draft as `personID` sees it, staff or not. */
-  function render(board: BidDraftDto, personID: number | null, staff = false): void {
+  function render(board: BidDraftDto, personID: number | null, staff = false, careers = new Map<number, unknown>()): void {
     store = {
       teams: () => new Map(board.teams.map(t => [t.teamID, t])),
+      careers: () => careers,
       clockAhead: () => 0,
       bid: jasmine.createSpy('bid'),
       removeBid: jasmine.createSpy('removeBid'),
@@ -25,6 +30,8 @@ describe('BidDraftComponent', () => {
       imports: [BidDraftComponent],
       providers: [
         provideRouter([]),
+        provideHttpClient(withXhr()),
+        provideHttpClientTesting(),
         { provide: BidDraftStore, useValue: store },
         { provide: AccountService, useValue: { isEventOrganizer: signal(staff), personID: signal(personID) } },
       ],
@@ -65,9 +72,9 @@ describe('BidDraftComponent', () => {
   it('shows a visitor the bids, with nothing to do', () => {
     render(bidDraft(), null);
 
-    expect(text(row('Ace'))).toMatch(/^Ace 100 Reds 0:4[23]$/);
-    expect(text(row('Bee'))).toBe('Bee No bid yet');
-    expect(text(row('Cid'))).toBe('Cid Value 595 No bid yet');
+    expect(text(row('Ace'))).toMatch(/^Ace No stats yet 100 Reds 0:4[23]$/);
+    expect(text(row('Bee'))).toBe('Bee No stats yet No bid yet');
+    expect(text(row('Cid'))).toBe('Cid Value 595 No stats yet No bid yet');
     expect(el().querySelectorAll('button, input:not([type=search])')).toHaveSize(0);
     expect(row('Cap')).toBeUndefined();
   });
@@ -264,6 +271,32 @@ describe('BidDraftComponent', () => {
     confirm('Ace');
     expect(store.bid).toHaveBeenCalledOnceWith(11, 120, 2);
     expect(text(row('Ace'))).not.toContain('left afterwards');
+  });
+
+  it('puts a short stat line on each card while bidding: the career, or "No stats yet"', () => {
+    const career = { seasons: 2, games: 12, winPercent: 58.33, goalsPerGame: 1.4, killsPerGame: 6.25, titles: 1 };
+    render(bidDraft(), null, false, new Map([[11, career], [12, null]]));
+
+    expect(text(row('Ace').querySelector('.stats'))).toBe('2 seasons · 12 games · 58.3% won · 1.4 goals a game · 6.3 kills a game · 1 title');
+    expect(text(row('Bee').querySelector('.stats'))).toBe('No stats yet');
+    expect(text(row('Cid').querySelector('.stats'))).toBe('No stats yet');
+  });
+
+  it('shows a captain who bids the draft helper for their own team, and staff the one for the team chosen', () => {
+    const helper = () => fixture.debugElement.query(By.directive(DraftHelperComponent))?.componentInstance as DraftHelperComponent | undefined;
+    render(bidDraft(), 2);
+    expect(helper()!.teamID()).toBe(2);
+    expect(helper()!.draftKey()).not.toContain('100');
+
+    TestBed.resetTestingModule();
+    render(bidDraft(), 99, true);
+    expect(helper()).toBeUndefined();
+    chooseOption(fixture, el().querySelector('mat-select')!, 'Reds');
+    expect(helper()!.teamID()).toBe(1);
+
+    TestBed.resetTestingModule();
+    render(bidDraft(), null);
+    expect(helper()).toBeUndefined();
   });
 
   it('says in the question when the board changed so that the bid is no longer possible, and sends nothing', () => {

@@ -21,6 +21,8 @@ export class DraftHelperStore {
   readonly seasonID = new StoreInput<number>();
   /** The draft's state as the page has it: the component's input. A change (a pick made) reads the helper again. */
   readonly draftKey = new StoreInput<string>();
+  /** The team to suggest picks for: the component's input; none, the team on deck. */
+  readonly teamID = new StoreInput<number | undefined>();
 
   /** The last answer, and its season: what is shown while the next one (a pick made) loads. */
   private readonly last = signal<{ seasonID: number, help: DraftHelp } | null>(null);
