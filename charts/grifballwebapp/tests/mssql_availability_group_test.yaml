@@ -464,13 +464,14 @@ tests:
           path: rules
           content: { apiGroups: [""], resources: [persistentvolumeclaims], verbs: [get, delete] }
 
-  - it: sizes retention's deadline for the replicas (the wait, then each one's listing and pass)
+  - it: sizes retention's deadline for the replicas (the wait, then each one's listing and pass) and its one retry
     template: templates/backup-retention.yaml
     set:
       migrations.backup.retention.enabled: true
       mssql.availabilityGroup.replicas: 3
     asserts:
-      - equal: { path: spec.jobTemplate.spec.activeDeadlineSeconds, value: 990 }
+      - equal: { path: spec.jobTemplate.spec.backoffLimit, value: 1 }
+      - equal: { path: spec.jobTemplate.spec.activeDeadlineSeconds, value: 1980 }
 
   - it: keeps retention's deadline without the group
     template: templates/backup-retention.yaml
@@ -527,6 +528,10 @@ tests:
       - matchRegex:
           path: "spec.jobTemplate.spec.template.spec.containers[0].args[0]"
           pattern: '\[ -z "\$failed" \] \|\| exit 1'
+      # Makes the folder before listing it: a replica with its own volume that was never the primary has none.
+      - matchRegex:
+          path: "spec.jobTemplate.spec.template.spec.containers[0].args[0]"
+          pattern: 'rows=[^;]*;[^;]*xp_create_subdir'
       # Only well-formed rows go into the SQL; anything else counts as no answer.
       - matchRegex:
           path: "spec.jobTemplate.spec.template.spec.containers[0].args[0]"

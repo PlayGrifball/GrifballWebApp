@@ -850,23 +850,34 @@ else
       SELECT TOP 1500 1 FROM sys.all_objects;
       INSERT msdb.dbo.backupmediafamily (media_set_id, family_sequence_number, physical_device_name, mirror)
       SELECT id, 1, CONCAT(N'$dir/GrifballWebApp_log_20260101_00', 999 + ROW_NUMBER() OVER (ORDER BY id), N'.trn'), 0 FROM @sets;" >/dev/null
+    # Real log backups (of a database made for them, as this release's is in SIMPLE recovery): two from before the
+    # full backup that's kept, and one from after it.
+    sql "CREATE DATABASE LogE2e;" >/dev/null
+    sql "ALTER DATABASE LogE2e SET RECOVERY FULL; BACKUP DATABASE LogE2e TO DISK = N'NUL';" >/dev/null
+    log_backup() { sql "BACKUP LOG LogE2e TO DISK = N'$dir/GrifballWebApp_log_2026010${1}_000000.trn' WITH FORMAT, INIT;" >/dev/null; sleep 2; }
+    log_backup 2
+    log_backup 3
     for n in 3 4; do
       sql "BACKUP DATABASE GrifballWebApp TO DISK = N'$dir/GrifballWebApp_2026010${n}_000000.bak' WITH FORMAT, INIT;" >/dev/null
       sleep 2
     done
+    log_backup 5
+    sql "DROP DATABASE LogE2e;" >/dev/null
     kubectl -n "$ns" create job group-retention-now --from=cronjob/grif-group-retention
     wait_for 300 sh -c "kubectl -n $ns get job group-retention-now -o jsonpath='{.status.succeeded}' | grep -q 1" \
       || { kubectl -n "$ns" logs job/group-retention-now >&2 || true; fail "the group's retention job didn't succeed"; }
     kubectl -n "$ns" logs job/group-retention-now | tee "$work/group-retention.txt"
     expect "Deleted 2 backup(s); the group keeps its newest 1" "$work/group-retention.txt"
-    # Recorded, but not as log backups that ended before the backup kept: left alone.
-    expect "Deleted 0 log backup(s)" "$work/group-retention.txt"
+    # The two log backups from before the full backup kept; not the one after it, nor the 1,500 not recorded as such.
+    expect "Deleted 2 log backup(s)" "$work/group-retention.txt"
+    logs=$(kubectl -n "$sql_ns" exec "deploy/$sql_deploy" -- sh -c "ls $dir | grep '_log_2026010[2-5]_000000'; ls $dir | grep -c '_log_20260101_'")
+    [[ "$logs" = "GrifballWebApp_log_20260105_000000.trn"$'\n'"1500" ]] || fail "the wrong log backups were deleted; left: $logs"
     left=$(kubectl -n "$sql_ns" exec "deploy/$sql_deploy" -- sh -c "ls $dir/GrifballWebApp_*.bak")
     echo "$left"
     [[ "$left" = "$dir/GrifballWebApp_20200101_000000.bak"$'\n'"$dir/GrifballWebApp_20260104_000000.bak" ]] \
       || fail "expected only the newest backup and the stray file left"
     kubectl -n "$ns" delete cronjob grif-group-retention
-    echo "Kept the newest backup and the stray file, with 1,500 log backups listed."
+    echo "Kept the newest backup, the log backup after it and the stray file, with 1,500 log backups listed."
   fi
 
   step "Restore: the database dropped, a deploy with restore on brings back the newest backup"
