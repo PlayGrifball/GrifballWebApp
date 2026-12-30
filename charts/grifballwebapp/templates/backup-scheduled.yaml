@@ -30,7 +30,8 @@ spec:
   jobTemplate:
     spec:
       backoffLimit: 1
-      activeDeadlineSeconds: 3600
+      # The wait for the database, then an hour for the backup.
+      activeDeadlineSeconds: {{ add (int $m.databaseWaitSeconds) 3600 }}
       template:
         metadata:
           labels:
@@ -101,6 +102,9 @@ spec:
                   value: {{ include "grif.backupDir" . | quote }}
                 - name: WAIT_SECONDS
                   value: {{ $m.databaseWaitSeconds | quote }}
+                {{- with include "grif.skipIfDownEnv" . | trim }}
+                {{- . | nindent 16 }}
+                {{- end }}
                 {{- with $m.extraEnv }}
                 {{- toYaml . | nindent 16 }}
                 {{- end }}
