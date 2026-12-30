@@ -286,6 +286,21 @@ internal sealed class SeasonDashboardServiceUnitTests : ApplicationDbContextTest
     }
 
     [Test]
+    public async Task ALeavingDatedBack_IsAmongTheLatest_ByWhenItWasRecorded()
+    {
+        var added = await AddSeason(-20);
+        var home = await AddTeamOf(added, "Home", "first", "dated back");
+        var ids = await Context.Users.ToDictionaryAsync(u => u.UserName!, u => u.Id);
+        home.Leave(ids["first"], RosterLeave.QuitSeasonEarly, Now.AddDays(-3));
+        home.Leave(ids["dated back"], RosterLeave.QuitSeasonEarly, Now.AddDays(-10));
+        await Context.SaveChangesAsync();
+        ((IAuditStamp)home.FormerPlayers.Single(p => p.UserID == ids["dated back"])).CreatedAt = Now;
+        await Context.SaveChangesAsync();
+
+        Assert.That((await Get())!.RosterChanges.Select(c => c.UserID), Is.EqualTo(new List<int> { ids["dated back"], ids["first"] }));
+    }
+
+    [Test]
     public async Task Ended_AsksForResultsAndChampions()
     {
         var added = await AddSeason(-200);
