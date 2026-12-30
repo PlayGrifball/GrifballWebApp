@@ -20,7 +20,7 @@ export interface ChangeSeasonAward$Params {
 }
 
 export function changeSeasonAward(http: HttpClient, rootUrl: string, params: ChangeSeasonAward$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
-  const rb = new RequestBuilder(rootUrl, changeSeasonAward.PATH, 'put');
+  const rb = new RequestBuilder(rootUrl, changeSeasonAward.PATH, 'post');
   if (params) {
     rb.path('seasonID', params.seasonID, {});
     rb.query('name', params.name, {});
@@ -37,4 +37,4 @@ export function changeSeasonAward(http: HttpClient, rootUrl: string, params: Cha
   );
 }
 
-changeSeasonAward.PATH = '/seasons/{seasonID}/awards';
+changeSeasonAward.PATH = '/seasons/{seasonID}/awards/change';

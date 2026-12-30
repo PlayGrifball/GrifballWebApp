@@ -54,7 +54,7 @@ public class SeasonAwardsController : ControllerBase
     /// <param name="name">The award's name now.</param>
     /// <param name="award">What it is to be.</param>
     /// <param name="ct">Canceled when the caller goes away.</param>
-    [HttpPut("seasons/{seasonID:int}/awards", Name = "ChangeSeasonAward")]
+    [HttpPost("seasons/{seasonID:int}/awards/change", Name = "ChangeSeasonAward")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
     public async Task<IActionResult> ChangeSeasonAward([FromRoute] int seasonID, [FromQuery] string name, [FromBody] SeasonAwardRequestDto award, CancellationToken ct)
@@ -67,7 +67,7 @@ public class SeasonAwardsController : ControllerBase
     /// <param name="seasonID">The season.</param>
     /// <param name="name">The award's name.</param>
     /// <param name="ct">Canceled when the caller goes away.</param>
-    [HttpDelete("seasons/{seasonID:int}/awards", Name = "RemoveSeasonAward")]
+    [HttpPost("seasons/{seasonID:int}/awards/remove", Name = "RemoveSeasonAward")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> RemoveSeasonAward([FromRoute] int seasonID, [FromQuery] string name, CancellationToken ct)
     {
@@ -76,7 +76,7 @@ public class SeasonAwardsController : ControllerBase
     }
 
     /// <summary>Sets the order of the awards staff gave: those named first, in this order.</summary>
-    [HttpPut("seasons/{seasonID:int}/awards/order", Name = "ArrangeSeasonAwards")]
+    [HttpPost("seasons/{seasonID:int}/awards/order", Name = "ArrangeSeasonAwards")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
     public async Task<IActionResult> ArrangeSeasonAwards([FromRoute] int seasonID, [FromBody] SeasonAwardNamesDto order, CancellationToken ct)

@@ -15,7 +15,7 @@ export interface CastAwardVote$Params {
 }
 
 export function castAwardVote(http: HttpClient, rootUrl: string, params: CastAwardVote$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
-  const rb = new RequestBuilder(rootUrl, castAwardVote.PATH, 'put');
+  const rb = new RequestBuilder(rootUrl, castAwardVote.PATH, 'post');
   if (params) {
     rb.path('seasonID', params.seasonID, {});
     rb.body(params.body, 'application/json');

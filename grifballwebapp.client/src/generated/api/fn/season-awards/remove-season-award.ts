@@ -18,7 +18,7 @@ export interface RemoveSeasonAward$Params {
 }
 
 export function removeSeasonAward(http: HttpClient, rootUrl: string, params: RemoveSeasonAward$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
-  const rb = new RequestBuilder(rootUrl, removeSeasonAward.PATH, 'delete');
+  const rb = new RequestBuilder(rootUrl, removeSeasonAward.PATH, 'post');
   if (params) {
     rb.path('seasonID', params.seasonID, {});
     rb.query('name', params.name, {});
@@ -34,4 +34,4 @@ export function removeSeasonAward(http: HttpClient, rootUrl: string, params: Rem
   );
 }
 
-removeSeasonAward.PATH = '/seasons/{seasonID}/awards';
+removeSeasonAward.PATH = '/seasons/{seasonID}/awards/remove';

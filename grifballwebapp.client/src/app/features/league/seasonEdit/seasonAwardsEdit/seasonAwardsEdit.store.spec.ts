@@ -79,19 +79,19 @@ describe('SeasonAwardsEditStore', () => {
   it('changes and removes an award by its name, and puts the awards in order', async () => {
     await load();
     store.change('MVP', { name: 'Finals MVP', winners: [] });
-    const change = http.expectOne(r => r.method === 'PUT' && r.url === '/api/seasons/12/awards');
+    const change = http.expectOne(r => r.method === 'POST' && r.url === '/api/seasons/12/awards/change');
     expect(change.request.params.get('name')).toBe('MVP');
     change.flush(null, { status: 204, statusText: 'No Content' });
     await reloaded();
 
     store.remove('Finals MVP');
-    const remove = http.expectOne(r => r.method === 'DELETE' && r.url === '/api/seasons/12/awards');
+    const remove = http.expectOne(r => r.method === 'POST' && r.url === '/api/seasons/12/awards/remove');
     expect(remove.request.params.get('name')).toBe('Finals MVP');
     remove.flush(null, { status: 204, statusText: 'No Content' });
     await reloaded();
 
     store.arrange(['B', 'A']);
-    const order = http.expectOne({ method: 'PUT', url: '/api/seasons/12/awards/order' });
+    const order = http.expectOne({ method: 'POST', url: '/api/seasons/12/awards/order' });
     expect(order.request.body).toEqual({ names: ['B', 'A'] });
     order.flush(null, { status: 204, statusText: 'No Content' });
     await reloaded();
@@ -139,7 +139,7 @@ describe('SeasonAwardsEditStore', () => {
     await reloaded();
 
     store.changeVotingClose('2027-01-02T20:00:00.000Z');
-    http.expectOne({ method: 'PUT', url: '/api/seasons/12/awards/voting/closes' }).flush(null, { status: 204, statusText: 'No Content' });
+    http.expectOne({ method: 'POST', url: '/api/seasons/12/awards/voting/closes' }).flush(null, { status: 204, statusText: 'No Content' });
     await reloaded();
 
     store.closeVoting();
@@ -148,7 +148,7 @@ describe('SeasonAwardsEditStore', () => {
     await reloaded();
 
     store.removeVote('MVP');
-    const remove = http.expectOne(r => r.method === 'DELETE' && r.url === '/api/seasons/12/awards/voting/awards');
+    const remove = http.expectOne(r => r.method === 'POST' && r.url === '/api/seasons/12/awards/voting/awards/remove');
     expect(remove.request.params.get('name')).toBe('MVP');
     remove.flush(null, { status: 204, statusText: 'No Content' });
     await reloaded();

@@ -52,7 +52,7 @@ The season's players vote on its awards: the main way to decide them. Staff give
   carries a vote or a count, and casting a vote raises no domain event. A player sees only their own choices.
 - **Where.** Staff: the voting section of the awards editor, `/api/seasons/{id}/awards/voting`, the agents' `set_up_award_voting`, `remove_award_from_voting`,
   `open_award_voting`, `change_award_voting_close`, `close_award_voting` and `get_season_award_voting`. Players: `/season/{id}/vote` (linked from the
-  season page while voting is open), `/vote show|cast`, and the tools `get_award_voting` and `cast_award_vote`. Opening voting posts in the events channel
+  season page while voting is open), `/vote show|cast`, and the tools `get_award_voting`. Opening voting posts in the events channel
   with a button that opens the ballot.
 - **Audit log.** "Award voting set up / opened / closing time changed / closed" by staff.
 - **Dashboard.** An ended season is asked for "Awards set up for voting, or given"; open voting shows when it closes; drafts waiting show "Awards published".

@@ -15,7 +15,7 @@ export interface ArrangeSeasonAwards$Params {
 }
 
 export function arrangeSeasonAwards(http: HttpClient, rootUrl: string, params: ArrangeSeasonAwards$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
-  const rb = new RequestBuilder(rootUrl, arrangeSeasonAwards.PATH, 'put');
+  const rb = new RequestBuilder(rootUrl, arrangeSeasonAwards.PATH, 'post');
   if (params) {
     rb.path('seasonID', params.seasonID, {});
     rb.body(params.body, 'application/json');

@@ -106,41 +106,6 @@ export class SeasonAwardsService extends BaseService {
     );
   }
 
-  /** Path part for operation `changeSeasonAward()` */
-  static readonly ChangeSeasonAwardPath = '/seasons/{seasonID}/awards';
-
-  /**
-   * Changes an award staff gave: its name and winners, in their order. It stays as published as it was.
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `changeSeasonAward()` instead.
-   *
-   * This method sends `application/json` and handles request body of type `application/json`.
-   */
-  changeSeasonAward$Response(params: ChangeSeasonAward$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
-    const obs = changeSeasonAward(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * Changes an award staff gave: its name and winners, in their order. It stays as published as it was.
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `changeSeasonAward$Response()` instead.
-   *
-   * This method sends `application/json` and handles request body of type `application/json`.
-   */
-  changeSeasonAward(params: ChangeSeasonAward$Params, context?: HttpContext): Observable<void> {
-    const resp = this.changeSeasonAward$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<void>): void => r.body)
-    );
-  }
-
   /** Path part for operation `giveSeasonAward()` */
   static readonly GiveSeasonAwardPath = '/seasons/{seasonID}/awards';
 
@@ -171,76 +136,6 @@ export class SeasonAwardsService extends BaseService {
    */
   giveSeasonAward(params: GiveSeasonAward$Params, context?: HttpContext): Observable<void> {
     const resp = this.giveSeasonAward$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<void>): void => r.body)
-    );
-  }
-
-  /** Path part for operation `removeSeasonAward()` */
-  static readonly RemoveSeasonAwardPath = '/seasons/{seasonID}/awards';
-
-  /**
-   * Takes an award staff gave away, with all its winners.
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `removeSeasonAward()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  removeSeasonAward$Response(params: RemoveSeasonAward$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
-    const obs = removeSeasonAward(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * Takes an award staff gave away, with all its winners.
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `removeSeasonAward$Response()` instead.
-   *
-   * This method doesn't expect any request body.
-   */
-  removeSeasonAward(params: RemoveSeasonAward$Params, context?: HttpContext): Observable<void> {
-    const resp = this.removeSeasonAward$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<void>): void => r.body)
-    );
-  }
-
-  /** Path part for operation `arrangeSeasonAwards()` */
-  static readonly ArrangeSeasonAwardsPath = '/seasons/{seasonID}/awards/order';
-
-  /**
-   * Sets the order of the awards staff gave: those named first, in this order.
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `arrangeSeasonAwards()` instead.
-   *
-   * This method sends `application/json` and handles request body of type `application/json`.
-   */
-  arrangeSeasonAwards$Response(params: ArrangeSeasonAwards$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
-    const obs = arrangeSeasonAwards(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * Sets the order of the awards staff gave: those named first, in this order.
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `arrangeSeasonAwards$Response()` instead.
-   *
-   * This method sends `application/json` and handles request body of type `application/json`.
-   */
-  arrangeSeasonAwards(params: ArrangeSeasonAwards$Params, context?: HttpContext): Observable<void> {
-    const resp = this.arrangeSeasonAwards$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<void>): void => r.body)
     );
@@ -313,6 +208,111 @@ export class SeasonAwardsService extends BaseService {
     const resp = this.withdrawSeasonAwards$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<SeasonAwardsChangedDto>): SeasonAwardsChangedDto => r.body)
+    );
+  }
+
+  /** Path part for operation `changeSeasonAward()` */
+  static readonly ChangeSeasonAwardPath = '/seasons/{seasonID}/awards/change';
+
+  /**
+   * Changes an award staff gave: its name and winners, in their order. It stays as published as it was.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `changeSeasonAward()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  changeSeasonAward$Response(params: ChangeSeasonAward$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+    const obs = changeSeasonAward(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Changes an award staff gave: its name and winners, in their order. It stays as published as it was.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `changeSeasonAward$Response()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  changeSeasonAward(params: ChangeSeasonAward$Params, context?: HttpContext): Observable<void> {
+    const resp = this.changeSeasonAward$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<void>): void => r.body)
+    );
+  }
+
+  /** Path part for operation `removeSeasonAward()` */
+  static readonly RemoveSeasonAwardPath = '/seasons/{seasonID}/awards/remove';
+
+  /**
+   * Takes an award staff gave away, with all its winners.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `removeSeasonAward()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  removeSeasonAward$Response(params: RemoveSeasonAward$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+    const obs = removeSeasonAward(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Takes an award staff gave away, with all its winners.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `removeSeasonAward$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  removeSeasonAward(params: RemoveSeasonAward$Params, context?: HttpContext): Observable<void> {
+    const resp = this.removeSeasonAward$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<void>): void => r.body)
+    );
+  }
+
+  /** Path part for operation `arrangeSeasonAwards()` */
+  static readonly ArrangeSeasonAwardsPath = '/seasons/{seasonID}/awards/order';
+
+  /**
+   * Sets the order of the awards staff gave: those named first, in this order.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `arrangeSeasonAwards()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  arrangeSeasonAwards$Response(params: ArrangeSeasonAwards$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+    const obs = arrangeSeasonAwards(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Sets the order of the awards staff gave: those named first, in this order.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `arrangeSeasonAwards$Response()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  arrangeSeasonAwards(params: ArrangeSeasonAwards$Params, context?: HttpContext): Observable<void> {
+    const resp = this.arrangeSeasonAwards$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<void>): void => r.body)
     );
   }
 

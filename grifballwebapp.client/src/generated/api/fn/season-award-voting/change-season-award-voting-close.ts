@@ -15,7 +15,7 @@ export interface ChangeSeasonAwardVotingClose$Params {
 }
 
 export function changeSeasonAwardVotingClose(http: HttpClient, rootUrl: string, params: ChangeSeasonAwardVotingClose$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
-  const rb = new RequestBuilder(rootUrl, changeSeasonAwardVotingClose.PATH, 'put');
+  const rb = new RequestBuilder(rootUrl, changeSeasonAwardVotingClose.PATH, 'post');
   if (params) {
     rb.path('seasonID', params.seasonID, {});
     rb.body(params.body, 'application/json');

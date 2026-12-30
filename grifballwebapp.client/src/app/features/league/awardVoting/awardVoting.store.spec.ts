@@ -52,7 +52,7 @@ describe('AwardVotingStore', () => {
     await settle();
 
     store.cast(ballot('MVP', 'Player'), { userID: 7, teamID: 3, name: 'Pete', teamName: 'Red' });
-    const player = http.expectOne({ method: 'PUT', url: '/api/seasons/12/voting/mine' });
+    const player = http.expectOne({ method: 'POST', url: '/api/seasons/12/voting/mine' });
     expect(player.request.body).toEqual({ award: 'MVP', userID: 7, teamID: null });
     player.flush(null, { status: 204, statusText: 'No Content' });
     expect(snackBar.open).toHaveBeenCalledWith('Your vote for MVP is in');
@@ -61,7 +61,7 @@ describe('AwardVotingStore', () => {
     http.expectOne('/api/seasons/12/voting/mine').flush({ stage: 'Open', closesAt: null, canVote: true, awards: [] });
 
     store.cast(ballot('Best Team', 'Team'), { userID: null, teamID: 3, name: 'Red', teamName: null });
-    const team = http.expectOne({ method: 'PUT', url: '/api/seasons/12/voting/mine' });
+    const team = http.expectOne({ method: 'POST', url: '/api/seasons/12/voting/mine' });
     expect(team.request.body).toEqual({ award: 'Best Team', userID: null, teamID: 3 });
     team.flush({ detail: 'Voting on awards is closed.' }, { status: 400, statusText: 'Bad Request' });
     expect(snackBar.open).toHaveBeenCalledWith('Voting on awards is closed.');

@@ -45,7 +45,7 @@ public class SeasonAwardVotingController : ControllerBase
     /// <summary>Takes an award off the ballot, before voting opens. Commissioners and sysadmins only.</summary>
     [Authorize(Roles = "Commissioner,Sysadmin")]
     [AllowAccessToken]
-    [HttpDelete("seasons/{seasonID:int}/awards/voting/awards", Name = "RemoveSeasonAwardVote")]
+    [HttpPost("seasons/{seasonID:int}/awards/voting/awards/remove", Name = "RemoveSeasonAwardVote")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
     public async Task<IActionResult> RemoveSeasonAwardVote([FromRoute] int seasonID, [FromQuery] string name, CancellationToken ct)
@@ -69,7 +69,7 @@ public class SeasonAwardVotingController : ControllerBase
     /// <summary>Changes when open voting closes. Commissioners and sysadmins only.</summary>
     [Authorize(Roles = "Commissioner,Sysadmin")]
     [AllowAccessToken]
-    [HttpPut("seasons/{seasonID:int}/awards/voting/closes", Name = "ChangeSeasonAwardVotingClose")]
+    [HttpPost("seasons/{seasonID:int}/awards/voting/closes", Name = "ChangeSeasonAwardVotingClose")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
     public async Task<IActionResult> ChangeSeasonAwardVotingClose([FromRoute] int seasonID, [FromBody] AwardVotingCloseRequestDto close, CancellationToken ct)
@@ -101,7 +101,7 @@ public class SeasonAwardVotingController : ControllerBase
     /// <summary>The signed-in player's vote on an award, or their changed vote; only the season's players (on a team's roster) vote, once an award.</summary>
     [Authorize]
     [AllowAccessToken]
-    [HttpPut("seasons/{seasonID:int}/voting/mine", Name = "CastAwardVote")]
+    [HttpPost("seasons/{seasonID:int}/voting/mine", Name = "CastAwardVote")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
     public async Task<IActionResult> CastAwardVote([FromRoute] int seasonID, [FromBody] CastAwardVoteRequestDto vote, CancellationToken ct)

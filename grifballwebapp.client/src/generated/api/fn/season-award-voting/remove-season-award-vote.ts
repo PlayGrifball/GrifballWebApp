@@ -18,7 +18,7 @@ export interface RemoveSeasonAwardVote$Params {
 }
 
 export function removeSeasonAwardVote(http: HttpClient, rootUrl: string, params: RemoveSeasonAwardVote$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
-  const rb = new RequestBuilder(rootUrl, removeSeasonAwardVote.PATH, 'delete');
+  const rb = new RequestBuilder(rootUrl, removeSeasonAwardVote.PATH, 'post');
   if (params) {
     rb.path('seasonID', params.seasonID, {});
     rb.query('name', params.name, {});
@@ -34,4 +34,4 @@ export function removeSeasonAwardVote(http: HttpClient, rootUrl: string, params:
   );
 }
 
-removeSeasonAwardVote.PATH = '/seasons/{seasonID}/awards/voting/awards';
+removeSeasonAwardVote.PATH = '/seasons/{seasonID}/awards/voting/awards/remove';

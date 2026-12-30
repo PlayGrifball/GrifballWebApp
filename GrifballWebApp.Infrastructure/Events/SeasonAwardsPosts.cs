@@ -8,6 +8,7 @@ using GrifballWebApp.Domain.League;
 using GrifballWebApp.Domain.Shared;
 using GrifballWebApp.Infrastructure.Outbox;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
 using NetCord;
 using NetCord.Rest;
@@ -42,7 +43,7 @@ public sealed class SeasonAwardsDiscordPosts(GrifballContext context, IOutbox ou
 }
 
 /// <summary>Posts a season's published awards in the events channel (<see cref="DiscordOptions.EventsChannel"/>; none set, nothing sent), with a link to its page.</summary>
-public sealed class SeasonAwardsAnnouncementHandler(IDiscordRestClient discord, IOptions<DiscordOptions> options, UrlService urls) : OutboxHandler<SeasonAwardsAnnouncement>
+public sealed class SeasonAwardsAnnouncementHandler(IDiscordRestClient discord, IOptions<DiscordOptions> options, IConfiguration configuration) : OutboxHandler<SeasonAwardsAnnouncement>
 {
     /// <summary>An embed's description holds 4096 characters.</summary>
     private const int DescriptionLimit = 4000;
@@ -54,6 +55,7 @@ public sealed class SeasonAwardsAnnouncementHandler(IDiscordRestClient discord, 
         var channel = options.Value.EventsChannel;
         if (channel is 0)
             return OutboxOutcome.Done;
+        var urls = new UrlService((configuration["BaseUrl"] ?? throw new InvalidOperationException("Missing BaseUrl from configuration")).TrimEnd('/'));
         var url = urls.Season(payload.SeasonId);
         var description = string.Join("\n", payload.Lines);
         if (description.Length > DescriptionLimit)
@@ -96,7 +98,7 @@ public sealed class AwardVotingDiscordPosts(GrifballContext context, IOutbox out
 }
 
 /// <summary>Posts that voting on a season's awards is open, with a button that opens the ballot on the site (<see cref="DiscordOptions.EventsChannel"/>; none set, nothing sent).</summary>
-public sealed class AwardVotingAnnouncementHandler(IDiscordRestClient discord, IOptions<DiscordOptions> options, UrlService urls) : OutboxHandler<AwardVotingAnnouncement>
+public sealed class AwardVotingAnnouncementHandler(IDiscordRestClient discord, IOptions<DiscordOptions> options, IConfiguration configuration) : OutboxHandler<AwardVotingAnnouncement>
 {
     public override string Kind => EventsOutbox.AwardVoting;
 
@@ -105,6 +107,7 @@ public sealed class AwardVotingAnnouncementHandler(IDiscordRestClient discord, I
         var channel = options.Value.EventsChannel;
         if (channel is 0)
             return OutboxOutcome.Done;
+        var urls = new UrlService((configuration["BaseUrl"] ?? throw new InvalidOperationException("Missing BaseUrl from configuration")).TrimEnd('/'));
         var ballot = urls.Page($"season/{payload.SeasonId}/vote");
         // A retry finds the message an earlier try sent
         if (message.Attempts > 1)

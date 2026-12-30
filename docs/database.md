@@ -150,7 +150,7 @@ erDiagram
 
 ### Event
 
-Leagues, seasons, teams, matches and brackets, signups and availability, reschedules, VODs, and the historical archive and gamertag claims (29 tables).
+Leagues, seasons, teams, matches and brackets, signups and availability, reschedules, VODs, and the historical archive and gamertag claims (31 tables).
 
 ```mermaid
 erDiagram
@@ -225,6 +225,17 @@ erDiagram
     SeasonAvailability {
         int SeasonID PK, FK
         int AvailabilityOptionID PK, FK
+    }
+    SeasonAwardBallots {
+        int SeasonAwardBallotID PK
+        int SeasonID FK
+    }
+    SeasonAwardVotes {
+        int SeasonAwardVoteID PK
+        int CandidateTeamID FK
+        int CandidateUserID FK
+        int SeasonAwardBallotID FK
+        int VoterUserID FK
     }
     SeasonAwards {
         int SeasonAwardID PK
@@ -321,6 +332,7 @@ erDiagram
     Matches |o--o{ StatFlags : "MatchID"
     Matches |o--o| SeriesGames : "MatchID"
     ScheduleRecommendations ||--o{ ScheduleRecommendationMatches : "ScheduleRecommendationID"
+    SeasonAwardBallots ||--o{ SeasonAwardVotes : "SeasonAwardBallotID"
     SeasonMatches |o--o{ StatFlags : "SeasonMatchID"
     SeasonMatches |o--o{ Vods : "SeasonMatchID"
     SeasonMatches ||--o{ MatchReschedules : "SeasonMatchID"
@@ -333,6 +345,7 @@ erDiagram
     Seasons ||--o{ PlayerSeasonStats : "SeasonID"
     Seasons ||--o{ ScheduleRecommendations : "SeasonID"
     Seasons ||--o{ SeasonAvailability : "SeasonID"
+    Seasons ||--o{ SeasonAwardBallots : "SeasonID"
     Seasons ||--o{ SeasonAwards : "SeasonID"
     Seasons ||--o{ SeasonMatches : "SeasonID"
     Seasons ||--o{ SeasonSignups : "SeasonID"
@@ -341,6 +354,7 @@ erDiagram
     TeamPlayers |o--o| Teams : "CaptainID"
     Teams |o--o{ GamertagClaims : "TeamID"
     Teams |o--o{ PlayerSeasonStats : "TeamID"
+    Teams |o--o{ SeasonAwardVotes : "CandidateTeamID"
     Teams |o--o{ SeasonAwards : "TeamID"
     Teams |o--o{ SeasonMatches : "AwayTeamID"
     Teams |o--o{ SeasonMatches : "HomeTeamID"
@@ -351,10 +365,12 @@ erDiagram
     Users |o--o{ GamertagClaims : "ClaimantUserID"
     Users |o--o{ GamertagClaims : "PlaceholderUserID"
     Users |o--o{ MatchReschedules : "ApprovedByUserID"
+    Users |o--o{ SeasonAwardVotes : "CandidateUserID"
     Users |o--o{ SeasonAwards : "UserID"
     Users ||--o{ MatchReschedules : "RequestedByUserID"
     Users ||--o{ PlayerChampionships : "UserID"
     Users ||--o{ PlayerSeasonStats : "UserID"
+    Users ||--o{ SeasonAwardVotes : "VoterUserID"
     Users ||--o{ SeasonSignups : "UserID"
     Users ||--o{ TeamPlayers : "UserID"
     Vods ||--o{ VodTeams : "VodID"

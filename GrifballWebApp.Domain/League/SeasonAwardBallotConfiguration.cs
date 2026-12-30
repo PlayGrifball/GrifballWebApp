@@ -7,7 +7,7 @@ public class SeasonAwardBallotConfiguration : IEntityTypeConfiguration<SeasonAwa
 {
     public void Configure(EntityTypeBuilder<SeasonAwardBallot> entity)
     {
-        entity.ToTable("SeasonAwardBallots", "Event");
+        entity.ToTable("SeasonAwardBallots", "Event", tb => tb.IsTemporal());
         entity.HasKey(e => e.SeasonAwardBallotID);
         entity.Property(e => e.Name).HasMaxLength(SeasonAward.NameMaxLength).IsRequired();
 
@@ -25,11 +25,14 @@ public class SeasonAwardVoteConfiguration : IEntityTypeConfiguration<SeasonAward
 {
     public void Configure(EntityTypeBuilder<SeasonAwardVote> entity)
     {
-        // Not temporal: a vote changed leaves no history of who chose what
         entity.ToTable("SeasonAwardVotes", "Event", tb =>
+        {
+            // Like every table, with its history: the database keeps it, no page, API, reply or tool shows it
+            tb.IsTemporal();
             // One choice: a player or a team
             tb.HasCheckConstraint("CK_Event_SeasonAwardVotes_PlayerOrTeam",
-                "(CandidateUserID IS NOT NULL AND CandidateTeamID IS NULL) OR (CandidateUserID IS NULL AND CandidateTeamID IS NOT NULL)"));
+                "(CandidateUserID IS NOT NULL AND CandidateTeamID IS NULL) OR (CandidateUserID IS NULL AND CandidateTeamID IS NOT NULL)");
+        });
         entity.HasKey(e => e.SeasonAwardVoteID);
 
         // Its ballot's: the season cascades to its ballots, which cascade to their votes (one path)

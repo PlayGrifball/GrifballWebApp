@@ -57,6 +57,8 @@ public class ProgramStartupTests
     [
         "GrifballWebApp.Server.Commands.AdminCommands",
         "GrifballWebApp.Server.Commands.VoiceCommands",
+        "GrifballWebApp.Server.Commands.VoteCommands",
+        "GrifballWebApp.Server.Commands.AdminCommands+Awards",
         "GrifballWebApp.Server.Commands.AdminCommands+Bracket",
         "GrifballWebApp.Server.Commands.AdminCommands+Claims",
         "GrifballWebApp.Server.Commands.AdminCommands+Draft",

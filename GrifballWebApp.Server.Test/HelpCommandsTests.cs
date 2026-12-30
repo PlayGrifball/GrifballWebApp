@@ -58,7 +58,7 @@ public class HelpCommandsTests
             Assert.That(discord.DeferredPublicly(), Is.False);
             Assert.That(description, Does.Contain("`/help` · The bot's commands"));
             Assert.That(description, Does.Contain("`/season` · bracket, draft, grades, info, list, schedule, signups, standings, stats"));
-            Assert.That(description, Does.Contain("`/admin` · bracket create, bracket seed,"));
+            Assert.That(description, Does.Contain("`/admin` · awards close, awards closing, awards give, awards list, awards open, awards publish, awards remove, awards vote-add, awards vote-remove, awards withdraw, bracket create, bracket seed,"));
         }
     }
 
