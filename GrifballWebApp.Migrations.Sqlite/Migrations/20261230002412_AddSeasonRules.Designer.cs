@@ -11,8 +11,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace GrifballWebApp.Migrations.Sqlite.Migrations;
 
 [DbContext(typeof(GrifballContext))]
-[Migration("20261229215133_AddSeasonRules")]
-partial class _20261229215133_AddSeasonRules
+[Migration("20261230002412_AddSeasonRules")]
+partial class _20261230002412_AddSeasonRules
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -6290,6 +6290,10 @@ partial class _20261229215133_AddSeasonRules
                 b.Property<DateTime?>("PublishedAt")
                     .HasColumnType("TEXT");
 
+                b.Property<Guid>("Version")
+                    .IsConcurrencyToken()
+                    .HasColumnType("TEXT");
+
                 b.HasKey("SeasonID");
 
                 b.ToTable("SeasonRules", "Event", t =>
@@ -6323,6 +6327,10 @@ partial class _20261229215133_AddSeasonRules
                 b.Property<int?>("SeasonID")
                     .HasColumnType("INTEGER")
                     .HasColumnName("SeasonID");
+
+                b.Property<Guid?>("Version")
+                    .HasColumnType("TEXT")
+                    .HasColumnName("Version");
 
                 b.HasIndex("SeasonID", "PeriodEnd");
 

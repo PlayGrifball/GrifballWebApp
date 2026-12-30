@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace GrifballWebApp.Migrations.SqlServer.Migrations;
 
 /// <inheritdoc />
-public partial class _20261229214648_AddSeasonRules : Migration
+public partial class _20261230002059_AddSeasonRules : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -19,6 +19,7 @@ public partial class _20261229214648_AddSeasonRules : Migration
                 SeasonID = table.Column<int>(type: "int", nullable: false),
                 Content = table.Column<string>(type: "nvarchar(max)", nullable: false),
                 PublishedAt = table.Column<DateTime>(type: "datetime2", nullable: true),
+                Version = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
                 PeriodEnd = table.Column<DateTime>(type: "datetime2", nullable: false)
                     .Annotation("SqlServer:TemporalIsPeriodEndColumn", true),
                 PeriodStart = table.Column<DateTime>(type: "datetime2", nullable: false)

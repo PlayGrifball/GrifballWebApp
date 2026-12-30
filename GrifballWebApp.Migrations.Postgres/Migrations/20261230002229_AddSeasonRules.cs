@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace GrifballWebApp.Migrations.Postgres.Migrations;
 
 /// <inheritdoc />
-public partial class _20261229214909_AddSeasonRules : Migration
+public partial class _20261230002229_AddSeasonRules : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -19,6 +19,7 @@ public partial class _20261229214909_AddSeasonRules : Migration
                 SeasonID = table.Column<int>(type: "integer", nullable: false),
                 Content = table.Column<string>(type: "text", nullable: false, collation: "case_insensitive"),
                 PublishedAt = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                Version = table.Column<Guid>(type: "uuid", nullable: false),
                 PeriodEnd = table.Column<DateTime>(type: "timestamp with time zone", nullable: false, computedColumnSql: "'infinity'::timestamp with time zone", stored: true),
                 PeriodStart = table.Column<DateTime>(type: "timestamp with time zone", nullable: false, defaultValueSql: "transaction_timestamp()")
             },
@@ -43,7 +44,8 @@ public partial class _20261229214909_AddSeasonRules : Migration
                 PeriodEnd = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
                 PeriodStart = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
                 PublishedAt = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
-                SeasonID = table.Column<int>(type: "integer", nullable: true)
+                SeasonID = table.Column<int>(type: "integer", nullable: true),
+                Version = table.Column<Guid>(type: "uuid", nullable: true)
             },
             constraints: table =>
             {

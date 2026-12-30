@@ -16,7 +16,7 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261229214909_AddSeasonRules";
+    public override string LastMigrationId => "20261230002229_AddSeasonRules";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -6129,6 +6129,10 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                 b.Property<DateTime?>("PublishedAt")
                     .HasColumnType("timestamp with time zone");
 
+                b.Property<Guid>("Version")
+                    .IsConcurrencyToken()
+                    .HasColumnType("uuid");
+
                 b.HasKey("SeasonID");
 
                 b.ToTable("SeasonRules", "Event");
@@ -6155,6 +6159,10 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                 b.Property<int?>("SeasonID")
                     .HasColumnType("integer")
                     .HasColumnName("SeasonID");
+
+                b.Property<Guid?>("Version")
+                    .HasColumnType("uuid")
+                    .HasColumnName("Version");
 
                 b.HasIndex("SeasonID", "PeriodEnd");
 

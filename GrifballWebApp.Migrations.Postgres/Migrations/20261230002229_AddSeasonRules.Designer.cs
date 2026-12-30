@@ -12,8 +12,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace GrifballWebApp.Migrations.Postgres.Migrations;
 
 [DbContext(typeof(GrifballContext))]
-[Migration("20261229214909_AddSeasonRules")]
-partial class _20261229214909_AddSeasonRules
+[Migration("20261230002229_AddSeasonRules")]
+partial class _20261230002229_AddSeasonRules
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -6127,6 +6127,10 @@ partial class _20261229214909_AddSeasonRules
                 b.Property<DateTime?>("PublishedAt")
                     .HasColumnType("timestamp with time zone");
 
+                b.Property<Guid>("Version")
+                    .IsConcurrencyToken()
+                    .HasColumnType("uuid");
+
                 b.HasKey("SeasonID");
 
                 b.ToTable("SeasonRules", "Event");
@@ -6153,6 +6157,10 @@ partial class _20261229214909_AddSeasonRules
                 b.Property<int?>("SeasonID")
                     .HasColumnType("integer")
                     .HasColumnName("SeasonID");
+
+                b.Property<Guid?>("Version")
+                    .HasColumnType("uuid")
+                    .HasColumnName("Version");
 
                 b.HasIndex("SeasonID", "PeriodEnd");
 

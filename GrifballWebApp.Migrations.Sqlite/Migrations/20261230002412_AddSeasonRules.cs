@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace GrifballWebApp.Migrations.Sqlite.Migrations;
 
 /// <inheritdoc />
-public partial class _20261229215133_AddSeasonRules : Migration
+public partial class _20261230002412_AddSeasonRules : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -19,6 +19,7 @@ public partial class _20261229215133_AddSeasonRules : Migration
                 SeasonID = table.Column<int>(type: "INTEGER", nullable: false),
                 Content = table.Column<string>(type: "TEXT", nullable: false, collation: "NOCASE"),
                 PublishedAt = table.Column<DateTime>(type: "TEXT", nullable: true),
+                Version = table.Column<Guid>(type: "TEXT", nullable: false),
                 PeriodEnd = table.Column<DateTime>(type: "TEXT", nullable: false, computedColumnSql: "'9999-12-31 23:59:59.9999999'", stored: false),
                 PeriodStart = table.Column<DateTime>(type: "TEXT", nullable: false, defaultValueSql: "rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.')")
             },
@@ -43,7 +44,8 @@ public partial class _20261229215133_AddSeasonRules : Migration
                 PeriodEnd = table.Column<DateTime>(type: "TEXT", nullable: false),
                 PeriodStart = table.Column<DateTime>(type: "TEXT", nullable: false),
                 PublishedAt = table.Column<DateTime>(type: "TEXT", nullable: true),
-                SeasonID = table.Column<int>(type: "INTEGER", nullable: true)
+                SeasonID = table.Column<int>(type: "INTEGER", nullable: true),
+                Version = table.Column<Guid>(type: "TEXT", nullable: true)
             },
             constraints: table =>
             {
@@ -57,11 +59,11 @@ public partial class _20261229215133_AddSeasonRules : Migration
 
         migrationBuilder.Sql("""
             CREATE TRIGGER "SeasonRules_History_Update" AFTER UPDATE ON "SeasonRules" FOR EACH ROW BEGIN
-                INSERT INTO "SeasonRulesHistory" ("Content", "PeriodStart", "PublishedAt", "SeasonID", "PeriodEnd") VALUES (OLD."Content", OLD."PeriodStart", OLD."PublishedAt", OLD."SeasonID", rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.'));
+                INSERT INTO "SeasonRulesHistory" ("Content", "PeriodStart", "PublishedAt", "SeasonID", "Version", "PeriodEnd") VALUES (OLD."Content", OLD."PeriodStart", OLD."PublishedAt", OLD."SeasonID", OLD."Version", rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.'));
                 UPDATE "SeasonRules" SET "PeriodStart" = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.') WHERE rowid = NEW.rowid;
             END;
             CREATE TRIGGER "SeasonRules_History_Delete" AFTER DELETE ON "SeasonRules" FOR EACH ROW BEGIN
-                INSERT INTO "SeasonRulesHistory" ("Content", "PeriodStart", "PublishedAt", "SeasonID", "PeriodEnd") VALUES (OLD."Content", OLD."PeriodStart", OLD."PublishedAt", OLD."SeasonID", rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.'));
+                INSERT INTO "SeasonRulesHistory" ("Content", "PeriodStart", "PublishedAt", "SeasonID", "Version", "PeriodEnd") VALUES (OLD."Content", OLD."PeriodStart", OLD."PublishedAt", OLD."SeasonID", OLD."Version", rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.'));
             END;
             """);
     }

@@ -12,8 +12,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace GrifballWebApp.Migrations.SqlServer.Migrations;
 
 [DbContext(typeof(GrifballContext))]
-[Migration("20261229214648_AddSeasonRules")]
-partial class _20261229214648_AddSeasonRules
+[Migration("20261230002059_AddSeasonRules")]
+partial class _20261230002059_AddSeasonRules
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -3711,6 +3711,10 @@ partial class _20261229214648_AddSeasonRules
 
                 b.Property<DateTime?>("PublishedAt")
                     .HasColumnType("datetime2");
+
+                b.Property<Guid>("Version")
+                    .IsConcurrencyToken()
+                    .HasColumnType("uniqueidentifier");
 
                 b.HasKey("SeasonID");
 
