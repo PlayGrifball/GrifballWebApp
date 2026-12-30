@@ -776,9 +776,14 @@ A pull request adds at most one migration per project (`.github/scripts/check-on
 
 - **Replace throws away hand edits.** The branch's own migrations are deleted and a new one is generated from the model, so
   any hand-written SQL or edited `Up`/`Down` in them is gone: put it back into the new migration afterwards.
-- A branch with migration files its own commits did not add (they came in by merging another pull request's branch that is
-  not on master yet) is refused, with and without `replace`: removing them would delete that pull request's migration.
-  Wait until it is merged, then merge master into your branch.
+- A migration that a commit on another branch of the repository also has is that pull request's, and is refused, with and
+  without `replace` (the message names the branch): you merged another unmerged branch in, or your branch is stacked on
+  one. A branch stacked on yours triggers it too: once a branch made from yours is pushed, yours has commits it shares. Wait
+  until the other pull request is merged, then merge master into your branch, or delete the stacked branch. A migration made
+  on the branch itself and pulled back with an ordinary `git pull` is still the branch's own.
+- When the branch has no migration of its own (or `replace` removed it), each snapshot is put back to master's, so a
+  snapshot left changed by hand can't hide the branch's model changes.
+- Folding two or more of the branch's migrations into one works the same way: `replace` removes them all.
 
 The commit is made by GitHub's `createCommitOnBranch` (verified, only onto the commit the run started on: if the branch
 moved meanwhile, nothing is committed and you run it again). The commit job does not trust the files the first job
@@ -788,8 +793,11 @@ project. A dispatch runs the picked branch's own copy of the workflow, so the fi
 (read-only); the commit job runs master's scripts and none of the branch's code. Its message names the migration and who started the run. The
 run's summary lists the files and each project's `Up` body.
 
-**The commit starts no checks.** A commit made with the workflow's token starts no other workflows (the same reason as in
-`apk-lock.yml`), so the pull request shows no checks on it until the next push. From your clone:
+**Approve the checks.** A commit made with the workflow's token does not start workflows as a push does. For a branch with
+an open pull request GitHub creates the pull request's check runs but they wait for approval (see
+[GitHub's note on `GITHUB_TOKEN`](https://docs.github.com/en/actions/concepts/security/github_token)): open the pull
+request and choose **Approve workflows to run**. If none is waiting (no pull request yet, or nothing appeared), a push of
+yours starts them. From your clone:
 ```sh
 git pull
 git commit --allow-empty -m 'ci: run the checks'

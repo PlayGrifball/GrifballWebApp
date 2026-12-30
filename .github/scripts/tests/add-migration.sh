@@ -10,6 +10,8 @@
 #     default branch's own files rule out (a master file deleted or overwritten, a subfolder, a symlink, a big file, the
 #     wrong files); the made files pass the repository's own migration checks (check-migrations.mjs and the two scripts).
 set -euo pipefail
+# The runner's own summary and output files are not ours to write to
+unset GITHUB_STEP_SUMMARY GITHUB_OUTPUT
 here=$(cd "$(dirname "$0")" && pwd)
 scripts=$(dirname "$here")
 work=$(mktemp -d)
@@ -29,9 +31,11 @@ echo "dotnet $*" >> "$STUB_LOG"
 if [[ "$1 $2 $3" == "ef migrations add" ]]; then
   name=$4; project=$6
   [[ -n "${STUB_FAIL:-}" && "$project" == *"$STUB_FAIL" ]] && { echo "build failed" >&2; exit 1; }
+  up=${STUB_UP-        migrationBuilder.Sql(\"select 1\");}
+  [[ -n "${STUB_EMPTY:-}" && "$project" == *"$STUB_EMPTY" ]] && up=""
   id=$(date -u +%Y%m%d%H%M%S)
   m="$project/Migrations/${id}_$name"
-  printf 'public partial class %s : Migration\n{\n    protected override void Up(MigrationBuilder migrationBuilder)\n    {\n%s\n    }\n\n    protected override void Down(MigrationBuilder migrationBuilder)\n    {\n    }\n}\n' "$name" "${STUB_UP-        migrationBuilder.Sql(\"select 1\");}" > "$m.cs"
+  printf 'public partial class %s : Migration\n{\n    protected override void Up(MigrationBuilder migrationBuilder)\n    {\n%s\n    }\n\n    protected override void Down(MigrationBuilder migrationBuilder)\n    {\n    }\n}\n' "$name" "$up" > "$m.cs"
   printf '[Migration("%s_%s")]\npartial class %s\n{\n    protected override void BuildTargetModel(ModelBuilder modelBuilder)\n    {\n        modelBuilder.HasAnnotation("ProductVersion", "x");\n    }\n}\n' "$id" "$name" "$name" > "$m.Designer.cs"
   echo "// snapshot after $name (connection $ConnectionStrings__GrifballWebApp)" >> "$project/Migrations/GrifballContextModelSnapshot.cs"
 fi
@@ -124,11 +128,56 @@ reset feature
 g checkout -q -b sibling origin/master
 for p in "${projects[@]}"; do echo "// sibling" > "$work/repo/$(dir "$p")/20260301000000_Sibling.cs"; echo "// sibling designer" > "$work/repo/$(dir "$p")/20260301000000_Sibling.Designer.cs"; done
 g add -A; g commit -q -m "sibling migration"
+g push -q origin sibling:refs/heads/sibling; g fetch -q origin
 g checkout -q feature; g merge -q --no-ff -m "merge sibling" sibling
-prepare fail "a migration merged in from another unmerged branch is refused with replace" branch feature AddUrl true 'did not add them.*another branch'
-prepare fail "and without replace" branch feature AddUrl false 'did not add them'
+prepare fail "a migration merged in from another unmerged branch is refused with replace, naming that branch" branch feature AddUrl true 'on origin/sibling also has'
+prepare fail "and without replace" branch feature AddUrl false 'another pull request.s migration'
 [[ -e "$work/repo/$(dir SqlServer)/20260301000000_Sibling.cs" && -e "$work/repo/$(dir Sqlite)/20260101000000_Own.cs" ]] && ok "prepare: nothing was removed" || bad "prepare: files removed"
 g reset -q --hard HEAD~1
+
+# More ways a branch gets its migration. Each starts from master; the origin has the other branches (origin/*).
+own_files() { # own_files <name>: a migration of that name in each project
+  for p in "${projects[@]}"; do echo "// $1" > "$work/repo/$(dir "$p")/20260401000000_$1.cs"; echo "// $1 designer" > "$work/repo/$(dir "$p")/20260401000000_$1.Designer.cs"; echo "// snapshot $1" > "$work/repo/$(dir "$p")/GrifballContextModelSnapshot.cs"; done
+}
+removed() { [[ ! -e "$work/repo/$(dir SqlServer)/20260401000000_$1.cs" ]]; }
+# An ordinary pull: this workflow committed the migration (on origin/pulled), the clone has an unpushed commit of its own, git pull merges
+g checkout -q -b pulled origin/master; echo a > "$work/repo/note.txt"; g add note.txt; g commit -q -m "start"
+g checkout -q -b pulled-remote; own_files Pulled; g add -A; g commit -q -m "migration (made by the workflow)"
+g push -q origin pulled-remote:refs/heads/pulled; g fetch -q origin
+g checkout -q pulled; echo b >> "$work/repo/note.txt"; g commit -q -am "local commit"; g merge -q --no-edit origin/pulled
+prepare ok "replace after an ordinary git pull merge: the migration made on the branch is the branch's own" branch pulled AddUrl true
+removed Pulled && ok "prepare: and it was removed" || bad "prepare: the pulled migration stayed"
+reset pulled
+# The migration was remade while resolving a merge: only the merge commit adds it
+g checkout -q -b remade origin/master; echo a > "$work/repo/note2.txt"; g add note2.txt; g commit -q -m "start"
+g checkout -q -b remade-side; echo s > "$work/repo/side.txt"; g add side.txt; g commit -q -m "side"
+g checkout -q remade; echo r >> "$work/repo/note2.txt"; g commit -q -am "r"; g merge -q --no-commit --no-ff remade-side > /dev/null || true
+own_files Remade; g add -A; g commit -q -m "merge, with the migration made again"
+prepare ok "replace when the migration was remade in a merge commit" branch remade AddUrl true
+removed Remade && ok "prepare: and it was removed" || bad "prepare: the remade migration stayed"
+reset remade
+# A branch stacked on another: the parent's commits are on the child's first-parent line, and on origin/parent
+g checkout -q -b parent origin/master; own_files Parent; g add -A; g commit -q -m "parent migration"
+g push -q origin parent:refs/heads/parent; g checkout -q -b child parent; echo c > "$work/repo/child.txt"; g add child.txt; g commit -q -m "child"; g fetch -q origin
+prepare fail "a stacked child is refused with replace, naming the parent's branch" branch child AddUrl true 'on origin/parent also has'
+removed Parent && bad "prepare: the parent's migration was removed" || ok "prepare: the parent's migration stayed"
+g push -q origin child:refs/heads/child; g fetch -q origin; g checkout -q parent
+prepare fail "the parent itself is refused once a branch stacked on it exists, naming that branch" branch parent AddUrl true 'origin/child'
+g push -q origin --delete child; g fetch -q --prune origin
+prepare ok "the parent is fine again once the stacked branch is gone" branch parent AddUrl true
+reset parent
+# A plain branch: its own migration is its own
+g checkout -q -b plain origin/master; own_files Plain; g add -A; g commit -q -m "plain migration"
+prepare ok "a plain branch with its own migration, replace" branch plain AddUrl true
+removed Plain && ok "prepare: and it was removed" || bad "prepare: the plain migration stayed"
+reset plain
+# The branch's migration files were deleted by hand but its snapshot was left changed: restored, so its changes are not lost
+g rm -q "$(dir SqlServer)/20260401000000_Plain.cs" "$(dir SqlServer)/20260401000000_Plain.Designer.cs" "$(dir Postgres)/20260401000000_Plain.cs" "$(dir Postgres)/20260401000000_Plain.Designer.cs" "$(dir Sqlite)/20260401000000_Plain.cs" "$(dir Sqlite)/20260401000000_Plain.Designer.cs"
+g commit -q -m "delete the migration files by hand"
+prepare ok "no migration of its own, replace off, a stale snapshot" branch plain AddUrl false
+stale=1; for p in "${projects[@]}"; do [[ "$(cat "$work/repo/$(dir "$p")/GrifballContextModelSnapshot.cs")" == "// master snapshot" ]] || stale=0; done
+[[ $stale == 1 ]] && ok "prepare: the stale snapshots are put back to master's" || bad "prepare: a stale snapshot was kept"
+reset feature
 
 # Behind master: master gains a migration the branch lacks
 go checkout -q -b scratch
@@ -188,7 +237,8 @@ payload() { node -e 'const i = JSON.parse(require("fs").readFileSync(process.arg
 payload 'process.exit(i.message.body.includes("someone") && i.message.body.includes("https://example.invalid/run/1") ? 0 : 1)' && ok "commit: the message names who started the run" || bad "commit: message body"
 f=$(payload 'console.log(i.fileChanges.additions.find(a => a.path.endsWith("_AddUrl.cs")).path)')
 if [[ "$(payload 'process.stdout.write(Buffer.from(i.fileChanges.additions.find(a => a.path === process.argv[2]).contents, "base64").toString())' "$f")" == "$(cat "$out/files/$f")" ]]; then ok "commit: file contents are the made file, base64"; else bad "commit: contents"; fi
-grep -q 'git commit --allow-empty' "$work/summary" && grep -q 'starts no other workflows\|starts no other' "$work/summary" && ok "commit: the summary says the checks need the next push, with the commands" || { bad "commit: summary"; cat "$work/summary"; }
+grep -q 'Approve workflows to run' "$work/summary" && grep -q 'git commit --allow-empty' "$work/summary" && grep -q 'wait for approval' "$work/summary" \
+  && ok "commit: the summary says the pull request's checks wait for approval, with the empty commit as the fallback" || { bad "commit: summary"; cat "$work/summary"; }
 # What gh was asked, in order: the default branch's three Migrations folders, the branch head, then one mutation; the token only in the environment
 kinds=$(awk '{print $3}' "$STUB_LOG" | sed -E 's#^repos/[^/]+/[^/]+/git/(trees|ref)/.*#\1#' | tr '\n' ' ')
 if [[ "$kinds" == "trees trees trees ref graphql " ]] && ! grep -q secret-token-value "$STUB_LOG"; then ok "commit: gh read the default branch's folders and the branch head, then made one commit; no token on a command line"
@@ -227,6 +277,28 @@ refused "a file outside the Migrations folders" 'refusing to commit .github/work
 refused "a deletion outside the Migrations folders" 'refusing to delete .github/workflows/ci.yml' "echo .github/workflows/ci.yml > deleted.txt"
 refused "a snapshot missing" 'expected exactly' "rm files/$S/GrifballContextModelSnapshot.cs"
 if (PATH="$work/bin:$PATH" NAME='x;y' node "$scripts/add-migration-commit.mjs") > "$work/out" 2>&1; then bad "commit: a bad name passed"; else ok "commit: a bad name is refused"; fi
+
+# A migration that is empty in only some projects is still a change: all nine files
+reset feature
+(cd "$work/repo" && REF_TYPE=branch BRANCH=feature DEFAULT_BRANCH=master NAME=Partial REPLACE=true "$scripts/add-migration-prepare.sh" origin/master) > /dev/null 2>&1
+(cd "$work/repo" && STUB_EMPTY=Sqlite PATH="$work/bin:$PATH" "$scripts/add-migration-run.sh" Partial) > /dev/null 2>&1
+rm -rf "$out"; : > "$work/gh-output"
+if collect Partial > "$work/out" 2>&1 && grep -qx 'changed=true' "$work/gh-output" && [[ "$(cd "$out/files" && find . -type f | wc -l)" == 9 ]]; then ok "collect: a migration empty in one project only is committed, all nine files"
+else bad "collect: partly empty"; cat "$work/out"; fi
+
+# Folding two own migrations per project into one (check-one-migration.sh's advice): prepare, collect and commit all accept 12 deletions
+reset feature
+g checkout -q -b fold origin/master
+for n in One Two; do for p in "${projects[@]}"; do echo "// $n" > "$work/repo/$(dir "$p")/2026050100000${#n}_$n.cs"; echo "// $n designer" > "$work/repo/$(dir "$p")/2026050100000${#n}_$n.Designer.cs"; done; done
+g add -A; g commit -q -m "two migrations"
+prepare ok "replace on a branch with two migrations per project" branch fold AddUrl true
+(cd "$work/repo" && PATH="$work/bin:$PATH" "$scripts/add-migration-run.sh" AddUrl) > /dev/null 2>&1
+rm -rf "$out"; : > "$work/gh-output"
+if collect AddUrl > "$work/out" 2>&1 && [[ "$(grep -c '' "$out/deleted.txt")" == 12 ]]; then ok "collect: twelve deleted files"; else bad "collect: fold"; cat "$work/out"; fi
+: > "$STUB_LOG"
+if (PATH="$work/bin:$PATH" BRANCH=fold node "$scripts/add-migration-commit.mjs") > "$work/out" 2>&1 && [[ "$(payload 'console.log(i.fileChanges.deletions.length)')" == 12 ]]; then ok "commit: twelve deletions go out in one commit"
+else bad "commit: fold"; cat "$work/out"; fi
+reset feature
 
 # an empty migration everywhere: no change, nothing copied
 reset feature

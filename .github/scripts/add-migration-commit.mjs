@@ -21,7 +21,7 @@ import { escapeAnnotation, migrationsDir, PROVIDERS } from './add-migration.mjs'
 
 const ALLOWED = /^GrifballWebApp\.Migrations\.(SqlServer|Postgres|Sqlite)\/Migrations\/[A-Za-z0-9_.]+\.cs$/;
 const SNAPSHOT = 'GrifballContextModelSnapshot.cs';
-export const LIMITS = { fileBytes: 8 * 1024 * 1024, totalBytes: 24 * 1024 * 1024, additions: 9, deletions: 6 };
+export const LIMITS = { fileBytes: 8 * 1024 * 1024, totalBytes: 24 * 1024 * 1024, additions: 9, deletions: 60 };
 export const MUTATION = 'mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid url } } }';
 
 export class Refused extends Error {}
@@ -103,8 +103,10 @@ export const doneSummary = ({ name, branch, oid, url }) => `## Committed
 
 The ${name} migration is on \`${branch}\` as [${oid.slice(0, 9)}](${url}).
 
-A commit made with the workflow's token starts no other workflows, so **the pull request's checks have not run on it**.
-The next push starts them. From your clone:
+A commit made with the workflow's token does not start the checks as a push does. For a branch with an open pull request GitHub
+creates the checks' runs but they **wait for approval**: open the pull request, and under Checks (or on its Actions runs)
+choose **Approve workflows to run** ([GitHub's explanation](https://docs.github.com/en/actions/concepts/security/github_token)).
+If no run is waiting (no open pull request, or none appeared), a push of yours starts them. From your clone:
 
 \`\`\`sh
 git pull

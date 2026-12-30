@@ -21,8 +21,10 @@ name: Add migration
 # before committing (add-migration-commit.mjs). The scripts' files and settings it reads (the artifact's folder, the
 # environment below) are an interface between the two jobs: change them in both.
 #
-# A commit pushed with GITHUB_TOKEN starts no workflows (see apk-lock.yml): to run the PR's checks, pull and push another commit
-# with your own credentials (git pull; git commit --allow-empty -m 'ci: run the checks'; git push). The run's summary says so.
+# A commit pushed with GITHUB_TOKEN does not start workflows as a push does. For a branch with an open pull request GitHub
+# creates the pull_request runs anyway, but they wait for approval (docs.github.com/en/actions/concepts/security/github_token):
+# approve them on the pull request ("Approve workflows to run"). If none is waiting, pull and push another commit with your own
+# credentials (git pull; git commit --allow-empty -m 'ci: run the checks'; git push). The run's summary says so.
 #
 # Run from a branch that has this file (merge master into it first): GitHub reads the workflow from the branch picked.
 
