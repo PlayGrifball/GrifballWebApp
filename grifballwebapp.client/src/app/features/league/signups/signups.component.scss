@@ -9,4 +9,17 @@
 .signup-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .signup-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .signup-confirm { font-weight: 700; }
-.signup-actions .hud-cell-btn { color: var(--hud-accent); }
+.signup-action {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  color: var(--hud-accent);
+  font: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+  text-decoration: underline dotted var(--hud-border);
+  text-underline-offset: 4px;
+}
