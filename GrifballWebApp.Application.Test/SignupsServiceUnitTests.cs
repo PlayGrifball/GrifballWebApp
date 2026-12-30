@@ -995,7 +995,7 @@ internal sealed class SignupsServiceUnitTests : ApplicationDbContextTests
             Assert.That(status.Reason, Is.EqualTo("No show to the first two games"));
             Assert.That(list.Single().Reason, Is.EqualTo("No show to the first two games"));
             Assert.That(Notices().Single().Content, Does.Contain("No show to the first two games"));
-            Assert.That(refusal!.Message, Does.StartWith(SignupWithdrawnByStaffException.Reason).And.Contain("No show to the first two games"));
+            Assert.That(refusal!.ForSite(), Does.StartWith(SignupWithdrawnByStaffException.Reason).And.Contain("No show to the first two games"));
             Assert.That(refusal.StaffReason, Is.EqualTo("No show to the first two games"));
         }
     }

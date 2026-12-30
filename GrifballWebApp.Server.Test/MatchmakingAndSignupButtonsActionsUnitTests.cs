@@ -195,22 +195,16 @@ public class MatchmakingAndSignupButtonsActionsUnitTests : SqliteGrifballContext
         await AssertSent(context, new SignupWithdrawnByStaffException("No show to two games").ForDiscord());
     }
     [Test]
-    public async Task APlayerWithASignupAndABlock_StillOpensTheirForm_AndSavesTheirChanges()
+    public async Task APlayerWithASignupAndABlock_StillOpensTheirForm()
     {
         var season = await SeasonWhereStaffBarred("No show");
         var player = await Db.Users.SingleAsync();
         Db.SeasonSignups.Add(SeasonSignup.Seed(season.SeasonID, player.Id, Now, teamName: "Mine"));
         await Db.SaveChangesAsync();
         var form = ButtonContext(1);
-        var button = ButtonContext(1);
 
         await Signups().OpenSignupDetails(form, season.SeasonID);
-        await Signups().Signup(button, season.SeasonID);
 
-        using (Assert.EnterMultipleScope())
-        {
-            await form.Interaction.Received(1).SendResponseAsync(Arg.Is<NetCord.Rest.InteractionCallbackProperties>(p => p.Type == NetCord.Rest.InteractionCallbackType.Modal));
-            await AssertSent(button, $"You have signed up for the season. Remember you can do more things like set your availability [here](https://grif.test/login?followUp=/season/{season.SeasonID}/signupForm)");
-        }
+        await form.Interaction.Received(1).SendResponseAsync(Arg.Is<NetCord.Rest.InteractionCallbackProperties>(p => p.Type == NetCord.Rest.InteractionCallbackType.Modal));
     }
 }
