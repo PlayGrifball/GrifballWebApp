@@ -16,7 +16,7 @@ export function setUpGuard(guard: CanActivateFn, account: Record<string, unknown
   });
   const run = (url = '/seasonManager?tab=x') => TestBed.runInInjectionContext(() =>
     guard({} as ActivatedRouteSnapshot, { url } as RouterStateSnapshot)) as Observable<boolean | UrlTree>;
-  const decide = async (url?: string) => {
+  const decide = (url?: string): Promise<boolean | UrlTree> => {
     const result = firstValueFrom(run(url));
     known.next(null);
     return result;
