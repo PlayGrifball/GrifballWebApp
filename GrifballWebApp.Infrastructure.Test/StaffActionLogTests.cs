@@ -69,6 +69,37 @@ public class StaffActionLogTests : SqliteContextFixture
 
     private Task<List<StaffAction>> Logged() => Context.StaffActions.AsNoTracking().OrderBy(a => a.StaffActionID).ToListAsync();
 
+    [Test]
+    public async Task ABidDraftsStaffChanges_AreLogged_ACaptainsOwnBidIsNot()
+    {
+        var staff = await AddUser("Staff", "Commissioner");
+        var player = await AddUser("Ace");
+        var season = await AddSeason("Winter");
+        foreach (var user in new[] { staff, player })
+            Context.SeasonSignups.Add(SeasonSignup.Seed(season.SeasonID, user.Id));
+        await Context.SaveChangesAsync();
+        var locks = new ContextDatabaseLocks(Context);
+        var bids = new GrifballWebApp.Application.Draft.BidDraftService(Context, locks);
+        var teams = new GrifballWebApp.Application.Teams.TeamService(Context, locks);
+        var id = season.SeasonID;
+        _who.Id = staff.Id;
+        await bids.SetSettingsAsync(id, new GrifballWebApp.Application.Draft.DraftSettingsDto { DraftType = DraftType.Bid, Budget = 500 });
+        await teams.AddCaptain(new GrifballWebApp.Application.Teams.CaptainPlacementDto { SeasonID = id, PersonID = staff.Id, OrderNumber = 1 }, resortOnly: false);
+        await bids.SetValuesAsync(id, [new GrifballWebApp.Application.Draft.PlayerValueDto { PersonID = player.Id, Value = 50 }]);
+        await teams.LockCaptains(id, @lock: true);
+        // Their own team's: a captain's bid, not a staff action
+        await bids.BidAsync(id, new GrifballWebApp.Application.Draft.PlaceBidDto { PersonID = player.Id, Amount = 60 }, staff.Id);
+        await bids.RemoveBidAsync(id, player.Id);
+        await bids.EndBiddingAsync(id, ended: true);
+
+        var actions = (await Logged()).Select(a => a.Action).ToList();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(actions, Is.SupersetOf(new List<string> { "Bid draft changed", "Player value changed", "Bid taken away", "Bidding ended or opened" }));
+            Assert.That(actions, Has.None.EqualTo("Bid placed for a captain"));
+        }
+    }
+
     [TestCase("Commissioner")]
     [TestCase("Sysadmin")]
     public async Task AStaffMembersChange_IsLogged_WithWhoWhenWhatAndWhere(string role)
