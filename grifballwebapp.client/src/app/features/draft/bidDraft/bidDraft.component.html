@@ -24,8 +24,9 @@
     @for (player of outbid(); track player.personID) {
     <li>
       <!-- The time left changes each second: beside the alert, which is read out whenever it changes -->
-      <span role="alert"><strong>Outbid on {{ player.name }}</strong>: {{ player.highestBid }} by {{ teams().get(player.teamID ?? 0)?.teamName }}</span>
-      <span class="hud-label hud-label--accent">{{ left(player) }} left</span>
+      <span>
+        <span role="alert"><strong>Outbid on {{ player.name }}</strong>: {{ player.highestBid }} by {{ teams().get(player.teamID ?? 0)?.teamName }}</span>&ngsp;<span class="hud-label hud-label--accent">{{ left(player) }} left</span>
+      </span>
       <button mat-button type="button" [attr.aria-label]="'Go to card of ' + player.name" (click)="goTo(player)">Go to card</button>
       <button mat-button type="button" [attr.aria-label]="'Dismiss the notice about ' + player.name" (click)="dismiss(player)">Dismiss</button>
     </li>
