@@ -4,7 +4,7 @@ import { SeasonSettings } from '../api/seasonSettings';
 import { seasonFormats } from '@shared/seasonFormats';
 import { FormsModule, NgForm } from '@angular/forms';
 import { MatInputModule } from '@angular/material/input';
-import { MatFormFieldModule } from '@angular/material/form-field';
+import { MAT_FORM_FIELD_DEFAULT_OPTIONS, type MatFormFieldDefaultOptions, MatFormFieldModule } from '@angular/material/form-field';
 import { MatButtonModule } from '@angular/material/button';
 import { ErrorMessageComponent } from '@shared/validation/errorMessage.component';
 import { MtxDatetimepickerModule, } from '@ng-matero/extensions/datetimepicker';
@@ -35,7 +35,12 @@ const newSeason = (): SeasonSettings => ({ leagueID: 1, gameVersionID: null, div
     ],
     templateUrl: './seasonEdit.component.html',
     styleUrl: './seasonEdit.component.scss',
-    providers: [provideDatePickers(), SeasonEditStore],
+    providers: [
+        provideDatePickers(),
+        SeasonEditStore,
+        // A hint of two lines or more makes its field taller, the draft's section's too
+        { provide: MAT_FORM_FIELD_DEFAULT_OPTIONS, useValue: { subscriptSizing: 'dynamic' } satisfies MatFormFieldDefaultOptions },
+    ],
     changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class SeasonEditComponent implements OnInit {

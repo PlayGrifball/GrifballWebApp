@@ -64,8 +64,7 @@
       <h2 id="season-timeline" class="hud-kicker">Timeline</h2>
       <p class="hud-muted">In your local time. Each date should come after the one before it.</p>
       <div class="hud-field-grid">
-        <!-- Its hint takes two lines or more -->
-        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-form-field appearance="outline">
           <mat-label>Public from</mat-label>
           <input matInput [mtxDatetimepicker]="datetimePicker0" [ngModel]="model().publicAt" (ngModelChange)="patch({ publicAt: $event })" name="publicAt">
           <mtx-datetimepicker-toggle [for]="datetimePicker0" matSuffix />
