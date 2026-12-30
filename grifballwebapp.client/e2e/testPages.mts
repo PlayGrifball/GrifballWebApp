@@ -288,6 +288,17 @@ async function search(box: Locator, query: string, shown: Locator): Promise<Loca
 }
 
 export const OVERLAYS: Overlay[] = [
+  {
+    // A bid draft paused: the bids still open, below the teams
+    name: 'draft board, open bids', role: 'admin', path: '/season/15/draft', sheet: 'draft-board',
+    parts: [HEADING, 'app-bid-draft .player'],
+    setup: async page => {
+      const bids = page.locator('app-bid-draft .players').first();
+      await expect(bids.getByText('Paused')).toHaveCount(2);
+      return bids;
+    },
+    close: null,
+  },
   // The header's: the user's menu, the navigation drawer and the quick search
   {
     name: 'user menu', role: 'admin', path: '/', sheet: 'home',
