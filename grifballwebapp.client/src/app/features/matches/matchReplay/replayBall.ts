@@ -79,6 +79,16 @@ export function ballAt({ x, y, path, turns }: LooseBall, tick: number): BallPlac
   return { x: px, y: py, z: pz, turn: part > 0 ? evenly(turnOf(turns.q, k), turnOf(turns.q, k + 1), part) : turnOf(turns.q, k) };
 }
 
+/**
+ * What turns the ball's model as the film has the ball turned, as a quaternion in the scene's axes (the film's up is the scene's, its +y the scene's -z).
+ * The model's file has it as it stands unturned in the game, whose x is the film's +y (gameSky.ts's sunInScene): a quarter turn from where the film's turns begin.
+ */
+export function ballTurn(turn: Turn | null): [number, number, number, number] {
+  if (!turn) return [0, 0, 0, 1];
+  const [x, y, z, w] = turn.map(v => v * Math.SQRT1_2);
+  return [x - y, z - w, -(x + y), w + z];
+}
+
 /** How fast a loose ball goes at a tick, in feet a tick; null when the film does not say. */
 export function ballSpeedAt({ path }: LooseBall, tick: number): number | null {
   if (!path) return null;

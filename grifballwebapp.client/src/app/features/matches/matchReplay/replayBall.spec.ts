@@ -1,4 +1,5 @@
-import { ballAt, ballSpeedAt, readLooseBall, Turn } from './replayBall';
+import { Quaternion, Vector3 } from 'three';
+import { ballAt, ballSpeedAt, ballTurn, readLooseBall, Turn } from './replayBall';
 
 describe('replayBall', () => {
   // Thrown at tick 100: up over 10 ticks, down over 10 more, then it lies until something pushes it at 199
@@ -31,6 +32,18 @@ describe('replayBall', () => {
     const still = ball({ turns: { t: [100, 10], q: [0, 0, 0, 1000, 0, 0, 0, 1000] } });
     expect(ballAt(still, 105).turn).toEqual([0, 0, 0, 1]);
     expect(ballAt(ball({ turns: undefined }), 105).turn).toBeNull();
+  });
+
+  it('turns the model so that the ball\'s forward and up are where the film has them', () => {
+    // In the model's file, unturned: forward (the game's x) is the scene's -z, up its y
+    const axes = (turn: Turn | null) => [new Vector3(0, 0, -1), new Vector3(0, 1, 0)].map(axis => axis.applyQuaternion(new Quaternion(...ballTurn(turn))).toArray().map(v => Math.round(v * 1000) / 1000 + 0));
+    expect(axes(null)).toEqual([[0, 0, -1], [0, 1, 0]]);
+    // The film's own axes: forward along its x, which is the scene's
+    expect(axes([0, 0, 0, 1])).toEqual([[1, 0, 0], [0, 1, 0]]);
+    // Turned a quarter about the film's up: forward along its y, the scene's -z
+    expect(axes([0, 0, Math.SQRT1_2, Math.SQRT1_2])).toEqual([[0, 0, -1], [0, 1, 0]]);
+    // Rolled a quarter about its forward: up along the film's -y, the scene's z
+    expect(axes([Math.SQRT1_2, 0, 0, Math.SQRT1_2])).toEqual([[1, 0, 0], [0, 0, 1]]);
   });
 
   it('says how fast it goes', () => {

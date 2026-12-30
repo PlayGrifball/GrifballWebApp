@@ -55,7 +55,7 @@ import { gameDiffuseUniforms, withGameDiffuse, withGameDiffuseChunk } from './ga
 import { BAKED_CUBEMAP_HEIGHT, GameBakedUniforms, gameBakedUniforms, withGameBakedMirrors } from './gameBakedMirrors';
 import { GAME_VOLUME_FOG, gameVolumeUniforms, GameReflectionVolume, GameVolumeUniforms, readGameReflectionVolumes, showVolume, VOLUME_AFTER_FRAMES, volumeInScene, withGameReflectionVolume, withTheCourtAlone } from './gameReflectionVolume';
 import { applyEnergySwords, applyHardLights, BladeView, exposeLightBeams, applyInfiniteCoatings, boundsOf, hardLightSort, joinCoatedParts, keepInView, onPhone, releaseDecodedPictures, releaseModel, SceneGraphicsFactory, sharedPictures, sharedTextures, sharpenTextures, shrinkTextures, textureMegabytes, webglGraphics } from '../../players';
-import { BallPlace } from './replayBall';
+import { BallPlace, ballTurn } from './replayBall';
 import { PlayerMoment, Replay, ReplayCourt, ReplayPlayer } from './replayFile';
 import { teamColor } from './replayCourt';
 import { Gait, gaitAt, strideFeet } from './replayGait';
@@ -1527,9 +1527,7 @@ export const createReplayScene = async (
   const showBall = (carrier: Actor | null, lying: LoosePlace | null) => {
     ball.visible = carrier !== null || lying !== null;
     ballLook.show(carrier?.color ?? null);
-    // The film's turn, in the scene's axes: its up is the scene's, its +y the scene's -z
-    const [tx, ty, tz, tw] = (carrier ? null : lying?.turn) ?? [0, 0, 0, 1];
-    ballModel?.quaternion.set(tx, tz, -ty, tw);
+    ballModel?.quaternion.set(...ballTurn((carrier ? null : lying?.turn) ?? null));
     if (carrier || !lying) return;
     if (lying.z != null) {
       const [x, y, z] = toScene(replay, lying.x, lying.y, lying.z, true);
