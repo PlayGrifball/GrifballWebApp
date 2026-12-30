@@ -8,9 +8,10 @@ import { SignupFieldsComponent } from './signupFields.component';
 
 @Component({
   imports: [FormsModule, SignupFieldsComponent],
-  template: `<form #form="ngForm"><app-signup-fields [(value)]="signup" /></form>`,
+  template: `<form #form="ngForm"><app-signup-fields [(value)]="signup" [teamNameRequired]="required()" /></form>`,
 })
 class HostComponent {
+  readonly required = signal(true);
   readonly signup = signal<SignupBodyDto>({
     teamName: 'Reds', willCaptain: true, requiresAssistanceDrafting: false,
     timeslots: [{ optionID: 41, dayOfWeek: 'Monday', time: '19:00:00', isChecked: false, noLongerOffered: null }],
@@ -58,5 +59,20 @@ describe('SignupFieldsComponent', () => {
     el().querySelector<HTMLInputElement>('app-availability-table mat-checkbox input')!.click();
     await fixture.whenStable();
     expect(fixture.componentInstance.signup().timeslots[0].isChecked).toBeTrue();
+  });
+
+  it("asks a captain for a team name by default, as the player's own form does, and staff's form may leave it out", async () => {
+    const form = fixture.debugElement.children[0].injector.get(NgForm);
+    const host = fixture.componentInstance;
+    host.signup.update(s => ({ ...s, teamName: null }));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(form.valid).toBeFalse();
+
+    host.required.set(false);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(form.valid).toBeTrue();
   });
 });

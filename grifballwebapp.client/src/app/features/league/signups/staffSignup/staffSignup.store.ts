@@ -68,7 +68,10 @@ export class StaffSignupStore {
   }
 
   /** Loads the player's signup for the season: theirs, or a blank one with the season's timeslots. */
-  load(seasonID: number, userID: number, name: string): void {
+  /** Set when the player's signup could not be read and the player was kept (correcting one): the dialog offers to try again. */
+  readonly loadFailed = signal(false);
+
+  load(seasonID: number, userID: number, name: string, backToSearchOnFailure = true): void {
     this._player.set({ userID, name });
     this._signup.set(emptySignup());
     this._loaded.set(false);

@@ -12,6 +12,8 @@ import { StaffSignupStore } from './staffSignup.store';
 export interface StaffSignupDialogData {
   seasonID: number;
   player: { userID: number, name: string } | null;
+  /** The players already signed up (the page has the list): picking one of them corrects their signup instead. */
+  signedUp?: number[];
 }
 
 /**

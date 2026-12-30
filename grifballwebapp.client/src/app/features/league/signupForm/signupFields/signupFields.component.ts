@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, model } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, input, model } from '@angular/core';
 import { ControlContainer, FormsModule } from '@angular/forms';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -33,6 +33,8 @@ export class SignupFieldsComponent {
   readonly teamNameMaxLength = 30;
   /** The signup as edited: every edit (a field or the availability table) replaces it rather than mutating it. */
   readonly value = model.required<SignupBodyDto>();
+  /** Whether a captain must give a team name: the player's own form asks it; staff correcting someone else's signup needn't (the draft falls back to "<name>'s Team"). */
+  readonly teamNameRequired = input(true);
 
   patch(changes: Partial<SignupBodyDto>): void {
     this.value.update(value => ({ ...value, ...changes }));

@@ -65,6 +65,11 @@ export class SignupsStore {
   private readonly _withdrawError = signal<string | null>(null);
   readonly withdrawError = this._withdrawError.asReadonly();
 
+  /** Forgets the last refusal. */
+  clearWithdrawError(): void {
+    this._withdrawError.set(null);
+  }
+
   /** Reads the signups again, after staff added or corrected one. */
   reload(): void {
     this.list.reload();

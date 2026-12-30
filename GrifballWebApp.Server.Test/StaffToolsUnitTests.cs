@@ -656,4 +656,20 @@ public class StaffToolsUnitTests : SqliteGrifballContextFixture
             Assert.That(await Db.SeasonSignups.AnyAsync(), Is.False);
         }
     }
+
+    [Test]
+    public void TheTimeslotTools_SayTheTimesAreLeagueTime_NotUTC()
+    {
+        static string Said(Type type, string method) => type.GetMethod(method)!.GetCustomAttributes(typeof(System.ComponentModel.DescriptionAttribute), false)
+            .Cast<System.ComponentModel.DescriptionAttribute>().Single().Description;
+
+        var said = new[]
+        {
+            Said(typeof(StaffTools), nameof(StaffTools.GetPlayerSignup)),
+            Said(typeof(SeasonTools), nameof(SeasonTools.GetSeasonAvailability)),
+            Said(typeof(CommissionerTools), nameof(CommissionerTools.AddSeasonSignup)),
+        };
+
+        Assert.That(said, Has.All.Matches<string>(s => s.Contains("US Eastern") && !s.Contains("UTC")));
+    }
 }

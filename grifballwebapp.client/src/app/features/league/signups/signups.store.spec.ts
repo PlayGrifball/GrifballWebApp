@@ -134,4 +134,30 @@ describe('SignupsStore', () => {
 
     expect(api.getSignups.calls.count()).toBe(before + 1);
   });
+
+  it("drops a withdrawal's refusal when the page moves to another season", async () => {
+    spyOn(console, 'error');
+    api.withdrawSignupByStaff.and.returnValue(throwError(() => new HttpErrorResponse({ status: 409, error: { detail: 'Take them off the roster first.' } })));
+    const season = signal(3);
+    store.seasonID.use(season);
+    await settle();
+    store.withdraw(7);
+    expect(store.withdrawError()).toBe('Take them off the roster first.');
+
+    season.set(4);
+    await settle();
+
+    expect(store.withdrawError()).toBeNull();
+  });
+
+  it('can drop the refusal, as when staff open a form to put it right', () => {
+    spyOn(console, 'error');
+    api.withdrawSignupByStaff.and.returnValue(throwError(() => new HttpErrorResponse({ status: 409, error: { detail: 'Take them off the roster first.' } })));
+    store.seasonID.use(signal(3));
+    store.withdraw(7);
+
+    store.clearWithdrawError();
+
+    expect(store.withdrawError()).toBeNull();
+  });
 });

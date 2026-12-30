@@ -1,3 +1,4 @@
+using DiscordInterfaces;
 using GrifballWebApp.Application;
 using GrifballWebApp.Application.Brackets;
 using GrifballWebApp.Application.Championships;
@@ -14,6 +15,7 @@ using GrifballWebApp.Application.SeasonMatchPage;
 using GrifballWebApp.Application.StatFlags;
 using GrifballWebApp.Domain.Archive;
 using GrifballWebApp.Domain.League;
+using GrifballWebApp.Infrastructure.Discord;
 using GrifballWebApp.Infrastructure.Jobs;
 using GrifballWebApp.Infrastructure.Scheduler;
 using GrifballWebApp.Infrastructure.SeasonMatchPage;
@@ -685,4 +687,139 @@ public class AdminCommandsHandlerActionsUnitTests : SqliteGrifballContextFixture
         }
     }
 
+
+    private static readonly System.Text.Json.JsonSerializerOptions NumbersFromStrings = new() { NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.AllowReadingFromString };
+
+    /// <summary>
+    /// A submit of the staff signup form from Discord user 42, with a team name, the choices ticked and, of the times it showed
+    /// (<paramref name="shown"/>), those <paramref name="ticked"/>; the answer the handler edits into the response is read from
+    /// <paramref name="rest"/>.
+    /// </summary>
+    private static DiscordInterfaces.IDiscordModalInteractionContext Submit(out FakeRestRequestHandler rest, int seasonID, int userID, bool adding,
+        string teamName, string[] choices, int[] shown, int[] ticked)
+    {
+        static string Quoted(IEnumerable<string> values) => string.Join(",", values.Select(v => $"\"{v}\""));
+        var timeGroup = shown.Length == 0 ? "" : $$$"""
+            ,{"type":18,"id":10,"component":{"type":22,"id":20,"custom_id":"times:{{{string.Join(",", shown)}}}","values":[{{{Quoted(ticked.Select(t => t.ToString()))}}}]}}
+            """;
+        var modal = adding ? GrifballWebApp.Infrastructure.Discord.DiscordModalsContants.StaffSignupAdd : GrifballWebApp.Infrastructure.Discord.DiscordModalsContants.StaffSignupEdit;
+        var model = DiscordInteractionJson.ModalWith($"{modal}:{seasonID}:{userID}", $$$"""
+            [{"type":18,"id":1,"component":{"type":4,"id":2,"custom_id":"team_name","value":"{{{teamName}}}"}},
+             {"type":18,"id":3,"component":{"type":22,"id":4,"custom_id":"choices","values":[{{{Quoted(choices)}}}]}}
+             {{{timeGroup}}}]
+            """, 42);
+        var client = FakeRestRequestHandler.CreateClient(out rest);
+        var interaction = new NetCord.ModalInteraction(model, null!, (_, _, _, _, _) => Task.FromResult<NetCord.Rest.InteractionCallbackResponse?>(null), client);
+        return new NetCord.Services.ComponentInteractions.ModalInteractionContext(interaction, null!).ToDiscordContext();
+    }
+
+    private static string RepliedWith(FakeRestRequestHandler rest)
+        => rest.Requests.Last(r => r.Method == HttpMethod.Patch).Json.RootElement.GetProperty("content").GetString()!;
+
+    /// <summary>A season offering three times (Mon, Tue, Wed 20:00) and a Friday time it no longer does, as <see cref="SeasonSignup"/> options.</summary>
+    private async Task<(Season Season, int[] Offered, int NoLongerOffered)> ASeasonWithTimes(string name)
+    {
+        var season = await AddSeason(name);
+        var options = new[] { DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Friday }
+            .Select(day => AvailabilityOption.Seed(dayOfWeek: day, time: new TimeOnly(20, 0))).ToList();
+        Db.Availability.AddRange(options);
+        await Db.SaveChangesAsync();
+        Db.Set<SeasonAvailability>().AddRange(options.Take(3).Select(o => SeasonAvailability.Seed(season.SeasonID, o.AvailabilityOptionID)));
+        await Db.SaveChangesAsync();
+        return (season, options.Take(3).Select(o => o.AvailabilityOptionID).ToArray(), options[3].AvailabilityOptionID);
+    }
+
+    [Test]
+    public async Task SaveSignup_StoresWhatTheFormAnswers_ThenCorrectsIt_AndTheRepliesNameTheSeasonAndPlayer()
+    {
+        await Caller(DiscordCaller.Roles.Commissioner);
+        var (season, offered, _) = await ASeasonWithTimes("Winter");
+        var player = await AddUser(60, "LatePlayer");
+        var handler = await Handler();
+
+        await handler.SaveSignup(Submit(out var addReply, season.SeasonID, player.Id, adding: true, "Late Ones", ["captain", "draft_help"], offered, [offered[0], offered[2]]), season.SeasonID, player.Id, adding: true);
+        Db.ChangeTracker.Clear();
+        var added = await Db.SeasonSignups.AsNoTracking().Include(s => s.SignupAvailability).SingleAsync();
+        await handler.SaveSignup(Submit(out var editReply, season.SeasonID, player.Id, adding: false, "Later Ones", [], offered, [offered[1]]), season.SeasonID, player.Id, adding: false);
+        Db.ChangeTracker.Clear();
+        var edited = await Db.SeasonSignups.AsNoTracking().Include(s => s.SignupAvailability).SingleAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((added.TeamName, added.WillCaptain, added.RequiresAssistanceDrafting), Is.EqualTo(((string?)"Late Ones", true, true)));
+            Assert.That(added.SignupAvailability.Select(a => a.AvailabilityOptionID).Order(), Is.EqualTo(new[] { offered[0], offered[2] }.Order()));
+            Assert.That((edited.TeamName, edited.WillCaptain, edited.RequiresAssistanceDrafting), Is.EqualTo(((string?)"Later Ones", false, false)));
+            Assert.That(edited.SignupAvailability.Select(a => a.AvailabilityOptionID), Is.EqualTo(new[] { offered[1] }));
+            Assert.That(RepliedWith(addReply), Is.EqualTo("LatePlayer's signup for Winter is added."));
+            Assert.That(RepliedWith(editReply), Is.EqualTo("LatePlayer's signup for Winter is saved."));
+        }
+    }
+
+    [Test]
+    public async Task SaveSignup_ForASeasonWithMoreTimesThanTheFormShows_SaysSo_AndWhereToSetThem()
+    {
+        await Caller(DiscordCaller.Roles.Commissioner);
+        var season = await AddSeason("Winter");
+        var options = Enumerable.Range(0, 31).Select(i => AvailabilityOption.Seed(dayOfWeek: (DayOfWeek)(i % 7), time: new TimeOnly(i % 24, i / 24))).ToList();
+        Db.Availability.AddRange(options);
+        await Db.SaveChangesAsync();
+        Db.Set<SeasonAvailability>().AddRange(options.Select(o => SeasonAvailability.Seed(season.SeasonID, o.AvailabilityOptionID)));
+        var player = await AddUser(60, "LatePlayer");
+        await Db.SaveChangesAsync();
+        var handler = await Handler();
+
+        await handler.SaveSignup(Submit(out var reply, season.SeasonID, player.Id, adding: true, "", [], [], []), season.SeasonID, player.Id, adding: true);
+
+        Assert.That(RepliedWith(reply), Does.Contain("more times than fit here").And.Contain($"https://grif.test/season/{season.SeasonID}/signups"));
+    }
+
+    [Test]
+    public async Task SignupEdit_ShowsATimeTheSeasonNoLongerOffers_AndTheFormCanTakeItOff()
+    {
+        var (staff, _) = await Caller(DiscordCaller.Roles.Commissioner);
+        var (season, offered, old) = await ASeasonWithTimes("Winter");
+        var player = await AddUser(60, "LatePlayer");
+        Db.Set<SeasonSignup>().Add(SeasonSignup.Seed(season.SeasonID, player.Id, timeslots: [offered[0], old]));
+        await Db.SaveChangesAsync();
+        var handler = await Handler();
+
+        await handler.SignupEdit(staff.Context, season.SeasonID.ToString(), "LatePlayer");
+        var labels = staff.Modal().Components.OfType<NetCord.Rest.LabelProperties>().Select(l => l.Component).OfType<NetCord.Rest.CheckboxGroupProperties>()
+            .SelectMany(g => g.Options).Select(o => (o.Label, o.Default)).ToList();
+        var shown = staff.Modal().Components.OfType<NetCord.Rest.LabelProperties>().Select(l => l.Component).OfType<NetCord.Rest.CheckboxGroupProperties>()
+            .Select(g => g.CustomId).Single(id => id.StartsWith("times:", StringComparison.Ordinal));
+        var shownIDs = shown["times:".Length..].Split(',').Select(int.Parse).ToArray();
+        await handler.SaveSignup(Submit(out _, season.SeasonID, player.Id, adding: false, "", [], shownIDs, [offered[0]]), season.SeasonID, player.Id, adding: false);
+        Db.ChangeTracker.Clear();
+        var kept = (await Db.SeasonSignups.AsNoTracking().Include(s => s.SignupAvailability).SingleAsync()).SignupAvailability.Select(a => a.AvailabilityOptionID).ToList();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(labels, Does.Contain(("Fri 20:00 (no longer offered)", true)));
+            Assert.That(kept, Is.EqualTo(new[] { offered[0] }), "unticked on purpose");
+        }
+    }
+
+    [Test]
+    public async Task TheSignupFormsAndReplies_NameTheSeasonAndThePlayer()
+    {
+        var (add, _) = await Caller(DiscordCaller.Roles.Commissioner);
+        var withdraw = Another(42);
+        var season = await AddSeason("Winter");
+        var late = await AddUser(60, "LatePlayer");
+        var signed = await AddUser(61, "SignedPlayer");
+        Db.Set<SeasonSignup>().Add(SeasonSignup.Seed(season.SeasonID, signed.Id));
+        await Db.SaveChangesAsync();
+        var handler = await Handler();
+
+        await handler.SignupAdd(add.Context, season.SeasonID.ToString(), "LatePlayer");
+        await handler.SignupWithdraw(withdraw.Context, season.SeasonID.ToString(), "SignedPlayer");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(add.Modal().Title, Does.Contain("LatePlayer").And.Contain("Winter"));
+            Assert.That(add.Modal().Title!.Length, Is.LessThanOrEqualTo(45));
+            Assert.That(withdraw.Content(), Is.EqualTo("SignedPlayer's signup for Winter is withdrawn."));
+        }
+    }
 }

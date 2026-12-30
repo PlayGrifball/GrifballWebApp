@@ -365,7 +365,7 @@ internal sealed class SignupsServiceUnitTests : ApplicationDbContextTests
         await SeedSeason(open: false);
         await SeedPlayer(withGamertag: false);
 
-        var noGamertag = await Assert.ThrowsAsync<SignupNeedsGamertagException>(() => _service.AddSignupByStaff(Request(OnlySaturdayLate)));
+        var noGamertag = await Assert.ThrowsAsync<SeasonRefusedException>(() => _service.AddSignupByStaff(Request(OnlySaturdayLate)));
         var notOffered = await Assert.ThrowsAsync<SeasonRefusedException>(() => _service.AddSignupByStaff(Request(OfferedAndNot)));
         Context.SeasonSignups.Add(SeasonSignup.Seed(SeasonID, PlayerID, SignedUpAt));
         await Context.SaveChangesAsync();
@@ -373,7 +373,8 @@ internal sealed class SignupsServiceUnitTests : ApplicationDbContextTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(noGamertag, Is.Not.Null);
+            Assert.That(noGamertag!.Message, Is.EqualTo(SignupsService.PlayerHasNoGamertag), "said to staff, not to the player");
+            Assert.That(noGamertag.Status, Is.EqualTo(400));
             Assert.That(notOffered!.Status, Is.EqualTo(400));
             Assert.That(already!.Status, Is.EqualTo(409));
             Assert.That(await Context.SeasonSignups.CountAsync(), Is.EqualTo(1));
@@ -520,7 +521,7 @@ internal sealed class SignupsServiceUnitTests : ApplicationDbContextTests
     private SignupsService WithLocks(IDatabaseLocks locks, IApplicationDbContext? context = null) => new(context ?? Context, new FakeTimeProvider(Now), locks);
 
     [Test]
-    public async Task TheStaffChanges_AllTakeTheSeasonsDraftLock_BeforeTheyReadTheRosterAndTheSignup()
+    public async Task TheStaffChanges_AllTakeTheSeasonsDraftLock()
     {
         await SeedSeason(open: false);
         await SeedPlayer();
@@ -620,6 +621,85 @@ internal sealed class SignupsServiceUnitTests : ApplicationDbContextTests
         {
             Assert.That(noSeason!.Status, Is.EqualTo(404));
             Assert.That(notOffered!.Message, Does.Contain(NotOffered.ToString()));
+        }
+    }
+
+    /// <summary>A save that fails the first <paramref name="times"/> times it is tried, as a lost race does.</summary>
+    private sealed class FailingFirst(int times, bool concurrency = false) : Microsoft.EntityFrameworkCore.Diagnostics.SaveChangesInterceptor
+    {
+        private int _failed;
+
+        public override ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int>> SavingChangesAsync(
+            Microsoft.EntityFrameworkCore.Diagnostics.DbContextEventData eventData, Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int> result,
+            CancellationToken cancellationToken = default)
+            => _failed++ < times
+                ? throw (concurrency ? new DbUpdateConcurrencyException("The row changed") : new DbUpdateException("Another signup got in first"))
+                : base.SavingChangesAsync(eventData, result, cancellationToken);
+    }
+
+    [Test]
+    public async Task UpsertSignup_BeatenByAnotherSave_IsTriedOnceMore_AndSaved()
+    {
+        await SeedSeason();
+        await SeedPlayer();
+        await using var racing = Context.NewContextLike(new FailingFirst(1));
+
+        await new SignupsService(racing, new FakeTimeProvider(Now)).UpsertSignup(Request(OnlySaturdayLate, "Mine"));
+
+        Assert.That((await ReadSignup()).TeamName, Is.EqualTo("Mine"));
+    }
+
+    [Test]
+    public async Task UpsertSignup_AChangeLoadedBeforeStaffWithdrewTheSignup_IsTriedOnceMore_AndSaved()
+    {
+        await SeedSeason();
+        await SeedPlayer();
+        Context.SeasonSignups.Add(SeasonSignup.Seed(SeasonID, PlayerID, SignedUpAt, teamName: "Old", willCaptain: true));
+        await Context.SaveChangesAsync();
+        await using var racing = Context.NewContextLike(new FailingFirst(1, concurrency: true));
+
+        await new SignupsService(racing, new FakeTimeProvider(Now)).UpsertSignup(Request(OnlySaturdayLate, "Mine"));
+
+        Assert.That((await ReadSignup()).TeamName, Is.EqualTo("Mine"));
+    }
+
+    [Test]
+    public async Task UpsertSignup_ASaveThatKeepsFailing_IsTriedOnceMore_ThenRethrown()
+    {
+        await SeedSeason();
+        await SeedPlayer();
+        await using var failing = Context.NewContextLike(new FailingFirst(2));
+
+        await Assert.ThrowsAsync<DbUpdateException>(() => new SignupsService(failing, new FakeTimeProvider(Now)).UpsertSignup(Request(OnlySaturdayLate)));
+
+        Assert.That(await Context.SeasonSignups.AnyAsync(), Is.False);
+    }
+
+    [Test]
+    public async Task WithdrawSignupByStaff_TakesTheLock_BeforeItReadsTheRoster()
+    {
+        await SeedSeason(open: false);
+        await SeedPlayer();
+        Context.SeasonSignups.Add(SeasonSignup.Seed(SeasonID, PlayerID, SignedUpAt));
+        await Context.SaveChangesAsync();
+        Context.ChangeTracker.Clear();
+        // A captain's pick lands as the lock is taken: a withdrawal that read the roster before the lock would miss it
+        var locks = Substitute.For<IDatabaseLocks>();
+        locks.LockSeasonRowAsync(SeasonID, Arg.Any<CancellationToken>()).Returns(async _ =>
+        {
+            await using var captain = Context.NewContextLike();
+            var team = Team.Seed("Mine", SeasonID);
+            team.AddPlayer(PlayerID);
+            captain.Teams.Add(team);
+            await captain.SaveChangesAsync();
+        });
+
+        var ex = await Assert.ThrowsAsync<SeasonRefusedException>(() => WithLocks(locks).WithdrawSignupByStaff(SeasonID, PlayerID));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ex!.Status, Is.EqualTo(409));
+            Assert.That(await Context.SeasonSignups.CountAsync(), Is.EqualTo(1));
         }
     }
 }

@@ -4,7 +4,8 @@ import type { SignupResponseDto } from '@api/models';
 import { LeaderboardsService } from '@api/services/leaderboards.service';
 import { SignupsService } from '@api/services/signups.service';
 import { noMaterialAnimations } from '@shared/testing/noMaterialAnimations';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
+import { HttpErrorResponse } from '@angular/common/http';
 import { AvailabilityService } from '../../availability.service';
 import { StaffSignupDialogComponent, type StaffSignupDialogData } from './staffSignupDialog.component';
 
@@ -131,5 +132,57 @@ describe('StaffSignupDialogComponent', () => {
     } finally {
       jasmine.clock().uninstall();
     }
+  });
+
+  it('offers to correct the signup of a player already signed up, in place of adding a second', async () => {
+    setup({ seasonID: 3, player: null, signedUp: [7] });
+    await render();
+
+    component.pick({ userID: 7, name: 'Ana', kind: 'Xbox' } as never);
+    await render();
+    component.save(true);
+
+    expect(text()).toContain('Correct a signup');
+    expect(text()).toContain('already signed up');
+    expect(api.changeSignupByStaff).toHaveBeenCalledTimes(1);
+    expect(api.addSignupByStaff).not.toHaveBeenCalled();
+  });
+
+  it('goes back to adding when another player is picked', async () => {
+    setup({ seasonID: 3, player: null, signedUp: [7] });
+    await render();
+    component.pick({ userID: 7, name: 'Ana', kind: 'Xbox' } as never);
+    await render();
+
+    component.unpick();
+    await render();
+
+    expect(text()).toContain('Add a signup');
+  });
+
+  it("keeps the player when correcting a signup that can't be loaded, and tries again on request", async () => {
+    setup({ seasonID: 3, player: { userID: 7, name: 'Ana' } });
+    api.getSignupForStaff.and.returnValues(throwError(() => new HttpErrorResponse({ status: 500 })), of(response));
+    await render();
+
+    expect(text()).toContain("The player's signup could not be loaded.");
+    expect(text()).toContain('Ana');
+    expect((fixture.nativeElement as HTMLElement).querySelector('#staffSignupPlayer')).toBeNull();
+
+    Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button')).find(b => b.textContent!.trim() === 'Try again')!.click();
+    await render();
+
+    expect(api.getSignupForStaff).toHaveBeenCalledTimes(2);
+    expect(text()).toContain('Willing to captain');
+  });
+
+  it("lets staff save a captain's signup with no team name", async () => {
+    setup({ seasonID: 3, player: { userID: 7, name: 'Ana' } });
+    api.getSignupForStaff.and.returnValue(of({ ...response, teamName: null }));
+    await render();
+
+    const form = (fixture.nativeElement as HTMLElement).querySelector('button[type="submit"]') as HTMLButtonElement;
+
+    expect(form.disabled).toBeFalse();
   });
 });

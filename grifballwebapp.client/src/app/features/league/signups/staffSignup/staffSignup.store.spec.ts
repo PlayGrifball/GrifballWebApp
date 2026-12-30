@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import type { QuickSearchPlayerDto, SignupBodyDto, SignupResponseDto } from '@api/models';
 import { LeaderboardsService } from '@api/services/leaderboards.service';
 import { SignupsService } from '@api/services/signups.service';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { AvailabilityService } from '../../availability.service';
 import { PLAYER_SEARCH_DEBOUNCE_MS, StaffSignupStore } from './staffSignup.store';
 
@@ -138,5 +138,42 @@ describe('StaffSignupStore', () => {
     } finally {
       jasmine.clock().uninstall();
     }
+  });
+
+  it('keeps the player last picked when an earlier pick answers late', () => {
+    const ana = new Subject<SignupResponseDto>();
+    const ben = new Subject<SignupResponseDto>();
+    api.getSignupForStaff.and.callFake(p => p.userID === 7 ? ana : ben);
+
+    store.load(3, 7, 'Ana');
+    store.unpick();
+    store.load(3, 8, 'Ben');
+    ben.next(response({ userID: 8, personName: 'Ben', teamName: 'Blues' }));
+    ana.next(response());
+
+    expect(store.player()).toEqual({ userID: 8, name: 'Ben' });
+    expect(store.signup().teamName).toBe('Blues');
+    expect(ana.observed).toBeFalse();
+  });
+
+  it('forgets a pick that is dropped before it answers', () => {
+    const ana = new Subject<SignupResponseDto>();
+    api.getSignupForStaff.and.returnValue(ana);
+
+    store.load(3, 7, 'Ana');
+    store.unpick();
+    ana.next(response());
+
+    expect(store.picked()).toBeFalse();
+  });
+
+  it('keeps the player, with the reason and a way to try again, when correcting a signup fails to load', () => {
+    api.getSignupForStaff.and.returnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+
+    store.load(3, 7, 'Ana', false);
+
+    expect(store.player()).toEqual({ userID: 7, name: 'Ana' });
+    expect(store.error()).toBe("The player's signup could not be loaded.");
+    expect(store.loadFailed()).toBeTrue();
   });
 });

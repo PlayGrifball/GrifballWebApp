@@ -110,7 +110,7 @@ public class SignupModalInteractionsTests
             Assert.That(signup.RequiresAssistanceDrafting, Is.False);
             Assert.That(await ChosenTimes(user), Is.EqualTo(new[] { options[1].AvailabilityOptionID }));
             Assert.That(_callbacks.Single().Type, Is.EqualTo(InteractionCallbackType.DeferredMessage));
-            Assert.That(Reply(), Is.EqualTo("Your signup is saved. Times (UTC): Tue 20:01."));
+            Assert.That(Reply(), Is.EqualTo("Your signup is saved. Times (US Eastern): Tue 20:01."));
         }
     }
 
@@ -176,7 +176,7 @@ public class SignupModalInteractionsTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(await ChosenTimes(user), Is.EqualTo(new[] { options[0].AvailabilityOptionID }));
-            Assert.That(Reply(), Is.EqualTo("Your signup is saved. Times (UTC): Mon 19:01."));
+            Assert.That(Reply(), Is.EqualTo("Your signup is saved. Times (US Eastern): Mon 19:01."));
         }
     }
 
@@ -227,7 +227,7 @@ public class SignupModalInteractionsTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(await ChosenTimes(user), Is.EqualTo(new[] { options[0].AvailabilityOptionID, options[30].AvailabilityOptionID }.Order()));
-            Assert.That(Reply(), Is.EqualTo("Your signup is saved. Times (UTC): Mon 00:01, Tue 06:01. This season has more times than fit here: set them "
+            Assert.That(Reply(), Is.EqualTo("Your signup is saved. Times (US Eastern): Mon 00:01, Tue 06:01. This season has more times than fit here: set them "
                 + $"[on the signup form](https://grif.test/login?followUp=/season/{season.SeasonID}/signupForm)."));
         }
     }

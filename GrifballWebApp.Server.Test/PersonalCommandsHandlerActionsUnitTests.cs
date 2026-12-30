@@ -227,7 +227,7 @@ public class PersonalCommandsHandlerActionsUnitTests : SqliteGrifballContextFixt
         using (Assert.EnterMultipleScope())
         {
             Assert.That(embed.Title, Is.EqualTo("Winter availability"));
-            Assert.That(embed.Description, Does.StartWith("**Monday**: 20:00, 21:00\n**Friday**: 19:30\n\nTimes are UTC."));
+            Assert.That(embed.Description, Does.StartWith("**Monday**: 20:00, 21:00\n**Friday**: 19:30\n\nTimes are league time (US Eastern)."));
         }
     }
 

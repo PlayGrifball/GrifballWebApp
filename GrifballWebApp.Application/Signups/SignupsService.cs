@@ -152,6 +152,8 @@ public class SignupsService
     // Staff's signups: for a chosen player, whether or not signups are open, never for an imported season
 
     /// <summary>What staff are told for a season the historical archive imported.</summary>
+    public const string PlayerHasNoGamertag = "That player has no gamertag set, so they can't be signed up.";
+
     public const string ImportedSeason = "That season was imported from the historical archive: its signups can't be changed here.";
 
     /// <summary>

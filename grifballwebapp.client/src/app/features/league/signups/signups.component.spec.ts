@@ -315,5 +315,27 @@ describe('SignupsComponent', () => {
 
       expect((fixture.nativeElement as HTMLElement).querySelector('[role="alert"]')!.textContent).toContain('take them off the roster first');
     });
+  
+    it("forgets a withdrawal's refusal and the question, when the page moves to another season or a form opens", async () => {
+      organizer.set(true);
+      spyOn(console, 'error');
+      api.getSignups.and.returnValue(of([signup('Ana', { userID: 7 })]));
+      api.withdrawSignupByStaff.and.returnValue(throwError(() => new HttpErrorResponse({ status: 409, error: { detail: 'Take them off the roster first.' } })));
+      spyOn(TestBed.inject(MatDialog), 'open').and.returnValue({ afterClosed: () => of(false) } as never);
+      await render();
+      const alert = () => (fixture.nativeElement as HTMLElement).querySelector('[role="alert"]');
+
+      component.withdraw(7);
+      await render();
+      expect(alert()).not.toBeNull();
+      component.openForm(null);
+      await render();
+      expect(alert()).toBeNull();
+
+      component.confirming.set(7);
+      fixture.componentRef.setInput('seasonID', '4');
+      await render();
+      expect(component.confirming()).toBeNull();
+    });
   });
 });
