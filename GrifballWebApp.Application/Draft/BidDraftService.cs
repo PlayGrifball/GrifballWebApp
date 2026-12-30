@@ -406,7 +406,7 @@ public class BidDraftService(IApplicationDbContext context, IDatabaseLocks locks
             return false;
         await using var transaction = await context.Database.BeginTransactionAsync(ct);
         await context.LockSeasonDraftAsync(locks, seasonID, ct);
-        if (await context.BidDraftBoardAsync(seasonID, ct) is not { } board || !board.Draft.CloseForDraftEnd())
+        if (await context.BidDraftBoardAsync(seasonID, ct) is not { } board || !board.Draft.CloseForDraftEnd(board.Teams))
             return false;
         await context.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);

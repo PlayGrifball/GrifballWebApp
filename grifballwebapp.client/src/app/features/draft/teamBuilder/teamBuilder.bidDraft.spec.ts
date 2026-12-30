@@ -112,9 +112,10 @@ describe('TeamBuilderComponent, a bid draft', () => {
     button('End Bidding')!.click();
     expect(bids.endBidding).toHaveBeenCalledOnceWith(true);
 
-    bids.board.set(bidDraft({ stage: 'Over' }));
+    bids.board.set(bidDraft({ stage: 'Over', biddingEnded: true }));
     fixture.detectChanges();
     expect(text(el().querySelector('[role="status"]'))).toBe('The draft is over');
     expect(button('End Bidding')).toBeUndefined();
+    expect(button('Reopen Bidding')).toBeUndefined();
   });
 });

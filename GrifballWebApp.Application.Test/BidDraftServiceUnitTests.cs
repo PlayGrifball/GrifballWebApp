@@ -497,6 +497,47 @@ internal sealed class BidDraftServiceUnitTests : ApplicationDbContextTests
     }
 
     [Test]
+    public async Task WhenAGameIsReported_TheBiddingEndsForGood_AndTheOpenBidsGo()
+    {
+        await StartDraft();
+        await Bid(CapA, P1, 100);
+        var teams = await Context.Teams.Where(t => t.SeasonID == SeasonID).OrderBy(t => t.TeamID).Select(t => t.TeamID).ToListAsync();
+        var match = SeasonMatch.Seed(SeasonID, teams[0], teams[1]);
+        Context.SeasonMatches.Add(match);
+        await Context.SaveChangesAsync();
+        await _service.SellDueAsync();
+        var scheduled = (await Board()).Stage;
+        match.AddGame(Domain.Halo.Match.Seed(Guid.NewGuid()), 1);
+        await Context.SaveChangesAsync();
+
+        await _service.SellDueAsync();
+
+        var board = await Board();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(scheduled, Is.EqualTo(BidDraftStage.Bidding), "A match not played yet ends nothing");
+            Assert.That((board.Stage, board.BiddingEnded), Is.EqualTo((BidDraftStage.Over, true)));
+            Assert.That(board.Players.Select(p => p.HighestBid), Is.All.Null);
+        }
+    }
+
+    [Test]
+    public async Task ADraftThatCameToItsOwnEnd_IsLookedAtOnce_WithNothingToTell()
+    {
+        await StartDraft(teamSize: 2);
+        await Pick(CapA, P1);
+        await Pick(CapB, P2);
+        await Pick(CapA, P3);
+        _locks.ClearReceivedCalls();
+
+        await _service.SellDueAsync();
+        await _service.SellDueAsync();
+
+        await _locks.Received(1).LockSeasonRowAsync(SeasonID, Arg.Any<CancellationToken>());
+        Assert.That(((IHasDomainEvents)await Context.BidDrafts.SingleAsync()).DomainEvents.OfType<DraftBidsClosed>(), Is.Empty);
+    }
+
+    [Test]
     public async Task WhenTheDraftIsOver_ABidIsRefusedAsOver_AndStaffCannotOpenTheBiddingAgain()
     {
         await StartDraft();

@@ -16,7 +16,7 @@
 @if (bidDraft(); as bids) {
 @if (bids.stage === 'Bidding') {
 <button mat-stroked-button (click)="endBidding(true)">End Bidding</button>
-} @else if (bids.biddingEnded) {
+} @else if (bids.biddingEnded && bids.stage !== 'Over') {
 <button mat-stroked-button (click)="endBidding(false)">Reopen Bidding</button>
 }
 }

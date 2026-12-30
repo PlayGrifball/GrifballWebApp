@@ -331,14 +331,20 @@ public class BidDraft : RaisesDomainEvents
 
     /// <summary>
     /// The season's draft is over (<c>RosterRules.DraftIsOverAsync</c>: a game was reported, or a roster was changed by staff) while the
-    /// bidding ran: every open bid is taken away and the bidding ends for good, as staff ending it (nothing opens it again). False,
+    /// bidding ran: every open bid is taken away and the bidding ends for good, as staff ending it (nothing opens it again). A draft
+    /// that came to its own end (every team full, no one left) only has its bidding marked as ended, with nothing to tell. False,
     /// nothing changed: no bid is open and the bidding has ended.
     /// </summary>
-    public bool CloseForDraftEnd()
+    public bool CloseForDraftEnd(IReadOnlyCollection<Team> teams)
     {
         var open = _players.Where(p => p.HighestBid is not null).Select(p => p.UserID).ToList();
         if (open.Count == 0 && BiddingEnded)
             return false;
+        if (open.Count == 0 && !IsBidding(teams))
+        {
+            BiddingEnded = true;
+            return true;
+        }
         foreach (var userID in open)
             RemoveBid(userID);
         (BiddingEnded, EndedByStaff) = (true, true);

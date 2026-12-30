@@ -250,8 +250,8 @@ public class BidDraftAggregateTests
         draft.Bid(teams[0], teams, P1, 20, Start);
         draft.Bid(teams[1], teams, P2, 30, Start);
 
-        var closed = draft.CloseForDraftEnd();
-        var again = draft.CloseForDraftEnd();
+        var closed = draft.CloseForDraftEnd(TwoTeams());
+        var again = draft.CloseForDraftEnd(TwoTeams());
 
         using (Assert.EnterMultipleScope())
         {
@@ -271,9 +271,30 @@ public class BidDraftAggregateTests
         var draft = BidDraft.Of(SeasonID);
 
         draft.EndBidding();
-        var closed = draft.CloseForDraftEnd();
+        var closed = draft.CloseForDraftEnd(TwoTeams());
 
         Assert.That((closed, Events(draft).OfType<DraftBidsClosed>().Count()), Is.EqualTo((false, 0)));
+    }
+
+    [Test]
+    public void CloseForDraftEnd_WithEveryTeamFull_TellsNoOne_AndLeavesTheBiddingToOpenAgain()
+    {
+        var draft = BidDraft.Of(SeasonID);
+        draft.Change(BidDraft.DefaultRules with { TeamSize = 2 }, []);
+        var teams = TwoTeams();
+        teams[0].Draft(P1, 50);
+        teams[1].Draft(P2);
+        var before = Events(draft).Count;
+
+        var closed = draft.CloseForDraftEnd(teams);
+        var again = draft.CloseForDraftEnd(teams);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((closed, again), Is.EqualTo((true, false)));
+            Assert.That((draft.BiddingEnded, draft.EndedByStaff), Is.EqualTo((true, false)), "It ended by itself");
+            Assert.That(Events(draft), Has.Count.EqualTo(before));
+        }
     }
 
     [Test]
