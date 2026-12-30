@@ -32,6 +32,39 @@ function filesBelow(root, dir = root) {
   return readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory() ? filesBelow(root, join(dir, e.name)) : [relative(root, join(dir, e.name))]).sort();
 }
 
+const byName = (x, y) => x.localeCompare(y);
+
+/** One file as the artifact has it: regular, in a Migrations folder, not big. */
+function verifyFile(f) {
+  if (!ALLOWED.test(f.path)) throw new Refused(`refusing to commit ${f.path}: not a file of a Migrations folder`);
+  if (!f.regular) throw new Refused(`refusing to commit ${f.path}: not a regular file`);
+  if (f.size > LIMITS.fileBytes) throw new Refused(`refusing to commit ${f.path}: ${f.size} bytes is more than a migration file has (at most ${LIMITS.fileBytes})`);
+}
+
+/** The files as the artifact has them, and the deletions: each in its place, and not too many bytes together. */
+function verifyFiles(files, deleted) {
+  if (files.length === 0) throw new Refused('nothing to commit');
+  if (files.length > LIMITS.additions || deleted.length > LIMITS.deletions) throw new Refused(`too many files: ${files.length} to add and ${deleted.length} to delete (at most ${LIMITS.additions} and ${LIMITS.deletions})`);
+  files.forEach(verifyFile);
+  const total = files.reduce((sum, f) => sum + f.size, 0);
+  if (total > LIMITS.totalBytes) throw new Refused(`the files are ${total} bytes together (at most ${LIMITS.totalBytes})`);
+  for (const path of deleted) if (!ALLOWED.test(path)) throw new Refused(`refusing to delete ${path}: not a file of a Migrations folder`);
+}
+
+/** One project: what it adds and deletes against the default branch's files, and that it is the one new migration. */
+function verifyProject({ provider, files, deleted, onMaster, name }) {
+  const dir = `${migrationsDir(provider)}/`;
+  const added = files.map(f => f.path).filter(p => p.startsWith(dir)).map(p => p.slice(dir.length));
+  for (const file of added) if (onMaster.has(file) && file !== SNAPSHOT) throw new Refused(`refusing to commit ${dir}${file}: the default branch has it already, and its migrations are never changed`);
+  for (const path of deleted.filter(p => p.startsWith(dir))) if (onMaster.has(path.slice(dir.length))) throw new Refused(`refusing to delete ${path}: the default branch has it`);
+  const migrations = added.filter(file => new RegExp(`^\\d{14}_${name}\\.cs$`).test(file));
+  if (migrations.length !== 1) throw new Refused(`${provider}: expected one new migration named ${name}, found ${migrations.length}`);
+  const id = migrations[0].replace(/\.cs$/, '');
+  const want = [`${id}.cs`, `${id}.Designer.cs`, SNAPSHOT].sort(byName);
+  const found = [...added].sort(byName);
+  if (want.join() !== found.join()) throw new Refused(`${provider}: expected exactly ${want.join(', ')}, found ${found.join(', ')}`);
+}
+
 /**
  * Throws Refused unless the changes are what add-migration.mjs makes: see the header. `files` are {path, size, regular}
  * (as lstat saw them), `deleted` paths, `master` a Map of provider to the file names the default branch has in its
@@ -39,30 +72,8 @@ function filesBelow(root, dir = root) {
  */
 export function verify({ files, deleted, master, name }) {
   if (!/^[A-Z][A-Za-z0-9]*$/.test(name)) throw new Refused(`bad migration name: ${name}`);
-  if (files.length === 0) throw new Refused('nothing to commit');
-  if (files.length > LIMITS.additions || deleted.length > LIMITS.deletions) throw new Refused(`too many files: ${files.length} to add and ${deleted.length} to delete (at most ${LIMITS.additions} and ${LIMITS.deletions})`);
-  let total = 0;
-  for (const f of files) {
-    if (!ALLOWED.test(f.path)) throw new Refused(`refusing to commit ${f.path}: not a file of a Migrations folder`);
-    if (!f.regular) throw new Refused(`refusing to commit ${f.path}: not a regular file`);
-    if (f.size > LIMITS.fileBytes) throw new Refused(`refusing to commit ${f.path}: ${f.size} bytes is more than a migration file has (at most ${LIMITS.fileBytes})`);
-    total += f.size;
-  }
-  if (total > LIMITS.totalBytes) throw new Refused(`the files are ${total} bytes together (at most ${LIMITS.totalBytes})`);
-  for (const path of deleted) if (!ALLOWED.test(path)) throw new Refused(`refusing to delete ${path}: not a file of a Migrations folder`);
-
-  for (const provider of PROVIDERS) {
-    const dir = `${migrationsDir(provider)}/`;
-    const onMaster = master.get(provider) ?? new Set();
-    const added = files.map(f => f.path).filter(p => p.startsWith(dir)).map(p => p.slice(dir.length));
-    for (const file of added) if (onMaster.has(file) && file !== SNAPSHOT) throw new Refused(`refusing to commit ${dir}${file}: the default branch has it already, and its migrations are never changed`);
-    for (const path of deleted.filter(p => p.startsWith(dir))) if (onMaster.has(path.slice(dir.length))) throw new Refused(`refusing to delete ${path}: the default branch has it`);
-    const migrations = added.filter(file => new RegExp(`^\\d{14}_${name}\\.cs$`).test(file));
-    if (migrations.length !== 1) throw new Refused(`${provider}: expected one new migration named ${name}, found ${migrations.length}`);
-    const id = migrations[0].replace(/\.cs$/, '');
-    const want = [`${id}.cs`, `${id}.Designer.cs`, SNAPSHOT].sort();
-    if (JSON.stringify([...added].sort()) !== JSON.stringify(want)) throw new Refused(`${provider}: expected exactly ${want.join(', ')}, found ${[...added].sort().join(', ')}`);
-  }
+  verifyFiles(files, deleted);
+  for (const provider of PROVIDERS) verifyProject({ provider, files, deleted, onMaster: master.get(provider) ?? new Set(), name });
 }
 
 /** The mutation's payload: the files as base64 additions, the deleted paths, onto the expected head. */

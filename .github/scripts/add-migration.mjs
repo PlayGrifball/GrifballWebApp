@@ -36,7 +36,7 @@ export function methodBody(source, method) {
 export const isEmpty = body => body !== null && blanked(body).trim() === '';
 
 /** A message for a `::error::` annotation: its newlines would end the annotation. */
-export const escapeAnnotation = text => String(text).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+export const escapeAnnotation = text => String(text).replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A');
 
 /** `git diff --cached --name-status` lines as {status, path}. */
 export function parseStatus(text) {
