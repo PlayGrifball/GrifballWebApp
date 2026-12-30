@@ -146,34 +146,33 @@ public class BidDraft : RaisesDomainEvents
     }
 
     /// <summary>
-    /// Staff type <paramref name="team"/>'s money; null, or the season's amount (<see cref="Budget"/>): the season's, whatever it becomes. It
-    /// is the team's, whoever captains it. Refused, nothing changed, for no amount of money, and for less than the team has spent and bid.
+    /// Staff type <paramref name="team"/>'s money: that number from then on, the season's amount too; null: the season's (<see cref="Budget"/>),
+    /// whatever it becomes. It is the team's, whoever captains it. Refused, nothing changed, for no amount of money, and for less than the team has spent and bid.
     /// </summary>
     public BidDraftResult SetMoney(Team team, int? amount)
     {
         ArgumentNullException.ThrowIfNull(team);
         if (amount is < 0 or > MaxMoney)
             return BidDraftResult.InvalidMoney;
-        var typed = amount == Budget ? null : amount;
-        if (team.DraftMoney == typed && !team.DraftMoneyToCheck)
+        if (team.DraftMoney == amount && !team.DraftMoneyToCheck)
             return BidDraftResult.Done;
         var money = MoneyOf(team);
-        if (money.Spent + money.BidsOut > (typed ?? Budget))
+        if (money.Spent + money.BidsOut > (amount ?? Budget))
             return BidDraftResult.DoesNotFit;
-        team.GiveDraftMoney(typed);
-        Raise(new TeamMoneyChanged(this, team, typed));
+        team.GiveDraftMoney(amount);
+        Raise(new TeamMoneyChanged(this, team, amount));
         return BidDraftResult.Done;
     }
 
     /// <summary>
     /// Staff set what <paramref name="userID"/> is worth, the lowest bid on them; null: no value. Refused for a captain of
-    /// <paramref name="teams"/>, below 0 or above the most a team has, and above the highest bid on the player.
+    /// <paramref name="teams"/>, below 0 or above the highest first bid a team can make, and above the highest bid on the player.
     /// </summary>
     public BidDraftResult SetValue(int userID, int? value, IReadOnlyCollection<Team> teams)
     {
         if (teams.Any(t => t.IsCaptainedBy(userID)))
             return BidDraftResult.IsCaptain;
-        if (value < 0 || value > MostMoney(teams))
+        if (value < 0 || value > HighestFirstBid(teams))
             return BidDraftResult.InvalidValue;
         if (Player(userID)?.Value == value)
             return BidDraftResult.Done;
@@ -185,8 +184,26 @@ public class BidDraft : RaisesDomainEvents
         return BidDraftResult.Done;
     }
 
-    /// <summary>The most money a team begins with: no player is worth more.</summary>
-    public int MostMoney(IReadOnlyCollection<Team> teams) => teams.Select(t => MoneyOf(t).Budget).Append(Budget).Max();
+    /// <summary>
+    /// The most any team can bid first: its money, less the lowest bid for each other place it has to buy (the season's amount while there are
+    /// no teams). No player is worth more, or no one could ever bid on them.
+    /// </summary>
+    public int HighestFirstBid(IReadOnlyCollection<Team> teams)
+        => Math.Max(0, teams.Select(t => MoneyOf(t).Budget).DefaultIfEmpty(Budget).Max() - (TeamSize - 2) * MinimumBid);
+
+    /// <summary>The most any team with a place to buy can bid next; 0: no team can bid.</summary>
+    public int HighestBidPossible(IReadOnlyCollection<Team> teams)
+        => teams.Select(MoneyOf).Where(m => m.PlacesLeft > 0).Select(m => m.HighestNextBid).DefaultIfEmpty(0).Max();
+
+    /// <summary>
+    /// The players of <paramref name="pool"/> (on no team) whose value is more than any team can bid now: they would go for no money. None
+    /// while no team can bid at all.
+    /// </summary>
+    public IReadOnlyList<int> PlayersNoTeamCanPayFor(IReadOnlyCollection<Team> teams, IReadOnlyCollection<int> pool)
+    {
+        var most = HighestBidPossible(teams);
+        return most == 0 ? [] : [.. pool.Where(u => OpenBidOn(u) is null && ValueOf(u) > most)];
+    }
 
     /// <summary><paramref name="userID"/> captains a team now: no value, and no bid on them.</summary>
     public void MakeCaptain(int userID)
@@ -431,7 +448,7 @@ public class BidDraft : RaisesDomainEvents
     /// <summary>Whether a team with a place to buy can pay for one of <paramref name="pool"/>.</summary>
     public bool AnyoneCanBid(IReadOnlyCollection<Team> teams, IReadOnlyCollection<int> pool)
     {
-        var most = teams.Select(MoneyOf).Where(m => m.PlacesLeft > 0).Select(m => m.HighestNextBid).DefaultIfEmpty(0).Max();
+        var most = HighestBidPossible(teams);
         return pool.Any(u => LowestBidOn(u) <= most);
     }
 

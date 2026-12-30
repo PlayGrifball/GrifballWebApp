@@ -318,7 +318,8 @@ export const OVERLAYS: Overlay[] = [
       await expect.poll(() => hub.watched()).toContain('draft:14');
       hub.snapshot('draft:14', outbidLive);
       const notice = page.locator('app-bid-draft .outbid');
-      await expect(notice).toContainText('Outbid on Needler Nan: 70 by Gravity Wells, 4:58 left');
+      await expect(notice).toContainText('Outbid on Needler Nan: 70 by Gravity Wells');
+      await expect(notice).toContainText('4:58 left');
       return notice;
     },
     close: null,

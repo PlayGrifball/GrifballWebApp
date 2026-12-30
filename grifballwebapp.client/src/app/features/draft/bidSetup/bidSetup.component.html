@@ -13,7 +13,7 @@
 
 <h2 class="hud-h2">Team Money</h2>
 <p class="hud-muted">
-  What each team can spend. An empty box is the season's {{ rules().budget }}. A team can't have less than it has spent and bid.
+  What each team can spend. An empty box follows the season's {{ rules().budget }}; a number typed stays that number. A team can't have less than it has spent and bid.
 </p>
 <ul class="boxes">
   @for (team of board().teams; track team.teamID) {

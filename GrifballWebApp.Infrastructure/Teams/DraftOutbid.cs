@@ -131,6 +131,11 @@ public sealed partial class DraftOutbidHandler(IDiscordRestClient discord, TimeP
         {
             // Gone already
         }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            // The news is sent: failing here would have it sent again
+            LogNotDeleted(logger, ex, earlier.MessageId);
+        }
     }
 
     private async Task<(State State, string Text)> ReadAsync(DraftOutbidPayload payload, GrifballContext context, CancellationToken ct)
@@ -156,6 +161,9 @@ public sealed partial class DraftOutbidHandler(IDiscordRestClient discord, TimeP
         return (State.Outbid, $"You've been outbid on {name}: {bid.HighestBid} by {leader}. It is won {won} unless you bid {board.Draft.LowestBidOn(userId)} or more. "
             + $"You have {board.Draft.MoneyOf(own).Left} left.");
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Could not delete the earlier private message {MessageID} to an outbid captain: it stays beside the new one")]
+    private static partial void LogNotDeleted(ILogger logger, Exception exception, ulong messageID);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Could not tell captain {UserID} on Discord that they were outbid: their private messages are closed")]
     private static partial void LogClosedMessages(ILogger logger, int userID);

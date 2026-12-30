@@ -9,6 +9,10 @@ const typedIn = (event: Event): number | null => {
   return Number.isFinite(number) ? number : null;
 };
 
+/** What was typed, less what was saved of it: a number typed over since stays. */
+const without = (typed: ReadonlyMap<number, number | null>, saved: ReadonlyMap<number, number | null>): ReadonlyMap<number, number | null> =>
+  new Map([...typed].filter(([id, value]) => !saved.has(id) || saved.get(id) !== value));
+
 /**
  * What staff set for a bid draft before the captains are locked: each team's money and what the players are worth, with what to
  * check first. Once they are locked, only the money of a team whose captain changed, to check.
@@ -32,10 +36,16 @@ export class BidSetupComponent {
 
   /** What staff typed for the teams' money, by team, over what is saved; null: they emptied the box. */
   private readonly typedMoney = signal<ReadonlyMap<number, number | null>>(new Map());
-  readonly moneyChanged = computed(() => this.typedMoney().size > 0);
+  /** The money to save: only of teams still on the board (one may have been taken apart since). */
+  private readonly moneyToSave = computed(() => this.board().teams.filter(t => this.typedMoney().has(t.teamID))
+    .map(({ teamID }) => ({ teamID, money: this.typedMoney().get(teamID) ?? null })));
+  readonly moneyChanged = computed(() => this.moneyToSave().length > 0);
   /** The same for the players' values, by player. */
   private readonly typedValues = signal<ReadonlyMap<number, number | null>>(new Map());
-  readonly valuesChanged = computed(() => this.typedValues().size > 0);
+  /** The values to save: only of players still on the board, and no price filled in over a value someone else set meanwhile. */
+  private readonly valuesToSave = computed(() => this.board().players.filter(p => this.typedValues().has(p.personID) && !this.overtaken(p))
+    .map(({ personID }) => ({ personID, value: this.typedValues().get(personID) ?? null })));
+  readonly valuesChanged = computed(() => this.valuesToSave().length > 0);
 
   constructor() {
     // Only staff see this, and only they may read it
@@ -74,22 +84,28 @@ export class BidSetupComponent {
 
   /** The player's box has a price of the last bid draft, not saved yet. */
   isFilled(player: BidPlayerDto): boolean {
-    return this.filled().has(player.personID);
+    return this.filled().has(player.personID) && player.value === null;
   }
 
-  /** A team's money as staff typed it, else what it has. */
+  /** The price filled in for the player: someone else gave them a value meanwhile, which stays. */
+  private overtaken(player: BidPlayerDto): boolean {
+    return this.filled().has(player.personID) && player.value !== null;
+  }
+
+  /** A team's money as staff typed it, else as it is saved; null: an empty box, the season's amount. */
   money(team: BidTeamDto): number | null {
     const typed = this.typedMoney().get(team.teamID);
-    return typed === undefined ? team.budget : typed;
+    return typed === undefined ? team.typedMoney : typed;
   }
 
   typeMoney(team: BidTeamDto, event: Event): void {
     this.typedMoney.update(typed => new Map(typed).set(team.teamID, typedIn(event)));
   }
 
+  /** Saves the money typed. What was typed for a team off the board, or while it was being saved, stays. */
   saveMoney(): void {
-    const money = [...this.typedMoney()].map(([teamID, amount]) => ({ teamID, money: amount }));
-    this.store.setMoney(money, () => this.typedMoney.set(new Map()));
+    const money = this.moneyToSave();
+    this.store.setMoney(money, () => this.typedMoney.update(typed => without(typed, new Map(money.map(m => [m.teamID, m.money])))));
   }
 
   /** The money is right for the new captain: the amount the team has already says so. */
@@ -100,7 +116,7 @@ export class BidSetupComponent {
   /** A player's value as staff typed it, else as it is saved. */
   value(player: BidPlayerDto): number | null {
     const typed = this.typedValues().get(player.personID);
-    return typed === undefined ? player.value : typed;
+    return typed === undefined || this.overtaken(player) ? player.value : typed;
   }
 
   typeValue(player: BidPlayerDto, event: Event): void {
@@ -108,14 +124,13 @@ export class BidSetupComponent {
     this.filled.update(filled => new Set([...filled].filter(id => id !== player.personID)));
   }
 
+  /** Saves the values typed and filled in. What was typed for a player off the board, or while it was being saved, stays. */
   saveValues(): void {
-    // A price filled in never goes over a value someone else set meanwhile
-    const set = new Set(this.board().players.filter(p => p.value !== null).map(p => p.personID));
-    const values = [...this.typedValues()].filter(([personID]) => !(this.filled().has(personID) && set.has(personID)))
-      .map(([personID, value]) => ({ personID, value }));
+    const values = this.valuesToSave();
     this.store.setValues(values, () => {
-      this.typedValues.set(new Map());
-      this.filled.set(new Set());
+      const saved = new Map(values.map(v => [v.personID, v.value]));
+      this.typedValues.update(typed => without(typed, saved));
+      this.filled.update(filled => new Set([...filled].filter(id => this.typedValues().has(id))));
       this.fillNote.set('');
     });
   }

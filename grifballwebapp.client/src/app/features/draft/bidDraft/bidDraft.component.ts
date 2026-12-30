@@ -65,8 +65,8 @@ export class BidDraftComponent {
   readonly search = signal('');
   /** A finger or button is down on the list. */
   readonly touching = signal(false);
-  /** Someone is at the board: touching it, in a bid's box, or at a question. Its cards stay where they are then. */
-  private readonly busy = computed(() => this.touching() || this.held() !== null || this.typed().size > 0 || this.question() !== null);
+  /** Someone is at the board: touching it, in a bid's box, or at a question. Its cards stay where they are then (a number typed and left is no one there). */
+  private readonly busy = computed(() => this.touching() || this.held() !== null || this.question() !== null);
   /** The order the cards were last put in. */
   private order: number[] = [];
   /**
@@ -108,8 +108,15 @@ export class BidDraftComponent {
     ? this.board().teams.find(t => t.captainID === this.chosenCaptain())
     : this.ownTeam());
 
-  /** What the viewer typed for each player, until their bid is made; null: they emptied the box. */
-  private readonly typed = signal<ReadonlyMap<number, number | null>>(new Map());
+  /** What the viewer typed for each player, until their bid is made or the player is no longer listed; null: they emptied the box. */
+  private readonly typed = linkedSignal<BidDraftDto, ReadonlyMap<number, number | null>>({
+    source: () => this.board(),
+    computation: (board, previous) => {
+      const listed = new Set(board.players.map(p => p.personID));
+      const typed = [...previous?.value ?? []];
+      return new Map(typed.filter(([personID]) => listed.has(personID)));
+    },
+  });
   /**
    * The player whose bid the viewer is at (its box or its button), and the number it had when they came to it. Once their bid is
    * `sent`, the number waits for its answer: a board where the player's highest bid is no longer `seen` (what it was when the

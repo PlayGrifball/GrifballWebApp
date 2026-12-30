@@ -249,6 +249,10 @@ public class TeamService
         if (onDeckOnly && await OnDeck(dto.SeasonID, ct) is { } current && !current.IsCaptainedBy(dto.CaptainID))
             throw new TeamServiceException($"that menu is from an earlier pick: it is {await CaptainName(current, ct)}'s turn now, so pick from the latest on-deck message.");
 
+        // The board's Pick button: a board not reloaded yet would give a team two picks in a row
+        if (dto.OnDeckOnly is true)
+            await RefuseUnlessOnDeck(dto, ct);
+
         // Need check that player is captain and is their turn
         var isStaff = await _context.IsStaffAsync(requestorId, ct);
 
@@ -268,6 +272,14 @@ public class TeamService
         // The draft channel hears of it in the same transaction (the event's DraftDiscordPosts, before it commits)
         await _context.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
+    }
+
+    /// <summary>Refuses a pick made for a captain's turn once it isn't theirs any more, whoever makes it.</summary>
+    private async Task RefuseUnlessOnDeck(AddPlayerToTeamRequestDto dto, CancellationToken ct)
+    {
+        var onDeck = await OnDeck(dto.SeasonID, ct) ?? throw new TeamServiceException("No one is on deck now");
+        if (!onDeck.IsCaptainedBy(dto.CaptainID))
+            throw new TeamServiceException($"It is {await CaptainName(onDeck, ct)}'s turn to pick now");
     }
 
     /// <summary>Refuses a pick that isn't <paramref name="requestorId"/>'s to make: not their team, the draft not on, or not their turn.</summary>
@@ -457,7 +469,7 @@ public class TeamService
         // What staff are told before locking a bid draft, in numbers; locking is allowed all the same
         IReadOnlyList<string> warnings = [];
         if (@lock && !season.CaptainsLocked && season.DraftType is DraftType.Bid && await _context.ReadBidDraftBoardAsync(seasonID, ct) is { } before)
-            warnings = before.Draft.CheckBeforeLocking(before.Teams, before.Pool().Count);
+            warnings = before.CheckBeforeLocking(await _context.NamesOfAsync(before.Pool(), ct));
 
         // Locked again while locked: a bid draft's open bids keep their time
         var changes = season.CaptainsLocked != @lock;

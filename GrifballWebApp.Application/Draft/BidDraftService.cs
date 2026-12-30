@@ -49,7 +49,7 @@ public class BidDraftService(IApplicationDbContext context, IDatabaseLocks locks
         var (draft, teams, pool) = (board.Draft, board.Teams, board.Pool());
         var captained = teams.Where(t => CaptainOf(t) is not null).ToList();
         var shown = pool.Concat(captained.Select(t => CaptainOf(t)!.Value)).ToList();
-        var names = await context.Users.AsNoTracking().Where(u => shown.Contains(u.Id)).Select(User.Named).ToDictionaryAsync(n => n.UserID, n => n.Name, ct);
+        var names = await context.NamesOfAsync(shown, ct);
         string Name(int userID) => names.GetValueOrDefault(userID) ?? "Unknown Spartan";
         var stage = board.Stage;
         // A game was reported or a roster changed with players left: no one picks them any more, nor sets anything
@@ -77,7 +77,7 @@ public class BidDraftService(IApplicationDbContext context, IDatabaseLocks locks
                     EndsAt = p.Bid?.EndsAt,
                 })
                 .OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase)],
-            BeforeLocking = board.CaptainsLocked ? [] : draft.CheckBeforeLocking(teams, pool.Count),
+            BeforeLocking = board.CaptainsLocked ? [] : board.CheckBeforeLocking(names),
         };
     }
 
@@ -177,7 +177,7 @@ public class BidDraftService(IApplicationDbContext context, IDatabaseLocks locks
         {
             var team = board.Teams.FirstOrDefault(t => t.TeamID == typed.TeamID) ?? throw new TeamServiceException("Team not found");
             var before = board.Draft.MoneyOf(team);
-            if (board.CaptainsLocked && (typed.Money ?? board.Draft.Budget) != before.Budget)
+            if (board.CaptainsLocked && typed.Money != team.DraftMoney)
                 throw new TeamServiceException(CaptainsAreLocked);
             switch (board.Draft.SetMoney(team, typed.Money))
             {
@@ -204,7 +204,7 @@ public class BidDraftService(IApplicationDbContext context, IDatabaseLocks locks
         {
             var set = board.Draft.SetValue(value.PersonID, value.Value, board.Teams);
             if (set is BidDraftResult.InvalidValue)
-                throw new TeamServiceException($"A player's value is 0 to {board.Draft.MostMoney(board.Teams)}");
+                throw new TeamServiceException($"A player's value is 0 to {board.Draft.HighestFirstBid(board.Teams)}");
             if (set is BidDraftResult.IsCaptain)
                 throw new TeamServiceException("A captain has no value: set their team's money instead");
             if (set is BidDraftResult.DoesNotFit)
@@ -247,8 +247,8 @@ public class BidDraftService(IApplicationDbContext context, IDatabaseLocks locks
 
         var users = prices.Keys.Concat(money.Keys).ToList();
         var names = await context.Users.AsNoTracking().Where(u => users.Contains(u.Id)).Select(User.Named).ToDictionaryAsync(n => n.UserID, n => n.Name ?? "Unknown Spartan", ct);
-        // No player is worth more than the most a team has now
-        var most = board.Draft.MostMoney(board.Teams);
+        // No player is worth more than a team can bid first now
+        var most = board.Draft.HighestFirstBid(board.Teams);
         return new LastBidDraftDto
         {
             SeasonID = last.SeasonID,

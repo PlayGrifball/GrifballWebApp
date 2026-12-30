@@ -16024,6 +16024,11 @@
           "personID": {
             "type": "integer",
             "format": "int32"
+          },
+          "onDeckOnly": {
+            "type": "boolean",
+            "description": "The pick is for the captain's turn (the board's Pick button): refused, a commissioner's too, once they aren't on deck. Left out: no.",
+            "nullable": true
           }
         },
         "additionalProperties": false

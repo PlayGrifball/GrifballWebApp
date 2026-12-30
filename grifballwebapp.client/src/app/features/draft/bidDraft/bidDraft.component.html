@@ -19,11 +19,13 @@
 
 <div class="status" [class.status--alert]="outbid().length > 0">
   @if (outbid().length > 0) {
-  <div class="outbid" role="alert">
+  <div class="outbid">
   <ul>
     @for (player of outbid(); track player.personID) {
     <li>
-      <span><strong>Outbid on {{ player.name }}</strong>: {{ player.highestBid }} by {{ teams().get(player.teamID ?? 0)?.teamName }}, {{ left(player) }} left</span>
+      <!-- The time left changes each second: beside the alert, which is read out whenever it changes -->
+      <span role="alert"><strong>Outbid on {{ player.name }}</strong>: {{ player.highestBid }} by {{ teams().get(player.teamID ?? 0)?.teamName }}</span>
+      <span class="hud-label hud-label--accent">{{ left(player) }} left</span>
       <button mat-button type="button" [attr.aria-label]="'Go to card of ' + player.name" (click)="goTo(player)">Go to card</button>
       <button mat-button type="button" [attr.aria-label]="'Dismiss the notice about ' + player.name" (click)="dismiss(player)">Dismiss</button>
     </li>

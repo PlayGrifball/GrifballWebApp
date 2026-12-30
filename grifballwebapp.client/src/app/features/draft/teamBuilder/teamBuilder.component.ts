@@ -89,7 +89,7 @@ export class TeamBuilderComponent {
   readonly bidding = computed(() => this.bidDraft()?.stage === 'Bidding');
   /** The players of a bid draft are bid on or picked: they come before the teams. */
   readonly playersFirst = computed(() => this.bidding() || this.bidDraft()?.stage === 'PickingTheRest');
-  /** Whose pick it is; a bid draft's is the server's to say (who began with the most money picks first). */
+  /** Whose pick it is; a bid draft's is the server's to say (the fewest players first, then the most money left, then the captains' order). */
   readonly onDeck = computed<CaptainDto | null>(() => {
     const bids = this.bidDraft();
     return bids ? this.teams().find(t => t.captain.personID === bids.onDeckCaptainID)?.captain ?? null : this.store.onDeck();

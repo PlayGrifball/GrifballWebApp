@@ -15,13 +15,13 @@ They are the season's settings (`BidDraft.Rules`), and start as the league ran i
 | Lowest raise | 10 | The least a bid adds to the last |
 | Minutes a bid stands | 5 | Unbeaten this long, it wins the player. A player's time starts at their first bid, and each higher bid starts the full time over |
 
-- **Team money.** Staff type each team's money on the draft board, one box a captain, before the captains are locked. A box starts at the
-  season's amount; emptied, or with the season's amount typed, it is the season's, and only those teams move when the season's
-  amount changes. It is never less than the team has spent and bid. The money is the team's (`Team.DraftMoney`): it stays through a change of captain,
+- **Team money.** Staff type each team's money on the draft board, one box a captain, before the captains are locked. An empty box is the
+  season's amount, and only those teams move when it changes; a number typed stays that number, also when it is the season's amount. It is never less than the team has spent and bid. The money is the team's (`Team.DraftMoney`): it stays through a change of captain,
   after which the board asks staff to check it (`Team.DraftMoneyToCheck`) until they save it or say it is right.
-- **Values.** Staff give each player a value on the draft board, before the captains are locked: the lowest bid on them. None set: the
+- **Values.** Staff give each player a value on the draft board, before the captains are locked: the lowest bid on them. It is never
+  more than a team can bid first (its money, less the lowest bid for each other place it has to buy), or no one could bid on them. None set: the
   season's lowest bid. A captain has none. Staff can fill the empty ones from the last bid draft of the same league: the price paid then, also for
-  a player who has left that team since (`FormerTeamPlayer.WinningBid`), and never more than the most a team has now. They are shown before they are saved, and
+  a player who has left that team since (`FormerTeamPlayer.WinningBid`), lowered to the most a team can bid first now. They are shown before they are saved, and
   never go over a value that is set. For the captains there is only a hint: what their team had to spend then.
 - **Bidding.** Locking the captains opens it: every player is up at once, and any captain may bid on any of them. The money of a
   captain's highest bids is held until they are beaten.
@@ -35,7 +35,7 @@ They are the season's settings (`BidDraft.Rules`), and start as the league ran i
 - **The players left.** Every one gets a team: after the bidding the captains pick whoever they want of them, in turn, for no money, until none are
   left, with no limit a team. Whose turn it is is worked out again after each pick: the team with the fewest players, then the one with
   the most money left, then the captains' order. Staff can pick for a captain who doesn't. The captain on deck, or
-  staff, press Pick on a player's card (asked first: "Pick Ace for Reds?"), drag the player to the team, or use the draft channel's menus. Someone who signs up meanwhile joins them, and the
+  staff, press Pick on a player's card (asked first: "Pick Ace for Reds?"; refused, staff's too, once that team's turn has passed), drag the player to the team, or use the draft channel's menus. Someone who signs up meanwhile joins them, and the
   draft channel says again who is on deck. While the players are up for bids, not even staff put a player on a team past its places.
 - **Staff** may bid for a captain, take a bid away, end the bidding and open it again, and still move or remove any pick. A player
   taken off a team is up again, and their price is the captain's to spend again; bidding that ended by itself (or
@@ -52,7 +52,7 @@ They are the season's settings (`BidDraft.Rules`), and start as the league ran i
 
 - **Order.** A captain sees their own team's highest bids first, then the open bids by the time left, then the players without a
   bid by name; staff and visitors the same without the first group. The cards are put in that order again only while nothing on the
-  board is being touched or typed in (a finger down, a bid's box with the focus, a question open), so none jumps under a finger.
+  board is being touched or typed in (a finger down, a bid's box with the focus, a question open), so none jumps under a finger. A number typed and left stays in its box and holds nothing up.
 - **Search.** A box finds a gamertag among the players listed.
 - **The question.** A bid isn't sent at once: "Bid 120 on Ace?" with Bid and Cancel and what is left afterwards (Enter in the box
   asks, the focus goes to Bid, Escape cancels). The question follows the board: when the bid can no longer be made it says why
@@ -68,7 +68,8 @@ They are the season's settings (`BidDraft.Rules`), and start as the league ran i
   with no Discord linked or closed private messages (no retry). In a burst of bids on one player only the newest message queued is sent.
 - **The team's money** (left, places, highest next bid) stays in view while scrolling on a phone.
 - **Before the captains are locked,** staff see what doesn't fit, in numbers ("38 players for 42 places", no captains, a team with
-  less money than the lowest bid for each of its places, a team whose new captain's money wasn't checked); locking is still allowed.
+  less money than the lowest bid for each of its places, a team whose new captain's money wasn't checked, and the players whose value no team
+  can pay for, by name); locking is still allowed.
 
 ## Where it runs
 

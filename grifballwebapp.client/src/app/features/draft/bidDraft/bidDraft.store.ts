@@ -105,10 +105,10 @@ export class BidDraftStore {
     this.send('Bid not made', this.api.placeBid({ seasonID: this.seasonID(), body: { personID, amount, captainID } }));
   }
 
-  /** Picks a player left over, after the bidding, for the captain on deck. */
+  /** Picks a player left over, after the bidding, for the captain on deck: refused once the turn has passed, staff's pick too. */
   pick(personID: number, captainID: number): void {
     const seasonID = this.seasonID();
-    this.send('Player not picked', this.teamsApi.addPlayerToTeam({ seasonID, body: { seasonID, personID, captainID } }));
+    this.send('Player not picked', this.teamsApi.addPlayerToTeam({ seasonID, body: { seasonID, personID, captainID, onDeckOnly: true } }));
   }
 
   /** Staff take the highest bid on a player away. */
