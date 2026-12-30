@@ -9,19 +9,16 @@ namespace GrifballWebApp.Application.Queries;
 public sealed record BidDraftBoard(BidDraft Draft, IReadOnlyCollection<Team> Teams, bool CaptainsLocked, IReadOnlyCollection<int> SignedUp)
 {
     /// <summary>The players of the draft on no team: signed up, and not on the rosters as they are now.</summary>
-    public IReadOnlyCollection<int> Pool
+    public IReadOnlyList<int> Pool()
     {
-        get
-        {
-            var rostered = Teams.SelectMany(t => t.TeamPlayers).Select(p => p.UserID).ToHashSet();
-            return [.. SignedUp.Where(u => !rostered.Contains(u))];
-        }
+        var rostered = Teams.SelectMany(t => t.TeamPlayers).Select(p => p.UserID).ToHashSet();
+        return [.. SignedUp.Where(u => !rostered.Contains(u))];
     }
 
-    public BidDraftStage Stage => Draft.StageOf(Teams, Pool, CaptainsLocked);
+    public BidDraftStage Stage => Draft.StageOf(Teams, Pool(), CaptainsLocked);
 
     /// <summary>Whose pick it is of the players left over; null while they are up for bids, and once no one is left.</summary>
-    public Team? OnDeck => Draft.OnDeck(Teams, Pool);
+    public Team? OnDeck => Draft.OnDeck(Teams, Pool());
 
     /// <summary>Whether the players are up for bids, its captains locked or not.</summary>
     public bool IsBidding => Draft.IsBidding(Teams);
@@ -34,7 +31,7 @@ public sealed record BidDraftBoard(BidDraft Draft, IReadOnlyCollection<Team> Tea
     public void EndIfNoOneCanBid(bool wasBidding = true)
     {
         if (CaptainsLocked)
-            Draft.EndIfNoOneCanBid(Teams, Pool, wasBidding);
+            Draft.EndIfNoOneCanBid(Teams, Pool(), wasBidding);
     }
 
     /// <summary>
@@ -44,7 +41,7 @@ public sealed record BidDraftBoard(BidDraft Draft, IReadOnlyCollection<Team> Tea
     /// </summary>
     public void AfterAPickLeft(bool wasBidding, bool bought)
     {
-        if (!bought || !Draft.ReopenIfSomeoneCanBid(Teams, Pool))
+        if (!bought || !Draft.ReopenIfSomeoneCanBid(Teams, Pool()))
             EndIfNoOneCanBid(wasBidding);
     }
 

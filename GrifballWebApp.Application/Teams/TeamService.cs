@@ -457,7 +457,7 @@ public class TeamService
         // What staff are told before locking a bid draft, in numbers; locking is allowed all the same
         IReadOnlyList<string> warnings = [];
         if (@lock && !season.CaptainsLocked && season.DraftType is DraftType.Bid && await _context.ReadBidDraftBoardAsync(seasonID, ct) is { } before)
-            warnings = before.Draft.CheckBeforeLocking(before.Teams, before.Pool.Count);
+            warnings = before.Draft.CheckBeforeLocking(before.Teams, before.Pool().Count);
 
         // Locked again while locked: a bid draft's open bids keep their time
         var changes = season.CaptainsLocked != @lock;

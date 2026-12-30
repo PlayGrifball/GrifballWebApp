@@ -46,7 +46,7 @@ public class BidDraftService(IApplicationDbContext context, IDatabaseLocks locks
     {
         if (await context.ReadBidDraftBoardAsync(seasonID, ct) is not { } board)
             return null;
-        var (draft, teams, pool) = (board.Draft, board.Teams, board.Pool);
+        var (draft, teams, pool) = (board.Draft, board.Teams, board.Pool());
         var captained = teams.Where(t => CaptainOf(t) is not null).ToList();
         var shown = pool.Concat(captained.Select(t => CaptainOf(t)!.Value)).ToList();
         var names = await context.Users.AsNoTracking().Where(u => shown.Contains(u.Id)).Select(User.Named).ToDictionaryAsync(n => n.UserID, n => n.Name, ct);
@@ -238,7 +238,7 @@ public class BidDraftService(IApplicationDbContext context, IDatabaseLocks locks
             .Concat(teams.SelectMany(t => t.FormerPlayers).Where(p => p.WinningBid != null).Select(p => new { p.UserID, Price = p.WinningBid!.Value }))
             .ToListAsync(ct);
         // Not a player with a bid on them already (the draft is paused): it may be lower
-        var empty = board.Pool.Where(u => board.Draft.ValueOf(u) is null && board.Draft.OpenBidOn(u) is null).ToHashSet();
+        var empty = board.Pool().Where(u => board.Draft.ValueOf(u) is null && board.Draft.OpenBidOn(u) is null).ToHashSet();
         var prices = paid.Where(p => empty.Contains(p.UserID)).GroupBy(p => p.UserID).ToDictionary(g => g.Key, g => g.Max(p => p.Price));
         var captains = board.Teams.Select(CaptainOf).OfType<int>().ToHashSet();
         var seasonsMoney = await context.BidDrafts.Where(d => d.SeasonID == last.SeasonID).Select(d => (int?)d.Budget).FirstOrDefaultAsync(ct) ?? BidDraft.DefaultRules.Budget;
@@ -337,7 +337,7 @@ public class BidDraftService(IApplicationDbContext context, IDatabaseLocks locks
         var board = await LockedBoard(seasonID, ct);
         if (!ended && await RosterRules.DraftIsOverAsync(context, seasonID, Now, ct))
             throw new TeamServiceException(TeamService.DraftOver);
-        if (!ended && !board.Draft.AnyoneCanBid(board.Teams, board.Pool))
+        if (!ended && !board.Draft.AnyoneCanBid(board.Teams, board.Pool()))
             throw new TeamServiceException("No team can bid on a player that is left: it has no place, or not the money");
         if ((ended ? board.Draft.EndBidding() : board.Draft.ReopenBidding()) is BidDraftResult.BidsOpen)
             throw new TeamServiceException("There are open bids: wait until their time is up, or take them away");
