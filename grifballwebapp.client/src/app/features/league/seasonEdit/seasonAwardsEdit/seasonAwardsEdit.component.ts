@@ -7,6 +7,7 @@ import { MatRadioModule } from '@angular/material/radio';
 import { MatSelectModule } from '@angular/material/select';
 import { RouterLink } from '@angular/router';
 import type { AwardCandidates, QuickSearchPlayerDto, SeasonAwardWinnerDto, StaffSeasonAwardDto, SuggestedSeasonAwardDto } from '@api/models';
+import { fromRequiredApiDate } from '@shared/apiDates';
 import { SearchBoxComponent } from '@shared/searchBox/searchBox.component';
 import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
 import { SeasonAwardsEditStore } from './seasonAwardsEdit.store';
@@ -86,6 +87,12 @@ export class SeasonAwardsEditComponent {
   constructor() {
     this.store.seasonID.use(this.seasonID);
     effect(() => this.store.find(this.query()));
+    // Open voting shows the closing time it has, for staff to move
+    effect(() => {
+      const closes = this.voting()?.closesAt;
+      if (closes && this.closes.pristine)
+        this.closes.setValue(fromRequiredApiDate(closes).toFormat("yyyy-LL-dd'T'HH:mm"), { emitEvent: false });
+    });
   }
 
   /** The form can be saved: a name and a winner. */

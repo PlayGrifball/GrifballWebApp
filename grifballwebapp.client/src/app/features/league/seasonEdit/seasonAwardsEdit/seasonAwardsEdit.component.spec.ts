@@ -82,6 +82,13 @@ describe('SeasonAwardsEditComponent', () => {
     expect(store.change).toHaveBeenCalledWith('Best Duo', { name: 'Best Duo', winners: [{ userID: 9, teamID: null, value: '#1' }, { userID: null, teamID: 3, value: null }] }, jasmine.any(Function));
   });
 
+  it('shows the closing time open voting has, for staff to move', () => {
+    votes.set({ stage: 'Open', openedAt: '2026-12-20T00:00:00Z', closesAt: '2026-12-31T20:00:00Z', awards: [{ name: 'Rookie', candidates: 'Team' }] });
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.closes.value).toMatch(/^2026-12-(31|30)T\d\d:\d\d$/);
+  });
+
   it('adds a player once, reorders and drops winners, and closes the form on cancel', () => {
     const component = fixture.componentInstance;
     component.newAward();

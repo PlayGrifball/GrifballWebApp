@@ -452,6 +452,37 @@ export const OVERLAYS: Overlay[] = [
     setup: page => search(page.locator('.seasons-filter--search input'), 'zzzz', page.getByText('No seasons match.')),
     close: null,
   },
+  // The season awards (#885), below the fold of their pages: the banner while the players vote, the drafts staff see, a winner's profile
+  {
+    name: 'awards voting, the banner', role: 'player', path: '/season/12', sheet: 'season',
+    setup: async page => {
+      const banner = page.locator('.season-voting');
+      await expect(banner).toBeVisible();
+      await banner.scrollIntoViewIfNeeded();
+      return banner;
+    },
+    close: null,
+  },
+  {
+    name: 'awards staff prepared, drafts', role: 'admin', path: '/season/12', sheet: 'season',
+    setup: async page => {
+      const drafts = page.locator('app-season-draft-awards .awards');
+      await expect(drafts).toBeVisible();
+      await drafts.scrollIntoViewIfNeeded();
+      return drafts;
+    },
+    close: null,
+  },
+  {
+    name: 'awards on a profile', role: 'player', path: '/profile/117', sheet: 'profile',
+    setup: async page => {
+      const awards = page.locator('section[aria-labelledby=awards-heading]');
+      await expect(awards).toBeVisible();
+      await awards.scrollIntoViewIfNeeded();
+      return awards;
+    },
+    close: null,
+  },
   // A season's player stats (the archive's season 5, on Overview): a phase, sorted by goals, and none matching
   {
     name: 'season stats, playoffs', role: 'player', path: '/season/5', sheet: 'season-archive',
