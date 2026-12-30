@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace GrifballWebApp.Migrations.SqlServer.Migrations;
 
 /// <inheritdoc />
-public partial class _20261229213003_AddBidDrafts : Migration
+public partial class _20261230093532_AddBidDrafts : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -39,6 +39,7 @@ public partial class _20261229213003_AddBidDrafts : Migration
                 BidSeconds = table.Column<int>(type: "int", nullable: false),
                 ExtraPicks = table.Column<int>(type: "int", nullable: false),
                 BiddingEnded = table.Column<bool>(type: "bit", nullable: false),
+                EndedByStaff = table.Column<bool>(type: "bit", nullable: false),
                 PeriodEnd = table.Column<DateTime>(type: "datetime2", nullable: false)
                     .Annotation("SqlServer:TemporalIsPeriodEndColumn", true),
                 PeriodStart = table.Column<DateTime>(type: "datetime2", nullable: false)

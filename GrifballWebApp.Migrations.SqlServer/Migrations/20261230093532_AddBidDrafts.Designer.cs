@@ -12,8 +12,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace GrifballWebApp.Migrations.SqlServer.Migrations;
 
 [DbContext(typeof(GrifballContext))]
-[Migration("20261229213003_AddBidDrafts")]
-partial class _20261229213003_AddBidDrafts
+[Migration("20261230093532_AddBidDrafts")]
+partial class _20261230093532_AddBidDrafts
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -2810,6 +2810,9 @@ partial class _20261229213003_AddBidDrafts
 
                 b.Property<int>("Budget")
                     .HasColumnType("int");
+
+                b.Property<bool>("EndedByStaff")
+                    .HasColumnType("bit");
 
                 b.Property<int>("ExtraPicks")
                     .HasColumnType("int");

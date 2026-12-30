@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace GrifballWebApp.Migrations.Postgres.Migrations;
 
 /// <inheritdoc />
-public partial class _20261229213216_AddBidDrafts : Migration
+public partial class _20261230093620_AddBidDrafts : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -75,6 +75,7 @@ public partial class _20261229213216_AddBidDrafts : Migration
                 BidSeconds = table.Column<int>(type: "integer", nullable: false),
                 ExtraPicks = table.Column<int>(type: "integer", nullable: false),
                 BiddingEnded = table.Column<bool>(type: "boolean", nullable: false),
+                EndedByStaff = table.Column<bool>(type: "boolean", nullable: false),
                 PeriodEnd = table.Column<DateTime>(type: "timestamp with time zone", nullable: false, computedColumnSql: "'infinity'::timestamp with time zone", stored: true),
                 PeriodStart = table.Column<DateTime>(type: "timestamp with time zone", nullable: false, defaultValueSql: "transaction_timestamp()")
             },
@@ -98,6 +99,7 @@ public partial class _20261229213216_AddBidDrafts : Migration
                 BidSeconds = table.Column<int>(type: "integer", nullable: true),
                 BiddingEnded = table.Column<bool>(type: "boolean", nullable: true),
                 Budget = table.Column<int>(type: "integer", nullable: true),
+                EndedByStaff = table.Column<bool>(type: "boolean", nullable: true),
                 ExtraPicks = table.Column<int>(type: "integer", nullable: true),
                 MinimumBid = table.Column<int>(type: "integer", nullable: true),
                 MinimumRaise = table.Column<int>(type: "integer", nullable: true),

@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace GrifballWebApp.Migrations.Sqlite.Migrations;
 
 /// <inheritdoc />
-public partial class _20261229213443_AddBidDrafts : Migration
+public partial class _20261230093741_AddBidDrafts : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -81,6 +81,7 @@ public partial class _20261229213443_AddBidDrafts : Migration
                 BidSeconds = table.Column<int>(type: "INTEGER", nullable: false),
                 ExtraPicks = table.Column<int>(type: "INTEGER", nullable: false),
                 BiddingEnded = table.Column<bool>(type: "INTEGER", nullable: false),
+                EndedByStaff = table.Column<bool>(type: "INTEGER", nullable: false),
                 PeriodEnd = table.Column<DateTime>(type: "TEXT", nullable: false, computedColumnSql: "'9999-12-31 23:59:59.9999999'", stored: false),
                 PeriodStart = table.Column<DateTime>(type: "TEXT", nullable: false, defaultValueSql: "rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.')")
             },
@@ -104,6 +105,7 @@ public partial class _20261229213443_AddBidDrafts : Migration
                 BidSeconds = table.Column<int>(type: "INTEGER", nullable: true),
                 BiddingEnded = table.Column<bool>(type: "INTEGER", nullable: true),
                 Budget = table.Column<int>(type: "INTEGER", nullable: true),
+                EndedByStaff = table.Column<bool>(type: "INTEGER", nullable: true),
                 ExtraPicks = table.Column<int>(type: "INTEGER", nullable: true),
                 MinimumBid = table.Column<int>(type: "INTEGER", nullable: true),
                 MinimumRaise = table.Column<int>(type: "INTEGER", nullable: true),
@@ -211,11 +213,11 @@ public partial class _20261229213443_AddBidDrafts : Migration
 
         migrationBuilder.Sql("""
             CREATE TRIGGER "BidDrafts_History_Update" AFTER UPDATE ON "BidDrafts" FOR EACH ROW BEGIN
-                INSERT INTO "BidDraftsHistory" ("BidSeconds", "BiddingEnded", "Budget", "ExtraPicks", "MinimumBid", "MinimumRaise", "PeriodStart", "SeasonID", "TeamSize", "PeriodEnd") VALUES (OLD."BidSeconds", OLD."BiddingEnded", OLD."Budget", OLD."ExtraPicks", OLD."MinimumBid", OLD."MinimumRaise", OLD."PeriodStart", OLD."SeasonID", OLD."TeamSize", rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.'));
+                INSERT INTO "BidDraftsHistory" ("BidSeconds", "BiddingEnded", "Budget", "EndedByStaff", "ExtraPicks", "MinimumBid", "MinimumRaise", "PeriodStart", "SeasonID", "TeamSize", "PeriodEnd") VALUES (OLD."BidSeconds", OLD."BiddingEnded", OLD."Budget", OLD."EndedByStaff", OLD."ExtraPicks", OLD."MinimumBid", OLD."MinimumRaise", OLD."PeriodStart", OLD."SeasonID", OLD."TeamSize", rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.'));
                 UPDATE "BidDrafts" SET "PeriodStart" = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.') WHERE rowid = NEW.rowid;
             END;
             CREATE TRIGGER "BidDrafts_History_Delete" AFTER DELETE ON "BidDrafts" FOR EACH ROW BEGIN
-                INSERT INTO "BidDraftsHistory" ("BidSeconds", "BiddingEnded", "Budget", "ExtraPicks", "MinimumBid", "MinimumRaise", "PeriodStart", "SeasonID", "TeamSize", "PeriodEnd") VALUES (OLD."BidSeconds", OLD."BiddingEnded", OLD."Budget", OLD."ExtraPicks", OLD."MinimumBid", OLD."MinimumRaise", OLD."PeriodStart", OLD."SeasonID", OLD."TeamSize", rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.'));
+                INSERT INTO "BidDraftsHistory" ("BidSeconds", "BiddingEnded", "Budget", "EndedByStaff", "ExtraPicks", "MinimumBid", "MinimumRaise", "PeriodStart", "SeasonID", "TeamSize", "PeriodEnd") VALUES (OLD."BidSeconds", OLD."BiddingEnded", OLD."Budget", OLD."EndedByStaff", OLD."ExtraPicks", OLD."MinimumBid", OLD."MinimumRaise", OLD."PeriodStart", OLD."SeasonID", OLD."TeamSize", rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.'));
             END;
             """);
 

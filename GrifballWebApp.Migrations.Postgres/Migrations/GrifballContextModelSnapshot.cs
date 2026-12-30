@@ -16,7 +16,7 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261229213216_AddBidDrafts";
+    public override string LastMigrationId => "20261230093620_AddBidDrafts";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -4471,6 +4471,9 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                 b.Property<int>("Budget")
                     .HasColumnType("integer");
 
+                b.Property<bool>("EndedByStaff")
+                    .HasColumnType("boolean");
+
                 b.Property<int>("ExtraPicks")
                     .HasColumnType("integer");
 
@@ -4511,6 +4514,10 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                 b.Property<int?>("Budget")
                     .HasColumnType("integer")
                     .HasColumnName("Budget");
+
+                b.Property<bool?>("EndedByStaff")
+                    .HasColumnType("boolean")
+                    .HasColumnName("EndedByStaff");
 
                 b.Property<int?>("ExtraPicks")
                     .HasColumnType("integer")
