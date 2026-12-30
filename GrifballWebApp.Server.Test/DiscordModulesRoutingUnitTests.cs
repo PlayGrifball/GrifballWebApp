@@ -35,6 +35,7 @@ using GrifballWebApp.Server.Matchmaking;
 using GrifballWebApp.Server.Signups;
 using GrifballWebApp.Server.Teams;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 using NetCord;
@@ -46,7 +47,11 @@ using NSubstitute;
 using Quartz;
 using Quartz.Extensibility;
 using MsOptions = Microsoft.Extensions.Options.Options;
+using LeagueTeam = GrifballWebApp.Domain.League.Team;
 using Season = GrifballWebApp.Domain.League.Season;
+using Trade = GrifballWebApp.Domain.League.Trade;
+using TradeSeason = GrifballWebApp.Domain.League.TradeSeason;
+using TradeStatus = GrifballWebApp.Domain.League.TradeStatus;
 using User = GrifballWebApp.Domain.Players.User;
 
 namespace GrifballWebApp.Server.Test;
@@ -427,9 +432,9 @@ public class DiscordModulesRoutingUnitTests : SqliteGrifballContextFixture
         season.ScheduleSeeded(Now.AddDays(-30), Now.AddDays(-20), Now.AddDays(-10), Now.AddDays(-5), Now.AddDays(60));
         await Db.SaveChangesAsync();
         var caller = int.Parse(_seeded["{caller}"], System.Globalization.CultureInfo.InvariantCulture);
-        async Task<Team> TeamOf(string name, int captain, ulong player)
+        async Task<LeagueTeam> TeamOf(string name, int captain, ulong player)
         {
-            var team = Team.Drafted(season.SeasonID, name, captain, 1);
+            var team = LeagueTeam.Drafted(season.SeasonID, name, captain, 1);
             team.Draft((await AddUser(player, $"Player{player}")).Id);
             Db.Teams.Add(team);
             await Db.SaveChangesAsync();
