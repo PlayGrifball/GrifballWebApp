@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Http;
 using GrifballWebApp.Server.Signups;
 using Microsoft.AspNetCore.Mvc;
@@ -131,6 +132,30 @@ public class SignupsControllerDatabaseUnitTests : SqliteGrifballContextFixture
             Assert.That(ControllerTestHelpers.StatusOf(result), Is.EqualTo(StatusCodes.Status204NoContent));
             var dto = (SignupResponseDto)((OkObjectResult)signup).Value!;
             Assert.That((dto.UserID, dto.PersonName, dto.TeamName, dto.WillCaptain), Is.EqualTo((user.Id, "Grifter1", (string?)"Grifs", true)));
+        }
+    }
+
+    [Test]
+    public async Task TheStaffActions_AddCorrectAndWithdrawAPlayersSignup_AfterSignupsClose()
+    {
+        var season = await AddSeason("Winter");
+        var user = await AddUser(discordUserId: 1, gamertag: "Grifter1");
+        var controller = Controller();
+        var body = new SignupBodyDto { TeamName = "Late", WillCaptain = true, RequiresAssistanceDrafting = false };
+
+        var blank = await controller.GetSignupForStaff(season.SeasonID, user.Id, 0, CancellationToken.None);
+        var added = await controller.AddSignupByStaff(season.SeasonID, user.Id, body, CancellationToken.None);
+        body.RequiresAssistanceDrafting = true;
+        var changed = await controller.ChangeSignupByStaff(season.SeasonID, user.Id, body, CancellationToken.None);
+        var shown = await controller.GetSignupForStaff(season.SeasonID, user.Id, 0, CancellationToken.None);
+        var withdrawn = await controller.WithdrawSignupByStaff(season.SeasonID, user.Id, CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(blank.PersonName, Is.EqualTo("Grifter1"));
+            Assert.That(new[] { added, changed, withdrawn }.Select(r => ControllerTestHelpers.StatusOf(r)), Is.All.EqualTo(StatusCodes.Status204NoContent));
+            Assert.That((shown.TeamName, shown.WillCaptain, shown.RequiresAssistanceDrafting), Is.EqualTo(((string?)"Late", true, true)));
+            Assert.That(await Db.SeasonSignups.AnyAsync(), Is.False);
         }
     }
 }

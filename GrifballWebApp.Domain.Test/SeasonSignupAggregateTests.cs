@@ -363,4 +363,8 @@ public class SeasonSignupAggregateTests
             Assert.That(EventsOf(imported), Is.Empty);
         }
     }
+
+    [Test]
+    public void WithdrawByStaff_ForAnotherSeason_Throws()
+        => Assert.Throws<ArgumentException>(() => SeasonSignup.Seed(6, 7).WithdrawByStaff(OpenSeason(), isOnATeam: false));
 }

@@ -647,4 +647,42 @@ public class AdminCommandsHandlerActionsUnitTests : SqliteGrifballContextFixture
             Assert.That(edit.Message().Content, Is.EqualTo(GrifballWebApp.Application.Signups.SignupsService.ImportedSeason));
         }
     }
+
+    /// <summary>A submit of the staff signup form from Discord user 42 with no answers: nothing ticked, no team name.</summary>
+    private static DiscordInterfaces.IDiscordModalInteractionContext EmptySubmit()
+    {
+        var context = Substitute.For<DiscordInterfaces.IDiscordModalInteractionContext>();
+        context.User.Id.Returns(42ul);
+        context.Interaction.User.Id.Returns(42ul);
+        context.Components.Returns([]);
+        return context;
+    }
+
+    [Test]
+    public async Task SaveSignup_Adds_ThenCorrects_AsTheFormsAnswersSay_AndRefusesOthers()
+    {
+        await Caller(DiscordCaller.Roles.Commissioner);
+        var season = await AddSeason("Winter");
+        var player = await AddUser(60, "LatePlayer");
+        var handler = await Handler();
+        var player42 = Substitute.For<DiscordInterfaces.IDiscordModalInteractionContext>();
+        player42.User.Id.Returns(999ul);
+        player42.Interaction.User.Id.Returns(999ul);
+        player42.Components.Returns([]);
+
+        await handler.SaveSignup(player42, season.SeasonID, player.Id, adding: true);
+        var refused = await Db.SeasonSignups.AsNoTracking().AnyAsync();
+        await handler.SaveSignup(EmptySubmit(), season.SeasonID, player.Id, adding: true);
+        var added = await Db.SeasonSignups.AsNoTracking().SingleAsync();
+        Db.ChangeTracker.Clear();
+        await handler.SaveSignup(EmptySubmit(), season.SeasonID, player.Id, adding: false);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(refused, Is.False, "not for a caller who isn't staff");
+            Assert.That((added.UserID, added.WillCaptain, added.TeamName), Is.EqualTo((player.Id, false, (string?)null)));
+            Assert.That(await Db.SeasonSignups.AsNoTracking().CountAsync(), Is.EqualTo(1));
+        }
+    }
+
 }

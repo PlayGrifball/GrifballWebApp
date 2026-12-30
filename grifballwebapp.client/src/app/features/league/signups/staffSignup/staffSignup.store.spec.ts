@@ -127,4 +127,16 @@ describe('StaffSignupStore', () => {
     expect(store.player()).toEqual({ userID: 7, name: 'Searched' });
     expect(store.signup().timeslots).toEqual([]);
   });
+
+  it('finds nobody when the search fails', () => {
+    leaderboards.searchPlayers.and.returnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+    jasmine.clock().install();
+    try {
+      store.search('an');
+      jasmine.clock().tick(PLAYER_SEARCH_DEBOUNCE_MS);
+      expect(store.results()).toEqual([]);
+    } finally {
+      jasmine.clock().uninstall();
+    }
+  });
 });

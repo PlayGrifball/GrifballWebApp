@@ -603,4 +603,23 @@ internal sealed class SignupsServiceUnitTests : ApplicationDbContextTests
             Assert.That(await _service.IsImported(SeasonID), Is.False);
         }
     }
+
+    [Test]
+    public async Task StaffsRefusals_NoSuchSeason_ATooLongCaptainsName_AndATimeTheSeasonLacks_AreTold()
+    {
+        await SeedSeason(open: false);
+        await SeedPlayer();
+        Context.SeasonSignups.Add(SeasonSignup.Seed(SeasonID, PlayerID, SignedUpAt));
+        await Context.SaveChangesAsync();
+
+        var noSeason = await Assert.ThrowsAsync<SeasonRefusedException>(() => _service.GetSignupForStaff(99, PlayerID, 0));
+        await Assert.ThrowsAsync<SignupTeamNameTooLongException>(() => _service.ChangeSignupByStaff(Request(OnlySaturdayLate, new string('x', Team.TeamNameMaxLength + 1), willCaptain: true)));
+        var notOffered = await Assert.ThrowsAsync<SeasonRefusedException>(() => _service.ChangeSignupByStaff(Request(OfferedAndNot)));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(noSeason!.Status, Is.EqualTo(404));
+            Assert.That(notOffered!.Message, Does.Contain(NotOffered.ToString()));
+        }
+    }
 }
