@@ -69,7 +69,7 @@ jobs:
           node-version: '26.x'
 
       - name: Test the check
-        run: node --test .github/scripts/tests/check-migrations.test.mjs
+        run: node --test .github/scripts/tests/check-migrations.test.mjs .github/scripts/tests/add-migration.test.mjs
 
       # Migrations new since the merge base: a Designer file, an id not after its commit, sorting after the rest. A push
       # without a "before" (a new branch) checks HEAD's own commit; workflow_dispatch checks against master.

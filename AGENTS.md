@@ -64,6 +64,7 @@ To run the app without any credentials (Discord, OAuth, Halo), set `Preview:Enab
 
 - A model change needs a migration in **all three** migrations projects ([docs/database.md](docs/database.md#migrations)
   has the commands); a test fails for a missing one.
+  No SDK on your machine: the "Add migration" workflow makes them on the branch ([docs/database.md](docs/database.md#making-a-migration-without-the-sdk)).
 - **Never edit, delete, rename or regenerate a migration that is already on master.** Add a new one. The snapshot
   files are expected to change. The "Master migrations unchanged" check fails a PR that does. A PR's own new
   migrations can be regenerated freely.
