@@ -37,6 +37,25 @@ public static class BidDraftQueries
         return new BidDraftBoard(draft, teams, season.CaptainsLocked);
     }
 
+    /// <summary>
+    /// Ends the bidding of a draft under way when no one can bid any more (<see cref="BidDraft.EndIfNoOneCanBid"/>): after each change
+    /// that may leave it so, before it is saved.
+    /// </summary>
+    public static async Task EndIfNoOneCanBidAsync(this IApplicationDbContext context, BidDraftBoard board, CancellationToken ct = default)
+    {
+        if (board.CaptainsLocked)
+            board.Draft.EndIfNoOneCanBid(board.Teams, await context.BidDraftPoolAsync(board, ct));
+    }
+
+    /// <summary>The players of the draft on no team: signed up, and not on <paramref name="board"/>'s rosters as they are now.</summary>
+    public static async Task<List<int>> BidDraftPoolAsync(this IApplicationDbContext context, BidDraftBoard board, CancellationToken ct = default)
+    {
+        var rostered = board.Teams.SelectMany(t => t.TeamPlayers).Select(p => p.UserID).ToHashSet();
+        var seasonID = board.Draft.SeasonID;
+        return (await context.SeasonSignups.AsNoTracking().Where(s => s.SeasonID == seasonID).Select(s => s.UserID).ToListAsync(ct))
+            .Where(u => !rostered.Contains(u)).ToList();
+    }
+
     /// <summary>Whether <paramref name="userID"/> is a commissioner or sysadmin.</summary>
     public static Task<bool> IsStaffAsync(this IApplicationDbContext context, int userID, CancellationToken ct = default)
         => context.Users.AnyAsync(u => u.Id == userID && u.UserRoles.Any(r => SiteRoles.Staff.Contains(r.Role.Name!)), ct);

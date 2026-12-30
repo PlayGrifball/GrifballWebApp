@@ -85,6 +85,6 @@ public class TeamPlayer : AuditableEntity
         DraftCaptainOrder = DraftCaptainOrder,
         DraftRound = DraftRound,
         DraftPick = DraftPick,
-        WinningBid = WinningBid,
+        // Not what was paid: that was another season's money
     };
 }

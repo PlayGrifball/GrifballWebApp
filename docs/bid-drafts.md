@@ -21,10 +21,14 @@ They are the season's settings (`BidDraft.Rules`), and start as the league ran i
 - **Bidding.** Locking the captains opens it: every player is up at once, and any captain may bid on any of them. The money of a
   captain's highest bids is held until they are beaten.
 - **Places.** A captain keeps the lowest bid for each place they still have to fill, and can't have more highest bids than places.
-- **Pausing.** Unlocking the captains pauses it: no one bids, and the open bids' time starts over once they are locked again. The
-  rules and the values change only then.
-- **The players left.** Once every team is full, or staff end the bidding, the captains pick them in turn for no money: the team
-  with the fewest players first, then the captain who began with the most money, then the captains' order.
+- **Pausing.** Unlocking the captains pauses every open bid, also one whose time runs out in that moment: no one bids, and the open
+  bids' time starts over once the captains are locked again. A bid whose time was up before is sold first. The rules and the values
+  change only while unlocked, and not to what the players bought and the open bids no longer fit. Changing the draft type clears the
+  values and the bids.
+- **The end.** The bidding ends once every team is full, by itself once no bid is open and no team with a place can pay for a player
+  left, or when staff end it (not while a bid is open).
+- **The players left.** After it, the captains pick them in turn for no money: the team with the fewest players first, then the
+  captain who began with the most money, then the captains' order. Staff can't put a player on a team past its places either.
 - **Staff** may bid for a captain, take a bid away, end the bidding and open it again, and still move or remove any pick. A player
   taken off a team is up again, and their price is the captain's to spend again.
 
@@ -32,7 +36,8 @@ They are the season's settings (`BidDraft.Rules`), and start as the league ran i
 
 - The draft board (`/season/{id}/draft`) shows each captain's money, each player's price and the players up, live
   ([Live updates](architecture.md#domain-events-and-live-updates): the draft's topic comes with the bids).
-- On Discord, the draft channel gets the players up, each bid with a button to beat it, and each sale; `/draft` and `/admin draft`
+- On Discord, the draft channel gets the players up, one message a player with their highest bid
+  and a button to beat it (edited as the bids go up), and each sale; `/draft` and `/admin draft`
   do the rest ([Discord commands](discord-commands.md)).
 - The agents' tools: `get_bid_draft`, `place_bid` and staff's ([MCP server](mcp-server.md)).
 - The team page and the season's teams show what each player was bought for (`TeamPlayer.WinningBid`).
@@ -42,4 +47,5 @@ They are the season's settings (`BidDraft.Rules`), and start as the league ran i
 `BidDraft` (Domain, `League`) is the aggregate: the rules, the values, the highest bid on each player still up, and every rule about
 money. A sold player is a pick of their team like any other, with its price, so the money spent is always what the rosters say.
 `BidDraftService` changes it under the season's draft lock (`IDatabaseLocks.LockSeasonRowAsync`), so two bids are weighed one after
-the other, and the `draft-bids` job sells the players whose bid has stood its time ([Background jobs](jobs.md)).
+the other. A player whose bid has stood its time is sold by the `draft-bids` job ([Background jobs](jobs.md)), and before any bid,
+pause or end of the season's draft. Known: each bid pushes the whole board to everyone watching, not only what changed.

@@ -25,6 +25,7 @@ public static class DraftOutbox
 {
     public const string Post = "draft.post";
     public const string OnDeck = "draft.on-deck";
+    public const string Bid = "draft.bid";
 
     /// <summary>The suggested picks' menu: its placeholder, and its index in its pick menus' IDs (the pool's count from 0).</summary>
     public const string SuggestedPlaceholder = "Pick a suggested player";
@@ -42,15 +43,17 @@ public static class DraftOutbox
     public static IServiceCollection AddDraftOutboxHandlers(this IServiceCollection services)
         => services
             .AddOutboxHandler<DraftPostHandler>()
+            .AddOutboxHandler<DraftBidHandler>()
             .AddOutboxHandler<DiscordOnDeckMessages>();
 
     public static Task EnqueuePostAsync(this IOutbox outbox, int seasonId, string content, CancellationToken ct)
         => outbox.EnqueueAsync(Post, new DraftPostPayload(seasonId, content), Group(seasonId), ct);
 
-    public static async Task EnqueuePlayerAddedAsync(this IOutbox outbox, GrifballContext context, TeamService teams, AddPlayerToTeamRequestDto dto, DraftHelperService? helper, CancellationToken ct, int? winningBid = null)
+    public static async Task EnqueuePlayerAddedAsync(this IOutbox outbox, GrifballContext context, TeamService teams, AddPlayerToTeamRequestDto dto, DraftHelperService? helper, CancellationToken ct, int? winningBid = null, bool ended = false)
     {
         await outbox.EnqueuePostAsync(dto.SeasonID, $"{await Name(context, dto.PersonID, ct)} has been added to {await Name(context, dto.CaptainID, ct)}'s team{(winningBid is int price ? $" for {price}" : "")}", ct);
-        await outbox.EnqueueOnDeckAsync(context, teams, dto.SeasonID, helper, ct);
+        if (!ended)
+            await outbox.EnqueueOnDeckAsync(context, teams, dto.SeasonID, helper, ct);
     }
 
     public static async Task EnqueuePlayerRemovedAsync(this IOutbox outbox, GrifballContext context, TeamService teams, RemovePlayerFromTeamRequestDto dto, DraftHelperService? helper, CancellationToken ct)
@@ -65,14 +68,19 @@ public static class DraftOutbox
         await outbox.EnqueueOnDeckAsync(context, teams, dto.SeasonID, helper, ct);
     }
 
-    public static async Task EnqueueLockChangedAsync(this IOutbox outbox, GrifballContext context, TeamService teams, int seasonId, bool locked, DraftHelperService? helper, CancellationToken ct)
+    /// <param name="ended">The bidding of a bid draft ended with the lock (no one could bid), which says what comes next.</param>
+    public static async Task EnqueueLockChangedAsync(this IOutbox outbox, GrifballContext context, TeamService teams, int seasonId, bool locked, DraftHelperService? helper, CancellationToken ct, bool ended = false)
     {
+        var bids = await context.BidDraftBoardAsync(seasonId, ct);
+        // The open bids' time stopped, or started over
+        foreach (var player in bids?.Draft.Players.Where(p => p.HighestBid is not null) ?? [])
+            await outbox.EnqueueBidAsync(seasonId, player.UserID, ct);
         if (locked)
         {
             await outbox.EnqueuePostAsync(seasonId, "Captains are now locked", ct);
-            if (await context.BidDraftBoardAsync(seasonId, ct) is { Stage: BidDraftStage.Bidding })
+            if (bids is { Stage: BidDraftStage.Bidding })
                 await outbox.EnqueuePlayersUpAsync(teams, seasonId, ct);
-            else
+            else if (!ended)
                 await outbox.EnqueueOnDeckAsync(context, teams, seasonId, helper, ct);
         }
         else
@@ -152,17 +160,11 @@ public static class DraftOutbox
         await outbox.EnqueueAsync(OnDeck, new DraftOnDeckPayload(seasonId, messages.Count > 0 ? messages : [new DraftMessage(Completed, [])]), Group(seasonId), ct);
     }
 
-    /// <summary>A new highest bid, when it wins, and a button to beat it. No one is mentioned: there are hundreds in a draft.</summary>
-    public static async Task EnqueueBidAsync(this IOutbox outbox, GrifballContext context, BidPlaced bid, CancellationToken ct)
-    {
-        var player = await PlainName(context, bid.UserID, ct);
-        var ends = bid.Draft.OpenBidOn(bid.UserID)?.EndsAt is { } at ? $", won <t:{new DateTimeOffset(at, TimeSpan.Zero).ToUnixTimeSeconds()}:R> unless someone bids {bid.Draft.LowestBidOn(bid.UserID)} or more" : "";
-        await outbox.EnqueueAsync(OnDeck, new DraftOnDeckPayload(bid.Draft.SeasonID, [new DraftMessage($"{bid.Team.TeamName} bids {bid.Amount} on {player}{ends}", [],
-            [new DraftButton(DiscordButtonContants.DraftBidWithParams(bid.Draft.SeasonID, bid.UserID), "Bid")])]), Group(bid.Draft.SeasonID), ct);
-    }
+    /// <summary>What the bidding on a player has come to (<see cref="DraftBidHandler"/>): one message a player, edited, in a group of its own.</summary>
+    public static Task EnqueueBidAsync(this IOutbox outbox, int seasonId, int userId, CancellationToken ct)
+        => outbox.EnqueueAsync(Bid, new DraftBidPayload(seasonId, userId), BidGroup(seasonId, userId), ct);
 
-    public static async Task EnqueueBidRemovedAsync(this IOutbox outbox, GrifballContext context, BidRemoved removed, CancellationToken ct)
-        => await outbox.EnqueuePostAsync(removed.Draft.SeasonID, $"The bid on {await PlainName(context, removed.UserID, ct)} has been taken away", ct);
+    public static string BidGroup(int seasonId, int userId) => $"draft-bid:{seasonId}:{userId}";
 
     /// <summary>Staff ended the bidding (then who is on deck for the players left), or opened it again.</summary>
     public static async Task EnqueueBiddingEndedAsync(this IOutbox outbox, GrifballContext context, TeamService teams, BidDraft draft, DraftHelperService? helper, CancellationToken ct)
@@ -177,9 +179,6 @@ public static class DraftOutbox
         await outbox.EnqueuePostAsync(draft.SeasonID, "The bidding is over", ct);
         await outbox.EnqueueOnDeckAsync(context, teams, draft.SeasonID, helper, ct);
     }
-
-    private static async Task<string> PlainName(GrifballContext context, int userId, CancellationToken ct)
-        => await context.Users.Where(u => u.Id == userId).Select(User.Named).Select(n => n.Name).FirstOrDefaultAsync(ct) ?? "a player";
 
     private static Task<string> Name(GrifballContext context, int userId, CancellationToken ct) => DiscordMention.ForUser(context, userId, ct);
 }
@@ -217,6 +216,72 @@ public abstract class DraftChannelHandler<TPayload>(IDiscordRestClient discord, 
                 return;
         }
         await Discord.SendMessageAsync(DraftChannel, message, cancellationToken: ct);
+    }
+}
+
+public sealed record DraftBidPayload(int SeasonId, int UserId);
+
+/// <summary>A player's message: <paramref name="Over"/>, they were sold, and a later bid on them gets a new one.</summary>
+public sealed record DraftBidResult(ulong MessageId, bool Over);
+
+/// <summary>
+/// A player's message in the draft channel, saying what the bidding on them has come to: posted at their first bid, then edited with
+/// each change, as the database has it when it is sent. A burst of bids is one edit: only the last queued for the player is sent.
+/// No one is mentioned.
+/// </summary>
+public sealed class DraftBidHandler(IDiscordRestClient discord, IOptions<DiscordOptions> options) : OutboxHandler<DraftBidPayload>
+{
+    public override string Kind => DraftOutbox.Bid;
+
+    // A later one says it all again
+    public override bool DeadLetterSkipsGroup => false;
+
+    protected override async Task<OutboxOutcome> HandleAsync(OutboxMessage message, DraftBidPayload payload, GrifballContext context, CancellationToken ct)
+    {
+        if (await context.Outbox.AnyAsync(m => m.GroupKey == message.GroupKey && m.Sequence > message.Sequence && m.SentAt == null, ct))
+            return OutboxOutcome.Done;
+        var last = GetResult<DraftBidResult>(message)
+            ?? await context.SentResultAsync<DraftBidResult>(DraftOutbox.BidGroup(payload.SeasonId, payload.UserId), DraftOutbox.Bid, ct);
+        var (content, state) = await Read(payload, context, ct);
+        // Nothing was said of them yet, and there is no bid to tell of
+        if (state is not State.Bid && last is null or { Over: true })
+            return OutboxOutcome.Done;
+        var messageId = last is { Over: false } ? last.MessageId : (ulong?)null;
+        var channel = options.Value.DraftChannel;
+        var properties = DiscordOnDeckMessages.Render(content);
+        // An edit keeps what it doesn't name: a player sold has no Bid button
+        properties.Components ??= [];
+        IDiscordRestMessage sent;
+        try
+        {
+            sent = await discord.UpsertMessageAsync(channel, messageId, properties, null, ct);
+        }
+        catch (Exception ex) when (messageId is not null && DiscordPosts.IsNotFound(ex))
+        {
+            sent = await discord.UpsertMessageAsync(channel, null, properties, null, ct);
+        }
+        SetResult(message, new DraftBidResult(sent.Id, state is State.Sold));
+        return OutboxOutcome.Done;
+    }
+
+    private enum State { NoBid, Bid, Sold }
+
+    private static async Task<(DraftMessage Content, State State)> Read(DraftBidPayload payload, GrifballContext context, CancellationToken ct)
+    {
+        var (seasonId, userId) = payload;
+        var name = await context.Users.AsNoTracking().Where(u => u.Id == userId).Select(User.Named).Select(n => n.Name).FirstOrDefaultAsync(ct) ?? "A player";
+        var sold = await context.Teams.Rosters().Where(p => p.Team.SeasonID == seasonId && p.UserID == userId)
+            .Select(p => new { p.Team.TeamName, p.WinningBid }).FirstOrDefaultAsync(ct);
+        if (sold is not null)
+            return (new DraftMessage($"**{name}**: {(sold.WinningBid is int price ? $"sold to {sold.TeamName} for {price}" : $"picked by {sold.TeamName}")}", []), State.Sold);
+
+        var draft = await context.BidDrafts.AsNoTracking().Include(d => d.Players.Where(p => p.UserID == userId)).FirstOrDefaultAsync(d => d.SeasonID == seasonId, ct);
+        List<DraftButton> button = [new DraftButton(DiscordButtonContants.DraftBidWithParams(seasonId, userId), "Bid")];
+        if (draft?.OpenBidOn(userId) is not { } bid)
+            return (new DraftMessage($"**{name}**: no bid", [], button), State.NoBid);
+        var team = await context.Teams.AsNoTracking().Where(t => t.TeamID == bid.TeamID).Select(t => t.TeamName).FirstOrDefaultAsync(ct) ?? "a team";
+        var ends = bid.EndsAt is { } at ? $"won <t:{new DateTimeOffset(at, TimeSpan.Zero).ToUnixTimeSeconds()}:R> unless someone bids {draft.LowestBidOn(userId)} or more" : "paused";
+        return (new DraftMessage($"**{name}**: {bid.HighestBid} by {team}, {ends}", [], button), State.Bid);
     }
 }
 

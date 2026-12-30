@@ -209,7 +209,7 @@ public class DiscordModulesRoutingUnitTests : SqliteGrifballContextFixture
             .AddSingleton(new MatchmakingButtonHandler(membership, Substitute.For<IServiceScopeFactory>(), Db, null!, null!, new RecordingLogger<MatchmakingButtonHandler>()))
             .AddSingleton(new SignupButtonHandler(Db, signups, urls))
             .AddSingleton(new MatchmakingStringMenuHandler(Db, null!, null!))
-            .AddSingleton(new BidDraftCommandsHandler(caller, lookups, new GrifballWebApp.Application.Draft.BidDraftService(Db, new GrifballWebApp.Infrastructure.ContextDatabaseLocks(Db), _time), urls))
+            .AddSingleton(new BidDraftCommandsHandler(caller, lookups, new GrifballWebApp.Application.Draft.BidDraftService(Db, new GrifballWebApp.Infrastructure.ContextDatabaseLocks(Db), _time), urls, GrifballWebApp.Infrastructure.Test.HybridCaches.Uncached()))
             .AddSingleton(new DraftStringMenuHandler(Db, teams, new RecordingLogger<DraftStringMenuHandler>()))
             .BuildServiceProvider();
         return _services;

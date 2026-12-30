@@ -1,4 +1,6 @@
 using System.Text.Json;
+using DiscordInterface.Generated;
+using GrifballWebApp.Application.Discord;
 using GrifballWebApp.Application.Draft;
 using GrifballWebApp.Application.Outbox;
 using GrifballWebApp.Application.Teams;
@@ -11,6 +13,7 @@ using GrifballWebApp.Infrastructure.Outbox;
 using GrifballWebApp.Infrastructure.Teams;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using NetCord.Rest;
 using NSubstitute;
@@ -71,7 +74,7 @@ public class BidDraftPostsTests : SqliteContextFixture
     private async Task<List<DraftMessage>> Queued()
     {
         await Context.SaveChangesAsync();
-        var queued = await Context.Outbox.AsNoTracking().OrderBy(m => m.Id).ToListAsync();
+        var queued = await Context.Outbox.AsNoTracking().Where(m => m.Kind != DraftOutbox.Bid).OrderBy(m => m.Id).ToListAsync();
         await Context.Outbox.ExecuteDeleteAsync();
         return [.. queued.SelectMany(m => m.Kind == DraftOutbox.Post
             ? [new DraftMessage(JsonSerializer.Deserialize<DraftPostPayload>(m.Payload, OutboxJson.Options)!.Content, [])]
@@ -92,25 +95,121 @@ public class BidDraftPostsTests : SqliteContextFixture
         }
     }
 
+    private readonly IDiscordRestClient _discord = Substitute.For<IDiscordRestClient>();
+    private readonly List<(ulong? MessageID, MessageProperties Message)> _sent = [];
+    private bool _deleted;
+
+    /// <summary>Sends what waits in <paramref name="player"/>'s group, in order, as the dispatcher does; message 900 is the first made.</summary>
+    private async Task Send(User player)
+    {
+        await Context.SaveChangesAsync();
+        var handler = new DraftBidHandler(_discord, Options.Create(new DiscordOptions { DraftChannel = 333 }));
+        var group = DraftOutbox.BidGroup(_season.SeasonID, player.Id);
+        foreach (var message in await Context.Outbox.Where(m => m.GroupKey == group && m.SentAt == null).OrderBy(m => m.Sequence).ToListAsync())
+        {
+            await handler.HandleAsync(message, Context, CancellationToken.None);
+            (message.Status, message.SentAt) = (OutboxStatus.Sent, DateTime.UtcNow);
+            await Context.SaveChangesAsync();
+        }
+    }
+
+    /// <summary>Discord keeps what is sent in <see cref="_sent"/>; an edit finds its message deleted when <see cref="_deleted"/>.</summary>
+    [SetUp]
+    public void SetUpDiscord()
+        => _discord.UpsertMessageAsync(Arg.Any<ulong>(), Arg.Any<ulong?>(), Arg.Any<MessageProperties>(), Arg.Any<RestRequestProperties>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                if (_deleted && call.ArgAt<ulong?>(1) is not null)
+                    throw new RestException(System.Net.HttpStatusCode.NotFound, "Not Found", new RestError(10008, "Unknown Message", null));
+                _sent.Add((call.ArgAt<ulong?>(1), call.ArgAt<MessageProperties>(2)));
+                var message = Substitute.For<IDiscordRestMessage>();
+                message.Id.Returns(call.ArgAt<ulong?>(1) ?? 900UL + (ulong)_sent.Count(s => s.MessageID is null) - 1);
+                return message;
+            });
+
+    private Task Tell(User player) => new ContextOutbox(Context).EnqueueBidAsync(_season.SeasonID, player.Id, CancellationToken.None);
+
     [Test]
-    public async Task ABid_IsTold_WithAButtonToBeatIt_AndTakenAwayToo()
+    public async Task APlayersBids_AreOneMessage_EditedAsTheyGoUp_ABurstOnce_UntilTheyAreSold()
+    {
+        var ends = _time.GetUtcNow().AddMinutes(5).ToUnixTimeSeconds();
+        await Bid(_capA, _ace, 100);
+        await Tell(_ace);
+        await Send(_ace);
+        await Bid(_capB, _ace, 110);
+        await Tell(_ace);
+        await Context.SaveChangesAsync();
+        await Bid(_capA, _ace, 120);
+        await Tell(_ace);
+        await Send(_ace);
+        _time.Advance(TimeSpan.FromMinutes(5));
+        await Bids().SellDueAsync();
+        await Tell(_ace);
+        await Send(_ace);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(_sent.Select(s => s.MessageID), Is.EqualTo(new List<ulong?> { null, 900, 900 }));
+            Assert.That(_sent.Select(s => s.Message.Content), Is.EqualTo(new List<string?>
+            {
+                $"**Ace**: 100 by CapA's Team, won <t:{ends}:R> unless someone bids 110 or more",
+                $"**Ace**: 120 by CapA's Team, won <t:{ends}:R> unless someone bids 130 or more",
+                "**Ace**: sold to CapA's Team for 120",
+            }));
+            Assert.That(_sent.Select(s => s.Message.Components!.Count()), Is.EqualTo(new List<int> { 1, 1, 0 }), "No Bid button once sold");
+        }
+    }
+
+    [Test]
+    public async Task ABidTakenAway_OrPaused_EditsItsMessage_AndABidNeverToldOfPostsNothing()
+    {
+        await Tell(_bee);
+        await Send(_bee);
+        await Bid(_capA, _ace, 100);
+        await Tell(_ace);
+        await Send(_ace);
+        await Teams().LockCaptains(_season.SeasonID, @lock: false);
+        await Posts().Handle(new CaptainsLockChanged(await Context.Seasons.SingleAsync()), Commit, CancellationToken.None);
+        await Send(_ace);
+        await Bids().RemoveBidAsync(_season.SeasonID, _ace.Id);
+        await Tell(_ace);
+        _deleted = true;
+        await Send(_ace);
+
+        Assert.That(_sent.Select(s => (s.MessageID, s.Message.Content)), Is.EqualTo(new List<(ulong?, string?)>
+        {
+            (null, _sent[0].Message.Content), (900, "**Ace**: 100 by CapA's Team, paused"), (null, "**Ace**: no bid"),
+        }), "Deleted since, it is posted again");
+    }
+
+    [Test]
+    public async Task EachBidAndSale_QueuesThePlayersMessage()
     {
         await Bid(_capA, _ace, 100);
         var (team, draft) = await Read(_capA);
-        await Context.Outbox.ExecuteDeleteAsync();
 
         await Posts().Handle(new BidPlaced(draft, team, _ace.Id, 100, _capA.Id), Commit, CancellationToken.None);
         await Posts().Handle(new BidRemoved(draft, _ace.Id), Commit, CancellationToken.None);
+        await Posts().Handle(new PlayerDrafted(team, _ace.Id, 1, _capA.Id, 100), Commit, CancellationToken.None);
+        await Context.SaveChangesAsync();
 
-        var queued = await Queued();
-        var rendered = DiscordOnDeckMessages.Render(queued[0]);
-        using (Assert.EnterMultipleScope())
-        {
-            Assert.That(queued[0].Content, Is.EqualTo($"CapA's Team bids 100 on Ace, won <t:{_time.GetUtcNow().AddMinutes(5).ToUnixTimeSeconds()}:R> unless someone bids 110 or more"));
-            Assert.That(queued[0].Buttons, Is.EqualTo(new[] { new DraftButton($"draftbid:{_season.SeasonID}:{_ace.Id}", "Bid") }));
-            Assert.That(rendered.Components!.OfType<ActionRowProperties>().Count(), Is.EqualTo(1));
-            Assert.That(queued[1].Content, Is.EqualTo("The bid on Ace has been taken away"));
-        }
+        Assert.That(await Context.Outbox.CountAsync(m => m.Kind == DraftOutbox.Bid), Is.EqualTo(3));
+    }
+
+    [Test]
+    public async Task TheBiddingEndingWithTheLastSale_SaysOnceWhatComesNext()
+    {
+        await Bid(_capA, _ace, 10);
+        await Bid(_capB, _bee, 10);
+        _time.Advance(TimeSpan.FromMinutes(5));
+        await Bids().SellDueAsync();
+        var (team, draft) = await Read(_capB);
+        IDomainEvent[] commit = [new PlayerDrafted(team, _bee.Id, 1, _capB.Id, 10), new BiddingEndedChanged(draft)];
+
+        await Posts().Handle((PlayerDrafted)commit[0], commit, CancellationToken.None);
+        await Posts().Handle((BiddingEndedChanged)commit[1], commit, CancellationToken.None);
+
+        Assert.That((await Queued()).Select(m => m.Content), Is.EqualTo(new List<string?> { "Bee has been added to CapB's team for 10", "The bidding is over", "Draft has been completed" }));
     }
 
     [Test]

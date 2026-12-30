@@ -7,6 +7,7 @@ using GrifballWebApp.Application.Seasons;
 using GrifballWebApp.Domain.League;
 using GrifballWebApp.Infrastructure.Discord;
 using GrifballWebApp.Server.Extensions;
+using Microsoft.Extensions.Caching.Hybrid;
 using NetCord.Rest;
 using NetCord.Services.ApplicationCommands;
 
@@ -33,9 +34,14 @@ public class BidDraftCommandsHandler
     private readonly CommandLookups _lookups;
     private readonly BidDraftService _bids;
     private readonly UrlService _urls;
+    private readonly HybridCache _cache;
 
-    public BidDraftCommandsHandler(DiscordCaller caller, CommandLookups lookups, BidDraftService bids, UrlService urls)
+    /// <summary>How long an option's choices use the board they have: each letter typed asks again.</summary>
+    private static readonly HybridCacheEntryOptions ForAFewSeconds = new() { Expiration = TimeSpan.FromSeconds(5), LocalCacheExpiration = TimeSpan.FromSeconds(5) };
+
+    public BidDraftCommandsHandler(DiscordCaller caller, CommandLookups lookups, BidDraftService bids, UrlService urls, HybridCache cache)
     {
+        _cache = cache;
         _caller = caller;
         _lookups = lookups;
         _bids = bids;
@@ -127,8 +133,8 @@ public class BidDraftCommandsHandler
     {
         if (await _caller.RequireBeforeResponding(context, DiscordCaller.Roles.Anyone) is null)
             return;
-        var player = (await _bids.BoardAsync(seasonID))?.Players.Find(p => p.PersonID == playerID && !p.IsCaptain);
-        if (player is null)
+        // Only this player: Discord gives a form three seconds to open
+        if (await _bids.PlayerUpAsync(seasonID, playerID) is not { } player)
         {
             await context.EphemeralResponse("The bidding on this player is over.");
             return;
@@ -221,9 +227,10 @@ public class BidDraftCommandsHandler
     /// <summary>The players (or captains) of the next draft's board whose name has <paramref name="input"/>, for an option's choices.</summary>
     public async Task<List<ApplicationCommandOptionChoiceProperties>> Choices(string? input, ulong discordUserID, bool captains)
     {
-        if (await _lookups.Season(null, SeasonPurpose.Upcoming, await _caller.Viewer(discordUserID)) is not int id || await _bids.BoardAsync(id) is not { } board)
+        if (await _lookups.Season(null, SeasonPurpose.Upcoming, await _caller.Viewer(discordUserID)) is not int id)
             return [];
-        return [.. board.Players
+        var players = await _cache.GetOrCreateAsync($"bid-draft-choices:{id}", async ct => (await _bids.BoardAsync(id, ct))?.Players ?? [], ForAFewSeconds);
+        return [.. players
             .Where(p => (!captains || p.IsCaptain) && p.Name.Contains((input ?? "").Trim(), StringComparison.OrdinalIgnoreCase))
             .Take(25)
             .Select(p => new ApplicationCommandOptionChoiceProperties(

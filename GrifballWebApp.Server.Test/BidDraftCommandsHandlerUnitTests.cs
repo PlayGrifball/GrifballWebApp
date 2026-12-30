@@ -36,7 +36,7 @@ public class BidDraftCommandsHandlerUnitTests : SqliteGrifballContextFixture
     private SeasonService Seasons() => new(Db, new SeasonStatsService(Db), Visibility());
     private BidDraftService Bids() => new(Db, new ContextDatabaseLocks(Db));
     private TeamService Teams() => new(Db, new ContextDatabaseLocks(Db));
-    private BidDraftCommandsHandler Handler() => new(new DiscordCaller(Db), new CommandLookups(Db, Seasons(), new XboxAccountService(Db), Visibility()), Bids(), Urls());
+    private BidDraftCommandsHandler Handler() => new(new DiscordCaller(Db), new CommandLookups(Db, Seasons(), new XboxAccountService(Db), Visibility()), Bids(), Urls(), GrifballWebApp.Infrastructure.Test.HybridCaches.Uncached());
 
     /// <summary>The Winter season, to start, with captains CapA and CapB and players Ace and Bee; a bid draft unless told otherwise.</summary>
     private async Task Seed(bool byBids = true, bool locked = true)

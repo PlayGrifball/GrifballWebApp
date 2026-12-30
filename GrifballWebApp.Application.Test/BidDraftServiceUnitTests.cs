@@ -163,7 +163,9 @@ internal sealed class BidDraftServiceUnitTests : ApplicationDbContextTests
             Assert.That(await Refusal(() => Bid(CapB, P2, 10, by: CapA)), Does.StartWith("You cannot bid on behalf of another captain"));
             Assert.That(await Refusal(() => Bid(P2, P3, 10, by: Staff)), Is.EqualTo("Team not found"));
             _time.Advance(TimeSpan.FromMinutes(5));
-            Assert.That(await Refusal(() => Bid(CapB, P1, 200)), Is.EqualTo("The bidding on this player is over"));
+            // Sold at once: the bid doesn't wait for the job
+            Assert.That(await Refusal(() => Bid(CapB, P1, 200)), Is.EqualTo("This player is already on a team"));
+            Assert.That((await _teams.GetTeams(SeasonID))[0].Players.Single().WinningBid, Is.EqualTo(100));
         }
     }
 
@@ -369,6 +371,138 @@ internal sealed class BidDraftServiceUnitTests : ApplicationDbContextTests
         {
             Assert.That(sold, Is.Zero);
             Assert.That((await Context.BidDrafts.Include(d => d.Players).SingleAsync()).Players, Is.Empty);
+        }
+    }
+
+    [Test]
+    public async Task AStaffPick_OrMove_CantGoPastTheTeamsPlaces()
+    {
+        await StartDraft(teamSize: 2, extraPicks: 0);
+        await Bid(CapA, P1, 100);
+        Task Pick(int captain, int player) => _teams.AddPlayerToTeam(new AddPlayerToTeamRequestDto { SeasonID = SeasonID, CaptainID = captain, PersonID = player }, Staff);
+        var pick = await Refusal(() => Pick(CapA, P2));
+        await Pick(CapB, P2);
+        Context.ChangeTracker.Clear();
+        var move = await Refusal(() => _teams.MovePlayerToTeam(new MovePlayerToTeamRequestDto
+        {
+            SeasonID = SeasonID, PreviousCaptainID = CapB, NewCaptainID = CapA, PersonID = P2, RoundNumber = 1,
+        }));
+
+        const string full = "That team has no place left: its players and open bids fill them all";
+        Assert.That((pick, move), Is.EqualTo((full, full)));
+    }
+
+    [Test]
+    public async Task ChangesThatNoLongerFitWhatWasBought_AreRefused()
+    {
+        await StartDraft();
+        await Bid(CapA, P1, 300);
+        await _teams.LockCaptains(SeasonID, @lock: false);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await Refusal(() => _service.SetSettingsAsync(SeasonID, new DraftSettingsDto { DraftType = DraftType.Bid, Budget = 200 })),
+                Is.EqualTo("What the teams have bought and bid already doesn't fit those settings"));
+            Assert.That(await Refusal(() => _service.SetValuesAsync(SeasonID, [new PlayerValueDto { PersonID = CapA, Value = 400 }])),
+                Is.EqualTo("What has been bought and bid already doesn't fit that value"));
+        }
+    }
+
+    [Test]
+    public async Task TheBidding_EndsByItself_OnceTheLastPlayerIsSold()
+    {
+        await StartDraft();
+        await Bid(CapA, P1, 10);
+        await Bid(CapA, P2, 10);
+        await Bid(CapB, P3, 10);
+        _time.Advance(TimeSpan.FromMinutes(5));
+
+        await _service.SellDueAsync();
+
+        var board = await Board();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((board.Stage, board.BiddingEnded), Is.EqualTo((BidDraftStage.Over, true)));
+            Assert.That(await Refusal(() => _service.EndBiddingAsync(SeasonID, ended: false)), Does.StartWith("No team can bid on a player that is left"));
+        }
+    }
+
+    [Test]
+    public async Task PausingOrEnding_SellsWhatIsDueFirst()
+    {
+        await StartDraft();
+        await Bid(CapA, P1, 100);
+        _time.Advance(TimeSpan.FromMinutes(5));
+        await _teams.LockCaptains(SeasonID, @lock: false);
+        var paused = (await _teams.GetTeams(SeasonID))[0].Players.Count;
+        await _teams.LockCaptains(SeasonID, @lock: true);
+        await Bid(CapB, P2, 100);
+        _time.Advance(TimeSpan.FromMinutes(5));
+
+        await _service.EndBiddingAsync(SeasonID, ended: true);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(paused, Is.EqualTo(1));
+            Assert.That((await _teams.GetTeams(SeasonID))[1].Players.Single().WinningBid, Is.EqualTo(100));
+        }
+    }
+
+    [Test]
+    public async Task OneSeasonThatFails_DoesNotKeepAnotherFromItsSales()
+    {
+        await StartDraft();
+        await Bid(CapA, P1, 100);
+        var bad = Season.Seed(seasonName: "Bad", seasonID: 0);
+        Context.Seasons.Add(bad);
+        await Context.SaveChangesAsync();
+        await _service.SetSettingsAsync(bad.SeasonID, BidSettings());
+        var badTeam = Team.Drafted(bad.SeasonID, "Bad", CapB, 1);
+        Context.Teams.Add(badTeam);
+        await Context.SaveChangesAsync();
+        var badDraft = await Context.BidDrafts.Include(d => d.Players).SingleAsync(d => d.SeasonID == bad.SeasonID);
+        badDraft.Bid(badTeam, [badTeam], P3, 10, _time.GetUtcNow().UtcDateTime);
+        await Context.SaveChangesAsync();
+        _time.Advance(TimeSpan.FromMinutes(5));
+        _locks.LockSeasonRowAsync(bad.SeasonID, Arg.Any<CancellationToken>()).Returns(Task.FromException(new TimeoutException("Down")));
+
+        var failed = await Assert.ThrowsAsync<AggregateException>(() => _service.SellDueAsync());
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(failed!.InnerExceptions.Single().InnerException, Is.InstanceOf<TimeoutException>());
+            Assert.That((await _teams.GetTeams(SeasonID))[0].Players.Single().WinningBid, Is.EqualTo(100));
+        }
+    }
+
+    [Test]
+    public async Task AnotherDraftType_ClearsTheValuesAndTheBids()
+    {
+        await StartDraft();
+        await Bid(CapA, P1, 100);
+        await _teams.LockCaptains(SeasonID, @lock: false);
+        await _service.SetValuesAsync(SeasonID, [new PlayerValueDto { PersonID = CapB, Value = 50 }]);
+
+        await _service.SetSettingsAsync(SeasonID, new DraftSettingsDto { DraftType = DraftType.Snake });
+        await _service.SetSettingsAsync(SeasonID, BidSettings());
+
+        Assert.That((await Board()).Players.Select(p => (p.Value, p.HighestBid)), Is.All.EqualTo(((int?)null, (int?)null)));
+    }
+
+    [Test]
+    public async Task PlayerUp_IsThePlayersNameAndLowestBid_WhileTheyAreOnNoTeam()
+    {
+        var snake = await _service.PlayerUpAsync(SeasonID, P1);
+        await StartDraft();
+        await Bid(CapA, P1, 100);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(snake, Is.Null);
+            Assert.That(await _service.PlayerUpAsync(SeasonID, P1), Is.EqualTo(("User3", 110)));
+            Assert.That(await _service.PlayerUpAsync(SeasonID, P2), Is.EqualTo(("User4", 10)));
+            Assert.That(await _service.PlayerUpAsync(SeasonID, CapA), Is.Null, "On a team");
+            Assert.That(await _service.PlayerUpAsync(SeasonID, NotSignedUp), Is.Null);
         }
     }
 

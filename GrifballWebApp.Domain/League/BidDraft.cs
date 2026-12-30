@@ -103,8 +103,11 @@ public class BidDraft : RaisesDomainEvents
         return player;
     }
 
-    /// <summary>Staff set the rules; refused (unchanged) for one out of its range, or a team that couldn't buy its places at the lowest bid.</summary>
-    public BidDraftResult Change(BidDraftRules rules)
+    /// <summary>
+    /// Staff set the rules; refused (unchanged) for one out of its range, a team that couldn't buy its places at the lowest bid, or
+    /// money and team size that what <paramref name="teams"/> have bought and bid no longer fit.
+    /// </summary>
+    public BidDraftResult Change(BidDraftRules rules, IReadOnlyCollection<Team> teams)
     {
         ArgumentNullException.ThrowIfNull(rules);
         if (rules.Budget is < 0 or > MaxMoney || rules.MinimumBid is < 1 or > MaxMoney || rules.MinimumRaise is < 1 or > MaxMoney
@@ -112,7 +115,13 @@ public class BidDraft : RaisesDomainEvents
             || rules.BidSeconds is < MinBidSeconds or > MaxBidSeconds
             || (long)rules.MinimumBid * (rules.TeamSize - 1) > rules.Budget)
             return BidDraftResult.InvalidRules;
+        var before = Rules;
         Take(rules);
+        if (teams.Any(t => !Fits(t)))
+        {
+            Take(before);
+            return BidDraftResult.DoesNotFit;
+        }
         Raise(new BidDraftRulesChanged(this));
         return BidDraftResult.Done;
     }
@@ -124,17 +133,50 @@ public class BidDraft : RaisesDomainEvents
         => (Budget, TeamSize, MinimumBid, MinimumRaise, BidSeconds, ExtraPicks)
             = (rules.Budget, rules.TeamSize, rules.MinimumBid, rules.MinimumRaise, rules.BidSeconds, rules.ExtraPicks);
 
-    /// <summary>Staff set what <paramref name="userID"/> is worth; null: no value. Refused below 0 or above the budget.</summary>
-    public BidDraftResult SetValue(int userID, int? value)
+    /// <summary>What the team bought and its open bids are within its money and its places.</summary>
+    private bool Fits(Team team)
+    {
+        var money = MoneyOf(team);
+        var bought = team.TeamPlayers.Count(p => p.WinningBid is not null);
+        var bids = BidsOf(team).Count;
+        return money.Spent + money.BidsOut <= money.Budget
+            && (bought == 0 || 1 + bought <= TeamSize)
+            && (bids == 0 || team.TeamPlayers.Count + bids <= TeamSize);
+    }
+
+    /// <summary>
+    /// Staff set what <paramref name="userID"/> is worth; null: no value. Refused below 0 or above the budget, for a captain whose
+    /// purchases and bids would no longer fit their money, and above the highest bid on a player.
+    /// </summary>
+    public BidDraftResult SetValue(int userID, int? value, IReadOnlyCollection<Team> teams)
     {
         if (value < 0 || value > Budget)
             return BidDraftResult.InvalidValue;
-        if (Player(userID)?.Value == value)
+        var before = Player(userID)?.Value;
+        if (before == value)
             return BidDraftResult.Done;
+        if (value > OpenBidOn(userID)?.HighestBid)
+            return BidDraftResult.DoesNotFit;
         PlayerOrNew(userID).Worth(value);
+        if (teams.FirstOrDefault(t => t.IsCaptainedBy(userID)) is { } own && !Fits(own))
+        {
+            PlayerOrNew(userID).Worth(before);
+            DropIfEmpty(userID);
+            return BidDraftResult.DoesNotFit;
+        }
         DropIfEmpty(userID);
         Raise(new PlayerValueChanged(this, userID, value));
         return BidDraftResult.Done;
+    }
+
+    /// <summary>The season is drafted another way now: no values, no bids, the rules kept.</summary>
+    public void Clear()
+    {
+        if (_players.Count == 0 && !BiddingEnded)
+            return;
+        _players.Clear();
+        BiddingEnded = false;
+        Raise(new BidDraftRulesChanged(this));
     }
 
     /// <summary>What staff set <paramref name="userID"/>'s value to; null: nothing.</summary>
@@ -149,6 +191,8 @@ public class BidDraft : RaisesDomainEvents
 
     private static TeamPlayer? CaptainOf(Team team) => team.TeamPlayers.FirstOrDefault(p => team.IsCaptainedBy(p.UserID));
 
+    private List<BidDraftPlayer> BidsOf(Team team) => [.. _players.Where(p => p.HighestBid is not null && p.TeamID == team.TeamID)];
+
     /// <summary><paramref name="team"/>'s money (its roster loaded).</summary>
     public BidMoney MoneyOf(Team team)
     {
@@ -156,7 +200,7 @@ public class BidDraft : RaisesDomainEvents
         var captain = CaptainOf(team);
         var budget = Math.Max(0, Budget - (captain is null ? 0 : ValueOf(captain.UserID) ?? 0));
         var spent = team.TeamPlayers.Sum(p => p.WinningBid ?? 0);
-        var bids = _players.Where(p => p.HighestBid is not null && p.TeamID == team.TeamID).ToList();
+        var bids = BidsOf(team);
         var bidsOut = bids.Sum(p => p.HighestBid!.Value);
         var places = Math.Max(0, TeamSize - team.TeamPlayers.Count - bids.Count);
         // Each other place still costs the lowest bid at least
@@ -208,14 +252,18 @@ public class BidDraft : RaisesDomainEvents
 
     /// <summary>
     /// The highest bid on <paramref name="userID"/> has won at <paramref name="now"/>: they join its team, the price kept on the
-    /// pick. False, nothing changed: no bid on them, it hasn't stood its time, or they are on a team already.
+    /// pick. False, nothing changed: no bid on them, it hasn't stood its time, they are on a team already, or its team has no
+    /// place or not the money any more (staff changed it meanwhile).
     /// </summary>
     public bool Sell(int userID, IReadOnlyCollection<Team> teams, DateTime now)
     {
         if (OpenBidOn(userID) is not { } player || !(player.EndsAt <= now)
             || teams.FirstOrDefault(t => t.TeamID == player.TeamID) is not { } team || teams.Any(t => t.PlayerOf(userID) is not null))
             return false;
-        var price = player.HighestBid;
+        var price = player.HighestBid!.Value;
+        var money = MoneyOf(team);
+        if (team.TeamPlayers.Count >= TeamSize || price > money.Budget - money.Spent)
+            return false;
         player.ClearBid();
         DropIfEmpty(userID);
         return team.Draft(userID, price) is TeamRosterResult.Done;
@@ -255,6 +303,25 @@ public class BidDraft : RaisesDomainEvents
         return BidDraftResult.Done;
     }
 
+    /// <summary>
+    /// The bidding ends by itself once no bid is open and no team can make one: no one of <paramref name="pool"/> (the players on no
+    /// team) is left, or none a team with a place could pay for. True: it ended now.
+    /// </summary>
+    public bool EndIfNoOneCanBid(IReadOnlyCollection<Team> teams, IReadOnlyCollection<int> pool)
+    {
+        if (!IsBidding(teams) || _players.Any(p => p.HighestBid is not null) || AnyoneCanBid(teams, pool))
+            return false;
+        Ended(true);
+        return true;
+    }
+
+    /// <summary>Whether a team with a place to buy can pay for one of <paramref name="pool"/>.</summary>
+    public bool AnyoneCanBid(IReadOnlyCollection<Team> teams, IReadOnlyCollection<int> pool)
+    {
+        var most = teams.Select(MoneyOf).Where(m => m.PlacesLeft > 0).Select(m => m.HighestNextBid).DefaultIfEmpty(0).Max();
+        return pool.Any(u => LowestBidOn(u) <= most);
+    }
+
     /// <summary>Whether the players are still up for bids: staff haven't ended it, and a team has a place to buy.</summary>
     public bool IsBidding(IReadOnlyCollection<Team> teams)
         => !BiddingEnded && teams.Any(t => t.TeamPlayers.Count < TeamSize);
@@ -286,8 +353,15 @@ public class BidDraft : RaisesDomainEvents
     }
 
     /// <summary>
-    /// Whether staff may move a pick bought for <paramref name="price"/> to <paramref name="team"/>: its money must cover it and the
-    /// places it still has to buy.
+    /// Whether <paramref name="team"/> has a place for one more player, its open bids counted: up to the team size while the players
+    /// are up for bids, and its extra picks more once that is over.
+    /// </summary>
+    public bool HasPlace(Team team, IReadOnlyCollection<Team> teams)
+        => team.TeamPlayers.Count + BidsOf(team).Count < (IsBidding(teams) ? TeamSize : TeamSize + ExtraPicks);
+
+    /// <summary>
+    /// Whether <paramref name="team"/>'s money covers a pick bought for <paramref name="price"/> that staff move to it, and the places
+    /// it still has to buy after it.
     /// </summary>
     public bool CanAfford(Team team, int price)
     {
@@ -329,6 +403,8 @@ public enum BidDraftResult
     Done,
     InvalidRules,
     InvalidValue,
+    /// <summary>What teams have bought and bid already no longer fits it.</summary>
+    DoesNotFit,
     /// <summary>Staff ended the bidding, or every team is full.</summary>
     BiddingIsOver,
     /// <summary>The bid on the player has stood its time: they are won.</summary>

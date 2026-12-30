@@ -363,7 +363,7 @@ internal sealed class UserMergeServiceUnitTests : ApplicationDbContextTests
         Context.Seasons.Add(season);
         await Context.SaveChangesAsync();
         var draft = BidDraft.Of(season.SeasonID);
-        draft.SetValue(from.Id, 120);
+        draft.SetValue(from.Id, 120, []);
         Context.BidDrafts.Add(draft);
         await Context.SaveChangesAsync();
 

@@ -253,13 +253,20 @@ public class TeamService
                 throw new TeamServiceException($"It is not your turn to pick: it is {await CaptainName(onDeck, ct)}'s.");
         }
 
+        if (bids is not null && !bids.Draft.HasPlace(team, bids.Teams))
+            throw new TeamServiceException(NoPlace);
+
         // Always added at the end, or round 1 (a player on a team of the season was refused above)
         team.Draft(dto.PersonID);
+        if (bids is not null)
+            await _context.EndIfNoOneCanBidAsync(bids, ct);
 
         // The draft channel hears of it in the same transaction (the event's DraftDiscordPosts, before it commits)
         await _context.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
     }
+
+    private const string NoPlace = "That team has no place left: its players and open bids fill them all";
 
     /// <summary>The name the app shows for <paramref name="team"/>'s captain (gamertag, Discord name or display name).</summary>
     public async Task<string> CaptainName(Team team, CancellationToken ct = default)
@@ -290,6 +297,7 @@ public class TeamService
         var team = await CaptainsTeam(seasonID: dto.SeasonID, captainID: dto.NewCaptainID, ct);
 
         TeamRosterResult result;
+        BidDraftBoard? bids = null;
         // If we are moving between teams
         if (dto.NewCaptainID != dto.PreviousCaptainID)
         {
@@ -298,8 +306,10 @@ public class TeamService
                 throw new TeamServiceException("Player was not on that team");
             if (team is null)
                 throw new TeamServiceException("New team does not exist");
-            if (oldTeam.PlayerOf(dto.PersonID)?.WinningBid is int price
-                && await _context.BidDraftBoardAsync(dto.SeasonID, ct) is { } bids && !bids.Draft.CanAfford(team, price))
+            bids = await _context.BidDraftBoardAsync(dto.SeasonID, ct);
+            if (bids is not null && !bids.Draft.HasPlace(team, bids.Teams))
+                throw new TeamServiceException(NoPlace);
+            if (oldTeam.PlayerOf(dto.PersonID)?.WinningBid is int price && bids?.Draft.CanAfford(team, price) is false)
                 throw new TeamServiceException($"That team can't afford this player, bought for {price}");
 
             // The old team's picks after it move up a round, and it goes in at the round given
@@ -314,6 +324,8 @@ public class TeamService
             throw new TeamServiceException("Round number is out of range");
         if (result is not TeamRosterResult.Done)
             throw new TeamServiceException("Player is not on that team");
+        if (bids is not null)
+            await _context.EndIfNoOneCanBidAsync(bids, ct);
 
         // The draft channel hears of it in the same transaction (the event's DraftDiscordPosts, before it commits)
         await _context.SaveChangesAsync(ct);
@@ -372,6 +384,8 @@ public class TeamService
 
     public async Task LockCaptains(int seasonID, bool @lock, CancellationToken ct = default)
     {
+        // A bid draft's players won by now are sold before it is paused
+        await new BidDraftService(_context, _locks, _time).SellDueAsync(seasonID, ct);
         var season = await _context.Seasons
             .Where(s => s.SeasonID == seasonID)
             .FirstOrDefaultAsync(ct);
@@ -395,6 +409,7 @@ public class TeamService
                 bids.Draft.Resume(_time.GetUtcNow().UtcDateTime);
             else
                 bids.Draft.Pause();
+            await _context.EndIfNoOneCanBidAsync(bids, ct);
             await _context.SaveChangesAsync(ct);
         }
         await transaction.CommitAsync(ct);
