@@ -73,7 +73,7 @@ public class SeasonRulesControllerUnitTests : SqliteGrifballContextFixture
         var first = await staff.Write(season, new SaveSeasonRulesRequest { Content = Text }, CancellationToken.None);
         await staff.Write(season, new SaveSeasonRulesRequest { Content = Text, Version = first.Version }, CancellationToken.None);
 
-        var stale = Assert.ThrowsAsync<SeasonRulesConflictException>(() => staff.Write(season, new SaveSeasonRulesRequest { Content = Text, Version = first.Version }, CancellationToken.None));
+        var stale = await Assert.ThrowsAsync<SeasonRulesConflictException>(() => staff.Write(season, new SaveSeasonRulesRequest { Content = Text, Version = first.Version }, CancellationToken.None));
 
         var problem = GlobalExceptionHandler.Expected(stale!);
         using (Assert.EnterMultipleScope())
