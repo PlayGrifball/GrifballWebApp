@@ -17306,7 +17306,12 @@
             "format": "date-time"
           },
           "leftBecause": {
-            "$ref": "#/components/schemas/RosterLeave"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RosterLeave"
+              }
+            ],
+            "description": "Why the player left: traded, quit the season early, banned or removed by staff. Public: who made the change is the staff audit log's."
           }
         },
         "additionalProperties": false,
