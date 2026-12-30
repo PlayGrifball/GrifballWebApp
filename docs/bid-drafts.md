@@ -48,10 +48,16 @@ They are the season's settings (`BidDraft.Rules`), and start as the league ran i
 - **Search.** A box finds a gamertag among the players listed.
 - **The question.** A bid isn't sent at once: "Bid 120 on Ace?" with Bid and Cancel and what is left afterwards (Enter in the box
   asks, the focus goes to Bid, Escape cancels). The question follows the board: when the bid can no longer be made it says why
-  and Bid is off. After a bid the number in the box is held (see the next point) while the box has the focus.
+  and Bid is off. After a bid the number in the box is held while the box has the focus.
 - **Lead lost.** A captain whose team loses the lead on a player sees a notice at once, wherever they are on the board (announced to
   screen readers): the player, the new bid, the time left, and a button to the player's card. It goes when dismissed or when the
-  team leads again. Not on Discord yet.
+  team leads again. On Discord the bot sends that captain a private message (`DraftOutbidHandler`, outbox kind `draft.outbid`, one
+  group per season, player and captain so it never waits for the draft channel's queue): "You've been outbid on Elite Eli: 350 by
+  Caboose42's Crew", when it is won (a relative time), what they have left, and the same Bid button as the draft channel's message.
+  An edit alerts no one, so each time is a new message and the earlier one for that player is deleted. Once the player is sold, the
+  bid is taken away or the captain leads again, the last message is edited to say so and loses its button. Only the captain
+  outbid; nothing for a bid staff take away, while the draft is paused, or when the bid's time is already up; nothing for a captain
+  with no Discord linked or closed private messages (no retry). In a burst of bids on one player only the newest message queued is sent.
 - **The team's money** (left, places, highest next bid) stays in view while scrolling on a phone.
 - **Before the captains are locked,** staff see what doesn't fit, in numbers ("38 players for 42 places", no captains, captains with
   no value); locking is still allowed.
