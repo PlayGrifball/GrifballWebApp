@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using System.Reflection;
 using GrifballWebApp.Application.Historical.Vods;
 using GrifballWebApp.Application.Seasons;
@@ -112,13 +111,13 @@ public class RosterCommandsAndControllerUnitTests : SqliteGrifballContextFixture
         var commands = new[] { nameof(AdminCommands.Roster.Add), nameof(AdminCommands.Roster.Remove) }
             .Select(name => typeof(AdminCommands.Roster).GetMethod(name)!.GetCustomAttribute<SubSlashCommandAttribute>()!.Description).ToList();
         var tools = new[] { nameof(RosterTools.AddPlayerToRoster), nameof(RosterTools.RemovePlayerFromRoster) }
-            .Select(name => typeof(RosterTools).GetMethod(name)!.GetCustomAttribute<DescriptionAttribute>()!.Description).ToList();
-        var captain = typeof(RosterTools).GetMethod(nameof(RosterTools.ChangeTeamCaptain))!.GetCustomAttribute<DescriptionAttribute>()!.Description;
+            .Select(name => typeof(RosterTools).GetMethod(name)!.GetCustomAttribute<System.ComponentModel.DescriptionAttribute>()!.Description).ToList();
+        var captain = typeof(RosterTools).GetMethod(nameof(RosterTools.ChangeTeamCaptain))!.GetCustomAttribute<System.ComponentModel.DescriptionAttribute>()!.Description;
 
         using (Assert.EnterMultipleScope())
         {
             Assert.That(commands, Has.All.Contain("draft board").And.Contain("for good"));
-            Assert.That(commands, Has.All.Matches<string>(d => d.Length <= 100), "Discord cuts a longer description");
+            Assert.That(commands, Has.All.Matches<string>(d => d is { Length: <= 100 }), "Discord cuts a longer description");
             Assert.That(tools, Has.All.Contain("closes the draft board for good").And.Contain("waiting to be picked"));
             Assert.That(captain, Does.Not.Contain("draft board"), "A change of captain doesn't close it");
         }

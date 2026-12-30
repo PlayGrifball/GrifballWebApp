@@ -406,6 +406,7 @@ test('the team builder shows a draft the live hub pushes with a change, without 
     pool: [alex],
     captainsLocked: true,
     draftOver: false,
+    canReopen: false,
   };
   hub.snapshot(`draft:${SEASON_ID}`, draft);
 
