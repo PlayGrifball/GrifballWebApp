@@ -15,7 +15,7 @@ public class DiscordOptions
     public ulong ReschedulesChannel { get; set; }
     /// <summary>The captains' and staff's own channel, where trades are offered, answered and decided: not a public one, as an
     /// offer isn't. None (0): they aren't posted, only on the site and by /trade.</summary>
-    public ulong TradesChannel { get; set; }
+    public ulong StaffTradesChannel { get; set; }
     /// <summary>Where a newly published blog post is announced; none (0) announces nothing.</summary>
     public ulong BlogChannel { get; set; }
     public ulong LogChannel { get; set; }

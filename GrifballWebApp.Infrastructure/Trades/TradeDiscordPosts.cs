@@ -64,7 +64,7 @@ public sealed class TradeDiscordPosts(GrifballContext context, IOutbox outbox, U
 
     /// <param name="to">Whom the post names (<see cref="DiscordMention.ForUser"/>): mentioned, and nobody else, when their Discord account is linked.</param>
     private Task Post(Trade trade, string content, TradeButtons buttons, string to, CancellationToken ct)
-        => outbox.EnqueueAsync(TradeOutbox.Post, new TradePostPayload(trade.TradeID, content, buttons, Mentioned(to)), TradeOutbox.Group(trade.TradeID), ct);
+        => outbox.EnqueueAsync(TradeOutbox.Post, new TradePostPayload(trade.TradeID, content, buttons), TradeOutbox.Group(trade.TradeID), ct);
 
     private static ulong? Mentioned(string to)
         => to.StartsWith("<@", StringComparison.Ordinal) && ulong.TryParse(to.AsSpan(2, to.Length - 3), CultureInfo.InvariantCulture, out var id) ? id : null;

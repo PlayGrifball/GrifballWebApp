@@ -6,6 +6,7 @@ using GrifballWebApp.Infrastructure.Discord;
 using GrifballWebApp.Infrastructure.Outbox;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NetCord;
 using NetCord.Rest;
@@ -42,14 +43,14 @@ public static class TradeOutbox
 }
 
 /// <summary>A post: its text, its buttons, and the one user (their Discord ID) it may mention; null: nobody.</summary>
-public sealed record TradePostPayload(int TradeId, string Content, TradeButtons Buttons, ulong? Mentions = null);
+public sealed record TradePostPayload(int TradeId, string Content, TradeButtons Buttons, int? ToUserId = null);
 
 /// <summary>The end of a trade's post: its text then, and where the post is for a trade that is gone (else the trade knows).</summary>
 public sealed record TradeClosePayload(int TradeId, string Content, ulong? ChannelId = null, ulong? MessageId = null);
 
 /// <summary>Posts to the captains' and staff's trades channel; none set: nothing, as an offer isn't for a channel others read. On a retry, the post an earlier try made is kept.
 /// One with buttons is kept on the trade, to be ended whenever that is; none is posted for a trade that has moved on already, or is gone.</summary>
-public sealed class TradePostHandler(IDiscordRestClient discord, IOptions<DiscordOptions> options) : OutboxHandler<TradePostPayload>
+public sealed class TradePostHandler(IDiscordRestClient discord, IOptions<DiscordOptions> options, ILogger<TradePostHandler> logger) : OutboxHandler<TradePostPayload>
 {
     public override string Kind => TradeOutbox.Post;
 
@@ -58,7 +59,8 @@ public sealed class TradePostHandler(IDiscordRestClient discord, IOptions<Discor
 
     protected override async Task<OutboxOutcome> HandleAsync(OutboxMessage message, TradePostPayload payload, GrifballContext context, CancellationToken ct)
     {
-        var channel = options.Value.TradesChannel;
+        _ = logger;
+        var channel = options.Value.StaffTradesChannel;
         if (channel is 0)
             return OutboxOutcome.Done;
         var trade = await context.Trades.FirstOrDefaultAsync(t => t.TradeID == payload.TradeId, ct);
@@ -70,7 +72,7 @@ public sealed class TradePostHandler(IDiscordRestClient discord, IOptions<Discor
             Content = payload.Content,
             Components = payload.Buttons is TradeButtons.None ? null : [new ActionRowProperties(Buttons(payload))],
             // Only that one: a team's name or staff's notes may say @everyone
-            AllowedMentions = AllowedMentionsProperties.None.WithAllowedUsers(payload.Mentions is { } user ? [user] : []),
+            AllowedMentions = AllowedMentionsProperties.None,
         }, cancellationToken: ct)).Id;
         if (payload.Buttons is not TradeButtons.None)
             trade?.PostedAs(channel, id);

@@ -13,23 +13,23 @@ using Microsoft.Extensions.Time.Testing;
 using NetCord.Rest;
 using NSubstitute;
 using NSubstitute.ExceptionExtensions;
+using Microsoft.Extensions.Logging.Abstractions;
 using DiscordUser = GrifballWebApp.Domain.Players.DiscordUser;
 using User = GrifballWebApp.Domain.Players.User;
 
 namespace GrifballWebApp.Infrastructure.Test;
 
-/// <summary>A trade's Discord messages (#24): what its events queue, and how the handlers post it with its buttons and end it.</summary>
+/// <summary>A trade's Discord messages (#24): what its events queue, whom they go to (a captain's private messages, or the staff's channel), and how the handlers send them with their buttons and end them.</summary>
 [TestFixture]
 [FixtureLifeCycle(LifeCycle.InstancePerTestCase)]
 [Parallelizable(ParallelScope.All)]
 public class TradeOutboxTests : SqliteContextFixture
 {
-    private const ulong Reschedules = 111UL, Trades = 222UL, PostID = 900UL, BotID = 1UL;
+    private const ulong Reschedules = 111UL, Trades = 222UL, Dm = 333UL, PostID = 900UL, BotID = 1UL;
     private static readonly DateTime Now = new(2026, 2, 1, 20, 0, 0, DateTimeKind.Utc);
     private static readonly string[] AnswerButtons = ["tradeaccept", "tradedecline"];
-    private static readonly ulong[] OnlyTheCaptain = [5001];
     private static readonly string[] Ends = ["Declined.", "Withdrawn.", "Rejected: Too late in the season"];
-    private static readonly string[] AcceptedThenApproved = [TradeOutbox.Close, TradeOutbox.Post, TradeOutbox.Close, TradeOutbox.Post, DraftOutbox.Post];
+    private static readonly string[] AcceptedThenApproved = [TradeOutbox.Close, TradeOutbox.Post, TradeOutbox.Post, TradeOutbox.Close, TradeOutbox.Post, TradeOutbox.Post, DraftOutbox.Post];
     private static readonly string[] DecideButtons = ["tradeapprove", "tradereject"];
 
     private readonly IDiscordRestClient _discord = Substitute.For<IDiscordRestClient>();
@@ -102,21 +102,87 @@ public class TradeOutboxTests : SqliteContextFixture
     };
 
     private TradePostHandler PostHandler(ulong trades = Trades)
-        => new(_discord, Microsoft.Extensions.Options.Options.Create(new DiscordOptions { TradesChannel = trades, ReschedulesChannel = Reschedules }));
+        => new(_discord, Microsoft.Extensions.Options.Options.Create(new DiscordOptions { StaffTradesChannel = trades, ReschedulesChannel = Reschedules }), NullLogger<TradePostHandler>.Instance);
+
+    /// <summary>The queued posts and private messages, in order: whom each is for (null: the staff's channel), its buttons and text.</summary>
+    private async Task<List<(int? To, TradeButtons Buttons, string Content)>> Messages()
+    {
+        await Context.SaveChangesAsync();
+        return [.. (await Context.Outbox.AsNoTracking().Where(m => m.Kind == TradeOutbox.Post).OrderBy(m => m.Id).ToListAsync())
+            .Select(m => JsonSerializer.Deserialize<TradePostPayload>(m.Payload, OutboxJson.Options)!).Select(p => (p.ToUserId, p.Buttons, p.Content))];
+    }
+
+    /// <summary>Private messages open on <see cref="Dm"/>, whoever they are with.</summary>
+    private void OpenDms()
+    {
+        var channel = Substitute.For<IDiscordDMChannel>();
+        channel.Id.Returns(Dm);
+        _discord.GetDMChannelAsync(Arg.Any<ulong>(), Arg.Any<RestRequestProperties>(), Arg.Any<CancellationToken>()).Returns(channel);
+    }
 
     [Test]
-    public async Task AnOffer_AsksTheOtherCaptain_NamingThePlayersWithoutMentioningThem()
+    public async Task AnOffer_IsAPrivateMessage_ToTheOtherCaptain_WithAcceptAndDecline_NamingThePlayersWithoutMentioningThem()
     {
         var trade = await Offered();
 
         await _posts.Handle(new TradeOffered(trade), [], CancellationToken.None);
 
         var (kind, group, content) = (await Queued()).Single();
+        var (to, buttons, _) = (await Messages()).Single();
         using (Assert.EnterMultipleScope())
         {
             Assert.That((kind, group), Is.EqualTo((TradeOutbox.Post, TradeOutbox.Group(trade.TradeID))));
+            Assert.That((to, buttons), Is.EqualTo(((int?)CaptainOf(_blues), TradeButtons.Answer)), "the other captain's, not a channel's");
             Assert.That(content, Does.Contain("Reds offers RedsPlayer").And.Contain("of Blues").And.Contain($"https://grif.test/season/{trade.SeasonID}/trades"));
-            Assert.That(content, Does.EndWith($"<@{6000 + trade.SeasonID}>, do you accept it?"));
+            Assert.That(content, Does.EndWith("Do you accept it?").And.Not.Contain("<@"));
+        }
+    }
+
+    /// <summary>
+    /// Whom a trade's change is told to in a private message: the captain who offered it (but of their own withdrawal), and the one who
+    /// accepted it once something else became of it. Staff's channel has only an accepted trade, for its decision; no message mentions anyone.
+    /// </summary>
+    [TestCase("declined", "offerer")]
+    [TestCase("withdrawn", "")]
+    [TestCase("accepted", "offerer")]
+    [TestCase("accepted withdrawn", "answerer")]
+    [TestCase("accepted rejected", "offerer answerer")]
+    [TestCase("accepted approved", "offerer answerer")]
+    [TestCase("captain", "offerer")]
+    [TestCase("accepted captain", "offerer answerer")]
+    public async Task EachCaptain_IsToldWhatBecameOfTheirTrade_InAPrivateMessage(string steps, string told)
+    {
+        var trade = await Offered();
+        var staff = (await AddUser("Staff")).Id;
+        foreach (var step in steps.Split(' '))
+        {
+            _ = step switch
+            {
+                "declined" => trade.Answer(false, CaptainOf(_blues), _season),
+                "accepted" => trade.Answer(true, CaptainOf(_blues), _season),
+                "withdrawn" => trade.Withdraw(CaptainOf(_reds), Now),
+                "rejected" => trade.Decide(false, staff, null, _season),
+                "approved" => trade.Decide(true, staff, null, _season),
+                _ => Captain(trade),
+            };
+        }
+
+        await _posts.Handle(new TradeChanged(trade), [], CancellationToken.None);
+
+        var messages = await Messages();
+        var names = new Dictionary<int, string> { [CaptainOf(_reds)] = "offerer", [CaptainOf(_blues)] = "answerer" };
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(string.Join(' ', messages.Where(m => m.To is not null).Select(m => names[m.To!.Value])), Is.EqualTo(told));
+            Assert.That(messages.Where(m => m.To is null).Select(m => m.Buttons), Is.EqualTo(steps == "accepted" ? new[] { TradeButtons.Decide } : []), "staff's channel");
+            Assert.That(messages.Where(m => m.To is not null).Select(m => m.Buttons), Has.All.EqualTo(TradeButtons.None));
+            Assert.That(messages.Select(m => m.Content), Has.None.Contain("<@"));
+        }
+
+        static TradeResult Captain(Trade trade)
+        {
+            trade.CaptainReplaced(Now);
+            return TradeResult.Done;
         }
     }
 
@@ -133,11 +199,12 @@ public class TradeOutboxTests : SqliteContextFixture
         using (Assert.EnterMultipleScope())
         {
             Assert.That(queued.Select(q => q.Kind), Is.EqualTo(AcceptedThenApproved));
-            Assert.That(queued[0].Content, Does.EndWith("Accepted by both captains."));
-            Assert.That(queued[1].Content, Does.EndWith("Both captains agree: a commissioner decides it."));
-            Assert.That(queued[2].Content, Does.EndWith("Approved."));
-            Assert.That(queued[3].Content, Is.EqualTo($"<@{5000 + trade.SeasonID}>, your trade #{trade.TradeID}: Approved."));
-            Assert.That(queued[4].Content, Does.Match("^\\*\\*Trade:\\*\\* RedsPlayer\\d+ moves from Reds to Blues, and BluesPlayer\\d+ from Blues to Reds$"));
+            Assert.That(queued[0].Content, Does.EndWith("Accepted by both captains: a commissioner decides it next."));
+            Assert.That(queued[1].Content, Does.EndWith("Both captains agree: a commissioner or sysadmin decides it."));
+            Assert.That(queued[2].Content, Is.EqualTo(queued[0].Content), "the captain who offered it is told");
+            Assert.That(queued[3].Content, Does.EndWith("Approved."));
+            Assert.That((queued[4].Content, queued[5].Content), Is.EqualTo((queued[3].Content, queued[3].Content)), "both captains are told");
+            Assert.That(queued[6].Content, Does.Match("^\\*\\*Trade:\\*\\* RedsPlayer\\d+ moves from Reds to Blues, and BluesPlayer\\d+ from Blues to Reds$"));
         }
     }
 
@@ -145,38 +212,17 @@ public class TradeOutboxTests : SqliteContextFixture
     public async Task ThePost_IsEnded_LongAfterItsOutboxRowIsGone()
     {
         var trade = await Offered();
+        trade.Answer(true, CaptainOf(_blues), _season);
         var posted = Substitute.For<IDiscordRestMessage>();
         posted.Id.Returns(PostID);
         _discord.SendMessageAsync(Trades, Arg.Any<MessageProperties>(), Arg.Any<RestRequestProperties>(), Arg.Any<CancellationToken>()).Returns(posted);
-        await PostHandler().HandleAsync(Message(TradeOutbox.Post, new TradePostPayload(trade.TradeID, "Offer", TradeButtons.Answer)), Context, CancellationToken.None);
+        await PostHandler().HandleAsync(Message(TradeOutbox.Post, new TradePostPayload(trade.TradeID, "Accepted", TradeButtons.Decide)), Context, CancellationToken.None);
         await Context.SaveChangesAsync();
 
         // No outbox row of the post is left: sent ones are cleaned up after a week
         await new TradeCloseHandler(_discord).HandleAsync(Message(TradeOutbox.Close, new TradeClosePayload(trade.TradeID, "Declined.")), Context, CancellationToken.None);
 
         await _discord.Received(1).ModifyMessageAsync(Trades, PostID, Arg.Any<Action<IDiscordMessageOptions>>(), Arg.Any<RestRequestProperties>(), Arg.Any<CancellationToken>());
-    }
-
-    [Test]
-    public async Task TheOfferingCaptain_IsMentioned_WhenTheirTradeMoves()
-    {
-        var mention = $"<@{5000 + _season.Season.SeasonID}>";
-        var declined = await Offered();
-        declined.Answer(false, CaptainOf(_blues), _season);
-        await _posts.Handle(new TradeChanged(declined), [], CancellationToken.None);
-        var accepted = await Offered();
-        accepted.Answer(true, CaptainOf(_blues), _season);
-        await _posts.Handle(new TradeChanged(accepted), [], CancellationToken.None);
-        accepted.Decide(true, (await AddUser("Staff")).Id, null, _season);
-        await _posts.Handle(new TradeChanged(accepted), [], CancellationToken.None);
-
-        var posts = (await Queued()).Where(q => q.Kind == TradeOutbox.Post).Select(q => q.Content).ToList();
-
-        using (Assert.EnterMultipleScope())
-        {
-            Assert.That(posts, Has.Count.EqualTo(3), "declined, accepted, approved");
-            Assert.That(posts, Has.All.Contain(mention));
-        }
     }
 
     [Test]
@@ -216,55 +262,104 @@ public class TradeOutboxTests : SqliteContextFixture
         return sent;
     }
 
-    [TestCase(TradeButtons.Answer)]
-    [TestCase(TradeButtons.Decide)]
-    public async Task ThePost_GoesToTheTradesChannel_WithItsButtons_AndMentionsOneUserAtMost(TradeButtons buttons)
+    [Test]
+    public async Task TheStaffPost_GoesToTheStaffChannel_WithApproveAndReject_MentioningNobody()
     {
         var sent = RecordSent();
         var trade = await Offered();
-        if (buttons is TradeButtons.Decide)
-            trade.Answer(true, CaptainOf(_blues), _season);
+        trade.Answer(true, CaptainOf(_blues), _season);
 
-        var outcome = await PostHandler().HandleAsync(Message(TradeOutbox.Post, new TradePostPayload(trade.TradeID, "Offer by @everyone", buttons, 5001)), Context, CancellationToken.None);
+        var outcome = await PostHandler().HandleAsync(Message(TradeOutbox.Post, new TradePostPayload(trade.TradeID, "Accepted by @everyone", TradeButtons.Decide)), Context, CancellationToken.None);
 
         var row = (ActionRowProperties)sent.Single().Components!.Single();
         var mentions = sent.Single().AllowedMentions!;
         using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome, Is.EqualTo(OutboxOutcome.Done));
-            Assert.That(row.Components.Cast<ButtonProperties>().Select(b => b.CustomId.Split(':')[0]), Is.EqualTo(buttons is TradeButtons.Answer ? AnswerButtons : DecideButtons));
+            Assert.That(row.Components.Cast<ButtonProperties>().Select(b => b.CustomId.Split(':')[0]), Is.EqualTo(DecideButtons));
             Assert.That((trade.DiscordChannelID, trade.DiscordMessageID), Is.EqualTo(((ulong?)Trades, (ulong?)PostID)));
             Assert.That(mentions.Everyone, Is.False);
-            Assert.That(mentions.AllowedUsers, Is.EqualTo(OnlyTheCaptain));
+            Assert.That(mentions.AllowedUsers ?? [], Is.Empty);
             Assert.That(mentions.AllowedRoles ?? [], Is.Empty);
         }
     }
 
-    [Test]
-    public async Task ThePost_ForWhoOfferedIt_HasNoButtons_AndIsNotTheOneToEnd()
+    private List<MessageProperties> RecordSentPrivately()
     {
-        var sent = RecordSent();
+        OpenDms();
+        var sent = new List<MessageProperties>();
+        var posted = Substitute.For<IDiscordRestMessage>();
+        posted.Id.Returns(PostID);
+        _discord.SendMessageAsync(Dm, Arg.Do<MessageProperties>(sent.Add), Arg.Any<RestRequestProperties>(), Arg.Any<CancellationToken>()).Returns(posted);
+        return sent;
+    }
+
+    [Test]
+    public async Task TheOffer_IsSentToTheOtherCaptainsPrivateMessages_WithAcceptAndDecline_AndKeptToBeEnded()
+    {
+        var sent = RecordSentPrivately();
+        var trade = await Offered();
+
+        var outcome = await PostHandler().HandleAsync(Message(TradeOutbox.Post, new TradePostPayload(trade.TradeID, "Offer", TradeButtons.Answer, CaptainOf(_blues))), Context, CancellationToken.None);
+
+        var row = (ActionRowProperties)sent.Single().Components!.Single();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(outcome, Is.EqualTo(OutboxOutcome.Done));
+            await _discord.Received(1).GetDMChannelAsync((ulong)(6000 + trade.SeasonID), Arg.Any<RestRequestProperties>(), Arg.Any<CancellationToken>());
+            Assert.That(row.Components.Cast<ButtonProperties>().Select(b => b.CustomId.Split(':')[0]), Is.EqualTo(AnswerButtons));
+            Assert.That(sent.Single().AllowedMentions!.AllowedUsers ?? [], Is.Empty);
+            Assert.That((trade.DiscordChannelID, trade.DiscordMessageID), Is.EqualTo(((ulong?)Dm, (ulong?)PostID)));
+            await _discord.DidNotReceive().SendMessageAsync(Trades, Arg.Any<MessageProperties>(), Arg.Any<RestRequestProperties>(), Arg.Any<CancellationToken>());
+        }
+    }
+
+    [Test]
+    public async Task WhatCameOfIt_IsAPrivateMessage_WithNoButtons_AndIsNotTheOneToEnd()
+    {
+        var sent = RecordSentPrivately();
         var trade = await Offered();
         trade.Answer(false, CaptainOf(_blues), _season);
 
-        await PostHandler().HandleAsync(Message(TradeOutbox.Post, new TradePostPayload(trade.TradeID, "Declined.", TradeButtons.None)), Context, CancellationToken.None);
+        await PostHandler().HandleAsync(Message(TradeOutbox.Post, new TradePostPayload(trade.TradeID, "Declined.", TradeButtons.None, CaptainOf(_reds))), Context, CancellationToken.None);
 
         using (Assert.EnterMultipleScope())
         {
             Assert.That(sent.Single().Components, Is.Null);
-            Assert.That(sent.Single().AllowedMentions!.AllowedUsers ?? [], Is.Empty);
             Assert.That(trade.DiscordMessageID, Is.Null);
+            await _discord.Received(1).GetDMChannelAsync((ulong)(5000 + trade.SeasonID), Arg.Any<RestRequestProperties>(), Arg.Any<CancellationToken>());
+        }
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task APrivateMessage_ToACaptainWithNoDiscord_OrClosedMessages_IsDone_WithNothingKept(bool linked)
+    {
+        OpenDms();
+        _discord.SendMessageAsync(Dm, Arg.Any<MessageProperties>(), Arg.Any<RestRequestProperties>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new RestException(System.Net.HttpStatusCode.Forbidden, "Forbidden", new RestError(50007, "Cannot send messages to this user", null)));
+        var trade = await Offered();
+        var to = linked ? CaptainOf(_blues) : PlayerOf(_blues);
+
+        var outcome = await PostHandler().HandleAsync(Message(TradeOutbox.Post, new TradePostPayload(trade.TradeID, "Offer", TradeButtons.Answer, to)), Context, CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(outcome, Is.EqualTo(OutboxOutcome.Done), "not retried");
+            Assert.That(trade.DiscordMessageID, Is.Null);
+            await _discord.Received(linked ? 1 : 0).GetDMChannelAsync(Arg.Any<ulong>(), Arg.Any<RestRequestProperties>(), Arg.Any<CancellationToken>());
+            await _discord.DidNotReceive().SendMessageAsync(Trades, Arg.Any<MessageProperties>(), Arg.Any<RestRequestProperties>(), Arg.Any<CancellationToken>());
         }
     }
 
     [Test]
     public async Task ThePost_IsNotSent_WithNoChannel_NorOnceTheTradeMovedOnOrIsGone()
     {
+        OpenDms();
         var trade = await Offered();
-        var offer = Message(TradeOutbox.Post, new TradePostPayload(trade.TradeID, "Offer", TradeButtons.Answer));
-        await PostHandler(0).HandleAsync(offer, Context, CancellationToken.None);
-        trade.Withdraw(CaptainOf(_reds), Now);
-        await PostHandler().HandleAsync(offer, Context, CancellationToken.None);
+        trade.Answer(true, CaptainOf(_blues), _season);
+        await PostHandler(0).HandleAsync(Message(TradeOutbox.Post, new TradePostPayload(trade.TradeID, "Accepted", TradeButtons.Decide)), Context, CancellationToken.None);
+        await PostHandler().HandleAsync(Message(TradeOutbox.Post, new TradePostPayload(trade.TradeID, "Offer", TradeButtons.Answer, CaptainOf(_blues))), Context, CancellationToken.None);
         await PostHandler().HandleAsync(Message(TradeOutbox.Post, new TradePostPayload(999, "Offer", TradeButtons.Decide)), Context, CancellationToken.None);
 
         await _discord.DidNotReceive().SendMessageAsync(Arg.Any<ulong>(), Arg.Any<MessageProperties>(), Arg.Any<RestRequestProperties>(), Arg.Any<CancellationToken>());
@@ -280,13 +375,14 @@ public class TradeOutboxTests : SqliteContextFixture
         posted.Author.Id.Returns(BotID);
         posted.Content.Returns("Offer");
         posted.Id.Returns(PostID);
-        _discord.GetMessagesAsync(Trades, Arg.Any<PaginationProperties<ulong>>(), Arg.Any<RestRequestProperties>()).Returns(_ => new[] { posted }.ToAsyncEnumerable());
+        OpenDms();
+        _discord.GetMessagesAsync(Dm, Arg.Any<PaginationProperties<ulong>>(), Arg.Any<RestRequestProperties>()).Returns(_ => new[] { posted }.ToAsyncEnumerable());
         var trade = await Offered();
         trade.Withdraw(CaptainOf(_reds), Now);
 
-        await PostHandler().HandleAsync(Message(TradeOutbox.Post, new TradePostPayload(trade.TradeID, "Offer", TradeButtons.Answer), attempts: 2), Context, CancellationToken.None);
+        await PostHandler().HandleAsync(Message(TradeOutbox.Post, new TradePostPayload(trade.TradeID, "Offer", TradeButtons.Answer, CaptainOf(_blues)), attempts: 2), Context, CancellationToken.None);
 
-        Assert.That(trade.DiscordMessageID, Is.EqualTo((ulong?)PostID));
+        Assert.That((trade.DiscordChannelID, trade.DiscordMessageID), Is.EqualTo(((ulong?)Dm, (ulong?)PostID)));
         await _discord.DidNotReceive().SendMessageAsync(Arg.Any<ulong>(), Arg.Any<MessageProperties>(), Arg.Any<RestRequestProperties>(), Arg.Any<CancellationToken>());
     }
 
@@ -319,10 +415,11 @@ public class TradeOutboxTests : SqliteContextFixture
         await _posts.Handle(new TradeChanged(trade), [], CancellationToken.None);
         await _posts.Handle(new TradeRemoved(trade), [], CancellationToken.None);
 
-        var (kind, _, content) = (await Queued()).Single();
+        var (kind, _, content) = (await Queued()).First();
         using (Assert.EnterMultipleScope())
         {
             Assert.That(kind, Is.EqualTo(TradeOutbox.Close));
+            Assert.That((await Queued()).Count(q => q.Kind == TradeOutbox.Close), Is.EqualTo(1), "a done one has no post to end");
             Assert.That(content, Does.EndWith("Closed: one of the teams has a new captain, so it needs a new offer."));
         }
     }
