@@ -892,6 +892,13 @@ mssql:
   # Threads one query may use, set on the app's database after the migrations (0: SQL Server's own choice, every core of
   # the node, whatever the CPU limit). 1 suits a CPU limit of 1.
   maxDegreeOfParallelism: 1
+  # MSSQL_MEMORY_LIMIT_MB: the most memory (MB) each SQL Server process may use in total (buffer pool, SQLPAL, other
+  # components), for the standalone server and for every availability group replica. Keep it 10-20% under
+  # resources.limits.memory, which it must stay below (the render refuses a value equal to or above it, or one whose
+  # limit it can't read). At least 2000 (SQL Server on Linux needs 2 GB to start), or 0: SQL Server's own default, 80% of the container's
+  # memory. Read at start: changing it restarts the pod. (The buffer pool's own cap, `max server memory`, is a
+  # separate sp_configure setting that must stay below this.)
+  memoryLimitMB: 0
   image:
     repository: mcr.microsoft.com/mssql/server
     # A major version's channel, pinned by digest so a restart can't upgrade SQL Server: databases

@@ -21,6 +21,9 @@ import { MatchCalendarComponent } from '../matchCalendar/matchCalendar.component
 import { stubSourceButton } from '@shared/testing/stubSourceButton';
 import { TeamSpartansComponent } from '../../../players';
 import { RosterStaffComponent } from './rosterStaff/rosterStaff.component';
+import { Observable, of } from 'rxjs';
+import { SeasonSummaryService } from '../seasonSummary';
+import { SeasonTabsComponent } from '../seasonTabs/seasonTabs.component';
 import { stat } from '../seasonCharts/seasonStat.stub';
 
 /** The season's player stats table (tested on its own): here only what the team page gives it and reads back. */
@@ -50,6 +53,7 @@ describe('TeamComponent', () => {
   let component: TeamComponent;
   let http: HttpTestingController;
   const account = { isLoggedIn: signal(false), isEventOrganizer: signal(false), personID: signal<number | null>(null) };
+  let summary: Observable<unknown>;
 
   const team: TeamDto = {
     teamName: 'Red Team',
@@ -82,6 +86,7 @@ describe('TeamComponent', () => {
     account.isLoggedIn.set(false);
     account.personID.set(null);
     account.isEventOrganizer.set(false);
+    summary = of({ playerStatCount: 12 });
     stubSourceButton(TeamComponent);
     await TestBed.configureTestingModule({
       imports: [TeamComponent],
@@ -92,6 +97,7 @@ describe('TeamComponent', () => {
         // Times show in UTC here, so the expected strings hold on any machine's timezone.
         { provide: DATE_PIPE_DEFAULT_OPTIONS, useValue: { timezone: 'UTC' } },
         { provide: AccountService, useValue: account },
+        { provide: SeasonSummaryService, useValue: { get: () => summary } },
       ]
     })
       .overrideComponent(TeamComponent, { remove: { imports: [SeasonPlayerStatsComponent, VodListComponent, TeamAvailabilityComponent, TeamTradesComponent] }, add: { imports: [StubPlayerStats, StubVodListComponent, StubTeamAvailability, StubTeamTrades] } })
@@ -162,6 +168,13 @@ describe('TeamComponent', () => {
     account.isLoggedIn.set(true);
     fixture.detectChanges();
     expect(editor()!.teamID()).toBe(7);
+  });
+
+  it("hides the Leaderboards tab for a season without player stats", async () => {
+    const tabs = () => fixture.debugElement.query(By.directive(SeasonTabsComponent)).componentInstance as SeasonTabsComponent;
+    summary = of({ playerStatCount: 0 });
+    await load(team, []);
+    expect(tabs().showLeaderboards()).toBeFalse();
   });
 
   it('drops the previous team, and its title, while another loads, and cancels its requests', async () => {

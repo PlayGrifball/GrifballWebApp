@@ -10,13 +10,14 @@ import {
   METRICS,
   rankSeasonStats,
   subLabelOf,
+  teamStintsByUser,
   winPercentOf,
 } from './seasonLeaderboard';
 
 function stat(id: number, gamertag: string, changes: Partial<SeasonPlayerStatDto> = {}): SeasonPlayerStatDto {
   return {
     playerSeasonStatID: id, userID: id + 100, gamertag, teamID: 40, teamName: 'Relentless', stintIndex: 1, isPlayoffs: false,
-    isCombined: false, source: 'Matches', gamesPlayed: 10, wins: 6, losses: 4, goals: 5, kills: 50, deaths: 25, assists: 4,
+    isCombined: false, source: 'Matches', gamesPlayed: 10, gamesWithStats: changes.gamesPlayed ?? 10, stopGames: changes.gamesPlayed ?? 10, wins: 6, losses: 4, goals: 5, kills: 50, deaths: 25, assists: 4,
     kdRatio: 2, kdSpread: 25, carrierKills: 6, sprees: 1, multiKills: 2, exterminations: 0, punches: null, roleNote: null, swordKills: null, tradeNote: null, winPercent: 60,
     grabs: null, battingAverage: null, scoringAverage: null, combinedAverage: null,
     allPhasesBattingAverage: null, allPhasesScoringAverage: null, allPhasesCombinedAverage: null,
@@ -66,6 +67,53 @@ describe('rankSeasonStats', () => {
       ['OneGameWonder', null, 5],
       ['SubThree', null, 2],
     ]);
+  });
+
+  it('divides per-game stats by the games with stats, and stops by the games that record them, as the server does', () => {
+    // 10 GP, 2 decided by vote (no box score); only 5 of the others record carrier stops
+    const [entry] = rankSeasonStats([stat(1, 'Voter', { gamesPlayed: 10, gamesWithStats: 8, stopGames: 5, goals: 8, kills: 16, assists: 4, carrierKills: 10 })], 'goals');
+    expect(formatMetricValue(entry, 'goalsPerGame')).toBe('1.00');
+    expect(formatMetricValue(entry, 'killsPerGame')).toBe('2.00');
+    expect(formatMetricValue(entry, 'assistsPerGame')).toBe('0.50');
+    expect(formatMetricValue(entry, 'stopsPerGame')).toBe('2.00');
+
+    const [none] = rankSeasonStats([stat(2, 'NoStops', { gamesPlayed: 10, gamesWithStats: 10, stopGames: 0, carrierKills: 0 })], 'goals');
+    expect(formatMetricValue(none, 'stopsPerGame')).toBe('-');
+  });
+
+  it("counts each rate's own games toward the 5-game minimum: games with stats, stop games, and for Win % the games played", () => {
+    // 10 GP, but one box score (the rest decided by vote) and one game that records stops
+    const rows = [
+      stat(1, 'Voted', { gamesPlayed: 10, gamesWithStats: 1, stopGames: 1, goals: 5, carrierKills: 3 }),
+      stat(2, 'Steady', { gamesPlayed: 10, goals: 4 }),
+    ];
+    expect(rankSeasonStats(rows, 'goalsPerGame').map(r => [r.row.gamertag, r.rank])).toEqual([['Steady', 1], ['Voted', null]]);
+    expect(rankSeasonStats(rows, 'stopsPerGame').map(r => [r.row.gamertag, r.rank])).toEqual([['Steady', 1], ['Voted', null]]);
+    expect(rankSeasonStats([stat(3, 'Few', { gamesPlayed: 10, gamesWithStats: 10, stopGames: 2, carrierKills: 4 }), rows[1]], 'stopsPerGame').map(r => [r.row.gamertag, r.rank])).toEqual([['Steady', 1], ['Few', null]]);
+    // Win % is over the games played, votes included
+    expect(rankSeasonStats(rows, 'winPercent').map(r => r.rank)).toEqual([1, 1]);
+  });
+
+  it('has no carrier stops for a player whose games never recorded them, not a 0', () => {
+    const none = stat(1, 'NoStops', { stopGames: 0, carrierKills: 0 });
+    const [entry] = rankSeasonStats([none], 'carrierKills');
+    expect(entry.rank).toBeNull();
+    expect(formatMetricValue(entry, 'carrierKills')).toBe('-');
+    expect(rankSeasonStats([none, stat(2, 'Stops', { carrierKills: 0 })], 'carrierKills').map(r => [r.row.gamertag, r.rank])).toEqual([['Stops', 1], ['NoStops', null]]);
+  });
+
+  it("lists a player's teams with the notes of each team's own rows", () => {
+    const stints = teamStintsByUser([
+      stat(1, 'Both', { userID: 7, teamID: 40, teamName: 'Red' }),
+      stat(2, 'Both', { userID: 7, teamID: 41, teamName: 'Blue', roleNote: 'Sub', tradeNote: 'From Red' }),
+      stat(3, 'Both', { userID: 7, teamID: 41, teamName: 'Blue', isPlayoffs: true, roleNote: 'Sub' }),
+      stat(4, 'Free', { userID: 8, teamID: null, teamName: null }),
+    ]);
+    expect(stints.get(7)).toEqual([
+      { teamID: 40, teamName: 'Red', notes: [] },
+      { teamID: 41, teamName: 'Blue', notes: ['From Red', 'Sub'] },
+    ]);
+    expect(stints.get(8)).toEqual([{ teamID: null, teamName: null, notes: ['Sub'] }]);
   });
 
   it('does not apply the 5-game minimum to counting stats like goals', () => {

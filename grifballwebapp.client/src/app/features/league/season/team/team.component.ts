@@ -2,6 +2,9 @@ import { DatePipe } from '@angular/common';
 import { ProfilePictureComponent } from '@shared/profilePicture/profilePicture.component';
 import { TeamShareComponent } from './teamShare/teamShare.component';
 import { ChangeDetectionStrategy, Component, computed, input, inject } from '@angular/core';
+import { rxResource } from '@angular/core/rxjs-interop';
+import { catchError, of } from 'rxjs';
+import { SeasonSummaryService } from '../seasonSummary';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
 import { MatTableModule } from '@angular/material/table';
@@ -74,6 +77,7 @@ export function describeTeam(team: TeamDto): PageDescription {
 export class TeamComponent {
   private readonly store = inject(TeamStore);
   private readonly account = inject(AccountService);
+  private readonly summaries = inject(SeasonSummaryService);
 
   teamID = input.required<number>();
   seasonID = input.required<number>();
@@ -81,6 +85,16 @@ export class TeamComponent {
   readonly calendarPath = computed(() => `teams/${this.teamID()}/calendar.ics`);
 
   readonly team = this.store.team;
+  /** The season's summary, only for whether it has player stats (the Leaderboards tab); none while it loads or if it fails. */
+  private readonly summary = rxResource({
+    params: () => this.seasonID(),
+    stream: ({ params }) => this.summaries.get(params).pipe(catchError(() => of(null))),
+  });
+  /** The Leaderboards tab: hidden for a season without player stats, as on the season pages. */
+  readonly showLeaderboards = computed(() => {
+    const summary = this.summary.hasValue() ? this.summary.value() : null;
+    return summary == null || summary.playerStatCount > 0;
+  });
   readonly teamFirstLoad = this.store.teamFirstLoad;
   readonly matches = this.store.matches;
   /** The matches have loaded: a backfilled or ended season without any says so. */

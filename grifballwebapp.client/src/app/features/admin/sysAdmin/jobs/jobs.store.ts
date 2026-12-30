@@ -6,12 +6,25 @@ import type { JobDto } from '@api/models';
 import { JobsService } from '@api/services/jobs.service';
 import { problemText } from '@shared/errorText';
 import { StoreInput } from '@shared/storeInput';
-import { Observable, repeat } from 'rxjs';
+import { pollQuietly } from '@core/http/backgroundRead';
+import { Observable } from 'rxjs';
 import { JobKey } from '../../api/jobs';
 import { resourceView, ResourceView } from '@shared/resourceView';
 
 /** How often the jobs (and the chosen job's runs) are read again. */
 export const JOBS_POLL_MS = 10000;
+
+/** Whether the next read of a resource is its automatic retry after an error (a background read), not the user's. */
+class AutomaticRetry {
+  pending = false;
+
+  /** True once for a retry that was marked. */
+  take(): boolean {
+    const was = this.pending;
+    this.pending = false;
+    return was;
+  }
+}
 
 /** An interval in seconds in words: "10 s", "5 min", "1 h 30 min", "1 day". */
 export function intervalText(seconds: number | null): string {
@@ -38,8 +51,10 @@ export class JobsStore {
   readonly selectedKey = new StoreInput<JobKey | null>();
 
   /** Read every few seconds, and again after each action (keeping what's shown meanwhile). */
+  private readonly overviewRetry = new AutomaticRetry();
+  private readonly historyRetry = new AutomaticRetry();
   private readonly overview = resourceView(rxResource({
-    stream: () => this.api.getJobs().pipe(repeat({ delay: JOBS_POLL_MS })),
+    stream: () => pollQuietly(context => this.api.getJobs(undefined, context), JOBS_POLL_MS, () => this.overviewRetry.take()),
   }), null);
   readonly jobs = computed<JobDto[]>(() => this.overview.value()?.jobs ?? []);
   readonly nodes = computed(() => this.overview.value()?.nodes ?? []);
@@ -52,7 +67,7 @@ export class JobsStore {
 
   private readonly history = resourceView(rxResource({
     params: () => this.selectedKey.value() ?? undefined,
-    stream: ({ params }) => this.api.getJobHistory({ group: params.group, name: params.name, take: 50 }).pipe(repeat({ delay: JOBS_POLL_MS })),
+    stream: ({ params }) => pollQuietly(context => this.api.getJobHistory({ group: params.group, name: params.name, take: 50 }, context), JOBS_POLL_MS, () => this.historyRetry.take()),
   }), null);
   /** The chosen job's last runs; null until they are read. */
   readonly runs = this.history.value;
@@ -63,8 +78,8 @@ export class JobsStore {
   readonly busy = this._busy.asReadonly();
 
   constructor() {
-    this.readAgainAfterAnError(this.overview);
-    this.readAgainAfterAnError(this.history);
+    this.readAgainAfterAnError(this.overview, this.overviewRetry);
+    this.readAgainAfterAnError(this.history, this.historyRetry);
   }
 
   run(job: JobDto): void {
@@ -89,11 +104,15 @@ export class JobsStore {
   }
 
   /** A failed read ends its polling (repeat only reads again after a success): read again a poll later, so one blip doesn't leave the page stale until it's reloaded. */
-  private readAgainAfterAnError<T>(resource: ResourceView<T>): void {
+  private readAgainAfterAnError<T>(resource: ResourceView<T>, retry: AutomaticRetry): void {
     effect(onCleanup => {
       if (!resource.failed())
         return;
-      const timeout = setTimeout(() => resource.reload(), JOBS_POLL_MS);
+      const timeout = setTimeout(() => {
+        // Nobody asked for this read: its failure raises no notice
+        retry.pending = true;
+        resource.reload();
+      }, JOBS_POLL_MS);
       onCleanup(() => clearTimeout(timeout));
     });
   }
