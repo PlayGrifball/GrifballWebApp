@@ -76,16 +76,31 @@
           </td>
           @if (showTeam()) {
             <td>
-              @if (p.teamID) {
-                <a class="hud-text-link" [routerLink]="['/season', seasonID(), 'team', p.teamID]">{{p.teamName}}</a>
+              @if (showRank()) {
+                <!-- A row per player: each of their teams, with its own notes -->
+                @for (team of stintsByUser().get(p.userID); track team.teamID ?? 'none'; let last = $last) {
+                  @if (team.teamID) {
+                    <a class="hud-text-link" [routerLink]="['/season', seasonID(), 'team', team.teamID]">{{team.teamName}}</a>
+                  } @else {
+                    <span class="hud-muted">No team</span>
+                  }
+                  @for (note of team.notes; track note) {
+                    <span class="stats-note">{{note}}</span>
+                  }
+                  @if (!last) { · }
+                }
               } @else {
-                <span class="hud-muted">No team</span>
-              }
-              @if (p.tradeNote) {
-                <span class="stats-note">{{p.tradeNote}}</span>
-              }
-              @if (entry.subLabel) {
-                <span class="stats-note">{{entry.subLabel}}</span>
+                @if (p.teamID) {
+                  <a class="hud-text-link" [routerLink]="['/season', seasonID(), 'team', p.teamID]">{{p.teamName}}</a>
+                } @else {
+                  <span class="hud-muted">No team</span>
+                }
+                @if (p.tradeNote) {
+                  <span class="stats-note">{{p.tradeNote}}</span>
+                }
+                @if (entry.subLabel) {
+                  <span class="stats-note">{{entry.subLabel}}</span>
+                }
               }
             </td>
           }
@@ -107,6 +122,6 @@
   }
 </div>
 @if (hasUnrankedRateRows()) {
-  <p class="hud-muted stats-rate-note">Minimum 5 games played to rank on rate stats. Players under 5 GP are listed unranked at the bottom.</p>
+  <p class="hud-muted stats-rate-note">Minimum 5 games with stats to rank on rate stats (5 games that record carrier stops for Stops/G, 5 games played for Win %). Players under that are listed unranked at the bottom.</p>
 }
 }

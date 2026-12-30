@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import type { MatchBlendDto } from '@api/models';
+import { BACKGROUND_READ } from '@core/http/backgroundRead';
 import { MatchBlendComponent } from './matchBlend.component';
 import { BLEND_POLL_MS } from './matchBlend.store';
 
@@ -43,7 +44,9 @@ describe('MatchBlendComponent', () => {
   const button = (text: string) => [...el.querySelectorAll('button')].find(b => b.textContent?.includes(text))!;
 
   it('offers to have the file made, follows it, and hands it over once it is there', async () => {
-    http.expectOne(URL).flush(blend());
+    const first = http.expectOne(URL);
+    expect(first.request.context.get(BACKGROUND_READ)).toBeFalse();
+    first.flush(blend());
     await settle();
     button('Get this match for Blender').click();
     http.expectOne({ url: URL, method: 'POST' }).flush(blend({ state: 'Queued' }));
@@ -52,7 +55,9 @@ describe('MatchBlendComponent', () => {
     expect(el.querySelector('button')).toBeNull();
 
     jasmine.clock().tick(BLEND_POLL_MS);
-    http.expectOne(URL).flush(blend({ state: 'Running', progress: 40, progressMessage: 'Building the Blender file' }));
+    const timed = http.expectOne(URL);
+    expect(timed.request.context.get(BACKGROUND_READ)).toBeTrue();
+    timed.flush(blend({ state: 'Running', progress: 40, progressMessage: 'Building the Blender file' }));
     await settle();
     expect(el.textContent).toContain('Building the Blender file');
     expect(el.querySelector('progress')!.value).toBe(40);

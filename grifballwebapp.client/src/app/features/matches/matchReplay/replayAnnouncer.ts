@@ -1,12 +1,12 @@
+import { ballSpeedAt } from './replayBall';
 import { Replay, scoreAt } from './replayFile';
 import { carriersKilled, goalsOf } from './replayGoals';
 
 /**
  * What the announcer says of a match and to whom. EXACT: the lines, what each is said of and who hears it are Grifball's own mode script's (its
  * Forge nodes, the same in every version of the mode the league has played), and a medal's line is the game's for that medal. INFERRED, as the
- * film does not say it: that a ball let go of by someone alive was thrown (the script says so of one faster than 50 feet a second), and that a
- * ball that is back without a goal was reset. Left out: "Rejection", as the film does not show a ball hit in the air, and what is said in the
- * map's intro, which is over when a replay starts.
+ * film does not say it: that a ball that is back without a goal was reset; and in the file of an older decoder, which has no flight of the ball, that
+ * one let go of by someone alive was thrown. Left out: what is said in the map's intro, which is over when a replay starts.
  */
 export interface Line {
   tick: number,
@@ -16,8 +16,11 @@ export interface Line {
   to: 'all' | { team: number } | { player: number },
 }
 
-/** The script looks how fast a ball let go of flies this many seconds after. */
+/** The script looks how fast a ball let go of flies this many seconds after: faster than this, in feet a second, it was thrown. */
 const LOOKS_AFTER = 0.2;
+const THROWN = 50;
+/** A ball struck out of the air with a hammer while it flew faster than that is a rejection, said this many seconds after. */
+const REJECTION_AFTER = 0.3;
 /** So near in ticks, a goal and the end of the carry that made it are the same moment. */
 const SAME = 5;
 /** One goal more wins a match of rounds: the script has it for the league's nine rounds at most. */
@@ -35,8 +38,10 @@ function ballLines(replay: Replay, teamOf: (player: number) => number | null, go
     lines.push(...teams.map((team): Line => ({ tick: from, sound: team === mine ? 'sayWeHaveBall' : 'sayBallTaken', to: { team } })));
     // (in a goal the mode takes the ball from its carrier, and at the end of the film nobody let go of it)
     if (to >= replay.end || goals.some(goal => goal.player === player && Math.abs(goal.tick - to) <= SAME)) continue;
+    const looks = to + LOOKS_AFTER * replay.tickRate, loose = replay.loose.find(l => l.from >= to && l.from <= looks), speed = loose ? ballSpeedAt(loose, looks) : null;
     const died = replay.kills.some(kill => kill.victim === player && Math.abs(kill.tick - to) <= 2);
-    lines.push({ tick: to + LOOKS_AFTER * replay.tickRate, sound: died ? 'sayBallDropped' : 'sayBallThrown', to: 'all' });
+    const thrown = speed === null ? !died : speed * replay.tickRate > THROWN;
+    lines.push({ tick: looks, sound: thrown ? 'sayBallThrown' : 'sayBallDropped', to: 'all' });
   }
   replay.loose.slice(1).forEach(({ from }, i) => {
     const lay = replay.loose[i].from;
@@ -67,6 +72,7 @@ export function linesOf(replay: Replay): Line[] {
   const goals = goalsOf(replay);
   return [
     ...scoreLines(replay, teamOf, goals), ...ballLines(replay, teamOf, goals),
+    ...replay.strikes.filter(({ speed }) => speed > THROWN).map(({ tick }): Line => ({ tick: tick + REJECTION_AFTER * replay.tickRate, sound: 'sayRejection', to: 'all' })),
     ...carriersKilled(replay).map(({ tick, player }): Line => ({ tick, sound: 'sayCarrierKill', to: { player } })),
     ...replay.medals.map(({ tick, player, medal }): Line => ({ tick, sound: `medal${medal}`, to: { player } })),
   ].sort((a, b) => a.tick - b.tick);

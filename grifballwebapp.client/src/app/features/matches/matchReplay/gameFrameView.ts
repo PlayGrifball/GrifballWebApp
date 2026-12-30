@@ -64,8 +64,15 @@ export function frameView(THREE: Three, scene: Scene) {
     return !holds;
   };
 
+  let hidden: Object3D | null = null;
+
   const walk = (part: Object3D, layers: Object3D['layers']) => {
     if (!part.visible) return;
+    if (part === hidden) {
+      // Not seen, but it stands there: its lights shine
+      part.traverseVisible(light => { if ((light as unknown as Part).isLight && light.layers.test(layers)) listed.push(light); });
+      return;
+    }
     const drawn = part as unknown as Part;
     if (drawn.isBone && isBare(part)) return;
     if (drawn.skeleton) poseOnce(drawn.skeleton);
@@ -95,6 +102,8 @@ export function frameView(THREE: Three, scene: Scene) {
     scene: seen,
     /** Bones are read again from now on: to be called once a frame, before anything is drawn. */
     next() { frame++; },
+    /** Leaves something out of what the camera sees, all of it but its lights, until told otherwise. The sun's maps still have it. */
+    hide(part: Object3D | null) { hidden = part; },
     /** Lists what `camera` sees and runs `draw`, which draws `scene` (this one's). */
     see<T>(camera: Camera, draw: () => T): T {
       frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);

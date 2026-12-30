@@ -80,6 +80,10 @@ public class SeasonPlayerStatDto
     /// <summary>Matches (totaled from the season's games) or Recorded (season totals stored, e.g. a historical sheet's).</summary>
     public string Source { get; set; } = "";
     public int GamesPlayed { get; set; }
+    /// <summary>Of GamesPlayed, the games with a box score (not decided by a vote): what a stat per game is over.</summary>
+    public int GamesWithStats { get; set; }
+    /// <summary>Of GamesWithStats, the games that record carrier stops: what Stops / Game is over.</summary>
+    public int StopGames { get; set; }
     public int Wins { get; set; }
     public int Losses { get; set; }
     public decimal? WinPercent { get; set; }
@@ -130,6 +134,8 @@ public class SeasonPlayerStatDto
         IsCombined = line.IsCombined,
         Source = line.FromMatches ? "Matches" : "Recorded",
         GamesPlayed = line.GamesPlayed,
+        GamesWithStats = line.GamesWithStats,
+        StopGames = line.RecordsCarrierKills ? line.GamesWithStats : 0,
         Wins = line.Wins,
         Losses = line.Losses,
         WinPercent = line.WinPercent,

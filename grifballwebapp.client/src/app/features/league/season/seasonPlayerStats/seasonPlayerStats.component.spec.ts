@@ -8,7 +8,7 @@ import type { SeasonPlayerStatDto } from '@api/models';
 function stat(id: number, gamertag: string, changes: Partial<SeasonPlayerStatDto> = {}): SeasonPlayerStatDto {
   return {
     playerSeasonStatID: id, userID: id + 100, gamertag, teamID: 40, teamName: 'Relentless', stintIndex: 1, isPlayoffs: false,
-    isCombined: false, source: 'Manual', gamesPlayed: 10, wins: 7, losses: 3, goals: 5, kills: 50, deaths: 25, assists: 4,
+    isCombined: false, source: 'Manual', gamesPlayed: 10, gamesWithStats: changes.gamesPlayed ?? 10, stopGames: changes.gamesPlayed ?? 10, wins: 7, losses: 3, goals: 5, kills: 50, deaths: 25, assists: 4,
     kdRatio: 2, kdSpread: 25, carrierKills: 6, sprees: 1, multiKills: 2, exterminations: 0, punches: null, roleNote: null, swordKills: null, tradeNote: null, winPercent: null,
     grabs: null, battingAverage: null, scoringAverage: null, combinedAverage: null,
     allPhasesBattingAverage: null, allPhasesScoringAverage: null, allPhasesCombinedAverage: null,
@@ -272,7 +272,45 @@ describe('SeasonPlayerStatsComponent', () => {
       expect(players()).toEqual(['Starter', 'SubStar']);
       const ranks = Array.from(el().querySelectorAll('tbody tr')).map(r => r.querySelector('td')!.textContent!.trim());
       expect(ranks).toEqual(['1', '-Unranked']);
-      expect(el().querySelector('.stats-rate-note')!.textContent).toContain('Minimum 5 games played');
+      expect(el().querySelector('.stats-rate-note')!.textContent).toContain('Minimum 5 games with stats');
+    });
+
+    it("ranks a traded player over every team, as the leaderboard cards do, in a phase and under All", async () => {
+      await loadLeaderboard([
+        stat(1, 'Traded', { userID: 201, teamID: 40, teamName: 'Red', goals: 5, kills: 20, deaths: 10, gamesPlayed: 3 }),
+        stat(2, 'Traded', { userID: 201, teamID: 41, teamName: 'Blue', stintIndex: 2, goals: 5, kills: 20, deaths: 10, gamesPlayed: 4 }),
+        stat(3, 'Steady', { userID: 202, teamID: 42, teamName: 'Green', goals: 8, kills: 20, deaths: 20, kdRatio: 1, gamesPlayed: 6 }),
+      ]);
+      fixture.componentInstance.setMetric('kdRatio');
+      fixture.detectChanges();
+
+      // 3 GP + 4 GP = 7 GP clears the 5 GP rate minimum: a row, ranked first, not two unranked ones
+      expect(players()).toEqual(['Traded', 'Steady']);
+      const ranks = () => Array.from(el().querySelectorAll('tbody tr')).map(r => r.querySelector('td')!.textContent!.trim());
+      expect(ranks()).toEqual(['1', '2']);
+
+      fixture.componentInstance.phase.set('regular');
+      fixture.detectChanges();
+      expect(players()).toEqual(['Traded', 'Steady']);
+      expect(ranks()).toEqual(['1', '2']);
+    });
+
+    it("finds a traded player by any of their teams, and lists each team with its own note", async () => {
+      await loadLeaderboard([
+        stat(1, 'Traded', { userID: 201, teamID: 40, teamName: 'Red', goals: 5, gamesPlayed: 3 }),
+        stat(2, 'Traded', { userID: 201, teamID: 41, teamName: 'Blue', stintIndex: 2, goals: 5, gamesPlayed: 4, roleNote: 'Sub' }),
+        stat(3, 'Steady', { userID: 202, teamID: 42, teamName: 'Green', goals: 8, gamesPlayed: 6 }),
+      ]);
+      const teamCell = () => el().querySelector('tbody tr td:nth-child(3)')!.textContent!.replace(/\s+/g, ' ').trim();
+      expect(teamCell()).toMatch(/^Red · Blue\s*Sub$/);
+
+      const input = el().querySelector<HTMLInputElement>('input[type=search]')!;
+      for (const [query, found] of [['red', ['Traded']], ['blue', ['Traded']], ['green', ['Steady']]] as const) {
+        input.value = query;
+        input.dispatchEvent(new Event('input'));
+        fixture.detectChanges();
+        expect(players()).toEqual([...found]);
+      }
     });
 
     it('filters columns via the preset dropdown while keeping the ranked metric column visible', async () => {

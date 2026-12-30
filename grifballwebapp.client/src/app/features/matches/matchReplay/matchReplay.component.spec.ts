@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatchReplayComponent, seatsMs } from './matchReplay.component';
 import { REPLAY_SCENE, ReplayScene } from './replayScene';
+import { ownLights } from './gameOwnLight';
 import { readReplay } from './replayFile';
 import { sampleReplayFile } from './replayFile.testing';
 import { feedLine } from './replayEvents';
@@ -52,7 +53,7 @@ describe('MatchReplayComponent', () => {
             await whenMade;
             if (noScene) throw new Error('no WebGL');
             sceneCourts.push(court);
-            const scene = jasmine.createSpyObj<ReplayScene>('ReplayScene', ['show', 'score', 'look', 'flight', 'shot', 'film', 'drawUnseen', 'names', 'spartan', 'court', 'plainCourt', 'outlines', 'animations', 'ballModel', 'thruster', 'arms', 'firstPersonAnimations', 'dispose']);
+            const scene = jasmine.createSpyObj<ReplayScene>('ReplayScene', ['show', 'score', 'look', 'flight', 'shot', 'film', 'drawUnseen', 'onDrawn', 'names', 'spartan', 'court', 'plainCourt', 'outlines', 'animations', 'ballModel', 'thruster', 'arms', 'firstPersonAnimations', 'hideMap', 'light', 'handles', 'bend', 'posed', 'unpose', 'dispose']);
             scene.arms.and.resolveTo(true);
             scene.firstPersonAnimations.and.resolveTo(true);
             scene.animations.and.callFake(() => whenClips ?? Promise.resolve(true));
@@ -309,7 +310,7 @@ describe('MatchReplayComponent', () => {
     // Ana alone is alive at 0:12, and the ball lies where she left it
     const [moments, ball] = scenes[0].show.calls.mostRecent().args;
     expect(moments.map(m => m.player.name)).toEqual(['Ana']);
-    expect(ball).toEqual({ x: 100, y: 0 });
+    expect(ball).toEqual({ x: 100, y: 0, z: null, turn: null });
     expect(scenes[0].look).toHaveBeenCalledWith('orbit', null);
     expect(scenes[0].score.calls.mostRecent().args[0]).toEqual([1, 0]);
     // The flat view's own options are not offered here
@@ -704,6 +705,41 @@ describe('MatchReplayComponent', () => {
     fixture.detectChanges();
     expect(scenes[0].court).toHaveBeenCalledTimes(2);
     expect(JSON.parse(localStorage.getItem(THEATER_STORAGE_KEY)!)).toEqual({ map: 'real', outlines: true, events: 'goals', sound: false });
+  });
+
+  it('leaves the map out of the picture without letting go of it, and lights it as asked', async () => {
+    fixture.componentRef.setInput('courtModel', '/api/maps/a/b/court-model');
+    await load();
+    await toTheater();
+    expect(scenes[0].hideMap.calls.mostRecent().args).toEqual([false]);
+    expect(scenes[0].light.calls.mostRecent().args).toEqual([null]);
+
+    button('No map').click();
+    button('Night').click();
+    fixture.detectChanges();
+    expect(scenes[0].hideMap.calls.mostRecent().args).toEqual([true]);
+    expect(scenes[0].light.calls.mostRecent().args).toEqual([ownLights.night]);
+    expect(scenes[0].court).toHaveBeenCalledTimes(1);
+    expect(element().querySelector('app-replay-light input')).not.toBeNull();
+
+    button('Plain court').click();
+    fixture.detectChanges();
+    expect(scenes[0].light.calls.mostRecent().args).toEqual([null]);
+    expect(element().querySelector('app-replay-light')).toBeNull();
+  });
+
+  it('has the dots to pose a Spartan while the film stands', async () => {
+    await load();
+    await toTheater();
+    scenes[0].handles.and.returnValue([]);
+    button('Pose a Spartan').click();
+    fixture.detectChanges();
+    expect(element().querySelector('app-replay-posing')).not.toBeNull();
+    expect(pressed('Follow')).toBe('true');
+    playback.togglePlay();
+    fixture.detectChanges();
+    expect(element().querySelector('app-replay-posing')).toBeNull();
+    playback.togglePlay();
   });
 
   it('starts on the plain court, never asking for the real one, when the visitor chose it last time', async () => {

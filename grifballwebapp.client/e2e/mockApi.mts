@@ -479,6 +479,8 @@ const profileStats = (userID: number, gamertag: string | null): ProfileStatsDto 
       isCombined: false,
       source: 'Calculated',
       gamesPlayed: 10,
+      gamesWithStats: 10,
+      stopGames: 10,
       wins: 8,
       losses: 2,
       winPercent: 80,
@@ -555,7 +557,7 @@ const historicalSeason = seasonInfo(5, { seasonName: 'Summer League 2010', start
 const historicalTeams: [number, string, number, number][] = [[41, 'Relentless', 9, 1], [42, 'Benchwarmers', 5, 5], [43, 'Truthless and the Truthlessettes', 1, 9]];
 const historicalStat = (id: number, gamertag: string, teamID: number, goals: number, isPlayoffs = false): SeasonPlayerStatDto => ({
   playerSeasonStatID: id, userID: 500 + id, gamertag, teamID, teamName: historicalTeams.find(t => t[0] === teamID)![1],
-  tradeNote: null, roleNote: null, stintIndex: 1, isPlayoffs, isCombined: false, source: 'Manual', gamesPlayed: 10, wins: 6, losses: 4,
+  tradeNote: null, roleNote: null, stintIndex: 1, isPlayoffs, isCombined: false, source: 'Manual', gamesPlayed: 10, gamesWithStats: 10, stopGames: 10, wins: 6, losses: 4,
   winPercent: 60, goals, kills: 60 + goals, deaths: 40, assists: 5, kdRatio: 1.5, kdSpread: 20 + goals, carrierKills: 4, sprees: 2,
   multiKills: 3, exterminations: 0, punches: null, swordKills: null, grabs: null, battingAverage: null, scoringAverage: null, combinedAverage: null,
   allPhasesBattingAverage: null, allPhasesScoringAverage: null, allPhasesCombinedAverage: null,
@@ -1026,7 +1028,7 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
     '/api/me/spartan': answer('getMySpartan', noSpartan),
     '/api/me/theme': answer('getMyTheme', null),
     // The providers the login and register pages offer
-    '/api/external-logins/providers': answer('getExternalProviders', [{ name: 'Discord', displayName: 'Discord' }]),
+    '/api/external-logins/providers': answer('getExternalProviders', [{ name: 'Discord', displayName: 'Discord' }, { name: 'Xbox', displayName: 'Xbox' }]),
     '/api/me/external-logins': answer('getMyExternalLogins', { hasPassword: true, logins: [{ loginProvider: 'Discord', providerKey: '81234567890123456', providerDisplayName: 'Discord', isMain: true, canBeMain: false }], providers: [{ name: 'Discord', displayName: 'Discord' }] }),
     '/api/me/xbox-verification': answer('getMyXboxVerification', { offered: true, discordOffered: true, gamertag: null }),
     '/api/seasons/13/signups/mine': answer('getSignup', null),

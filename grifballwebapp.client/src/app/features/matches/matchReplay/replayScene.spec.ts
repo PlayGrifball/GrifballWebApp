@@ -12,6 +12,7 @@ import { DIFFUSE_GLSL, DIFFUSE_CHUNK, DIFFUSE_PATCH } from './gameDiffuse';
 import { castMoving, HIDDEN_LAYER, SHADOW_BIAS_TEXELS, texelOf } from './gameShadowKeep';
 import { joinShapes } from './gameWhole';
 import { GAME_DISTANCE } from './gameLights';
+import { ownLights } from './gameOwnLight';
 import { GRAZING_GLSL, GRAZING_PATCH } from './gameReflections';
 import { VOLUME_AFTER_FRAMES, VOLUME_CHUNK } from './gameReflectionVolume';
 import { coatedTriangle, fakeAnisotropy, fakeGpu, fakeGraphics, FakeGraphics, skipHeavyGraphics, solidTriangle, triangle, triangleWith, webgl, texturedTriangle } from '@shared/testing/spartanModels';
@@ -191,6 +192,25 @@ describe('createReplayScene', () => {
     scene.dispose();
   });
 
+  it('has a loose ball where the film has it in the air, and tells of each picture it has drawn', async () => {
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics), drawn = jasmine.createSpy('drawn');
+    scene.show([], { x: 100, y: 20, z: replay.floor + 10, turn: [0, 0, 0, 1] }, 1500);
+    const ball = named('ball');
+    expect(ball.visible).toBeTrue();
+    expect(ball.position.toArray().map(v => +v.toFixed(4))).toEqual([100, 10, -20].map(v => +(v * metersPerFoot).toFixed(4)));
+    // The plain court has its floor
+    scene.show([], { x: 100, y: 20, z: replay.floor - 10, turn: null }, 1510);
+    expect(ball.position.y).toBeGreaterThan(0);
+
+    scene.onDrawn(drawn);
+    draw();
+    draw();
+    scene.onDrawn(null);
+    draw();
+    expect(drawn).toHaveBeenCalledTimes(2);
+    scene.dispose();
+  });
+
   it('looks straight down on the court from the top, and back from the side again', async () => {
     const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
     const side = draw().camera.position.clone();
@@ -311,6 +331,75 @@ describe('createReplayScene', () => {
     scene.look('orbit', 0);
     expect(ana.visible).toBeTrue();
     expect(draw().camera.fov).toBe(45);
+    scene.dispose();
+  });
+
+  it('hangs a camera from the watched Spartan\'s head, in the visor or behind the helmet, their name out of its way', async () => {
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+    const tag = () => named('player-0').getObjectByName('name-tag')!.visible;
+    scene.show(momentsAt(replay, 1200), null);
+    // A figure without a Spartan is looked through at its eyes, and seen from behind
+    scene.look('visor', 0);
+    expect(draw().camera.position.y).toBeCloseTo(eyeHeight, 6);
+    scene.look('helmet', 0);
+    expect(draw().camera.position.toArray().map(v => +v.toFixed(3))).toEqual(chaseShot([0, 0, 0], named('player-0').rotation.y, null).position.map(v => +v.toFixed(3)));
+
+    expect(await scene.spartan(0, skeletonModel(triangle))).toBeTrue();
+    scene.show(momentsAt(replay, 1200), null);
+    const ana = named('player-0'), head = ana.getObjectByName('b_head')!;
+    const ahead = () => {
+      const { camera } = draw();
+      const way = camera.position.clone().sub(head.getWorldPosition(camera.position.clone()));
+      return way.x * Math.cos(ana.rotation.y) - way.z * Math.sin(ana.rotation.y);
+    };
+    expect(ahead()).toBeLessThan(-0.4);
+    expect([ana.visible, tag()]).toEqual([true, false]);
+    scene.look('visor', 0);
+    expect(ahead()).toBeGreaterThan(0.1);
+    expect(draw().camera.fov).toBeCloseTo(eyeFieldOfView(800 / 450), 6);
+    scene.show(momentsAt(replay, 1200), null);
+    expect(tag()).toBeFalse();
+    scene.look('orbit', 0);
+    expect(tag()).toBeTrue();
+    scene.dispose();
+  });
+
+  it('gives a Spartan\'s handles where the picture has them, and holds the pose they are dragged to at its moment', async () => {
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), graphics);
+    const hand = () => scene.handles(0).find(({ handle }) => handle === 'leftHand')!;
+    scene.look('follow', 0);
+    scene.show(momentsAt(replay, 1000), null, 1000);
+    draw();
+    // A figure has none
+    expect(scene.handles(0)).toEqual([]);
+    scene.bend(0, 'leftHand', 10, 10, false);
+    expect(await scene.spartan(0, skeletonModel(triangle))).toBeTrue();
+    scene.show(momentsAt(replay, 1000), null, 1000);
+    draw();
+    const before = hand();
+    expect(scene.handles(0)).toHaveSize(11);
+    expect(scene.posed(0)).toBeFalse();
+
+    scene.bend(0, 'leftHand', 8, -12, false);
+    expect(hand().x - before.x).toBeCloseTo(8 / 800, 4);
+    expect(hand().y - before.y).toBeCloseTo(-12 / 450, 4);
+    expect(scene.posed(0)).toBeTrue();
+    // The film moved on: its own pose; back there, the one made
+    const posed = hand();
+    scene.show(momentsAt(replay, 1100), null, 1100);
+    expect(scene.posed(0)).toBeFalse();
+    scene.show(momentsAt(replay, 1000), null, 1000);
+    draw();
+    expect(hand().y).toBeCloseTo(posed.y, 4);
+    scene.unpose(0);
+    expect(hand().y).toBeCloseTo(before.y, 4);
+    scene.bend(0, 'leftHand', 8, -12, false);
+    scene.unpose();
+    expect(scene.posed(0)).toBeFalse();
+    expect(hand().y).toBeCloseTo(before.y, 4);
+    // Bo is down
+    scene.show(momentsAt(replay, 1300), null, 1300);
+    expect(scene.handles(1)).toEqual([]);
     scene.dispose();
   });
 
@@ -1879,6 +1968,59 @@ describe('with the game\'s own clips', () => {
     expect(uniforms['gameVolumeOn'].value).toBe(0);
     expect(uniforms['gameVolumeMap'].value).toBeNull();
     expect(draw(0).scene.environment).toBe(room);
+    scene.dispose();
+  });
+
+  it('lights the court by the visitor\'s own light, the next court too, its cubemap drawn again once the light is left alone', async () => {
+    spyOnProperty(window, 'innerWidth').and.returnValue(1600);
+    mirrors = true;
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), targets());
+    const file = withEnvironment({ ...gameSkyEnvironment, reflectionVolumes: [slab] });
+    expect(await scene.court(file)).toBeTrue();
+    for (let frame = 0; frame <= VOLUME_AFTER_FRAMES; frame++) draw();
+    expect(skyLights).toHaveSize(2);
+    const height = () => { const { x, y, z } = sunOf().position; return y / Math.hypot(x, y, z); };
+    const [game, bright] = [height(), sunOf().intensity];
+
+    scene.light({ ...ownLights.sunset, sun: 0.5 });
+    expect(height()).toBeLessThan(game - 0.2);
+    expect(sunOf().intensity).toBeCloseTo(bright / 2, 6);
+    for (let frame = 0; frame < 10; frame++) draw();
+    expect(skyLights).toHaveSize(2);
+    for (let frame = 0; frame < 15; frame++) draw();
+    expect(skyLights).toHaveSize(3);
+    expect([skyLights[1].dispose.calls.count(), skyLights[2].dispose.calls.count()]).toEqual([1, 0]);
+
+    expect(await scene.court(file)).toBeTrue();
+    expect(sunOf().intensity).toBeCloseTo(bright / 2, 6);
+    scene.light(null);
+    expect(height()).toBeCloseTo(game, 6);
+    expect(sunOf().intensity).toBeCloseTo(bright, 6);
+    // A court without the game's sky keeps its own light
+    expect(await scene.court(triangle)).toBeTrue();
+    scene.light(ownLights.night);
+    expect(sunOf().intensity).toBeCloseTo(0.9, 6);
+    scene.dispose();
+  });
+
+  it('leaves the map out of the picture when asked, and draws it again after', async () => {
+    let drawn: string[] = [];
+    const listing: FakeGraphics['graphics'] = async (THREE, canvas) => {
+      const made = await graphics(THREE, canvas);
+      return { ...made, renderer: { ...made.renderer, render: (shown, camera) => { drawn = (shown as Object3D).children.map(child => child.name); made.renderer.render(shown, camera); } } };
+    };
+    const gltf = JSON.parse(atob(triangle.split(',')[1]));
+    gltf.nodes[0] = { ...gltf.nodes[0], name: 'wall', translation: [0, replay.floor * metersPerFoot, 0] };
+    const scene = await createReplayScene(sized(), replay, null, colors, none, log(), listing);
+    expect(await scene.court('data:model/gltf+json;base64,' + btoa(JSON.stringify(gltf)))).toBeTrue();
+    draw();
+    expect(drawn).toContain('wall');
+    scene.hideMap(true);
+    draw();
+    expect(drawn).not.toContain('wall');
+    scene.hideMap(false);
+    draw();
+    expect(drawn).toContain('wall');
     scene.dispose();
   });
 

@@ -7,6 +7,7 @@ import { BackupService } from '@api/services/backup.service';
 import { errorText } from '@shared/errorText';
 import { StoreInput } from '@shared/storeInput';
 import { resourceView } from '@shared/resourceView';
+import { backgroundRead } from '@core/http/backgroundRead';
 import { AppLog } from '@core/telemetry/appLog';
 
 export type BackupFormat = 'sqlite' | 'postgres' | 'sqlserver' | 'bak' | 'dump';
@@ -66,8 +67,9 @@ export class DatabaseBackupStore {
   }
 
   /** The last export's status; again shortly while it runs. */
-  loadExportStatus(): void {
-    this.backup.backupExportStatus().subscribe({
+  /** `background`: the poll's own read, which raises no notice. */
+  loadExportStatus(background = false): void {
+    this.backup.backupExportStatus(undefined, background ? backgroundRead() : undefined).subscribe({
       next: status => this.followExport(status),
       error: r => this.log.error('Database backup: failed to read the export status', r),
     });
@@ -91,11 +93,11 @@ export class DatabaseBackupStore {
   }
 
   /** The chosen format's backup being made, or the last one; again shortly while one is made. */
-  loadDownloadStatus(): void {
+  loadDownloadStatus(background = false): void {
     const format = this.format.value();
     if (!format)
       return;
-    this.backup.backupDownloadStatus({ format }).subscribe({
+    this.backup.backupDownloadStatus({ format }, background ? backgroundRead() : undefined).subscribe({
       next: status => this.followDownload(status),
       error: r => {
         this.log.error('Database backup: failed to read the backup status', r);
@@ -131,7 +133,7 @@ export class DatabaseBackupStore {
     this._exportStatus.set(status);
     clearTimeout(this.pollTimer);
     if (status.state === 'Running')
-      this.pollTimer = setTimeout(() => this.loadExportStatus(), BACKUP_POLL_MS);
+      this.pollTimer = setTimeout(() => this.loadExportStatus(true), BACKUP_POLL_MS);
   }
 
   private followDownload(status: DownloadStatus): void {
@@ -143,7 +145,7 @@ export class DatabaseBackupStore {
     if (status.state === 'Running' || status.runningFormat) {
       // Made in the background, since a large one takes longer than a proxy waits for a response.
       this._making.set(true);
-      this.downloadTimer = setTimeout(() => this.loadDownloadStatus(), BACKUP_POLL_MS);
+      this.downloadTimer = setTimeout(() => this.loadDownloadStatus(true), BACKUP_POLL_MS);
       return;
     }
     this._making.set(false);

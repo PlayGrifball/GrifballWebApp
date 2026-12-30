@@ -71,7 +71,8 @@ export class PasswordResetComponent implements OnInit {
         this.snackBar.open('Password reset successfully! You can now log in with your new password.', 'Close', {
           duration: 5000
         });
-        this.router.navigate(['/login']);
+        // To the form the new password is for
+        this.router.navigate(['/login'], { queryParams: { method: 'password' } });
       },
       error: (error) => {
         const errorMessage = errorText(error, error.status === 400 ? 'Invalid or expired reset link' : 'Failed to reset password');

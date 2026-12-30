@@ -22,6 +22,21 @@ describe('replayAnnouncer', () => {
       [1700, 'sayBallTaken', one], [1700, 'sayWeHaveBall', two]]);
   });
 
+  it('says that a ball was thrown by how fast it flies a moment after, whoever let go of it', () => {
+    // 1.5 feet a tick is 90 a second; a third of that is under the 50 the script asks for
+    const flight = (from: number, steps: number) => ({ from, at: [0, 0], path: { t: [from, 60], x: [0, steps], y: [0, 0], z: [0, 0] } });
+    const let_go = (steps: number, kills: ReplayFile['kills'] = []) => said(linesOf(played({ ball: { carries: [[0, 700, 800]], loose: [flight(801, steps)] }, kills }))).at(-1);
+    expect(let_go(1800)).toEqual([812, 'sayBallThrown', 'all']);
+    expect(let_go(600)).toEqual([812, 'sayBallDropped', 'all']);
+    // Thrown as they died: it flies all the same
+    expect(let_go(1800, [{ tick: 800, victim: 0 }])).toEqual([812, 'sayBallThrown', 'all']);
+  });
+
+  it('says a rejection to all when a ball that flew fast was struck out of the air', () => {
+    const lines = linesOf(played({ ball: { carries: [], loose: [], strikes: [[900, 1, 61], [700, 0, 50], [800, 0, 38]] } }));
+    expect(said(lines)).toEqual([[918, 'sayRejection', 'all']]);
+  });
+
   it('says that the ball was put back when nobody had it in between', () => {
     const loose = [[600, 700], [800, 1000], [1000, 1100], [1300, 1400]].map(([from, to]) => ({ from, to, at: [0, 0] }));
     const lines = linesOf(played({ ball: { carries: [[0, 700, 799]], loose }, score: { teams: [[1200, 1, 1]], rounds: [] } }));

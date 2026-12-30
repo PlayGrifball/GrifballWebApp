@@ -100,7 +100,7 @@ describe('ReplayStageComponent', () => {
     canvas().focus();
     expect((await key('Space')).defaultPrevented).toBeTrue();
     expect(playback.playing()).toBeTrue();
-    expect((await key('KeyP')).defaultPrevented).toBeFalse();
+    expect((await key('KeyT')).defaultPrevented).toBeFalse();
     // Held, it asks once
     await key('Space', { repeat: true });
     expect(playback.playing()).toBeTrue();
@@ -109,7 +109,7 @@ describe('ReplayStageComponent', () => {
   it('sets a camera point and records with a key, and leaves the mouse alone when a clip takes the free camera', async () => {
     const shot: CameraShot = { position: [0, 1, 0], target: [0, 1, 1] };
     const clips = TestBed.inject(ReplayClips);
-    clips.stage.set({ scene: { shot: () => shot, film: () => undefined, drawUnseen: () => undefined }, canvas: document.createElement('canvas') });
+    clips.stage.set({ scene: { shot: () => shot, film: () => undefined, drawUnseen: () => undefined, onDrawn: () => undefined }, canvas: document.createElement('canvas') });
     playback.view.set('3d');
     await full();
     await key('KeyK');

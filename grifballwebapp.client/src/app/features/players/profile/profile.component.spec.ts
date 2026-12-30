@@ -420,6 +420,8 @@ describe('ProfileComponent', () => {
           isCombined: false,
           source: 'Manual',
           gamesPlayed: 14,
+          gamesWithStats: 14,
+          stopGames: 14,
           wins: 12,
           losses: 2,
           winPercent: 85.7,

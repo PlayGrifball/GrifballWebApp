@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { MatchReplayStore } from './matchReplay.store';
 import { readReplay } from './replayFile';
 import { sampleReplayFile } from './replayFile.testing';
+import { ReplayMedalFeed } from './replayMedalFeed';
 import { ReplayMedalsComponent } from './replayMedals.component';
 import { medalsFile } from './replayMedals.testing';
 import { ReplayPlayback } from './replayPlayback';
@@ -13,7 +14,7 @@ describe('ReplayMedalsComponent', () => {
   const show = (earned: number[][]) => {
     localStorage.removeItem(THEATER_STORAGE_KEY);
     const replay = readReplay(sampleReplayFile({ medals: earned }));
-    TestBed.configureTestingModule({ providers: [ReplayPlayback, { provide: MatchReplayStore, useValue: { replay: () => replay, medals } }] });
+    TestBed.configureTestingModule({ providers: [ReplayPlayback, ReplayMedalFeed, { provide: MatchReplayStore, useValue: { replay: () => replay, medals } }] });
     const fixture = TestBed.createComponent(ReplayMedalsComponent), playback = TestBed.inject(ReplayPlayback);
     const settle = async () => {
       fixture.detectChanges();

@@ -8,6 +8,7 @@ import { AccountService } from '@core/auth/account.service';
 import { CHAT_STORAGE_KEY, CONFIRMED } from '../chat.store';
 import { ChatComponent } from '../chat.component';
 import { FlipyapChatComponent } from './flipyapChat.component';
+import { visit } from '@core/auth/signIn.testing';
 
 @Component({ template: '' })
 class Blank {}
@@ -79,6 +80,13 @@ describe('FlipyapChatComponent', () => {
   afterEach(() => {
     el().remove();
     sessionStorage.removeItem(CHAT_STORAGE_KEY);
+  });
+
+  it('sends a signed-out visitor back to the page they were on after logging in', async () => {
+    await visit('/season/3?tab=bracket');
+    fixture.detectChanges();
+
+    expect(el().querySelector('a[href="/login?followUp=%2Fseason%2F3%3Ftab%3Dbracket"]')).not.toBeNull();
   });
 
   it('puts the cursor in the question box, and asks a signed-out visitor to name the player', () => {

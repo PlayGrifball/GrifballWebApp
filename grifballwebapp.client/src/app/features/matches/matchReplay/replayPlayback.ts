@@ -3,9 +3,10 @@ import { computed, effect, inject, Injectable, PLATFORM_ID, signal, untracked } 
 import { MatchReplayStore } from './matchReplay.store';
 import { beforeEvent, eventsOf, eventText, feedLine, ReplayEvent, stopFrom, stopsOf } from './replayEvents';
 import { clock, lifeAt, recentKills, scoreAt } from './replayFile';
+import { LightName, OwnLight, ownLights } from './gameOwnLight';
 import { cameras, PlayerCommand } from './replayKeys';
 import { defaultTheaterPreferences, readTheaterPreferences, saveTheaterPreferences, TheaterMap } from './replayPreferences';
-import type { CameraMode } from './replayScene';
+import type { CameraMode, ReplayScene } from './replayScene';
 
 /** How fast the replay can play, times real time. */
 export const replaySpeeds = [0.25, 0.5, 1, 2, 4] as const;
@@ -43,6 +44,8 @@ export class ReplayPlayback {
   /** A key held to run through the match: forward (1) or back (-1), whether or not it plays; 0 for none. */
   readonly scanning = signal<-1 | 0 | 1>(0);
   readonly names = signal(true);
+  /** Whether a recorded clip has the score, the kills and the medals in it. */
+  readonly clipHud = signal(true);
   readonly trails = signal(true);
   /** The player picked in the list; null for none. */
   readonly selected = signal<number | null>(null);
@@ -59,6 +62,17 @@ export class ReplayPlayback {
   readonly outlines = computed(() => this.chosen().outlines);
   readonly eventChoice = computed(() => this.chosen().events);
   readonly sound = computed(() => this.chosen().sound);
+
+  /** The light on the theater's court: the game's, or a ready-made one, which `ownLight` (null for the game's) is changed from. For this visit alone. */
+  readonly light = signal<LightName>('game');
+  readonly ownLight = signal<OwnLight | null>(null);
+  /** Whether light is there to be chosen: on the map's own court, seen or not. */
+  readonly lights = computed(() => this.view() === 'theater' && this.map() !== 'plain');
+  /** What poses them: the 3D view's scene, while there is one. */
+  readonly posable = signal<Pick<ReplayScene, 'handles' | 'bend' | 'posed' | 'unpose'> | null>(null);
+  /** Whether a Spartan is being posed by hand: only while the film stands. */
+  private readonly asksPose = signal(false);
+  readonly posing = computed(() => this.asksPose() && this.view() === 'theater' && !this.playing() && this.scanning() === 0);
 
   /** What is on its way or missing in the theater, in a few words; empty when all is there. */
   readonly notice = signal('');
@@ -153,6 +167,7 @@ export class ReplayPlayback {
     if (!replay) return;
     if (!this.playing() && this.atEnd())
       this.tick.set(replay.start);
+    this.asksPose.set(false);
     this.playing.update(playing => !playing);
   }
 
@@ -210,9 +225,14 @@ export class ReplayPlayback {
   /** Holds the camera another way. One that stays with a player has one to stay with: the first alive when nobody is picked. */
   hold(camera: CameraMode): void {
     this.camera.set(camera);
-    if (this.selected() === null && (camera === 'follow' || camera === 'third' || camera === 'first'))
-      this.selected.set((this.roster().find(entry => entry.alive) ?? this.roster().at(0))?.player.id ?? null);
+    if (this.selected() === null && !['orbit', 'top', 'free'].includes(camera))
+      this.selectSomeone();
     this.say(`Camera: ${cameras.find(({ mode }) => mode === camera)?.name}`);
+  }
+
+  /** Has the camera's player be the first alive. */
+  private selectSomeone(): void {
+    this.selected.set((this.roster().find(entry => entry.alive) ?? this.roster().at(0))?.player.id ?? null);
   }
 
   /** Picks a player (drawn larger, with their name), or lets go of the one picked. */
@@ -235,6 +255,27 @@ export class ReplayPlayback {
 
   chooseMap(map: TheaterMap): void {
     this.keep({ map });
+  }
+
+  chooseLight(name: LightName): void {
+    this.light.set(name);
+    this.ownLight.set(name === 'game' ? null : ownLights[name]);
+  }
+
+  /** Changes the light from what it is: its own from now on. */
+  changeLight(change: Partial<OwnLight>): void {
+    this.ownLight.update(light => (light ? { ...light, ...change } : light));
+  }
+
+  /** Stops the film to pose whoever is picked by hand (the first alive for nobody), from a camera that can be turned about them; or ends that. */
+  pose(on: boolean): void {
+    this.asksPose.set(on);
+    if (!on) return;
+    this.playing.set(false);
+    this.scanning.set(0);
+    if (this.watched()?.alive !== true) this.selectSomeone();
+    if (this.camera() !== 'free') this.camera.set('follow');
+    this.say('Drag the dots to pose. Playing on ends it');
   }
 
   chooseOutlines(outlines: boolean): void {
@@ -277,6 +318,7 @@ export class ReplayPlayback {
     nextPlayer: () => this.changePlayer(1),
     nextCamera: () => this.holdNext(),
     outlines: () => this.toggleOutlines(),
+    pose: () => { if (this.view() === 'theater') this.pose(!this.posing()); },
     sound: () => this.toggleSound(),
     ...Object.fromEntries(cameras.map(({ mode }) => [mode, () => { if (this.view() !== '2d') this.hold(mode); }])),
   };

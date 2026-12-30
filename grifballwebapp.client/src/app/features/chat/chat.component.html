@@ -8,7 +8,7 @@
     Big Demon! Flipyap is an Unggoy, and Flipyap know the league! Ask about seasons, standings, teams, players and
     matches: Flipyap go look them up. Flipyap sometimes get things wrong, so check the pages Flipyap point you to.
     @if (!signedIn()) {
-      Signed out, Flipyap no know who you are! Name the player you mean. Or <a routerLink="/login">log in</a>, and Flipyap
+      Signed out, Flipyap no know who you are! Name the player you mean. Or <a routerLink="/login" [queryParams]="signIn.queryParams()">log in</a>, and Flipyap
       get big brain: Frontier models!
     }
   </p>

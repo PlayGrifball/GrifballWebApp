@@ -7,6 +7,11 @@
 # here) before it gives up, saying why. Either way it ends by itself, before the pod's deadline, with a reason in its
 # log. It says what it is waiting for on the first failed try, then every 5 minutes.
 #
+# SKIP_IF_DOWN=true (the backup CronJobs of an onDemand database, grif.skipIfDownEnv): a server that never took a
+# connection in WAIT_SECONDS - stopped, with no room on its node to start, say - ends the script successfully, saying so.
+# One that answers and isn't well still fails it, and so does Sablier not answering ($sablier, the template's poke): nothing
+# asked the server to start then.
+#
 # wait_hook runs on every try (onDemand: the template's Sablier poke) and may set wait_note, added to that line.
 
 # waiting_cures <what the server said>: true when waiting can cure it - the server not reachable yet, or still
@@ -34,8 +39,9 @@ wait_begin() {
   wait_note=""
 }
 
-# still_waiting <why> [lasting]: gives up saying why once its clock has run out (lasting: ERROR_SECONDS in a row,
-# else WAIT_SECONDS in all); otherwise sleeps, saying why at first and then every 5 minutes.
+# still_waiting <why> [lasting|down]: gives up saying why once its clock has run out (lasting: ERROR_SECONDS in a row,
+# else WAIT_SECONDS in all; down, the server not reached at all: skips instead with SKIP_IF_DOWN); otherwise sleeps,
+# saying why at first and then every 5 minutes.
 still_waiting() {
   now=$(date +%s)
   if [ "${2:-}" = lasting ]; then
@@ -52,7 +58,11 @@ still_waiting() {
     lasting_since=""
   fi
   if [ "$now" -ge "$wait_end" ]; then
-    echo "Giving up after $(( (now - wait_start) / 60 ))m: $1"
+    if [ "${2:-}" = down ] && [ "${SKIP_IF_DOWN:-}" = true ] && [ "${sablier:-answering}" = answering ]; then
+      echo "Skipped: not started after $(( (now - wait_start) / 60 ))m: $1"
+      exit 0
+    fi
+    echo "Giving up after $(( (now - wait_start) / 60 ))m: $1$wait_note"
     exit 1
   fi
   wait_hook
@@ -77,11 +87,11 @@ wait_for_port() {
     case "$nc_error" in
       *"bad address"*|*"Name does not resolve"*|*"Name or service not known"*)
         if [ "${1:-}" = own ]; then
-          still_waiting "$DB_HOST doesn't resolve (its Service not there yet?)"
+          still_waiting "$DB_HOST doesn't resolve (its Service not there yet?)" down
         else
           still_waiting "$DB_HOST doesn't resolve: $nc_error" lasting
         fi ;;
-      *) still_waiting "$DB_HOST:$DB_PORT unreachable (its pod not started yet?)" ;;
+      *) still_waiting "$DB_HOST:$DB_PORT unreachable (its pod not started yet?)" down ;;
     esac
   done
 }

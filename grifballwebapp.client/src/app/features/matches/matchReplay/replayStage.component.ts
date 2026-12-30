@@ -10,6 +10,7 @@ import { commandOf, flightHints, flyKeys, keyGroups, PlayerCommand, writesInto }
 import { ReplayMedalsComponent } from './replayMedals.component';
 import { OverlayMenu, ReplayOverlayComponent } from './replayOverlay.component';
 import { ReplayPlayback } from './replayPlayback';
+import { ReplayPosingComponent } from './replayPosing.component';
 
 /** How far the arrow keys move, in seconds; held longer than this (milliseconds), they run through the film. */
 const arrowSeconds = 5;
@@ -37,7 +38,7 @@ interface Held { startX: number, startY: number, x: number, y: number, flies: bo
  */
 @Component({
   selector: 'app-replay-stage',
-  imports: [ReplayHintsComponent, ReplayIconComponent, ReplayMedalsComponent, ReplayOverlayComponent],
+  imports: [ReplayHintsComponent, ReplayIconComponent, ReplayMedalsComponent, ReplayOverlayComponent, ReplayPosingComponent],
   templateUrl: './replayStage.component.html',
   styleUrl: './replayStage.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
