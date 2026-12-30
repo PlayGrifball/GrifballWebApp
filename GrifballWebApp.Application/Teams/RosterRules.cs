@@ -45,5 +45,5 @@ public static class RosterRules
 
     /// <summary>A player of the season was added by staff, traded, or has left a team.</summary>
     private static readonly Expression<Func<Season, bool>> Changed = s => s.Teams.Any(t =>
-        t.FormerPlayers.Any() || t.TeamPlayers.Any(p => p.JoinedBy == RosterJoin.AddedByStaff || p.JoinedBy == RosterJoin.Traded));
+        t.FormerPlayers.Count > 0 || t.TeamPlayers.Any(p => p.JoinedBy == RosterJoin.AddedByStaff || p.JoinedBy == RosterJoin.Traded));
 }
