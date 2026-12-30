@@ -16873,7 +16873,7 @@
           }
         },
         "additionalProperties": false,
-        "description": "A season's draft as its page shows it: what its three reads give (the teams, the player pool, the lock, whether unlocking it would reopen the draft)."
+        "description": "A season's draft as its page shows it: what its reads give (the teams, the player pool, the lock, whether unlocking it would reopen the draft)."
       },
       "DraftPoolPlayer": {
         "required": [

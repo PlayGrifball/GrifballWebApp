@@ -198,14 +198,14 @@ public class DiscordModuleRegistrationTests
                 + " [player: String \"The player\" autocomplete: PlayerAutocomplete, preconditions: 0]"
                 + " [change: Int32 \"MMR to add (negative takes away)\" autocomplete: none, preconditions: 0]"
                 + " [reason: String \"Why (kept in their history)\" autocomplete: none, preconditions: 0]",
-            "/admin roster add \"Add a player to a team (not a free agent or a substitute)\" permissions: default, preconditions: 0"
+            "/admin roster add \"Add a player (not a sub) to a team. While players await picks, this closes the draft board for good\" permissions: default, preconditions: 0"
                 + " [team: String \"The team\" autocomplete: TeamAutocomplete, preconditions: 0]"
                 + " [player: String \"The player\" autocomplete: PlayerAutocomplete, preconditions: 0]"
                 + " [joined: String = null \"When they joined in UTC, like 2026-11-20 20:00, if they played already (default: now)\" autocomplete: none, preconditions: 0]",
             "/admin roster captain \"Make another of a team's players its captain\" permissions: default, preconditions: 0"
                 + " [team: String \"The team\" autocomplete: TeamAutocomplete, preconditions: 0]"
                 + " [player: String \"The new captain\" autocomplete: PlayerAutocomplete, preconditions: 0]",
-            "/admin roster remove \"Take a player off a team (their games for it still count for it)\" permissions: default, preconditions: 0"
+            "/admin roster remove \"Take a player off a team. While players await picks, this closes the draft board for good\" permissions: default, preconditions: 0"
                 + " [team: String \"The team\" autocomplete: TeamAutocomplete, preconditions: 0]"
                 + " [player: String \"The player\" autocomplete: PlayerAutocomplete, preconditions: 0]"
                 + " [reason: RosterRemoveReason \"Why they leave\" autocomplete: none, preconditions: 0]"
