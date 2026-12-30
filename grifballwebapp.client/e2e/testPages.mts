@@ -1026,7 +1026,11 @@ export const OVERLAYS: Overlay[] = [
     setup: async page => {
       await page.route('**/api/seasons/13/signups/mine/status', route => route.fulfill({ status: 200, contentType: 'application/json',
         body: JSON.stringify({ cannotSignUpAgain: true, reason: 'No show to the first two games' }) }));
-      await open(page, page.url().slice(SITE.length));
+      // The page was drawn by the server, which asked the mock API itself; its calls are not the browser's. Leaving it and coming
+      // back in the browser asks again, through the route above.
+      await page.getByRole('link', { name: 'See who signed up' }).click();
+      await expect(page).toHaveURL(/\/season\/13\/signups$/);
+      await page.goBack();
       const note = page.getByText("can't sign up again this season");
       await expect(note).toBeVisible();
       await expect(page.getByText('No show to the first two games')).toBeVisible();
