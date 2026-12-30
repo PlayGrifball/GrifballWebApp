@@ -41,7 +41,7 @@ public class TeamsControllerUnitTests
 [Parallelizable(ParallelScope.All)]
 public class TeamsControllerDatabaseUnitTests : SqliteGrifballContextFixture
 {
-    private TeamsController Controller() => new(new TeamService(Db, null!));
+    private TeamsController Controller() => new(new TeamService(Db, new GrifballWebApp.Infrastructure.ContextDatabaseLocks(Db)));
 
     [Test]
     public async Task GetTeams_ReturnsNone_ForASeasonWithNoTeams()

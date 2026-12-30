@@ -365,6 +365,7 @@ internal sealed class BidDraftServiceUnitTests : ApplicationDbContextTests
         var now = _time.GetUtcNow().UtcDateTime;
         (await Context.Seasons.SingleAsync()).ScheduleSeeded(now.AddDays(-20), now.AddDays(-1), now, now.AddDays(5), now.AddDays(60));
         Context.Seasons.Add(Season.Seed(seasonName: "S2", seasonID: 2));
+        await Context.SaveChangesAsync();
         await StartDraft();
         await Bid(CapA, P1, 100);
         await _teams.LockCaptains(SeasonID, @lock: false);

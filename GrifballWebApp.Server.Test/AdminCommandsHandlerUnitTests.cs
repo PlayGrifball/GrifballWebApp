@@ -49,7 +49,7 @@ public class AdminCommandsHandlerUnitTests : SqliteGrifballContextFixture
         new SeasonMatchService(Db, Substitute.For<IDataPullService>(), Substitute.For<IBracketService>(), new ChampionshipService(Db)),
         new MatchPlannerService(Db),
         _bracketService,
-        new TeamService(Db, null!),
+        new TeamService(Db, new GrifballWebApp.Infrastructure.ContextDatabaseLocks(Db)),
         new ScheduleRecommendations(Db, TimeProvider.System),
         null!, null!,
         new GamertagClaimService(Db, Substitute.For<IUserMergeService>()),
