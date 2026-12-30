@@ -335,6 +335,18 @@ export const OVERLAYS: Overlay[] = [
     close: null,
   },
   {
+    // The season editor's draft section, a bid draft's rules in it
+    name: 'season editor, bid draft', role: 'admin', path: '/seasonEdit/12', sheet: 'season-editor',
+    parts: [HEADING, 'app-draft-settings mat-form-field'],
+    setup: async page => {
+      const draft = page.locator('app-draft-settings section');
+      await expect(draft.getByLabel('Money')).toHaveValue('600');
+      await draft.evaluate(section => section.scrollIntoView({ block: 'center' }));
+      return draft;
+    },
+    close: null,
+  },
+  {
     // The bidding is over: the captain on deck is asked before their pick is made
     name: 'draft board, picking a player left', role: 'player', path: '/season/16/draft', sheet: 'draft-board',
     parts: [HEADING, 'app-bid-draft .question'],
