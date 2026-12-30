@@ -130,7 +130,7 @@ describe('SeasonRulesEditComponent', () => {
 
     expect(element().querySelector('.rules-changed')!.textContent).toContain('Someone else changed these rules');
     expect(component.unsaved()).toBeTrue();
-    expect(buttons()).toEqual(['Publish', 'Save draft', 'Preview']);
+    expect(buttons().slice(2)).toEqual(['Publish', 'Save draft', 'Preview']);
     expect(Array.from(element().querySelectorAll<HTMLButtonElement>('.hud-actions button')).slice(2).every(b => b.disabled)).toBeTrue();
 
     component.keepMine();

@@ -141,7 +141,6 @@ describe('SeasonsComponent', () => {
     expect(fixture.componentInstance.selectedYear()).toBe(2010);
 
     chooseOption(fixture, year, 'All years');
-    http.expectOne('/api/seasons/current').flush(0);
     http.expectOne(r => r.url === '/api/seasons' && !r.params.has('year')).flush({ totalCount: all.length, results: all });
     fixture.detectChanges();
     expect(names()).toHaveSize(3);
@@ -237,7 +236,8 @@ describe('SeasonsComponent opened from a league or game label', () => {
     fixture.componentRef.setInput('year', '2010');
     fixture.detectChanges();
 
-    http.expectOne(r => !r.params.has('year'))
+    http.expectOne('/api/seasons/current').flush(0);
+    http.expectOne(r => r.url === '/api/seasons' && !r.params.has('year'))
       .flush({ totalCount: 2, results: [season(12), season(5, { seasonName: 'Summer League 2010', year: 2010 })] });
     http.expectOne(r => r.params.get('year') === '2010')
       .flush({ totalCount: 1, results: [season(5, { seasonName: 'Summer League 2010', year: 2010 })] });
