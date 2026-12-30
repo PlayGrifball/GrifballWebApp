@@ -55,5 +55,18 @@ describe('SeasonTabsComponent', () => {
     fixture.detectChanges();
     expect(links().map(a => a.textContent!.trim())).toContain('Leaderboards');
   });
+
+  it('shows the Rules tab, last, only when the season has published rules or it is the active page', () => {
+    expect(links().map(a => a.textContent!.trim())).not.toContain('Rules');
+
+    fixture.componentRef.setInput('showRules', true);
+    fixture.detectChanges();
+    expect(links().map(a => [a.textContent!.trim(), a.getAttribute('href')]).at(-1)).toEqual(['Rules', '/season/7/rules']);
+
+    fixture.componentRef.setInput('showRules', false);
+    fixture.componentRef.setInput('active', 'rules');
+    fixture.detectChanges();
+    expect(links().map(a => a.textContent!.trim())).toContain('Rules');
+  });
 });
 

@@ -1369,6 +1369,25 @@ internal sealed class HistoricalImportServiceMoreUnitTests : ApplicationDbContex
     }
 
     [Test]
+    public async Task Import_ATitlesOnlySeasonWithRules_IsKept_AndSaysWhy()
+    {
+        var champions = LegacyAndRookieChampions();
+        var titlesOnly = await TitlesOnlySeason(champions);
+        Context.SeasonRules.Add(SeasonRules.Draft(titlesOnly.SeasonID, """{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Test text"}]}]}"""));
+        await Context.SaveChangesAsync();
+        Context.ChangeTracker.Clear();
+
+        var report = await _service.Import(LegacyAndRookieStats(champions));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(report.SeasonsRetired, Is.Zero);
+            Assert.That(report.Warnings, Has.Some.EqualTo($"{titlesOnly.HistoricalSourceID}: its titles are another season's now, but it has rules; left for a sysadmin"));
+            Assert.That(await Context.Seasons.AnyAsync(s => s.SeasonID == titlesOnly.SeasonID), Is.True);
+        }
+    }
+
+    [Test]
     public async Task Run_TheGuardrail_StopsRetiringATitlesOnlySeason()
     {
         var champions = LegacyAndRookieChampions();

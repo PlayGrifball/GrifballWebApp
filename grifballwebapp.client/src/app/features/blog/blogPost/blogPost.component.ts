@@ -6,12 +6,12 @@ import { AccountService } from '@core/auth/account.service';
 import { describePage } from '@shared/pageMeta';
 import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
 import { BlogCommentsComponent } from '../blogComments/blogComments.component';
-import { BlogContentComponent } from '../blogContent/blogContent.component';
+import { RichTextContentComponent } from '@shared/richText/richTextContent/richTextContent.component';
 import { BlogPostStore } from './blogPost.store';
 
 @Component({
   selector: 'app-blog-post',
-  imports: [DatePipe, RouterLink, MatButtonModule, SkeletonComponent, BlogContentComponent, BlogCommentsComponent],
+  imports: [DatePipe, RouterLink, MatButtonModule, SkeletonComponent, RichTextContentComponent, BlogCommentsComponent],
   templateUrl: './blogPost.component.html',
   styleUrl: './blogPost.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

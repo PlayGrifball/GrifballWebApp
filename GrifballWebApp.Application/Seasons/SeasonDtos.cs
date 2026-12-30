@@ -17,6 +17,8 @@ public class SeasonSummaryDto : SeasonInfoDto
     /// <summary>Bracket matches with a time: what the calendar has of a season without regular matches. A BYE is never played.</summary>
     public int ScheduledBracketMatchCount { get; set; }
     public int PlayerStatCount { get; set; }
+    /// <summary>Whether the season has published rules: its rules tab shows.</summary>
+    public bool HasRules { get; set; }
     public List<SeasonChampionDto> Champions { get; set; } = [];
     /// <summary>The season's awards (its MVP, named awards, records), in its source's order.</summary>
     public List<SeasonAwardDto> Awards { get; set; } = [];

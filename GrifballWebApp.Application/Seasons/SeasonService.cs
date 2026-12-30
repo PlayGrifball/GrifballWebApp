@@ -104,6 +104,7 @@ public class SeasonService
         summary.AwardVotingOpen = voting.AwardVotingOpenedAt is not null && voting.AwardVotingClosedAt is null && _time.GetUtcNow().UtcDateTime < voting.AwardVotingClosesAt;
         summary.AwardVotingClosesAt = summary.AwardVotingOpen ? voting.AwardVotingClosesAt : null;
         summary.PlayerStatCount = (await _stats.GetAsync(seasonID: seasonID, ct: ct)).Count;
+        summary.HasRules = await _context.SeasonRules.AsNoTracking().AnyAsync(r => r.SeasonID == seasonID && r.PublishedAt != null, ct);
         return summary;
     }
 

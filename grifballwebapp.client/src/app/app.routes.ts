@@ -57,6 +57,11 @@ export const APP_ROUTES: Routes = [
     title: 'Leaderboards'
   },
   {
+    path: 'season/:seasonID/rules',
+    loadComponent: () => import('./features/league/seasonRules/seasonRules.component').then(m => m.SeasonRulesComponent),
+    title: 'Season Rules'
+  },
+  {
     path: 'season/:seasonID/playergrades',
     loadComponent: () => import('./features/league/season/playerGrades/playerGrades.component').then(m => m.PlayerGradesComponent),
     title: 'Player Grades'
@@ -117,6 +122,14 @@ export const APP_ROUTES: Routes = [
     loadComponent: () => import('./features/league/seasonEdit/seasonAwardsEdit/seasonAwardsEdit.component').then(m => m.SeasonAwardsEditComponent),
     title: 'Season Awards',
     canActivate: [isStaffGuard],
+    data: COMMISSIONER_AREA
+  },
+  {
+    path: 'seasonRulesEdit/:seasonID',
+    loadComponent: () => import('./features/league/seasonRulesEdit/seasonRulesEdit.component').then(m => m.SeasonRulesEditComponent),
+    title: 'Season Rules Edit',
+    canActivate: [isStaffGuard],
+    canDeactivate: [(editor: { canLeave(): boolean }) => editor.canLeave()],
     data: COMMISSIONER_AREA
   },
   {

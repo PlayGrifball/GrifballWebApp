@@ -51,7 +51,7 @@
   }
   }
 
-  <app-season-tabs [seasonID]="shownSeasonID()" [active]="view()" [showLeaderboards]="summary() == null || summary()!.playerStatCount > 0" />
+  <app-season-tabs [seasonID]="shownSeasonID()" [active]="view()" [showLeaderboards]="summary() == null || summary()!.playerStatCount > 0" [showRules]="summary()?.hasRules ?? false" />
 
   @if (formatNotice(); as notice) {
     <app-data-notice [message]="notice" />

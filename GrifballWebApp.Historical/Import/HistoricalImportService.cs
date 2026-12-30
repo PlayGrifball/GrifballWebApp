@@ -747,6 +747,7 @@ public partial class HistoricalImportService : IHistoricalImportService
             ("claims", () => _context.GamertagClaims.AnyAsync(x => x.SeasonID == seasonID, ct)),
             // What staff gave by hand is never the import's to remove
             ("awards given by staff", () => _context.Seasons.Awards().AnyAsync(x => x.SeasonID == seasonID && x.GivenByStaff, ct)),
+            ("rules", () => _context.SeasonRules.AnyAsync(x => x.SeasonID == seasonID, ct)),
         ];
         var used = new List<string>();
         foreach (var (what, any) in uses)

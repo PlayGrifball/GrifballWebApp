@@ -137,6 +137,23 @@ public sealed record SchedulingRulesChanged(SeasonSchedulingRules Rules) : IDoma
 /// <summary>A schedule was proposed for a season's matches, or applied to them.</summary>
 public sealed record ScheduleRecommendationChanged(ScheduleRecommendation Recommendation) : IDomainEvent;
 
+/// <summary>What happened to a season's rules (<see cref="SeasonRulesChanged"/>).</summary>
+public enum SeasonRulesChange
+{
+    /// <summary>The text was written or edited.</summary>
+    Written,
+    Published,
+    Unpublished,
+    /// <summary>The text was taken from another season's rules.</summary>
+    CopiedFrom,
+}
+
+/// <summary>A season's rules were written, published, taken back to a draft, or copied from another season's.</summary>
+/// <param name="Rules">The season's rules.</param>
+/// <param name="Change">What happened to them.</param>
+/// <param name="FromSeasonID">The season they were copied from, for <see cref="SeasonRulesChange.CopiedFrom"/>.</param>
+public sealed record SeasonRulesChanged(SeasonRules Rules, SeasonRulesChange Change, int? FromSeasonID = null) : IDomainEvent;
+
 /// <summary>The season's award voting changed (#885): awards set up or taken off, voting opened, its closing time changed, or closed and counted.
 /// Says nothing of any vote: who voted for whom is never told.</summary>
 public sealed record AwardVotingChanged(Season Season, AwardVotingChange Change) : IDomainEvent;

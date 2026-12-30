@@ -139,12 +139,23 @@
         <mat-checkbox [ngModel]="model().copyAvailability" (ngModelChange)="patch({ copyAvailability: $event })" name="copyAvailability">Copy Availability</mat-checkbox>
         <mat-checkbox [ngModel]="model().copySignups" (ngModelChange)="patch({ copySignups: $event })" name="copySignups">Copy Signups</mat-checkbox>
         <mat-checkbox [ngModel]="model().copyTeams" (ngModelChange)="patch({ copyTeams: $event })" name="copyTeams">Copy Teams</mat-checkbox>
+        <mat-checkbox [ngModel]="model().copyRules" (ngModelChange)="patch({ copyRules: $event, replaceRules: false })" [disabled]="!sourceHasRules()" name="copyRules">Copy Rules</mat-checkbox>
       </div>
+      @if (!sourceHasRules()) {
+        <p class="hud-muted copy-rules-note">That season has no rules to copy.</p>
+      } @else if (model().copyRules && ownHasRules()) {
+        <p class="copy-rules-warning" role="alert">This season already has rules. Copying replaces them with a copy of the other season's, as a draft: players see none until you publish it.</p>
+        <mat-checkbox [ngModel]="model().replaceRules" (ngModelChange)="patch({ replaceRules: $event })" name="replaceRules">Replace this season's rules</mat-checkbox>
+      }
       }
     </section>
 
+    @if (saveError()) {
+      <p class="hud-empty hud-empty--error save-error" role="alert">{{ saveError() }}</p>
+    }
+
     <div class="hud-actions">
-      <button mat-flat-button [disabled]="!seasonForm.form.valid">
+      <button mat-flat-button [disabled]="!seasonForm.form.valid || replaceUnconfirmed()">
         {{model().seasonID > 0 ? 'Save Season' : 'Create New Season'}}
       </button>
       @if (model().seasonID > 0) {
@@ -153,6 +164,9 @@
       </a>
       <a mat-stroked-button [routerLink]="['/seasonAwardsEdit', model().seasonID]">
         Edit Awards
+      </a>
+      <a mat-stroked-button [routerLink]="['/seasonRulesEdit', model().seasonID]">
+        Edit Rules
       </a>
       }
     </div>

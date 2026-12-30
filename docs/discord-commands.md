@@ -26,8 +26,8 @@ agents' tools use too):
 
 | Purpose | Commands | Season |
 |---|---|---|
-| Current | `/season info\|standings\|schedule\|stats\|grades\|bracket`, `/admin bracket seed` | The running one, else the one that ended last, else the next to start |
-| Upcoming | `/season signups\|draft`, `/signup`, `/availability show`, `/admin draft` | The next to start, else the running one, else the one that ended last |
+| Current | `/season info\|standings\|schedule\|stats\|grades\|bracket\|rules`, `/admin bracket seed` | The running one, else the one that ended last, else the next to start |
+| Upcoming | `/season signups\|draft`, `/signup`, `/availability show`, `/admin draft`, `/admin rules` | The next to start, else the running one, else the one that ended last |
 | Active | `/admin schedule show\|run`, `/admin dashboard` | The running one, else the next to start, else the one that ended last |
 
 **A season not announced yet** (it hasn't started and its `PublicAt` hasn't passed) is a commissioner's and sysadmin's
@@ -49,7 +49,7 @@ test sends every registered command and fails one whose first answer isn't a def
 
 | Command | What it shows |
 |---|---|
-| `/season list\|info\|standings\|schedule\|stats\|grades\|signups\|bracket\|draft` | A season's pages; with no season named, the one its purpose means (see above) |
+| `/season list\|info\|standings\|schedule\|stats\|grades\|signups\|bracket\|rules\|draft` | A season's pages; with no season named, the one its purpose means (see above) |
 | `/team info\|roster\|history\|matches\|vods` | A team's page |
 | `/player profile\|stats\|commendations\|history\|vods` | A player's profile; with no player named, the caller's own (needs their gamertag) |
 | `/matches` | An Xbox account's recent Halo matches as the site saved them (the agents' `get_recent_games`); with no gamertag, the caller's own. It pulls nothing from Halo: `/player pull` does |
@@ -84,6 +84,7 @@ test sends every registered command and fails one whose first answer isn't a def
 |---|---|
 | `/admin dashboard\|overdue`, `/reschedule pending\|decide` | Commissioner or Sysadmin. `dashboard` is the site's Commissioner Dashboard for a `season`: its stage and counts, what waits for staff, and what the season still needs, each linked to its page |
 | `/admin match report\|forfeit\|undo\|time` | Commissioner or Sysadmin |
+| `/admin rules publish\|unpublish` | Commissioner or Sysadmin. Shows a season's rules to everyone, or takes them back to a draft. The text is written on the site ([season rules](season-rules.md)); `/season rules` shows the published text, a long one cut with a link |
 | `/admin season generate`, `/admin bracket create\|seed`, `/admin draft lock\|unlock` | Commissioner or Sysadmin. Generate and create name their season and are refused once a match is played (on the site too): they replace the matches |
 | `/admin schedule show\|run\|apply` | Commissioner or Sysadmin |
 | `/admin awards list\|give\|remove\|publish\|withdraw\|vote-add\|vote-remove\|open\|closing\|close` | Commissioner or Sysadmin. The season's awards (see [season-awards.md](season-awards.md)): `list` shows them, drafts too, with what the leaders could be given; `give` makes a draft of an award with `winners` (players' gamertags or teams' names, separated by commas) and an optional `value`; `publish` and `withdraw` take an award by name, or all of them. `vote-add` (an award and `winner`: Player or Team) and `vote-remove` set up the ballot before voting opens; `open` starts voting for a number of `hours`, `closing` moves the closing time, `close` closes it now and counts it (the winners are drafts for `publish`; no count is ever shown). The site's awards editor has the same, and the agents' tools |

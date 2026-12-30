@@ -118,13 +118,13 @@ public class BlogServiceTests
         var read = await _blog.GetImageAsync(uploaded.BlogImageID);
         var second = await _blog.UploadImageAsync(Png);
         // A draft's images are read by anyone who has their address, so it can't be guessed from another's
-        var address = uploaded.Url[BlogContent.ImagePath.Length..];
+        var address = uploaded.Url[RichTextContent.ImagePath.Length..];
 
         using (Assert.EnterMultipleScope())
         {
             Assert.That(Guid.TryParseExact(address, "D", out _), Is.True, address);
             Assert.That(second.Url, Is.Not.EqualTo(uploaded.Url));
-            Assert.That(uploaded.Url, Is.EqualTo(BlogContent.ImagePath + uploaded.BlogImageID));
+            Assert.That(uploaded.Url, Is.EqualTo(RichTextContent.ImagePath + uploaded.BlogImageID));
             Assert.That(read!.ContentType, Is.EqualTo("image/png"));
             Assert.That(read.Content, Is.EqualTo(Png));
         }
@@ -299,6 +299,29 @@ public class BlogServiceTests
         {
             Assert.That((tooSoon, removed, noneLeftToRemove), Is.EqualTo((0, 1, 0)));
             Assert.That(await _blog.GetImageAsync(held.BlogImageID), Is.Not.Null);
+            Assert.That(await _blog.GetImageAsync(orphan.BlogImageID), Is.Null);
+        }
+    }
+
+    [Test]
+    public async Task UnusedImages_ASeasonsRulesHold_StayToo()
+    {
+        var season = Domain.League.Season.Seed(seasonName: "Test season");
+        _db.Seasons.Add(season);
+        await _db.SaveChangesAsync();
+        var inRules = await _blog.UploadImageAsync(Png);
+        var orphan = await _blog.UploadImageAsync(Png);
+        _db.SeasonRules.Add(Domain.League.SeasonRules.Draft(season.SeasonID,
+            $$$"""{"type":"doc","content":[{"type":"image","attrs":{"src":"{{{inRules.Url}}}"}}]}"""));
+        await _db.SaveChangesAsync();
+        _time.Advance(TimeSpan.FromDays(2));
+
+        var removed = await _blog.RemoveUnusedImagesAsync(TimeSpan.FromDays(1));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(removed, Is.EqualTo(1));
+            Assert.That(await _blog.GetImageAsync(inRules.BlogImageID), Is.Not.Null);
             Assert.That(await _blog.GetImageAsync(orphan.BlogImageID), Is.Null);
         }
     }

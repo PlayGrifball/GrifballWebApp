@@ -42,6 +42,8 @@ public static class LiveChanges
         SeasonAwardsChanged e => All(T.Season(e.Season.SeasonID), T.Teams(e.Season.SeasonID), T.StaffAwards).Concat(PlayersOf(e.UserIDs)),
         SeasonAwardsPublished e => All(T.Season(e.Season.SeasonID), T.Teams(e.Season.SeasonID), T.StaffAwards).Concat(PlayersOf(e.UserIDs)),
         AwardVotingChanged e => All(T.Season(e.Season.SeasonID), T.Teams(e.Season.SeasonID), T.StaffAwards),
+        // Its rules: the season's tabs (the rules tab is there once they are published) and the page that shows them
+        SeasonRulesChanged e => All(T.Season(e.Rules.SeasonID)),
 
         // Its teams: the season, its teams page, the team's page, its bracket, its draft, and the profiles of who is (or was) on them
         TeamFormed e => OfTeam(e.Team, []),

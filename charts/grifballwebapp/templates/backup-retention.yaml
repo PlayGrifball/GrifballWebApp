@@ -32,8 +32,9 @@ spec:
     spec:
       backoffLimit: 1
       {{- if and (not $pg) (include "grif.mssqlAG" .) }}
-      # The availability group: the wait, then up to 30 s (listing) and 180 s (its pass) per replica, and a minute.
-      activeDeadlineSeconds: {{ add (int $m.databaseWaitSeconds) (mul 210 (int .Values.mssql.availabilityGroup.replicas)) 60 }}
+      # The availability group: the wait, then up to 30 s (listing) and 600 s (its pass) per replica, and a minute;
+      # twice, for the retry (backoffLimit).
+      activeDeadlineSeconds: {{ mul 2 (add (int $m.databaseWaitSeconds) (mul 630 (int .Values.mssql.availabilityGroup.replicas)) 60) }}
       {{- else }}
       {{- /* The wait for SQL Server, then 5 minutes for the deletes (at least 10 minutes in all). PostgreSQL's waits for no server. */}}
       activeDeadlineSeconds: {{ if $pg }}600{{ else }}{{ max 600 (add (int $m.databaseWaitSeconds) 300) }}{{ end }}
@@ -96,37 +97,56 @@ spec:
                   # across the whole group (keepLast, keepDays, onePerDay). Then each deletes the others it recorded
                   # writing (never another's, nor a file no replica wrote), and the log backups that ended before the
                   # oldest full backup the group keeps: only once every replica answered, else they're kept this run.
-                  known="" all=1 answered=""
+                  known="" all=1 answered="" failed=""
+                  # Not inside the command substitution below: Kubernetes takes that for a variable of its own, up to the
+                  # first closing parenthesis, and leaves an escape in it as it is.
+                  list="SET NOCOUNT ON;
+                  /* A replica with its own backup volume has no folder until it has been the primary. */
+                  EXEC master.sys.xp_create_subdir N'\$$(BACKUP_DIR)';
+                  /* The folder goes into temp tables first: joined to msdb directly, SQL Server may read all of
+                     it again for every backup in its history (minutes, with a few thousand files). */
+                  SELECT full_filesystem_path AS path INTO #bak
+                  FROM sys.dm_os_enumerate_filesystem(N'\$$(BACKUP_DIR)', N'\$$(DB_NAME)_*.bak') WHERE is_directory = 0;
+                  SELECT full_filesystem_path AS path INTO #trn
+                  FROM sys.dm_os_enumerate_filesystem(N'\$$(BACKUP_DIR)', N'\$$(DB_NAME)_log_*.trn') WHERE is_directory = 0;
+                  SELECT CONCAT(N'INSERT #known VALUES (N''', REPLACE(f.path, N'''', N''''''), N''', ''', CONVERT(varchar(23), s.backup_start_date, 126), N''');')
+                  FROM #bak f
+                  JOIN msdb.dbo.backupmediafamily m ON m.physical_device_name = f.path
+                  JOIN msdb.dbo.backupset s ON s.media_set_id = m.media_set_id AND s.type = 'D';
+                  SELECT CONCAT(N'INSERT #knownlog VALUES (N''', REPLACE(f.path, N'''', N''''''), N''');')
+                  FROM #trn f
+                  WHERE EXISTS (SELECT 1 FROM msdb.dbo.backupmediafamily m WHERE m.physical_device_name = f.path)"
                   for h in $REPLICA_HOSTS; do
                     # timeout: a replica that takes the connection but never answers (a hung node) costs 30 s, not
                     # the run; sqlcmd's own login and query timeouts don't fire then. KILL, as sqlcmd takes SIGTERM
                     # for Ctrl+C (a warning, and success). Only well-formed rows count as an answer.
-                    rows=$(timeout -s KILL 30 sqlcmd -S "$h,$DB_PORT" -U "$DB_USER" -N -C -b -h -1 -W -v BACKUP_DIR="$BACKUP_DIR" DB_NAME="$DB_NAME" \
-                      -Q "SET NOCOUNT ON; SELECT CONCAT(N'INSERT #known VALUES (N''', REPLACE(f.full_filesystem_path, N'''', N''''''), N''', ''', CONVERT(varchar(23), s.backup_start_date, 126), N''');')
-                      FROM sys.dm_os_enumerate_filesystem(N'\$$(BACKUP_DIR)', N'\$$(DB_NAME)_*.bak') f
-                      JOIN msdb.dbo.backupmediafamily m ON m.physical_device_name = f.full_filesystem_path
-                      JOIN msdb.dbo.backupset s ON s.media_set_id = m.media_set_id AND s.type = 'D'
-                      WHERE f.is_directory = 0;
-                      SELECT CONCAT(N'INSERT #knownlog VALUES (N''', REPLACE(f.full_filesystem_path, N'''', N''''''), N''');')
-                      FROM sys.dm_os_enumerate_filesystem(N'\$$(BACKUP_DIR)', N'\$$(DB_NAME)_log_*.trn') f
-                      WHERE f.is_directory = 0
-                        AND EXISTS (SELECT 1 FROM msdb.dbo.backupmediafamily m WHERE m.physical_device_name = f.full_filesystem_path)") \
+                    rows=$(timeout -s KILL 30 sqlcmd -S "$h,$DB_PORT" -U "$DB_USER" -N -C -b -h -1 -W \
+                      -v BACKUP_DIR="$BACKUP_DIR" DB_NAME="$DB_NAME" -Q "$list") \
                       && ! printf '%s\n' "$rows" | grep -v -E '^INSERT #known(log)? VALUES ' | grep -q . \
-                      || { echo "$h didn't answer: log backups kept this run"; all=""; continue; }
+                      || { echo "$h didn't list its backups (an error, or no answer in 30 s): log backups kept this run"
+                           printf '%s\n' "$rows" | grep -v -E '^INSERT #known' | head -n 5; all=""; failed=1; continue; }
                     answered="$answered $h"
                     known="$known
                   $rows"
                   done
                   for h in $answered; do
                     echo "$h:"
-                    timeout -s KILL 180 sqlcmd -S "$h,$DB_PORT" -U "$DB_USER" -N -C -b -h -1 -W \
-                      -v BACKUP_DIR="$BACKUP_DIR" DB_NAME="$DB_NAME" KEEP_LAST="$KEEP_LAST" KEEP_DAYS="$KEEP_DAYS" ALL="$all" \
-                      -Q "SET NOCOUNT ON;
+                    # A file, not -Q: the SQL names every backup there is, and Linux caps one argument at 128 KiB
+                    # (about 1,200 files here; the log backups alone are 96 a day).
+                    cat > /tmp/retention.sql <<SQL
+                  SET NOCOUNT ON;
                   CREATE TABLE #known (path nvarchar(4000), started datetime);
                   CREATE TABLE #knownlog (path nvarchar(4000));
                   $known
-                  {{- include "grif.mssqlGroupRetentionSql" . | nindent 18 }} || echo "$h didn't answer: its backups kept this run"
+                  {{- include "grif.mssqlGroupRetentionSql" . | nindent 18 }}
+                  SQL
+                    # 10 minutes: a first run, or one after a break, can have thousands of files to delete over NFS.
+                    timeout -s KILL 600 sqlcmd -S "$h,$DB_PORT" -U "$DB_USER" -N -C -b -h -1 -W \
+                      -v BACKUP_DIR="$BACKUP_DIR" DB_NAME="$DB_NAME" KEEP_LAST="$KEEP_LAST" KEEP_DAYS="$KEEP_DAYS" ALL="$all" \
+                      -i /tmp/retention.sql || { echo "$h's cleanup failed: backups may be left this run"; failed=1; }
                   done
+                  # Failed only now, after every replica had its turn: a cleanup that stops working must be noticed.
+                  [ -z "$failed" ] || exit 1
                   {{- else }}
                   # A new pod's address may reach SQL Server only seconds after it starts (network policy
                   # controllers admit it late), so wait for it as the migration Job does.
@@ -136,14 +156,17 @@ spec:
                     -Q "SET NOCOUNT ON;
                   DECLARE @path nvarchar(4000), @n int = 0;
                   EXEC master.sys.xp_create_subdir N'\$$(BACKUP_DIR)';
+                  /* The folder goes into temp tables first: joined to msdb directly, SQL Server may read all of it
+                     again for every backup in its history (minutes, with a few thousand files). */
+                  SELECT full_filesystem_path, file_or_directory_name, last_write_time INTO #bak
+                  FROM sys.dm_os_enumerate_filesystem(N'\$$(BACKUP_DIR)', N'\$$(DB_NAME)_*.bak') WHERE is_directory = 0;
                   DECLARE old CURSOR LOCAL FAST_FORWARD FOR
                     SELECT full_filesystem_path FROM (
                       SELECT full_filesystem_path, last_write_time,
                              ROW_NUMBER() OVER (ORDER BY last_write_time DESC, file_or_directory_name DESC) AS newest,
                              ROW_NUMBER() OVER (PARTITION BY CAST(last_write_time AS date) ORDER BY last_write_time DESC, file_or_directory_name DESC) AS day_rank
-                      FROM sys.dm_os_enumerate_filesystem(N'\$$(BACKUP_DIR)', N'\$$(DB_NAME)_*.bak')
-                      WHERE is_directory = 0
-                        AND EXISTS (SELECT 1 FROM msdb.dbo.backupmediafamily m WHERE m.physical_device_name = full_filesystem_path)) b
+                      FROM #bak
+                      WHERE EXISTS (SELECT 1 FROM msdb.dbo.backupmediafamily m WHERE m.physical_device_name = full_filesystem_path)) b
                     WHERE newest > \$$(KEEP_LAST)
                       AND (last_write_time < DATEADD(day, -\$$(KEEP_DAYS), SYSDATETIME())
                            OR (N'\$$(ONE_PER_DAY)' = N'true' AND day_rank > 1));
@@ -158,18 +181,20 @@ spec:
                   CLOSE old; DEALLOCATE old;
                   PRINT CONCAT(N'Deleted ', @n, N' backup(s); kept the newest ', \$$(KEEP_LAST), N' and any from the last ', \$$(KEEP_DAYS), N' days.');
                   /* Log backups (migrations.backup.log) that ended before the oldest full backup left began: no restore needs them. */
+                  SELECT full_filesystem_path INTO #left
+                  FROM sys.dm_os_enumerate_filesystem(N'\$$(BACKUP_DIR)', N'\$$(DB_NAME)_*.bak') WHERE is_directory = 0;
+                  SELECT full_filesystem_path INTO #trn
+                  FROM sys.dm_os_enumerate_filesystem(N'\$$(BACKUP_DIR)', N'\$$(DB_NAME)_log_*.trn') WHERE is_directory = 0;
                   DECLARE @base datetime = (
                     SELECT MIN(s.backup_start_date)
-                    FROM sys.dm_os_enumerate_filesystem(N'\$$(BACKUP_DIR)', N'\$$(DB_NAME)_*.bak') f
+                    FROM #left f
                     JOIN msdb.dbo.backupmediafamily m ON m.physical_device_name = f.full_filesystem_path
-                    JOIN msdb.dbo.backupset s ON s.media_set_id = m.media_set_id AND s.type = 'D'
-                    WHERE f.is_directory = 0);
+                    JOIN msdb.dbo.backupset s ON s.media_set_id = m.media_set_id AND s.type = 'D');
                   SET @n = 0;
                   DECLARE oldlog CURSOR LOCAL FAST_FORWARD FOR
                     SELECT f.full_filesystem_path
-                    FROM sys.dm_os_enumerate_filesystem(N'\$$(BACKUP_DIR)', N'\$$(DB_NAME)_log_*.trn') f
-                    WHERE f.is_directory = 0
-                      AND EXISTS (SELECT 1 FROM msdb.dbo.backupmediafamily m
+                    FROM #trn f
+                    WHERE EXISTS (SELECT 1 FROM msdb.dbo.backupmediafamily m
                                   JOIN msdb.dbo.backupset s ON s.media_set_id = m.media_set_id AND s.type = 'L'
                                   WHERE m.physical_device_name = f.full_filesystem_path)
                       AND NOT EXISTS (SELECT 1 FROM msdb.dbo.backupmediafamily m
@@ -217,12 +242,22 @@ spec:
                 {{- with $m.extraEnv }}
                 {{- toYaml . | nindent 16 }}
                 {{- end }}
+              {{- if include "grif.mssqlAG" . }}
+              volumeMounts:
+                - name: tmp
+                  mountPath: /tmp
+              {{- end }}
               {{- end }}
               resources:
                 {{- include "grif.migrationSmallResources" . | nindent 16 }}
           {{- if $pg }}
           volumes:
             {{- include "grif.pgBackupVolume" . | nindent 12 }}
+          {{- else if include "grif.mssqlAG" . }}
+          volumes:
+            # Each replica's cleanup SQL: the root filesystem is read-only.
+            - name: tmp
+              emptyDir: { sizeLimit: 16Mi }
           {{- end }}
           {{- with $m.nodeSelector }}
           nodeSelector:

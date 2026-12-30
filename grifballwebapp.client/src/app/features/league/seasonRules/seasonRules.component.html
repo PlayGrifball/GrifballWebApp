@@ -1,0 +1,34 @@
+<div class="hud-page hud-page--narrow">
+  <div class="hud-page-head">
+    <a class="hud-kicker" [routerLink]="['/season', seasonID()]">&gt; @if (summary(); as s) {{{s.seasonName}}} @else {&nbsp;} · Season</a>
+    <h1 class="hud-title">Rules</h1>
+  </div>
+
+  <app-season-tabs [seasonID]="seasonID()" active="rules" [showLeaderboards]="summary() == null || summary()!.playerStatCount > 0" [showRules]="summary()?.hasRules ?? false" />
+
+  @if (firstLoad()) {
+    <app-skeleton label="the rules" shape="block" />
+  } @else if (failed()) {
+    <p class="hud-empty hud-empty--error" role="alert">The rules couldn't be loaded. Refresh the page to try again.</p>
+  } @else if (noSuchSeason()) {
+    <p class="hud-empty">There is no such season.</p>
+  } @else if (content(); as text) {
+    @if (isDraft()) {
+      <app-data-notice message="These rules are a draft: only staff see them until they are published." />
+    }
+    <article class="rules-text" aria-label="The season's rules">
+      <app-rich-text-content [content]="text" [anchors]="true" [listMarkers]="true" />
+    </article>
+    @if (rules()?.publishedAt; as published) {
+      <p class="hud-muted rules-date">Published {{published | date:'mediumDate'}}</p>
+    }
+  } @else {
+    <p class="hud-empty">No rules have been published for this season yet.</p>
+  }
+
+  @if (isStaff() && !firstLoad() && !failed() && !noSuchSeason()) {
+    <div class="hud-actions">
+      <a mat-stroked-button [routerLink]="['/seasonRulesEdit', seasonID()]">{{ content() === null ? 'Write the rules' : 'Edit the rules' }}</a>
+    </div>
+  }
+</div>

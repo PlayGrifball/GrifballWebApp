@@ -17,6 +17,8 @@ import { VerifyComponent } from './features/players/verify/verify.component';
 import { PasswordResetComponent } from './features/account/passwordReset/passwordReset.component';
 import { SeasonManagerComponent } from './features/league/seasonManager/seasonManager.component';
 import { SeasonEditComponent } from './features/league/seasonEdit/seasonEdit.component';
+import { SeasonRulesComponent } from './features/league/seasonRules/seasonRules.component';
+import { SeasonRulesEditComponent } from './features/league/seasonRulesEdit/seasonRulesEdit.component';
 import { SeasonAvailabilityComponent } from './features/league/seasonEdit/seasonAvailability/seasonAvailability.component';
 import { AwardVotingComponent } from './features/league/awardVoting/awardVoting.component';
 import { SeasonAwardsEditComponent } from './features/league/seasonEdit/seasonAwardsEdit/seasonAwardsEdit.component';
@@ -255,6 +257,7 @@ describe('APP_ROUTES lazy loading', () => {
     'season/:seasonID/team/:teamID': TeamComponent,
     'season/:seasonID/leaderboards': SeasonLeaderboardsComponent,
     'season/:seasonID/playergrades': PlayerGradesComponent,
+    'season/:seasonID/rules': SeasonRulesComponent,
     'seasonmatch/:seasonMatchID': SeasonMatchComponent,
     'match/:matchID': MatchDetailsComponent,
     'login': LoginComponent,
@@ -265,6 +268,7 @@ describe('APP_ROUTES lazy loading', () => {
     'seasonEdit/:seasonID': SeasonEditComponent,
     'seasonAvailability/:seasonID': SeasonAvailabilityComponent,
     'seasonAwardsEdit/:seasonID': SeasonAwardsEditComponent,
+    'seasonRulesEdit/:seasonID': SeasonRulesEditComponent,
     'sysadmin': SysAdminComponent,
     'sysadmin/historicalimport': HistoricalImportComponent,
     'sysadmin/jobs': JobsComponent,
@@ -327,10 +331,16 @@ describe('APP_ROUTES lazy loading', () => {
     expect(route('vod-review').data).toEqual({ staffArea: 'commissioner' });
   });
 
+  it('asks the rules editor whether it may be left', () => {
+    const guard = APP_ROUTES.find(r => r.path === 'seasonRulesEdit/:seasonID')!.canDeactivate![0] as (editor: { canLeave(): boolean }) => boolean;
+
+    expect([guard({ canLeave: () => true }), guard({ canLeave: () => false })]).toEqual([true, false]);
+  });
+
   it('guards every admin and organizer page, and those of use only to someone signed in', () => {
     const guarded = APP_ROUTES.filter(r => r.canActivate?.length).map(r => r.path);
     expect(guarded).toEqual(jasmine.arrayWithExactContents([
-      'seasonManager', 'seasonEdit/:seasonID', 'seasonAvailability/:seasonID', 'seasonAwardsEdit/:seasonID',
+      'seasonManager', 'seasonEdit/:seasonID', 'seasonAvailability/:seasonID', 'seasonRulesEdit/:seasonID', 'seasonAwardsEdit/:seasonID',
       'sysadmin', 'sysadmin/historicalimport', 'sysadmin/jobs', 'sysadmin/telemetry', 'infiniteclient', 'sysadmin/databasebackup',
       'usermanagement', 'usermanagement/createuser',
       'usermanagement/edituser/:userID', 'usermanagement/mergeuser',

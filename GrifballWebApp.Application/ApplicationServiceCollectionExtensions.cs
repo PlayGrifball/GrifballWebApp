@@ -59,6 +59,8 @@ public static class ApplicationServiceCollectionExtensions
         services.AddTransient<ChatAccounts>();
         // Scheduling: the seasons' rules and the teams' availability (the roster's, or the captain's own)
         services.AddTransient<GrifballWebApp.Application.Scheduling.SeasonSchedulingRulesService>();
+        // A season's rules text: written by staff, read by everyone once published
+        services.AddTransient<GrifballWebApp.Application.Rules.SeasonRulesService>();
         services.AddTransient<GrifballWebApp.Application.Scheduling.TeamAvailabilityService>();
         services.AddTransient<GrifballWebApp.Application.Scheduling.SchedulingService>();
         // The draft helper: the pool with careers, timeslots and region, and suggested picks
