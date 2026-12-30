@@ -48,6 +48,13 @@ describe('BidDraftComponent', () => {
     el().querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!.click();
     fixture.detectChanges();
   };
+  /** The answer yes to the question asked before a bid goes. */
+  const confirm = (name: string) => click('Confirm bid on ' + name);
+  /** The same, where the bid was made with a number that could not be bid after all (no question asked). */
+  const confirmIfAsked = (name: string) => {
+    if (el().querySelector(`button[aria-label="Confirm bid on ${name}"]`))
+      confirm(name);
+  };
   const type = (label: string, value: string, event: string) => {
     const input = el().querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
     input.value = value;
@@ -61,7 +68,7 @@ describe('BidDraftComponent', () => {
     expect(text(row('Ace'))).toMatch(/^Ace 100 Reds 0:4[23]$/);
     expect(text(row('Bee'))).toBe('Bee No bid yet');
     expect(text(row('Cid'))).toBe('Cid Value 595 No bid yet');
-    expect(el().querySelectorAll('button, input')).toHaveSize(0);
+    expect(el().querySelectorAll('button, input:not([type=search])')).toHaveSize(0);
     expect(row('Cap')).toBeUndefined();
   });
 
@@ -70,9 +77,12 @@ describe('BidDraftComponent', () => {
 
     expect(text(el().querySelector('.money'))).toBe('Blues : 600 left of 600, 3 places to fill, next bid 580 at most');
     click('Bid on Ace');
+    confirm('Ace');
     type('Your bid on Bee', '75', 'input');
     click('Bid on Bee');
+    confirm('Bee');
     click('Bid on Bee');
+    confirm('Bee');
 
     expect(store.bid.calls.allArgs()).toEqual([[11, 110, 2], [12, 75, 2], [12, 10, 2]]);
     expect(text(row('Cid'))).toContain('Not enough money');
@@ -93,6 +103,7 @@ describe('BidDraftComponent', () => {
     outbid(board);
 
     click('Bid on Ace');
+    confirm('Ace');
 
     expect(store.bid).toHaveBeenCalledOnceWith(11, 120, 2);
   });
@@ -106,6 +117,8 @@ describe('BidDraftComponent', () => {
 
     type('Your bid on Ace', '250', 'input');
     aceBid().dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter' }));
+    fixture.detectChanges();
+    confirmIfAsked('Ace');
 
     expect(store.bid).toHaveBeenCalledOnceWith(11, 250, 2);
   });
@@ -120,6 +133,8 @@ describe('BidDraftComponent', () => {
     expect(aceBid().placeholder).toBe('210');
     expect(el().querySelector<HTMLButtonElement>('button[aria-label="Bid on Ace"]')!.disabled).toBeTrue();
     aceBid().dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter' }));
+    fixture.detectChanges();
+    confirmIfAsked('Ace');
     expect(store.bid).not.toHaveBeenCalled();
   });
 
@@ -135,12 +150,16 @@ describe('BidDraftComponent', () => {
     type('Your bid on Ace', '120', 'input');
     aceBid().dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter' }));
     fixture.detectChanges();
+    confirmIfAsked('Ace');
+    fixture.detectChanges();
     expect(aceBid().value).toBe('120');
 
     // Refused, and the board says why: 160 now. Then someone else bids
     expect(lowest(160)).toBe('160');
     expect(lowest(260)).toBe('160');
     aceBid().dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter' }));
+    fixture.detectChanges();
+    confirmIfAsked('Ace');
     expect(store.bid.calls.allArgs()).toEqual([[11, 120, 2], [11, 160, 2]]);
 
     aceBid().dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
@@ -154,6 +173,8 @@ describe('BidDraftComponent', () => {
     aceBid().dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
     type('Your bid on Ace', '120', 'input');
     aceBid().dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter' }));
+    fixture.detectChanges();
+    confirmIfAsked('Ace');
     fixture.detectChanges();
 
     // A bid on Bee comes in first: Ace is as it was
@@ -172,6 +193,8 @@ describe('BidDraftComponent', () => {
     render(board, 2);
     aceBid().dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
     aceBid().dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter' }));
+    fixture.detectChanges();
+    confirmIfAsked('Ace');
     // Theirs now: the box is gone, and with it the focus
     fixture.componentRef.setInput('board', { ...board, players: [{ ...board.players[0], teamID: 2, highestBid: 110, lowestBid: 120 }] });
     fixture.detectChanges();
@@ -212,14 +235,125 @@ describe('BidDraftComponent', () => {
   it('lets staff bid for the captain they choose, and take a bid away', () => {
     render(bidDraft(), 99, true);
     click("Take the bid on Ace away");
-    expect(el().querySelector('input')).toBeNull();
+    expect(el().querySelector('input[type=number]')).toBeNull();
 
     chooseOption(fixture, el().querySelector('mat-select')!, 'Blues');
     click('Bid on Bee');
-    fixture.componentInstance.bid(fixture.componentInstance.players()[2]);
+    confirm('Bee');
 
     expect(store.removeBid).toHaveBeenCalledOnceWith(11);
     expect(store.bid).toHaveBeenCalledOnceWith(12, 10, 2);
+  });
+
+  it('asks "Bid 120 on Ace?" first, with what is left afterwards, and sends only on yes', () => {
+    render(bidDraft(), 2);
+    type('Your bid on Ace', '120', 'input');
+    click('Bid on Ace');
+
+    expect(store.bid).not.toHaveBeenCalled();
+    expect(text(row('Ace'))).toContain('Bid 120 on Ace? 480 left afterwards.');
+    click('Cancel bid on Ace');
+    expect(store.bid).not.toHaveBeenCalled();
+    expect(aceBid().value).toBe('120');
+
+    click('Bid on Ace');
+    confirm('Ace');
+    expect(store.bid).toHaveBeenCalledOnceWith(11, 120, 2);
+    expect(text(row('Ace'))).not.toContain('left afterwards');
+  });
+
+  it('says in the question when the board changed so that the bid is no longer possible, and sends nothing', () => {
+    const board = bidDraft();
+    render(board, 2);
+    type('Your bid on Ace', '120', 'input');
+    click('Bid on Ace');
+
+    fixture.componentRef.setInput('board', { ...board, players: [{ ...board.players[0], highestBid: 150, lowestBid: 160 }] });
+    fixture.detectChanges();
+
+    expect(text(row('Ace'))).toContain('Ace is at 150 now: the lowest bid is 160.');
+    const yes = el().querySelector<HTMLButtonElement>('button[aria-label="Confirm bid on Ace"]')!;
+    expect(yes.disabled).toBeTrue();
+    fixture.componentInstance.confirm();
+    expect(store.bid).not.toHaveBeenCalled();
+  });
+
+  describe('order and search', () => {
+    const soon = (seconds: number) => new Date(Date.now() + seconds * 1000).toISOString();
+    const board = () => {
+      const base = bidDraft();
+      return { ...base, players: [
+        bidPlayer(11, 'Ace', { highestBid: 100, lowestBid: 110, teamID: 1, endsAt: soon(42) }),
+        bidPlayer(12, 'Bee', { highestBid: 20, lowestBid: 30, teamID: 2, endsAt: soon(10) }),
+        bidPlayer(13, 'Cid'), bidPlayer(14, 'Dan'),
+        bidPlayer(15, 'Eve', { highestBid: 50, lowestBid: 60, teamID: 1, endsAt: soon(5) }),
+        ...base.players.slice(3),
+      ] };
+    };
+    const names = () => fixture.componentInstance.players().map(p => p.name);
+
+    it("puts a captain's own highest bids first, then the open bids by time left, then the rest by name", () => {
+      render(board(), 2);
+      expect(names()).toEqual(['Bee', 'Eve', 'Ace', 'Cid', 'Dan']);
+    });
+
+    it('puts a visitor and staff with no team chosen to the open bids first', () => {
+      render(board(), null);
+      expect(names()).toEqual(['Eve', 'Bee', 'Ace', 'Cid', 'Dan']);
+    });
+
+    it('moves no card while a box has the focus, or a finger is down, and sorts again after', () => {
+      const first = board();
+      render(first, 2);
+      const input = el().querySelector<HTMLInputElement>('input[aria-label="Your bid on Cid"]')!;
+      input.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+      // Dan is bid on and is the soonest now
+      fixture.componentRef.setInput('board', { ...first, players: first.players.map(p => p.name === 'Dan' ? { ...p, highestBid: 20, lowestBid: 30, teamID: 1, endsAt: soon(1) } : p) });
+      fixture.detectChanges();
+      expect(names()).toEqual(['Bee', 'Eve', 'Ace', 'Cid', 'Dan']);
+
+      el().querySelector<HTMLInputElement>('input[aria-label="Your bid on Cid"]')!.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+      fixture.detectChanges();
+      expect(names()).toEqual(['Bee', 'Dan', 'Eve', 'Ace', 'Cid']);
+
+      el().querySelector('.players')!.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      fixture.componentRef.setInput('board', { ...first });
+      fixture.detectChanges();
+      expect(names()).toEqual(['Bee', 'Dan', 'Eve', 'Ace', 'Cid']);
+      document.dispatchEvent(new Event('pointerup'));
+      fixture.detectChanges();
+      expect(names()).toEqual(['Bee', 'Eve', 'Ace', 'Cid', 'Dan']);
+    });
+
+    it('finds a gamertag', () => {
+      render(board(), 2);
+      const search = el().querySelector<HTMLInputElement>('input[type=search]')!;
+      search.value = 'ev';
+      search.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      expect(names()).toEqual(['Eve']);
+    });
+  });
+
+  it('tells a captain who lost the lead at once, naming the player, the bid and the time, and takes the notice away on dismissing it', () => {
+    const board = bidDraft();
+    render({ ...board, players: [{ ...board.players[0], teamID: 2, highestBid: 130, lowestBid: 140 }, ...board.players.slice(1)] }, 2);
+    expect(el().querySelector('[role=alert]')).toBeNull();
+
+    fixture.componentRef.setInput('board', { ...board, players: [{ ...board.players[0], teamID: 1, highestBid: 150, lowestBid: 160 }, ...board.players.slice(1)] });
+    fixture.detectChanges();
+
+    const notice = el().querySelector('.outbid[role=alert]')!;
+    expect(text(notice)).toContain('Outbid on Ace: 150 by Reds,');
+    click('Dismiss the notice about Ace');
+    expect(el().querySelector('.outbid')).toBeNull();
+  });
+
+  it('tells staff, before the captains are locked, the numbers that do not fit, and still lets them lock', () => {
+    const board = bidDraft({ stage: 'Waiting' });
+    render({ ...board, teams: board.teams.map(t => ({ ...t, placesLeft: 3 })), players: [board.players[1], board.players[3], bidPlayer(2, 'Rival', { isCaptain: true })] }, 99, true);
+
+    expect(text(el().querySelector('.warning'))).toBe('Check before locking the captains 1 player for 6 places. 1 captain has no value. Locking them is still allowed.');
   });
 
   it('counts no time for a player without a bid', () => {

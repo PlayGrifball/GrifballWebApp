@@ -299,7 +299,7 @@ const bidDraft = (seasonID: number, paused: boolean): BidDraftDto => ({
     bidPlayer(402, 'Needler Nan', { highestBid: 60, lowestBid: 70, teamID: 1, endsAt: paused ? null : '2026-10-29T18:00:08Z' }),
     bidPlayer(403, 'Spartan Sam'),
     bidPlayer(401, 'Warthog Wes'),
-    ...bidTeams.map(t => bidPlayer(t.captain.personID, t.captain.name, { isCaptain: true, value: 60 * t.teamID })),
+    ...bidTeams.map(t => bidPlayer(t.captain.personID, t.captain.name, { isCaptain: true, value: t.teamID === 3 ? null : 60 * t.teamID })),
   ],
 });
 const draftPool = ['Warthog Wes', 'Needler Nan', 'Spartan Sam', 'Elite Eli', 'Grunt Gus', 'Jackal Jo'].map((name, i) => draftPlayer(401 + i, name));

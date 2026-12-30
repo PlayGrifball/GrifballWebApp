@@ -82,3 +82,74 @@ mat-form-field {
   color: var(--hud-text);
   font: inherit;
 }
+
+// What the captain's team has left stays in view while scrolling a phone, with the notices of leads lost
+.status {
+  background: var(--hud-bg);
+}
+
+.status--alert {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+}
+
+@media (max-width: 720px) {
+  .status {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+  }
+}
+
+.outbid {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0;
+  padding: 8px 12px;
+  border: 1px solid var(--hud-accent);
+  background: var(--hud-panel-faint);
+  list-style: none;
+
+  li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 12px;
+  }
+}
+
+.search {
+  display: block;
+  max-width: 360px;
+}
+
+// The question takes the place of the box: as big as it, nothing slow
+.question {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  min-height: 48px;
+}
+
+.ask,
+.problem {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.problem {
+  color: var(--hud-red-text);
+}
+
+.warning {
+  margin: 12px 0;
+  padding: 8px 12px;
+  border: 1px solid var(--hud-accent);
+
+  ul {
+    margin: 4px 0;
+    padding-left: 20px;
+  }
+}

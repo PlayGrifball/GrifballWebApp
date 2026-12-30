@@ -289,6 +289,33 @@ async function search(box: Locator, query: string, shown: Locator): Promise<Loca
 
 export const OVERLAYS: Overlay[] = [
   {
+    // A bid draft in progress, staff bidding for a team: the question before the bid goes, with what is left afterwards
+    name: 'draft board, the question before a bid', role: 'admin', path: '/season/14/draft', sheet: 'draft-board',
+    parts: [HEADING, 'app-bid-draft .question'],
+    setup: async page => {
+      await page.getByLabel('Bid for').click();
+      await page.getByRole('option', { name: 'Gravity Wells' }).click();
+      await page.getByLabel('Your bid on Warthog Wes').fill('120');
+      await page.getByRole('button', { name: 'Bid on Warthog Wes' }).click();
+      const question = page.locator('app-bid-draft .question');
+      await expect(question).toContainText('Bid 120 on Warthog Wes? 460 left afterwards.');
+      await expect(question.getByRole('button', { name: 'Confirm bid on Warthog Wes' })).toBeFocused();
+      return question;
+    },
+    close: null,
+  },
+  {
+    // Before the captains are locked: the numbers that don't fit, and that locking is still allowed
+    name: 'draft board, check before locking', role: 'admin', path: '/season/15/draft', sheet: 'draft-board',
+    parts: [HEADING, 'app-bid-draft .warning'],
+    setup: async page => {
+      const warning = page.locator('app-bid-draft .warning');
+      await expect(warning).toContainText('1 captain has no value.');
+      return warning;
+    },
+    close: null,
+  },
+  {
     // A bid draft paused: the bids still open, below the teams
     name: 'draft board, open bids', role: 'admin', path: '/season/15/draft', sheet: 'draft-board',
     parts: [HEADING, 'app-bid-draft .player'],

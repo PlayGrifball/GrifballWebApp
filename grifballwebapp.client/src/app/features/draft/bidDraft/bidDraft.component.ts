@@ -1,10 +1,11 @@
 import { isPlatformBrowser } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, linkedSignal, PLATFORM_ID, signal, untracked } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, linkedSignal, PLATFORM_ID, signal, untracked } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { RouterLink } from '@angular/router';
-import type { BidDraftDto, BidPlayerDto } from '@api/models';
+import type { BidDraftDto, BidPlayerDto, BidTeamDto } from '@api/models';
 import { AccountService } from '@core/auth/account.service';
 import { BidDraftStore } from './bidDraft.store';
 
@@ -23,14 +24,18 @@ export function timeLeft(ms: number): string {
  */
 @Component({
   selector: 'app-bid-draft',
-  imports: [MatButtonModule, MatFormFieldModule, MatSelectModule, RouterLink],
+  imports: [MatButtonModule, MatFormFieldModule, MatInputModule, MatSelectModule, RouterLink],
   templateUrl: './bidDraft.component.html',
   styleUrl: './bidDraft.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  // A finger or button is down anywhere: the cards stay where they are until it is up
+  host: { '(document:pointerup)': 'touching.set(false)', '(document:pointercancel)': 'touching.set(false)' },
 })
 export class BidDraftComponent {
   private readonly store = inject(BidDraftStore);
   private readonly account = inject(AccountService);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
 
   /** The bid draft shown: the store's, once there is one. */
   readonly board = input.required<BidDraftDto>();
@@ -45,13 +50,46 @@ export class BidDraftComponent {
     return seconds === 60 ? '1 minute' : `${seconds / 60} minutes`;
   });
   readonly bidding = computed(() => this.board().stage === 'Bidding');
-  /** The players listed: those up for bids, or, of a draft paused, those with a bid on them. */
-  readonly players = computed(() => {
+  /** The players up for bids, or, of a draft paused, those with a bid on them: before the order and the search. */
+  private readonly listed = computed(() => {
     const players = this.board().players.filter(p => !p.isCaptain);
     if (this.bidding())
       return players;
     return this.board().stage === 'Waiting' ? players.filter(p => p.highestBid !== null) : [];
   });
+  /** The gamertag searched for. */
+  readonly search = signal('');
+  /** A finger or button is down on the list. */
+  readonly touching = signal(false);
+  /** Someone is at the board: touching it, in a bid's box, or at a question. Its cards stay where they are then. */
+  private readonly busy = computed(() => this.touching() || this.held() !== null || this.typed().size > 0 || this.asking() !== null);
+  /** The order the cards were last put in. */
+  private order: number[] = [];
+  /**
+   * The players shown: the captain's own highest bids first, then the open bids by the time left, then the rest by name (staff and
+   * visitors without the first group), those that match the search. Put in that order only while no one is at the board.
+   */
+  readonly players = computed(() => {
+    const own = this.bidder()?.teamID ?? null;
+    const group = (p: BidPlayerDto) => {
+      if (p.highestBid === null)
+        return 2;
+      return p.teamID === own ? 0 : 1;
+    };
+    const endsAt = (p: BidPlayerDto) => p.endsAt === null ? Number.POSITIVE_INFINITY : new Date(p.endsAt).getTime();
+    const ranked = [...this.listed()].sort((a, b) => group(a) - group(b) || endsAt(a) - endsAt(b) || a.name.localeCompare(b.name));
+    let shown = ranked;
+    if (this.busy() && this.order.length > 0) {
+      const place = new Map(this.order.map((id, i) => [id, i]));
+      // Those who came meanwhile go last, in the order they would have
+      shown = [...ranked].sort((a, b) => (place.get(a.personID) ?? Number.MAX_SAFE_INTEGER) - (place.get(b.personID) ?? Number.MAX_SAFE_INTEGER));
+    } else
+      this.order = ranked.map(p => p.personID);
+    const search = this.search().trim().toLowerCase();
+    return search ? shown.filter(p => p.name.toLowerCase().includes(search)) : shown;
+  });
+  /** How many players are listed, before the search. */
+  readonly listedCount = computed(() => this.listed().length);
   readonly teams = this.store.teams;
 
   /** The viewer's own team, when they are a captain. */
@@ -167,14 +205,126 @@ export class BidDraftComponent {
     return '';
   }
 
+  /** The bid typed: asked about before it is sent ("Bid 120 on Ace?"), with what is left afterwards. */
   bid(player: BidPlayerDto): void {
     const team = this.bidder();
     const amount = this.amount(player);
     if (!team || amount === null || this.cannotBid(player))
       return;
-    this.store.bid(player.personID, amount, team.captainID);
-    this.forget(player, amount);
+    this.asking.set({ personID: player.personID, amount, captainID: team.captainID });
+    this.focusAfterRender(`.question[data-player="${player.personID}"] .yes`);
   }
+
+  /** The question's answer is yes: the bid goes, if it still can. */
+  confirm(): void {
+    const question = this.question();
+    if (!question || question.problem)
+      return;
+    this.asking.set(null);
+    this.store.bid(question.player.personID, question.amount, question.captainID);
+    this.forget(question.player, question.amount);
+    this.focusAfterRender(`input[data-player="${question.player.personID}"]`);
+  }
+
+  /** The question's answer is no: the number stays in the box. */
+  cancel(): void {
+    const player = this.asking()?.personID;
+    this.asking.set(null);
+    if (player !== undefined)
+      this.focusAfterRender(`input[data-player="${player}"]`);
+  }
+
+  private focusAfterRender(selector: string): void {
+    afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>(selector)?.focus(), { injector: this.injector });
+  }
+
+  /** What a viewer who bids is asked, kept in line with the board: it says so when the bid can't be made any more. */
+  readonly question = computed(() => {
+    const asking = this.asking();
+    if (!asking)
+      return null;
+    const board = this.board();
+    const player = board.players.find(p => p.personID === asking.personID);
+    const team = board.teams.find(t => t.captainID === asking.captainID);
+    if (!player || !team)
+      return null;
+    return { ...asking, player, team, left: team.left - asking.amount, problem: this.problemWith(player, team, asking.amount) };
+  });
+
+  private problemWith(player: BidPlayerDto, team: BidTeamDto, amount: number): string {
+    if (!this.bidding())
+      return 'The bidding is paused.';
+    if (player.teamID === team.teamID)
+      return `${team.teamName} leads on ${player.name} now.`;
+    if (team.placesLeft === 0)
+      return `${team.teamName} has no place left.`;
+    if (amount < player.lowestBid)
+      return `${player.name} is at ${player.highestBid} now: the lowest bid is ${player.lowestBid}.`;
+    if (amount > team.highestNextBid)
+      return `${team.teamName} can bid ${team.highestNextBid} at most now.`;
+    return '';
+  }
+
+  private readonly asking = signal<{ personID: number, amount: number, captainID: number } | null>(null);
+
+  /** The leads the viewer's team has, to tell when one is lost, and the notices of the ones lost. */
+  private readonly watch = linkedSignal<BidDraftDto, { team: number | null, leading: ReadonlySet<number>, lost: { personID: number, name: string }[] }>({
+    source: () => this.board(),
+    computation: (board, previous) => {
+      const team = untracked(() => this.bidder())?.teamID ?? null;
+      const leading = new Set(team === null ? [] : board.players.filter(p => p.teamID === team && p.highestBid !== null).map(p => p.personID));
+      const before = previous?.value;
+      if (!before || before.team !== team)
+        return { team, leading, lost: [] };
+      // A lead lost to another team's higher bid: one notice, until it is dismissed or the team leads again
+      const lost = before.lost.filter(l => !leading.has(l.personID) && board.players.some(p => p.personID === l.personID && p.highestBid !== null));
+      for (const personID of before.leading) {
+        const player = board.players.find(p => p.personID === personID);
+        if (player && player.highestBid !== null && player.teamID !== team && !lost.some(l => l.personID === personID))
+          lost.push({ personID, name: player.name });
+      }
+      return { team, leading, lost };
+    },
+  });
+
+  /** The notices of the leads lost, with the player as they are now. */
+  readonly outbid = computed(() => this.watch().lost.flatMap(l => {
+    const player = this.board().players.find(p => p.personID === l.personID);
+    return player ? [player] : [];
+  }));
+
+  dismiss(player: BidPlayerDto): void {
+    this.watch.update(w => ({ ...w, lost: w.lost.filter(l => l.personID !== player.personID) }));
+  }
+
+  /** From a notice to the player's card. */
+  goTo(player: BidPlayerDto): void {
+    this.search.set('');
+    this.focusAfterRender(`#player-${player.personID} a`);
+    afterNextRender(() => this.host.nativeElement.querySelector(`#player-${player.personID}`)?.scrollIntoView?.({ block: 'center' }), { injector: this.injector });
+  }
+
+  findPlayer(event: Event): void {
+    this.search.set((event.target as HTMLInputElement).value);
+  }
+
+  /** What staff are told before the captains are locked: the numbers that don't fit, and that they can lock all the same. */
+  readonly beforeLocking = computed(() => {
+    const board = this.board();
+    if (board.stage !== 'Waiting')
+      return [];
+    const places = board.teams.reduce((sum, t) => sum + t.placesLeft, 0);
+    const players = board.players.filter(p => !p.isCaptain).length;
+    const noValue = board.players.filter(p => p.isCaptain && p.value === null).length;
+    const lines: string[] = [];
+    if (board.teams.length === 0)
+      lines.push('There are no captains yet.');
+    else if (players < places)
+      lines.push(`${players} ${players === 1 ? 'player' : 'players'} for ${places} ${places === 1 ? 'place' : 'places'}.`);
+    if (noValue > 0)
+      lines.push(`${noValue} ${noValue === 1 ? 'captain has' : 'captains have'} no value.`);
+    return lines;
+  });
 
   removeBid(player: BidPlayerDto): void {
     this.store.removeBid(player.personID);
