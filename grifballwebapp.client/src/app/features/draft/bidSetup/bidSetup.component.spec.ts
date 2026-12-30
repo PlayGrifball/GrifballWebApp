@@ -94,7 +94,7 @@ describe('BidSetupComponent', () => {
     type('Value of Ace', '80');
     click('Save Values');
 
-    expect(store.setValues.calls.first().args[0]).toEqual([{ personID: 13, value: null }, { personID: 11, value: 80 }]);
+    expect(store.setValues.calls.first().args[0]).toEqual([{ personID: 11, value: 80 }, { personID: 13, value: null }]);
     expect(button('Save Values').disabled).toBeTrue();
   });
 
