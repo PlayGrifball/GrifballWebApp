@@ -215,8 +215,13 @@ public class SignupsService
         }
         catch (DbUpdateException e) when (e is not DbUpdateConcurrencyException)
         {
-            // One signup a player a season (a unique index): the player's own signup, which takes no lock, got in first
-            throw AlreadySignedUp();
+            // One signup a player a season (a unique index): the player's own signup, which takes no lock, may have got in first. The
+            // transaction goes (a failed statement can leave it unusable), then a look: a signup there is the answer, any other failure is real
+            await transaction.RollbackAsync(ct);
+            _context.ChangeTracker.Clear();
+            if (await _context.SeasonSignups.AnyAsync(SeasonSignup.Of(dto.SeasonID, dto.UserID), ct))
+                throw AlreadySignedUp();
+            throw;
         }
         await transaction.CommitAsync(ct);
     }

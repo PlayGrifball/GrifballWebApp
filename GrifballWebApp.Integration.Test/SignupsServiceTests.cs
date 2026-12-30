@@ -332,4 +332,81 @@ public class SignupsServiceTests
             Assert.That(await _context.SeasonSignups.AnyAsync(), Is.False);
         }
     }
+
+    private async Task<(Season Season, User User)> SeedAClosedSeasonAndAPlayer()
+    {
+        var now = DateTime.UtcNow;
+        var user = User.Seed(userName: "late", xboxUser: XboxUser.FromXbox(33199, "LatePlayer"));
+        var season = Season.Seed(seasonName: "Late Season").WithDates(seasonStart: now.AddDays(10), seasonEnd: now.AddDays(40), signupsOpen: now.AddDays(-20), signupsClose: now.AddDays(-5));
+        _context.Users.Add(user);
+        _context.Seasons.Add(season);
+        await _context.SaveChangesAsync();
+        return (season, user);
+    }
+
+    private GrifballContext Racing(params Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor[] interceptors)
+        => new(new DbContextOptionsBuilder<GrifballContext>().UseGrifballDatabase(TestDatabase.Provider, _context.Database.GetConnectionString()!).AddInterceptors(interceptors).Options);
+
+    [Test]
+    public async Task AddSignupByStaff_AfterSignupsClose_AddsTheSignup()
+    {
+        var (season, user) = await SeedAClosedSeasonAndAPlayer();
+
+        await _service.AddSignupByStaff(new SignupRequestDto { SeasonID = season.SeasonID, UserID = user.Id, TeamName = "Late" });
+
+        Assert.That((await _context.SeasonSignups.AsNoTracking().SingleAsync()).TeamName, Is.EqualTo("Late"));
+    }
+
+    [Test]
+    public async Task AddSignupByStaff_WhenThePlayersOwnSignupIsSavedFirst_IsToldTheyAreSignedUp()
+    {
+        var (season, user) = await SeedAClosedSeasonAndAPlayer();
+        await using var racing = Racing(new RivalSignup(_context, season.SeasonID, user.Id));
+
+        var ex = await Assert.ThrowsAsync<GrifballWebApp.Application.EventOrganizer.SeasonRefusedException>(() =>
+            new SignupsService(racing).AddSignupByStaff(new SignupRequestDto { SeasonID = season.SeasonID, UserID = user.Id }));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ex!.Status, Is.EqualTo(409));
+            Assert.That(await _context.SeasonSignups.AsNoTracking().CountAsync(), Is.EqualTo(1), "the rival's");
+        }
+    }
+
+    [Test]
+    public async Task AddSignupByStaff_AFailedSaveThatIsNotAnotherSignup_IsRethrown()
+    {
+        var (season, user) = await SeedAClosedSeasonAndAPlayer();
+        await using var failing = Racing(new FailingSave());
+
+        await Assert.ThrowsAsync<DbUpdateException>(() => new SignupsService(failing).AddSignupByStaff(new SignupRequestDto { SeasonID = season.SeasonID, UserID = user.Id }));
+
+        Assert.That(await _context.SeasonSignups.AsNoTracking().AnyAsync(), Is.False);
+    }
+
+    private sealed class FailingSave : Microsoft.EntityFrameworkCore.Diagnostics.SaveChangesInterceptor
+    {
+        public override ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int>> SavingChangesAsync(
+            Microsoft.EntityFrameworkCore.Diagnostics.DbContextEventData eventData, Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int> result, CancellationToken ct = default)
+            => throw new DbUpdateException("refused");
+    }
+
+    /// <summary>Saves the player's own signup just before the context's own save, once.</summary>
+    private sealed class RivalSignup(GrifballContext like, int seasonID, int userID) : Microsoft.EntityFrameworkCore.Diagnostics.SaveChangesInterceptor
+    {
+        private bool _done;
+
+        public override async ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int>> SavingChangesAsync(
+            Microsoft.EntityFrameworkCore.Diagnostics.DbContextEventData eventData, Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int> result, CancellationToken ct = default)
+        {
+            if (!_done)
+            {
+                _done = true;
+                await using var ctx = like.NewContextLike();
+                ctx.SeasonSignups.Add(SeasonSignup.Seed(seasonID, userID, DateTime.UtcNow));
+                await ctx.SaveChangesAsync(ct);
+            }
+            return result;
+        }
+    }
 }

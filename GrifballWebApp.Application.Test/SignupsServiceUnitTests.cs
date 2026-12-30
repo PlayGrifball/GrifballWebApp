@@ -535,15 +535,15 @@ internal sealed class SignupsServiceUnitTests : ApplicationDbContextTests
     }
 
     [Test]
-    public async Task AddSignupByStaff_WhenThePlayersOwnSignupGotInFirst_IsToldThePlayerIsSignedUp_NotAServerError()
+    public async Task AddSignupByStaff_AFailedSaveWithNoSignupThere_IsRethrown_NotHiddenAsAlreadySignedUp()
     {
         await SeedSeason(open: false);
         await SeedPlayer();
         await using var failing = Context.NewContextLike(new RefusingSaves(c => c.ChangeTracker.Entries<SeasonSignup>().Any(e => e.State == EntityState.Added), "UNIQUE constraint failed"));
 
-        var ex = await Assert.ThrowsAsync<SeasonRefusedException>(() => WithLocks(Substitute.For<IDatabaseLocks>(), failing).AddSignupByStaff(Request(OnlySaturdayLate)));
+        await Assert.ThrowsAsync<DbUpdateException>(() => WithLocks(Substitute.For<IDatabaseLocks>(), failing).AddSignupByStaff(Request(OnlySaturdayLate)));
 
-        Assert.That(ex!.Status, Is.EqualTo(409));
+        Assert.That(await Context.SeasonSignups.AnyAsync(), Is.False);
     }
 
     [Test]
