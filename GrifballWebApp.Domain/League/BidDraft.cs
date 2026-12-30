@@ -439,6 +439,17 @@ public class BidDraft : RaisesDomainEvents
         Raise(new BidDraftRulesChanged(this));
     }
 
+    /// <summary>
+    /// An undone merge put bids back as they were, their time as it was then: each open bid of <paramref name="userIDs"/> starts its time
+    /// over at <paramref name="now"/> (not while the captains are unlocked: <paramref name="captainsLocked"/> false).
+    /// </summary>
+    public void RestartBidsOf(IReadOnlyCollection<int> userIDs, bool captainsLocked, DateTime now)
+    {
+        foreach (var player in _players.Where(p => p.HighestBid is not null && userIDs.Contains(p.UserID)))
+            player.EndAt(captainsLocked ? now.AddSeconds(BidSeconds) : null);
+        Raise(new BidDraftRulesChanged(this));
+    }
+
     private void DropIfEmpty(int userID)
     {
         if (Player(userID) is { Value: null, HighestBid: null } empty)

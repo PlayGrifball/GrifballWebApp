@@ -69,6 +69,7 @@ internal sealed class GlobalExceptionHandler : IExceptionHandler
         SignupNeedsGamertagException => Refusal(StatusCodes.Status400BadRequest, "Request refused", exception.Message),
         SignupTeamNameTooLongException => Refusal(StatusCodes.Status400BadRequest, "Request refused", exception.Message),
         MergeConflictException => Refusal(StatusCodes.Status409Conflict, "Conflict", exception.Message),
+        MergeRacedException => Refusal(StatusCodes.Status409Conflict, "Conflict", exception.Message),
         MergeUndoRefusedException => Refusal(StatusCodes.Status409Conflict, "Conflict", exception.Message),
         UserHasHistoricalStatsException => Refusal(StatusCodes.Status409Conflict, "Conflict", "User has historical stats; merge instead."),
         GamertagClaimException => Refusal(StatusCodes.Status400BadRequest, "Request refused", exception.Message),

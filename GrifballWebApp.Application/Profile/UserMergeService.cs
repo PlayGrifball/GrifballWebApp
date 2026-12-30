@@ -195,8 +195,9 @@ public class UserMergeService : IUserMergeService
     }
 
     /// <summary>
-    /// The check for different teams again, now that the draft locks are held: a sale may have finished since the first one. The
-    /// transaction is rolled back when it refuses.
+    /// The check for different teams again, now that the draft locks are held: a sale may have finished since the first one. Refused
+    /// as <see cref="MergeRacedException"/>, with the same reason, and the rollback left to whoever began the transaction (the
+    /// callers that have one of their own count on the merge not ending it).
     /// </summary>
     private async Task RefuseTeamsSoldMeanwhile(int mergeToId, int mergeFromId, CancellationToken ct)
     {
@@ -204,10 +205,9 @@ public class UserMergeService : IUserMergeService
         {
             await ThrowIfOnDifferentTeamsInASeason(mergeToId, mergeFromId, ct);
         }
-        catch (MergeConflictException)
+        catch (MergeConflictException e)
         {
-            await _context.RollbackTransactionAsync(CancellationToken.None);
-            throw;
+            throw new MergeRacedException($"{e.Message} A sale finished while they were being merged; nothing was merged.", e);
         }
     }
 

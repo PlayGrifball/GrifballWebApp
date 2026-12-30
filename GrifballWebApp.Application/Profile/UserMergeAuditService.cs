@@ -1,5 +1,6 @@
 using GrifballWebApp.Application.Database;
 using GrifballWebApp.Application.Identity;
+using GrifballWebApp.Domain.League;
 using GrifballWebApp.Domain.Players;
 using GrifballWebApp.Domain.Shared;
 using Microsoft.EntityFrameworkCore;
@@ -53,6 +54,7 @@ public class UserMergeAuditService
     private readonly IApplicationDbContext _context;
     private readonly TimeProvider _time;
     private readonly ICurrentUserService _currentUser;
+    private readonly IDatabaseLocks? _locks;
 
     /// <summary><paramref name="currentUser"/> is who an undo is recorded as done by.</summary>
     public UserMergeAuditService(IApplicationDbContext context, TimeProvider time, ICurrentUserService currentUser, IDatabaseLocks? locks = null)
@@ -60,6 +62,7 @@ public class UserMergeAuditService
         _context = context;
         _time = time;
         _currentUser = currentUser;
+        _locks = locks;
     }
 
     /// <summary>Newest first.</summary>
@@ -146,6 +149,30 @@ public class UserMergeAuditService
         }
     }
 
+    /// <summary>The seasons of the bid drafts the merge changed, in one order, each one's draft lock held before anything is put back.</summary>
+    private async Task<List<int>> LockBidDrafts(MergeManifest manifest, CancellationToken ct)
+    {
+        var seasons = manifest.Entries.Where(e => e.Entity.EndsWith(nameof(BidDraftPlayer), StringComparison.Ordinal) && e.Key.ContainsKey(nameof(BidDraftPlayer.SeasonID)))
+            .Select(e => e.Key[nameof(BidDraftPlayer.SeasonID)].GetInt32()).Distinct().Order().ToList();
+        foreach (var seasonID in seasons)
+            await (_locks?.LockSeasonRowAsync(seasonID, ct) ?? Task.CompletedTask);
+        return seasons;
+    }
+
+    /// <summary>
+    /// A bid put back has its old end time, which may be long gone, and the sale job would sell the player at once though no one could
+    /// bid on them meanwhile: the time of an open bid of the two users starts over, as when the captains are locked again.
+    /// </summary>
+    private async Task RestartBids(UserMerge merge, List<int> seasons, CancellationToken ct)
+    {
+        if (seasons.Count == 0)
+            return;
+        var locked = await _context.Seasons.Where(s => seasons.Contains(s.SeasonID)).ToDictionaryAsync(s => s.SeasonID, s => s.CaptainsLocked, ct);
+        var now = _time.GetUtcNow().UtcDateTime;
+        foreach (var draft in await _context.BidDrafts.Include(d => d.Players).Where(d => seasons.Contains(d.SeasonID)).ToListAsync(ct))
+            draft.RestartBidsOf([merge.SourceUserID, merge.TargetUserID], locked.GetValueOrDefault(draft.SeasonID), now);
+    }
+
     /// <summary>
     /// Puts back what the merge changed (<see cref="MergeManifestPlayer"/>), in one transaction, and marks it undone.
     /// Refused (<see cref="MergeUndoRefusedException"/>, nothing changed) when it was undone already, when a later merge
@@ -175,7 +202,9 @@ public class UserMergeAuditService
         await _context.StartTransactionAsync(ct);
         try
         {
+            var bidSeasons = await LockBidDrafts(manifest, ct);
             await PutBack(merge, manifest, ct);
+            await RestartBids(merge, bidSeasons, ct);
             var record = await _context.UserMerges.FirstAsync(m => m.UserMergeID == mergeId, ct);
             // Undone by someone else since it was read: refused, and nothing is put back
             if (record.Undo(_time.GetUtcNow().UtcDateTime, _currentUser.GetCurrentUserId(), note) == UserMergeUndo.AlreadyUndone)
