@@ -122,6 +122,7 @@ describe('SeasonRulesEditComponent', () => {
 
     component.save();
     http.expectOne('/api/seasons/12/rules').flush({ title: 'Conflict', detail: 'Someone else changed these rules.' }, { status: 409, statusText: 'Conflict' });
+    fixture.detectChanges();
     // The page reads what is there now
     http.expectOne('/api/seasons/12/rules').flush({ ...draft, content: text('Their text'), version: 'v7' });
     await fixture.whenStable();
@@ -144,6 +145,7 @@ describe('SeasonRulesEditComponent', () => {
     component.contentChanged(text('My changes'));
     component.save();
     http.expectOne('/api/seasons/12/rules').flush({ detail: 'x' }, { status: 409, statusText: 'Conflict' });
+    fixture.detectChanges();
     http.expectOne('/api/seasons/12/rules').flush({ ...draft, content: text('Their text'), version: 'v7' });
     await fixture.whenStable();
     fixture.detectChanges();

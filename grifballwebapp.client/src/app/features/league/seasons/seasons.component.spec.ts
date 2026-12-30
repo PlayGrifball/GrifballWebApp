@@ -141,7 +141,8 @@ describe('SeasonsComponent', () => {
     expect(fixture.componentInstance.selectedYear()).toBe(2010);
 
     chooseOption(fixture, year, 'All years');
-    http.expectOne(r => !r.params.has('year')).flush({ totalCount: all.length, results: all });
+    http.expectOne('/api/seasons/current').flush(0);
+    http.expectOne(r => r.url === '/api/seasons' && !r.params.has('year')).flush({ totalCount: all.length, results: all });
     fixture.detectChanges();
     expect(names()).toHaveSize(3);
   });
@@ -213,7 +214,8 @@ describe('SeasonsComponent opened from a league or game label', () => {
     fixture.componentRef.setInput('format', 'Tournament');
     fixture.detectChanges();
 
-    http.expectOne(r => !r.params.has('leagueID') && !r.params.has('format'))
+    http.expectOne('/api/seasons/current').flush(0);
+    http.expectOne(r => r.url === '/api/seasons' && !r.params.has('leagueID') && !r.params.has('format'))
       .flush({ totalCount: 2, results: [season(12), season(7, { leagueID: 2, leagueName: 'GWL' })] });
     http.expectOne(r => r.params.get('leagueID') === '2' && r.params.get('format') === 'Tournament')
       .flush({ totalCount: 1, results: [season(7, { seasonName: 'Respawn Fall Series', leagueID: 2, leagueName: 'GWL' })] });

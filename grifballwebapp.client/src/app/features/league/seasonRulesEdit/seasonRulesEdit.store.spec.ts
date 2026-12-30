@@ -65,6 +65,7 @@ describe('SeasonRulesEditStore', () => {
   it('refused as a conflict (409), reads what is there and says it changed under the writer; adopting it lets the next save through', async () => {
     store.save('mine', () => undefined);
     http.expectOne('/api/seasons/12/rules').flush({ detail: 'Someone else changed these rules.' }, { status: 409, statusText: 'Conflict' });
+    app.tick();
     http.expectOne('/api/seasons/12/rules').flush({ ...none, content: 'theirs', version: 'v5' });
     await app.whenStable();
 
@@ -84,6 +85,7 @@ describe('SeasonRulesEditStore', () => {
     } finally {
       jasmine.clock().uninstall();
     }
+    app.tick();
     http.expectOne('/api/seasons/12/rules').flush({ ...none, content: 'theirs', version: 'v8' });
     await app.whenStable();
 
@@ -115,7 +117,7 @@ describe('SeasonRulesEditStore', () => {
     http.expectOne('/api/seasons/12/rules/unpublish').flush(none);
     store.copyFrom(9, () => undefined);
     const copy = http.expectOne('/api/seasons/12/rules/copy');
-    expect(copy.request.body).toEqual({ fromSeasonID: 9 });
+    expect(copy.request.body).toEqual({ fromSeasonID: 9, version: null });
     copy.flush({ ...none, content: '{"type":"doc"}' });
 
     let url = '';

@@ -106,7 +106,7 @@ describe('SeasonEditComponent', () => {
 
     component.model.update(model => ({ ...model, copyFromSeasonID: 3 }));
     await render();
-    expect(el().querySelectorAll('mat-checkbox')).toHaveSize(3);
+    expect(el().querySelectorAll('mat-checkbox')).toHaveSize(4);
   });
 
   it('does not save an invalid form', async () => {
@@ -186,7 +186,7 @@ describe('SeasonEditComponent', () => {
     expect(component.model().seasonName).toBe('Renamed');
     expect(loaded.seasonName).toBe('Season 4');
     expect(component.model().copyFromSeasonID).toBe(3);
-    expect(el().querySelectorAll('mat-checkbox')).toHaveSize(3);
+    expect(el().querySelectorAll('mat-checkbox')).toHaveSize(4);
   });
 
   it('offers the other seasons to copy from, by name, and copying nothing', async () => {
