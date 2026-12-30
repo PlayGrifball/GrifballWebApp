@@ -47,22 +47,24 @@ export type CarryPoint = { userID: number; gamertag: string; teamName: string | 
 export type CarryAxes = { x: string; y: string; points: CarryPoint[] };
 
 /**
- * Each player with a game, at their goals and carrier stops a game (bubble: their games). A season whose stats have no
- * goals or stops (a sheet of kills and deaths only) plots kills against deaths a game instead.
+ * Each player with a game with stats, at their goals and carrier stops a game (bubble: their games). A season whose stats
+ * have no goals or stops (a sheet of kills and deaths only) plots kills against deaths a game instead. A game a vote
+ * decided has no stats, and one that records no carrier stops has none to count: as on the cards, a rate is over the
+ * games it counts, and a player with none of those is left off.
  */
 export function carryPoints(rows: SeasonPlayerStatDto[], teamOf: (userID: number) => string | null): CarryAxes {
-  const played = rows.filter(r => r.gamesPlayed > 0);
+  const played = rows.filter(r => r.gamesWithStats > 0);
   const hasBall = played.some(r => r.goals > 0 || r.carrierKills > 0);
   const [x, y] = hasBall ? ['Goals per game', 'Carrier stops per game'] : ['Kills per game', 'Deaths per game'];
   return {
     x, y,
-    points: played.map(r => ({
+    points: played.filter(r => !hasBall || r.stopGames > 0).map(r => ({
       userID: r.userID,
       gamertag: r.gamertag,
       teamName: teamOf(r.userID),
-      x: ratio(hasBall ? r.goals : r.kills, r.gamesPlayed, 2),
-      y: ratio(hasBall ? r.carrierKills : r.deaths, r.gamesPlayed, 2),
-      games: r.gamesPlayed,
+      x: ratio(hasBall ? r.goals : r.kills, r.gamesWithStats, 2),
+      y: hasBall ? ratio(r.carrierKills, r.stopGames, 2) : ratio(r.deaths, r.gamesWithStats, 2),
+      games: r.gamesWithStats,
     })),
   };
 }
@@ -106,18 +108,19 @@ export function carryOption(axes: CarryAxes): ChartOption {
 export type TeamStrength = { teamName: string; goals: number; kills: number; stops: number };
 
 /**
- * Each team's goals, kills and carrier stops per player-game (its players' totals over their games played), from the
- * season's lines with a team. Teams in name order.
+ * Each team's goals, kills and carrier stops per player-game (its players' totals over their games with stats; stops
+ * over the games that record them), from the season's lines with a team. Teams in name order.
  */
 export function teamStrengths(lines: readonly SeasonPlayerStatDto[]): TeamStrength[] {
-  const byTeam = new Map<string, { goals: number; kills: number; stops: number; games: number }>();
+  const byTeam = new Map<string, { goals: number; kills: number; stops: number; games: number; stopGames: number }>();
   for (const line of lines) {
     if (line.teamID == null || !line.teamName) continue;
-    const team = byTeam.get(line.teamName) ?? { goals: 0, kills: 0, stops: 0, games: 0 };
+    const team = byTeam.get(line.teamName) ?? { goals: 0, kills: 0, stops: 0, games: 0, stopGames: 0 };
     team.goals += line.goals;
     team.kills += line.kills;
     team.stops += line.carrierKills;
-    team.games += line.gamesPlayed;
+    team.games += line.gamesWithStats;
+    team.stopGames += line.stopGames;
     byTeam.set(line.teamName, team);
   }
   return [...byTeam.entries()]
@@ -127,7 +130,8 @@ export function teamStrengths(lines: readonly SeasonPlayerStatDto[]): TeamStreng
       teamName,
       goals: ratio(t.goals, t.games, 2),
       kills: ratio(t.kills, t.games, 2),
-      stops: ratio(t.stops, t.games, 2),
+      // A team whose games record no carrier stops has none to show
+      stops: t.stopGames > 0 ? ratio(t.stops, t.stopGames, 2) : 0,
     }));
 }
 

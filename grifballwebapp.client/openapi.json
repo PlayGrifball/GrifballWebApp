@@ -21867,6 +21867,7 @@
           "gameVersionSlug",
           "gamertag",
           "gamesPlayed",
+          "gamesWithStats",
           "goals",
           "grabs",
           "isCombined",
@@ -21891,6 +21892,7 @@
           "source",
           "sprees",
           "stintIndex",
+          "stopGames",
           "swordKills",
           "teamID",
           "teamName",
@@ -21947,6 +21949,16 @@
           },
           "gamesPlayed": {
             "type": "integer",
+            "format": "int32"
+          },
+          "gamesWithStats": {
+            "type": "integer",
+            "description": "Of GamesPlayed, the games with a box score (not decided by a vote): what a stat per game is over.",
+            "format": "int32"
+          },
+          "stopGames": {
+            "type": "integer",
+            "description": "Of GamesWithStats, the games that record carrier stops: what Stops / Game is over.",
             "format": "int32"
           },
           "wins": {
@@ -24629,6 +24641,7 @@
           "exterminations",
           "gamertag",
           "gamesPlayed",
+          "gamesWithStats",
           "goals",
           "grabs",
           "isCombined",
@@ -24651,6 +24664,7 @@
           "source",
           "sprees",
           "stintIndex",
+          "stopGames",
           "swordKills",
           "teamID",
           "teamName",
@@ -24707,6 +24721,16 @@
           },
           "gamesPlayed": {
             "type": "integer",
+            "format": "int32"
+          },
+          "gamesWithStats": {
+            "type": "integer",
+            "description": "Of GamesPlayed, the games with a box score (not decided by a vote): what a stat per game is over.",
+            "format": "int32"
+          },
+          "stopGames": {
+            "type": "integer",
+            "description": "Of GamesWithStats, the games that record carrier stops: what Stops / Game is over.",
             "format": "int32"
           },
           "wins": {

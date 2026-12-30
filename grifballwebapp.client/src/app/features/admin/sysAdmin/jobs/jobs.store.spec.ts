@@ -4,6 +4,7 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import type { JobDto } from '@api/models';
+import { BACKGROUND_READ } from '@core/http/backgroundRead';
 import { JobKey } from '../../api/jobs';
 import { intervalText, JOBS_POLL_MS, JobsStore } from './jobs.store';
 
@@ -55,6 +56,46 @@ describe('JobsStore', () => {
     http.expectOne('/api/jobs').flush({ jobs: [], nodes: [] });
     await settle();
     expect(store.jobs()).toEqual([]);
+  });
+
+  it('marks the timed read and the retry after an error as background reads, the first read and one after an action not', async () => {
+    const first = jobs();
+    expect(first.request.context.get(BACKGROUND_READ)).toBeFalse();
+    first.flush(overview);
+    await settle();
+    jasmine.clock().tick(JOBS_POLL_MS);
+    const timed = http.expectOne('/api/jobs');
+    expect(timed.request.context.get(BACKGROUND_READ)).toBeTrue();
+    timed.flush(overview);
+    await settle();
+
+    store.run(job);
+    http.expectOne({ method: 'POST', url: '/api/jobs/Halo/Pull/run' }).flush(null);
+    const afterAction = jobs();
+    expect(afterAction.request.context.get(BACKGROUND_READ)).toBeFalse();
+    afterAction.flush('x', { status: 500, statusText: 'Server Error' });
+    await settle();
+    jasmine.clock().tick(JOBS_POLL_MS);
+    const retry = jobs();
+    expect(retry.request.context.get(BACKGROUND_READ)).toBeTrue();
+    retry.flush(overview);
+    await settle();
+  });
+
+  it("marks the chosen job's runs the same way: the retry after an error is a background read", async () => {
+    store.selectedKey.use(signal({ group: 'Halo', name: 'Pull' }));
+    jobs().flush(overview);
+    const first = runs();
+    expect(first.request.context.get(BACKGROUND_READ)).toBeFalse();
+    first.flush('x', { status: 500, statusText: 'Server Error' });
+    await settle();
+    jasmine.clock().tick(JOBS_POLL_MS);
+    // The jobs are polled on the same clock
+    http.expectOne('/api/jobs').flush(overview);
+    const retry = runs();
+    expect(retry.request.context.get(BACKGROUND_READ)).toBeTrue();
+    retry.flush([]);
+    await settle();
   });
 
   it('reads the jobs again a poll after a failed read', async () => {

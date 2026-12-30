@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import type { SpartanCatalog, SpartanChoice, SpartanProfileDto } from '@api/models';
+import { BACKGROUND_READ } from '@core/http/backgroundRead';
 import { ProfileSpartanStore } from './profileSpartan.store';
 
 /** A choice with the default body (Medium, no prosthetics). */
@@ -43,11 +44,15 @@ describe('ProfileSpartanStore', () => {
     jasmine.clock().install();
     try {
       store.load();
-      http.expectOne(stateUrl).flush({ ...profile, renderState: 'Requested' });
+      const first = http.expectOne(stateUrl);
+      expect(first.request.context.get(BACKGROUND_READ)).toBeFalse();
+      first.flush({ ...profile, renderState: 'Requested' });
       jasmine.clock().tick(29_000);
       http.expectNone(stateUrl);
       jasmine.clock().tick(1_000);
-      http.expectOne(stateUrl).flush({ ...profile, renderState: 'Rendering' });
+      const timed = http.expectOne(stateUrl);
+      expect(timed.request.context.get(BACKGROUND_READ)).toBeTrue();
+      timed.flush({ ...profile, renderState: 'Rendering' });
       jasmine.clock().tick(10_000);
       http.expectOne(stateUrl).flush(profile);
       jasmine.clock().tick(60_000);

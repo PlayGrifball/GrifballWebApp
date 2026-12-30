@@ -32,6 +32,11 @@ export interface PlayerSeasonStatDetailDto {
   gameVersionSlug: string | null;
   gamertag: string;
   gamesPlayed: number;
+
+  /**
+   * Of GamesPlayed, the games with a box score (not decided by a vote): what a stat per game is over.
+   */
+  gamesWithStats: number;
   goals: number;
   grabs: number | null;
   isCombined: boolean;
@@ -84,6 +89,11 @@ export interface PlayerSeasonStatDetailDto {
   source: string;
   sprees: number;
   stintIndex: number;
+
+  /**
+   * Of GamesWithStats, the games that record carrier stops: what Stops / Game is over.
+   */
+  stopGames: number;
   swordKills: number | null;
   teamID: number | null;
   teamName: string | null;
