@@ -159,7 +159,7 @@ const bracket: ViewerDataDto = {
 const days: DayOfWeek[] = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const times = ['18:00:00', '19:00:00', '20:00:00', '21:00:00', '22:00:00'];
 const timeslots = days.flatMap((dayOfWeek, d) => times.map((time, t) =>
-  ({ optionID: d * times.length + t + 1, dayOfWeek, time, isChecked: (d * times.length + t + 1) % 3 === 0 })));
+  ({ optionID: d * times.length + t + 1, dayOfWeek, time, isChecked: (d * times.length + t + 1) % 3 === 0, noLongerOffered: null })));
 
 const players = ['MasterChief117', 'Plasma Pete', 'Banshee Bri', 'Warthog Wes', 'Needler Nan', 'Caboose42'];
 const letters = ['S', 'A+', 'A', 'B+', 'B', 'C', 'D'];

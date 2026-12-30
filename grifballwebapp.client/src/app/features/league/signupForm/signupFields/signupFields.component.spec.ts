@@ -13,7 +13,7 @@ import { SignupFieldsComponent } from './signupFields.component';
 class HostComponent {
   readonly signup = signal<SignupBodyDto>({
     teamName: 'Reds', willCaptain: true, requiresAssistanceDrafting: false,
-    timeslots: [{ optionID: 41, dayOfWeek: 'Monday', time: '19:00:00', isChecked: false }],
+    timeslots: [{ optionID: 41, dayOfWeek: 'Monday', time: '19:00:00', isChecked: false, noLongerOffered: null }],
   });
 }
 

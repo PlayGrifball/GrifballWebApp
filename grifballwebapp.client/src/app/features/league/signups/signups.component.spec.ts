@@ -189,8 +189,8 @@ describe('SignupsComponent', () => {
 
   it('charts when the signups can play and how they came in, and draws no charts without signups', async () => {
     api.getSignups.and.returnValue(of([
-      signup('Grif', { timestamp: '2026-01-05T19:00:00Z', timeslots: [{ dayOfWeek: 'Monday', time: '20:00:00', isChecked: true, optionID: 1 }] }),
-      signup('Simmons', { timestamp: '2026-01-07T19:00:00Z', timeslots: [{ dayOfWeek: 'Monday', time: '20:00:00', isChecked: true, optionID: 1 }] }),
+      signup('Grif', { timestamp: '2026-01-05T19:00:00Z', timeslots: [{ dayOfWeek: 'Monday', time: '20:00:00', isChecked: true, optionID: 1, noLongerOffered: null }] }),
+      signup('Simmons', { timestamp: '2026-01-07T19:00:00Z', timeslots: [{ dayOfWeek: 'Monday', time: '20:00:00', isChecked: true, optionID: 1, noLongerOffered: null }] }),
     ]));
     await render();
     const label = (id: string) => (fixture.nativeElement as HTMLElement).querySelector(`section[aria-labelledby="${id}"] app-chart`)?.getAttribute('aria-label');

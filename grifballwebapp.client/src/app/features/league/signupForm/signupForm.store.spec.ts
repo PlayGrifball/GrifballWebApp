@@ -7,7 +7,7 @@ import type { SignupsTimeslotDto } from '@api/models';
 import { AvailabilityService } from '../availability.service';
 import { emptySignup, SignupFormStore } from './signupForm.store';
 
-const timeslots: SignupsTimeslotDto[] = [{ optionID: 41, dayOfWeek: 'Monday', time: '19:00:00', isChecked: false }];
+const timeslots: SignupsTimeslotDto[] = [{ optionID: 41, dayOfWeek: 'Monday', time: '19:00:00', isChecked: false, noLongerOffered: null }];
 
 describe('SignupFormStore', () => {
   let store: SignupFormStore;

@@ -25339,6 +25339,7 @@
         "required": [
           "dayOfWeek",
           "isChecked",
+          "noLongerOffered",
           "optionID",
           "time"
         ],

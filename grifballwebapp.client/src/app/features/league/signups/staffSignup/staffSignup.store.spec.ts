@@ -12,7 +12,7 @@ describe('StaffSignupStore', () => {
   let api: jasmine.SpyObj<SignupsService>;
   let leaderboards: jasmine.SpyObj<LeaderboardsService>;
 
-  const timeslots = [{ optionID: 1, dayOfWeek: 'Monday', time: '19:00:00', isChecked: true } as const];
+  const timeslots = [{ optionID: 1, dayOfWeek: 'Monday', time: '19:00:00', isChecked: true, noLongerOffered: null } as const];
   const response = (overrides: Partial<SignupResponseDto> = {}): SignupResponseDto => ({
     seasonID: 3, userID: 7, personName: 'Ana', timestamp: '2026-01-07T19:00:00Z', teamName: 'Reds', willCaptain: true,
     requiresAssistanceDrafting: false, region: null, timeslots: [...timeslots], ...overrides,

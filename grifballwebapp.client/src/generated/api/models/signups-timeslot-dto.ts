@@ -9,7 +9,7 @@ export interface SignupsTimeslotDto {
   /**
    * Staff's form only: a time the player's signup keeps that the season no longer offers (it stays unless staff untick it).
    */
-  noLongerOffered?: boolean | null;
+  noLongerOffered: boolean | null;
   optionID: number;
   time: string;
 }

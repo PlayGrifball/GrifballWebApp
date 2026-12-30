@@ -417,10 +417,10 @@ test('the signup form ticks single slots and whole days, and submits the chosen 
   // Exactly what GET /api/seasons/{seasonID}/signups/mine/timeslots sends (GrifballWebApp.Server.Signups.TimeslotDto):
   // optionID, the day as the enum name, the time as "HH:mm:ss", isChecked.
   const timeslots: SignupsTimeslotDto[] = [
-    { optionID: 41, dayOfWeek: 'Monday', time: '19:00:00', isChecked: false },
-    { optionID: 42, dayOfWeek: 'Monday', time: '20:00:00', isChecked: true },
-    { optionID: 57, dayOfWeek: 'Tuesday', time: '19:00:00', isChecked: false },
-    { optionID: 58, dayOfWeek: 'Tuesday', time: '20:00:00', isChecked: false },
+    { optionID: 41, dayOfWeek: 'Monday', time: '19:00:00', isChecked: false, noLongerOffered: null },
+    { optionID: 42, dayOfWeek: 'Monday', time: '20:00:00', isChecked: true, noLongerOffered: null },
+    { optionID: 57, dayOfWeek: 'Tuesday', time: '19:00:00', isChecked: false, noLongerOffered: null },
+    { optionID: 58, dayOfWeek: 'Tuesday', time: '20:00:00', isChecked: false, noLongerOffered: null },
   ];
   const posted: Record<string, unknown>[] = [];
   await mockBackend(page, {
@@ -461,10 +461,10 @@ test('the signup form ticks single slots and whole days, and submits the chosen 
 
   await expect.poll(() => posted.length).toBe(1);
   expect(posted[0].timeslots).toEqual([
-    { optionID: 41, dayOfWeek: 'Monday', time: '19:00:00', isChecked: true },
-    { optionID: 42, dayOfWeek: 'Monday', time: '20:00:00', isChecked: true },
-    { optionID: 57, dayOfWeek: 'Tuesday', time: '19:00:00', isChecked: false },
-    { optionID: 58, dayOfWeek: 'Tuesday', time: '20:00:00', isChecked: true },
+    { optionID: 41, dayOfWeek: 'Monday', time: '19:00:00', isChecked: true, noLongerOffered: null },
+    { optionID: 42, dayOfWeek: 'Monday', time: '20:00:00', isChecked: true, noLongerOffered: null },
+    { optionID: 57, dayOfWeek: 'Tuesday', time: '19:00:00', isChecked: false, noLongerOffered: null },
+    { optionID: 58, dayOfWeek: 'Tuesday', time: '20:00:00', isChecked: true, noLongerOffered: null },
   ]);
   // Posted to season 5's signups (the only route answered); whose and which season are the server's
   expect(posted[0].seasonID).toBeUndefined();

@@ -17,7 +17,7 @@ describe('StaffSignupDialogComponent', () => {
   const response: SignupResponseDto = {
     seasonID: 3, userID: 7, personName: 'Ana', timestamp: '2026-01-07T19:00:00Z', teamName: 'Reds', willCaptain: true,
     requiresAssistanceDrafting: false, region: null,
-    timeslots: [{ optionID: 41, dayOfWeek: 'Monday', time: '19:00:00', isChecked: true }, { optionID: 42, dayOfWeek: 'Monday', time: '20:00:00', isChecked: false }],
+    timeslots: [{ optionID: 41, dayOfWeek: 'Monday', time: '19:00:00', isChecked: true, noLongerOffered: null }, { optionID: 42, dayOfWeek: 'Monday', time: '20:00:00', isChecked: false, noLongerOffered: null }],
   };
 
   function setup(data: StaffSignupDialogData): void {
