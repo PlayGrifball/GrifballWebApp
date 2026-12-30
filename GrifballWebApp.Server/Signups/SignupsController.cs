@@ -2,6 +2,7 @@
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
 using GrifballWebApp.Application.Signups;
+using GrifballWebApp.Server.Mcp;
 
 namespace GrifballWebApp.Server.Signups;
 
@@ -87,6 +88,7 @@ public class SignupsController : ControllerBase
 
     /// <summary>A player's signup as staff see it, for the form that adds or corrects it: theirs, or a blank one with the season's timeslots (offset in minutes).</summary>
     [Authorize(Roles = "Commissioner,Sysadmin")]
+    [AllowAccessToken]
     [HttpGet("seasons/{seasonID:int}/signups/{userID:int}", Name = "GetSignupForStaff")]
     [ProducesResponseType<SignupResponseDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
@@ -95,7 +97,8 @@ public class SignupsController : ControllerBase
 
     /// <summary>Staff add a signup for a player with a gamertag, after signups close too; never for an imported season.</summary>
     [Authorize(Roles = "Commissioner,Sysadmin")]
-    [HttpPost("seasons/{seasonID:int}/signups/{userID:int}", Name = "AddSignupByStaff")]
+    [AllowAccessToken]
+    [HttpPost("seasons/{seasonID:int}/signups/{userID:int}/add", Name = "AddSignupByStaff")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
@@ -108,7 +111,8 @@ public class SignupsController : ControllerBase
 
     /// <summary>Staff correct a player's signup (team name, will captain, needs drafting help, timeslots), after signups close too; never for an imported season.</summary>
     [Authorize(Roles = "Commissioner,Sysadmin")]
-    [HttpPut("seasons/{seasonID:int}/signups/{userID:int}", Name = "ChangeSignupByStaff")]
+    [AllowAccessToken]
+    [HttpPost("seasons/{seasonID:int}/signups/{userID:int}/change", Name = "ChangeSignupByStaff")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
@@ -120,7 +124,8 @@ public class SignupsController : ControllerBase
 
     /// <summary>Staff withdraw a player's signup; refused, with the reason, for a player already on one of the season's teams (the roster change comes first) and for an imported season.</summary>
     [Authorize(Roles = "Commissioner,Sysadmin")]
-    [HttpDelete("seasons/{seasonID:int}/signups/{userID:int}", Name = "WithdrawSignupByStaff")]
+    [AllowAccessToken]
+    [HttpPost("seasons/{seasonID:int}/signups/{userID:int}/withdraw", Name = "WithdrawSignupByStaff")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]

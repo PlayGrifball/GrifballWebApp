@@ -439,10 +439,10 @@ export type { UpsertSignup$Params as UpsertSignup$Params } from './fn/signups/up
 export { upsertSignup as upsertSignup } from './fn/signups/upsert-signup';
 export type { GetSignupForStaff$Params as GetSignupForStaff$Params } from './fn/signups/get-signup-for-staff';
 export { getSignupForStaff as getSignupForStaff } from './fn/signups/get-signup-for-staff';
-export type { ChangeSignupByStaff$Params as ChangeSignupByStaff$Params } from './fn/signups/change-signup-by-staff';
-export { changeSignupByStaff as changeSignupByStaff } from './fn/signups/change-signup-by-staff';
 export type { AddSignupByStaff$Params as AddSignupByStaff$Params } from './fn/signups/add-signup-by-staff';
 export { addSignupByStaff as addSignupByStaff } from './fn/signups/add-signup-by-staff';
+export type { ChangeSignupByStaff$Params as ChangeSignupByStaff$Params } from './fn/signups/change-signup-by-staff';
+export { changeSignupByStaff as changeSignupByStaff } from './fn/signups/change-signup-by-staff';
 export type { WithdrawSignupByStaff$Params as WithdrawSignupByStaff$Params } from './fn/signups/withdraw-signup-by-staff';
 export { withdrawSignupByStaff as withdrawSignupByStaff } from './fn/signups/withdraw-signup-by-staff';
 export type { GetSpartanAnimations$Params as GetSpartanAnimations$Params } from './fn/spartan-animations/get-spartan-animations';

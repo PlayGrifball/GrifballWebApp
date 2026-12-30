@@ -14,7 +14,7 @@ export interface WithdrawSignupByStaff$Params {
 }
 
 export function withdrawSignupByStaff(http: HttpClient, rootUrl: string, params: WithdrawSignupByStaff$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
-  const rb = new RequestBuilder(rootUrl, withdrawSignupByStaff.PATH, 'delete');
+  const rb = new RequestBuilder(rootUrl, withdrawSignupByStaff.PATH, 'post');
   if (params) {
     rb.path('seasonID', params.seasonID, {});
     rb.path('userID', params.userID, {});
@@ -30,4 +30,4 @@ export function withdrawSignupByStaff(http: HttpClient, rootUrl: string, params:
   );
 }
 
-withdrawSignupByStaff.PATH = '/seasons/{seasonID}/signups/{userID}';
+withdrawSignupByStaff.PATH = '/seasons/{seasonID}/signups/{userID}/withdraw';

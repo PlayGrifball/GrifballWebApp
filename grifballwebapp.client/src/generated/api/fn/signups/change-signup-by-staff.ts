@@ -16,7 +16,7 @@ export interface ChangeSignupByStaff$Params {
 }
 
 export function changeSignupByStaff(http: HttpClient, rootUrl: string, params: ChangeSignupByStaff$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
-  const rb = new RequestBuilder(rootUrl, changeSignupByStaff.PATH, 'put');
+  const rb = new RequestBuilder(rootUrl, changeSignupByStaff.PATH, 'post');
   if (params) {
     rb.path('seasonID', params.seasonID, {});
     rb.path('userID', params.userID, {});
@@ -33,4 +33,4 @@ export function changeSignupByStaff(http: HttpClient, rootUrl: string, params: C
   );
 }
 
-changeSignupByStaff.PATH = '/seasons/{seasonID}/signups/{userID}';
+changeSignupByStaff.PATH = '/seasons/{seasonID}/signups/{userID}/change';

@@ -29,8 +29,6 @@ public class DiscordModuleRegistrationTests
         "reschedulereject(Int32 request) preconditions: 0",
         "set_gamertag() preconditions: 0",
         "signup(Int32 seasonId) preconditions: 0",
-        "staff_signup_add(Int32 seasonId, Int32 userId) preconditions: 0",
-        "staff_signup_edit(Int32 seasonId, Int32 userId) preconditions: 0",
         "signupdetails(Int32 seasonId) preconditions: 0",
         "voteforwinner(Int32 matchId, String winner) preconditions: 0",
     ];
@@ -60,6 +58,8 @@ public class DiscordModuleRegistrationTests
         "set_gamertag_for(UInt64 targetDiscordUserId, String targetUsername) preconditions: 0",
         "set_region() preconditions: 0",
         "signup(Int32 seasonId) preconditions: 0",
+        "staff_signup_add(Int32 seasonId, Int32 userId) preconditions: 0",
+        "staff_signup_edit(Int32 seasonId, Int32 userId) preconditions: 0",
     ];
 
     private static List<string> ComponentInteractions<TContext>() where TContext : IComponentInteractionContext

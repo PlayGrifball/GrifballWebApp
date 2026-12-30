@@ -360,6 +360,8 @@ public class SignupsServiceTests
     [Test]
     public async Task AddSignupByStaff_WhenThePlayersOwnSignupIsSavedFirst_IsToldTheyAreSignedUp()
     {
+        if (TestDatabase.Provider == DatabaseProvider.Sqlite)
+            Assert.Ignore("SQLite has one writer: another connection saving inside the service's transaction is locked out, so the race can't be staged.");
         var (season, user) = await SeedAClosedSeasonAndAPlayer();
         await using var racing = Racing(new RivalSignup(_context, season.SeasonID, user.Id));
 

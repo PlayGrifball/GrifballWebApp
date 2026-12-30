@@ -1038,6 +1038,8 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
       teamName: userID !== 117 && userID % 3 === 0 ? `${players[userID]}'s Crew` : null, willCaptain: userID !== 117 && userID % 3 === 0, requiresAssistanceDrafting: userID === 3, region: null,
       timeslots: timeslots.map(t => ({ ...t, isChecked: userID !== 117 && t.isChecked })),
     })])),
+    ...Object.fromEntries([...players.keys(), 117].flatMap(userID => ([['add', 'addSignupByStaff'], ['change', 'changeSignupByStaff'], ['withdraw', 'withdrawSignupByStaff']] as const)
+      .map(([action, operation]) => [`/api/seasons/12/signups/${userID}/${action}`, answer(operation, null)]))),
     '/api/seasons/12/grades': answer('getGrades', { totals: [], perMinutes: [], letters: players.slice(0, 5).map((p, i) => grades(i, p)) }),
     '/api/seasons/settings': answer('getSeasons', [12, 13, 11].map(season)),
     '/api/seasons/12/settings': answer('getSeason', season(12)),

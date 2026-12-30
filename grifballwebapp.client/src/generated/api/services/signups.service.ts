@@ -210,43 +210,8 @@ export class SignupsService extends BaseService {
     );
   }
 
-  /** Path part for operation `changeSignupByStaff()` */
-  static readonly ChangeSignupByStaffPath = '/seasons/{seasonID}/signups/{userID}';
-
-  /**
-   * Staff correct a player's signup (team name, will captain, needs drafting help, timeslots), after signups close too; never for an imported season.
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `changeSignupByStaff()` instead.
-   *
-   * This method sends `application/json` and handles request body of type `application/json`.
-   */
-  changeSignupByStaff$Response(params: ChangeSignupByStaff$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
-    const obs = changeSignupByStaff(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * Staff correct a player's signup (team name, will captain, needs drafting help, timeslots), after signups close too; never for an imported season.
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `changeSignupByStaff$Response()` instead.
-   *
-   * This method sends `application/json` and handles request body of type `application/json`.
-   */
-  changeSignupByStaff(params: ChangeSignupByStaff$Params, context?: HttpContext): Observable<void> {
-    const resp = this.changeSignupByStaff$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<void>): void => r.body)
-    );
-  }
-
   /** Path part for operation `addSignupByStaff()` */
-  static readonly AddSignupByStaffPath = '/seasons/{seasonID}/signups/{userID}';
+  static readonly AddSignupByStaffPath = '/seasons/{seasonID}/signups/{userID}/add';
 
   /**
    * Staff add a signup for a player with a gamertag, after signups close too; never for an imported season.
@@ -280,8 +245,43 @@ export class SignupsService extends BaseService {
     );
   }
 
+  /** Path part for operation `changeSignupByStaff()` */
+  static readonly ChangeSignupByStaffPath = '/seasons/{seasonID}/signups/{userID}/change';
+
+  /**
+   * Staff correct a player's signup (team name, will captain, needs drafting help, timeslots), after signups close too; never for an imported season.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `changeSignupByStaff()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  changeSignupByStaff$Response(params: ChangeSignupByStaff$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+    const obs = changeSignupByStaff(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Staff correct a player's signup (team name, will captain, needs drafting help, timeslots), after signups close too; never for an imported season.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `changeSignupByStaff$Response()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  changeSignupByStaff(params: ChangeSignupByStaff$Params, context?: HttpContext): Observable<void> {
+    const resp = this.changeSignupByStaff$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<void>): void => r.body)
+    );
+  }
+
   /** Path part for operation `withdrawSignupByStaff()` */
-  static readonly WithdrawSignupByStaffPath = '/seasons/{seasonID}/signups/{userID}';
+  static readonly WithdrawSignupByStaffPath = '/seasons/{seasonID}/signups/{userID}/withdraw';
 
   /**
    * Staff withdraw a player's signup; refused, with the reason, for a player already on one of the season's teams (the roster change comes first) and for an imported season.

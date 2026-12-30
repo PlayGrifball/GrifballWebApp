@@ -1006,7 +1006,7 @@ export const OVERLAYS: Overlay[] = [
     name: 'signups, withdrawal refused', role: 'admin', path: '/season/12/signups', sheet: 'season-signups',
     parts: [HEADING, TABS],
     setup: async page => {
-      await page.route('**/api/seasons/12/signups/1', route => route.request().method() === 'DELETE'
+      await page.route('**/api/seasons/12/signups/1/withdraw', route => route.request().method() === 'POST'
         ? route.fulfill({ status: 409, contentType: 'application/problem+json', body: JSON.stringify({ title: 'Conflict', status: 409,
           detail: "That player is on one of the season's teams: take them off the roster first, then withdraw their signup." }) })
         : route.fallback());

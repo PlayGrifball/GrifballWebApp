@@ -33,4 +33,4 @@ export function addSignupByStaff(http: HttpClient, rootUrl: string, params: AddS
   );
 }
 
-addSignupByStaff.PATH = '/seasons/{seasonID}/signups/{userID}';
+addSignupByStaff.PATH = '/seasons/{seasonID}/signups/{userID}/add';

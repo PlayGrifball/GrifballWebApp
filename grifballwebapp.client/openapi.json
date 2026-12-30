@@ -11026,7 +11026,9 @@
             "Bearer": []
           }
         ]
-      },
+      }
+    },
+    "/seasons/{seasonID}/signups/{userID}/add": {
       "post": {
         "tags": [
           "Signups"
@@ -11107,8 +11109,10 @@
             "Bearer": []
           }
         ]
-      },
-      "put": {
+      }
+    },
+    "/seasons/{seasonID}/signups/{userID}/change": {
+      "post": {
         "tags": [
           "Signups"
         ],
@@ -11178,8 +11182,10 @@
             "Bearer": []
           }
         ]
-      },
-      "delete": {
+      }
+    },
+    "/seasons/{seasonID}/signups/{userID}/withdraw": {
+      "post": {
         "tags": [
           "Signups"
         ],
