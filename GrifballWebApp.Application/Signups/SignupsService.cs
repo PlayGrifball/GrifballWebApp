@@ -114,6 +114,20 @@ public class SignupsService
     /// <exception cref="SignupNeedsGamertagException">Thrown when the player has no gamertag set (the site and Discord alike)</exception>
     public async Task UpsertSignup(SignupRequestDto dto, CancellationToken ct = default)
     {
+        try
+        {
+            await UpsertOnce(dto, ct);
+        }
+        catch (DbUpdateException)
+        {
+            // Beaten to it by a save of the same signup (staff's add, a second tap) or one that took it away (staff's withdrawal) after it was read: once more, from what is saved now
+            _context.ChangeTracker.Clear();
+            await UpsertOnce(dto, ct);
+        }
+    }
+
+    private async Task UpsertOnce(SignupRequestDto dto, CancellationToken ct)
+    {
         var now = _time.GetUtcNow().UtcDateTime;
         Season season = await _context.Seasons.Include(x => x.SeasonAvailability).Where(x => x.SeasonID == dto.SeasonID).FirstOrDefaultAsync(ct) ?? throw new Exception("Season does not exist");
 
@@ -185,6 +199,14 @@ public class SignupsService
         return signup;
     }
 
+    /// <summary>The season's name, for a reply that says which season; "Season N" when it has none.</summary>
+    public async Task<string> SeasonName(int seasonID, CancellationToken ct = default)
+        => await _context.Seasons.Where(x => x.SeasonID == seasonID).Select(x => x.SeasonName).FirstOrDefaultAsync(ct) is { Length: > 0 } name ? name : $"Season {seasonID}";
+
+    /// <summary>Whether the player has a signup for the season.</summary>
+    public Task<bool> HasSignup(int seasonID, int userID, CancellationToken ct = default)
+        => _context.SeasonSignups.AnyAsync(SeasonSignup.Of(seasonID, userID), ct);
+
     /// <summary>Whether the season was imported from the historical archive, so its signups can't be changed here.</summary>
     public Task<bool> IsImported(int seasonID, CancellationToken ct = default)
         => _context.Seasons.Where(x => x.SeasonID == seasonID).AnyAsync(Season.ImportedFromArchive, ct);
@@ -195,7 +217,7 @@ public class SignupsService
     /// </summary>
     /// <exception cref="SeasonRefusedException">Thrown when the season is imported, the player is not found or already signed up, or a timeslot isn't the season's</exception>
     /// <exception cref="SignupTeamNameTooLongException">Thrown for a captain's team name that is too long</exception>
-    /// <exception cref="SignupNeedsGamertagException">Thrown when the player has no gamertag set</exception>
+    /// <exception cref="SeasonRefusedException">Also thrown (400) when the player has no gamertag set</exception>
     public async Task AddSignupByStaff(SignupRequestDto dto, CancellationToken ct = default)
     {
         await using var transaction = await _context.Database.BeginTransactionAsync(ct);
@@ -210,7 +232,7 @@ public class SignupsService
         // The season's rules first, then the player's gamertag (the player's, not the signup's rule)
         Refuse(outcome.Result, outcome.RefusedTimeslots, dto.SeasonID);
         if (!await _context.Users.AnyAsync(u => u.Id == dto.UserID && u.XboxUserID != null, ct))
-            throw new SignupNeedsGamertagException();
+            throw new SeasonRefusedException(PlayerHasNoGamertag);
 
         _context.SeasonSignups.Add(outcome.Signup!);
         try

@@ -9,7 +9,7 @@
 <div class="enlist-sub">
   <mat-form-field appearance="outline" class="app-full-width">
     <mat-label>Team name</mat-label>
-    <input matInput required [maxlength]="teamNameMaxLength" [ngModel]="value().teamName" (ngModelChange)="patch({ teamName: $event })" name="teamName" #teamName="ngModel" [disabled]="!value().willCaptain" >
+    <input matInput [required]="teamNameRequired()" [maxlength]="teamNameMaxLength" [ngModel]="value().teamName" (ngModelChange)="patch({ teamName: $event })" name="teamName" #teamName="ngModel" [disabled]="!value().willCaptain" >
     <app-error-message [control]="teamName" />
   </mat-form-field>
 

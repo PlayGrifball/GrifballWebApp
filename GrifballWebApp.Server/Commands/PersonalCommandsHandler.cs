@@ -270,7 +270,7 @@ public class PersonalCommandsHandler
         await _signupModal.OpenModal(context, caller.UserID, seasonID);
     }
 
-    /// <summary>The times a season's matches can be played (by default the next season's), in UTC.</summary>
+    /// <summary>The times a season's matches can be played (by default the next season's), in league time (US Eastern).</summary>
     public async Task AvailabilityShow(IDiscordInteractionContext context, string? season)
     {
         await context.Defer(ephemeral: false);
@@ -285,7 +285,7 @@ public class PersonalCommandsHandler
             .GroupBy(x => x.DayOfWeek)
             .Select(day => $"**{day.Key}**: {string.Join(", ", day.Select(x => x.Time.ToString("HH:mm")))}")
             .ToList();
-        var description = CommandReplies.Lines(lines, "No times are set yet.", tail: $"\n\nTimes are UTC. Pick yours on {"the signup form".LinkMarkdown(_urls.SignupForm(seasonID))}.");
+        var description = CommandReplies.Lines(lines, "No times are set yet.", tail: $"\n\nTimes are league time (US Eastern). Pick yours on {"the signup form".LinkMarkdown(_urls.SignupForm(seasonID))}.");
         await context.Reply(CommandReplies.Embed($"{name} availability", _urls.Season(seasonID), description));
     }
 

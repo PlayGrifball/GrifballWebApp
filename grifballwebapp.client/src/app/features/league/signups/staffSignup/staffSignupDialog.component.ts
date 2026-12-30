@@ -33,8 +33,14 @@ export class StaffSignupDialogComponent {
   private readonly data = inject<StaffSignupDialogData>(MAT_DIALOG_DATA);
   private readonly store = inject(StaffSignupStore);
 
-  /** Correcting a signup they have, or adding one. */
-  readonly editing = this.data.player !== null;
+  private readonly openedToAdd = this.data.player === null;
+  /** Opened to add a signup for a player searched for: another can be picked. */
+  readonly canPickAnother = this.openedToAdd;
+  /** Adding a signup (a player searched for), or correcting one: opened on a player, or one picked who is signed up already. */
+  readonly adding = signal(this.openedToAdd);
+  /** The player picked is signed up already: the form corrects their signup, and says so. */
+  readonly alreadySignedUp = signal(false);
+  readonly loadFailed = this.store.loadFailed;
   readonly player = this.store.player;
   readonly picked = this.store.picked;
   readonly loaded = this.store.loaded;
@@ -51,7 +57,7 @@ export class StaffSignupDialogComponent {
 
   constructor() {
     if (this.data.player)
-      this.store.load(this.data.seasonID, this.data.player.userID, this.data.player.name);
+      this.store.load(this.data.seasonID, this.data.player.userID, this.data.player.name, false);
   }
 
   search(text: string): void {
@@ -61,17 +67,29 @@ export class StaffSignupDialogComponent {
 
   pick(result: QuickSearchPlayerDto): void {
     this.query.set('');
+    const signed = this.data.signedUp?.includes(result.userID) ?? false;
+    this.adding.set(!signed);
+    this.alreadySignedUp.set(signed);
     this.store.load(this.data.seasonID, result.userID, result.name);
   }
 
   unpick(): void {
     this.store.unpick();
+    this.adding.set(this.openedToAdd);
+    this.alreadySignedUp.set(false);
+  }
+
+  /** Reads the player's signup again, after it failed to load. */
+  retry(): void {
+    const player = this.player();
+    if (player)
+      this.store.load(this.data.seasonID, player.userID, player.name, this.openedToAdd);
   }
 
   save(valid: boolean): void {
     if (!valid || !this.picked())
       return;
-    this.store.save(this.data.seasonID, !this.editing, this.model(), () => this.dialogRef.close(true));
+    this.store.save(this.data.seasonID, this.adding(), this.model(), () => this.dialogRef.close(true));
   }
 
   cancel(): void {

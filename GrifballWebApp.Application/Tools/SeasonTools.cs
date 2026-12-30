@@ -94,7 +94,7 @@ public class SeasonTools
     public async Task<GradesDto> GetSeasonGrades([Description("The season's ID; left out, the running season, else the one that ended last.")] int? seasonID = null, CancellationToken ct = default)
         => await _grades.GetGrades(await SeasonOrDefault(seasonID, SeasonPurpose.Current, ct), ct);
 
-    [Description("The times a season's matches can be played, as /availability show gives them: each day of the week and its times, in UTC. Players pick theirs on the signup form.")]
+    [Description("The times a season's matches can be played, as /availability show gives them: each day of the week and its times, in league time (US Eastern). Players pick theirs on the signup form.")]
     public async Task<Availability.TimeslotDto[]> GetSeasonAvailability([Description("The season's ID; left out, the next season to start, else the running one.")] int? seasonID = null, CancellationToken ct = default)
         => [.. (await _availability.GetSeasonAvailability(await SeasonOrDefault(seasonID, SeasonPurpose.Upcoming, ct), ct)).OrderBy(t => t.DayOfWeek).ThenBy(t => t.Time)];
 

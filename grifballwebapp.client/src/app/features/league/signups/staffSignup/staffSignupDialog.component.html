@@ -1,14 +1,17 @@
 <form #staffForm="ngForm" (ngSubmit)="save(staffForm.valid === true)">
-  <h2 mat-dialog-title>{{ editing ? 'Correct a signup' : 'Add a signup' }}</h2>
+  <h2 mat-dialog-title>{{ adding() ? 'Add a signup' : 'Correct a signup' }}</h2>
 
   <mat-dialog-content class="ssd-content">
     @if (player(); as chosen) {
     <div class="ssd-player hud-well">
       <span class="ssd-player__text"><span class="hud-label">Signup for</span><span class="ssd-player__name">{{ chosen.name }}</span></span>
-      @if (!editing) {
+      @if (canPickAnother) {
       <button mat-button type="button" (click)="unpick()" [disabled]="saving()">Pick another player</button>
       }
     </div>
+    @if (alreadySignedUp()) {
+    <p class="hud-muted">{{ chosen.name }} is already signed up: this corrects their signup.</p>
+    }
     } @else {
     <div class="ssd-search">
       <label for="staffSignupPlayer" class="hud-label">Player</label>
@@ -32,11 +35,11 @@
     </div>
     }
 
-    @if (picked()) {
+    @if (picked() && !loadFailed()) {
     @if (!loaded()) {
     <app-skeleton label="the signup" shape="block" height="360px" />
     } @else {
-    <app-signup-fields [(value)]="model" />
+    <app-signup-fields [(value)]="model" [teamNameRequired]="false" />
     @if (hasNoLongerOffered()) {
     <p class="hud-muted">The dashed times are no longer offered by the season: they stay on the signup unless you untick them.</p>
     }
@@ -46,12 +49,15 @@
     @if (error(); as message) {
     <p class="hud-empty hud-empty--error" role="alert">{{ message }}</p>
     }
+    @if (loadFailed()) {
+    <div><button mat-button type="button" (click)="retry()">Try again</button></div>
+    }
   </mat-dialog-content>
 
   <mat-dialog-actions align="end">
     <button mat-button type="button" (click)="cancel()" [disabled]="saving()">Cancel</button>
-    <button mat-flat-button type="submit" [disabled]="!picked() || !loaded() || !staffForm.valid || saving()">
-      {{ saving() ? 'Saving...' : (editing ? 'Save signup' : 'Add signup') }}
+    <button mat-flat-button type="submit" [disabled]="!picked() || !loaded() || loadFailed() || !staffForm.valid || saving()">
+      {{ saving() ? 'Saving...' : (adding() ? 'Add signup' : 'Save signup') }}
     </button>
   </mat-dialog-actions>
 </form>

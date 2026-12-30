@@ -217,7 +217,7 @@ public class CommissionerTools
     }
 
     [Description("Adds a signup for a player, as the season's Signups page does, also after signups close (a late player). The player needs a gamertag and no signup yet; "
-        + "never for a season imported from the historical archive. get_player_signup lists the season's timeslot IDs. Commissioners and sysadmins.")]
+        + "never for a season imported from the historical archive. get_player_signup lists the season's timeslot IDs, each with its day and time in league time (US Eastern). Commissioners and sysadmins.")]
     [ToolRoles(SiteRoles.Commissioner, SiteRoles.Sysadmin)]
     public async Task<string> AddSeasonSignup(
         [Description("The player's user ID.")] int userID,
@@ -234,7 +234,7 @@ public class CommissionerTools
     }
 
     [Description("Corrects a player's signup (team name, will captain, needs drafting help, timeslots): what is given replaces what it had, so give all of it (get_player_signup shows it). "
-        + "Also after signups close; never for an imported season. Commissioners and sysadmins.")]
+        + "Also after signups close; never for an imported season. Times are league time (US Eastern). Commissioners and sysadmins.")]
     [ToolRoles(SiteRoles.Commissioner, SiteRoles.Sysadmin)]
     public async Task<string> ChangeSeasonSignup(
         [Description("The player's user ID.")] int userID,

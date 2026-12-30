@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { computed, inject, Injectable, signal } from '@angular/core';
+import { computed, inject, Injectable, linkedSignal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { SeasonService } from '@api/services/season.service';
 import { SignupsService } from '@api/services/signups.service';
@@ -62,7 +62,7 @@ export class SignupsStore {
   readonly previous = this.previousSignups.value;
 
   /** Why the server refused the last withdrawal (a player on a team, say); null when there is none to show. */
-  private readonly _withdrawError = signal<string | null>(null);
+  private readonly _withdrawError = linkedSignal<number, string | null>({ source: () => this.shownSeasonID(), computation: () => null });
   readonly withdrawError = this._withdrawError.asReadonly();
 
   /** Forgets the last refusal. */

@@ -550,7 +550,7 @@ public class AdminCommandsHandlerActionsUnitTests : SqliteGrifballContextFixture
         {
             Assert.That(staff.Modal().CustomId, Is.EqualTo(GrifballWebApp.Infrastructure.Discord.DiscordModalsContants.StaffSignupWithParams(
                 GrifballWebApp.Infrastructure.Discord.DiscordModalsContants.StaffSignupAdd, season.SeasonID, late.Id)));
-            Assert.That(staff.Modal().Title, Is.EqualTo("Add a signup: LatePlayer"));
+            Assert.That(staff.Modal().Title, Is.EqualTo("Add signup: LatePlayer, Winter"));
             Assert.That(Typed(staff.Modal(), GrifballWebApp.Server.Signups.SignupButtonHandler.TeamNameInput), Is.Null);
             Assert.That(again.Message().Content, Does.Contain("already signed up"));
         }
@@ -623,7 +623,7 @@ public class AdminCommandsHandlerActionsUnitTests : SqliteGrifballContextFixture
         var left = await Db.SeasonSignups.AsNoTracking().Select(s => s.UserID).ToListAsync();
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(staff.Content(), Is.EqualTo("The signup is withdrawn."));
+            Assert.That(staff.Content(), Is.EqualTo("FreePlayer's signup for Winter is withdrawn."));
             Assert.That(ex!.Message, Does.Contain("take them off the roster first"));
             Assert.That(left, Is.EqualTo(new List<int> { rostered.Id }));
         }

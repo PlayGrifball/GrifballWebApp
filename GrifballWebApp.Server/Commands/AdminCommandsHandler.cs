@@ -717,33 +717,31 @@ public class AdminCommandsHandler
             await context.EphemeralResponse(SignupsService.ImportedSeason);
             return;
         }
-        var signup = await _signups.GetSignup(seasonID, 0, userID);
-        if (adding && signup is not null)
+        var hasSignup = await _signups.HasSignup(seasonID, userID);
+        if (adding && hasSignup)
         {
             await context.EphemeralResponse("That player is already signed up for this season: /admin signup edit corrects their signup.");
             return;
         }
-        if (!adding && signup is null)
+        if (!adding && !hasSignup)
         {
             await context.EphemeralResponse("That player has no signup for this season: /admin signup add adds one.");
             return;
         }
 
-        signup ??= await _signups.GetSignupForStaff(seasonID, userID, 0);
+        // The form is staff's own view of the signup, a time the season no longer offers included
+        var signup = await _signups.GetSignupForStaff(seasonID, userID, 0);
         var modal = SignupButtonHandler.BuildModal(
             DiscordModalsContants.StaffSignupWithParams(adding ? DiscordModalsContants.StaffSignupAdd : DiscordModalsContants.StaffSignupEdit, seasonID, userID),
-            ModalTitle(adding ? "Add a signup" : "Correct a signup", signup.PersonName), signup, signup.Timeslots);
+            ModalTitle(adding ? "Add signup" : "Correct signup", signup.PersonName, await _signups.SeasonName(seasonID)), signup, signup.Timeslots);
         await context.Interaction.SendResponseAsync(InteractionCallback.Modal(modal));
     }
 
-    /// <summary>Discord's limit on a modal's title.</summary>
-    private const int ModalTitleLimit = 45;
+    /// <summary>"Add signup: Ana, Winter": the player and the season each cut to fit Discord's limit (what is at most 14 characters), so staff see whose and for which.</summary>
+    private static string ModalTitle(string what, string? player, string? season)
+        => $"{what}: {Cut(player, 12)}, {Cut(season, 13)}";
 
-    private static string ModalTitle(string what, string? player)
-    {
-        var title = $"{what}: {player}";
-        return title.Length <= ModalTitleLimit ? title : title[..(ModalTitleLimit - 1)] + "…";
-    }
+    private static string Cut(string? text, int length) => text is null || text.Length <= length ? text ?? "" : text[..(length - 1)] + "…";
 
     /// <summary>The signup form's answer: the signup added or corrected as the site's form does it. The times the form showed become what was ticked; the player's others stay.</summary>
     public async Task SaveSignup(IDiscordModalInteractionContext context, int seasonID, int userID, bool adding)
@@ -767,7 +765,10 @@ public class AdminCommandsHandler
         else
             await _signups.ChangeSignupByStaff(request);
         var draftHelp = form.DraftHelp && !form.WillCaptain ? " Draft help is only for captains, so it is off." : "";
-        await context.Reply($"{current.PersonName}'s signup is {(adding ? "added" : "saved")}.{draftHelp}");
+        var more = current.Timeslots.Length > SignupButtonHandler.MaxTimeslotGroups * SignupButtonHandler.TimeslotsPerGroup
+            ? $" This season has more times than fit here: set them on {"the season's Signups page".LinkMarkdown(_urls.Page($"season/{seasonID}/signups"))}."
+            : "";
+        await context.Reply($"{current.PersonName}'s signup for {await _signups.SeasonName(seasonID)} is {(adding ? "added" : "saved")}.{draftHelp}{more}");
     }
 
     /// <summary><c>/admin signup withdraw</c>: the player's signup withdrawn, refused with the reason for a player on a team.</summary>
@@ -780,7 +781,8 @@ public class AdminCommandsHandler
             await context.Reply(NoSuchPlayer);
             return;
         }
+        var name = (await _signups.GetSignupForStaff(seasonID, userID, 0)).PersonName;
         await _signups.WithdrawSignupByStaff(seasonID, userID);
-        await context.Reply("The signup is withdrawn.");
+        await context.Reply($"{name}'s signup for {await _signups.SeasonName(seasonID)} is withdrawn.");
     }
 }

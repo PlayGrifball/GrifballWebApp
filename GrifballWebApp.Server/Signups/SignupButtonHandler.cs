@@ -96,7 +96,7 @@ public class SignupButtonHandler
 
     /// <summary>
     /// Opens the signup modal, filled in with the player's signup as it is: team name, captain and draft help, and the
-    /// times they can play (UTC). While signups are closed it says so instead.
+    /// times they can play (league time, US Eastern). While signups are closed it says so instead.
     /// </summary>
     public async Task OpenSignupDetails(IDiscordButtonInteractionContext discordContext, int seasonId)
     {
@@ -151,7 +151,7 @@ public class SignupButtonHandler
         var groups = InWeekOrder(timeslots).Take(MaxTimeslotGroups * TimeslotsPerGroup).Chunk(TimeslotsPerGroup).ToList();
         for (var i = 0; i < groups.Count; i++)
         {
-            var label = groups.Count == 1 ? "Times you can play (UTC)" : $"Times you can play (UTC) {i + 1}/{groups.Count}";
+            var label = groups.Count == 1 ? "Times you can play (US Eastern)" : $"Times you can play (US Eastern) {i + 1}/{groups.Count}";
             var customId = TimesInputPrefix + string.Join(',', groups[i].Select(t => t.OptionID));
             modal.Add(new LabelProperties(label, new CheckboxGroupProperties(customId,
                 groups[i].Select(t => new CheckboxGroupOptionProperties(TimeLabel(t), t.OptionID.ToString()) { Default = t.IsChecked }).ToList())
@@ -218,7 +218,7 @@ public class SignupButtonHandler
     private string SavedReply(int seasonId, TimeslotDto[] timeslots, SubmittedForm form)
     {
         var picked = InWeekOrder(timeslots).Where(t => t.IsChecked).Select(TimeLabel).ToList();
-        var summary = picked.Count > 0 ? $"Times (UTC): {string.Join(", ", picked)}." : "No times set yet.";
+        var summary = picked.Count > 0 ? $"Times (US Eastern): {string.Join(", ", picked)}." : "No times set yet.";
         var more = timeslots.Length > MaxTimeslotGroups * TimeslotsPerGroup
             ? $" This season has more times than fit here: set them {"on the signup form".LinkMarkdown(_urlService.SignupForm(seasonId))}."
             : "";

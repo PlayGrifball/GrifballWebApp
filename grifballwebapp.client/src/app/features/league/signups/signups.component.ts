@@ -1,5 +1,5 @@
-import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject, input, numberAttribute, signal } from '@angular/core';
+import { DatePipe, NgTemplateOutlet } from '@angular/common';
+import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal, numberAttribute } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { MatDialog } from '@angular/material/dialog';
 import type { SignupResponseDto } from '@api/models';
@@ -26,6 +26,7 @@ const BASE_COLUMNS = ['personName', 'timestamp', 'teamName', 'willCaptain', 'req
         SkeletonComponent,
         RouterLink,
         DatePipe,
+        NgTemplateOutlet,
         ChartComponent,
     ],
     templateUrl: './signups.component.html',
@@ -70,7 +71,7 @@ export class SignupsComponent {
   });
   readonly withdrawError = this.store.withdrawError;
   /** The player whose withdrawal is being confirmed. */
-  readonly confirming = signal<number | null>(null);
+  readonly confirming = linkedSignal<number, number | null>({ source: () => this.shownSeasonID(), computation: () => null });
   readonly displayedColumns = computed(() => [...BASE_COLUMNS, ...(this.canEdit() ? ['actions'] : [])]);
   /** The :seasonID of the route (0: the current season). Angular keeps this page when only it changes, so a new one
    * loads that season's signups in place of the ones shown. */
@@ -85,10 +86,11 @@ export class SignupsComponent {
   /** Opens staff's signup form: for a player to add (none given), or to correct. */
   openForm(signup: SignupResponseDto | null): void {
     this.confirming.set(null);
+    this.store.clearWithdrawError();
     this.dialog.open<StaffSignupDialogComponent, StaffSignupDialogData, boolean>(StaffSignupDialogComponent, {
       width: '720px',
       maxWidth: '96vw',
-      data: { seasonID: this.shownSeasonID(), player: signup ? { userID: signup.userID, name: signup.personName ?? '' } : null },
+      data: { seasonID: this.shownSeasonID(), player: signup ? { userID: signup.userID, name: signup.personName ?? '' } : null, signedUp: this.signUps().map(s => s.userID) },
     }).afterClosed().subscribe(saved => {
       if (saved)
         this.store.reload();

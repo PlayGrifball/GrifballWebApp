@@ -23,3 +23,10 @@
   text-decoration: underline dotted var(--hud-border);
   text-underline-offset: 4px;
 }
+
+// On narrow screens the Staff column is off to the right of a table that scrolls sideways: the actions sit under the player's name instead
+.signup-under-name { display: none; margin-top: 4px; }
+@media (max-width: 900px) {
+  .signup-col-staff { display: none; }
+  .signup-under-name { display: block; }
+}

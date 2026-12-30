@@ -6,9 +6,17 @@ import { LeaderboardsService } from '@api/services/leaderboards.service';
 import { SignupsService } from '@api/services/signups.service';
 import { QUICK_SEARCH_MIN_LENGTH } from '@core/layout/quickSearch/quickSearch.store';
 import { errorText } from '@shared/errorText';
-import { catchError, map, of, Subject, switchMap, timer } from 'rxjs';
+import { catchError, EMPTY, map, of, Subject, switchMap, timer } from 'rxjs';
 import { AvailabilityService } from '../../availability.service';
 import { emptySignup } from '../../signupForm/signupForm.store';
+
+/** A signup to load: for whom, and what a failure does. */
+interface PlayerLoad {
+  seasonID: number;
+  userID: number;
+  name: string;
+  backToSearchOnFailure: boolean;
+}
 
 /** How long typing pauses before the players are searched. */
 export const PLAYER_SEARCH_DEBOUNCE_MS = 250;
@@ -51,6 +59,12 @@ export class StaffSignupStore {
   /** Each new text cancels the pending search and any request in flight, so a stale answer never lands after a newer one. */
   private readonly texts = new Subject<string>();
 
+  /** The player's signup to load: a new one (or null, a pick dropped) cancels the one still on its way, so an old answer never lands after a newer pick. */
+  private readonly loads = new Subject<PlayerLoad | null>();
+  /** The player's signup could not be read and the player was kept (correcting one): the dialog offers to try again. */
+  private readonly _loadFailed = signal(false);
+  readonly loadFailed = this._loadFailed.asReadonly();
+
   constructor() {
     this.texts.pipe(
       switchMap(text => text.length < QUICK_SEARCH_MIN_LENGTH ? of([]) : timer(PLAYER_SEARCH_DEBOUNCE_MS).pipe(
@@ -60,6 +74,13 @@ export class StaffSignupStore {
       )),
       takeUntilDestroyed(),
     ).subscribe(results => this._results.set(results));
+    this.loads.pipe(
+      switchMap(load => load === null ? EMPTY : this.signups.getSignupForStaff({ seasonID: load.seasonID, userID: load.userID, offset: this.availability.getDif() }).pipe(
+        map(signup => ({ load, signup }) as const),
+        catchError((e: HttpErrorResponse) => of({ load, e } as const)),
+      )),
+      takeUntilDestroyed(),
+    ).subscribe(result => 'signup' in result ? this.received(result.load, result.signup) : this.couldNotLoad(result.load, result.e));
   }
 
   /** Searches the players for the text, once typing pauses. */
@@ -67,36 +88,39 @@ export class StaffSignupStore {
     this.texts.next(text.trim());
   }
 
-  /** Loads the player's signup for the season: theirs, or a blank one with the season's timeslots. */
-  /** Set when the player's signup could not be read and the player was kept (correcting one): the dialog offers to try again. */
-  readonly loadFailed = signal(false);
-
+  /** Loads the player's signup for the season: theirs, or a blank one with the season's timeslots. A failed load goes back to the search when adding (`backToSearchOnFailure`), else keeps the player and offers to try again. */
   load(seasonID: number, userID: number, name: string, backToSearchOnFailure = true): void {
     this._player.set({ userID, name });
     this._signup.set(emptySignup());
     this._loaded.set(false);
+    this._loadFailed.set(false);
     this._error.set(null);
     this._results.set([]);
-    this.signups.getSignupForStaff({ seasonID, userID, offset: this.availability.getDif() }).subscribe({
-      next: signup => {
-        this._player.set({ userID, name: signup.personName || name });
-        this._signup.set(staffSignupBody(signup));
-        this._loaded.set(true);
-      },
-      error: (e: HttpErrorResponse) => {
-        this._error.set(errorText(e, 'The player\'s signup could not be loaded.'));
-        // Back to the search, so another player can be picked
-        this._player.set(null);
-        this._loaded.set(true);
-      },
-    });
+    this.loads.next({ seasonID, userID, name, backToSearchOnFailure });
   }
 
-  /** Forgets the player picked, to pick another. */
+  /** Forgets the player picked, to pick another; a load still on its way is dropped. */
   unpick(): void {
+    this.loads.next(null);
     this._player.set(null);
     this._loaded.set(false);
+    this._loadFailed.set(false);
     this._error.set(null);
+  }
+
+  private received(load: PlayerLoad, signup: SignupResponseDto): void {
+    this._player.set({ userID: load.userID, name: signup.personName || load.name });
+    this._signup.set(staffSignupBody(signup));
+    this._loaded.set(true);
+  }
+
+  private couldNotLoad(load: PlayerLoad, e: HttpErrorResponse): void {
+    this._error.set(errorText(e, 'The player\'s signup could not be loaded.'));
+    if (load.backToSearchOnFailure)
+      this._player.set(null);
+    else
+      this._loadFailed.set(true);
+    this._loaded.set(true);
   }
 
   /** Adds the signup (or corrects it, when `adding` is false); `done` runs once the server takes it. */
