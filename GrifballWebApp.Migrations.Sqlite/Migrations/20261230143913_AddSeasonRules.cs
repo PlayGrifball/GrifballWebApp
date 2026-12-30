@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace GrifballWebApp.Migrations.Sqlite.Migrations;
 
 /// <inheritdoc />
-public partial class _20261230002412_AddSeasonRules : Migration
+public partial class _20261230143913_AddSeasonRules : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)

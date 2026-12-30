@@ -12,8 +12,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace GrifballWebApp.Migrations.SqlServer.Migrations;
 
 [DbContext(typeof(GrifballContext))]
-[Migration("20261230002059_AddSeasonRules")]
-partial class _20261230002059_AddSeasonRules
+[Migration("20261230143717_AddSeasonRules")]
+partial class _20261230143717_AddSeasonRules
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -2797,6 +2797,80 @@ partial class _20261230002059_AddSeasonRules
                         }));
             });
 
+        modelBuilder.Entity("GrifballWebApp.Domain.League.FormerTeamPlayer", b =>
+            {
+                var formerTeamPlayerID = b.Property<int>("FormerTeamPlayerID")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("int");
+
+                SqlServerPropertyBuilderExtensions.UseIdentityColumn(formerTeamPlayerID);
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("datetime2");
+
+                b.Property<int?>("CreatedByID")
+                    .HasColumnType("int");
+
+                b.Property<int?>("DraftPick")
+                    .HasColumnType("int");
+
+                b.Property<int?>("DraftRound")
+                    .HasColumnType("int");
+
+                b.Property<DateTime?>("JoinedAt")
+                    .HasColumnType("datetime2");
+
+                b.Property<int?>("JoinedBy")
+                    .HasColumnType("int");
+
+                b.Property<DateTime>("LeftAt")
+                    .HasColumnType("datetime2");
+
+                b.Property<int>("LeftBecause")
+                    .HasColumnType("int");
+
+                b.Property<DateTime>("ModifiedAt")
+                    .HasColumnType("datetime2");
+
+                b.Property<int?>("ModifiedByID")
+                    .HasColumnType("int");
+
+                b.Property<DateTime>("PeriodEnd")
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("datetime2")
+                    .HasColumnName("PeriodEnd");
+
+                b.Property<DateTime>("PeriodStart")
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("datetime2")
+                    .HasColumnName("PeriodStart");
+
+                b.Property<int>("TeamID")
+                    .HasColumnType("int");
+
+                b.Property<int>("UserID")
+                    .HasColumnType("int");
+
+                b.HasKey("FormerTeamPlayerID");
+
+                b.HasIndex("TeamID");
+
+                b.HasIndex("UserID", "TeamID");
+
+                b.ToTable("FormerTeamPlayers", "Event");
+
+                b.ToTable(tb => tb.IsTemporal(ttb =>
+                        {
+                            ttb.UseHistoryTable("FormerTeamPlayersHistory", "Event");
+                            ttb
+                                .HasPeriodStart("PeriodStart")
+                                .HasColumnName("PeriodStart");
+                            ttb
+                                .HasPeriodEnd("PeriodEnd")
+                                .HasColumnName("PeriodEnd");
+                        }));
+            });
+
         modelBuilder.Entity("GrifballWebApp.Domain.League.MatchBracketInfo", b =>
             {
                 var matchBracketInfoID = b.Property<int>("MatchBracketInfoID")
@@ -4121,6 +4195,12 @@ partial class _20261230002059_AddSeasonRules
                     .HasColumnType("int");
 
                 b.Property<int?>("DraftRound")
+                    .HasColumnType("int");
+
+                b.Property<DateTime?>("JoinedAt")
+                    .HasColumnType("datetime2");
+
+                b.Property<int?>("JoinedBy")
                     .HasColumnType("int");
 
                 b.Property<DateTime>("ModifiedAt")
@@ -7022,6 +7102,25 @@ partial class _20261230002059_AddSeasonRules
                 b.Navigation("User");
             });
 
+        modelBuilder.Entity("GrifballWebApp.Domain.League.FormerTeamPlayer", b =>
+            {
+                b.HasOne("GrifballWebApp.Domain.League.Team", "Team")
+                    .WithMany("FormerPlayers")
+                    .HasForeignKey("TeamID")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("GrifballWebApp.Domain.Players.User", "User")
+                    .WithMany()
+                    .HasForeignKey("UserID")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("Team");
+
+                b.Navigation("User");
+            });
+
         modelBuilder.Entity("GrifballWebApp.Domain.League.MatchBracketInfo", b =>
             {
                 b.HasOne("GrifballWebApp.Domain.League.MatchBracketInfo", "AwayTeamPreviousMatchBracketInfo")
@@ -7826,6 +7925,8 @@ partial class _20261230002059_AddSeasonRules
         modelBuilder.Entity("GrifballWebApp.Domain.League.Team", b =>
             {
                 b.Navigation("AwayMatches");
+
+                b.Navigation("FormerPlayers");
 
                 b.Navigation("HomeMatches");
 
