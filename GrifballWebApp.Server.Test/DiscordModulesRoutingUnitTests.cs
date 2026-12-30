@@ -170,7 +170,7 @@ public class DiscordModulesRoutingUnitTests : SqliteGrifballContextFixture
         brackets.GetBracketsAsync(Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns(new BracketDto { WinnerRounds = [], LoserRounds = [] });
         var dataPull = Substitute.For<IDataPullService>();
         var seasonMatches = new SeasonMatchService(Db, dataPull, brackets, new ChampionshipService(Db));
-        var teams = new TeamService(Db, Substitute.For<IDatabaseLocks>());
+        var teams = new TeamService(Db, Substitute.For<IDatabaseLocks>(), _time);
         var reschedules = new RescheduleService(Db, Substitute.For<IOutbox>());
         var suggestions = new RescheduleSuggestions(lookups, new GrifballWebApp.Application.Scheduling.SchedulingService(Db, _time));
         var signups = new SignupsService(Db, _time);
