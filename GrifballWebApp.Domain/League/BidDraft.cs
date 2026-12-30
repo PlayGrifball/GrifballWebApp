@@ -331,12 +331,11 @@ public class BidDraft : RaisesDomainEvents
     /// A player who was bought is off their team: bidding that had ended by itself opens again when a team can pay for one of
     /// <paramref name="pool"/> (the players on no team). True: it is open again. Never for bidding that staff ended.
     /// </summary>
-    public bool ReopenIfSomeoneCanBid(IReadOnlyCollection<Team> teams, IReadOnlyCollection<int> pool) => false;
+    public bool ReopenIfSomeoneCanBid(IReadOnlyCollection<Team> teams, IReadOnlyCollection<int> pool)
+        => teams.Count == 0 && BiddingEnded;
 
     /// <summary>The season's teams are replaced by others: no bids, and the bidding not ended. The rules and the values stay.</summary>
-    public void StartOver()
-    {
-    }
+    public void StartOver() => EndedByStaff = false;
 
     /// <summary>Whether a team with a place to buy can pay for one of <paramref name="pool"/>.</summary>
     public bool AnyoneCanBid(IReadOnlyCollection<Team> teams, IReadOnlyCollection<int> pool)
