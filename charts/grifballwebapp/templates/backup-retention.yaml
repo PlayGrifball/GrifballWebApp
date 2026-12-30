@@ -98,27 +98,30 @@ spec:
                   # writing (never another's, nor a file no replica wrote), and the log backups that ended before the
                   # oldest full backup the group keeps: only once every replica answered, else they're kept this run.
                   known="" all=1 answered="" failed=""
+                  # Not inside the command substitution below: Kubernetes takes that for a variable of its own, up to the
+                  # first closing parenthesis, and leaves an escape in it as it is.
+                  list="SET NOCOUNT ON;
+                  /* A replica with its own backup volume has no folder until it has been the primary. */
+                  EXEC master.sys.xp_create_subdir N'\$$(BACKUP_DIR)';
+                  /* The folder goes into temp tables first: joined to msdb directly, SQL Server may read all of
+                     it again for every backup in its history (minutes, with a few thousand files). */
+                  SELECT full_filesystem_path AS path INTO #bak
+                  FROM sys.dm_os_enumerate_filesystem(N'\$$(BACKUP_DIR)', N'\$$(DB_NAME)_*.bak') WHERE is_directory = 0;
+                  SELECT full_filesystem_path AS path INTO #trn
+                  FROM sys.dm_os_enumerate_filesystem(N'\$$(BACKUP_DIR)', N'\$$(DB_NAME)_log_*.trn') WHERE is_directory = 0;
+                  SELECT CONCAT(N'INSERT #known VALUES (N''', REPLACE(f.path, N'''', N''''''), N''', ''', CONVERT(varchar(23), s.backup_start_date, 126), N''');')
+                  FROM #bak f
+                  JOIN msdb.dbo.backupmediafamily m ON m.physical_device_name = f.path
+                  JOIN msdb.dbo.backupset s ON s.media_set_id = m.media_set_id AND s.type = 'D';
+                  SELECT CONCAT(N'INSERT #knownlog VALUES (N''', REPLACE(f.path, N'''', N''''''), N''');')
+                  FROM #trn f
+                  WHERE EXISTS (SELECT 1 FROM msdb.dbo.backupmediafamily m WHERE m.physical_device_name = f.path)"
                   for h in $REPLICA_HOSTS; do
                     # timeout: a replica that takes the connection but never answers (a hung node) costs 30 s, not
                     # the run; sqlcmd's own login and query timeouts don't fire then. KILL, as sqlcmd takes SIGTERM
                     # for Ctrl+C (a warning, and success). Only well-formed rows count as an answer.
-                    rows=$(timeout -s KILL 30 sqlcmd -S "$h,$DB_PORT" -U "$DB_USER" -N -C -b -h -1 -W -v BACKUP_DIR="$BACKUP_DIR" DB_NAME="$DB_NAME" \
-                      -Q "SET NOCOUNT ON;
-                      /* A replica with its own backup volume has no folder until it has been the primary. */
-                      EXEC master.sys.xp_create_subdir N'\$$(BACKUP_DIR)';
-                      /* The folder goes into temp tables first: joined to msdb directly, SQL Server may read all of
-                         it again for every backup in its history (minutes, with a few thousand files). */
-                      SELECT full_filesystem_path AS path INTO #bak
-                      FROM sys.dm_os_enumerate_filesystem(N'\$$(BACKUP_DIR)', N'\$$(DB_NAME)_*.bak') WHERE is_directory = 0;
-                      SELECT full_filesystem_path AS path INTO #trn
-                      FROM sys.dm_os_enumerate_filesystem(N'\$$(BACKUP_DIR)', N'\$$(DB_NAME)_log_*.trn') WHERE is_directory = 0;
-                      SELECT CONCAT(N'INSERT #known VALUES (N''', REPLACE(f.path, N'''', N''''''), N''', ''', CONVERT(varchar(23), s.backup_start_date, 126), N''');')
-                      FROM #bak f
-                      JOIN msdb.dbo.backupmediafamily m ON m.physical_device_name = f.path
-                      JOIN msdb.dbo.backupset s ON s.media_set_id = m.media_set_id AND s.type = 'D';
-                      SELECT CONCAT(N'INSERT #knownlog VALUES (N''', REPLACE(f.path, N'''', N''''''), N''');')
-                      FROM #trn f
-                      WHERE EXISTS (SELECT 1 FROM msdb.dbo.backupmediafamily m WHERE m.physical_device_name = f.path)") \
+                    rows=$(timeout -s KILL 30 sqlcmd -S "$h,$DB_PORT" -U "$DB_USER" -N -C -b -h -1 -W \
+                      -v BACKUP_DIR="$BACKUP_DIR" DB_NAME="$DB_NAME" -Q "$list") \
                       && ! printf '%s\n' "$rows" | grep -v -E '^INSERT #known(log)? VALUES ' | grep -q . \
                       || { echo "$h didn't list its backups (an error, or no answer in 30 s): log backups kept this run"
                            printf '%s\n' "$rows" | grep -v -E '^INSERT #known' | head -n 5; all=""; failed=1; continue; }

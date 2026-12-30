@@ -531,7 +531,11 @@ tests:
       # Makes the folder before listing it: a replica with its own volume that was never the primary has none.
       - matchRegex:
           path: "spec.jobTemplate.spec.template.spec.containers[0].args[0]"
-          pattern: 'rows=[^;]*;[^;]*xp_create_subdir'
+          pattern: 'list="SET NOCOUNT ON;[^;]*xp_create_subdir[^"]*"\nfor h in \$REPLICA_HOSTS'
+      # The SQL stays out of $( ), where Kubernetes would leave the first escaped $$( ) in it as it is.
+      - matchRegex:
+          path: "spec.jobTemplate.spec.template.spec.containers[0].args[0]"
+          pattern: 'rows=\$\([^()]*-Q "\$list"\)'
       # Only well-formed rows go into the SQL; anything else counts as no answer.
       - matchRegex:
           path: "spec.jobTemplate.spec.template.spec.containers[0].args[0]"
