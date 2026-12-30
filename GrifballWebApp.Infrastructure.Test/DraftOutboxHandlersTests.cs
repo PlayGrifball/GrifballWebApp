@@ -333,8 +333,9 @@ public class DraftOutboxHandlersTests : SqliteContextFixture
         }
     }
 
-    [Test]
-    public async Task DraftDiscordPosts_UnlockingTheCaptains_SaysNothingOfAPausedDraft_WhenItDoesNotReopenTheDraft()
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task DraftDiscordPosts_LockingOrUnlockingTheCaptains_SaysNothing_WhenItDoesNotChangeTheDraft(bool locked)
     {
         var season = await AddSeason();
         var captain = await AddUser("Cap");
@@ -344,13 +345,14 @@ public class DraftOutboxHandlersTests : SqliteContextFixture
         await Context.SaveChangesAsync();
         // Staff added a player: the draft is over for good, whether the captains are locked or not
         team.Join(added.Id, RosterJoin.AddedByStaff, DateTime.UtcNow);
+        season.LockCaptains(locked);
         await Context.SaveChangesAsync();
         var posts = new DraftDiscordPosts(Context, _outbox, _teams);
 
         await posts.Handle(new CaptainsLockChanged(season), [], CancellationToken.None);
 
-        var (_, queued) = await QueuedAsync();
-        Assert.That(queued, Is.Empty, "Nothing is paused: unlocking the captains doesn't reopen the draft");
+        var (kinds, queued) = await QueuedAsync();
+        Assert.That((kinds, queued), Is.EqualTo((new List<string>(), new List<string>())), "Nothing is paused or on deck: the draft is over for good");
     }
 
     [Test]

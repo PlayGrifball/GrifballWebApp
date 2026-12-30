@@ -61,6 +61,7 @@ export type { DeploymentHistoryDto } from './models/deployment-history-dto';
 export type { DraftCareer } from './models/draft-career';
 export type { DraftDrag } from './models/draft-drag';
 export type { DraftDragSeen } from './models/draft-drag-seen';
+export type { DraftEnd } from './models/draft-end';
 export type { DraftLiveDto } from './models/draft-live-dto';
 export type { DraftPoolPlayer } from './models/draft-pool-player';
 export type { DraftSuggestion } from './models/draft-suggestion';

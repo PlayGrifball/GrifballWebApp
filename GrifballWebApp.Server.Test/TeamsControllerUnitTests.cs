@@ -83,11 +83,11 @@ public class TeamsControllerDatabaseUnitTests : SqliteGrifballContextFixture
     }
 
     [Test]
-    public async Task IsDraftOver_AndCanDraftReopen_AreFalse_ForASeasonWhoseDraftIsOn()
+    public async Task IsDraftOver_AndGetDraftEnding_SayItIsOn_ForASeasonWhoseDraftIsOn()
     {
         var season = await AddSeason("Winter");
         var controller = Controller();
 
-        Assert.That((await controller.IsDraftOver(season.SeasonID, CancellationToken.None), await controller.CanDraftReopen(season.SeasonID, CancellationToken.None)), Is.EqualTo((false, false)));
+        Assert.That((await controller.IsDraftOver(season.SeasonID, CancellationToken.None), await controller.GetDraftEnding(season.SeasonID, CancellationToken.None)), Is.EqualTo((false, DraftEnd.Running)));
     }
 }

@@ -13403,13 +13403,13 @@
         }
       }
     },
-    "/seasons/{seasonID}/draft/reopens": {
+    "/seasons/{seasonID}/draft/ending": {
       "get": {
         "tags": [
           "Teams"
         ],
-        "summary": "Whether unlocking the captains would reopen the season's draft board: it is over, with no game reported and no roster changed (nor a season from the archive). Staff are told to unlock only then.",
-        "operationId": "CanDraftReopen",
+        "summary": "How the season's draft stands: running, or over, and then whether unlocking the captains would reopen the board, or the season is from the archive. Staff are told to unlock only when it would reopen.",
+        "operationId": "GetDraftEnding",
         "parameters": [
           {
             "name": "seasonID",
@@ -13427,7 +13427,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "boolean"
+                  "$ref": "#/components/schemas/DraftEnd"
                 }
               }
             }
@@ -17221,11 +17221,21 @@
         "additionalProperties": false,
         "description": "Someone else's drag, as the others watching the draft see it: whose (the name the site shows, never a login name), from\nwhich of their tabs, and what. Shown only; nothing is saved."
       },
+      "DraftEnd": {
+        "enum": [
+          "Running",
+          "Reopenable",
+          "ForGood",
+          "Archive"
+        ],
+        "type": "string",
+        "description": "How a season's draft stands: still on, or over, and then whether unlocking the captains would reopen it."
+      },
       "DraftLiveDto": {
         "required": [
-          "canReopen",
           "captainsLocked",
           "draftOver",
+          "ending",
           "pool",
           "seasonID",
           "teams"
@@ -17254,12 +17264,12 @@
           "draftOver": {
             "type": "boolean"
           },
-          "canReopen": {
-            "type": "boolean"
+          "ending": {
+            "$ref": "#/components/schemas/DraftEnd"
           }
         },
         "additionalProperties": false,
-        "description": "A season's draft as its page shows it: what its reads give (the teams, the player pool, the lock, whether unlocking it would reopen the draft)."
+        "description": "A season's draft as its page shows it: what its reads give (the teams, the player pool, the lock, how it stands: whether unlocking it would reopen the draft)."
       },
       "DraftPoolPlayer": {
         "required": [

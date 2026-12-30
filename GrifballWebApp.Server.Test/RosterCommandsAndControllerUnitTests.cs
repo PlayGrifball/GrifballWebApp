@@ -118,7 +118,9 @@ public class RosterCommandsAndControllerUnitTests : SqliteGrifballContextFixture
         {
             Assert.That(commands, Has.All.Contain("draft board").And.Contain("for good"));
             Assert.That(commands, Has.All.Matches<string>(d => d is { Length: <= 100 }), "Discord cuts a longer description");
-            Assert.That(tools, Has.All.Contain("closes the draft board for good").And.Contain("waiting to be picked"));
+            Assert.That(tools, Has.All.Contain("draft board still works").And.Contain("closes it for good").And.Not.Contain("waiting to be picked"));
+            Assert.That(commands, Has.All.Not.Contain("await picks"));
+            Assert.That(RosterService.ClosedTheBoard, Does.Not.Contain("waiting"), "Players may be waiting or not: it says only that the board is closed");
             Assert.That(captain, Does.Not.Contain("draft board"), "A change of captain doesn't close it");
         }
     }

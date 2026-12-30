@@ -867,19 +867,19 @@ public class RosterHistoryTests
         {
             Assert.That(over, Is.True);
             Assert.That(await draft.IsDraftOver(archive.SeasonID), Is.True);
-            Assert.That(await draft.CanDraftReopen(archive.SeasonID), Is.False, "Unlocking the captains of a season from the archive reopens nothing");
-            Assert.That(refused!.Message, Is.EqualTo(TeamService.DraftOverForGood));
+            Assert.That(await draft.DraftEnding(archive.SeasonID), Is.EqualTo(DraftEnd.Archive), "Unlocking the captains of a season from the archive reopens nothing");
+            Assert.That(refused!.Message, Is.EqualTo(TeamService.DraftOverArchive));
             Assert.That(await _context.Teams.AnyAsync(t => t.SeasonID == archive.SeasonID), Is.False);
         }
     }
 
-    [TestCase("everyone is picked", true)]
-    [TestCase("staff added a player", false)]
-    [TestCase("a game was reported", false)]
-    public async Task TheBoard_TellsStaffToUnlockTheCaptains_OnlyWhenThatWouldReopenIt(string state, bool reopens)
+    [TestCase("everyone is picked", DraftEnd.Reopenable)]
+    [TestCase("staff added a player", DraftEnd.ForGood)]
+    [TestCase("a game was reported", DraftEnd.ForGood)]
+    public async Task TheBoard_TellsStaffToUnlockTheCaptains_OnlyWhenThatWouldReopenIt(string state, DraftEnd ending)
     {
         var (draft, staff, _, waiting, captain, commissioner) = await TheDraftIsOn();
-        var running = await draft.CanDraftReopen(SeasonID);
+        var running = await draft.DraftEnding(SeasonID);
         await draft.AddPlayerToTeam(new AddPlayerToTeamRequestDto { SeasonID = SeasonID, CaptainID = captain, PersonID = waiting.Id }, commissioner);
         if (state is "staff added a player")
             await staff.AddAsync(Home, (await _context.AddUser("newcomer")).Id);
@@ -890,11 +890,37 @@ public class RosterHistoryTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(running, Is.False, "A draft that is not over has nothing to reopen");
-            Assert.That(await draft.CanDraftReopen(SeasonID), Is.EqualTo(reopens));
-            Assert.That(refused!.Message, Is.EqualTo(reopens ? TeamService.DraftOver : TeamService.DraftOverForGood));
+            Assert.That(running, Is.EqualTo(DraftEnd.Running), "A draft that is not over has nothing to reopen");
+            Assert.That(await draft.DraftEnding(SeasonID), Is.EqualTo(ending));
+            Assert.That(refused!.Message, Is.EqualTo(ending is DraftEnd.Reopenable ? TeamService.DraftOver : TeamService.DraftOverForGood));
             Assert.That(TeamService.DraftOver, Does.Contain("unlock the captains"));
             Assert.That(TeamService.DraftOverForGood, Does.StartWith("The draft is over").And.Not.Contain("unlock"));
+            Assert.That(TeamService.DraftOverArchive, Does.StartWith("This season is from the archive").And.Not.Contain("Change roster").And.Not.Contain("unlock"));
+        }
+    }
+
+    [Test]
+    public async Task TheDraftBoard_SaysTheOldCaptainWasTheCaptain_NotThatTheyJoinedAfterTheDraft()
+    {
+        var season = await _context.AddSeason("Tournament");
+        var (oldCaptain, pick) = (await _context.AddUser("old captain"), await _context.AddUser("pick"));
+        var team = Team.Drafted(season.SeasonID, "Tournament Team", oldCaptain.Id, 1, Now);
+        _context.Teams.Add(team);
+        await _context.SaveChangesAsync();
+        team.SetCaptain(oldCaptain.Id);
+        team.Draft(pick.Id, Now);
+        await _context.SaveChangesAsync();
+        _context.ChangeTracker.Clear();
+        (await _context.Teams.WithRoster().SingleAsync(t => t.TeamID == team.TeamID)).ChangeCaptain(pick.Id);
+        await _context.SaveChangesAsync();
+        var draft = new TeamService(_context, new ContextDatabaseLocks(_context), _time);
+
+        var refused = await Assert.ThrowsAsync<TeamServiceException>(() => draft.RemovePlayerFromTeam(new RemovePlayerFromTeamRequestDto { SeasonID = season.SeasonID, CaptainID = pick.Id, PersonID = oldCaptain.Id }));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(refused!.Message, Is.EqualTo(TeamService.FormerCaptain));
+            Assert.That(TeamService.FormerCaptain, Does.Contain("captain").And.Not.Contain("joined the team after the draft"));
         }
     }
 

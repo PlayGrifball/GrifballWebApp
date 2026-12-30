@@ -237,7 +237,7 @@ public class TeamRosterHistoryTests
             Assert.That(_team.MovePick(5, 3), Is.EqualTo(TeamRosterResult.RoundOutOfRange), "Two picks: the old captain is none");
             Assert.That(_team.PlayerOf(Cap)!.DraftRound, Is.Null, "The old captain is not numbered as a pick");
             Assert.That((_team.PlayerOf(5)!.DraftRound, _team.PlayerOf(4)!.DraftRound), Is.EqualTo(((int?)1, (int?)2)));
-            Assert.That(_team.Undraft(Cap), Is.EqualTo(TeamRosterResult.JoinedAfterTheDraft), "Not the draft board's to take back");
+            Assert.That(_team.Undraft(Cap), Is.EqualTo(TeamRosterResult.FormerCaptain), "Not the draft board's to take back, and not a player who joined after the draft");
             Assert.That(_team.Undraft(5), Is.EqualTo(TeamRosterResult.Done));
             Assert.That(_team.PlayerOf(4)!.DraftRound, Is.EqualTo(1));
             Assert.That(_team.PlayerOf(Cap)!.DraftRound, Is.Null);

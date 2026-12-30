@@ -209,13 +209,13 @@ public class TeamsController : ControllerBase
         return _teamService.IsDraftOver(seasonID, ct);
     }
 
-    /// <summary>Whether unlocking the captains would reopen the season's draft board: it is over, with no game reported and no roster changed (nor a season from the archive). Staff are told to unlock only then.</summary>
+    /// <summary>How the season's draft stands: running, or over, and then whether unlocking the captains would reopen the board, or the season is from the archive. Staff are told to unlock only when it would reopen.</summary>
     [AllowAnonymous]
-    [HttpGet("seasons/{seasonID:int}/draft/reopens", Name = "CanDraftReopen")]
-    [ProducesResponseType<bool>(StatusCodes.Status200OK)]
-    public Task<bool> CanDraftReopen([FromRoute] int seasonID, CancellationToken ct)
+    [HttpGet("seasons/{seasonID:int}/draft/ending", Name = "GetDraftEnding")]
+    [ProducesResponseType<DraftEnd>(StatusCodes.Status200OK)]
+    public Task<DraftEnd> GetDraftEnding([FromRoute] int seasonID, CancellationToken ct)
     {
-        return _teamService.CanDraftReopen(seasonID, ct);
+        return _teamService.DraftEnding(seasonID, ct);
     }
 
     private int GetUserID()

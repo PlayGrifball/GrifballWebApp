@@ -7,13 +7,14 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
+import { DraftEnd } from '../../models/draft-end';
 
-export interface CanDraftReopen$Params {
+export interface GetDraftEnding$Params {
   seasonID: number;
 }
 
-export function canDraftReopen(http: HttpClient, rootUrl: string, params: CanDraftReopen$Params, context?: HttpContext): Observable<StrictHttpResponse<boolean>> {
-  const rb = new RequestBuilder(rootUrl, canDraftReopen.PATH, 'get');
+export function getDraftEnding(http: HttpClient, rootUrl: string, params: GetDraftEnding$Params, context?: HttpContext): Observable<StrictHttpResponse<DraftEnd>> {
+  const rb = new RequestBuilder(rootUrl, getDraftEnding.PATH, 'get');
   if (params) {
     rb.path('seasonID', params.seasonID, {});
   }
@@ -23,9 +24,9 @@ export function canDraftReopen(http: HttpClient, rootUrl: string, params: CanDra
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return (r as HttpResponse<any>).clone({ body: String((r as HttpResponse<any>).body) === 'true' }) as StrictHttpResponse<boolean>;
+      return r as StrictHttpResponse<DraftEnd>;
     })
   );
 }
 
-canDraftReopen.PATH = '/seasons/{seasonID}/draft/reopens';
+getDraftEnding.PATH = '/seasons/{seasonID}/draft/ending';

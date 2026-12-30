@@ -633,6 +633,8 @@ public enum TeamRosterResult
     BeforeTheyJoined,
     /// <summary>The player was traded to the team or added by staff: not a pick the draft board moves or takes back.</summary>
     JoinedAfterTheDraft,
+    /// <summary>The player was the team's captain before a change of captain: no pick either, with no draft round.</summary>
+    FormerCaptain,
     /// <summary>The player was on a team of the season at the time given.</summary>
     OnATeamThen,
 }

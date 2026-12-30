@@ -337,7 +337,7 @@ public class TeamService
     private async Task ThrowIfDraftOver(int seasonID, CancellationToken ct)
     {
         if (await IsDraftOver(seasonID, ct))
-            throw new TeamServiceException(await CanDraftReopen(seasonID, ct) ? DraftOver : DraftOverForGood);
+            throw new TeamServiceException(await DraftEnding(seasonID, ct) is DraftEnd.Reopenable ? DraftOver : DraftOverForGood);
     }
 
     /// <summary>What the draft board says once the draft is over, when unlocking the captains would reopen it.</summary>
@@ -350,9 +350,18 @@ public class TeamService
     public Task<bool> IsDraftOver(int seasonID, CancellationToken ct = default)
         => RosterRules.DraftIsOverAsync(_context, seasonID, _time.GetUtcNow().UtcDateTime, ct);
 
-    /// <summary>Whether the draft is over and unlocking the captains would reopen it: staff are told to do so only then (<see cref="RosterRules.UnlockingReopensAsync"/>).</summary>
-    public Task<bool> CanDraftReopen(int seasonID, CancellationToken ct = default)
-        => RosterRules.UnlockingReopensAsync(_context, seasonID, _time.GetUtcNow().UtcDateTime, ct);
+    /// <summary>How the season's draft stands (<see cref="RosterRules"/>): running, or over, and whether unlocking the captains would reopen it.</summary>
+    public async Task<DraftEnd> DraftEnding(int seasonID, CancellationToken ct = default)
+    {
+        var now = _time.GetUtcNow().UtcDateTime;
+        if (!await RosterRules.DraftIsOverAsync(_context, seasonID, now, ct))
+            return DraftEnd.Running;
+        return await RosterRules.UnlockingReopensAsync(_context, seasonID, now, ct) ? DraftEnd.Reopenable : DraftEnd.ForGood;
+    }
+
+    public const string DraftOverArchive = DraftOverForGood;
+
+    public const string FormerCaptain = NotAPick;
 
     /// <summary>A person's name as the draft shows it (<see cref="GetTeams"/>, <see cref="UserNames.Pick"/>).</summary>
     private async Task<string> PersonName(int userID, CancellationToken ct)

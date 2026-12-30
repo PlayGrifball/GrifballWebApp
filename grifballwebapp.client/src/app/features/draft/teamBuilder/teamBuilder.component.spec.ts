@@ -72,7 +72,7 @@ describe('TeamBuilderComponent', () => {
       'getPlayerPool',
       'areCaptainsLocked',
       'isDraftOver',
-      'canDraftReopen',
+      'getDraftEnding',
       'lockCaptains',
       'unlockCaptains',
       'addCaptain',
@@ -93,7 +93,7 @@ describe('TeamBuilderComponent', () => {
     mockDraft.getPlayerPool.and.returnValue(of([]));
     mockDraft.areCaptainsLocked.and.returnValue(of(true));
     mockDraft.isDraftOver.and.returnValue(of(false));
-    mockDraft.canDraftReopen.and.returnValue(of(false));
+    mockDraft.getDraftEnding.and.returnValue(of('ForGood'));
     mockAccountService.isEventOrganizer.and.returnValue(false);
     mockAccountService.personID.and.returnValue(0);
 
@@ -193,22 +193,30 @@ describe('TeamBuilderComponent', () => {
   it('tells staff to unlock the captains only when that would reopen the board', () => {
     mockDraft.isDraftOver.and.returnValue(of(true));
     mockAccountService.isEventOrganizer.and.returnValue(true);
-    mockDraft.canDraftReopen.and.returnValue(of(true));
+    mockDraft.getDraftEnding.and.returnValue(of('Reopenable'));
     fixture.detectChanges();
     const text = () => (fixture.nativeElement as HTMLElement).querySelector('.draft-over')!.textContent;
 
     expect(text()).toContain('unlock the captains');
     expect(text()).not.toContain('closed for good');
 
-    live.send({ topic: 'draft:5', data: { seasonID: 5, teams: [], pool: [], captainsLocked: true, draftOver: true, canReopen: false } satisfies DraftLiveDto });
+    const push = (ending: 'ForGood' | 'Archive') => live.send({ topic: 'draft:5', data: { seasonID: 5, teams: [], pool: [], captainsLocked: true, draftOver: true, ending } satisfies DraftLiveDto });
+    push('ForGood');
     fixture.detectChanges();
     expect(text()).not.toContain('unlock the captains');
     expect(text()).toContain('closed for good');
+
+    push('Archive');
+    fixture.detectChanges();
+    expect(text()).toContain('This season is from the archive');
+    expect(text()).not.toContain('Change roster');
+    expect(text()).not.toContain('unlock');
+    expect(text()).not.toContain('closed for good');
   });
 
   it('never tells anyone but staff to unlock the captains', () => {
     mockDraft.isDraftOver.and.returnValue(of(true));
-    mockDraft.canDraftReopen.and.returnValue(of(true));
+    mockDraft.getDraftEnding.and.returnValue(of('Reopenable'));
     fixture.detectChanges();
 
     expect((fixture.nativeElement as HTMLElement).querySelector('.draft-over')!.textContent).not.toContain('unlock');
@@ -840,7 +848,7 @@ describe('TeamBuilderComponent', () => {
       pool: [player(4), player(5)],
       captainsLocked: false,
       draftOver: false,
-      canReopen: false,
+      ending: 'Running',
     });
 
     describe('when a live change to the draft comes in', () => {
@@ -977,7 +985,7 @@ describe('TeamBuilderComponent', () => {
         pool: [player(3), player(5)],
         captainsLocked: true,
       draftOver: false,
-      canReopen: false,
+      ending: 'Running',
       } satisfies DraftLiveDto });
       await fixture.whenStable();
       expect(component.teams()[0].teamID).toBe(31);

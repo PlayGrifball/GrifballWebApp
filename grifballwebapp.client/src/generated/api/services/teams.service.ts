@@ -16,11 +16,12 @@ import { addPlayerToTeam } from '../fn/teams/add-player-to-team';
 import { AddPlayerToTeam$Params } from '../fn/teams/add-player-to-team';
 import { areCaptainsLocked } from '../fn/teams/are-captains-locked';
 import { AreCaptainsLocked$Params } from '../fn/teams/are-captains-locked';
-import { canDraftReopen } from '../fn/teams/can-draft-reopen';
-import { CanDraftReopen$Params } from '../fn/teams/can-draft-reopen';
 import { CaptainAddedResponseDto } from '../models/captain-added-response-dto';
+import { DraftEnd } from '../models/draft-end';
 import { DraftPoolPlayer } from '../models/draft-pool-player';
 import { DraftSuggestions } from '../models/draft-suggestions';
+import { getDraftEnding } from '../fn/teams/get-draft-ending';
+import { GetDraftEnding$Params } from '../fn/teams/get-draft-ending';
 import { getDraftPoolDetails } from '../fn/teams/get-draft-pool-details';
 import { GetDraftPoolDetails$Params } from '../fn/teams/get-draft-pool-details';
 import { getDraftSuggestions } from '../fn/teams/get-draft-suggestions';
@@ -546,38 +547,38 @@ export class TeamsService extends BaseService {
     );
   }
 
-  /** Path part for operation `canDraftReopen()` */
-  static readonly CanDraftReopenPath = '/seasons/{seasonID}/draft/reopens';
+  /** Path part for operation `getDraftEnding()` */
+  static readonly GetDraftEndingPath = '/seasons/{seasonID}/draft/ending';
 
   /**
-   * Whether unlocking the captains would reopen the season's draft board: it is over, with no game reported and no roster changed (nor a season from the archive). Staff are told to unlock only then.
+   * How the season's draft stands: running, or over, and then whether unlocking the captains would reopen the board, or the season is from the archive. Staff are told to unlock only when it would reopen.
    *
    *
    *
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `canDraftReopen()` instead.
+   * To access only the response body, use `getDraftEnding()` instead.
    *
    * This method doesn't expect any request body.
    */
-  canDraftReopen$Response(params: CanDraftReopen$Params, context?: HttpContext): Observable<StrictHttpResponse<boolean>> {
-    const obs = canDraftReopen(this.http, this.rootUrl, params, context);
+  getDraftEnding$Response(params: GetDraftEnding$Params, context?: HttpContext): Observable<StrictHttpResponse<DraftEnd>> {
+    const obs = getDraftEnding(this.http, this.rootUrl, params, context);
     return obs;
   }
 
   /**
-   * Whether unlocking the captains would reopen the season's draft board: it is over, with no game reported and no roster changed (nor a season from the archive). Staff are told to unlock only then.
+   * How the season's draft stands: running, or over, and then whether unlocking the captains would reopen the board, or the season is from the archive. Staff are told to unlock only when it would reopen.
    *
    *
    *
    * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `canDraftReopen$Response()` instead.
+   * To access the full response (for headers, for example), `getDraftEnding$Response()` instead.
    *
    * This method doesn't expect any request body.
    */
-  canDraftReopen(params: CanDraftReopen$Params, context?: HttpContext): Observable<boolean> {
-    const resp = this.canDraftReopen$Response(params, context);
+  getDraftEnding(params: GetDraftEnding$Params, context?: HttpContext): Observable<DraftEnd> {
+    const resp = this.getDraftEnding$Response(params, context);
     return resp.pipe(
-      map((r: StrictHttpResponse<boolean>): boolean => r.body)
+      map((r: StrictHttpResponse<DraftEnd>): DraftEnd => r.body)
     );
   }
 
