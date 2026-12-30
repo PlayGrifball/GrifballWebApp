@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Configuration;
 using DiscordInterface.Generated;
 using GrifballWebApp.Infrastructure;
 using GrifballWebApp.Domain.Shared;
@@ -60,7 +61,7 @@ public sealed class OutboxTestDriver : IAsyncDisposable
             .AddSingleton(Microsoft.Extensions.Options.Options.Create(Options))
             .AddSingleton<TimeProvider>(Time)
             // The announcements that link to the site (the awards, the voting) read its address
-            .AddSingleton<Microsoft.Extensions.Configuration.IConfiguration>(new Microsoft.Extensions.Configuration.ConfigurationBuilder()
+            .AddSingleton<IConfiguration>(new ConfigurationBuilder()
                 .AddInMemoryCollection(new Dictionary<string, string?> { ["BaseUrl"] = "https://grif.test" }).Build())
             .AddSingleton<OutboxProcessor>()
             .AddMatchmakingOutboxHandlers()
