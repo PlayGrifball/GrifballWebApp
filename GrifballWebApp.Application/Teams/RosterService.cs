@@ -16,6 +16,8 @@ namespace GrifballWebApp.Application.Teams;
 /// </summary>
 public class RosterService(IApplicationDbContext context, IDatabaseLocks locks, TimeProvider time)
 {
+    public const string ClosedTheBoard = "";
+
     /// <summary>What the reply says of a player staff added who hadn't signed up for the season: it doesn't stop them.</summary>
     public const string NotSignedUp = "They hadn't signed up for this season.";
 

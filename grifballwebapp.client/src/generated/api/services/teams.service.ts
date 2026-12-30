@@ -16,6 +16,8 @@ import { addPlayerToTeam } from '../fn/teams/add-player-to-team';
 import { AddPlayerToTeam$Params } from '../fn/teams/add-player-to-team';
 import { areCaptainsLocked } from '../fn/teams/are-captains-locked';
 import { AreCaptainsLocked$Params } from '../fn/teams/are-captains-locked';
+import { canDraftReopen } from '../fn/teams/can-draft-reopen';
+import { CanDraftReopen$Params } from '../fn/teams/can-draft-reopen';
 import { CaptainAddedResponseDto } from '../models/captain-added-response-dto';
 import { DraftPoolPlayer } from '../models/draft-pool-player';
 import { DraftSuggestions } from '../models/draft-suggestions';
@@ -539,6 +541,41 @@ export class TeamsService extends BaseService {
    */
   isDraftOver(params: IsDraftOver$Params, context?: HttpContext): Observable<boolean> {
     const resp = this.isDraftOver$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<boolean>): boolean => r.body)
+    );
+  }
+
+  /** Path part for operation `canDraftReopen()` */
+  static readonly CanDraftReopenPath = '/seasons/{seasonID}/draft/reopens';
+
+  /**
+   * Whether unlocking the captains would reopen the season's draft board: it is over, with no game reported and no roster changed (nor a season from the archive). Staff are told to unlock only then.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `canDraftReopen()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  canDraftReopen$Response(params: CanDraftReopen$Params, context?: HttpContext): Observable<StrictHttpResponse<boolean>> {
+    const obs = canDraftReopen(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Whether unlocking the captains would reopen the season's draft board: it is over, with no game reported and no roster changed (nor a season from the archive). Staff are told to unlock only then.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `canDraftReopen$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  canDraftReopen(params: CanDraftReopen$Params, context?: HttpContext): Observable<boolean> {
+    const resp = this.canDraftReopen$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<boolean>): boolean => r.body)
     );

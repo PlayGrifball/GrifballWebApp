@@ -71,6 +71,7 @@ describe('TeamBuilderComponent', () => {
       'getPlayerPool',
       'areCaptainsLocked',
       'isDraftOver',
+      'canDraftReopen',
       'lockCaptains',
       'unlockCaptains',
       'addCaptain',
@@ -90,6 +91,7 @@ describe('TeamBuilderComponent', () => {
     mockDraft.getPlayerPool.and.returnValue(of([]));
     mockDraft.areCaptainsLocked.and.returnValue(of(true));
     mockDraft.isDraftOver.and.returnValue(of(false));
+    mockDraft.canDraftReopen.and.returnValue(of(false));
     mockAccountService.isEventOrganizer.and.returnValue(false);
     mockAccountService.personID.and.returnValue(0);
 
@@ -175,6 +177,30 @@ describe('TeamBuilderComponent', () => {
     expect([component.DisableDraggingTeams(), component.DisableDraggingPlayerFromTeam(), component.DisableDraggingPlayerFromPool({} as TeamsPlayerDto)]).toEqual([true, true, true]);
     expect(el.textContent).withContext("the pool is no longer a place to pick from").not.toContain("Draft Pool");
     expect(fixture.debugElement.query(By.directive(StubDraftHelper))).withContext("nor the helper's suggested picks").toBeNull();
+  });
+
+  it('tells staff to unlock the captains only when that would reopen the board', () => {
+    mockDraft.isDraftOver.and.returnValue(of(true));
+    mockAccountService.isEventOrganizer.and.returnValue(true);
+    mockDraft.canDraftReopen.and.returnValue(of(true));
+    fixture.detectChanges();
+    const text = () => (fixture.nativeElement as HTMLElement).querySelector('.draft-over')!.textContent;
+
+    expect(text()).toContain('unlock the captains');
+    expect(text()).not.toContain('closed for good');
+
+    live.send({ topic: 'draft:5', data: { seasonID: 5, teams: [], pool: [], captainsLocked: true, draftOver: true, canReopen: false } satisfies DraftLiveDto });
+    fixture.detectChanges();
+    expect(text()).not.toContain('unlock the captains');
+    expect(text()).toContain('closed for good');
+  });
+
+  it('never tells anyone but staff to unlock the captains', () => {
+    mockDraft.isDraftOver.and.returnValue(of(true));
+    mockDraft.canDraftReopen.and.returnValue(of(true));
+    fixture.detectChanges();
+
+    expect((fixture.nativeElement as HTMLElement).querySelector('.draft-over')!.textContent).not.toContain('unlock');
   });
 
   it('says nothing of the draft being over while it is on', () => {
@@ -803,6 +829,7 @@ describe('TeamBuilderComponent', () => {
       pool: [player(4), player(5)],
       captainsLocked: false,
       draftOver: false,
+      canReopen: false,
     });
 
     describe('when a live change to the draft comes in', () => {
@@ -939,6 +966,7 @@ describe('TeamBuilderComponent', () => {
         pool: [player(3), player(5)],
         captainsLocked: true,
       draftOver: false,
+      canReopen: false,
       } satisfies DraftLiveDto });
       await fixture.whenStable();
       expect(component.teams()[0].teamID).toBe(31);

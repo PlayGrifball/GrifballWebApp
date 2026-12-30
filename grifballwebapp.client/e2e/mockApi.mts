@@ -1019,6 +1019,7 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
     '/api/seasons/12/draft/teams': answer('getTeams', draftTeams),
     '/api/seasons/12/draft/captains/locked': answer('areCaptainsLocked', true),
     '/api/seasons/12/draft/over': answer('isDraftOver', true),
+    '/api/seasons/12/draft/reopens': answer('canDraftReopen', false),
     '/api/teams/1/matches': answer('matches', [
               { seasonMatchID: 21, scheduledTime: '2026-10-21T23:00:00Z', bestOf: 3, score: 2, result: 'Won', otherTeamID: 3, otherTeamName: 'Hammer Bros', otherScore: 1, otherResult: 'Loss', playoffs: false, timesRescheduled: 1 },
               { seasonMatchID: 31, scheduledTime: '2026-10-30T23:00:00Z', bestOf: 3, score: null, result: null, otherTeamID: 2, otherTeamName: 'Blue Bombers', otherScore: null, otherResult: null, playoffs: false, timesRescheduled: 0 },

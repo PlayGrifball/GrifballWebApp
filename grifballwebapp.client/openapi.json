@@ -13039,6 +13039,38 @@
         }
       }
     },
+    "/seasons/{seasonID}/draft/reopens": {
+      "get": {
+        "tags": [
+          "Teams"
+        ],
+        "summary": "Whether unlocking the captains would reopen the season's draft board: it is over, with no game reported and no roster changed (nor a season from the archive). Staff are told to unlock only then.",
+        "operationId": "CanDraftReopen",
+        "parameters": [
+          {
+            "name": "seasonID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/seasons/{seasonID}/standings": {
       "get": {
         "tags": [
@@ -16805,6 +16837,7 @@
       },
       "DraftLiveDto": {
         "required": [
+          "canReopen",
           "captainsLocked",
           "draftOver",
           "pool",
@@ -16834,10 +16867,13 @@
           },
           "draftOver": {
             "type": "boolean"
+          },
+          "canReopen": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false,
-        "description": "A season's draft as its page shows it: what its three reads give (the teams, the player pool, the lock)."
+        "description": "A season's draft as its page shows it: what its three reads give (the teams, the player pool, the lock, whether unlocking it would reopen the draft)."
       },
       "DraftPoolPlayer": {
         "required": [

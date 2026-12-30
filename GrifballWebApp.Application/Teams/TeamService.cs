@@ -343,6 +343,10 @@ public class TeamService
     /// <summary>What the draft board says once the draft is over.</summary>
     public const string DraftOver = "The draft is over, so the draft board no longer changes teams. A commissioner adds a player, takes one off or changes the captain on the team's page (Change roster). To fix a pick, unlock the captains first: that works until a game is reported or a roster is changed there";
 
+    public const string DraftOverForGood = DraftOver;
+
+    public Task<bool> CanDraftReopen(int seasonID, CancellationToken ct = default) => Task.FromResult(true);
+
     /// <summary>Whether the season's draft is over now: the draft board is closed and staff change rosters instead (<see cref="RosterRules.DraftIsOverAsync"/>).</summary>
     public Task<bool> IsDraftOver(int seasonID, CancellationToken ct = default)
         => RosterRules.DraftIsOverAsync(_context, seasonID, _time.GetUtcNow().UtcDateTime, ct);

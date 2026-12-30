@@ -140,7 +140,7 @@ public class StaffToolsUnitTests : SqliteGrifballContextFixture
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That((added, captain, removed), Is.EqualTo(("The player is on the team.", "The team has a new captain.", "The player is off the team.")));
+            Assert.That((added, captain, removed), Is.EqualTo(($"The player is on the team. {RosterService.ClosedTheBoard}", "The team has a new captain.", "The player is off the team.")), "Only the first change closed the running draft board");
             Assert.That(addedUnsigned, Is.EqualTo("The player is on the team. They hadn't signed up for this season."));
             Assert.That(noReason!.Message, Is.EqualTo("Say why: quit, banned or removed."));
             Assert.That(noTeam!.Message, Does.StartWith("There is no team 999999"));

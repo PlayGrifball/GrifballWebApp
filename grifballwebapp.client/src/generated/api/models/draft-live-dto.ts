@@ -5,9 +5,10 @@ import { TeamResponseDto } from '../models/team-response-dto';
 import { TeamsPlayerDto } from '../models/teams-player-dto';
 
 /**
- * A season's draft as its page shows it: what its three reads give (the teams, the player pool, the lock).
+ * A season's draft as its page shows it: what its three reads give (the teams, the player pool, the lock, whether unlocking it would reopen the draft).
  */
 export interface DraftLiveDto {
+  canReopen: boolean;
   captainsLocked: boolean;
   draftOver: boolean;
   pool: Array<TeamsPlayerDto>;

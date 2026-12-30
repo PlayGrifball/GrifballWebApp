@@ -1,7 +1,10 @@
+using System.ComponentModel;
+using System.Reflection;
 using GrifballWebApp.Application.Historical.Vods;
 using GrifballWebApp.Application.Seasons;
 using GrifballWebApp.Application.TeamPage;
 using GrifballWebApp.Application.Teams;
+using GrifballWebApp.Application.Tools;
 using GrifballWebApp.Domain.League;
 using GrifballWebApp.Domain.Players;
 using GrifballWebApp.Infrastructure;
@@ -11,6 +14,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
+using NetCord.Services.ApplicationCommands;
 
 namespace GrifballWebApp.Server.Test;
 
@@ -77,12 +81,46 @@ public class RosterCommandsAndControllerUnitTests : SqliteGrifballContextFixture
         var saved = await Db.Teams.Include(t => t.TeamPlayers).Include(t => t.FormerPlayers).SingleAsync(t => t.TeamID == team.TeamID);
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(replies, Is.EqualTo(new List<string?> { RosterCommandsHandler.Added, $"{RosterCommandsHandler.Added} {RosterService.NotSignedUp}", RosterCommandsHandler.CaptainChanged, RosterCommandsHandler.Removed }));
+            Assert.That(replies, Is.EqualTo(new List<string?> { $"{RosterCommandsHandler.Added} {RosterService.ClosedTheBoard}", $"{RosterCommandsHandler.Added} {RosterService.NotSignedUp}", RosterCommandsHandler.CaptainChanged, RosterCommandsHandler.Removed }));
             Assert.That(saved.IsCaptainedBy(one.Id), Is.True);
             Assert.That(saved.FormerPlayers.OrderBy(p => p.LeftAt).Select(p => (p.UserID, p.LeftBecause)), Is.EqualTo(new[]
             {
                 (two.Id, RosterLeave.QuitSeasonEarly), (two.Id, RosterLeave.Banned), (two.Id, RosterLeave.RemovedByStaff),
             }));
+        }
+    }
+
+    [Test]
+    public async Task AChangeThatClosesARunningDraftBoard_SaysSoInTheReply_OnlyTheFirstTime()
+    {
+        await ATeam();
+
+        var first = await Say(d => Handler().Add(d.Context, "Grifs", "Grifter1"));
+        var second = await Say(d => Handler().Remove(d.Context, "Grifs", "Grifter1", RosterRemoveReason.Banned));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(RosterService.ClosedTheBoard, Does.Contain("closed the draft board for good"));
+            Assert.That(first, Does.EndWith(RosterService.ClosedTheBoard));
+            Assert.That(second, Is.EqualTo(RosterCommandsHandler.Removed), "The board was closed by then");
+        }
+    }
+
+    [Test]
+    public void TheCommandsAndTools_SayBeforeHand_ThatAddingOrTakingOffAPlayerClosesARunningDraftBoard()
+    {
+        var commands = new[] { nameof(AdminCommands.Roster.Add), nameof(AdminCommands.Roster.Remove) }
+            .Select(name => typeof(AdminCommands.Roster).GetMethod(name)!.GetCustomAttribute<SubSlashCommandAttribute>()!.Description).ToList();
+        var tools = new[] { nameof(RosterTools.AddPlayerToRoster), nameof(RosterTools.RemovePlayerFromRoster) }
+            .Select(name => typeof(RosterTools).GetMethod(name)!.GetCustomAttribute<DescriptionAttribute>()!.Description).ToList();
+        var captain = typeof(RosterTools).GetMethod(nameof(RosterTools.ChangeTeamCaptain))!.GetCustomAttribute<DescriptionAttribute>()!.Description;
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(commands, Has.All.Contain("draft board").And.Contain("for good"));
+            Assert.That(commands, Has.All.Matches<string>(d => d.Length <= 100), "Discord cuts a longer description");
+            Assert.That(tools, Has.All.Contain("closes the draft board for good").And.Contain("waiting to be picked"));
+            Assert.That(captain, Does.Not.Contain("draft board"), "A change of captain doesn't close it");
         }
     }
 

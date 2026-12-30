@@ -334,6 +334,26 @@ public class DraftOutboxHandlersTests : SqliteContextFixture
     }
 
     [Test]
+    public async Task DraftDiscordPosts_UnlockingTheCaptains_SaysNothingOfAPausedDraft_WhenItDoesNotReopenTheDraft()
+    {
+        var season = await AddSeason();
+        var captain = await AddUser("Cap");
+        var added = await AddUser("Added");
+        var team = Team.Drafted(season.SeasonID, "Cap's team", captain.Id, 1);
+        Context.Teams.Add(team);
+        await Context.SaveChangesAsync();
+        // Staff added a player: the draft is over for good, whether the captains are locked or not
+        team.Join(added.Id, RosterJoin.AddedByStaff, DateTime.UtcNow);
+        await Context.SaveChangesAsync();
+        var posts = new DraftDiscordPosts(Context, _outbox, _teams);
+
+        await posts.Handle(new CaptainsLockChanged(season), [], CancellationToken.None);
+
+        var (_, queued) = await QueuedAsync();
+        Assert.That(queued, Is.Empty, "Nothing is paused: unlocking the captains doesn't reopen the draft");
+    }
+
+    [Test]
     public async Task DraftDiscordPosts_ASeasonNotAnnouncedYet_PostsNothingInThePublicChannel()
     {
         var season = Season.Seed(seasonName: "Hidden Season");

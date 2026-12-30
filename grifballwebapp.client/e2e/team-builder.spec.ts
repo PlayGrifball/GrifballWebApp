@@ -66,6 +66,7 @@ async function openTeamBuilder(page: Page, opts: { captainsLocked?: boolean; dra
     if (path === `/api/seasons/${SEASON_ID}/draft/player-pool`) return json(typed('getPlayerPool', data.pool));
     if (path === `/api/seasons/${SEASON_ID}/draft/captains/locked`) return json(typed('areCaptainsLocked', opts.captainsLocked ?? true));
     if (path === `/api/seasons/${SEASON_ID}/draft/over`) return json(typed('isDraftOver', opts.draftOver ?? false));
+    if (path === `/api/seasons/${SEASON_ID}/draft/reopens`) return json(typed('canDraftReopen', false));
     if (path.startsWith(`/api/seasons/${SEASON_ID}/draft/`) && request.method() === 'POST') {
       const body = request.postDataJSON();
       calls.push({ path, body });

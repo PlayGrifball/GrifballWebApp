@@ -224,6 +224,27 @@ public class TeamRosterHistoryTests
     }
 
     [Test]
+    public void TheDraftBoard_LeavesTheOldCaptainOut_WhenTheCaptainWasChangedDuringTheDraft()
+    {
+        _team.Draft(4, Later);
+        _team.Draft(5, Later);
+        // Pick becomes captain: Cap has no round, as a captain has none, and is a player of the team like any other
+        _team.ChangeCaptain(Pick);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(_team.MovePick(5, 1), Is.EqualTo(TeamRosterResult.Done));
+            Assert.That(_team.MovePick(5, 3), Is.EqualTo(TeamRosterResult.RoundOutOfRange), "Two picks: the old captain is none");
+            Assert.That(_team.PlayerOf(Cap)!.DraftRound, Is.Null, "The old captain is not numbered as a pick");
+            Assert.That((_team.PlayerOf(5)!.DraftRound, _team.PlayerOf(4)!.DraftRound), Is.EqualTo(((int?)1, (int?)2)));
+            Assert.That(_team.Undraft(Cap), Is.EqualTo(TeamRosterResult.JoinedAfterTheDraft), "Not the draft board's to take back");
+            Assert.That(_team.Undraft(5), Is.EqualTo(TeamRosterResult.Done));
+            Assert.That(_team.PlayerOf(4)!.DraftRound, Is.EqualTo(1));
+            Assert.That(_team.PlayerOf(Cap)!.DraftRound, Is.Null);
+        }
+    }
+
+    [Test]
     public void Leave_RefusesTheCaptain_AndAPlayerNotOnTheTeam()
     {
         using (Assert.EnterMultipleScope())

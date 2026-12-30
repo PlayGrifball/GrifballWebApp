@@ -34,6 +34,7 @@ export class TeamBuilderStore {
   readonly captainLocked = signal(true);
   /** The draft is over (a game is reported, a roster was changed, or the captains are locked and everyone signed up is on a team): the board changes no team; staff change rosters on the team page. */
   readonly draftOver = signal(false);
+  readonly canReopen = signal(false);
   readonly teams = signal<TeamResponseDto[]>([]);
   readonly playerPool = signal<TeamsPlayerDto[]>([]);
   /**
