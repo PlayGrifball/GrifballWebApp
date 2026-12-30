@@ -64,10 +64,10 @@ public class SeasonAwardControllersUnitTests : SqliteGrifballContextFixture
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(drafts.Select(a => a.Name), Is.EqualTo(new[] { "Best Rookie", "MVP" }));
-            Assert.That(published.Names, Is.EqualTo(new[] { "MVP" }));
-            Assert.That(withdrawn.Names, Is.EqualTo(new[] { "MVP" }));
-            Assert.That((await awards.GetStaffSeasonAwards(id, CancellationToken.None)).Select(a => a.Name), Is.EqualTo(new[] { "Best Rookie" }));
+            Assert.That(drafts.Select(a => a.Name), Is.EqualTo(new List<string> { "Best Rookie", "MVP" }));
+            Assert.That(published.Names, Is.EqualTo(new List<string> { "MVP" }));
+            Assert.That(withdrawn.Names, Is.EqualTo(new List<string> { "MVP" }));
+            Assert.That((await awards.GetStaffSeasonAwards(id, CancellationToken.None)).Select(a => a.Name), Is.EqualTo(new List<string> { "Best Rookie" }));
             Assert.That(suggestions, Is.Empty);
         }
     }
@@ -92,7 +92,7 @@ public class SeasonAwardControllersUnitTests : SqliteGrifballContextFixture
         using (Assert.EnterMultipleScope())
         {
             Assert.That(notOpened.Stage, Is.EqualTo(AwardVotingStage.NotOpened));
-            Assert.That(notOpened.Awards.Select(a => a.Name), Is.EqualTo(new[] { "MVP" }));
+            Assert.That(notOpened.Awards.Select(a => a.Name), Is.EqualTo(new List<string> { "MVP" }));
             Assert.That((open.Stage, open.ClosesAt), Is.EqualTo((AwardVotingStage.Open, closes.AddDays(1))));
             Assert.That(closed.Stage, Is.EqualTo(AwardVotingStage.Closed));
         }
@@ -129,11 +129,11 @@ public class SeasonAwardControllersUnitTests : SqliteGrifballContextFixture
         var player = new ToolCaller(_alpha.Id, [SiteRoles.Player]);
 
         var ballot = await new AwardVotingReadTools(player, voting, seasons, visibility).GetAwardVoting(_season.SeasonID);
-        var refused = Assert.ThrowsAsync<ToolException>(() => new AwardVotingReadTools(player with { InPublic = true }, voting, seasons, visibility).GetAwardVoting(_season.SeasonID));
+        var refused = await Assert.ThrowsAsync<ToolException>(() => new AwardVotingReadTools(player with { InPublic = true }, voting, seasons, visibility).GetAwardVoting(_season.SeasonID));
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(ballot.Awards.Select(a => a.Name), Is.EqualTo(new[] { "MVP" }));
+            Assert.That(ballot.Awards.Select(a => a.Name), Is.EqualTo(new List<string> { "MVP" }));
             Assert.That(refused!.Message, Does.Contain("yours alone"));
         }
     }

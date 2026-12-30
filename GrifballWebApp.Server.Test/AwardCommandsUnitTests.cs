@@ -220,7 +220,7 @@ public class AwardCommandsUnitTests : SqliteGrifballContextFixture
         var show = Player(3);
         await Votes().Show(show.Context, SeasonName);
         var cast = Player(3);
-        Assert.ThrowsAsync<SeasonRefusedException>(() => Votes().Cast(cast.Context, SeasonName, "MVP", "Bravo"));
+        await Assert.ThrowsAsync<SeasonRefusedException>(() => Votes().Cast(cast.Context, SeasonName, "MVP", "Bravo"));
 
         Assert.That(show.Embed().Description, Does.Contain("Only the season's players, those on a team's roster, vote."));
         Db.ChangeTracker.Clear();
