@@ -694,10 +694,10 @@ public class AdminCommandsHandlerActionsUnitTests : SqliteGrifballContextFixture
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(player.Message().Content, Is.EqualTo(DiscordCaller.MissingRole(DiscordCaller.Roles.Staff)));
-            Assert.That(withdrawNobody.Message().Content, Is.EqualTo(AdminCommandsHandler.NoSuchPlayer));
-            Assert.That(allowNobody.Message().Content, Is.EqualTo(AdminCommandsHandler.NoSuchPlayer));
-            Assert.That(allowByPlayer.Message().Content, Is.EqualTo(DiscordCaller.MissingRole(DiscordCaller.Roles.Staff)));
+            Assert.That(player.Content(), Is.EqualTo(DiscordCaller.MissingRole(DiscordCaller.Roles.Staff)));
+            Assert.That(withdrawNobody.Content(), Is.EqualTo(AdminCommandsHandler.NoSuchPlayer));
+            Assert.That(allowNobody.Content(), Is.EqualTo(AdminCommandsHandler.NoSuchPlayer));
+            Assert.That(allowByPlayer.Content(), Is.EqualTo(DiscordCaller.MissingRole(DiscordCaller.Roles.Staff)));
         }
     }
 
