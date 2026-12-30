@@ -50,7 +50,7 @@ public class SeasonRulesCommandsHandler(DiscordCaller caller, CommandLookups loo
     private static int CutAt(string markdown, int limit)
     {
         int lastParagraph = -1, lastLine = -1, lastWord = -1;
-        bool inLinkText = false, inTarget = false, bold = false, italic = false;
+        var marks = new OpenMarks();
         for (var i = 0; i < limit; i++)
         {
             var c = markdown[i];
@@ -60,47 +60,54 @@ public class SeasonRulesCommandsHandler(DiscordCaller caller, CommandLookups loo
                 continue;
             }
 
-            if (inTarget)
-                inTarget = c != ')';
-            else if (c == '[' && !inLinkText)
-                inLinkText = true;
-            else if (c == ']' && inLinkText)
-            {
-                inLinkText = false;
-                inTarget = i + 1 < markdown.Length && markdown[i + 1] == '(';
-                if (inTarget)
-                    i++;
-            }
-            else if (c == '*')
-            {
-                if (i + 1 < markdown.Length && markdown[i + 1] == '*')
-                {
-                    bold = !bold;
-                    i++;
-                }
-                else
-                    italic = !italic;
-            }
-            else if (!inLinkText && !bold && !italic && (c is '\n' or ' '))
-            {
-                if (c == '\n' && i + 1 < markdown.Length && markdown[i + 1] == '\n')
-                    lastParagraph = i;
-                else if (c == '\n')
-                    lastLine = i;
-                else
-                    lastWord = i;
-            }
+            marks.Advance(markdown, ref i);
+            if (c is not ('\n' or ' ') || !marks.NoneOpen)
+                continue;
+            if (c == ' ')
+                lastWord = i;
+            else if (i + 1 < markdown.Length && markdown[i + 1] == '\n')
+                lastParagraph = i;
+            else
+                lastLine = i;
         }
 
         // A paragraph, if one is in the last half; else a line, else a word: never the middle of one
-        var half = limit / 2;
-        foreach (var boundary in new[] { lastParagraph, lastLine, lastWord })
+        var found = new[] { lastParagraph, lastLine, lastWord }.FirstOrDefault(boundary => boundary >= limit / 2, -1);
+        if (found < 0)
+            found = Math.Max(lastParagraph, Math.Max(lastLine, lastWord));
+        return found > 0 ? found : (char.IsHighSurrogate(markdown[limit - 1]) ? limit - 1 : limit);
+    }
+
+    /// <summary>What is open where the text is read to: a link's text or address, bold, italic. A cut inside any would show half of it.</summary>
+    private sealed class OpenMarks
+    {
+        private bool _linkText, _linkTarget, _bold, _italic;
+
+        public bool NoneOpen => !(_linkText || _linkTarget || _bold || _italic);
+
+        /// <summary>Takes the character at <paramref name="i"/> in (a mark of two characters takes the second too).</summary>
+        public void Advance(string text, ref int i)
         {
-            if (boundary >= half)
-                return boundary;
+            var c = text[i];
+            var next = i + 1 < text.Length ? text[i + 1] : '\0';
+            if (_linkTarget)
+                _linkTarget = c != ')';
+            else if (c == '[')
+                _linkText = true;
+            else if (c == ']' && _linkText)
+            {
+                _linkText = false;
+                _linkTarget = next == '(';
+                i += _linkTarget ? 1 : 0;
+            }
+            else if (c == '*' && next == '*')
+            {
+                _bold = !_bold;
+                i++;
+            }
+            else if (c == '*')
+                _italic = !_italic;
         }
-        var any = Math.Max(lastParagraph, Math.Max(lastLine, lastWord));
-        return any > 0 ? any : (char.IsHighSurrogate(markdown[limit - 1]) ? limit - 1 : limit);
     }
 
     /// <summary>Staff publish a season's rules (<paramref name="publish"/>), or take them back to a draft; the reply is theirs alone.</summary>

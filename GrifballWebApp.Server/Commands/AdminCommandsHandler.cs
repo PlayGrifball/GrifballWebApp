@@ -147,16 +147,23 @@ public class AdminCommandsHandler
             },
         };
         if (shown is { Checklist.Count: > 0 })
-        {
-            string Line(SeasonCheckDto c) => c.Title.LinkMarkdown(_urls.Page(c.Link)) + (c.Detail is null ? "" : $" · {c.Detail}");
-            // An optional item is not to do, as the site's checklist says: it is listed apart
-            var left = shown.Checklist.Where(c => !c.Done && !c.Optional).Select(Line).ToList();
-            fields.Add(new() { Name = "Still to do", Value = CommandReplies.FieldLines(left, "Everything this stage needs is done.") });
-            var optional = shown.Checklist.Where(c => !c.Done && c.Optional).Select(Line).ToList();
-            if (optional.Count > 0)
-                fields.Add(new() { Name = "Optional", Value = CommandReplies.FieldLines(optional, "") });
-        }
+            fields.AddRange(ChecklistFields(shown));
         await context.Reply(embed.WithFields(fields));
+    }
+
+    /// <summary>The season's checklist: what is still to do, and apart from it what is optional (as the site's checklist says).</summary>
+    private List<NetCord.Rest.EmbedFieldProperties> ChecklistFields(SeasonDashboardDto season)
+    {
+        string Line(SeasonCheckDto c) => c.Title.LinkMarkdown(_urls.Page(c.Link)) + (c.Detail is null ? "" : $" · {c.Detail}");
+        var left = season.Checklist.Where(c => !c.Done && !c.Optional).Select(Line).ToList();
+        var fields = new List<NetCord.Rest.EmbedFieldProperties>
+        {
+            new() { Name = "Still to do", Value = CommandReplies.FieldLines(left, "Everything this stage needs is done.") },
+        };
+        var optional = season.Checklist.Where(c => !c.Done && c.Optional).Select(Line).ToList();
+        if (optional.Count > 0)
+            fields.Add(new() { Name = "Optional", Value = CommandReplies.FieldLines(optional, "") });
+        return fields;
     }
 
     private static string SeasonLine(SeasonDashboardDto season)
