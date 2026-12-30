@@ -41,7 +41,7 @@ public sealed record TradePostResult(ulong ChannelId, ulong MessageId);
 
 public sealed record TradeClosePayload(int TradeId, string Content);
 
-/// <summary>Posts to the trades channel (the reschedules' without one; neither: nothing). On a retry, the post an earlier try made is kept.</summary>
+/// <summary>Posts to the captains' and staff's trades channel; none set: nothing, as an offer isn't for a channel others read. On a retry, the post an earlier try made is kept.</summary>
 public sealed class TradePostHandler(IDiscordRestClient discord, IOptions<DiscordOptions> options) : OutboxHandler<TradePostPayload>
 {
     public override string Kind => TradeOutbox.Post;
@@ -51,7 +51,7 @@ public sealed class TradePostHandler(IDiscordRestClient discord, IOptions<Discor
 
     protected override async Task<OutboxOutcome> HandleAsync(OutboxMessage message, TradePostPayload payload, GrifballContext context, CancellationToken ct)
     {
-        var channel = options.Value.TradesChannel is not 0 and var trades ? trades : options.Value.ReschedulesChannel;
+        var channel = options.Value.TradesChannel;
         if (channel is 0)
             return OutboxOutcome.Done;
         var found = message.Attempts > 1 ? await discord.FindBotPostAsync(channel, x => x.Content == payload.Content, ct) : null;

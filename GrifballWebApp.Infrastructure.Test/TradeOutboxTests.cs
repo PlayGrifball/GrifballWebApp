@@ -100,8 +100,8 @@ public class TradeOutboxTests : SqliteContextFixture
         Attempts = attempts,
     };
 
-    private TradePostHandler PostHandler(ulong trades = Trades, ulong reschedules = Reschedules)
-        => new(_discord, Microsoft.Extensions.Options.Options.Create(new DiscordOptions { TradesChannel = trades, ReschedulesChannel = reschedules }));
+    private TradePostHandler PostHandler(ulong trades = Trades)
+        => new(_discord, Microsoft.Extensions.Options.Options.Create(new DiscordOptions { TradesChannel = trades, ReschedulesChannel = Reschedules }));
 
     [Test]
     public async Task AnOffer_AsksTheOtherCaptain_NamingThePlayersWithoutMentioningThem()
@@ -125,7 +125,7 @@ public class TradeOutboxTests : SqliteContextFixture
         var trade = await Offered();
         trade.Answer(true, CaptainOf(_blues), _season);
         await _posts.Handle(new TradeChanged(trade), [], CancellationToken.None);
-        trade.Decide(true, CaptainOf(_reds), null, _season);
+        trade.Decide(true, (await AddUser("Staff")).Id, null, _season);
         await _posts.Handle(new TradeChanged(trade), [], CancellationToken.None);
 
         var queued = await Queued();
@@ -148,7 +148,7 @@ public class TradeOutboxTests : SqliteContextFixture
         withdrawn.Withdraw(CaptainOf(_reds), Now);
         var rejected = await Offered();
         rejected.Answer(true, CaptainOf(_blues), _season);
-        rejected.Decide(false, CaptainOf(_reds), "Too late in the season", _season);
+        rejected.Decide(false, (await AddUser("Staff")).Id, "Too late in the season", _season);
         foreach (var trade in new[] { declined, withdrawn, rejected })
             await _posts.Handle(new TradeChanged(trade), [], CancellationToken.None);
 
@@ -167,29 +167,29 @@ public class TradeOutboxTests : SqliteContextFixture
         Assert.That(await Queued(), Is.Empty);
     }
 
-    [TestCase(TradeButtons.Answer, Trades, Trades)]
-    [TestCase(TradeButtons.Decide, 0UL, Reschedules)]
-    public async Task ThePost_GoesToTheTradesChannel_ElseTheReschedules_WithItsButtons(TradeButtons buttons, ulong tradesChannel, ulong expected)
+    [TestCase(TradeButtons.Answer)]
+    [TestCase(TradeButtons.Decide)]
+    public async Task ThePost_GoesToTheTradesChannel_WithItsButtons(TradeButtons buttons)
     {
         MessageProperties? sent = null;
         var posted = Substitute.For<IDiscordRestMessage>();
         posted.Id.Returns(PostID);
-        _discord.SendMessageAsync(expected, Arg.Do<MessageProperties>(m => sent = m), Arg.Any<RestRequestProperties>(), Arg.Any<CancellationToken>()).Returns(posted);
+        _discord.SendMessageAsync(Trades, Arg.Do<MessageProperties>(m => sent = m), Arg.Any<RestRequestProperties>(), Arg.Any<CancellationToken>()).Returns(posted);
         var message = Message(TradeOutbox.Post, new TradePostPayload(7, "Offer", buttons));
 
-        var outcome = await PostHandler(tradesChannel).HandleAsync(message, Context, CancellationToken.None);
+        var outcome = await PostHandler().HandleAsync(message, Context, CancellationToken.None);
 
         var row = (ActionRowProperties)sent!.Components!.Single();
         using (Assert.EnterMultipleScope())
         {
             Assert.That(outcome, Is.EqualTo(OutboxOutcome.Done));
             Assert.That(row.Components.Cast<ButtonProperties>().Select(b => b.CustomId), Is.EqualTo(buttons is TradeButtons.Answer ? AnswerButtons : DecideButtons));
-            Assert.That(JsonSerializer.Deserialize<TradePostResult>(message.Result!, OutboxJson.Options), Is.EqualTo(new TradePostResult(expected, PostID)));
+            Assert.That(JsonSerializer.Deserialize<TradePostResult>(message.Result!, OutboxJson.Options), Is.EqualTo(new TradePostResult(Trades, PostID)));
         }
     }
 
     [Test]
-    public async Task ThePost_IsNotSentAgainOnARetry_NorWithNoChannel()
+    public async Task ThePost_IsNotSentAgainOnARetry_NorToTheReschedulesChannelForWantOfItsOwn()
     {
         var me = Substitute.For<IDiscordCurrentUser>();
         me.Id.Returns(BotID);
@@ -203,7 +203,7 @@ public class TradeOutboxTests : SqliteContextFixture
         var nowhere = Message(TradeOutbox.Post, new TradePostPayload(7, "Offer", TradeButtons.Answer));
 
         await PostHandler().HandleAsync(retry, Context, CancellationToken.None);
-        await PostHandler(0, 0).HandleAsync(nowhere, Context, CancellationToken.None);
+        await PostHandler(0).HandleAsync(nowhere, Context, CancellationToken.None);
 
         using (Assert.EnterMultipleScope())
         {

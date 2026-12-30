@@ -116,7 +116,7 @@ done by someone (a schedule applied, a job paused) is the token's user name (`To
 | `list_user_merges` | Sysadmin | The merges of users, newest first, with their IDs |
 | `list_waiting_trades` | Commissioner, Sysadmin | The trades both captains agreed to, waiting for a decision |
 | `decide_reschedule` | Commissioner, Sysadmin | Approves or rejects a reschedule request |
-| `decide_trade` | Commissioner, Sysadmin | Approves a trade both captains agreed to, and both players change teams, or rejects it |
+| `decide_trade` | Commissioner, Sysadmin | Approves a trade both captains agreed to, and both players change teams, or rejects it; not by someone who is part of it |
 | `offer_trade` | Player, Commissioner, Sysadmin | A team's captain offers one of their players for another team's |
 | `answer_trade` | Player, Commissioner, Sysadmin | The other captain accepts or declines it |
 | `withdraw_trade` | Player, Commissioner, Sysadmin | The offering captain takes it back, until it is decided |

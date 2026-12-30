@@ -2,7 +2,7 @@
   @for (trade of trades(); track trade.tradeID) {
   <li class="tl-trade hud-panel hud-panel--soft">
     <div class="tl-head">
-      <span class="hud-label" [class.hud-label--gold]="trade.status === 'Approved'" [class.hud-label--accent]="trade.canAnswer || decidable(trade)">{{ statusLabel(trade.status) }}</span>
+      <span class="hud-label" [class.hud-label--gold]="trade.status === 'Approved'" [class.hud-label--accent]="trade.canAnswer || trade.canDecide">{{ statusLabel(trade.status) }}</span>
       <span class="hud-muted tl-when">
         @if (showSeason()) {
         <a class="hud-text-link" [routerLink]="['/season', trade.seasonID, 'trades']">{{ trade.seasonName }}</a> ·
@@ -30,7 +30,7 @@
     <p class="hud-muted">Commissioner's notes: {{ trade.staffNotes }}</p>
     }
 
-    @if (decidable(trade)) {
+    @if (trade.canDecide) {
     <mat-form-field appearance="outline">
       <mat-label>Notes for the captains (optional)</mat-label>
       <textarea matInput #notes rows="2" maxlength="1000"></textarea>
@@ -39,6 +39,9 @@
       <button mat-flat-button type="button" (click)="decide(trade, true, notes.value)" [disabled]="busy() || trade.whyNotPossible">Approve</button>
       <button mat-stroked-button type="button" (click)="decide(trade, false, notes.value)" [disabled]="busy()">Reject</button>
     </div>
+    }
+    @if (ownTrade(trade)) {
+    <p class="hud-muted">You are part of this trade: another commissioner or sysadmin decides it.</p>
     }
     @if (trade.canAnswer || trade.canWithdraw) {
     <div class="hud-actions tl-actions">

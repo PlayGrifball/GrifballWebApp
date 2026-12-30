@@ -33,15 +33,15 @@ describe('SeasonTradesComponent', () => {
     fixture.detectChanges();
   }
 
-  it("shows the season's trades, which staff decide here too", async () => {
+  it("shows the season's trades, and tells staff which of them is another's to decide", async () => {
     http.expectOne('/api/seasons/2/trades').flush([trade({ status: 'Accepted' })]);
     await settle();
     expect(el().querySelector('.hud-kicker')!.textContent).toContain('Winter');
-    expect(el().querySelectorAll('.tl-trade button')).toHaveSize(0);
+    expect(el().textContent).not.toContain('You are part of this trade');
 
     isEventOrganizer.set(true);
     fixture.detectChanges();
-    expect(el().querySelectorAll('.tl-trade button')).toHaveSize(2);
+    expect(el().textContent).toContain('You are part of this trade');
   });
 
   it('says when there are none', async () => {

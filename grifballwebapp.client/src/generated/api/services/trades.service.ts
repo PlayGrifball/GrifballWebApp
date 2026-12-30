@@ -213,7 +213,7 @@ export class TradesService extends BaseService {
   static readonly DecideTradePath = '/trades/{tradeID}/decision';
 
   /**
-   * Approves an accepted trade, and both players change teams, or rejects it.
+   * Approves an accepted trade, and both players change teams, or rejects it. Not by someone who is part of it.
    *
    *
    *
@@ -228,7 +228,7 @@ export class TradesService extends BaseService {
   }
 
   /**
-   * Approves an accepted trade, and both players change teams, or rejects it.
+   * Approves an accepted trade, and both players change teams, or rejects it. Not by someone who is part of it.
    *
    *
    *

@@ -157,8 +157,15 @@ public class Trade : AuditableEntity
     }
 
     /// <summary>
-    /// A commissioner or sysadmin approves an accepted trade, and both players change teams, or rejects it. One that can no
-    /// longer happen can only be rejected. Both teams' rosters must be loaded.
+    /// Whether <paramref name="userID"/> is part of the trade: traded in it, a captain of either team, or the one who offered or
+    /// answered it as their captain then. Both teams' captains must be loaded (with their rosters).
+    /// </summary>
+    public bool Involves(int userID) => PlayerUserID == userID || OtherPlayerUserID == userID || OfferedByUserID == userID || AnsweredByUserID == userID
+        || Team.IsCaptainedBy(userID) || OtherTeam.IsCaptainedBy(userID);
+
+    /// <summary>
+    /// A commissioner or sysadmin approves an accepted trade, and both players change teams, or rejects it: never one who is
+    /// part of it (<see cref="Involves"/>). One that can no longer happen can only be rejected. Both teams' rosters must be loaded.
     /// </summary>
     public TradeResult Decide(bool approve, int staffUserID, string? notes, TradeSeason season)
     {
@@ -166,6 +173,8 @@ public class Trade : AuditableEntity
             return TradeResult.NotAccepted;
         if (Status is not TradeStatus.Accepted)
             return TradeResult.TooLate;
+        if (Involves(staffUserID))
+            return TradeResult.OwnTrade;
         if (approve && WhyNotPossible(season) is not null)
             return TradeResult.NotPossible;
         if (approve)
@@ -241,6 +250,8 @@ public enum TradeResult
     NotTheCaptain,
     /// <summary>It can't happen (now): <see cref="Trade.WhyNotPossible"/> says why.</summary>
     NotPossible,
+    /// <summary>The staff member is part of the trade (<see cref="Trade.Involves"/>): another decides it.</summary>
+    OwnTrade,
     /// <summary>The other captain hasn't accepted it yet.</summary>
     NotAccepted,
     /// <summary>It was answered, withdrawn or decided already.</summary>

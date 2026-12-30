@@ -60,6 +60,8 @@ public class TradeDto
     public string? WhyNotPossible { get; init; }
     /// <summary>The viewer is the captain it waits for: they may accept it (when still possible) or decline it.</summary>
     public required bool CanAnswer { get; init; }
+    /// <summary>The viewer is staff and may decide it: both captains agree, and they are no part of it themselves.</summary>
+    public required bool CanDecide { get; init; }
     /// <summary>The viewer captains the offering team and it is still open.</summary>
     public required bool CanWithdraw { get; init; }
 }

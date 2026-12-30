@@ -135,6 +135,20 @@ internal sealed class TradeServiceUnitTests : ApplicationDbContextTests
     }
 
     [Test]
+    public async Task AStaffMembersOwnTrade_IsAnothersToDecide()
+    {
+        var id = await Accepted();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await Refused(() => _service.DecideAsync(id, Approval(), BlueCap)), Is.EqualTo((StatusCodes.Status403Forbidden, TradeService.OwnTrade)));
+            Assert.That((await _service.ListWaitingAsync(BlueCap)).Single().CanDecide, Is.False);
+            Assert.That((await _service.ListWaitingAsync(Staff)).Single().CanDecide, Is.True);
+            Assert.That((await _service.ListAsync(SeasonID, new TradeViewer(BlueCap, false))).Single().CanDecide, Is.False, "not staff");
+        }
+    }
+
+    [Test]
     public async Task ThePlayersAreFree_OnceATradeIsWithdrawn()
     {
         var id = await Offer();
@@ -155,7 +169,7 @@ internal sealed class TradeServiceUnitTests : ApplicationDbContextTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That((await _service.ListWaitingAsync()).Single().WhyNotPossible, Is.EqualTo(why));
+            Assert.That((await _service.ListWaitingAsync(Staff)).Single().WhyNotPossible, Is.EqualTo(why));
             Assert.That(await Refused(() => _service.DecideAsync(id, Approval(), Staff)), Is.EqualTo((StatusCodes.Status400BadRequest, why)));
             Assert.That((await Saved(id)).Status, Is.EqualTo(TradeStatus.Accepted));
             Assert.That(await Roster(Blues), Is.EqualTo(BluesBefore), "nothing moved");

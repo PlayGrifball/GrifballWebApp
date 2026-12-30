@@ -292,7 +292,8 @@ public class StaffActionLogTests : SqliteContextFixture
         await teams.Handle(new TradeChanged(trade), [], CancellationToken.None);
         await Context.SaveChangesAsync();
         var afterAnswer = (await Logged()).Count;
-        trade.Decide(false, staff.Id, null, when);
+        // Decided by someone who is no part of it, as it must be; the log asks who is signed in
+        trade.Decide(false, 1005, null, when);
         await teams.Handle(new TradeChanged(trade), [], CancellationToken.None);
         await Context.SaveChangesAsync();
 

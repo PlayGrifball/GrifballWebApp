@@ -18,7 +18,7 @@ const STATUS: Record<TradeStatus, string> = {
 
 /**
  * Trades, each with what the viewer may do about it: the captain asked accepts or declines, the one who offered withdraws, and
- * staff (`canDecide`) approve or reject what both agreed to. Says `changed` after each, for the page to load them again.
+ * staff (`isStaff`) approve or reject what both agreed to, but their own. Says `changed` after each, for the page to load them again.
  */
 @Component({
   selector: 'app-trade-list',
@@ -32,8 +32,8 @@ export class TradeListComponent {
   private readonly actions = inject(TradeActionsStore);
 
   readonly trades = input.required<TradeDto[]>();
-  /** The viewer is staff: they decide the accepted ones. */
-  readonly canDecide = input(false);
+  /** The viewer is staff: told why they can't decide a trade they are part of. */
+  readonly isStaff = input(false);
   /** Name each trade's season: the list is of every season's. */
   readonly showSeason = input(false);
   readonly changed = output<void>();
@@ -52,8 +52,9 @@ export class TradeListComponent {
     return trade.decidedAt ?? trade.answeredAt ?? trade.offeredAt;
   }
 
-  decidable(trade: TradeDto): boolean {
-    return this.canDecide() && trade.status === 'Accepted';
+  /** Staff's own trade: someone else on staff decides it. */
+  ownTrade(trade: TradeDto): boolean {
+    return this.isStaff() && trade.status === 'Accepted' && !trade.canDecide;
   }
 
   answer(trade: TradeDto, accept: boolean): void {

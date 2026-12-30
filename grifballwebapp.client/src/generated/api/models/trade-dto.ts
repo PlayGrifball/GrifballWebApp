@@ -16,6 +16,11 @@ export interface TradeDto {
   canAnswer: boolean;
 
   /**
+   * The viewer is staff and may decide it: both captains agree, and they are no part of it themselves.
+   */
+  canDecide: boolean;
+
+  /**
    * The viewer captains the offering team and it is still open.
    */
   canWithdraw: boolean;

@@ -72,7 +72,7 @@ public class StaffTools
     public async Task<List<TradeDto>> ListWaitingTrades(CancellationToken ct = default)
     {
         _caller.RequireRolesOf();
-        return await _trades.ListWaitingAsync(ct);
+        return await _trades.ListWaitingAsync(_caller.Me(), ct);
     }
 
     [Description("The possible duplicate users, as the claims page lists them: a placeholder (a gamertag from the archive) and another user (signed up, or a placeholder) "

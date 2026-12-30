@@ -76,7 +76,7 @@ public class TradesController(TradeService trades, SeasonVisibility visibility) 
         return NoContent();
     }
 
-    /// <summary>Approves an accepted trade, and both players change teams, or rejects it.</summary>
+    /// <summary>Approves an accepted trade, and both players change teams, or rejects it. Not by someone who is part of it.</summary>
     [HttpPost("trades/{tradeID:int}/decision", Name = "DecideTrade")]
     [Authorize(Roles = "Commissioner,Sysadmin")]
     [AllowAccessToken]
@@ -97,5 +97,5 @@ public class TradesController(TradeService trades, SeasonVisibility visibility) 
     [AllowAccessToken]
     [ProducesResponseType<List<TradeDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden, ProblemJson)]
-    public Task<List<TradeDto>> GetWaitingTrades(CancellationToken ct) => trades.ListWaitingAsync(ct);
+    public Task<List<TradeDto>> GetWaitingTrades(CancellationToken ct) => trades.ListWaitingAsync(Me, ct);
 }

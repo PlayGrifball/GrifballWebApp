@@ -172,6 +172,36 @@ public class TradeTests
         }
     }
 
+    [TestCase(RedCap)]
+    [TestCase(Red)]
+    [TestCase(BlueCap)]
+    [TestCase(Blue)]
+    public void Decide_IsForStaffWhoAreNoPartOfIt(int staff)
+    {
+        var trade = Accepted();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((trade.Decide(true, staff, null, When()), trade.Decide(false, staff, null, When())), Is.EqualTo((TradeResult.OwnTrade, TradeResult.OwnTrade)));
+            Assert.That(trade.Status, Is.EqualTo(TradeStatus.Accepted));
+            Assert.That((trade.Involves(staff), trade.Involves(Staff)), Is.EqualTo((true, false)));
+        }
+    }
+
+    [Test]
+    public void Decide_IsNotForTheCaptainWhoOfferedOrAnswered_ThoughAnotherCaptainsTheTeamNow()
+    {
+        var trade = Accepted();
+        _reds.Join(6, RosterJoin.AddedByStaff, Now);
+        _reds.ChangeCaptain(6);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(trade.Decide(true, RedCap, null, When()), Is.EqualTo(TradeResult.OwnTrade), "offered it");
+            Assert.That(trade.Decide(true, 6, null, When()), Is.EqualTo(TradeResult.OwnTrade), "captains the team now");
+        }
+    }
+
     [Test]
     public void Decide_WaitsForTheOtherCaptain()
         => Assert.That(Offered().Decide(true, Staff, null, When()), Is.EqualTo(TradeResult.NotAccepted));

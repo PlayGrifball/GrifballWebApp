@@ -77,7 +77,7 @@ public class CommissionerTools
     }
 
     [Description("Approves or rejects a trade both captains agreed to (list_waiting_trades lists them), as the trades page does: approved, "
-        + "both players change teams at once. Refused when it can't happen any more. The notes are for the two captains. Commissioners and sysadmins.")]
+        + "both players change teams at once. Refused when it can't happen any more, or when you are part of it (traded, or a captain): someone else on staff decides that. The notes are for the two captains. Commissioners and sysadmins.")]
     [ToolRoles(SiteRoles.Commissioner, SiteRoles.Sysadmin)]
     public async Task<string> DecideTrade(
         [Description("The trade's ID.")] int tradeID,

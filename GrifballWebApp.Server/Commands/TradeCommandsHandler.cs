@@ -116,13 +116,13 @@ public class TradeCommandsHandler
     public async Task Pending(IDiscordInteractionContext context)
     {
         await context.Defer(ephemeral: true);
-        if (await _caller.Require(context, DiscordCaller.Roles.Staff) is null)
+        if (await _caller.Require(context, DiscordCaller.Roles.Staff) is not { } caller)
             return;
-        await context.Reply(WithButtons("Trades to decide", _urls.Page("trades"), "No trade is waiting for a decision.", await _trades.ListWaitingAsync(), t =>
+        await context.Reply(WithButtons("Trades to decide", _urls.Page("trades"), "No trade is waiting for a decision.", await _trades.ListWaitingAsync(caller.UserID), t =>
         [
-            .. t.WhyNotPossible is null ? [Button(DiscordButtonContants.TradeApprove, "Approve", t, ButtonStyle.Success)] : Array.Empty<ButtonProperties>(),
-            Button(DiscordButtonContants.TradeReject, "Reject", t, ButtonStyle.Danger),
-        ]));
+            .. t.CanDecide && t.WhyNotPossible is null ? [Button(DiscordButtonContants.TradeApprove, "Approve", t, ButtonStyle.Success)] : Array.Empty<ButtonProperties>(),
+            .. t.CanDecide ? [Button(DiscordButtonContants.TradeReject, "Reject", t, ButtonStyle.Danger)] : Array.Empty<ButtonProperties>(),
+        ], t => t.CanDecide ? null : "You are part of it: someone else on staff decides it."));
     }
 
     public async Task Answer(IDiscordInteractionContext context, int tradeID, bool accept)
@@ -184,12 +184,14 @@ public class TradeCommandsHandler
         => new(DiscordButtonContants.TradeWithParams(button, trade.TradeID), $"{label} #{trade.TradeID}", style);
 
     /// <summary>The first <see cref="Rows"/> trades with each one's buttons, and how many more there are on the site.</summary>
-    private CommandView WithButtons(string title, string url, string empty, List<TradeDto> trades, Func<TradeDto, ButtonProperties[]> buttons)
+    private CommandView WithButtons(string title, string url, string empty, List<TradeDto> trades, Func<TradeDto, ButtonProperties[]> buttons,
+        Func<TradeDto, string?>? note = null)
     {
         var shown = trades.Take(Rows).ToList();
         var lines = shown.Select(t => $"**#{t.TradeID}** {Line(t)}"
             + (t.Status is TradeStatus.Accepted ? " · both captains agree" : "")
-            + (t.WhyNotPossible is { } why ? $"\n{why}" : "")).ToList();
+            + (t.WhyNotPossible is { } why ? $"\n{why}" : "")
+            + (note?.Invoke(t) is { } said ? $"\n{said}" : "")).ToList();
         var more = trades.Count > shown.Count ? "\n" + CommandReplies.More(trades.Count - shown.Count) : "";
         return new CommandView(CommandReplies.Embed(title, url, CommandReplies.Lines(lines, empty, tail: more)),
             [.. shown.Select(buttons).Where(b => b.Length > 0).Select(b => new ActionRowProperties(b))]);

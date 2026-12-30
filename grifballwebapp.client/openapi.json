@@ -13800,7 +13800,7 @@
         "tags": [
           "Trades"
         ],
-        "summary": "Approves an accepted trade, and both players change teams, or rejects it.",
+        "summary": "Approves an accepted trade, and both players change teams, or rejects it. Not by someone who is part of it.",
         "operationId": "DecideTrade",
         "parameters": [
           {
@@ -28119,6 +28119,7 @@
         "required": [
           "answeredAt",
           "canAnswer",
+          "canDecide",
           "canWithdraw",
           "decidedAt",
           "offeredAt",
@@ -28196,6 +28197,10 @@
           "canAnswer": {
             "type": "boolean",
             "description": "The viewer is the captain it waits for: they may accept it (when still possible) or decline it."
+          },
+          "canDecide": {
+            "type": "boolean",
+            "description": "The viewer is staff and may decide it: both captains agree, and they are no part of it themselves."
           },
           "canWithdraw": {
             "type": "boolean",

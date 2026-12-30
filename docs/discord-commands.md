@@ -85,7 +85,7 @@ test sends every registered command and fails one whose first answer isn't a def
 | Command | Role |
 |---|---|
 | `/admin dashboard\|overdue`, `/reschedule pending\|decide` | Commissioner or Sysadmin. `dashboard` is the site's Commissioner Dashboard for a `season`: its stage and counts, what waits for staff, and what the season still needs, each linked to its page |
-| `/trade pending\|decide` | Commissioner or Sysadmin. The trades both captains agreed to, as the site's Trades page has them |
+| `/trade pending\|decide` | Commissioner or Sysadmin. The trades both captains agreed to, as the site's Trades page has them. Someone else on staff decides one you are part of (traded, or a captain) |
 | `/admin match report\|forfeit\|undo\|time` | Commissioner or Sysadmin |
 | `/admin season generate`, `/admin bracket create\|seed`, `/admin draft lock\|unlock` | Commissioner or Sysadmin. Generate and create name their season and are refused once a match is played (on the site too): they replace the matches |
 | `/admin schedule show\|run\|apply` | Commissioner or Sysadmin |
@@ -105,7 +105,7 @@ Free text left out opens a modal for it the same way, the match or claim picked 
 - **Paging.** `/season standings|schedule|stats|grades|signups` and `/team roster` show 10 lines a page. With more, ◀ and ▶ under the reply page through the rest in place (the message is edited for everyone in the channel), and the footer says which page. `/season stats` and `/season grades` list every player that way, not only the top 10. `/search` needs none: its service gives at most 8 hits of each kind.
 - **Menus.** A `/season` list has a menu of the latest seasons (as anyone sees them): picking one shows the same list for it. `/season stats` has a second menu for the stat. `/player profile|stats|commendations|history` has a menu to switch between those views of the same player. A season or team that isn't there any more (a click on an old message) gets a reply saying so, seen only by who clicked.
 - **Approve and Reject.** `/reschedule pending` and `/admin claims list` put Approve and Reject under each of their first five items (a message holds five rows). Approve decides at once, as the command with `approve:true` does; Reject opens the decision modal with Reject picked (a reschedule, for the players' notes) or the rejection modal (a claim, for its reason). The role is checked on the click, as the commands check it.
-- **Trades.** An offer is posted in the trades channel (`Discord:TradesChannel`; none set, the reschedules channel), mentioning the other captain, with Accept and Decline. Accepted, a second post there has Approve and Reject for staff; Reject opens a modal for the notes. Who may is checked on the click. Once dealt with, wherever that was, a post says what came of it and loses its buttons, and an approved trade is told in the draft channel, where the rosters' other moves are.
+- **Trades.** An offer is posted in the trades channel (`Discord:TradesChannel`, one only the captains and staff read; none set, it isn't posted), mentioning the other captain, with Accept and Decline. Accepted, a second post there has Approve and Reject for staff; Reject opens a modal for the notes. Who may is checked on the click. Once dealt with, wherever that was, a post says what came of it and loses its buttons, and an approved trade is told in the draft channel, where the rosters' other moves are.
 
 ## Left on the site
 

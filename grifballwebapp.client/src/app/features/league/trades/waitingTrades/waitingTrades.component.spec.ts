@@ -29,7 +29,7 @@ describe('WaitingTradesComponent', () => {
 
   it('lists the trades to decide, and loads them again after a decision', async () => {
     expect(el().querySelector('app-skeleton')).not.toBeNull();
-    await answer([trade({ status: 'Accepted' })]);
+    await answer([trade({ status: 'Accepted', canDecide: true })]);
     Array.from(el().querySelectorAll('button')).find(b => b.textContent!.includes('Approve'))!.click();
     http.expectOne('/api/trades/7/decision').flush(null);
     fixture.detectChanges();

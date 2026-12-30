@@ -14,6 +14,6 @@
   } @else if (store.trades().length === 0) {
   <p class="hud-empty">No trades this season.</p>
   } @else {
-  <app-trade-list [trades]="store.trades()" [canDecide]="isStaff()" (changed)="store.reload()" />
+  <app-trade-list [trades]="store.trades()" [isStaff]="isStaff()" (changed)="store.reload()" />
   }
 </div>

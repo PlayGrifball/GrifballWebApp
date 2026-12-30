@@ -26,6 +26,8 @@ public class TradeService
     public const string AlreadyOffered = "Those two players are already in an open trade with each other.";
     public const string NotAccepted = "The other captain hasn't accepted this trade yet.";
 
+    public const string OwnTrade = "You are part of this trade: another commissioner or sysadmin has to decide it.";
+
     private const string UnknownName = "Unknown Spartan";
 
     private readonly IApplicationDbContext _context;
@@ -102,6 +104,7 @@ public class TradeService
     private static TradeRefusedException Refusal(TradeResult result, string? why, string notTheCaptain) => result switch
     {
         TradeResult.NotTheCaptain => new(notTheCaptain, StatusCodes.Status403Forbidden),
+        TradeResult.OwnTrade => new(OwnTrade, StatusCodes.Status403Forbidden),
         TradeResult.NotAccepted => new(NotAccepted, StatusCodes.Status409Conflict),
         TradeResult.TooLate => new("This trade was already answered, withdrawn or decided.", StatusCodes.Status409Conflict),
         _ => new(why ?? "This trade can't happen."),
@@ -121,9 +124,9 @@ public class TradeService
     public Task<List<TradeDto>> ListAsync(int seasonID, TradeViewer viewer, CancellationToken ct = default)
         => Shown(_context.Trades.Where(t => t.SeasonID == seasonID), viewer, ct);
 
-    /// <summary>The trades both captains agreed to, in every season, for staff to decide: the one waiting longest first.</summary>
-    public async Task<List<TradeDto>> ListWaitingAsync(CancellationToken ct = default)
-        => [.. (await Shown(_context.Trades.Where(Trade.AwaitsDecision), TradeViewer.Staff, ct)).OrderBy(t => t.AnsweredAt)];
+    /// <summary>The trades both captains agreed to, in every season, for the staff member <paramref name="staffUserID"/> to decide (but their own): the one waiting longest first.</summary>
+    public async Task<List<TradeDto>> ListWaitingAsync(int staffUserID, CancellationToken ct = default)
+        => [.. (await Shown(_context.Trades.Where(Trade.AwaitsDecision), new TradeViewer(staffUserID, true), ct)).OrderBy(t => t.AnsweredAt)];
 
     /// <summary>How many trades wait for staff.</summary>
     public Task<int> CountWaitingAsync(CancellationToken ct = default) => _context.Trades.Where(Trade.AwaitsDecision).CountAsync(ct);
@@ -239,6 +242,7 @@ public class TradeService
             StaffNotes = viewer.IsStaff || captainsTeam || captainsOther ? trade.StaffNotes : null,
             WhyNotPossible = trade.IsOpen ? trade.WhyNotPossible(season) : null,
             CanAnswer = captainsOther && trade.Status is TradeStatus.Offered,
+            CanDecide = viewer.IsStaff && trade.Status is TradeStatus.Accepted && !(viewer.UserID is int staff && trade.Involves(staff)),
             CanWithdraw = captainsTeam && trade.IsOpen,
         };
     }

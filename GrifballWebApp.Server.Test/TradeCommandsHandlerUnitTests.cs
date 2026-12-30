@@ -177,6 +177,23 @@ public class TradeCommandsHandlerUnitTests : SqliteGrifballContextFixture
     }
 
     [Test]
+    public async Task AStaffMembersOwnTrade_HasNoButtons_AndSaysWhoDecidesIt()
+    {
+        var captain = await Db.Users.SingleAsync(u => u.Id == _users[BlueCap]);
+        Db.UserRoles.Add(new GrifballWebApp.Domain.Players.UserRole { UserId = captain.Id, RoleId = (await Db.Roles.SingleAsync(r => r.Name == "Commissioner")).Id });
+        await Db.SaveChangesAsync();
+        await Offered(accepted: true);
+
+        var pending = await Run(BlueCap, d => Handler().Pending(d.Context));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(pending.Embed().Description, Does.EndWith("You are part of it: someone else on staff decides it."));
+            Assert.That(Buttons(pending), Is.Empty);
+        }
+    }
+
+    [Test]
     public async Task Decline_And_Withdraw_EndIt()
     {
         var declined = await Offered();

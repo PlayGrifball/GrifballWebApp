@@ -14,7 +14,7 @@ describe('TradeListComponent', () => {
   const el = () => fixture.nativeElement as HTMLElement;
   const button = (text: string) => Array.from(el().querySelectorAll('button')).find(b => b.textContent!.includes(text));
 
-  function show(trades: TradeDto[], inputs: { canDecide?: boolean, showSeason?: boolean } = {}): void {
+  function show(trades: TradeDto[], inputs: { isStaff?: boolean, showSeason?: boolean } = {}): void {
     fixture.componentRef.setInput('trades', trades);
     Object.entries(inputs).forEach(([name, value]) => fixture.componentRef.setInput(name, value));
     fixture.detectChanges();
@@ -64,7 +64,7 @@ describe('TradeListComponent', () => {
   });
 
   it('lets staff approve or reject what both agreed to, with notes', () => {
-    show([trade({ status: 'Accepted' })], { canDecide: true, showSeason: true });
+    show([trade({ status: 'Accepted', canDecide: true })], { isStaff: true, showSeason: true });
     expect(el().textContent).toContain('Winter');
     const notes = el().querySelector('textarea')!;
     notes.value = ' Fine by me ';
@@ -80,7 +80,7 @@ describe('TradeListComponent', () => {
   });
 
   it("leaves only the ways out of a trade that can't happen any more, and says why", () => {
-    show([trade({ status: 'Accepted', whyNotPossible: 'The playoffs have started.', staffNotes: 'Too late' })], { canDecide: true });
+    show([trade({ status: 'Accepted', canDecide: true, whyNotPossible: 'The playoffs have started.', staffNotes: 'Too late' })], { isStaff: true });
 
     expect(el().querySelector('.tl-why')!.textContent).toContain('The playoffs have started.');
     expect(el().textContent).toContain('Too late');
@@ -89,7 +89,14 @@ describe('TradeListComponent', () => {
   });
 
   it('has nothing for staff to decide before the other captain answers', () => {
-    show([trade()], { canDecide: true });
+    show([trade()], { isStaff: true });
     expect(el().querySelectorAll('button')).toHaveSize(0);
+    expect(el().textContent).not.toContain('You are part of this trade');
+  });
+
+  it("leaves a staff member's own trade to someone else on staff, and says so", () => {
+    show([trade({ status: 'Accepted' })], { isStaff: true });
+    expect(el().querySelectorAll('button')).toHaveSize(0);
+    expect(el().textContent).toContain('You are part of this trade');
   });
 });
