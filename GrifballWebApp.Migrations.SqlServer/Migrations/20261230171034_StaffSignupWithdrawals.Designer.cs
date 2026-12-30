@@ -12,8 +12,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace GrifballWebApp.Migrations.SqlServer.Migrations;
 
 [DbContext(typeof(GrifballContext))]
-[Migration("20261230143159_StaffSignupWithdrawals")]
-partial class _20261230143159_StaffSignupWithdrawals
+[Migration("20261230171034_StaffSignupWithdrawals")]
+partial class _20261230171034_StaffSignupWithdrawals
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -3764,6 +3764,48 @@ partial class _20261230143159_StaffSignupWithdrawals
                         }));
             });
 
+        modelBuilder.Entity("GrifballWebApp.Domain.League.SeasonRules", b =>
+            {
+                b.Property<int>("SeasonID")
+                    .HasColumnType("int");
+
+                b.Property<string>("Content")
+                    .IsRequired()
+                    .HasColumnType("nvarchar(max)");
+
+                b.Property<DateTime>("PeriodEnd")
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("datetime2")
+                    .HasColumnName("PeriodEnd");
+
+                b.Property<DateTime>("PeriodStart")
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("datetime2")
+                    .HasColumnName("PeriodStart");
+
+                b.Property<DateTime?>("PublishedAt")
+                    .HasColumnType("datetime2");
+
+                b.Property<Guid>("Version")
+                    .IsConcurrencyToken()
+                    .HasColumnType("uniqueidentifier");
+
+                b.HasKey("SeasonID");
+
+                b.ToTable("SeasonRules", "Event");
+
+                b.ToTable(tb => tb.IsTemporal(ttb =>
+                        {
+                            ttb.UseHistoryTable("SeasonRulesHistory", "Event");
+                            ttb
+                                .HasPeriodStart("PeriodStart")
+                                .HasColumnName("PeriodStart");
+                            ttb
+                                .HasPeriodEnd("PeriodEnd")
+                                .HasColumnName("PeriodEnd");
+                        }));
+            });
+
         modelBuilder.Entity("GrifballWebApp.Domain.League.SeasonSchedulingRules", b =>
             {
                 b.Property<int>("SeasonID")
@@ -7366,6 +7408,15 @@ partial class _20261230143159_StaffSignupWithdrawals
                 b.Navigation("HomeTeam");
 
                 b.Navigation("Season");
+            });
+
+        modelBuilder.Entity("GrifballWebApp.Domain.League.SeasonRules", b =>
+            {
+                b.HasOne("GrifballWebApp.Domain.League.Season", null)
+                    .WithOne()
+                    .HasForeignKey("GrifballWebApp.Domain.League.SeasonRules", "SeasonID")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
             });
 
         modelBuilder.Entity("GrifballWebApp.Domain.League.SeasonSchedulingRules", b =>
