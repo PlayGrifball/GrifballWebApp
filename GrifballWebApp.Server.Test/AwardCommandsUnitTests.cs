@@ -234,7 +234,7 @@ public class AwardCommandsUnitTests : SqliteGrifballContextFixture
         var bravo = await Db.Users.AsNoTracking().SingleAsync(u => u.UserName == "Bravo" || u.DisplayName == "Bravo");
         // A player picked from the list arrives as id:<userID>: for a team award that must not be read as a team's ID
         var clash = Player(1);
-        await Votes().Cast(clash.Context, SeasonName, "Best Team",  id:{bravo.Id}");
+        await Votes().Cast(clash.Context, SeasonName, "Best Team", $"id:{bravo.Id}");
         var typed = Player(1);
         await Votes().Cast(typed.Context, SeasonName, "Best Team", "Blue");
 

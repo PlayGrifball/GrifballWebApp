@@ -45,6 +45,8 @@ internal sealed class SeasonAwardVotingServiceUnitTests : ApplicationDbContextTe
 
     private readonly IDatabaseLocks _locks = Substitute.For<IDatabaseLocks>();
 
+    private static readonly System.Text.Json.JsonSerializerOptions Web = new(System.Text.Json.JsonSerializerDefaults.Web);
+
     private static CastAwardVoteRequestDto ForPlayer(string award, int userID) => new() { Award = award, UserID = userID };
 
     [Test]
@@ -247,7 +249,7 @@ internal sealed class SeasonAwardVotingServiceUnitTests : ApplicationDbContextTe
         await OpenAsync();
         await _service.CloseAsync(1);
 
-        var json = System.Text.Json.JsonSerializer.Serialize(await _service.GetAsync(1), new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+        var json = System.Text.Json.JsonSerializer.Serialize(await _service.GetAsync(1), Web);
 
         Assert.That(json, Does.Contain("\"closedAt\":\"2026-06-01T12:00:00").And.Contain("\"isCounted\":true"));
     }
@@ -272,7 +274,7 @@ internal sealed class SeasonAwardVotingServiceUnitTests : ApplicationDbContextTe
         _time.Advance(TimeSpan.FromDays(3));
 
         var counted = 0;
-        Assert.DoesNotThrowAsync(async () => counted = await _service.CloseDueAsync());
+        await Assert.DoesNotThrowAsync(async () => counted = await _service.CloseDueAsync());
 
         var awards = new SeasonAwardService(Context, new GrifballWebApp.Application.Stats.SeasonStatsService(Context, _time), _locks);
         using (Assert.EnterMultipleScope())
