@@ -19,7 +19,8 @@ describe('SignupsStore', () => {
   let api: jasmine.SpyObj<SignupsService>;
 
   beforeEach(() => {
-    api = jasmine.createSpyObj<SignupsService>('SignupsService', ['getSignups', 'withdrawSignupByStaff']);
+    api = jasmine.createSpyObj<SignupsService>('SignupsService', ['getSignups', 'withdrawSignupByStaff', 'getWithdrawals', 'allowSignupByStaff']);
+    api.getWithdrawals.and.returnValue(of([]));
     seasons = jasmine.createSpyObj<SeasonService>('SeasonService', ['getCurrentSeasonId']);
     history = jasmine.createSpyObj<SeasonHistoryService>('SeasonHistoryService', ['getPreviousSignups']);
     history.getPreviousSignups.and.returnValue(of(null as unknown as SeasonSignupTimesDto));
@@ -98,15 +99,15 @@ describe('SignupsStore', () => {
   });
 
   it('withdraws a signup for staff, and reads the list again', async () => {
-    api.withdrawSignupByStaff.and.returnValue(of(undefined));
+    api.withdrawSignupByStaff.and.returnValue(of({ playerNotice: 'They were sent a Discord message.' }));
     store.seasonID.use(signal(3));
     await settle();
     const before = api.getSignups.calls.count();
 
-    store.withdraw(7);
+    store.withdraw(7, false);
     await settle();
 
-    expect(api.withdrawSignupByStaff).toHaveBeenCalledOnceWith({ seasonID: 3, userID: 7 });
+    expect(api.withdrawSignupByStaff).toHaveBeenCalledOnceWith({ seasonID: 3, userID: 7, body: { canSignUpAgain: false } });
     expect(api.getSignups.calls.count()).toBeGreaterThan(before);
     expect(store.withdrawError()).toBeNull();
   });
@@ -118,7 +119,7 @@ describe('SignupsStore', () => {
     await settle();
     const before = api.getSignups.calls.count();
 
-    store.withdraw(7);
+    store.withdraw(7, false);
 
     expect(store.withdrawError()).toBe('Take them off the roster first.');
     expect(api.getSignups.calls.count()).toBe(before);
@@ -141,7 +142,7 @@ describe('SignupsStore', () => {
     const season = signal(3);
     store.seasonID.use(season);
     await settle();
-    store.withdraw(7);
+    store.withdraw(7, false);
     expect(store.withdrawError()).toBe('Take them off the roster first.');
 
     season.set(4);
@@ -154,10 +155,42 @@ describe('SignupsStore', () => {
     spyOn(console, 'error');
     api.withdrawSignupByStaff.and.returnValue(throwError(() => new HttpErrorResponse({ status: 409, error: { detail: 'Take them off the roster first.' } })));
     store.seasonID.use(signal(3));
-    store.withdraw(7);
+    store.withdraw(7, false);
 
     store.clearWithdrawError();
 
     expect(store.withdrawError()).toBeNull();
+  });
+
+  it('keeps the notice a withdrawal gave staff, until the season changes', async () => {
+    api.withdrawSignupByStaff.and.returnValue(of({ playerNotice: 'They were sent a Discord message.' }));
+    const season = signal(3);
+    store.seasonID.use(season);
+    await settle();
+
+    store.withdraw(7, true);
+    const shown = store.notice();
+    season.set(4);
+    await settle();
+
+    expect([shown, store.notice()]).toEqual(['They were sent a Discord message.', '']);
+  });
+
+  it('reads who cannot sign up again only for staff, and lifting it reads the list again', async () => {
+    const lifted = [{ userID: 8, personName: 'Bo', timestamp: '2026-01-08T19:00:00Z' }];
+    api.getWithdrawals.and.returnValues(of(lifted), of([]));
+    api.allowSignupByStaff.and.returnValue(of({ playerNotice: '' }));
+    store.seasonID.use(signal(3));
+    await settle();
+    expect(api.getWithdrawals).not.toHaveBeenCalled();
+
+    store.forStaff.use(signal(true));
+    await settle();
+    expect(store.withdrawals()).toEqual(lifted);
+    store.allow(8);
+    await settle();
+
+    expect(api.allowSignupByStaff).toHaveBeenCalledOnceWith({ seasonID: 3, userID: 8 });
+    expect(store.withdrawals()).toEqual([]);
   });
 });

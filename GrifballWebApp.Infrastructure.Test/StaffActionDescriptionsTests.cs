@@ -45,6 +45,27 @@ public class StaffActionDescriptionsTests
     }
 
     [Test]
+    public void TheSignupWithdrawalsChoice_IsInTheAuditLog_AndSoIsLiftingIt()
+    {
+        var signup = SeasonSignup.Seed(Winter());
+        var withdrawal = SignupWithdrawal.Seed(12, 9);
+
+        StaffActionEntry[] entries =
+        [
+            StaffActionDescriptions.Of(new SignupWithdrawn(signup, ByStaff: true, CannotSignUpAgain: true)),
+            StaffActionDescriptions.Of(new SignupWithdrawn(signup, ByStaff: true, CannotSignUpAgain: false)),
+            StaffActionDescriptions.Of(new SignupWithdrawalLifted(withdrawal)),
+        ];
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(entries[0].Summary, Does.Contain("can't sign up again"));
+            Assert.That(entries[1].Summary, Does.Contain("can sign up again"));
+            Assert.That((entries[2].Action, entries[2].Summary), Is.EqualTo(("Signup allowed again", "User #9 allowed to sign up for Season 12 again")));
+        }
+    }
+
+    [Test]
     public void SeasonEvents_NameTheSeason_AndLinkToIt()
     {
         var season = Winter();

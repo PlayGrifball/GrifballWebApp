@@ -340,7 +340,7 @@ public class SeasonSignupAggregateTests
     {
         var signup = SeasonSignup.Seed(5, 7);
 
-        var result = signup.WithdrawByStaff(OpenSeason(), isOnATeam: false);
+        var result = signup.WithdrawByStaff(OpenSeason(), isOnATeam: false, canSignUpAgain: true);
 
         using (Assert.EnterMultipleScope())
         {
@@ -357,8 +357,8 @@ public class SeasonSignupAggregateTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(onATeam.WithdrawByStaff(OpenSeason(), isOnATeam: true), Is.EqualTo(SignupResult.OnATeam));
-            Assert.That(imported.WithdrawByStaff(ImportedSeason(), isOnATeam: false), Is.EqualTo(SignupResult.SeasonImported));
+            Assert.That(onATeam.WithdrawByStaff(OpenSeason(), isOnATeam: true, canSignUpAgain: true), Is.EqualTo(SignupResult.OnATeam));
+            Assert.That(imported.WithdrawByStaff(ImportedSeason(), isOnATeam: false, canSignUpAgain: true), Is.EqualTo(SignupResult.SeasonImported));
             Assert.That(EventsOf(onATeam), Is.Empty);
             Assert.That(EventsOf(imported), Is.Empty);
         }
@@ -366,5 +366,37 @@ public class SeasonSignupAggregateTests
 
     [Test]
     public void WithdrawByStaff_ForAnotherSeason_Throws()
-        => Assert.Throws<ArgumentException>(() => SeasonSignup.Seed(6, 7).WithdrawByStaff(OpenSeason(), isOnATeam: false));
+        => Assert.Throws<ArgumentException>(() => SeasonSignup.Seed(6, 7).WithdrawByStaff(OpenSeason(), isOnATeam: false, canSignUpAgain: true));
+
+    [Test]
+    public void SignUp_ForAPlayerStaffWithdrewForTheSeason_IsRefused_ThoughSignupsAreOpen()
+    {
+        var outcome = SeasonSignup.SignUp(OpenSeason(), 7, During, Choices(), cannotSignUpAgain: true);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(outcome.Result, Is.EqualTo(SignupResult.WithdrawnByStaff));
+            Assert.That(outcome.Signup, Is.Null);
+        }
+    }
+
+    [Test]
+    public void SignUp_WithdrawnByStaff_StillSaysClosedWhenSignupsAreClosed()
+        => Assert.That(SeasonSignup.SignUp(OpenSeason(), 7, Close.AddDays(1), Choices(), cannotSignUpAgain: true).Result, Is.EqualTo(SignupResult.SignupsClosed));
+
+    [Test]
+    public void WithdrawByStaff_SaysWhetherThePlayerCanSignUpAgain()
+    {
+        var can = SeasonSignup.Seed(5, 7);
+        var cannot = SeasonSignup.Seed(5, 8);
+
+        can.WithdrawByStaff(OpenSeason(), isOnATeam: false, canSignUpAgain: true);
+        cannot.WithdrawByStaff(OpenSeason(), isOnATeam: false, canSignUpAgain: false);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(EventsOf(can), Is.EqualTo(new IDomainEvent[] { new SignupWithdrawn(can, ByStaff: true, CannotSignUpAgain: false) }));
+            Assert.That(EventsOf(cannot), Is.EqualTo(new IDomainEvent[] { new SignupWithdrawn(cannot, ByStaff: true, CannotSignUpAgain: true) }));
+        }
+    }
 }

@@ -530,6 +530,7 @@ public class DiscordTransportTests
         new object[] { "admin lowpriority list", Array.Empty<(string, string)>() },
         new object[] { "admin lowpriority set", new[] { ("player", "Nobody"), ("games", "2") } },
         new object[] { "admin signup withdraw", new[] { ("player", "Nobody") } },
+        new object[] { "admin signup allow", new[] { ("player", "Nobody") } },
         new object[] { "matches", Array.Empty<(string, string)>() },
         new object[] { "verify", Array.Empty<(string, string)>() },
     ];

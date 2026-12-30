@@ -216,9 +216,13 @@ public class DiscordModuleRegistrationTests
             "/admin signup edit \"Correct a player's signup (a form shows their choices)\" permissions: default, preconditions: 0"
                 + " [player: String \"The player\" autocomplete: PlayerAutocomplete, preconditions: 0]"
                 + " [season: String = null \"The season (default: the next to start)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
-            "/admin signup withdraw \"Withdraw a player's signup (refused for a player already on a team)\" permissions: default, preconditions: 0"
+            "/admin signup allow \"Let a player sign up again (lifts a withdrawal that said they can't)\" permissions: default, preconditions: 0"
                 + " [player: String \"The player\" autocomplete: PlayerAutocomplete, preconditions: 0]"
                 + " [season: String = null \"The season (default: the next to start)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
+            "/admin signup withdraw \"Withdraw a player's signup (refused for a player already on a team)\" permissions: default, preconditions: 0"
+                + " [player: String \"The player\" autocomplete: PlayerAutocomplete, preconditions: 0]"
+                + " [season: String = null \"The season (default: the next to start)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]"
+                + " [signup_again: Boolean = False \"They can sign up again (default: no, not this season)\" autocomplete: none, preconditions: 0]",
             "/admin strike give \"Give a player a strike, with a ban from the queue or without\" permissions: default, preconditions: 0"
                 + " [player: String \"The player\" autocomplete: PlayerAutocomplete, preconditions: 0]"
                 + " [reason: String \"Why (they see it when they try to queue)\" autocomplete: none, preconditions: 0]"

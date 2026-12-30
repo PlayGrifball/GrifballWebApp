@@ -47,6 +47,8 @@ public class SignupsControllerUnitTests
             Assert.That(ControllerTestHelpers.ActionAuthorize(t, nameof(SignupsController.AddSignupByStaff))!.Roles, Is.EqualTo("Commissioner,Sysadmin"));
             Assert.That(ControllerTestHelpers.ActionAuthorize(t, nameof(SignupsController.ChangeSignupByStaff))!.Roles, Is.EqualTo("Commissioner,Sysadmin"));
             Assert.That(ControllerTestHelpers.ActionAuthorize(t, nameof(SignupsController.WithdrawSignupByStaff))!.Roles, Is.EqualTo("Commissioner,Sysadmin"));
+            Assert.That(ControllerTestHelpers.ActionAuthorize(t, nameof(SignupsController.AllowSignupByStaff))!.Roles, Is.EqualTo("Commissioner,Sysadmin"));
+            Assert.That(ControllerTestHelpers.ActionAuthorize(t, nameof(SignupsController.GetWithdrawals))!.Roles, Is.EqualTo("Commissioner,Sysadmin"));
         }
     }
 
@@ -79,7 +81,7 @@ public class SignupsControllerUnitTests
 [Parallelizable(ParallelScope.All)]
 public class SignupsControllerDatabaseUnitTests : SqliteGrifballContextFixture
 {
-    private SignupsController Controller() => new(new SignupsService(Db));
+    private SignupsController Controller() => new(new SignupsService(Db, null, null, NSubstitute.Substitute.For<GrifballWebApp.Application.Outbox.IOutbox>()));
 
     [Test]
     public async Task GetSignups_ReturnsNone_ForASeasonWithNoSignups()
@@ -136,7 +138,7 @@ public class SignupsControllerDatabaseUnitTests : SqliteGrifballContextFixture
     }
 
     [Test]
-    public async Task TheStaffActions_AddCorrectAndWithdrawAPlayersSignup_AfterSignupsClose()
+    public async Task TheStaffActions_AddCorrectWithdrawAndAllow_AfterSignupsClose_SayingWhetherThePlayerWasTold()
     {
         var season = await AddSeason("Winter");
         var user = await AddUser(discordUserId: 1, gamertag: "Grifter1");
@@ -148,14 +150,36 @@ public class SignupsControllerDatabaseUnitTests : SqliteGrifballContextFixture
         body.RequiresAssistanceDrafting = true;
         var changed = await controller.ChangeSignupByStaff(season.SeasonID, user.Id, body, CancellationToken.None);
         var shown = await controller.GetSignupForStaff(season.SeasonID, user.Id, 0, CancellationToken.None);
-        var withdrawn = await controller.WithdrawSignupByStaff(season.SeasonID, user.Id, CancellationToken.None);
+        var withdrawn = await controller.WithdrawSignupByStaff(season.SeasonID, user.Id, new WithdrawSignupBodyDto { CanSignUpAgain = false }, CancellationToken.None);
+        var listed = await controller.GetWithdrawals(season.SeasonID, CancellationToken.None);
+        var allowed = await controller.AllowSignupByStaff(season.SeasonID, user.Id, CancellationToken.None);
 
         using (Assert.EnterMultipleScope())
         {
             Assert.That(blank.PersonName, Is.EqualTo("Grifter1"));
-            Assert.That(new[] { added, changed, withdrawn }.Select(r => ControllerTestHelpers.StatusOf(r)), Is.All.EqualTo(StatusCodes.Status204NoContent));
+            Assert.That(new[] { added, changed, withdrawn, allowed }.Select(r => r.PlayerNotice), Is.All.Contain("message"));
             Assert.That((shown.TeamName, shown.WillCaptain, shown.RequiresAssistanceDrafting), Is.EqualTo(((string?)"Late", true, true)));
+            Assert.That(listed.Select(w => w.UserID), Is.EqualTo(new[] { user.Id }));
             Assert.That(await Db.SeasonSignups.AnyAsync(), Is.False);
+            Assert.That(await Db.SignupWithdrawals.AnyAsync(), Is.False);
+        }
+    }
+
+    [Test]
+    public async Task GetSignupStatus_SaysWhetherTheCallerCantSignUpAgain_AndNeedsASignedInUser()
+    {
+        var season = await AddSeason("Winter");
+        var user = await AddUser(discordUserId: 1, gamertag: "Grifter1");
+        Db.Set<GrifballWebApp.Domain.League.SignupWithdrawal>().Add(GrifballWebApp.Domain.League.SignupWithdrawal.Record(Db.Seasons.Single(), user.Id, DateTime.UtcNow)!);
+        await Db.SaveChangesAsync();
+
+        var status = await Controller().WithUser(user.Id.ToString()).GetSignupStatus(season.SeasonID, CancellationToken.None);
+        var anonymous = await Controller().WithAnonymousUser().GetSignupStatus(season.SeasonID, CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(status.Value!.CannotSignUpAgain, Is.True);
+            anonymous.AssertProblem(StatusCodes.Status401Unauthorized);
         }
     }
 }

@@ -1,4 +1,5 @@
 using GrifballWebApp.Application.Database;
+using GrifballWebApp.Application.Outbox;
 using GrifballWebApp.Application.EventOrganizer;
 using GrifballWebApp.Application.Signups;
 using GrifballWebApp.Application.Test.TestDoubles;
@@ -443,7 +444,7 @@ internal sealed class SignupsServiceUnitTests : ApplicationDbContextTests
         await Context.SaveChangesAsync();
         Context.ChangeTracker.Clear();
 
-        await _service.WithdrawSignupByStaff(SeasonID, PlayerID);
+        await _service.WithdrawSignupByStaff(SeasonID, PlayerID, canSignUpAgain: true);
 
         Assert.That(await Context.SeasonSignups.CountAsync(), Is.Zero);
     }
@@ -458,14 +459,14 @@ internal sealed class SignupsServiceUnitTests : ApplicationDbContextTests
         otherTeam.AddPlayer(PlayerID);
         Context.Teams.Add(otherTeam);
         await Context.SaveChangesAsync();
-        await _service.WithdrawSignupByStaff(SeasonID, PlayerID);
+        await _service.WithdrawSignupByStaff(SeasonID, PlayerID, canSignUpAgain: true);
         Context.SeasonSignups.Add(SeasonSignup.Seed(SeasonID, PlayerID, SignedUpAt));
         var team = Team.Seed("Mine", SeasonID);
         team.AddPlayer(PlayerID);
         Context.Teams.Add(team);
         await Context.SaveChangesAsync();
 
-        var ex = await Assert.ThrowsAsync<SeasonRefusedException>(() => _service.WithdrawSignupByStaff(SeasonID, PlayerID));
+        var ex = await Assert.ThrowsAsync<SeasonRefusedException>(() => _service.WithdrawSignupByStaff(SeasonID, PlayerID, canSignUpAgain: true));
 
         using (Assert.EnterMultipleScope())
         {
@@ -484,8 +485,8 @@ internal sealed class SignupsServiceUnitTests : ApplicationDbContextTests
         Context.SeasonSignups.Add(SeasonSignup.Seed(importedID, PlayerID, SignedUpAt));
         await Context.SaveChangesAsync();
 
-        var imported = await Assert.ThrowsAsync<SeasonRefusedException>(() => _service.WithdrawSignupByStaff(importedID, PlayerID));
-        var none = await Assert.ThrowsAsync<SeasonRefusedException>(() => _service.WithdrawSignupByStaff(importedID, 99));
+        var imported = await Assert.ThrowsAsync<SeasonRefusedException>(() => _service.WithdrawSignupByStaff(importedID, PlayerID, canSignUpAgain: true));
+        var none = await Assert.ThrowsAsync<SeasonRefusedException>(() => _service.WithdrawSignupByStaff(importedID, 99, canSignUpAgain: true));
 
         using (Assert.EnterMultipleScope())
         {
@@ -530,7 +531,7 @@ internal sealed class SignupsServiceUnitTests : ApplicationDbContextTests
 
         await service.AddSignupByStaff(Request(OnlySaturdayLate));
         await service.ChangeSignupByStaff(Request(BothOffered));
-        await service.WithdrawSignupByStaff(SeasonID, PlayerID);
+        await service.WithdrawSignupByStaff(SeasonID, PlayerID, canSignUpAgain: true);
 
         await locks.Received(3).LockSeasonRowAsync(SeasonID, Arg.Any<CancellationToken>());
     }
@@ -694,12 +695,283 @@ internal sealed class SignupsServiceUnitTests : ApplicationDbContextTests
             await Context.SaveChangesAsync();
         });
 
-        var ex = await Assert.ThrowsAsync<SeasonRefusedException>(() => WithLocks(locks).WithdrawSignupByStaff(SeasonID, PlayerID));
+        var ex = await Assert.ThrowsAsync<SeasonRefusedException>(() => WithLocks(locks).WithdrawSignupByStaff(SeasonID, PlayerID, canSignUpAgain: true));
 
         using (Assert.EnterMultipleScope())
         {
             Assert.That(ex!.Status, Is.EqualTo(409));
             Assert.That(await Context.SeasonSignups.CountAsync(), Is.EqualTo(1));
+        }
+    }
+
+    // The choice at a withdrawal, and telling the player
+
+    private IOutbox _outbox = null!;
+
+    private SignupsService WithOutbox() => new(Context, new FakeTimeProvider(Now), null, _outbox);
+
+    private async Task SeedLinkedPlayer()
+    {
+        Context.Users.Add(User.Seed(userName: "chief", displayName: "Chief Display", xboxUser: XboxUser.FromXbox(500, "Chief"), discordUser: DiscordUser.FromDiscord(777, "chief#1"), id: PlayerID));
+        await Context.SaveChangesAsync();
+    }
+
+    private async Task WithASignup(params int[] times)
+    {
+        Context.SeasonSignups.Add(SeasonSignup.Seed(SeasonID, PlayerID, SignedUpAt, teamName: "Old", willCaptain: true, timeslots: times));
+        await Context.SaveChangesAsync();
+        Context.ChangeTracker.Clear();
+    }
+
+    private Task<bool> Withdrawn() => Context.SignupWithdrawals.AsNoTracking().AnyAsync(w => w.SeasonID == SeasonID && w.UserID == PlayerID);
+
+    [SetUp]
+    public void SetUpOutbox() => _outbox = Substitute.For<IOutbox>();
+
+    private IEnumerable<SignupNoticePayload> Notices() => _outbox.ReceivedCalls()
+        .Where(c => c.GetMethodInfo().Name == nameof(IOutbox.EnqueueAsync))
+        .Select(c => c.GetArguments()[1]).OfType<SignupNoticePayload>().ToList();
+
+    [Test]
+    public async Task Withdrawing_AndChoosingTheyCantSignUpAgain_RefusesTheirOwnSignup_ForThatSeason()
+    {
+        await SeedSeason();
+        await SeedLinkedPlayer();
+        await WithASignup(SaturdayLate);
+
+        await _service.WithdrawSignupByStaff(SeasonID, PlayerID, canSignUpAgain: false);
+        var refused = await Assert.ThrowsAsync<SignupWithdrawnByStaffException>(() => _service.UpsertSignup(Request(OnlySaturdayLate)));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await Withdrawn(), Is.True);
+            Assert.That(refused!.Message, Is.EqualTo(SignupWithdrawnByStaffException.Reason));
+            Assert.That(await Context.SeasonSignups.AnyAsync(), Is.False);
+        }
+    }
+
+    [Test]
+    public async Task Withdrawing_AndChoosingTheyCanSignUpAgain_LeavesNoRow_AndTheyMay()
+    {
+        await SeedSeason();
+        await SeedLinkedPlayer();
+        await WithASignup(SaturdayLate);
+
+        await _service.WithdrawSignupByStaff(SeasonID, PlayerID, canSignUpAgain: true);
+        await _service.UpsertSignup(Request(OnlySaturdayLate));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await Withdrawn(), Is.False);
+            Assert.That(await Context.SeasonSignups.CountAsync(), Is.EqualTo(1));
+        }
+    }
+
+    [Test]
+    public async Task TheWithdrawalLastsForItsSeasonOnly_AndOnlyForThatPlayer()
+    {
+        await SeedSeason();
+        await SeedLinkedPlayer();
+        await WithASignup(SaturdayLate);
+        await _service.WithdrawSignupByStaff(SeasonID, PlayerID, canSignUpAgain: false);
+        Context.Users.Add(User.Seed(userName: "other", xboxUser: XboxUser.FromXbox(501, "Other"), id: 3));
+        await Context.SaveChangesAsync();
+
+        await _service.UpsertSignup(new SignupRequestDto { SeasonID = SeasonID, UserID = 3, Timeslots = [] });
+        var other = Season.Seed(seasonName: "Next", seasonID: 9);
+        other.Schedule(Now.AddDays(-5), Now.AddDays(5), Now.AddDays(6), Now.AddDays(10), Now.AddDays(60));
+        Context.Seasons.Add(other);
+        await Context.SaveChangesAsync();
+        await _service.UpsertSignup(new SignupRequestDto { SeasonID = 9, UserID = PlayerID, Timeslots = [] });
+
+        Assert.That(await Context.SeasonSignups.AsNoTracking().Select(s => (s.SeasonID, s.UserID)).OrderBy(x => x.UserID).ToListAsync(), Is.EqualTo(new List<(int, int)> { (9, PlayerID), (SeasonID, 3) }));
+    }
+
+    [Test]
+    public async Task StaffAddingThemBack_LiftsIt_AndThePlayersOwnChangesWorkAgain()
+    {
+        await SeedSeason(open: false);
+        await SeedLinkedPlayer();
+        await WithASignup();
+        await _service.WithdrawSignupByStaff(SeasonID, PlayerID, canSignUpAgain: false);
+
+        await _service.AddSignupByStaff(Request(OnlySaturdayLate, "Back"));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await Withdrawn(), Is.False);
+            Assert.That((await ReadSignup()).TeamName, Is.EqualTo("Back"));
+        }
+    }
+
+    [Test]
+    public async Task AllowSignupAgain_LiftsItWithoutAddingASignup_AndTheyMayThenSignUp()
+    {
+        await SeedSeason();
+        await SeedLinkedPlayer();
+        await WithASignup();
+        await _service.WithdrawSignupByStaff(SeasonID, PlayerID, canSignUpAgain: false);
+
+        var notice = await WithOutbox().AllowSignupAgain(SeasonID, PlayerID);
+        await _service.UpsertSignup(Request(OnlySaturdayLate));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(notice, Is.EqualTo(PlayerNotice.Told));
+            Assert.That(await Withdrawn(), Is.False);
+            Assert.That(Notices().Single().Content, Does.Contain("S1").And.Contain("sign up"));
+        }
+    }
+
+    [Test]
+    public async Task AllowSignupAgain_ForAPlayerWhoCan_IsRefusedAsNothingToLift()
+    {
+        await SeedSeason();
+        await SeedLinkedPlayer();
+
+        var ex = await Assert.ThrowsAsync<SeasonRefusedException>(() => _service.AllowSignupAgain(SeasonID, PlayerID));
+
+        Assert.That(ex!.Status, Is.EqualTo(404));
+    }
+
+    [Test]
+    public async Task TheStaffWithdrawal_StaffsChoiceIsInTheMessageToThePlayer_WhichNamesTheSeasonAndNoStaffMember()
+    {
+        await SeedSeason();
+        await SeedLinkedPlayer();
+        await WithASignup();
+        var can = WithOutbox();
+
+        var notice = await can.WithdrawSignupByStaff(SeasonID, PlayerID, canSignUpAgain: false);
+
+        var message = Notices().Single();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(notice, Is.EqualTo(PlayerNotice.Told));
+            Assert.That(message.UserID, Is.EqualTo(PlayerID));
+            Assert.That(message.Content, Does.Contain("S1").And.Contain("withdrew").And.Contain("can't sign up again").And.Contain("ask a commissioner"));
+            Assert.That(message.Content, Does.Not.Contain("Staffer"));
+        }
+    }
+
+    [Test]
+    public async Task TheStaffAdd_AndCorrection_AreToldToThePlayer_WhatChangedAndNothingWhenNothingDid()
+    {
+        await SeedSeason(open: false);
+        await SeedLinkedPlayer();
+        var service = WithOutbox();
+
+        var added = await service.AddSignupByStaff(Request(OnlySaturdayLate, "Crew", willCaptain: true));
+        var same = await service.ChangeSignupByStaff(Request(OnlySaturdayLate, "Crew", willCaptain: true));
+        var changed = await service.ChangeSignupByStaff(Request(BothOffered, "Crew", willCaptain: true));
+        var renamed = await service.ChangeSignupByStaff(Request(BothOffered, "Crew Two", willCaptain: true));
+
+        var messages = Notices().Select(n => n.Content).ToList();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((added, same, changed, renamed), Is.EqualTo((PlayerNotice.Told, PlayerNotice.NothingChanged, PlayerNotice.Told, PlayerNotice.Told)));
+            Assert.That(messages, Has.Count.EqualTo(3));
+            Assert.That(messages[0], Does.Contain("added you").And.Contain("S1"));
+            Assert.That(messages[1], Does.Contain("changed your signup").And.Contain("times you can play").And.Not.Contain("team name"));
+            Assert.That(messages[2], Does.Contain("team name").And.Not.Contain("times you can play"));
+        }
+    }
+
+    [Test]
+    public async Task APlayerWithNoDiscordLinked_IsNotTold_AndStaffAreToldSo()
+    {
+        await SeedSeason(open: false);
+        await SeedPlayer();
+
+        var notice = await WithOutbox().AddSignupByStaff(Request(OnlySaturdayLate));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(notice, Is.EqualTo(PlayerNotice.NoDiscordLinked));
+            Assert.That(Notices(), Is.Empty);
+            Assert.That(await Context.SeasonSignups.CountAsync(), Is.EqualTo(1), "the change stands");
+        }
+    }
+
+    [Test]
+    public async Task ASeasonNotAnnouncedYet_IsNotToldAbout_AndStaffAreToldWhy()
+    {
+        var season = Season.Seed(seasonName: "Hidden", seasonID: SeasonID).WithDates(seasonStart: Now.AddDays(60), seasonEnd: Now.AddDays(90), signupsOpen: Now.AddDays(10), signupsClose: Now.AddDays(20));
+        Context.Seasons.Add(season);
+        await Context.SaveChangesAsync();
+        await SeedLinkedPlayer();
+
+        var notice = await WithOutbox().AddSignupByStaff(Request([]));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(notice, Is.EqualTo(PlayerNotice.SeasonNotAnnounced));
+            Assert.That(Notices(), Is.Empty);
+        }
+    }
+
+    [Test]
+    public void StaffsReply_SaysWhyThePlayerWasntTold()
+    {
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(PlayerNotices.Say(PlayerNotice.Told), Does.Contain("told").Or.Contain("message"));
+            Assert.That(PlayerNotices.Say(PlayerNotice.NoDiscordLinked), Does.Contain("no Discord linked"));
+            Assert.That(PlayerNotices.Say(PlayerNotice.SeasonNotAnnounced), Does.Contain("isn't announced"));
+            Assert.That(PlayerNotices.Say(PlayerNotice.NothingChanged), Is.Empty);
+        }
+    }
+
+    [Test]
+    public async Task AChangeThatFails_TellsNobody()
+    {
+        await SeedSeason(open: false);
+        await SeedLinkedPlayer();
+        await using var failing = Context.NewContextLike(new RefusingSaves(c => c.ChangeTracker.Entries<SeasonSignup>().Any(e => e.State == EntityState.Added), "refused"));
+
+        await Assert.ThrowsAsync<DbUpdateException>(() => new SignupsService(failing, new FakeTimeProvider(Now), null, _outbox).AddSignupByStaff(Request(OnlySaturdayLate)));
+
+        Assert.That(Notices(), Is.Empty, "nothing is queued before the save that holds it");
+    }
+
+    [Test]
+    public async Task APlayersChangeLoadedBeforeStaffWithdrewThemForGood_IsRefusedWhenItIsTriedAgain()
+    {
+        await SeedSeason();
+        await SeedLinkedPlayer();
+        await WithASignup(SaturdayLate);
+        var staff = new SignupsService(Context, new FakeTimeProvider(Now));
+        // Staff withdraw them (for the season) as the player's save of a change begins
+        await using var racing = Context.NewContextLike(new BeforeFirstSave(async ct => await staff.WithdrawSignupByStaff(SeasonID, PlayerID, canSignUpAgain: false, ct)));
+
+        var refused = await Assert.ThrowsAsync<SignupWithdrawnByStaffException>(() => new SignupsService(racing, new FakeTimeProvider(Now)).UpsertSignup(Request(BothOffered, "Mine")));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(refused, Is.Not.Null);
+            Assert.That(await Context.SeasonSignups.AnyAsync(), Is.False, "their signup stayed withdrawn");
+            Assert.That(await Withdrawn(), Is.True);
+        }
+    }
+
+    [Test]
+    public async Task TheStatusAndTheList_ShowWhoCantSignUpAgain()
+    {
+        await SeedSeason();
+        await SeedLinkedPlayer();
+        await WithASignup();
+        var before = await _service.GetSignupStatus(SeasonID, PlayerID);
+        await _service.WithdrawSignupByStaff(SeasonID, PlayerID, canSignUpAgain: false);
+
+        var after = await _service.GetSignupStatus(SeasonID, PlayerID);
+        var list = await _service.GetWithdrawals(SeasonID);
+        var other = await _service.GetWithdrawals(OtherSeasonID);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((before.CannotSignUpAgain, after.CannotSignUpAgain), Is.EqualTo((false, true)));
+            Assert.That(list.Select(w => (w.UserID, w.PersonName)), Is.EqualTo(new[] { (PlayerID, "Chief") }));
+            Assert.That(other, Is.Empty);
         }
     }
 }

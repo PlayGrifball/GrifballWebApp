@@ -362,6 +362,21 @@ public class StaffActionLogTests : SqliteContextFixture
     }
 
     [Test]
+    public async Task LiftingAWithdrawal_IsLogged_ForAStaffMember_AndRecordingOneIsNot_ItsWithdrawalSaysIt()
+    {
+        var staff = await AddUser("staffer", "Commissioner");
+        var log = Log(staff.Id);
+        var signups = new SignupStaffActions(log);
+        var withdrawal = SignupWithdrawal.Seed(12, 9);
+        IDomainEvent[] commit = [];
+
+        await signups.Handle(new SignupWithdrawalLifted(withdrawal), commit, CancellationToken.None);
+        await Context.SaveChangesAsync();
+
+        Assert.That((await Logged()).Select(a => a.Action), Is.EqualTo(new List<string> { "Signup allowed again" }));
+    }
+
+    [Test]
     public async Task APlayersChange_IsNotLogged_ByAnyWriter()
     {
         var player = await AddUser("player", "Player");

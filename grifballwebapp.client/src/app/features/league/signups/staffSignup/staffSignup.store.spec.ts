@@ -55,8 +55,8 @@ describe('StaffSignupStore', () => {
 
   it('adds the signup, or corrects it, and is done once the server takes it', () => {
     api.getSignupForStaff.and.returnValue(of(response()));
-    api.addSignupByStaff.and.returnValue(of(undefined));
-    api.changeSignupByStaff.and.returnValue(of(undefined));
+    api.addSignupByStaff.and.returnValue(of({ playerNotice: '' }));
+    api.changeSignupByStaff.and.returnValue(of({ playerNotice: '' }));
     store.load(3, 7, 'Ana');
     const done = jasmine.createSpy('done');
 

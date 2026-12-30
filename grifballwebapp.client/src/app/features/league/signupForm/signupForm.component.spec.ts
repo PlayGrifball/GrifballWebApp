@@ -53,6 +53,8 @@ describe('SignupFormComponent', () => {
 
   afterEach(() => {
     seasonInfo();
+    // Whether staff withdrew the player for good: most tests don't look at it
+    httpMock.match(r => r.url.endsWith('/mine/status'));
     httpMock.verify();
   });
 
@@ -369,5 +371,21 @@ describe('SignupFormComponent', () => {
       httpMock.expectOne('/api/seasons/5/signups/mine').flush({ status: 400, title: 'Request refused', detail: 'Signups are closed' }, { status: 400, statusText: 'Bad Request' });
       expect(snackBar.open).toHaveBeenCalledWith('Error Occurred: Signups are closed', 'OK');
     });
+  });
+
+  it('tells a player staff withdrew them for the season, in place of the form', async () => {
+    setup('5');
+    fixture.detectChanges();
+    httpMock.expectOne('/api/seasons/5/signups/mine/status').flush({ cannotSignUpAgain: true });
+    httpMock.expectOne('/api/seasons/5/signups/mine?offset=0').flush(null);
+    httpMock.expectOne('/api/seasons/5/signups/mine/timeslots?offset=0').flush(timeslots());
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.textContent).toContain("can't sign up again this season");
+    expect(el.textContent).toContain('ask a commissioner');
+    expect(el.querySelector('app-signup-fields')).toBeNull();
+    expect(el.querySelector('button[type="submit"]')).toBeNull();
   });
 });

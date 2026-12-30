@@ -406,6 +406,8 @@ internal sealed class LiveUpdatesUnitTests : ApplicationDbContextTests
         yield return Case(new PlayerSignedUp(signup, ByStaff: true), "signups:5 draft:5 season:5 player:7", "PlayerSignedUp by staff");
         yield return Case(new SignupChanged(signup, ByStaff: true), "signups:5 draft:5 season:5 player:7", "SignupChanged by staff");
         yield return Case(new SignupWithdrawn(signup, ByStaff: true), "signups:5 draft:5 season:5 player:7", "SignupWithdrawn by staff");
+        yield return Case(new SignupWithdrawalRecorded(SignupWithdrawal.Seed(5, 7)), "signups:5 draft:5 season:5 player:7", "SignupWithdrawalRecorded");
+        yield return Case(new SignupWithdrawalLifted(SignupWithdrawal.Seed(5, 7)), "signups:5 draft:5 season:5 player:7", "SignupWithdrawalLifted");
         yield return Case(new RescheduleRequested(reschedule), "seasonmatch:11 staff:reschedules");
         yield return Case(new RescheduleChanged(reschedule), "seasonmatch:11 staff:reschedules");
         yield return Case(new VodChanged(Vod.Seed("v1", "Reds v Blues", Now, VodMatchStatus.Confirmed, seasonID: 5, seasonMatchID: 11)), "staff:vods season:5 seasonmatch:11", "VodChanged of a match");

@@ -24,8 +24,8 @@ describe('StaffSignupDialogComponent', () => {
   function setup(data: StaffSignupDialogData, configure?: (api: jasmine.SpyObj<SignupsService>) => void): void {
     api = jasmine.createSpyObj<SignupsService>('SignupsService', ['getSignupForStaff', 'addSignupByStaff', 'changeSignupByStaff']);
     api.getSignupForStaff.and.returnValue(of(response));
-    api.changeSignupByStaff.and.returnValue(of(undefined));
-    api.addSignupByStaff.and.returnValue(of(undefined));
+    api.changeSignupByStaff.and.returnValue(of({ playerNotice: '' }));
+    api.addSignupByStaff.and.returnValue(of({ playerNotice: '' }));
     configure?.(api);
     dialogRef = jasmine.createSpyObj('MatDialogRef', ['close']);
     const availability = jasmine.createSpyObj<AvailabilityService>('AvailabilityService', ['getDif', 'parseTime']);
@@ -78,7 +78,7 @@ describe('StaffSignupDialogComponent', () => {
       seasonID: 3, userID: 7,
       body: { teamName: 'Reds', willCaptain: true, requiresAssistanceDrafting: false, timeslots: response.timeslots },
     });
-    expect(dialogRef.close).toHaveBeenCalledOnceWith(true);
+    expect(dialogRef.close).toHaveBeenCalledOnceWith({ playerNotice: '' });
   });
 
   it('adds a signup for a player searched for: the search shows until one is picked, and it is added, not corrected', async () => {

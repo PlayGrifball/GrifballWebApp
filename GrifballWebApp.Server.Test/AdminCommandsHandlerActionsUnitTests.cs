@@ -83,7 +83,7 @@ public class AdminCommandsHandlerActionsUnitTests : SqliteGrifballContextFixture
             new GamertagClaimService(Db, Substitute.For<IUserMergeService>(), null, time),
             Substitute.For<IDataPullService>(),
             Urls(),
-            new GrifballWebApp.Application.Signups.SignupsService(Db, time));
+            new GrifballWebApp.Application.Signups.SignupsService(Db, time, null, Substitute.For<GrifballWebApp.Application.Outbox.IOutbox>()));
     }
 
     private async Task<(CommandContextRecorder Discord, User Caller)> Caller(params string[] roles)
@@ -618,13 +618,13 @@ public class AdminCommandsHandlerActionsUnitTests : SqliteGrifballContextFixture
         await Db.SaveChangesAsync();
         var handler = await Handler();
 
-        await handler.SignupWithdraw(staff.Context, season.SeasonID.ToString(), "FreePlayer");
-        var ex = await Assert.ThrowsAsync<SeasonRefusedException>(() => handler.SignupWithdraw(refused.Context, season.SeasonID.ToString(), "RosteredPlayer"));
+        await handler.SignupWithdraw(staff.Context, season.SeasonID.ToString(), "FreePlayer", canSignUpAgain: true);
+        var ex = await Assert.ThrowsAsync<SeasonRefusedException>(() => handler.SignupWithdraw(refused.Context, season.SeasonID.ToString(), "RosteredPlayer", canSignUpAgain: true));
 
         var left = await Db.SeasonSignups.AsNoTracking().Select(s => s.UserID).ToListAsync();
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(staff.Content(), Is.EqualTo("FreePlayer's signup for Winter is withdrawn."));
+            Assert.That(staff.Content(), Does.StartWith("FreePlayer's signup for Winter is withdrawn."));
             Assert.That(ex!.Message, Does.Contain("take them off the roster first"));
             Assert.That(left, Is.EqualTo(new List<int> { rostered.Id }));
         }
@@ -751,8 +751,8 @@ public class AdminCommandsHandlerActionsUnitTests : SqliteGrifballContextFixture
             Assert.That(added.SignupAvailability.Select(a => a.AvailabilityOptionID).Order(), Is.EqualTo(new[] { offered[0], offered[2] }.Order()));
             Assert.That((edited.TeamName, edited.WillCaptain, edited.RequiresAssistanceDrafting), Is.EqualTo(((string?)"Later Ones", false, false)));
             Assert.That(edited.SignupAvailability.Select(a => a.AvailabilityOptionID), Is.EqualTo(new[] { offered[1] }));
-            Assert.That(RepliedWith(addReply), Is.EqualTo("LatePlayer's signup for Winter is added."));
-            Assert.That(RepliedWith(editReply), Is.EqualTo("LatePlayer's signup for Winter is saved."));
+            Assert.That(RepliedWith(addReply), Does.StartWith("LatePlayer's signup for Winter is added."));
+            Assert.That(RepliedWith(editReply), Does.StartWith("LatePlayer's signup for Winter is saved."));
         }
     }
 
@@ -814,13 +814,13 @@ public class AdminCommandsHandlerActionsUnitTests : SqliteGrifballContextFixture
         var handler = await Handler();
 
         await handler.SignupAdd(add.Context, season.SeasonID.ToString(), "LatePlayer");
-        await handler.SignupWithdraw(withdraw.Context, season.SeasonID.ToString(), "SignedPlayer");
+        await handler.SignupWithdraw(withdraw.Context, season.SeasonID.ToString(), "SignedPlayer", canSignUpAgain: true);
 
         using (Assert.EnterMultipleScope())
         {
             Assert.That(add.Modal().Title, Does.Contain("LatePlayer").And.Contain("Winter"));
             Assert.That(add.Modal().Title, Has.Length.LessThanOrEqualTo(45));
-            Assert.That(withdraw.Content(), Is.EqualTo("SignedPlayer's signup for Winter is withdrawn."));
+            Assert.That(withdraw.Content(), Does.StartWith("SignedPlayer's signup for Winter is withdrawn."));
         }
     }
 
@@ -844,4 +844,43 @@ public class AdminCommandsHandlerActionsUnitTests : SqliteGrifballContextFixture
             Assert.That(new[] { a.Modal().Title, b.Modal().Title }, Has.All.Length.LessThanOrEqualTo(45));
         }
             }
+
+    [Test]
+    public async Task SignupWithdraw_TheyCantSignUpAgainIsTheDefault_AndSaysSoToStaff_AndAllowLiftsIt()
+    {
+        var (staff, _) = await Caller(DiscordCaller.Roles.Commissioner);
+        var allow = Another(42);
+        var season = await AddSeason("Winter");
+        var player = await AddUser(60, "LatePlayer");
+        Db.Set<SeasonSignup>().Add(SeasonSignup.Seed(season.SeasonID, player.Id));
+        await Db.SaveChangesAsync();
+        var handler = await Handler();
+
+        await handler.SignupWithdraw(staff.Context, season.SeasonID.ToString(), "LatePlayer");
+        var barred = await Db.SignupWithdrawals.AsNoTracking().AnyAsync();
+        await handler.SignupAllow(allow.Context, season.SeasonID.ToString(), "LatePlayer");
+        var lifted = await Db.SignupWithdrawals.AsNoTracking().AnyAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(staff.Content(), Does.StartWith("LatePlayer's signup for Winter is withdrawn.").And.Contain("can't sign up again"));
+            Assert.That((barred, lifted), Is.EqualTo((true, false)));
+            Assert.That(allow.Content(), Does.StartWith("LatePlayer can sign up for Winter again."));
+        }
+    }
+
+    [Test]
+    public async Task TheSignupReplies_SayWhetherThePlayerWasTold_AndWhyNot()
+    {
+        await Caller(DiscordCaller.Roles.Commissioner);
+        var season = await AddSeason("Winter");
+        var noDiscord = GrifballWebApp.Domain.Players.User.Seed(userName: "nodisc", xboxUser: GrifballWebApp.Domain.Players.XboxUser.FromXbox(71, "NoDisc"));
+        Db.Users.Add(noDiscord);
+        await Db.SaveChangesAsync();
+        var handler = await Handler();
+
+        await handler.SaveSignup(Submit(out var reply, season.SeasonID, noDiscord.Id, adding: true, "", [], [], []), season.SeasonID, noDiscord.Id, adding: true);
+
+        Assert.That(RepliedWith(reply), Does.StartWith("NoDisc's signup for Winter is added.").And.Contain("no Discord linked"));
+    }
 }
