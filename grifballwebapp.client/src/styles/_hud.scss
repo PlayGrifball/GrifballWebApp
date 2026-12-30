@@ -1132,7 +1132,9 @@ body:has(.rp--full) app-flipyap { display: none; }
 .hud-quiet-link {
   align-self: flex-start;
   min-height: 44px;
-  padding: 0 4px;
+  // Its text starts where the text above it does, with the room a tap needs around it
+  margin-inline: -8px;
+  padding: 0 8px;
   background: none;
   border: 0;
   font: inherit;
