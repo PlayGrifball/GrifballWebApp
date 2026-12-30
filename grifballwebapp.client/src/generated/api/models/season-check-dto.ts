@@ -17,5 +17,10 @@ export interface SeasonCheckDto {
    * The site's page where it is done ("/season/12/draft").
    */
   link: string;
+
+  /**
+   * Nice to have, not needed: the page doesn't ask for it as it does the rest (the rules, which the league has none of to start).
+   */
+  optional: boolean;
   title: string;
 }

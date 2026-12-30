@@ -103,3 +103,10 @@
 
 .seasons-history { padding: 14px 18px 8px; margin: 0 0 20px; }
 .seasons-history__title { margin: 0; font-size: var(--hud-text-body); font-weight: 700; color: var(--hud-heading); }
+
+/* A link in the page's head: big enough to tap on a phone */
+.seasons-rules-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}

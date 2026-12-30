@@ -48,7 +48,7 @@ describe('BlogPostComponent', () => {
     await fixture.whenStable();
 
     expect(element().querySelector('h1')!.textContent).toContain('Interview');
-    expect(element().querySelector('app-blog-content')!.textContent).toContain('We sat down');
+    expect(element().querySelector('app-rich-text-content')!.textContent).toContain('We sat down');
     expect(element().querySelector('a[href="/blog/4/edit"]')).toBeNull();
     expect(TestBed.inject(Title).getTitle()).toBe('Interview · Play Grifball');
   });

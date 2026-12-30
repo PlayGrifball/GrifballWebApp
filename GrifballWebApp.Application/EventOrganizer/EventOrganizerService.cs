@@ -9,6 +9,9 @@ public class EventOrganizerService
     /// <summary>The refusal for a season still to start that wouldn't be public by its signups (<see cref="Season.IsPublicBySignups"/>).</summary>
     public const string NotPublicBySignups = "Make the season public (Public from) no later than its signups open: players can't sign up for a season they can't see.";
 
+    /// <summary>The refusal when copying rules would replace the season's own and the editor didn't say to.</summary>
+    public const string RulesWouldBeReplaced = "This season already has rules, and copying replaces them with a draft. Say so to replace them, or leave Copy Rules unticked.";
+
     private readonly IApplicationDbContext _context;
     private readonly TimeProvider _time;
     public EventOrganizerService(IApplicationDbContext context, TimeProvider? time = null)
@@ -109,6 +112,9 @@ public class EventOrganizerService
             await CopyFrom(season, dto, copyFromID, ct);
 
         await _context.SaveChangesAsync(ct);
+        // After the save: a new season has its ID only then, and the rules are its own row
+        if (dto is { CopyRules: true, CopyFromSeasonID: int rulesFromID })
+            await CopyRulesFrom(season.SeasonID, rulesFromID, dto.ReplaceRules, ct);
         await transaction.CommitAsync(ct);
         return season.SeasonID;
     }
@@ -145,6 +151,24 @@ public class EventOrganizerService
             throw new SeasonRefusedException(historical
                 ? $"A historical season of this league is already named {dto.SeasonName}. Choose another name."
                 : $"There is already a season named {dto.SeasonName}. Choose another name.", StatusCodes.Status409Conflict);
+    }
+
+    /// <summary>
+    /// The season's rules started from another season's, as a draft. A season the copy is from has none: nothing to copy, and the
+    /// save goes on. A season with rules of its own keeps them unless the editor said to <paramref name="replace"/> them.
+    /// </summary>
+    private async Task CopyRulesFrom(int seasonID, int fromSeasonID, bool replace, CancellationToken ct)
+    {
+        var rules = new Rules.SeasonRulesService(_context, _time);
+        if (!await rules.HasAsync(fromSeasonID, ct))
+            return;
+        // The season's own rules are read once, and what is checked is what is changed: rules saved meanwhile are a conflict, not replaced
+        await rules.CopyIntoAsync(seasonID, fromSeasonID, own =>
+        {
+            if (own is not null && !replace)
+                throw new SeasonRefusedException(RulesWouldBeReplaced);
+        }, ct);
+        await rules.SaveAsync(seasonID, ct);
     }
 
     /// <summary>Copies what the editor ticked (availability, signups, teams with their captains) from another season.</summary>

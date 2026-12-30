@@ -745,6 +745,7 @@ public partial class HistoricalImportService : IHistoricalImportService
             ("VODs", () => _context.Vods.AnyAsync(x => x.SeasonID == seasonID, ct)),
             ("recorded games", () => _context.RecordedGames.AnyAsync(x => x.SeasonID == seasonID, ct)),
             ("claims", () => _context.GamertagClaims.AnyAsync(x => x.SeasonID == seasonID, ct)),
+            ("rules", () => _context.SeasonRules.AnyAsync(x => x.SeasonID == seasonID, ct)),
         ];
         var used = new List<string>();
         foreach (var (what, any) in uses)

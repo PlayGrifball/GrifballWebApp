@@ -1,6 +1,8 @@
 import { MatIconModule } from '@angular/material/icon';
 import { MatListModule } from '@angular/material/list';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, numberAttribute, signal, untracked } from '@angular/core';
+import { rxResource } from '@angular/core/rxjs-interop';
+import { catchError, of } from 'rxjs';
 import { RouterLink } from '@angular/router';
 import type { TeamResponseDto } from '@api/models';
 import type { TeamsPlayerDto } from '@api/models';
@@ -9,7 +11,7 @@ import { GrabbedPlayer, GrabbedThing, GrabbedThingTypes } from './personStatus';
 import { AccountService } from '@core/auth/account.service';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
-import { SeasonTabsComponent } from '../../league';
+import { SeasonSummaryService, SeasonTabsComponent } from '../../league';
 import { DraftHelperComponent } from '../draftHelper/draftHelper.component';
 import { TeamBuilderStore } from './teamBuilder.store';
 import { DraftPresenceStore } from './draftPresence.store';
@@ -53,6 +55,13 @@ export class TeamBuilderComponent {
   readonly seasonID = input.required({ transform: (value: unknown) => numberAttribute(value, 0) });
   /** The season shown: the route's, or the current season's ID once known. */
   protected readonly shownSeasonID = this.store.shownSeasonID;
+  private readonly summaries = inject(SeasonSummaryService);
+  /** The season's summary, only for whether it has published rules (the Rules tab); none while it loads or if it fails. */
+  private readonly summary = rxResource({
+    params: () => this.shownSeasonID() || undefined,
+    stream: ({ params }) => this.summaries.get(params).pipe(catchError(() => of(null))),
+  });
+  protected readonly showRules = computed(() => this.summary.hasValue() && this.summary.value()?.hasRules === true);
   /** The draft as the helper's suggestions depend on it (the lock, each team's captain, order and roster, the pool): the helper
    * loads again when it changes (a pick made, undone or moved, the order or the lock changed). */
   protected readonly draftKey = computed(() => [
