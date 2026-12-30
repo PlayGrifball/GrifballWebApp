@@ -104,7 +104,7 @@ export class SeasonRulesEditStore {
         untracked(() => this.held.set({ seasonID, version: this.loaded.value()?.version ?? null }));
     });
     effect(() => {
-      if (this.loaded.hasValue() && this.loaded.value() !== null)
+      if (this.loaded.hasValue() && this.loaded.value() !== null && !this.unreadable())
         this.lastRead.set(this.loaded.value());
     });
     // Others' changes come to the page by themselves
