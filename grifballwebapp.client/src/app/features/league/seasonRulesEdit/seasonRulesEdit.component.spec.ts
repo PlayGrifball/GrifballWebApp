@@ -144,7 +144,7 @@ describe('SeasonRulesEditComponent', () => {
   });
 
   /** Someone else's change arrives live: the page reads the rules again, and gets `answer`. */
-  async function changedElsewhere(answer: SeasonRulesDto): Promise<void> {
+  async function changedElsewhere(answer: SeasonRulesDto | null): Promise<void> {
     jasmine.clock().install();
     try {
       watchers.at(-1)!({ topic: 'season:12' });
@@ -153,7 +153,10 @@ describe('SeasonRulesEditComponent', () => {
       jasmine.clock().uninstall();
     }
     fixture.detectChanges();
-    http.expectOne('/api/seasons/12/rules').flush(answer);
+    if (answer === null)
+      http.expectOne('/api/seasons/12/rules').flush('', { status: 404, statusText: 'Not Found' });
+    else
+      http.expectOne('/api/seasons/12/rules').flush(answer);
     await fixture.whenStable();
     fixture.detectChanges();
   }
@@ -173,6 +176,41 @@ describe('SeasonRulesEditComponent', () => {
     expect(element().querySelector('.ProseMirror')).toBe(editor);
     expect(element().textContent).not.toContain('Refresh the page');
     expect(component.unsaved()).toBeTrue();
+  });
+
+  it('keeps the editor and the typed text when a later read answers not found, as when signed out in another tab', async () => {
+    await open(draft);
+    component.contentChanged(text('My changes'));
+    const editor = element().querySelector('.ProseMirror');
+
+    await changedElsewhere(null);
+
+    expect(element().querySelector('.ProseMirror')).toBe(editor);
+    expect(element().textContent).not.toContain('There is no such season');
+    expect(element().querySelector('.rules-unreadable')!.textContent).toContain('signed out');
+    expect(element().textContent).not.toContain('Use their version');
+    expect(component.unsaved()).toBeTrue();
+  });
+
+  it('says it cannot read them, not that someone changed them, when a later read answers a draft with no text and no version', async () => {
+    await open(draft);
+    component.contentChanged(text('My changes'));
+
+    await changedElsewhere({ ...none });
+
+    expect(element().querySelector('.rules-unreadable')!.textContent).toContain('signed out');
+    expect(element().querySelector('.rules-changed')).toBeNull();
+    expect(element().textContent).not.toContain('Use their version');
+    expect(element().textContent).not.toContain('Nothing is written yet');
+  });
+
+  it('makes the editor again from the typed text when there is some, so Save never sends another text than the screen shows', async () => {
+    await open(draft);
+    component.contentChanged(text('Typed'));
+
+    component.editorVersion.update(n => n + 1);
+
+    expect(component.shown()).toBe(text('Typed'));
   });
 
   it('still says it could not load the rules when the first read fails', async () => {

@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { provideLuxonDatetimeAdapter } from '@ng-matero/extensions-luxon-adapter';
 import { DateTime } from 'luxon';
+import { HttpErrorResponse } from '@angular/common/http';
 import { of, Subject, throwError } from 'rxjs';
 import { SeasonEditComponent } from './seasonEdit.component';
 import { EventOrganizerService } from '@api/services/event-organizer.service';
@@ -473,6 +474,25 @@ describe('SeasonEditComponent', () => {
       await render();
 
       expect(rules.getSeasonRules).toHaveBeenCalledWith({ seasonID: 12 });
+    });
+
+    it("says why a refused save was, and reads the season's own rules again: rules written meanwhile bring up the warning and the Replace box", async () => {
+      rules.getSeasonRules.and.callFake(({ seasonID }) => of(seasonID === 3 ? someRules(3) : { ...noRules, seasonID }));
+      await copyFrom(3);
+      component.patch({ copyRules: true });
+      await render();
+      expect(checkbox('replaceRules')).toBeNull();
+      // Someone writes this season's first rules while the form is open; the server then refuses
+      rules.getSeasonRules.and.callFake(({ seasonID }) => of(someRules(seasonID)));
+      api.upsertSeason.and.returnValue(throwError(() => new HttpErrorResponse({ status: 400, error: { detail: 'This season already has rules, and copying replaces them with a draft.' } })));
+      spyOn(console, 'error');
+
+      component.onSubmit();
+      await render();
+
+      expect(el().querySelector('.save-error')!.textContent).toContain('already has rules');
+      expect(el().querySelector('.copy-rules-warning')).not.toBeNull();
+      expect(checkbox('replaceRules')).not.toBeNull();
     });
 
     it('forgets the replace choice when another season is copied from', async () => {

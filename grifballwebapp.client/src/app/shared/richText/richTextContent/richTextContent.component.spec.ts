@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { provideHttpClient } from '@angular/common/http';
@@ -224,6 +224,24 @@ describe('RichTextContentComponent', () => {
       const labels = [...(harness.routeNativeElement as HTMLElement).querySelectorAll('a.anchor')].map(a => a.getAttribute('aria-label'));
 
       expect(labels).toEqual(['Link to Rules of play', 'Link to Part two']);
+    });
+
+    it('scroll once for each address: not again when the text changes, as staff save it', async () => {
+      const scrolled: string[] = [];
+      spyOn(Element.prototype, 'scrollIntoView').and.callFake(function (this: Element) { scrolled.push(this.id); });
+      @Component({ imports: [RichTextContentComponent], changeDetection: ChangeDetectionStrategy.OnPush, template: '<app-rich-text-content [content]="content()" [anchors]="true" />' })
+      class Changing {
+        readonly content = signal(doc);
+      }
+      TestBed.configureTestingModule({ providers: [provideRouter([{ path: 'season/:id/rules', component: Changing }]), provideHttpClient(), provideHttpClientTesting()] });
+      const harness = await RouterTestingHarness.create('/season/12/rules#section-part-two');
+      await new Promise(resolve => setTimeout(resolve));
+
+      harness.routeDebugElement!.componentInstance.content.set(doc.replace('Part two', 'Part two, changed'));
+      harness.detectChanges();
+      await new Promise(resolve => setTimeout(resolve));
+
+      expect(scrolled).toEqual(['section-part-two']);
     });
 
     it('scroll the page to the heading once the text is drawn, when the page is opened from inside the app', async () => {

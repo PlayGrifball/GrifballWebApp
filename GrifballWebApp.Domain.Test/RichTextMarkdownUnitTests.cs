@@ -57,7 +57,7 @@ public class RichTextMarkdownUnitTests
             {"type":"siteCard","attrs":{"kind":"team","id":3}}
             """);
 
-        Assert.That(RichTextMarkdown.From(content, "https://grif.test"), Is.EqualTo("[Image: A chart]\n\n[Image]\n\n[Video]\n\n[Season 12](https://grif.test/season/12)\n\n[team 3]"));
+        Assert.That(RichTextMarkdown.From(content, "https://grif.test"), Is.EqualTo("\\[Image: A chart\\]\n\n\\[Image\\]\n\n[Video]\n\n[Season 12](https://grif.test/season/12)\n\n[team 3]"));
     }
 
     [Test]
@@ -101,7 +101,7 @@ public class RichTextMarkdownUnitTests
             + "{\"type\":\"image\",\"attrs\":{\"alt\":\"map](https://example.com)\"}},"
             + "{\"type\":\"image\",\"attrs\":{\"alt\":\"two\\nlines\"}}");
 
-        Assert.That(RichTextMarkdown.From(content), Is.EqualTo("[Image: Court A\\*]\n\n[Image: map\\](https://example.com)]\n\n[Image: two lines]"));
+        Assert.That(RichTextMarkdown.From(content), Is.EqualTo("\\[Image: Court A\\*\\]\n\n\\[Image: map\\](https://example.com)\\]\n\n\\[Image: two lines\\]"));
     }
 
     [Test]
@@ -110,7 +110,25 @@ public class RichTextMarkdownUnitTests
         var address = "https://example.com/a_b_(c)";
         var content = Doc(Paragraph(Text(address, "{\"type\":\"link\",\"attrs\":{\"href\":\"" + address + "\"}}")) + "," + Paragraph(Text("/season/12", "{\"type\":\"link\",\"attrs\":{\"href\":\"/season/12\"}}")));
 
-        Assert.That(RichTextMarkdown.From(content, "https://grif.test"), Is.EqualTo("https://example.com/a_b_%28c%29\n\nhttps://grif.test/season/12"));
+        Assert.That(RichTextMarkdown.From(content, "https://grif.test"), Is.EqualTo("https://example.com/a%5Fb%5F%28c%29\n\nhttps://grif.test/season/12"));
+    }
+
+    [Test]
+    public void ABareAddress_HasNothingInItThatMarksDownOrEndsALink()
+    {
+        var address = "https://example.com/a*b[c]";
+        var content = Doc(Paragraph(Text(address, "{\"type\":\"link\",\"attrs\":{\"href\":\"" + address + "\"}}")));
+
+        Assert.That(RichTextMarkdown.From(content), Is.EqualTo("https://example.com/a%2Ab%5Bc%5D"));
+    }
+
+    [Test]
+    public void AnAddressTheWritersNextWordsRunIntoWithoutASpace_IsALinkOfItsOwn()
+    {
+        var link = "{\"type\":\"link\",\"attrs\":{\"href\":\"https://example.com\"}}";
+        var content = Doc(Paragraph(Text("https://example.com", link) + "," + Text("'s page")) + "," + Paragraph(Text("https://example.com", link) + "," + Text(" and more")) + "," + Paragraph(Text("https://example.com", link) + ",{\"type\":\"hardBreak\"}," + Text("next")));
+
+        Assert.That(RichTextMarkdown.From(content), Is.EqualTo("[https://example.com](https://example.com)'s page\n\nhttps://example.com and more\n\nhttps://example.com\nnext"));
     }
 
     [Test]
@@ -151,7 +169,7 @@ public class RichTextMarkdownUnitTests
     {
         var content = Doc("{\"type\":\"image\",\"attrs\":{\"alt\":\"\"}}," + Paragraph("{\"type\":\"text\"}," + Text("kept")));
 
-        Assert.That(RichTextMarkdown.From(content), Is.EqualTo("[Image]\n\nkept"));
+        Assert.That(RichTextMarkdown.From(content), Is.EqualTo("\\[Image\\]\n\nkept"));
     }
 
     [Test]

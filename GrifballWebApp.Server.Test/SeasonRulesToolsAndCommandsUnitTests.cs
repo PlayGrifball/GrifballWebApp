@@ -4,6 +4,7 @@ using GrifballWebApp.Application.Seasons;
 using GrifballWebApp.Application.Stats;
 using GrifballWebApp.Application.Tools;
 using GrifballWebApp.Domain.League;
+using GrifballWebApp.Domain.Shared;
 using GrifballWebApp.Server.Commands;
 using Microsoft.Extensions.Time.Testing;
 
@@ -252,6 +253,21 @@ public class SeasonRulesToolsAndCommandsUnitTests : SqliteGrifballContextFixture
             Assert.That(cutItalic, Is.EqualTo(new string('a', 2900) + Rest), "No italic left open");
             Assert.That(cutWords, Has.Length.LessThanOrEqualTo(SeasonRulesCommandsHandler.ShownLimit + Rest.Length));
         }
+    }
+
+    [Test]
+    public void Shown_CutsAtAParagraph_ALongTextThatBeginsWithABareAddressHoldingMarks()
+    {
+        var address = "https://example.com/a*b[c]_d";
+        var link = "{\"type\":\"link\",\"attrs\":{\"href\":\"" + address + "\"}}";
+        var paragraph = new string('a', 1000);
+        var blocks = new List<string> { "{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"" + address + "\",\"marks\":[" + link + "]}]}" };
+        blocks.AddRange(Enumerable.Repeat("{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"" + paragraph + "\"}]}", 5));
+        var markdown = RichTextMarkdown.From("{\"type\":\"doc\",\"content\":[" + string.Join(',', blocks) + "]}");
+
+        var shown = SeasonRulesCommandsHandler.Shown(markdown, "https://grif.test/season/1/rules");
+
+        Assert.That(shown, Does.StartWith("https://example.com/a%2Ab%5Bc%5D%5Fd\n\n" + paragraph + "\n\n" + paragraph).And.EndWith(Rest));
     }
 
     [Test]

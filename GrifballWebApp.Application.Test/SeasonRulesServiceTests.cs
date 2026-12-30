@@ -264,6 +264,38 @@ internal sealed class SeasonRulesRaceTests : ApplicationDbContextTests
     }
 
     [Test]
+    public async Task TheSeasonFormsCopy_WhenTheSeasonGetsRulesInTheMiddleOf_IsAConflict_NotAReplacementOfThem()
+    {
+        var events = new EventOrganizerService(Context);
+        var sourceID = await events.UpsertSeason(NewSeasonDto("Source"));
+        var targetID = await events.UpsertSeason(NewSeasonDto("Target"));
+        await Service.WriteAsync(sourceID, Text, null);
+        // The reads of the rules: is there any to copy (1), the season's own (2), the source's (3): theirs land before the last
+        _racer.RaceOnRead(3, () => $"INSERT OR IGNORE INTO \"SeasonRules\" (\"SeasonID\", \"Content\", \"PublishedAt\", \"Version\") VALUES ({targetID}, '{Text.Replace("'", "''")}', NULL, '{NewVersion()}')");
+        Context.ChangeTracker.Clear();
+        var edit = NewSeasonDto("Target");
+        edit.SeasonID = targetID;
+        edit.CopyFromSeasonID = sourceID;
+        edit.CopyRules = true;
+
+        var conflict = await Assert.ThrowsAsync<SeasonRulesConflictException>(() => events.UpsertSeason(edit));
+
+        Assert.That(conflict, Is.Not.Null);
+    }
+
+    private static SeasonDto NewSeasonDto(string name) => new()
+    {
+        SeasonName = name,
+        GameVersionID = 6,
+        SignupsOpen = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+        PublicAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+        SignupsClose = new DateTime(2026, 1, 10, 0, 0, 0, DateTimeKind.Utc),
+        DraftStart = new DateTime(2026, 1, 15, 0, 0, 0, DateTimeKind.Utc),
+        SeasonStart = new DateTime(2026, 2, 1, 0, 0, 0, DateTimeKind.Utc),
+        SeasonEnd = new DateTime(2026, 6, 1, 0, 0, 0, DateTimeKind.Utc),
+    };
+
+    [Test]
     public async Task TwoFirstDraftsAtOnce_AreAConflict_ForTheSecond()
     {
         var season = await AddSeason("One");
@@ -300,6 +332,17 @@ internal sealed class SeasonRulesRaceTests : ApplicationDbContextTests
         private int _reads;
         private Func<string>? _beforeLaterReads;
 
+        private int _raceAt;
+        private Func<string>? _atRead;
+
+        /// <summary>SQL to run before the n-th read of the rules from now on (the save's checks are behind by then).</summary>
+        public void RaceOnRead(int n, Func<string> sql)
+        {
+            _reads = 0;
+            _raceAt = n;
+            _atRead = sql;
+        }
+
         /// <summary>SQL to run before each read of the rules but the first (what the save checked is behind by then).</summary>
         public void RaceOnLaterReads(Func<string> sql)
         {
@@ -317,8 +360,11 @@ internal sealed class SeasonRulesRaceTests : ApplicationDbContextTests
             var text = command.CommandText;
             if (text.Contains("FROM \"SeasonRules\"", StringComparison.Ordinal))
             {
-                if (++_reads > 1 && _beforeLaterReads is not null)
+                ++_reads;
+                if (_reads > 1 && _beforeLaterReads is not null)
                     await Run(command.Connection!, _beforeLaterReads(), cancellationToken);
+                if (_reads == _raceAt && _atRead is not null)
+                    await Run(command.Connection!, _atRead(), cancellationToken);
             }
             else if (BeforeSave is not null && text.StartsWith("INSERT INTO \"SeasonRules\"", StringComparison.Ordinal))
             {
