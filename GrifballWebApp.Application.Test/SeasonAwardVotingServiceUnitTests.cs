@@ -208,4 +208,23 @@ internal sealed class SeasonAwardVotingServiceUnitTests : ApplicationDbContextTe
 
         Assert.That(refused!.Message, Does.Contain("already"));
     }
+
+    [Test]
+    public async Task Refusals_SayWhy_ForAClosedBallot_AnAwardNotOnIt_AClosingInThePast_AndVotingNotOpen()
+    {
+        var notOpen = await Assert.ThrowsAsync<SeasonRefusedException>(() => _service.ChangeCloseAsync(1, Now.AddDays(1)));
+        await OpenAsync();
+        var noAward = await Assert.ThrowsAsync<SeasonRefusedException>(() => _service.CastAsync(1, 1, ForPlayer("Rookie", 2)));
+        var past = await Assert.ThrowsAsync<SeasonRefusedException>(() => _service.ChangeCloseAsync(1, Now.AddDays(-1)));
+        _time.Advance(TimeSpan.FromDays(3));
+        var closed = await Assert.ThrowsAsync<SeasonRefusedException>(() => _service.CastAsync(1, 1, ForPlayer("MVP", 2)));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(notOpen!.Message, Is.EqualTo("Voting isn't open."));
+            Assert.That(noAward!.Message, Is.EqualTo("There is no award called Rookie to vote on."));
+            Assert.That(past!.Message, Is.EqualTo("Voting must close later than now."));
+            Assert.That(closed!.Message, Is.EqualTo("Voting on awards is closed."));
+        }
+    }
 }

@@ -67,4 +67,10 @@ describe('AwardVotingStore', () => {
     expect(snackBar.open).toHaveBeenCalledWith('Voting on awards is closed.');
     expect(store.saving()).toBeNull();
   });
+
+  it('does nothing for a vote without a season', () => {
+    store.cast(ballot('MVP', 'Player'), { userID: 7, teamID: 3, name: 'Pete', teamName: 'Red' });
+    http.expectNone(() => true);
+    expect(store.saving()).toBeNull();
+  });
 });

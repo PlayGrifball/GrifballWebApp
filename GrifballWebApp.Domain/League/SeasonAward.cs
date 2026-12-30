@@ -93,9 +93,6 @@ public class SeasonAward : AuditableEntity
     /// <summary>Another name for the award (<see cref="Season.ChangeAward"/>).</summary>
     internal void Rename(string name) => Name = Cut(name, NameMaxLength);
 
-    /// <summary>The winner as listed now: the gamertag, or the team's name.</summary>
-    internal void NameWinner(string winnerName) => WinnerName = Cut(winnerName, WinnerNameMaxLength);
-
     internal bool MoveTo(int position)
     {
         if (Position == position)

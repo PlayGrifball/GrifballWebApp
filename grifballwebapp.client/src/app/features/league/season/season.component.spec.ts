@@ -122,6 +122,15 @@ describe('SeasonComponent', () => {
   });
 
 
+  it('links the ballot while the players are voting on the season\x27s awards', () => {
+    summaries.get.and.callFake((id: number) => of(seasonSummary(id, { awardVotingOpen: true, awardVotingClosesAt: '2026-12-31T20:00:00Z' })));
+    fixture.detectChanges();
+
+    const banner = (fixture.nativeElement as HTMLElement).querySelector('.season-voting')!;
+    expect(banner.textContent).toContain('Voting on this season\x27s awards is open until');
+    expect(banner.querySelector('a')!.getAttribute('href')).toBe('/season/5/vote');
+  });
+
   it('loads the new season when the route moves to another, and gives it to its sections', () => {
     fixture.detectChanges();
     expect(heading()).toBe('Season 5');

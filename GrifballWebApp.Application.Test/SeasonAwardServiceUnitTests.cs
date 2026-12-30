@@ -171,4 +171,39 @@ internal sealed class SeasonAwardServiceUnitTests : ApplicationDbContextTests
         await _service.GiveAsync(1, Request("most kills", Player(1)));
         Assert.That(await _service.SuggestAsync(1), Is.Empty, "Already given, by whatever case");
     }
+
+    [Test]
+    public async Task Suggest_NamesEveryStatAPastAwardNamed_AndTheKdOfThoseWhoPlayedMost()
+    {
+        var past = Season.Seed(seasonName: "Winter", seasonID: 2, historicalSourceID: "wb/Stats");
+        Context.Seasons.Add(past);
+        await Context.SaveChangesAsync();
+        past.RecordArchivedAwards(
+        [
+            new SeasonAwardWinner("Most Goals", "Alpha", 1, null), new SeasonAwardWinner("Most Carrier Kills", "Alpha", 1, null),
+            new SeasonAwardWinner("Most Sprees", "Alpha", 1, null), new SeasonAwardWinner("Best K/D", "Alpha", 1, null),
+        ]);
+        Context.PlayerSeasonStats.AddRange(
+            PlayerSeasonStat.Seed(new StatSheetTotals { Gamertag = "Alpha", GamesPlayed = 10, Kills = 60, Deaths = 20, Goals = 9, CarrierKills = 4, Sprees = 3 }, seasonID: 1, userID: 1, gameVersionID: 6, teamID: 10),
+            PlayerSeasonStat.Seed(new StatSheetTotals { Gamertag = "Bravo", GamesPlayed = 1, Kills = 30, Deaths = 1, Goals = 1, CarrierKills = 1, Sprees = 1 }, seasonID: 1, userID: 2, gameVersionID: 6));
+        await Context.SaveChangesAsync();
+
+        var suggestions = await _service.SuggestAsync(1);
+
+        Assert.That(suggestions.Select(s => (s.Name, s.Winners.Single().Name, s.Basis)), Is.EquivalentTo(new List<(string, string, string)>
+        {
+            ("Most Goals", "Alpha", "Goals in the regular season: 9"), ("Most Carrier Kills", "Alpha", "Carrier kills in the regular season: 4"),
+            ("Most Sprees", "Alpha", "Sprees in the regular season: 3"), ("Best K/D", "Alpha", "K/D in the regular season: 3.00"),
+        }), "Bravo's one game is under half of the most played: no K/D for them");
+    }
+
+    [Test]
+    public async Task AnAward_WithMoreWinnersThanTheMost_IsRefused()
+    {
+        var request = new SeasonAwardRequestDto { Name = "Everyone", Winners = [.. Enumerable.Range(1, SeasonAwardService.MostWinners + 1).Select(i => new SeasonAwardWinnerRequestDto { UserID = i })] };
+
+        var refused = await Assert.ThrowsAsync<SeasonRefusedException>(() => _service.GiveAsync(1, request));
+
+        Assert.That(refused!.Message, Is.EqualTo($"An award has up to {SeasonAwardService.MostWinners} winners."));
+    }
 }
