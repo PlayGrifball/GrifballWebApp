@@ -187,7 +187,7 @@ public class PersonalCommandsTests
     }
 
     [Test]
-    public async Task AvailabilityShow_Should_ListTheSeasonsTimesByDay_InUtc()
+    public async Task AvailabilityShow_Should_ListTheSeasonsTimesByDay_InLeagueTime()
     {
         var season = await _context.AddSeason("Timed");
         var option = AvailabilityOption.At(DayOfWeek.Monday, new TimeOnly(18, 0));
@@ -199,7 +199,7 @@ public class PersonalCommandsTests
 
         await _handler.AvailabilityShow(stranger.Context, season.SeasonID.ToString());
 
-        Assert.That(stranger.Embed().Description, Does.StartWith("**Monday**: 18:00").And.Contain("Times are UTC."));
+        Assert.That(stranger.Embed().Description, Does.StartWith("**Monday**: 18:00").And.Contain("Times are league time (US Eastern)."));
     }
 
     [Test]
