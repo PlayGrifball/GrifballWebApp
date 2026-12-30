@@ -36,14 +36,16 @@ public class UserMergeService : IUserMergeService
     private readonly IApplicationDbContext _context;
     private readonly TimeProvider _time;
     private readonly ICurrentUserService _currentUser;
+    private readonly IDatabaseLocks? _locks;
     /// <summary>The merge in progress: every SaveChanges of it goes through this, so the audit record has all it changed.</summary>
     private MergeManifestRecorder _recorder = null!;
 
     /// <summary><paramref name="currentUser"/> is who a merge is audited as triggered by, when its options name nobody.
     /// A personal access token may merge, as its user: the audit record and Undo are the safety net.</summary>
+    /// <param name="locks">The seasons' draft locks, which a merge of a bid draft's player holds: always there in the app; none, no lock.</param>
     public UserMergeService(IApplicationDbContext context, ICurrentUserService currentUser, TimeProvider? time = null, IDatabaseLocks? locks = null)
     {
-        _ = locks;
+        _locks = locks;
         _context = context;
         _time = time ?? TimeProvider.System;
         _currentUser = currentUser;
@@ -74,6 +76,7 @@ public class UserMergeService : IUserMergeService
         // What the caller left unsaved (a claim it just added) is its own change, not the merge's: saved before the
         // merge starts recording
         await _context.SaveChangesAsync(ct);
+        var bidDrafts = await LockBidDrafts(mergeToId, mergeFromId, ct);
         _recorder = new MergeManifestRecorder(_context);
         var sourceUserName = mergeFrom.UserName;
         var targetUserName = mergeTo.UserName;
@@ -97,8 +100,8 @@ public class UserMergeService : IUserMergeService
             await TransferSignups(mergeToId, mergeFromId, ct);
 
         // What the source is worth in a bid draft, and an open bid on them: always, as their foreign key is restricted
-        foreach (var draft in await _context.BidDrafts.Include(d => d.Players).Where(d => d.Players.Any(p => p.UserID == mergeFromId)).ToListAsync(ct))
-            draft.MergePlayer(mergeFromId, mergeToId);
+        foreach (var (draft, captainUserID) in bidDrafts)
+            draft.MergePlayer(mergeFromId, mergeToId, captainUserID);
 
         // Matchmaking history and reschedule requests always move: deleting the source would otherwise take its
         // matched players (and their votes) with it, or fail on the reschedules' restricted foreign keys.
@@ -162,6 +165,31 @@ public class UserMergeService : IUserMergeService
         await _context.SaveChangesAsync(ct);
 
         await _context.CommitTransactionAsync(ct);
+    }
+
+    /// <summary>
+    /// The bid drafts the source is in, each season's draft lock held, so a bid made meanwhile isn't lost; and with each, which of the
+    /// two captains a team of it once it has started (its captains locked, or a player bought or bid on by the team).
+    /// </summary>
+    private async Task<List<(BidDraft Draft, int? CaptainUserID)>> LockBidDrafts(int mergeToId, int mergeFromId, CancellationToken ct)
+    {
+        // In one order, so two merges never wait for each other
+        var seasons = await _context.BidDrafts.AsNoTracking()
+            .Where(d => d.Players.Any(p => p.UserID == mergeFromId) || _context.SeasonSignups.Any(s => s.SeasonID == d.SeasonID && s.UserID == mergeFromId))
+            .OrderBy(d => d.SeasonID).Select(d => d.SeasonID).ToListAsync(ct);
+        foreach (var seasonID in seasons)
+            await (_locks?.LockSeasonRowAsync(seasonID, ct) ?? Task.CompletedTask);
+        // Read again under the locks, not what the caller's context had of them
+        foreach (var known in _context.ChangeTracker.Entries().Where(e => e.Entity is BidDraft or BidDraftPlayer).ToList())
+            known.State = EntityState.Detached;
+
+        var captains = await _context.Teams.AsNoTracking()
+            .Where(t => seasons.Contains(t.SeasonID) && (t.Captain.UserID == mergeToId || t.Captain.UserID == mergeFromId))
+            .Where(t => t.Season.CaptainsLocked || t.TeamPlayers.Any(p => p.WinningBid != null)
+                || _context.BidDrafts.Any(d => d.SeasonID == t.SeasonID && d.Players.Any(p => p.TeamID == t.TeamID)))
+            .Select(t => new { t.SeasonID, t.Captain.UserID }).ToListAsync(ct);
+        var drafts = await _context.BidDrafts.Include(d => d.Players).Where(d => seasons.Contains(d.SeasonID)).ToListAsync(ct);
+        return drafts.ConvertAll(d => (d, captains.Find(c => c.SeasonID == d.SeasonID)?.UserID));
     }
 
     /// <summary>The conflicts no merge rule can settle, for what the options transfer: thrown.</summary>

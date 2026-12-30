@@ -385,18 +385,25 @@ public class BidDraft : RaisesDomainEvents
             RemoveBid(userID);
     }
 
-    /// <summary>A user merge: the player's value and bid become the kept account's, unless it has its own.</summary>
+    /// <summary>
+    /// A user merge: the player's value and bid become the kept account's, unless it has its own. The money of a captain whose draft
+    /// has started stays what it was, so their value (or none) is the one kept, and no one bids on them.
+    /// </summary>
     /// <param name="captainUserID">The one of the two who captains a team of a draft that has started; null: neither.</param>
     public void MergePlayer(int fromUserID, int toUserID, int? captainUserID = null)
     {
-        _ = captainUserID;
-        if (Player(fromUserID) is not { } from)
+        var from = Player(fromUserID);
+        if (from is null && captainUserID != fromUserID)
             return;
+        var value = captainUserID is int captain ? ValueOf(captain) : ValueOf(toUserID) ?? from?.Value;
         var to = PlayerOrNew(toUserID);
-        to.Worth(to.Value ?? from.Value);
-        if (to.HighestBid is null)
-            to.TakeBidOf(from);
-        _players.Remove(from);
+        to.Worth(value);
+        if (from is not null)
+        {
+            if (to.HighestBid is null && captainUserID is null)
+                to.TakeBidOf(from);
+            _players.Remove(from);
+        }
         DropIfEmpty(toUserID);
         Raise(new BidDraftRulesChanged(this));
     }
