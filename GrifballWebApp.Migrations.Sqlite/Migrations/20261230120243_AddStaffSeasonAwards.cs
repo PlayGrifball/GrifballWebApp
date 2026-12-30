@@ -1,0 +1,317 @@
+using System;
+using Microsoft.EntityFrameworkCore.Migrations;
+
+#nullable disable
+
+namespace GrifballWebApp.Migrations.Sqlite.Migrations;
+
+/// <inheritdoc />
+public partial class _20261230120243_AddStaffSeasonAwards : Migration
+{
+    /// <inheritdoc />
+    protected override void Up(MigrationBuilder migrationBuilder)
+    {
+        migrationBuilder.Sql("""
+            DROP TRIGGER IF EXISTS "SeasonAwards_History_Update";
+            DROP TRIGGER IF EXISTS "SeasonAwards_History_Delete";
+            """);
+
+        migrationBuilder.Sql("""
+            DROP TRIGGER IF EXISTS "Seasons_History_Update";
+            DROP TRIGGER IF EXISTS "Seasons_History_Delete";
+            """);
+
+        migrationBuilder.AddColumn<DateTime>(
+            name: "AwardVotingClosedAt",
+            schema: "Event",
+            table: "SeasonsHistory",
+            type: "TEXT",
+            nullable: true);
+
+        migrationBuilder.AddColumn<DateTime>(
+            name: "AwardVotingClosesAt",
+            schema: "Event",
+            table: "SeasonsHistory",
+            type: "TEXT",
+            nullable: true);
+
+        migrationBuilder.AddColumn<DateTime>(
+            name: "AwardVotingOpenedAt",
+            schema: "Event",
+            table: "SeasonsHistory",
+            type: "TEXT",
+            nullable: true);
+
+        migrationBuilder.AddColumn<DateTime>(
+            name: "AwardVotingClosedAt",
+            schema: "Event",
+            table: "Seasons",
+            type: "TEXT",
+            nullable: true);
+
+        migrationBuilder.AddColumn<DateTime>(
+            name: "AwardVotingClosesAt",
+            schema: "Event",
+            table: "Seasons",
+            type: "TEXT",
+            nullable: true);
+
+        migrationBuilder.AddColumn<DateTime>(
+            name: "AwardVotingOpenedAt",
+            schema: "Event",
+            table: "Seasons",
+            type: "TEXT",
+            nullable: true);
+
+        migrationBuilder.AddColumn<bool>(
+            name: "GivenByStaff",
+            schema: "Event",
+            table: "SeasonAwardsHistory",
+            type: "INTEGER",
+            nullable: true);
+
+        migrationBuilder.AddColumn<bool>(
+            name: "IsDraft",
+            schema: "Event",
+            table: "SeasonAwardsHistory",
+            type: "INTEGER",
+            nullable: true);
+
+        migrationBuilder.AddColumn<bool>(
+            name: "GivenByStaff",
+            schema: "Event",
+            table: "SeasonAwards",
+            type: "INTEGER",
+            nullable: false,
+            defaultValue: false);
+
+        migrationBuilder.AddColumn<bool>(
+            name: "IsDraft",
+            schema: "Event",
+            table: "SeasonAwards",
+            type: "INTEGER",
+            nullable: false,
+            defaultValue: false);
+
+        migrationBuilder.CreateTable(
+            name: "SeasonAwardBallots",
+            schema: "Event",
+            columns: table => new
+            {
+                SeasonAwardBallotID = table.Column<int>(type: "INTEGER", nullable: false)
+                    .Annotation("Sqlite:Autoincrement", true),
+                SeasonID = table.Column<int>(type: "INTEGER", nullable: false),
+                Name = table.Column<string>(type: "TEXT", maxLength: 100, nullable: false, collation: "NOCASE"),
+                Candidates = table.Column<int>(type: "INTEGER", nullable: false),
+                Position = table.Column<int>(type: "INTEGER", nullable: false),
+                CreatedByID = table.Column<int>(type: "INTEGER", nullable: true),
+                ModifiedByID = table.Column<int>(type: "INTEGER", nullable: true),
+                CreatedAt = table.Column<DateTime>(type: "TEXT", nullable: false),
+                ModifiedAt = table.Column<DateTime>(type: "TEXT", nullable: false)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_SeasonAwardBallots", x => x.SeasonAwardBallotID);
+                table.ForeignKey(
+                    name: "FK_SeasonAwardBallots_Seasons_SeasonID",
+                    column: x => x.SeasonID,
+                    principalSchema: "Event",
+                    principalTable: "Seasons",
+                    principalColumn: "SeasonID",
+                    onDelete: ReferentialAction.Cascade);
+            });
+
+        migrationBuilder.CreateTable(
+            name: "SeasonAwardVotes",
+            schema: "Event",
+            columns: table => new
+            {
+                SeasonAwardVoteID = table.Column<int>(type: "INTEGER", nullable: false)
+                    .Annotation("Sqlite:Autoincrement", true),
+                SeasonAwardBallotID = table.Column<int>(type: "INTEGER", nullable: false),
+                VoterUserID = table.Column<int>(type: "INTEGER", nullable: false),
+                CandidateUserID = table.Column<int>(type: "INTEGER", nullable: true),
+                CandidateTeamID = table.Column<int>(type: "INTEGER", nullable: true),
+                CreatedByID = table.Column<int>(type: "INTEGER", nullable: true),
+                ModifiedByID = table.Column<int>(type: "INTEGER", nullable: true),
+                CreatedAt = table.Column<DateTime>(type: "TEXT", nullable: false),
+                ModifiedAt = table.Column<DateTime>(type: "TEXT", nullable: false)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_SeasonAwardVotes", x => x.SeasonAwardVoteID);
+                table.CheckConstraint("CK_Event_SeasonAwardVotes_PlayerOrTeam", "(CandidateUserID IS NOT NULL AND CandidateTeamID IS NULL) OR (CandidateUserID IS NULL AND CandidateTeamID IS NOT NULL)");
+                table.ForeignKey(
+                    name: "FK_SeasonAwardVotes_SeasonAwardBallots_SeasonAwardBallotID",
+                    column: x => x.SeasonAwardBallotID,
+                    principalSchema: "Event",
+                    principalTable: "SeasonAwardBallots",
+                    principalColumn: "SeasonAwardBallotID",
+                    onDelete: ReferentialAction.Cascade);
+                table.ForeignKey(
+                    name: "FK_SeasonAwardVotes_Teams_CandidateTeamID",
+                    column: x => x.CandidateTeamID,
+                    principalSchema: "Event",
+                    principalTable: "Teams",
+                    principalColumn: "TeamID");
+                table.ForeignKey(
+                    name: "FK_SeasonAwardVotes_Users_CandidateUserID",
+                    column: x => x.CandidateUserID,
+                    principalSchema: "Auth",
+                    principalTable: "Users",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Restrict);
+                table.ForeignKey(
+                    name: "FK_SeasonAwardVotes_Users_VoterUserID",
+                    column: x => x.VoterUserID,
+                    principalSchema: "Auth",
+                    principalTable: "Users",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Restrict);
+            });
+
+        migrationBuilder.CreateIndex(
+            name: "IX_SeasonAwardBallots_SeasonID_Name",
+            schema: "Event",
+            table: "SeasonAwardBallots",
+            columns: new[] { "SeasonID", "Name" },
+            unique: true);
+
+        migrationBuilder.CreateIndex(
+            name: "IX_SeasonAwardVotes_CandidateTeamID",
+            schema: "Event",
+            table: "SeasonAwardVotes",
+            column: "CandidateTeamID");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_SeasonAwardVotes_CandidateUserID",
+            schema: "Event",
+            table: "SeasonAwardVotes",
+            column: "CandidateUserID");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_SeasonAwardVotes_SeasonAwardBallotID_VoterUserID",
+            schema: "Event",
+            table: "SeasonAwardVotes",
+            columns: new[] { "SeasonAwardBallotID", "VoterUserID" },
+            unique: true);
+
+        migrationBuilder.CreateIndex(
+            name: "IX_SeasonAwardVotes_VoterUserID",
+            schema: "Event",
+            table: "SeasonAwardVotes",
+            column: "VoterUserID");
+
+        migrationBuilder.Sql("""
+            CREATE TRIGGER "SeasonAwards_History_Update" AFTER UPDATE ON "SeasonAwards" FOR EACH ROW BEGIN
+                INSERT INTO "SeasonAwardsHistory" ("CreatedAt", "CreatedByID", "GivenByStaff", "IsDraft", "ModifiedAt", "ModifiedByID", "Name", "PeriodStart", "Position", "SeasonAwardID", "SeasonID", "TeamID", "UserID", "Value", "WinnerName", "PeriodEnd") VALUES (OLD."CreatedAt", OLD."CreatedByID", OLD."GivenByStaff", OLD."IsDraft", OLD."ModifiedAt", OLD."ModifiedByID", OLD."Name", OLD."PeriodStart", OLD."Position", OLD."SeasonAwardID", OLD."SeasonID", OLD."TeamID", OLD."UserID", OLD."Value", OLD."WinnerName", rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.'));
+                UPDATE "SeasonAwards" SET "PeriodStart" = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.') WHERE rowid = NEW.rowid;
+            END;
+            CREATE TRIGGER "SeasonAwards_History_Delete" AFTER DELETE ON "SeasonAwards" FOR EACH ROW BEGIN
+                INSERT INTO "SeasonAwardsHistory" ("CreatedAt", "CreatedByID", "GivenByStaff", "IsDraft", "ModifiedAt", "ModifiedByID", "Name", "PeriodStart", "Position", "SeasonAwardID", "SeasonID", "TeamID", "UserID", "Value", "WinnerName", "PeriodEnd") VALUES (OLD."CreatedAt", OLD."CreatedByID", OLD."GivenByStaff", OLD."IsDraft", OLD."ModifiedAt", OLD."ModifiedByID", OLD."Name", OLD."PeriodStart", OLD."Position", OLD."SeasonAwardID", OLD."SeasonID", OLD."TeamID", OLD."UserID", OLD."Value", OLD."WinnerName", rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.'));
+            END;
+            """);
+
+        migrationBuilder.Sql("""
+            CREATE TRIGGER "Seasons_History_Update" AFTER UPDATE ON "Seasons" FOR EACH ROW BEGIN
+                INSERT INTO "SeasonsHistory" ("AwardVotingClosedAt", "AwardVotingClosesAt", "AwardVotingOpenedAt", "CaptainsLocked", "CreatedAt", "CreatedByID", "Division", "DraftStart", "Format", "GameVersionID", "HistoricalSourceID", "HistoricalSourceLinks", "HistoricalSourceUrl", "LeagueID", "ModifiedAt", "ModifiedByID", "PeriodStart", "PublicAt", "SeasonEnd", "SeasonID", "SeasonName", "SeasonStart", "SignupsClose", "SignupsOpen", "PeriodEnd") VALUES (OLD."AwardVotingClosedAt", OLD."AwardVotingClosesAt", OLD."AwardVotingOpenedAt", OLD."CaptainsLocked", OLD."CreatedAt", OLD."CreatedByID", OLD."Division", OLD."DraftStart", OLD."Format", OLD."GameVersionID", OLD."HistoricalSourceID", OLD."HistoricalSourceLinks", OLD."HistoricalSourceUrl", OLD."LeagueID", OLD."ModifiedAt", OLD."ModifiedByID", OLD."PeriodStart", OLD."PublicAt", OLD."SeasonEnd", OLD."SeasonID", OLD."SeasonName", OLD."SeasonStart", OLD."SignupsClose", OLD."SignupsOpen", rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.'));
+                UPDATE "Seasons" SET "PeriodStart" = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.') WHERE rowid = NEW.rowid;
+            END;
+            CREATE TRIGGER "Seasons_History_Delete" AFTER DELETE ON "Seasons" FOR EACH ROW BEGIN
+                INSERT INTO "SeasonsHistory" ("AwardVotingClosedAt", "AwardVotingClosesAt", "AwardVotingOpenedAt", "CaptainsLocked", "CreatedAt", "CreatedByID", "Division", "DraftStart", "Format", "GameVersionID", "HistoricalSourceID", "HistoricalSourceLinks", "HistoricalSourceUrl", "LeagueID", "ModifiedAt", "ModifiedByID", "PeriodStart", "PublicAt", "SeasonEnd", "SeasonID", "SeasonName", "SeasonStart", "SignupsClose", "SignupsOpen", "PeriodEnd") VALUES (OLD."AwardVotingClosedAt", OLD."AwardVotingClosesAt", OLD."AwardVotingOpenedAt", OLD."CaptainsLocked", OLD."CreatedAt", OLD."CreatedByID", OLD."Division", OLD."DraftStart", OLD."Format", OLD."GameVersionID", OLD."HistoricalSourceID", OLD."HistoricalSourceLinks", OLD."HistoricalSourceUrl", OLD."LeagueID", OLD."ModifiedAt", OLD."ModifiedByID", OLD."PeriodStart", OLD."PublicAt", OLD."SeasonEnd", OLD."SeasonID", OLD."SeasonName", OLD."SeasonStart", OLD."SignupsClose", OLD."SignupsOpen", rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.'));
+            END;
+            """);
+    }
+
+    /// <inheritdoc />
+    protected override void Down(MigrationBuilder migrationBuilder)
+    {
+        migrationBuilder.Sql("""
+            DROP TRIGGER IF EXISTS "SeasonAwards_History_Update";
+            DROP TRIGGER IF EXISTS "SeasonAwards_History_Delete";
+            """);
+
+        migrationBuilder.Sql("""
+            DROP TRIGGER IF EXISTS "Seasons_History_Update";
+            DROP TRIGGER IF EXISTS "Seasons_History_Delete";
+            """);
+
+        migrationBuilder.DropTable(
+            name: "SeasonAwardVotes",
+            schema: "Event");
+
+        migrationBuilder.DropTable(
+            name: "SeasonAwardBallots",
+            schema: "Event");
+
+        migrationBuilder.DropColumn(
+            name: "AwardVotingClosedAt",
+            schema: "Event",
+            table: "SeasonsHistory");
+
+        migrationBuilder.DropColumn(
+            name: "AwardVotingClosesAt",
+            schema: "Event",
+            table: "SeasonsHistory");
+
+        migrationBuilder.DropColumn(
+            name: "AwardVotingOpenedAt",
+            schema: "Event",
+            table: "SeasonsHistory");
+
+        migrationBuilder.DropColumn(
+            name: "AwardVotingClosedAt",
+            schema: "Event",
+            table: "Seasons");
+
+        migrationBuilder.DropColumn(
+            name: "AwardVotingClosesAt",
+            schema: "Event",
+            table: "Seasons");
+
+        migrationBuilder.DropColumn(
+            name: "AwardVotingOpenedAt",
+            schema: "Event",
+            table: "Seasons");
+
+        migrationBuilder.DropColumn(
+            name: "GivenByStaff",
+            schema: "Event",
+            table: "SeasonAwardsHistory");
+
+        migrationBuilder.DropColumn(
+            name: "IsDraft",
+            schema: "Event",
+            table: "SeasonAwardsHistory");
+
+        migrationBuilder.DropColumn(
+            name: "GivenByStaff",
+            schema: "Event",
+            table: "SeasonAwards");
+
+        migrationBuilder.DropColumn(
+            name: "IsDraft",
+            schema: "Event",
+            table: "SeasonAwards");
+
+        migrationBuilder.Sql("""
+            CREATE TRIGGER "SeasonAwards_History_Update" AFTER UPDATE ON "SeasonAwards" FOR EACH ROW BEGIN
+                INSERT INTO "SeasonAwardsHistory" ("CreatedAt", "CreatedByID", "ModifiedAt", "ModifiedByID", "Name", "PeriodStart", "Position", "SeasonAwardID", "SeasonID", "TeamID", "UserID", "Value", "WinnerName", "PeriodEnd") VALUES (OLD."CreatedAt", OLD."CreatedByID", OLD."ModifiedAt", OLD."ModifiedByID", OLD."Name", OLD."PeriodStart", OLD."Position", OLD."SeasonAwardID", OLD."SeasonID", OLD."TeamID", OLD."UserID", OLD."Value", OLD."WinnerName", rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.'));
+                UPDATE "SeasonAwards" SET "PeriodStart" = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.') WHERE rowid = NEW.rowid;
+            END;
+            CREATE TRIGGER "SeasonAwards_History_Delete" AFTER DELETE ON "SeasonAwards" FOR EACH ROW BEGIN
+                INSERT INTO "SeasonAwardsHistory" ("CreatedAt", "CreatedByID", "ModifiedAt", "ModifiedByID", "Name", "PeriodStart", "Position", "SeasonAwardID", "SeasonID", "TeamID", "UserID", "Value", "WinnerName", "PeriodEnd") VALUES (OLD."CreatedAt", OLD."CreatedByID", OLD."ModifiedAt", OLD."ModifiedByID", OLD."Name", OLD."PeriodStart", OLD."Position", OLD."SeasonAwardID", OLD."SeasonID", OLD."TeamID", OLD."UserID", OLD."Value", OLD."WinnerName", rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.'));
+            END;
+            """);
+
+        migrationBuilder.Sql("""
+            CREATE TRIGGER "Seasons_History_Update" AFTER UPDATE ON "Seasons" FOR EACH ROW BEGIN
+                INSERT INTO "SeasonsHistory" ("CaptainsLocked", "CreatedAt", "CreatedByID", "Division", "DraftStart", "Format", "GameVersionID", "HistoricalSourceID", "HistoricalSourceLinks", "HistoricalSourceUrl", "LeagueID", "ModifiedAt", "ModifiedByID", "PeriodStart", "PublicAt", "SeasonEnd", "SeasonID", "SeasonName", "SeasonStart", "SignupsClose", "SignupsOpen", "PeriodEnd") VALUES (OLD."CaptainsLocked", OLD."CreatedAt", OLD."CreatedByID", OLD."Division", OLD."DraftStart", OLD."Format", OLD."GameVersionID", OLD."HistoricalSourceID", OLD."HistoricalSourceLinks", OLD."HistoricalSourceUrl", OLD."LeagueID", OLD."ModifiedAt", OLD."ModifiedByID", OLD."PeriodStart", OLD."PublicAt", OLD."SeasonEnd", OLD."SeasonID", OLD."SeasonName", OLD."SeasonStart", OLD."SignupsClose", OLD."SignupsOpen", rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.'));
+                UPDATE "Seasons" SET "PeriodStart" = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.') WHERE rowid = NEW.rowid;
+            END;
+            CREATE TRIGGER "Seasons_History_Delete" AFTER DELETE ON "Seasons" FOR EACH ROW BEGIN
+                INSERT INTO "SeasonsHistory" ("CaptainsLocked", "CreatedAt", "CreatedByID", "Division", "DraftStart", "Format", "GameVersionID", "HistoricalSourceID", "HistoricalSourceLinks", "HistoricalSourceUrl", "LeagueID", "ModifiedAt", "ModifiedByID", "PeriodStart", "PublicAt", "SeasonEnd", "SeasonID", "SeasonName", "SeasonStart", "SignupsClose", "SignupsOpen", "PeriodEnd") VALUES (OLD."CaptainsLocked", OLD."CreatedAt", OLD."CreatedByID", OLD."Division", OLD."DraftStart", OLD."Format", OLD."GameVersionID", OLD."HistoricalSourceID", OLD."HistoricalSourceLinks", OLD."HistoricalSourceUrl", OLD."LeagueID", OLD."ModifiedAt", OLD."ModifiedByID", OLD."PeriodStart", OLD."PublicAt", OLD."SeasonEnd", OLD."SeasonID", OLD."SeasonName", OLD."SeasonStart", OLD."SignupsClose", OLD."SignupsOpen", rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.'));
+            END;
+            """);
+    }
+}
