@@ -57,6 +57,9 @@
       <span class="hud-label">Value {{ player.value }}</span>
       }
     </div>
+    @if (bidding()) {
+    <div class="stats hud-muted">{{ statLine(player) }}</div>
+    }
     <div class="highest">
       @if (player.highestBid !== null) {
       <span class="hud-num amount">{{ player.highestBid }}</span>
@@ -101,6 +104,10 @@
   </li>
   }
 </ul>
+}
+
+@if (bidding() && bidder(); as team) {
+<app-draft-helper [seasonID]="board().seasonID" [draftKey]="helperKey()" [teamID]="team.teamID" />
 }
 
 @if (board().stage === 'Waiting' && isStaff()) {

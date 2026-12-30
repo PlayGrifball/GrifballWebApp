@@ -454,6 +454,11 @@ public class TeamService
         if (season == null)
             throw new TeamServiceException("Season does not exist");
 
+        // What staff are told before locking a bid draft, in numbers; locking is allowed all the same
+        IReadOnlyList<string> warnings = [];
+        if (@lock && !season.CaptainsLocked && season.DraftType is DraftType.Bid && await _context.ReadBidDraftBoardAsync(seasonID, ct) is { } before)
+            warnings = before.Draft.CheckBeforeLocking(before.Teams, (await _context.BidDraftPoolAsync(before, ct)).Count);
+
         // Locked again while locked: a bid draft's open bids keep their time
         var changes = season.CaptainsLocked != @lock;
         season.LockCaptains(@lock);
@@ -471,7 +476,7 @@ public class TeamService
             await _context.SaveChangesAsync(ct);
         }
         await transaction.CommitAsync(ct);
-        return [];
+        return warnings;
     }
 
     public async Task<bool> AreCaptainsLocked(int seasonID, CancellationToken ct = default)

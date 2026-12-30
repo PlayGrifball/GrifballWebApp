@@ -186,8 +186,8 @@ public class CommissionerTools
         CancellationToken ct = default)
     {
         _caller.RequireRolesOf();
-        await _teams.LockCaptains(await Season(seasonID, SeasonPurpose.Upcoming, ct), locked, ct: ct);
-        return locked ? "The captains are locked." : "The captains are unlocked.";
+        var warnings = await _teams.LockCaptains(await Season(seasonID, SeasonPurpose.Upcoming, ct), locked, ct: ct);
+        return locked ? "The captains are locked." + (warnings.Count > 0 ? $" Check: {string.Join(' ', warnings)}" : "") : "The captains are unlocked.";
     }
 
     [Description("Starts working out a season's schedule recommendation (when each unscheduled match could be played, from the teams' "

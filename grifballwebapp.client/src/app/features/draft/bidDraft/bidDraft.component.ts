@@ -7,6 +7,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { RouterLink } from '@angular/router';
 import type { BidDraftDto, BidPlayerDto, BidTeamDto } from '@api/models';
 import { AccountService } from '@core/auth/account.service';
+import { DraftHelperComponent } from '../draftHelper/draftHelper.component';
 import { BidDraftStore } from './bidDraft.store';
 
 /** The time left as minutes and seconds ("1:05"), or hours too. */
@@ -24,7 +25,7 @@ export function timeLeft(ms: number): string {
  */
 @Component({
   selector: 'app-bid-draft',
-  imports: [MatButtonModule, MatFormFieldModule, MatInputModule, MatSelectModule, RouterLink],
+  imports: [DraftHelperComponent, MatButtonModule, MatFormFieldModule, MatInputModule, MatSelectModule, RouterLink],
   templateUrl: './bidDraft.component.html',
   styleUrl: './bidDraft.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -145,6 +146,25 @@ export class BidDraftComponent {
       inject(DestroyRef).onDestroy(() => clearInterval(timer));
     }
   }
+
+  /** A short line of what the player has done in the league: their career, or that there is none yet. */
+  statLine(player: BidPlayerDto): string {
+    const career = this.store.careers().get(player.personID);
+    if (!career)
+      return 'No stats yet';
+    const one = (n: number) => `${Number(n.toFixed(1))}`;
+    const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+    return [
+      plural(career.seasons, 'season'), plural(career.games, 'game'),
+      career.winPercent === null ? null : `${one(career.winPercent)}% won`,
+      career.goalsPerGame === null ? null : `${one(career.goalsPerGame)} goals a game`,
+      career.killsPerGame === null ? null : `${one(career.killsPerGame)} kills a game`,
+      career.titles > 0 ? plural(career.titles, 'title') : null,
+    ].filter(part => part !== null).join(' · ');
+  }
+
+  /** The draft helper reads again when a player is sold, not with each bid. */
+  readonly helperKey = computed(() => this.board().teams.map(t => `${t.teamID}:${t.spent}`).join(','));
 
   /** How long the player's highest bid still has to stand. */
   left(player: BidPlayerDto): string {

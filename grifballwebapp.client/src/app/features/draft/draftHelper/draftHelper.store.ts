@@ -31,12 +31,12 @@ export class DraftHelperStore {
   private readonly help = resourceView(rxResource({
     params: () => {
       const seasonID = this.seasonID.value();
-      return seasonID === undefined ? undefined : { seasonID, draftKey: this.draftKey.value() };
+      return seasonID === undefined ? undefined : { seasonID, draftKey: this.draftKey.value(), teamID: this.teamID.value() };
     },
-    stream: ({ params: { seasonID } }) => forkJoin({
+    stream: ({ params: { seasonID, teamID } }) => forkJoin({
       // Each part on its own: no pool is an empty one; no team to suggest picks for is a 404, the pool all the same
       pool: this.api.getDraftPoolDetails({ seasonID }).pipe(catchError(() => of([] as DraftPoolPlayer[]))),
-      suggestions: this.api.getDraftSuggestions({ seasonID }).pipe(catchError(() => of(null))),
+      suggestions: this.api.getDraftSuggestions({ seasonID, teamID }).pipe(catchError(() => of(null))),
     }).pipe(tap(help => this.last.set({ seasonID, help }))),
   }), null);
   /** What is shown: the last answer, for the season shown (another season starts over). */

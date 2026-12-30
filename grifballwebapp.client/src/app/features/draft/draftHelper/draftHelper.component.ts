@@ -32,6 +32,7 @@ export class DraftHelperComponent {
   constructor() {
     this.store.seasonID.use(this.seasonID);
     this.store.draftKey.use(this.draftKey);
+    this.store.teamID.use(this.teamID);
   }
 
   /** "Mon 20:00, Tue 21:30": the timeslots in league time, as the season offers them. */

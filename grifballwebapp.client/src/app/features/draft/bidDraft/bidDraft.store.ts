@@ -4,6 +4,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import type { BidDraftDto, BidTeamDto, DraftCareer, DraftLiveDto, PlayerValueDto } from '@api/models';
 import { BidDraftService } from '@api/services/bid-draft.service';
+import { TeamsService } from '@api/services/teams.service';
 import { liveData } from '@core/live/liveReload';
 import { LiveTopics } from '@core/live/liveTopics';
 import { AppLog } from '@core/telemetry/appLog';
@@ -17,6 +18,7 @@ import { catchError, EMPTY, type Observable, Subject, switchMap } from 'rxjs';
 @Injectable()
 export class BidDraftStore {
   private readonly api = inject(BidDraftService);
+  private readonly teamsApi = inject(TeamsService);
   private readonly snackBar = inject(MatSnackBar);
   private readonly log = inject(AppLog);
   private readonly destroyRef = inject(DestroyRef);
@@ -30,7 +32,10 @@ export class BidDraftStore {
   private readonly _clockAhead = signal(0);
   readonly clockAhead = this._clockAhead.asReadonly();
   /** The players' careers, by player: loaded once with the board, not with each change pushed. */
-  readonly careers = signal(new Map<number, DraftCareer | null>()).asReadonly();
+  private readonly _careers = signal(new Map<number, DraftCareer | null>());
+  readonly careers = this._careers.asReadonly();
+  /** The season whose careers were asked for. */
+  private careersOf = 0;
   /** Each captain's money, by their team. */
   readonly teams = computed(() => new Map<number, BidTeamDto>((this._board()?.teams ?? []).map(t => [t.teamID, t])));
   /** The players are up for bids. */
@@ -67,12 +72,28 @@ export class BidDraftStore {
   open(seasonID: number): void {
     this.seasonID.set(seasonID);
     this._board.set(null);
+    this._careers.set(new Map());
+    this.careersOf = 0;
     if (seasonID > 0)
       this.reloads.next();
   }
 
+  /** The players' careers, once for the season, when its board first comes: they don't change with each bid. */
+  private loadCareers(board: BidDraftDto | null | undefined): void {
+    const seasonID = this.seasonID();
+    if (!board || this.careersOf === seasonID)
+      return;
+    this.careersOf = seasonID;
+    this.teamsApi.getDraftPoolDetails({ seasonID }).pipe(catchError(() => EMPTY), takeUntilDestroyed(this.destroyRef))
+      .subscribe(pool => {
+        if (this.seasonID() === seasonID)
+          this._careers.set(new Map(pool.map(p => [p.userID, p.career])));
+      });
+  }
+
   /** A season drafted in turns has no board (the API's 204, or no bids with the draft). */
   private show(board: BidDraftDto | null | undefined): void {
+    this.loadCareers(board);
     if (board)
       this._clockAhead.set(new Date(board.now).getTime() - Date.now());
     this._board.set(board ?? null);

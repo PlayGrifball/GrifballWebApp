@@ -328,7 +328,19 @@ public class BidDraft : RaisesDomainEvents
     /// team) than places the teams have to fill, captains with no value. Nothing: all fits. Locking is allowed all the same.
     /// </summary>
     public IReadOnlyList<string> CheckBeforeLocking(IReadOnlyCollection<Team> teams, int playersLeft)
-        => [];
+    {
+        ArgumentNullException.ThrowIfNull(teams);
+        List<string> lines = [];
+        var places = teams.Sum(t => MoneyOf(t).PlacesLeft);
+        if (teams.Count == 0)
+            lines.Add("There are no captains yet.");
+        else if (playersLeft < places)
+            lines.Add($"{playersLeft} {(playersLeft == 1 ? "player" : "players")} for {places} {(places == 1 ? "place" : "places")}.");
+        var noValue = teams.Count(t => CaptainOf(t) is { } captain && ValueOf(captain.UserID) is null);
+        if (noValue > 0)
+            lines.Add($"{noValue} {(noValue == 1 ? "captain has" : "captains have")} no value.");
+        return lines;
+    }
 
     private BidDraftResult Ended(bool ended)
     {
