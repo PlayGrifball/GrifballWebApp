@@ -69,9 +69,9 @@ public static class BidDraftQueries
 
     /// <summary>
     /// Ends the bidding of a draft under way when no one can bid any more (<see cref="BidDraft.EndIfNoOneCanBid"/>): after each change
-    /// that may leave it so, before it is saved. Nothing for a season drafted in turns.
+    /// that may leave it so, before it is saved. A change that takes a pick away may put the players up again instead, when they
+    /// weren't before it (<paramref name="wasBidding"/> false). Nothing for a season drafted in turns.
     /// </summary>
-    /// <param name="wasBidding">Whether the players were up before the change: one that takes a pick away may put them up again.</param>
     public static async Task EndIfNoOneCanBidAsync(this IApplicationDbContext context, BidDraftBoard? board, bool wasBidding = true, CancellationToken ct = default)
     {
         if (board is { CaptainsLocked: true })

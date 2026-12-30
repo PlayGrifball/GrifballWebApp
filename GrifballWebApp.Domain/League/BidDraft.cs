@@ -387,9 +387,9 @@ public class BidDraft : RaisesDomainEvents
 
     /// <summary>
     /// A user merge: the player's value and bid become the kept account's, unless it has its own. The money of a captain whose draft
-    /// has started stays what it was, so their value (or none) is the one kept, and no one bids on them.
+    /// has started stays what it was, so their value (or none) is the one kept, and no one bids on them: <paramref name="captainUserID"/>, the
+    /// one of the two who captains a team of a draft that has started (null: neither).
     /// </summary>
-    /// <param name="captainUserID">The one of the two who captains a team of a draft that has started; null: neither.</param>
     public void MergePlayer(int fromUserID, int toUserID, int? captainUserID = null)
     {
         var from = Player(fromUserID);

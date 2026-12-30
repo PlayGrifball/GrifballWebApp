@@ -49,7 +49,7 @@ public static class DraftOutbox
     public static Task EnqueuePostAsync(this IOutbox outbox, int seasonId, string content, CancellationToken ct)
         => outbox.EnqueueAsync(Post, new DraftPostPayload(seasonId, content), Group(seasonId), ct);
 
-    /// <param name="ended">The bidding of a bid draft ended, or opened again, with the change, which says what comes next (as in the two below).</param>
+    // ended, here and in the two below: the bidding of a bid draft ended, or opened again, with the change, which says what comes next
     public static async Task EnqueuePlayerAddedAsync(this IOutbox outbox, GrifballContext context, TeamService teams, AddPlayerToTeamRequestDto dto, DraftHelperService? helper, CancellationToken ct, int? winningBid = null, bool ended = false)
     {
         await outbox.EnqueuePostAsync(dto.SeasonID, $"{await Name(context, dto.PersonID, ct)} has been added to {await Name(context, dto.CaptainID, ct)}'s team{(winningBid is int price ? $" for {price}" : "")}", ct);

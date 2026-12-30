@@ -14,7 +14,7 @@ public class EventOrganizerService
     private readonly TimeProvider _time;
     private readonly IDatabaseLocks? _locks;
 
-    /// <param name="locks">The seasons' draft locks, which a copy of teams over a season's holds: always there in the app; none, no lock.</param>
+    /// <summary><paramref name="locks"/> are the seasons' draft locks, which a copy of teams over a season's holds: always there in the app; none, no lock.</summary>
     public EventOrganizerService(IApplicationDbContext context, TimeProvider? time = null, IDatabaseLocks? locks = null)
     {
         _locks = locks;

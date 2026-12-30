@@ -110,9 +110,7 @@ public class TeamService
             if (isAlreadyOnTeam)
                 throw new TeamServiceException("Player is already on a team");
 
-            // A bid draft paused with a bid on them open: no one buys a captain
-            if (await _context.BidDraftBoardAsync(dto.SeasonID, ct) is { } bids)
-                bids.Draft.RemoveBid(dto.PersonID);
+            await RemoveBidOn(dto.SeasonID, dto.PersonID, ct);
 
             // The name the signup asked for, else "<name>'s Team"; either way unique in the season (a unique index)
             var teamName = signup.TeamNameAtDraft(await PersonName(dto.PersonID, ct));
@@ -150,6 +148,13 @@ public class TeamService
 
         // The pages watching the draft hear of it once committed (TeamFormed, TeamCaptainChanged: LiveUpdatesHandler)
         return resortOnly ? null : team.TeamName;
+    }
+
+    /// <summary>A bid draft paused with a bid on a player who becomes a captain: the bid goes, as no one buys a captain.</summary>
+    private async Task RemoveBidOn(int seasonID, int userID, CancellationToken ct)
+    {
+        if (await _context.BidDraftBoardAsync(seasonID, ct) is { } bids)
+            bids.Draft.RemoveBid(userID);
     }
 
     public async Task RemoveCaptain(RemoveCaptainDto dto, CancellationToken ct = default)

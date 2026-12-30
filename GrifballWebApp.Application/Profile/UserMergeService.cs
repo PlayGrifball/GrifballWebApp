@@ -41,8 +41,8 @@ public class UserMergeService : IUserMergeService
     private MergeManifestRecorder _recorder = null!;
 
     /// <summary><paramref name="currentUser"/> is who a merge is audited as triggered by, when its options name nobody.
-    /// A personal access token may merge, as its user: the audit record and Undo are the safety net.</summary>
-    /// <param name="locks">The seasons' draft locks, which a merge of a bid draft's player holds: always there in the app; none, no lock.</param>
+    /// A personal access token may merge, as its user: the audit record and Undo are the safety net. <paramref name="locks"/> are
+    /// the seasons' draft locks, which a merge of a bid draft's player holds: always there in the app; none, no lock.</summary>
     public UserMergeService(IApplicationDbContext context, ICurrentUserService currentUser, TimeProvider? time = null, IDatabaseLocks? locks = null)
     {
         _locks = locks;
