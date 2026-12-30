@@ -1,5 +1,6 @@
 using DiscordInterface.Generated;
 using GrifballWebApp.Application;
+using GrifballWebApp.Application.Extensions;
 using GrifballWebApp.Application.Seasons;
 using GrifballWebApp.Domain.League;
 using GrifballWebApp.Infrastructure.Discord;

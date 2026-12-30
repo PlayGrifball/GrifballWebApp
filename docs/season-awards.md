@@ -24,7 +24,7 @@ neither a player nor a team or is listed twice, a team of another season, and a 
 | Where | What |
 | --- | --- |
 | Site | `/seasonAwardsEdit/:seasonID` in the Commissioner area, linked from the season editor and the dashboard; published awards on the season page and the winners' profiles; staff see drafts on the season page |
-| Discord | `/admin awards list\|give\|remove\|publish\|withdraw`; publishing posts the awards in the events channel (once, for a public season) |
+| Discord | `/admin awards list\|give\|remove\|publish\|withdraw\|vote-add\|vote-remove\|open\|closing\|close`; publishing posts the awards in the events channel (once, for a public season) |
 | Agents | `get_season_awards`, `suggest_season_awards`, `give_season_award`, `change_season_award`, `remove_season_award`, `publish_season_awards`, `withdraw_season_awards` |
 | Audit log | "Season awards changed" for every change, "Season awards published" when staff publish |
 | Live | `staff:awards` (the editor), and the season's and the winners' topics |

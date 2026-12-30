@@ -1,7 +1,9 @@
 using DiscordInterface.Generated;
 using GrifballWebApp.Application;
+using GrifballWebApp.Application.Extensions;
 using DiscordInterfaces;
 using GrifballWebApp.Application.Seasons;
+using GrifballWebApp.Domain.League;
 using GrifballWebApp.Infrastructure.Discord;
 using GrifballWebApp.Server.Extensions;
 
@@ -19,13 +21,17 @@ public class AwardCommandsHandler
     private readonly DiscordCaller _caller;
     private readonly CommandLookups _lookups;
     private readonly SeasonAwardService _awards;
+    private readonly SeasonAwardVotingService _voting;
+    private readonly TimeProvider _time;
     private readonly UrlService _urls;
 
-    public AwardCommandsHandler(DiscordCaller caller, CommandLookups lookups, SeasonAwardService awards, UrlService urls)
+    public AwardCommandsHandler(DiscordCaller caller, CommandLookups lookups, SeasonAwardService awards, SeasonAwardVotingService voting, UrlService urls, TimeProvider? time = null)
     {
         _caller = caller;
         _lookups = lookups;
         _awards = awards;
+        _voting = voting;
+        _time = time ?? TimeProvider.System;
         _urls = urls;
     }
 
@@ -47,7 +53,9 @@ public class AwardCommandsHandler
         var awards = await _awards.GetAsync(id);
         var suggestions = await _awards.SuggestAsync(id);
         var lines = awards.Select(a => $"{(a.IsPublished ? "" : "**Draft** · ")}**{a.Name}**{(a.GivenByStaff ? "" : " (archive)")}: {string.Join(", ", a.Winners.Select(w => w.Name))}").ToList();
-        var embed = CommandReplies.Embed("Season awards", EditorUrl(id), CommandReplies.Lines(lines, "No awards yet."));
+        var voting = await _voting.GetAsync(id);
+        var head = VotingState(voting);
+        var embed = CommandReplies.Embed("Season awards", EditorUrl(id), CommandReplies.Lines(lines, "No awards yet.", head: head is null ? "" : head + "\n\n"));
         if (suggestions.Count > 0)
             embed = embed.WithFields([new NetCord.Rest.EmbedFieldProperties
             {
@@ -55,6 +63,20 @@ public class AwardCommandsHandler
                 Value = CommandReplies.FieldLines([.. suggestions.Select(s => $"**{s.Name}** ({s.Basis}): {string.Join(", ", s.Winners.Select(w => w.Name))}")], "None."),
             }]);
         await context.Reply(embed);
+    }
+
+    /// <summary>Where the voting is, for staff: the awards on the ballot and when it closes (no count is ever shown); null when nothing is set up.</summary>
+    private static string? VotingState(AwardVotingDto voting)
+    {
+        if (voting.Awards.Count == 0)
+            return null;
+        var names = string.Join(", ", voting.Awards.Select(a => $"{a.Name} ({(a.Candidates is AwardCandidates.Player ? "player" : "team")})"));
+        return voting.Stage switch
+        {
+            AwardVotingStage.NotOpened => $"**Voting** not open yet: {names}.",
+            AwardVotingStage.Open => $"**Voting** is open until {voting.ClosesAt!.Value.DiscordTimeEmbed()}: {names}.",
+            _ => $"**Voting** is closed: {names}.",
+        };
     }
 
     /// <summary>Gives an award as a draft. Each winner is a player's gamertag or a team's name (of the season); the value goes with each.</summary>
@@ -112,5 +134,54 @@ public class AwardCommandsHandler
             return;
         var taken = await _awards.WithdrawAsync(id, name is null ? null : [name]);
         await context.Reply(taken.Count == 0 ? "No published award was left to take back." : $"Back to drafts: {string.Join(", ", taken)}.");
+    }
+
+    /// <summary>Puts an award to the season's players' vote, before voting opens: who can win it, a player or a team.</summary>
+    public async Task BallotAdd(IDiscordInteractionContext context, string? season, string name, string winner)
+    {
+        if (await Season(context, season) is not int id)
+            return;
+        if (!Enum.TryParse<AwardCandidates>(winner.Trim(), ignoreCase: true, out var kind))
+        {
+            await context.Reply("Say who can win it: Player or Team.");
+            return;
+        }
+        await _voting.SetUpAsync(id, new SetUpAwardVoteRequestDto { Name = name, Candidates = kind });
+        await context.Reply($"The award {name.Trim()} is on the ballot: /admin awards open opens the voting. {EditorUrl(id)}");
+    }
+
+    public async Task BallotRemove(IDiscordInteractionContext context, string? season, string name)
+    {
+        if (await Season(context, season) is not int id)
+            return;
+        await _voting.RemoveAsync(id, name);
+        await context.Reply($"The award {name.Trim()} is off the ballot.");
+    }
+
+    /// <summary>Opens the voting until <paramref name="hours"/> from now (the events channel hears of it).</summary>
+    public async Task Open(IDiscordInteractionContext context, string? season, int hours)
+    {
+        if (await Season(context, season) is not int id)
+            return;
+        await _voting.OpenAsync(id, _time.GetUtcNow().UtcDateTime.AddHours(hours));
+        await context.Reply($"Voting is open for {hours} hours. /admin awards close counts it early.");
+    }
+
+    /// <summary>Moves the closing time of open voting to <paramref name="hours"/> from now.</summary>
+    public async Task Closing(IDiscordInteractionContext context, string? season, int hours)
+    {
+        if (await Season(context, season) is not int id)
+            return;
+        await _voting.ChangeCloseAsync(id, _time.GetUtcNow().UtcDateTime.AddHours(hours));
+        await context.Reply($"Voting now closes in {hours} hours.");
+    }
+
+    /// <summary>Closes open voting now and counts it: the winners are drafts for /admin awards publish. No count is shown.</summary>
+    public async Task Close(IDiscordInteractionContext context, string? season)
+    {
+        if (await Season(context, season) is not int id)
+            return;
+        await _voting.CloseAsync(id);
+        await context.Reply("Voting is closed and counted: the winners are drafts, /admin awards publish shows them.");
     }
 }
