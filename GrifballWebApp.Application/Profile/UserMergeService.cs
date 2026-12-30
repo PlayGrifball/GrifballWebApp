@@ -169,7 +169,7 @@ public class UserMergeService : IUserMergeService
 
     /// <summary>
     /// The bid drafts the source is in, each season's draft lock held, so a bid made meanwhile isn't lost; and with each, which of the
-    /// two captains a team of it once it has started (its captains locked, or a player bought or bid on by the team).
+    /// two captains a team of it once it has started (its captains locked, or a player bought or bid on).
     /// </summary>
     private async Task<List<(BidDraft Draft, int? CaptainUserID)>> LockBidDrafts(int mergeToId, int mergeFromId, CancellationToken ct)
     {
@@ -185,8 +185,8 @@ public class UserMergeService : IUserMergeService
 
         var captains = await _context.Teams.AsNoTracking()
             .Where(t => seasons.Contains(t.SeasonID) && (t.Captain.UserID == mergeToId || t.Captain.UserID == mergeFromId))
-            .Where(t => t.Season.CaptainsLocked || t.TeamPlayers.Any(p => p.WinningBid != null)
-                || _context.BidDrafts.Any(d => d.SeasonID == t.SeasonID && d.Players.Any(p => p.TeamID == t.TeamID)))
+            .Where(t => t.Season.CaptainsLocked || _context.Teams.Any(o => o.SeasonID == t.SeasonID && o.TeamPlayers.Any(p => p.WinningBid != null))
+                || _context.BidDrafts.Any(d => d.SeasonID == t.SeasonID && d.Players.Any(p => p.HighestBid != null)))
             .Select(t => new { t.SeasonID, t.Captain.UserID }).ToListAsync(ct);
         var drafts = await _context.BidDrafts.Include(d => d.Players).Where(d => seasons.Contains(d.SeasonID)).ToListAsync(ct);
         return drafts.ConvertAll(d => (d, captains.Find(c => c.SeasonID == d.SeasonID)?.UserID));
