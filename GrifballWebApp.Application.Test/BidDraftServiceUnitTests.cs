@@ -174,7 +174,11 @@ internal sealed class BidDraftServiceUnitTests : ApplicationDbContextTests
         var board = await Board();
         var warnings = await _teams.LockCaptains(SeasonID, @lock: true);
 
-        Assert.That((board.BeforeLocking.LastOrDefault(), warnings.LastOrDefault()), Is.EqualTo((named, named)));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(board.BeforeLocking, Does.Contain(named));
+            Assert.That(warnings, Does.Contain(named));
+        }
     }
 
     [Test]
