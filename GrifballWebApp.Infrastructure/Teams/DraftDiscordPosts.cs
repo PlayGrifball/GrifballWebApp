@@ -32,7 +32,11 @@ public sealed class DraftDiscordPosts(GrifballContext context, IOutbox outbox, T
             }, helper, cancellationToken, domainEvent.WinningBid, ended: EndsTheBidding(commit, seasonID));
         // Sold, placed or picked: their message (if a bid ever made one) says so
         if (await IsPublic(seasonID, cancellationToken) && await context.Seasons.AnyAsync(s => s.SeasonID == seasonID && s.DraftType == DraftType.Bid, cancellationToken))
+        {
             await outbox.EnqueueBidAsync(seasonID, domainEvent.UserID, cancellationToken);
+            // A captain told they were outbid on them has that message set right
+            await outbox.EnqueueEndedAsync(context, seasonID, domainEvent.UserID, cancellationToken);
+        }
     }
 
     /// <summary>The bidding ended, or opened again, in the same change, which says what comes next itself.</summary>
@@ -41,14 +45,19 @@ public sealed class DraftDiscordPosts(GrifballContext context, IOutbox outbox, T
 
     public async Task Handle(BidPlaced domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken)
     {
-        if (await IsPublic(domainEvent.Draft.SeasonID, cancellationToken))
-            await outbox.EnqueueBidAsync(domainEvent.Draft.SeasonID, domainEvent.UserID, cancellationToken);
+        if (!await IsPublic(domainEvent.Draft.SeasonID, cancellationToken))
+            return;
+        await outbox.EnqueueBidAsync(domainEvent.Draft.SeasonID, domainEvent.UserID, cancellationToken);
+        // The captain whose team lost the lead is told in private, and one told earlier who leads again has it set right
+        await outbox.EnqueueAsync(context, domainEvent.Draft.SeasonID, domainEvent.UserID, domainEvent.PreviousTeamID, domainEvent.Team.TeamID, cancellationToken);
     }
 
     public async Task Handle(BidRemoved domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken)
     {
-        if (await IsPublic(domainEvent.Draft.SeasonID, cancellationToken))
-            await outbox.EnqueueBidAsync(domainEvent.Draft.SeasonID, domainEvent.UserID, cancellationToken);
+        if (!await IsPublic(domainEvent.Draft.SeasonID, cancellationToken))
+            return;
+        await outbox.EnqueueBidAsync(domainEvent.Draft.SeasonID, domainEvent.UserID, cancellationToken);
+        await outbox.EnqueueEndedAsync(context, domainEvent.Draft.SeasonID, domainEvent.UserID, cancellationToken);
     }
 
     public async Task Handle(BiddingEndedChanged domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken)

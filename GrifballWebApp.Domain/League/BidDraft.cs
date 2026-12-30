@@ -236,7 +236,7 @@ public class BidDraft : RaisesDomainEvents
         if (amount > money.HighestNextBid)
             return BidDraftResult.NotEnoughMoney;
         PlayerOrNew(userID).BidOn(team.TeamID, amount, now.AddSeconds(BidSeconds));
-        Raise(new BidPlaced(this, team, userID, amount, byUserID));
+        Raise(new BidPlaced(this, team, userID, amount, byUserID, open?.TeamID));
         return BidDraftResult.Done;
     }
 

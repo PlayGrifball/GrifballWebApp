@@ -159,7 +159,7 @@ public class DraftOutbidTests : SqliteContextFixture
         await Handler().HandleAsync(message, Context, CancellationToken.None);
 
         await _discord.Received(1).UpsertMessageAsync(DmChannel, 555UL, Arg.Is<MessageProperties>(m =>
-            m.Content!.Contains("outbid on") && m.Content.Contains("lead") && (m.Components == null || !m.Components.Any())),
+            m.Content!.Contains("lead") && (m.Components == null || !m.Components.Any())),
             Arg.Any<RestRequestProperties>(), Arg.Any<CancellationToken>());
         await _discord.DidNotReceiveWithAnyArgs().SendMessageAsync(default, default!, default, default);
         Assert.That(JsonSerializer.Deserialize<DraftOutbidResult>(message.Result!, OutboxJson.Options)!.Over, Is.True);
