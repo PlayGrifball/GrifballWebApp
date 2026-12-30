@@ -2,7 +2,8 @@
 // (the paths below are fixtures for the parser; no migration is made here)
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { isEmpty, methodBody, newMigrations, parseStatus, summary } from '../add-migration.mjs';
+import { escapeAnnotation, isEmpty, methodBody, newMigrations, parseStatus, summary } from '../add-migration.mjs';
+import { Refused, verify } from '../add-migration-commit.mjs';
 
 const empty = `namespace X;
 public partial class Foo : Migration
@@ -69,4 +70,21 @@ test('summary: the files, the removed ones, each project\'s Up body', () => {
   assert.match(text, /earlier migration[\s\S]*- `old\.cs`/);
   assert.match(text, /### Sqlite: Up\n\n```csharp\nx\(\);\n```/);
   assert.match(text, /### Postgres: Up[\s\S]*\/\/ \(empty\)/);
+});
+
+test('escapeAnnotation: newlines and percent signs, so an annotation stays one line', () => {
+  assert.equal(escapeAnnotation('a\nb\r100%'), 'a%0Ab%0D100%25');
+});
+
+test('verify: only the new migration, its Designer and the snapshot, nothing master has, nothing odd', () => {
+  const dir = p => `GrifballWebApp.Migrations.${p}/Migrations`;
+  const good = ['SqlServer', 'Postgres', 'Sqlite'].flatMap(p => ['20261230101010_AddUrl.cs', '20261230101010_AddUrl.Designer.cs', 'GrifballContextModelSnapshot.cs']
+    .map(f => ({ path: `${dir(p)}/${f}`, size: 100, regular: true })));
+  const master = new Map(['SqlServer', 'Postgres', 'Sqlite'].map(p => [p, new Set(['20250101000000_Initial.cs', 'GrifballContextModelSnapshot.cs'])]));
+  const args = (over = {}) => ({ files: good, deleted: [], master, name: 'AddUrl', ...over });
+  assert.doesNotThrow(() => verify(args()));
+  assert.throws(() => verify(args({ deleted: [`${dir('Sqlite')}/20250101000000_Initial.cs`] })), Refused);
+  assert.throws(() => verify(args({ files: [...good.slice(1), { path: `${dir('SqlServer')}/20250101000000_Initial.cs`, size: 1, regular: true }] })), /default branch has it already/);
+  assert.throws(() => verify(args({ files: good.map((f, i) => (i === 0 ? { ...f, regular: false } : f)) })), /not a regular file/);
+  assert.throws(() => verify(args({ files: good.map((f, i) => (i === 2 ? { ...f, size: 9e6 } : f)) })), /more than a migration file has/);
 });

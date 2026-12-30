@@ -954,6 +954,8 @@ broken "the chart release reading an output publish doesn't declare" helm-chart.
 broken "the migration build able to write the repository" add-migration.yml '.jobs.make.permissions.contents = "write"' \
   "add-migration: only the commit job"
 broken "the migration commit without its changed check" add-migration.yml 'del(.jobs.commit.if)' "add-migration: only the commit job"
+# shellcheck disable=SC2016 # a workflow expression in a yq edit
+broken "the migration commit's scripts from the branch" add-migration.yml '(.jobs.commit.steps[] | select(.uses // "" | test("checkout")) | .with.ref) = "${{ github.workflow_sha }}"' "add-migration: only the commit job"
 
 # historical-archive-regressions.sh: a check that passed on the base and fails on the head is a regression; the known
 # gaps (failing on both sides), a check the change adds that fails, and one it removes are not.

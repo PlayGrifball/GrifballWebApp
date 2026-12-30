@@ -6,10 +6,12 @@
 # BRANCH, DEFAULT_BRANCH, NAME (the migration), REPLACE (true|false).
 #
 # Refuses master, a tag, a name that isn't PascalCase or is already a migration, a branch that doesn't have master's
-# latest migrations, and (without REPLACE) a branch that already has a migration of its own: a pull request adds at most
-# one per project (check-one-migration.sh). With REPLACE the branch's own migrations (files added since the merge base)
-# are deleted and each GrifballContextModelSnapshot.cs is put back to the base's, so the new migration is made on top of
-# master's. Migrations the base has are never touched.
+# latest migrations, a branch with migrations its own commits didn't add (they came in by merging another unmerged
+# branch: replacing would delete that pull request's migration), and (without REPLACE) a branch that already has a
+# migration of its own: a pull request adds at most one per project (check-one-migration.sh). With REPLACE the branch's own
+# migrations (files its own commits added since the merge base) are deleted and each GrifballContextModelSnapshot.cs is put
+# back to the base's, so the new migration is made on top of master's. Hand edits to the removed migrations' Up and Down are
+# lost with them. Migrations the base has are never touched.
 set -euo pipefail
 
 base=${1:-origin/master}
@@ -17,8 +19,13 @@ projects=(SqlServer Postgres Sqlite)
 dirs=()
 for p in "${projects[@]}"; do dirs+=("GrifballWebApp.Migrations.$p/Migrations"); done
 
+# An annotation ends at a newline: escape them (and %) as the runner expects
 fail() {
-  echo "::error title=$1::$2" >&2
+  local message=$2 cr=$'\r' lf=$'\n'
+  message=${message//%/%25}
+  message=${message//"$cr"/%0D}
+  message=${message//"$lf"/%0A}
+  echo "::error title=$1::$message" >&2
   exit 1
 }
 
@@ -32,20 +39,34 @@ if [[ -n "$behind" ]]; then
   fail "The branch is behind master" "$base has migration changes this branch lacks (e.g. ${behind%%$'\n'*}). Merge master into the branch first (git merge origin/master), then run this again."
 fi
 
-# The branch's own migrations: .cs files (Designer included, not the snapshot) added since the merge base
+# Migrations on the branch that master doesn't have (.cs files, Designer included, not the snapshot): added since the merge
+# base. The branch's own are those its own commits added (first parent line, no merges); the rest came in by merging
+# another unmerged branch.
+migration_files() {
+  grep -E '\.cs$' | grep -v 'ModelSnapshot\.cs$' | sort -u || true
+}
+mapfile -t added < <(git diff --no-renames --diff-filter=A --name-only "$base...HEAD" -- "${dirs[@]}" | migration_files)
+mapfile -t by_branch < <(git log --first-parent --no-merges --no-renames --diff-filter=A --name-only --format= "$base..HEAD" -- "${dirs[@]}" | migration_files)
 own=()
-while IFS= read -r path; do
-  [[ "$path" == *.cs && "$path" != *ModelSnapshot.cs ]] && own+=("$path")
-done < <(git diff --no-renames --diff-filter=A --name-only "$base...HEAD" -- "${dirs[@]}")
+foreign=()
+for path in "${added[@]}"; do
+  [[ -n "$path" ]] || continue
+  if printf '%s\n' "${by_branch[@]}" | grep -qxF -- "$path"; then own+=("$path"); else foreign+=("$path"); fi
+done
+
+if [[ ${#foreign[@]} -gt 0 ]]; then
+  printf '  %s\n' "${foreign[@]}" >&2
+  fail "Migrations from another branch" "The branch has the migration files above, but its own commits did not add them: they came in by merging another branch that is not on $base. A pull request adds at most one migration per project, so wait until that pull request is merged (then merge $base into this branch), or take its merge out. Nothing was changed."
+fi
 
 if [[ ${#own[@]} -gt 0 && "${REPLACE:-false}" != "true" ]]; then
   printf '  %s\n' "${own[@]}" >&2
-  fail "The branch already has a migration" "The branch already adds the migration(s) above, and a pull request adds at most one per project. Put the change in that migration (edit it, or change its Up and Down), or run this again with \"replace\" ticked to remove it and make a new one."
+  fail "The branch already has a migration" "The branch already adds the migration(s) above, and a pull request adds at most one per project. Put the change in that migration (edit it, or change its Up and Down), or run this again with \"replace\" ticked to remove it and make a new one (its hand edits are lost)."
 fi
 
 if [[ "${REPLACE:-false}" == "true" ]]; then
   if [[ ${#own[@]} -gt 0 ]]; then
-    echo "Removing the branch's own migration files:"
+    echo "Removing the branch's own migration files (hand edits to their Up and Down go with them):"
     printf '  %s\n' "${own[@]}"
     rm -f -- "${own[@]}"
   else

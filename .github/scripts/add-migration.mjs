@@ -10,32 +10,33 @@ import { execFileSync } from 'node:child_process';
 import { appendFileSync, copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { blanked } from './check-migrations.mjs';
 
 export const PROVIDERS = ['SqlServer', 'Postgres', 'Sqlite'];
 export const migrationsDir = provider => `GrifballWebApp.Migrations.${provider}/Migrations`;
 const SUMMARY_LIMIT = 20000; // characters of one Up body in the summary (GitHub caps a step's summary at 1 MiB)
 
-/** The text between the braces of `protected override void <method>(MigrationBuilder migrationBuilder)`, or null. */
+/** The text between the braces of `protected override void <method>(MigrationBuilder migrationBuilder)`, or null. Found in
+ * the code with its comments and literals blanked (the tokenizer of check-migrations.mjs), so a brace in a string can't end it. */
 export function methodBody(source, method) {
-  const head = new RegExp(`void\\s+${method}\\s*\\(\\s*MigrationBuilder\\s+\\w+\\s*\\)\\s*\\{`).exec(source);
+  const code = blanked(source);
+  const head = new RegExp(`void\\s+${method}\\s*\\(\\s*MigrationBuilder\\s+\\w+\\s*\\)\\s*\\{`).exec(code);
   if (!head) return null;
   let depth = 1;
-  let inString = false;
   const start = head.index + head[0].length;
-  for (let i = start; i < source.length; i++) {
-    const c = source[i];
-    if (inString) {
-      if (c === '\\' && !source.startsWith('@"', i - 1)) i++;
-      else if (c === '"') inString = false;
-    } else if (c === '"') inString = true;
-    else if (c === '{') depth++;
-    else if (c === '}' && --depth === 0) return source.slice(start, i);
+  for (let i = start; i < code.length; i++) {
+    depth += code[i] === '{' ? 1 : 0;
+    depth -= code[i] === '}' ? 1 : 0;
+    if (depth === 0) return source.slice(start, i);
   }
   return null;
 }
 
 /** True when a method body has no code: only whitespace and comments. */
-export const isEmpty = body => body !== null && body.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '').trim() === '';
+export const isEmpty = body => body !== null && blanked(body).trim() === '';
+
+/** A message for a `::error::` annotation: its newlines would end the annotation. */
+export const escapeAnnotation = text => String(text).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
 
 /** `git diff --cached --name-status` lines as {status, path}. */
 export function parseStatus(text) {
@@ -78,9 +79,9 @@ function main(argv) {
   git('add', '-A', '--', ...dirs);
   const changes = parseStatus(git('diff', '--cached', '--no-renames', '--name-status', 'HEAD', '--', ...dirs));
   const outside = changes.filter(c => !'AMD'.includes(c.status));
-  if (outside.length) { console.error(`::error::unexpected change: ${outside.map(c => `${c.status} ${c.path}`).join(', ')}`); return 1; }
+  if (outside.length) { console.error(`::error::${escapeAnnotation(`unexpected change: ${outside.map(c => `${c.status} ${c.path}`).join(", ")}`)}`); return 1; }
   let migrations;
-  try { migrations = newMigrations(changes); } catch (error) { console.error(`::error title=No migration made::${error.message}`); return 1; }
+  try { migrations = newMigrations(changes); } catch (error) { console.error(`::error title=No migration made::${escapeAnnotation(error.message)}`); return 1; }
 
   const ups = migrations.map(({ provider, path }) => {
     const source = readFileSync(path, 'utf8');
@@ -111,5 +112,5 @@ function main(argv) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  try { process.exitCode = main(process.argv.slice(2)); } catch (error) { console.error(`::error::${error.message}`); process.exitCode = 1; }
+  try { process.exitCode = main(process.argv.slice(2)); } catch (error) { console.error(`::error::${escapeAnnotation(error.message)}`); process.exitCode = 1; }
 }

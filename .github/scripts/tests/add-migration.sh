@@ -6,8 +6,9 @@
 #     that has its own migration; with replace removes only the branch's own migrations and restores the snapshots.
 #   run + collect: the migration in all three projects, the changed files copied out, the Up bodies in the summary; an
 #     empty migration in every project is "no change" and copies nothing.
-#   commit: one createCommitOnBranch with the expected head, the files and deletions; refuses a moved branch and a file
-#     outside the Migrations folders.
+#   commit: one createCommitOnBranch with the expected head, the files and deletions; refuses a moved branch and what the
+#     default branch's own files rule out (a master file deleted or overwritten, a subfolder, a symlink, a big file, the
+#     wrong files); the made files pass the repository's own migration checks (check-migrations.mjs and the two scripts).
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 scripts=$(dirname "$here")
@@ -28,9 +29,10 @@ echo "dotnet $*" >> "$STUB_LOG"
 if [[ "$1 $2 $3" == "ef migrations add" ]]; then
   name=$4; project=$6
   [[ -n "${STUB_FAIL:-}" && "$project" == *"$STUB_FAIL" ]] && { echo "build failed" >&2; exit 1; }
-  m="$project/Migrations/20990101000000_$name"
+  id=$(date -u +%Y%m%d%H%M%S)
+  m="$project/Migrations/${id}_$name"
   printf 'public partial class %s : Migration\n{\n    protected override void Up(MigrationBuilder migrationBuilder)\n    {\n%s\n    }\n\n    protected override void Down(MigrationBuilder migrationBuilder)\n    {\n    }\n}\n' "$name" "${STUB_UP-        migrationBuilder.Sql(\"select 1\");}" > "$m.cs"
-  echo "// designer $name" > "$m.Designer.cs"
+  printf '[Migration("%s_%s")]\npartial class %s\n{\n    protected override void BuildTargetModel(ModelBuilder modelBuilder)\n    {\n        modelBuilder.HasAnnotation("ProductVersion", "x");\n    }\n}\n' "$id" "$name" "$name" > "$m.Designer.cs"
   echo "// snapshot after $name (connection $ConnectionStrings__GrifballWebApp)" >> "$project/Migrations/GrifballContextModelSnapshot.cs"
 fi
 exit 0
@@ -41,15 +43,17 @@ echo "gh $*" >> "$STUB_LOG"
 if [[ "$1 $2" == "api graphql" ]]; then
   cat > "$STUB_PAYLOAD"
   echo '{"data":{"createCommitOnBranch":{"commit":{"oid":"0123456789abcdef","url":"https://example.invalid/commit/0123456789abcdef"}}}}'
+elif [[ "$1 $2" == "api repos/"*"/git/trees/"* ]]; then
+  git -C "$STUB_ORIGIN" ls-tree --name-only "${2#*/git/trees/}"
 elif [[ "$1" == "api" ]]; then
   echo "$STUB_HEAD"
 fi
 STUB
 chmod +x "$work/bin/dotnet" "$work/bin/gh"
-export STUB_LOG=$work/log STUB_PAYLOAD=$work/payload.json
+export STUB_LOG=$work/log STUB_PAYLOAD=$work/payload.json STUB_ORIGIN=$work/origin
 : > "$STUB_LOG"
 
-# master: an initial migration and a snapshot per project; the SqlServer project names its EF Core version
+# master: an initial migration and a snapshot per project; each project names its EF Core version
 origin=$work/origin
 git init -q -b master "$origin"
 g() { git -C "$work/repo" -c user.name=t -c user.email=t@example.invalid "$@"; }
@@ -60,8 +64,10 @@ for p in "${projects[@]}"; do
   echo "// master initial designer" > "$origin/$(dir "$p")/20250101000000_Initial.Designer.cs"
   echo "// master snapshot" > "$origin/$(dir "$p")/GrifballContextModelSnapshot.cs"
 done
-echo '<Project><ItemGroup><PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="9.8.7"><PrivateAssets>all</PrivateAssets></PackageReference></ItemGroup></Project>' \
-  > "$origin/GrifballWebApp.Migrations.SqlServer/GrifballWebApp.Migrations.SqlServer.csproj"
+for p in "${projects[@]}"; do
+  echo '<Project><ItemGroup><PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="9.8.7"><PrivateAssets>all</PrivateAssets></PackageReference></ItemGroup></Project>' \
+    > "$origin/GrifballWebApp.Migrations.$p/GrifballWebApp.Migrations.$p.csproj"
+done
 go add -A; go commit -q -m initial
 git clone -q "$origin" "$work/repo"
 git -C "$work/repo" config core.hooksPath /dev/null
@@ -84,6 +90,8 @@ prepare fail "master is refused" branch master AddUrl false 'never added straigh
 prepare fail "a lowercase name is refused" branch feature addUrl false 'not PascalCase'
 prepare fail "a name with a dash is refused" branch feature 'Add-Url' false 'not PascalCase'
 prepare fail "a name with a shell word is refused" branch feature 'X;rm' false 'not PascalCase'
+prepare fail "a name with a newline is refused" branch feature $'Bad\nname' false 'Bad%0Aname" is not PascalCase'
+[[ "$(grep -c '^::error' "$work/out")" == 1 && "$(grep -c '' "$work/out")" == 1 ]] && ok "prepare: the annotation of a name with a newline is one line" || { bad "prepare: newline in the annotation"; cat "$work/out"; }
 prepare fail "a name master already has is refused" branch feature Initial false 'Initial exists'
 prepare ok "a branch with no migration of its own, without replace" branch feature AddUrl false
 prepare ok "replace on a branch with none" branch feature AddUrl true
@@ -111,6 +119,17 @@ done
 reset feature
 prepare ok "replace may reuse the name of the migration it removes" branch feature Own true
 
+# A migration that came in by merging another unmerged branch is not the branch's own: replace would delete it
+reset feature
+g checkout -q -b sibling origin/master
+for p in "${projects[@]}"; do echo "// sibling" > "$work/repo/$(dir "$p")/20260301000000_Sibling.cs"; echo "// sibling designer" > "$work/repo/$(dir "$p")/20260301000000_Sibling.Designer.cs"; done
+g add -A; g commit -q -m "sibling migration"
+g checkout -q feature; g merge -q --no-ff -m "merge sibling" sibling
+prepare fail "a migration merged in from another unmerged branch is refused with replace" branch feature AddUrl true 'did not add them.*another branch'
+prepare fail "and without replace" branch feature AddUrl false 'did not add them'
+[[ -e "$work/repo/$(dir SqlServer)/20260301000000_Sibling.cs" && -e "$work/repo/$(dir Sqlite)/20260101000000_Own.cs" ]] && ok "prepare: nothing was removed" || bad "prepare: files removed"
+g reset -q --hard HEAD~1
+
 # Behind master: master gains a migration the branch lacks
 go checkout -q -b scratch
 for p in "${projects[@]}"; do echo "// newer" > "$origin/$(dir "$p")/20250601000000_Newer.cs"; done
@@ -135,6 +154,12 @@ for p in "${projects[@]}"; do
 done
 grep -q 'dotnet tool install --global dotnet-ef --version 9.8.7' "$STUB_LOG" && ok "run: dotnet-ef at the version the project references" || bad "run: dotnet-ef version"
 grep -q 'connection Data Source=design.db' "$work/repo/$(dir Sqlite)/GrifballContextModelSnapshot.cs" && ok "run: a placeholder connection string, no database" || bad "run: connection string"
+# The projects must agree on the EF version
+sed -i 's/9.8.7/9.9.9/' "$work/repo/GrifballWebApp.Migrations.Postgres/GrifballWebApp.Migrations.Postgres.csproj"
+if (cd "$work/repo" && PATH="$work/bin:$PATH" "$scripts/add-migration-run.sh" AddUrl) > "$work/out" 2>&1; then bad "run: mixed EF versions passed"
+elif grep -q '^::error::the migrations projects reference different .*SqlServer=9.8.7 Postgres=9.9.9' "$work/out"; then ok "run: different EF versions in the projects fail, naming them"
+else bad "run: mixed versions"; cat "$work/out"; fi
+git -C "$work/repo" checkout -q -- GrifballWebApp.Migrations.Postgres/GrifballWebApp.Migrations.Postgres.csproj
 if collect AddUrl > "$work/out" 2>&1; then ok "collect: a migration with a body"; else bad "collect failed"; cat "$work/out"; fi
 grep -qx 'changed=true' "$work/gh-output" && ok "collect: changed=true" || bad "collect: output"
 n=$(cd "$out/files" && find . -type f | wc -l)
@@ -144,28 +169,63 @@ n=$(cd "$out/files" && find . -type f | wc -l)
 [[ "$(grep -c '^### .*: Up' "$work/summary")" == 3 ]] && grep -q 'select 1' "$work/summary" && grep -q 'earlier migration' "$work/summary" \
   && ok "collect: the summary lists the files and each project's Up body" || { bad "collect: summary"; cat "$work/summary"; }
 
+# What was made passes the repository's own migration checks (the ids are real: the stub stamps the time as the tool does)
+g checkout -q -b made; g commit -q -m "made"
+made=1
+for p in "${projects[@]}"; do (cd "$work/repo" && node "$scripts/check-migrations.mjs" --dir "$(dir "$p")" --base origin/master) > "$work/out" 2>&1 || { made=0; cat "$work/out"; }; done
+(cd "$work/repo" && "$scripts/check-one-migration.sh" origin/master && "$scripts/check-master-migrations.sh" origin/master) > "$work/out" 2>&1 || { made=0; cat "$work/out"; }
+[[ $made == 1 ]] && ok "collect: the migrations pass check-migrations, check-one-migration and check-master-migrations" || bad "collect: the made migrations fail the repository's checks"
+reset feature
+
 # commit, from that output
-export GH_TOKEN=x REPOSITORY=owner/repo BRANCH=feature EXPECTED=aaaa111 NAME=AddUrl ACTOR=someone RUN_URL=https://example.invalid/run/1 STUB_HEAD=aaaa111
+export DEFAULT_BRANCH=master GH_TOKEN=secret-token-value
+export REPOSITORY=owner/repo BRANCH=feature EXPECTED=aaaa111 NAME=AddUrl ACTOR=someone RUN_URL=https://example.invalid/run/1 STUB_HEAD=aaaa111
 : > "$work/summary"; : > "$STUB_LOG"
 if (PATH="$work/bin:$PATH" GITHUB_STEP_SUMMARY=$work/summary node "$scripts/add-migration-commit.mjs") > "$work/out" 2>&1; then ok "commit: the mutation went out"; else bad "commit failed"; cat "$work/out"; fi
 ssh=$(node -e 'const i = JSON.parse(require("fs").readFileSync(process.argv[1])).variables.input; console.log([i.expectedHeadOid, i.branch.branchName, i.branch.repositoryNameWithOwner, i.message.headline, i.fileChanges.additions.length, i.fileChanges.deletions.length].join("|"))' "$STUB_PAYLOAD")
 [[ "$ssh" == "aaaa111|feature|owner/repo|feat: add the AddUrl migration|9|6" ]] && ok "commit: expected head, branch, message, 9 additions, 6 deletions" || bad "commit payload: $ssh"
 payload() { node -e 'const i = JSON.parse(require("fs").readFileSync(process.argv[1])).variables.input; '"$1" "$STUB_PAYLOAD" "${2:-}"; }
 payload 'process.exit(i.message.body.includes("someone") && i.message.body.includes("https://example.invalid/run/1") ? 0 : 1)' && ok "commit: the message names who started the run" || bad "commit: message body"
-f=$(payload 'console.log(i.fileChanges.additions.find(a => a.path.endsWith("20990101000000_AddUrl.cs")).path)')
+f=$(payload 'console.log(i.fileChanges.additions.find(a => a.path.endsWith("_AddUrl.cs")).path)')
 if [[ "$(payload 'process.stdout.write(Buffer.from(i.fileChanges.additions.find(a => a.path === process.argv[2]).contents, "base64").toString())' "$f")" == "$(cat "$out/files/$f")" ]]; then ok "commit: file contents are the made file, base64"; else bad "commit: contents"; fi
 grep -q 'git commit --allow-empty' "$work/summary" && grep -q 'starts no other workflows\|starts no other' "$work/summary" && ok "commit: the summary says the checks need the next push, with the commands" || { bad "commit: summary"; cat "$work/summary"; }
-if grep -q 'rm -rf\|token' "$STUB_LOG"; then bad "commit: secrets or odd commands in gh calls"; fi
+# What gh was asked, in order: the default branch's three Migrations folders, the branch head, then one mutation; the token only in the environment
+kinds=$(awk '{print $3}' "$STUB_LOG" | sed -E 's#^repos/[^/]+/[^/]+/git/(trees|ref)/.*#\1#' | tr '\n' ' ')
+if [[ "$kinds" == "trees trees trees ref graphql " ]] && ! grep -q secret-token-value "$STUB_LOG"; then ok "commit: gh read the default branch's folders and the branch head, then made one commit; no token on a command line"
+else bad "commit: gh calls were: $kinds"; cat "$STUB_LOG"; fi
+grep -q 'git/trees/master:GrifballWebApp.Migrations.SqlServer/Migrations' "$STUB_LOG" && ok "commit: the default branch's folder is read by name" || bad "commit: trees path"
 
 : > "$STUB_LOG"
 if (PATH="$work/bin:$PATH" STUB_HEAD=bbbb222 node "$scripts/add-migration-commit.mjs") > "$work/out" 2>&1; then bad "commit: a moved branch passed"
 elif grep -q '^::error title=The branch moved::' "$work/out" && ! grep -q graphql "$STUB_LOG"; then ok "commit: a branch that moved is refused before any mutation"
 else bad "commit: moved branch"; cat "$work/out"; fi
-mkdir -p "$out/files/.github/workflows"; echo x > "$out/files/.github/workflows/evil.cs"
-if (PATH="$work/bin:$PATH" node "$scripts/add-migration-commit.mjs") > "$work/out" 2>&1; then bad "commit: a file outside Migrations passed"
-elif grep -q 'refusing to commit .github/workflows/evil.cs' "$work/out"; then ok "commit: a file outside the Migrations folders is refused"
-else bad "commit: outside file"; cat "$work/out"; fi
-rm -rf "$out/files/.github"
+# A branch name with a slash and a space: encoded in the API path, not in the payload
+: > "$STUB_LOG"
+(PATH="$work/bin:$PATH" BRANCH='fix/a b' node "$scripts/add-migration-commit.mjs") > "$work/out" 2>&1 || cat "$work/out"
+grep -q 'git/ref/heads/fix/a%20b ' "$STUB_LOG" && ok "commit: the branch name is URL-encoded in the API path" || { bad "commit: branch encoding"; cat "$STUB_LOG"; }
+if (PATH="$work/bin:$PATH" BRANCH=master node "$scripts/add-migration-commit.mjs") > "$work/out" 2>&1; then bad "commit: the default branch passed"; else ok "commit: the default branch is refused"; fi
+
+# The artifact is not trusted: each case changes a copy of the files and must be refused before any mutation
+refused() { # refused <what> <message regex> <shell commands run in the copy's migration folder, $m>
+  local what=$1 regex=$2 m="$work/case/migration"
+  rm -rf "$work/case"; mkdir -p "$work/case"; cp -a "$out" "$m"
+  (cd "$m" && eval "$3")
+  : > "$STUB_LOG"
+  if (PATH="$work/bin:$PATH" RUNNER_TEMP="$work/case" node "$scripts/add-migration-commit.mjs") > "$work/out2" 2>&1; then bad "commit: $what passed"
+  elif grep -Eq "^::error title=Not committed::.*($regex)" "$work/out2" && ! grep -q 'api graphql' "$STUB_LOG"; then ok "commit: $what is refused before any mutation"
+  else bad "commit: $what: wrong refusal"; cat "$work/out2"; fi
+}
+S=$(dir SqlServer); P=$(dir Postgres); Q=$(dir Sqlite)
+refused "a deletion of a file master has" 'refusing to delete .*20250101000000_Initial.cs: the default branch has it' "echo $S/20250101000000_Initial.cs > deleted.txt"
+refused "an overwrite of a file master has" 'refusing to commit .*20250101000000_Initial.cs: the default branch has it already' "rm files/$Q/*.Designer.cs; echo x > files/$Q/20250101000000_Initial.cs"
+refused "a file in a subfolder" 'sub/x.cs: not a file of a Migrations folder' "mkdir files/$P/sub; mv files/$P/*.Designer.cs files/$P/sub/x.cs"
+refused "a symlink" 'not a regular file' "rm files/$Q/*_AddUrl.cs; ln -s /etc/hostname files/$Q/20260101000000_AddUrl.cs"
+refused "an oversized file" 'more than a migration file has' "truncate -s 9M files/$S/GrifballContextModelSnapshot.cs"
+refused "a tenth file" 'too many files' "echo x > files/$S/20260102000000_Extra.cs"
+refused "a migration under another name" 'expected one new migration named AddUrl, found 0' "for f in files/$P/*_AddUrl*; do mv \$f \${f/AddUrl/Other}; done"
+refused "a file outside the Migrations folders" 'refusing to commit .github/workflows/evil.cs: not a file of a Migrations folder' "rm files/$S/*.Designer.cs; mkdir -p files/.github/workflows; echo x > files/.github/workflows/evil.cs"
+refused "a deletion outside the Migrations folders" 'refusing to delete .github/workflows/ci.yml' "echo .github/workflows/ci.yml > deleted.txt"
+refused "a snapshot missing" 'expected exactly' "rm files/$S/GrifballContextModelSnapshot.cs"
 if (PATH="$work/bin:$PATH" NAME='x;y' node "$scripts/add-migration-commit.mjs") > "$work/out" 2>&1; then bad "commit: a bad name passed"; else ok "commit: a bad name is refused"; fi
 
 # an empty migration everywhere: no change, nothing copied

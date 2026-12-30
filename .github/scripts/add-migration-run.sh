@@ -9,8 +9,16 @@ set -euo pipefail
 name=${1:?usage: add-migration-run.sh <Name>}
 [[ "$name" =~ ^[A-Z][A-Za-z0-9]*$ ]] || { echo "::error::bad migration name: $name" >&2; exit 1; }
 
-ef=$(sed -n 's/.*Include="Microsoft\.EntityFrameworkCore\.Design" *Version="\([^"]*\)".*/\1/p' GrifballWebApp.Migrations.SqlServer/GrifballWebApp.Migrations.SqlServer.csproj | head -1)
-[[ -n "$ef" ]] || { echo "::error::no Microsoft.EntityFrameworkCore.Design reference in the SqlServer migrations project" >&2; exit 1; }
+# One version, the same in the three projects: a mix would make each project's files with another tool
+versions=""
+for provider in SqlServer Postgres Sqlite; do
+  project="GrifballWebApp.Migrations.$provider"
+  v=$(sed -n 's/.*Include="Microsoft\.EntityFrameworkCore\.Design" *Version="\([^"]*\)".*/\1/p' "$project/$project.csproj" | head -1)
+  [[ -n "$v" ]] || { echo "::error::no Microsoft.EntityFrameworkCore.Design reference in $project/$project.csproj" >&2; exit 1; }
+  versions+="$provider=$v "
+  ef=${ef:-$v}
+  [[ "$v" == "$ef" ]] || { echo "::error::the migrations projects reference different Microsoft.EntityFrameworkCore.Design versions (${versions% }): update them together first" >&2; exit 1; }
+done
 
 export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
 echo "== dotnet-ef $ef"

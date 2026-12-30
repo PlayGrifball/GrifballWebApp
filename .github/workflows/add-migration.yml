@@ -10,9 +10,16 @@ name: Add migration
 # with one was merged (merge master into the branch first). Migrations master has are never touched. A model with no change
 # commits nothing. The scripts and what they check: .github/scripts/add-migration*, tested by .github/scripts/tests/add-migration.sh.
 #
+# "replace" throws away hand edits to the branch's own migrations: they are deleted, and a new one is generated from the
+# model. Put any hand-written SQL or edited Up/Down back into the new migration afterwards.
+#
 # Like apk-lock.yml: one job with read-only permissions builds the migrations and uploads the files; a second, with
-# contents: write, runs none of the branch's code, only this workflow's scripts, and commits them with GitHub's
-# createCommitOnBranch (a verified commit, only onto the commit the migration was made on).
+# contents: write, commits them with GitHub's createCommitOnBranch (a verified commit, only onto the commit the migration
+# was made on). A dispatch runs the picked branch's own copy of this file, so the first job runs that branch's workflow,
+# scripts and code (it can only read). What the split protects against is the second job: it never builds or runs the
+# branch's code, its scripts come from the default branch, and it checks the uploaded files against the default branch's
+# before committing (add-migration-commit.mjs). The scripts' files and settings it reads (the artifact's folder, the
+# environment below) are an interface between the two jobs: change them in both.
 #
 # A commit pushed with GITHUB_TOKEN starts no workflows (see apk-lock.yml): to run the PR's checks, pull and push another commit
 # with your own credentials (git pull; git commit --allow-empty -m 'ci: run the checks'; git push). The run's summary says so.
@@ -53,7 +60,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # Master's migrations and the merge base with it
+          # All branches, so origin/<default branch> and the merge base with it are there
           fetch-depth: 0
 
       - name: Check the branch and the name
@@ -65,7 +72,6 @@ jobs:
           REPLACE: ${{ inputs.replace }}
         run: |
           set -euo pipefail
-          git fetch --no-tags origin "$DEFAULT_BRANCH"
           .github/scripts/add-migration-prepare.sh "origin/$DEFAULT_BRANCH"
 
       - name: Setup .NET
@@ -94,18 +100,21 @@ jobs:
 
   commit:
     needs: make
-    if: needs.make.outputs.changed == 'true'
+    # Repeats the branch check of the first job: never a tag, never the default branch
+    if: >-
+      needs.make.outputs.changed == 'true' && github.ref_type == 'branch' &&
+      github.ref_name != github.event.repository.default_branch
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: write  # the commit
     steps:
-      # Only this workflow's scripts: nothing of the branch is built or run here
-      - name: Checkout the workflow's scripts
+      # The default branch's scripts: nothing of the branch is built or run here
+      - name: Checkout the default branch's scripts
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ github.workflow_sha }}
+          ref: ${{ github.event.repository.default_branch }}
           sparse-checkout: .github/scripts
 
       - name: Download the migration files
@@ -120,6 +129,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPOSITORY: ${{ github.repository }}
           BRANCH: ${{ github.ref_name }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           EXPECTED: ${{ github.sha }}
           NAME: ${{ inputs.name }}
           ACTOR: ${{ github.actor }}

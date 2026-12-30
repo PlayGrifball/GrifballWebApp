@@ -767,15 +767,25 @@ A pull request adds at most one migration per project (`.github/scripts/check-on
 
 - A branch that already has a migration of its own is refused, with a message to use that one (edit its `Up`/`Down`, or
   make the model change fit it).
-- Tick **replace** (`-f replace=true`) to remove the branch's own migrations first (only files the branch added; master's
-  are never touched) and put each `GrifballContextModelSnapshot.cs` back to master's, then make the new one. Use it also
+- Tick **replace** (`-f replace=true`) to remove the branch's own migrations first (only files the branch's own commits
+  added; master's are never touched) and put each `GrifballContextModelSnapshot.cs` back to master's, then make the new one. Use it also
   when another pull request with a migration was merged: merge master into the branch, then run it with `replace`. The
   workflow refuses a branch that lacks master's latest migrations.
 - If the model has no change since master (an empty `Up` and `Down` in all three projects), nothing is committed and
   the summary says so.
 
+- **Replace throws away hand edits.** The branch's own migrations are deleted and a new one is generated from the model, so
+  any hand-written SQL or edited `Up`/`Down` in them is gone: put it back into the new migration afterwards.
+- A branch with migration files its own commits did not add (they came in by merging another pull request's branch that is
+  not on master yet) is refused, with and without `replace`: removing them would delete that pull request's migration.
+  Wait until it is merged, then merge master into your branch.
+
 The commit is made by GitHub's `createCommitOnBranch` (verified, only onto the commit the run started on: if the branch
-moved meanwhile, nothing is committed and you run it again). Its message names the migration and who started the run. The
+moved meanwhile, nothing is committed and you run it again). The commit job does not trust the files the first job
+uploaded: it compares them with master's Migrations folders and refuses a master file added over or deleted, a path
+outside the folders, a symlink, an oversized file, or anything but one new migration, its Designer and the snapshot per
+project. A dispatch runs the picked branch's own copy of the workflow, so the first job runs that branch's scripts and code
+(read-only); the commit job runs master's scripts and none of the branch's code. Its message names the migration and who started the run. The
 run's summary lists the files and each project's `Up` body.
 
 **The commit starts no checks.** A commit made with the workflow's token starts no other workflows (the same reason as in
