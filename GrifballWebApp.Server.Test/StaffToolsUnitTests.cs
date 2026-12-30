@@ -364,6 +364,47 @@ public class StaffToolsUnitTests : SqliteGrifballContextFixture
         }
     }
 
+    [TestCase(true, "Approved: both players have changed teams.", TradeStatus.Approved)]
+    [TestCase(false, "Rejected.", TradeStatus.Rejected)]
+    public async Task ATrade_WaitsForStaff_AndIsDecided_AsTheCaller(bool approve, string reply, TradeStatus status)
+    {
+        var now = DateTime.UtcNow;
+        var season = Season.Seed(seasonName: "Running").WithDates(now.AddDays(-30), now.AddDays(-20), now.AddDays(-15), now.AddDays(-5), now.AddDays(30));
+        Db.Seasons.Add(season);
+        await Db.SaveChangesAsync();
+        async Task<(int Captain, int Player)> TradingTeam(string name, ulong ids)
+        {
+            var (captain, player) = ((await AddUser(ids, $"{name}Cap")).Id, (await AddUser(ids + 1, $"{name}Player")).Id);
+            var team = Team.Drafted(season.SeasonID, name, captain, 1);
+            team.Draft(player);
+            Db.Teams.Add(team);
+            await Db.SaveChangesAsync();
+            team.SetCaptain(captain);
+            await Db.SaveChangesAsync();
+            return (captain, player);
+        }
+        var reds = await TradingTeam("Reds", 601);
+        var blues = await TradingTeam("Blues", 611);
+        var staffer = new ToolCaller((await AddUser(621, "Staffer", SiteRoles.Commissioner)).Id, [SiteRoles.Commissioner]);
+        var id = await Trades().OfferAsync(season.SeasonID, new GrifballWebApp.Application.Trades.OfferTradeDto { PlayerUserID = reds.Player, OtherPlayerUserID = blues.Player }, reds.Captain);
+        var tooSoon = await Assert.ThrowsAsync<ToolException>(() => Commissioners(staffer).DecideTrade(id, approve));
+        await Trades().AnswerAsync(id, true, blues.Captain);
+
+        var waiting = await Staff(staffer).ListWaitingTrades();
+        var answer = await Commissioners(staffer).DecideTrade(id, approve, "Fine by me");
+
+        Db.ChangeTracker.Clear();
+        var decided = await Db.Trades.SingleAsync();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(tooSoon!.Message, Is.EqualTo(GrifballWebApp.Application.Trades.TradeService.NotAccepted));
+            Assert.That(waiting.Select(t => (t.TradeID, t.CanDecide)), Is.EqualTo(new List<(int, bool)> { (id, true) }));
+            Assert.That(answer, Is.EqualTo(reply));
+            Assert.That((decided.Status, decided.DecidedByUserID, decided.StaffNotes), Is.EqualTo((status, (int?)staffer.UserID, "Fine by me")));
+            Assert.That(await Staff(staffer).ListWaitingTrades(), Is.Empty);
+        }
+    }
+
     [Test]
     public async Task AClaim_IsRejected_WithItsReason()
     {

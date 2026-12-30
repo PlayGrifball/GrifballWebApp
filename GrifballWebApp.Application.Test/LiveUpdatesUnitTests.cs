@@ -127,7 +127,7 @@ internal sealed class LiveUpdatesUnitTests : ApplicationDbContextTests
 
         using (Assert.EnterMultipleScope())
         {
-            foreach (var topic in new[] { LiveTopics.Season(1), LiveTopics.Bracket(1), LiveTopics.Teams(1), LiveTopics.Draft(1), LiveTopics.Signups(1),
+            foreach (var topic in new[] { LiveTopics.Season(1), LiveTopics.Bracket(1), LiveTopics.Teams(1), LiveTopics.Draft(1), LiveTopics.Signups(1), LiveTopics.Trades(1),
                 LiveTopics.SeasonMatch(match.SeasonMatchID), LiveTopics.Team(team.TeamID) })
             {
                 Assert.That(await access.MayWatch(topic, NoRoles), Is.False, topic);
