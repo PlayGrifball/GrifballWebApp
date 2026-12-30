@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace GrifballWebApp.Migrations.Sqlite.Migrations;
 
 /// <inheritdoc />
-public partial class _20261230093741_AddBidDrafts : Migration
+public partial class _20261230143917_AddBidDrafts : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -233,11 +233,11 @@ public partial class _20261230093741_AddBidDrafts : Migration
 
         migrationBuilder.Sql("""
             CREATE TRIGGER "TeamPlayers_History_Update" AFTER UPDATE ON "TeamPlayers" FOR EACH ROW BEGIN
-                INSERT INTO "TeamPlayersHistory" ("CreatedAt", "CreatedByID", "DraftCaptainOrder", "DraftPick", "DraftRound", "ModifiedAt", "ModifiedByID", "PeriodStart", "TeamID", "TeamPlayerID", "UserID", "WinningBid", "PeriodEnd") VALUES (OLD."CreatedAt", OLD."CreatedByID", OLD."DraftCaptainOrder", OLD."DraftPick", OLD."DraftRound", OLD."ModifiedAt", OLD."ModifiedByID", OLD."PeriodStart", OLD."TeamID", OLD."TeamPlayerID", OLD."UserID", OLD."WinningBid", rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.'));
+                INSERT INTO "TeamPlayersHistory" ("CreatedAt", "CreatedByID", "DraftCaptainOrder", "DraftPick", "DraftRound", "JoinedAt", "JoinedBy", "ModifiedAt", "ModifiedByID", "PeriodStart", "TeamID", "TeamPlayerID", "UserID", "WinningBid", "PeriodEnd") VALUES (OLD."CreatedAt", OLD."CreatedByID", OLD."DraftCaptainOrder", OLD."DraftPick", OLD."DraftRound", OLD."JoinedAt", OLD."JoinedBy", OLD."ModifiedAt", OLD."ModifiedByID", OLD."PeriodStart", OLD."TeamID", OLD."TeamPlayerID", OLD."UserID", OLD."WinningBid", rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.'));
                 UPDATE "TeamPlayers" SET "PeriodStart" = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.') WHERE rowid = NEW.rowid;
             END;
             CREATE TRIGGER "TeamPlayers_History_Delete" AFTER DELETE ON "TeamPlayers" FOR EACH ROW BEGIN
-                INSERT INTO "TeamPlayersHistory" ("CreatedAt", "CreatedByID", "DraftCaptainOrder", "DraftPick", "DraftRound", "ModifiedAt", "ModifiedByID", "PeriodStart", "TeamID", "TeamPlayerID", "UserID", "WinningBid", "PeriodEnd") VALUES (OLD."CreatedAt", OLD."CreatedByID", OLD."DraftCaptainOrder", OLD."DraftPick", OLD."DraftRound", OLD."ModifiedAt", OLD."ModifiedByID", OLD."PeriodStart", OLD."TeamID", OLD."TeamPlayerID", OLD."UserID", OLD."WinningBid", rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.'));
+                INSERT INTO "TeamPlayersHistory" ("CreatedAt", "CreatedByID", "DraftCaptainOrder", "DraftPick", "DraftRound", "JoinedAt", "JoinedBy", "ModifiedAt", "ModifiedByID", "PeriodStart", "TeamID", "TeamPlayerID", "UserID", "WinningBid", "PeriodEnd") VALUES (OLD."CreatedAt", OLD."CreatedByID", OLD."DraftCaptainOrder", OLD."DraftPick", OLD."DraftRound", OLD."JoinedAt", OLD."JoinedBy", OLD."ModifiedAt", OLD."ModifiedByID", OLD."PeriodStart", OLD."TeamID", OLD."TeamPlayerID", OLD."UserID", OLD."WinningBid", rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.'));
             END;
             """);
     }
@@ -313,11 +313,11 @@ public partial class _20261230093741_AddBidDrafts : Migration
 
         migrationBuilder.Sql("""
             CREATE TRIGGER "TeamPlayers_History_Update" AFTER UPDATE ON "TeamPlayers" FOR EACH ROW BEGIN
-                INSERT INTO "TeamPlayersHistory" ("CreatedAt", "CreatedByID", "DraftCaptainOrder", "DraftPick", "DraftRound", "ModifiedAt", "ModifiedByID", "PeriodStart", "TeamID", "TeamPlayerID", "UserID", "PeriodEnd") VALUES (OLD."CreatedAt", OLD."CreatedByID", OLD."DraftCaptainOrder", OLD."DraftPick", OLD."DraftRound", OLD."ModifiedAt", OLD."ModifiedByID", OLD."PeriodStart", OLD."TeamID", OLD."TeamPlayerID", OLD."UserID", rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.'));
+                INSERT INTO "TeamPlayersHistory" ("CreatedAt", "CreatedByID", "DraftCaptainOrder", "DraftPick", "DraftRound", "JoinedAt", "JoinedBy", "ModifiedAt", "ModifiedByID", "PeriodStart", "TeamID", "TeamPlayerID", "UserID", "PeriodEnd") VALUES (OLD."CreatedAt", OLD."CreatedByID", OLD."DraftCaptainOrder", OLD."DraftPick", OLD."DraftRound", OLD."JoinedAt", OLD."JoinedBy", OLD."ModifiedAt", OLD."ModifiedByID", OLD."PeriodStart", OLD."TeamID", OLD."TeamPlayerID", OLD."UserID", rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.'));
                 UPDATE "TeamPlayers" SET "PeriodStart" = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.') WHERE rowid = NEW.rowid;
             END;
             CREATE TRIGGER "TeamPlayers_History_Delete" AFTER DELETE ON "TeamPlayers" FOR EACH ROW BEGIN
-                INSERT INTO "TeamPlayersHistory" ("CreatedAt", "CreatedByID", "DraftCaptainOrder", "DraftPick", "DraftRound", "ModifiedAt", "ModifiedByID", "PeriodStart", "TeamID", "TeamPlayerID", "UserID", "PeriodEnd") VALUES (OLD."CreatedAt", OLD."CreatedByID", OLD."DraftCaptainOrder", OLD."DraftPick", OLD."DraftRound", OLD."ModifiedAt", OLD."ModifiedByID", OLD."PeriodStart", OLD."TeamID", OLD."TeamPlayerID", OLD."UserID", rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.'));
+                INSERT INTO "TeamPlayersHistory" ("CreatedAt", "CreatedByID", "DraftCaptainOrder", "DraftPick", "DraftRound", "JoinedAt", "JoinedBy", "ModifiedAt", "ModifiedByID", "PeriodStart", "TeamID", "TeamPlayerID", "UserID", "PeriodEnd") VALUES (OLD."CreatedAt", OLD."CreatedByID", OLD."DraftCaptainOrder", OLD."DraftPick", OLD."DraftRound", OLD."JoinedAt", OLD."JoinedBy", OLD."ModifiedAt", OLD."ModifiedByID", OLD."PeriodStart", OLD."TeamID", OLD."TeamPlayerID", OLD."UserID", rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.'));
             END;
             """);
     }

@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace GrifballWebApp.Migrations.Postgres.Migrations;
 
 /// <inheritdoc />
-public partial class _20261230093620_AddBidDrafts : Migration
+public partial class _20261230143832_AddBidDrafts : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)

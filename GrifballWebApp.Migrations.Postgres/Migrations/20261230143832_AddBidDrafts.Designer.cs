@@ -12,8 +12,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace GrifballWebApp.Migrations.Postgres.Migrations;
 
 [DbContext(typeof(GrifballContext))]
-[Migration("20261230093620_AddBidDrafts")]
-partial class _20261230093620_AddBidDrafts
+[Migration("20261230143832_AddBidDrafts")]
+partial class _20261230143832_AddBidDrafts
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -4639,6 +4639,141 @@ partial class _20261230093620_AddBidDrafts
                 b.HasAnnotation("Grif:HistoryOf", "BidDraftPlayers");
             });
 
+        modelBuilder.Entity("GrifballWebApp.Domain.League.FormerTeamPlayer", b =>
+            {
+                var formerTeamPlayerID = b.Property<int>("FormerTeamPlayerID")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(formerTeamPlayerID);
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<int?>("CreatedByID")
+                    .HasColumnType("integer");
+
+                b.Property<int?>("DraftPick")
+                    .HasColumnType("integer");
+
+                b.Property<int?>("DraftRound")
+                    .HasColumnType("integer");
+
+                b.Property<DateTime?>("JoinedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<int?>("JoinedBy")
+                    .HasColumnType("integer");
+
+                b.Property<DateTime>("LeftAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<int>("LeftBecause")
+                    .HasColumnType("integer");
+
+                b.Property<DateTime>("ModifiedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<int?>("ModifiedByID")
+                    .HasColumnType("integer");
+
+                b.Property<DateTime>("PeriodEnd")
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("timestamp with time zone")
+                    .HasComputedColumnSql("'infinity'::timestamp with time zone", true);
+
+                b.Property<DateTime>("PeriodStart")
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("timestamp with time zone")
+                    .HasDefaultValueSql("transaction_timestamp()");
+
+                b.Property<int>("TeamID")
+                    .HasColumnType("integer");
+
+                b.Property<int>("UserID")
+                    .HasColumnType("integer");
+
+                b.HasKey("FormerTeamPlayerID");
+
+                b.HasIndex("TeamID");
+
+                b.HasIndex("UserID", "TeamID");
+
+                b.ToTable("FormerTeamPlayers", "Event");
+            });
+
+        modelBuilder.Entity("GrifballWebApp.Domain.League.FormerTeamPlayer.History", b =>
+            {
+                b.Property<DateTime?>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("CreatedAt");
+
+                b.Property<int?>("CreatedByID")
+                    .HasColumnType("integer")
+                    .HasColumnName("CreatedByID");
+
+                b.Property<int?>("DraftPick")
+                    .HasColumnType("integer")
+                    .HasColumnName("DraftPick");
+
+                b.Property<int?>("DraftRound")
+                    .HasColumnType("integer")
+                    .HasColumnName("DraftRound");
+
+                b.Property<int?>("FormerTeamPlayerID")
+                    .HasColumnType("integer")
+                    .HasColumnName("FormerTeamPlayerID");
+
+                b.Property<DateTime?>("JoinedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("JoinedAt");
+
+                b.Property<int?>("JoinedBy")
+                    .HasColumnType("integer")
+                    .HasColumnName("JoinedBy");
+
+                b.Property<DateTime?>("LeftAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("LeftAt");
+
+                b.Property<int?>("LeftBecause")
+                    .HasColumnType("integer")
+                    .HasColumnName("LeftBecause");
+
+                b.Property<DateTime?>("ModifiedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("ModifiedAt");
+
+                b.Property<int?>("ModifiedByID")
+                    .HasColumnType("integer")
+                    .HasColumnName("ModifiedByID");
+
+                b.Property<DateTime>("PeriodEnd")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTime>("PeriodStart")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("PeriodStart");
+
+                b.Property<int?>("TeamID")
+                    .HasColumnType("integer")
+                    .HasColumnName("TeamID");
+
+                b.Property<int?>("UserID")
+                    .HasColumnType("integer")
+                    .HasColumnName("UserID");
+
+                b.HasIndex("FormerTeamPlayerID", "PeriodEnd");
+
+                b.HasIndex("TeamID", "PeriodEnd");
+
+                b.HasIndex("UserID", "PeriodEnd");
+
+                b.ToTable("FormerTeamPlayersHistory", "Event");
+
+                b.HasAnnotation("Grif:HistoryOf", "FormerTeamPlayers");
+            });
+
         modelBuilder.Entity("GrifballWebApp.Domain.League.MatchBracketInfo", b =>
             {
                 var matchBracketInfoID = b.Property<int>("MatchBracketInfoID")
@@ -6935,6 +7070,12 @@ partial class _20261230093620_AddBidDrafts
                 b.Property<int?>("DraftRound")
                     .HasColumnType("integer");
 
+                b.Property<DateTime?>("JoinedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<int?>("JoinedBy")
+                    .HasColumnType("integer");
+
                 b.Property<DateTime>("ModifiedAt")
                     .HasColumnType("timestamp with time zone");
 
@@ -6991,6 +7132,14 @@ partial class _20261230093620_AddBidDrafts
                 b.Property<int?>("DraftRound")
                     .HasColumnType("integer")
                     .HasColumnName("DraftRound");
+
+                b.Property<DateTime?>("JoinedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("JoinedAt");
+
+                b.Property<int?>("JoinedBy")
+                    .HasColumnType("integer")
+                    .HasColumnName("JoinedBy");
 
                 b.Property<DateTime?>("ModifiedAt")
                     .HasColumnType("timestamp with time zone")
@@ -11230,6 +11379,25 @@ partial class _20261230093620_AddBidDrafts
                     .IsRequired();
             });
 
+        modelBuilder.Entity("GrifballWebApp.Domain.League.FormerTeamPlayer", b =>
+            {
+                b.HasOne("GrifballWebApp.Domain.League.Team", "Team")
+                    .WithMany("FormerPlayers")
+                    .HasForeignKey("TeamID")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("GrifballWebApp.Domain.Players.User", "User")
+                    .WithMany()
+                    .HasForeignKey("UserID")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("Team");
+
+                b.Navigation("User");
+            });
+
         modelBuilder.Entity("GrifballWebApp.Domain.League.MatchBracketInfo", b =>
             {
                 b.HasOne("GrifballWebApp.Domain.League.MatchBracketInfo", "AwayTeamPreviousMatchBracketInfo")
@@ -12030,6 +12198,8 @@ partial class _20261230093620_AddBidDrafts
         modelBuilder.Entity("GrifballWebApp.Domain.League.Team", b =>
             {
                 b.Navigation("AwayMatches");
+
+                b.Navigation("FormerPlayers");
 
                 b.Navigation("HomeMatches");
 
