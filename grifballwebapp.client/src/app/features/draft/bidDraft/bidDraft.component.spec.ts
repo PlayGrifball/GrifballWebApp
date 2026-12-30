@@ -14,7 +14,7 @@ import { bidDraft, bidPlayer } from './testBidDraft';
 
 describe('BidDraftComponent', () => {
   let fixture: ComponentFixture<BidDraftComponent>;
-  let store: { teams: () => Map<number, unknown>, careers: () => Map<number, unknown>, clockAhead: () => number, bid: jasmine.Spy, removeBid: jasmine.Spy, setMoney: jasmine.Spy, setValues: jasmine.Spy };
+  let store: { teams: () => Map<number, unknown>, careers: () => Map<number, unknown>, clockAhead: () => number, bid: jasmine.Spy, removeBid: jasmine.Spy, last: () => null, loadLast: () => void, setMoney: jasmine.Spy, setValues: jasmine.Spy };
 
   /** The bid draft as `personID` sees it, staff or not. */
   function render(board: BidDraftDto, personID: number | null, staff = false, careers = new Map<number, unknown>()): void {
@@ -24,6 +24,8 @@ describe('BidDraftComponent', () => {
       clockAhead: () => 0,
       bid: jasmine.createSpy('bid'),
       removeBid: jasmine.createSpy('removeBid'),
+      last: () => null,
+      loadLast: () => undefined,
       setMoney: jasmine.createSpy('setMoney'),
       setValues: jasmine.createSpy('setValues'),
     };

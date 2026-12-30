@@ -1,16 +1,23 @@
+import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import type { BidDraftDto } from '@api/models';
+import type { BidDraftDto, LastBidDraftDto } from '@api/models';
 import { BidDraftStore } from '../bidDraft/bidDraft.store';
 import { bidDraft } from '../bidDraft/testBidDraft';
 import { BidSetupComponent } from './bidSetup.component';
 
 describe('BidSetupComponent', () => {
   let fixture: ComponentFixture<BidSetupComponent>;
-  let store: { setMoney: jasmine.Spy, setValues: jasmine.Spy };
+  let store: { last: ReturnType<typeof signal<LastBidDraftDto | null | undefined>>, loadLast: jasmine.Spy, setMoney: jasmine.Spy, setValues: jasmine.Spy };
+  const winter: LastBidDraftDto = { seasonID: 3, seasonName: 'Winter', prices: [{ personID: 11, name: 'Ace', price: 120 }, { personID: 13, name: 'Cid', price: 70 }], money: [{ captainID: 2, name: 'Rival', money: 380 }] };
 
-  function render(board: BidDraftDto): void {
+  function render(board: BidDraftDto, last: LastBidDraftDto | null = null): void {
     const done = (_changes: unknown, saved: () => void) => saved();
-    store = { setMoney: jasmine.createSpy('setMoney').and.callFake(done), setValues: jasmine.createSpy('setValues').and.callFake(done) };
+    const last$ = signal<LastBidDraftDto | null | undefined>(undefined);
+    const loadLast = (loaded?: (value: LastBidDraftDto | null) => void) => {
+      last$.set(last);
+      loaded?.(last);
+    };
+    store = { last: last$, loadLast: jasmine.createSpy('loadLast').and.callFake(loadLast), setMoney: jasmine.createSpy('setMoney').and.callFake(done), setValues: jasmine.createSpy('setValues').and.callFake(done) };
     TestBed.configureTestingModule({ imports: [BidSetupComponent], providers: [{ provide: BidDraftStore, useValue: store }] });
     fixture = TestBed.createComponent(BidSetupComponent);
     fixture.componentRef.setInput('board', board);
@@ -81,6 +88,37 @@ describe('BidSetupComponent', () => {
 
     expect(store.setValues.calls.first().args[0]).toEqual([{ personID: 13, value: null }, { personID: 11, value: 80 }]);
     expect(button('Save Values').disabled).toBeTrue();
+  });
+
+  it("fills the empty values with what was paid in the league's last bid draft, shown before they are saved, never over one that is set", () => {
+    const board = bidDraft({ stage: 'Waiting' });
+    render(board, winter);
+    expect(text(el())).toContain('Had 380 in Winter');
+    type('Value of Bee', '40');
+
+    click('Fill Empty Values from Winter');
+
+    expect([box('Value of Ace').value, box('Value of Bee').value, box('Value of Cid').value]).toEqual(['120', '40', '595']);
+    expect(text(el())).toContain('1 filled in with what was paid in Winter. Check them, then save.');
+    expect(text(el())).toContain('Ace Paid in Winter');
+    expect(store.setValues).not.toHaveBeenCalled();
+
+    // Another commissioner gives Ace a value meanwhile: the price doesn't go over it
+    fixture.componentRef.setInput('board', { ...board, players: board.players.map(p => p.name === 'Ace' ? { ...p, value: 90 } : p) });
+    fixture.detectChanges();
+    click('Save Values');
+    expect(store.setValues.calls.first().args[0]).toEqual([{ personID: 12, value: 40 }]);
+    expect(text(el())).not.toContain('Paid in Winter');
+  });
+
+  it('says when there is nothing to fill, and offers nothing without an earlier bid draft', () => {
+    render(bidDraft({ stage: 'Waiting' }), { ...winter, prices: [] });
+    click('Fill Empty Values from Winter');
+    expect(text(el())).toContain('No player without a value was bought in Winter.');
+
+    TestBed.resetTestingModule();
+    render(bidDraft({ stage: 'Waiting' }));
+    expect(button('Fill Empty Values from Winter')).toBeUndefined();
   });
 
   it('says what does not fit before the captains are locked, and that they can be all the same', () => {

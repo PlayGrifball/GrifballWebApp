@@ -2,7 +2,7 @@ import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import type { BidDraftDto, DraftLiveDto } from '@api/models';
+import type { BidDraftDto, DraftLiveDto, LastBidDraftDto } from '@api/models';
 import { LiveService, type LiveMessage } from '@core/live/live.service';
 import { LIVE_RELOAD_MS, LIVE_SPREAD_MS } from '@core/live/liveReload';
 import { BidDraftStore } from './bidDraft.store';
@@ -129,6 +129,27 @@ describe('BidDraftStore', () => {
     expect(saved).toHaveBeenCalledTimes(2);
     sent('bidding/end');
     sent('bidding/reopen');
+  });
+
+  it("reads the league's last bid draft for staff, and says why it couldn't", () => {
+    open();
+    const last: LastBidDraftDto = { seasonID: 3, seasonName: 'Winter', prices: [], money: [] };
+    const got = jasmine.createSpy('got');
+    expect(store.last()).toBeUndefined();
+
+    store.loadLast(got);
+    http.expectOne('/api/seasons/5/draft/last').flush(last);
+    expect(got).toHaveBeenCalledOnceWith(last);
+    expect(store.last()).toEqual(last);
+
+    store.loadLast();
+    http.expectOne('/api/seasons/5/draft/last').flush(null, { status: 204, statusText: 'No Content' });
+    expect(store.last()).toBeNull();
+
+    store.loadLast(got);
+    http.expectOne('/api/seasons/5/draft/last').flush({ detail: "This season isn't drafted by bids" }, { status: 400, statusText: 'Bad Request' });
+    expect(snackBar.open).toHaveBeenCalledWith("Last bid draft not loaded: This season isn't drafted by bids", 'Close');
+    expect(got).toHaveBeenCalledTimes(1);
   });
 
   it('says why a bid is refused, and loads the board again', () => {

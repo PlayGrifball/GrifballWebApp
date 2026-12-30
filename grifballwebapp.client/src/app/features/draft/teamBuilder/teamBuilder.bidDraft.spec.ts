@@ -34,7 +34,7 @@ describe('TeamBuilderComponent, a bid draft', () => {
 
   function render(board: BidDraftDto): void {
     const board$ = signal<BidDraftDto | null>(board);
-    const stub = { board: board$, careers: () => new Map(), setMoney: () => undefined, setValues: () => undefined, teams: () => new Map(board$()!.teams.map(t => [t.teamID, t])), clockAhead: () => 0, open: jasmine.createSpy('open'), endBidding: jasmine.createSpy('endBidding') };
+    const stub = { board: board$, careers: () => new Map(), last: () => null, loadLast: () => undefined, setMoney: () => undefined, setValues: () => undefined, teams: () => new Map(board$()!.teams.map(t => [t.teamID, t])), clockAhead: () => 0, open: jasmine.createSpy('open'), endBidding: jasmine.createSpy('endBidding') };
     bids = stub;
     const api = jasmine.createSpyObj<TeamsService>('TeamsService', ['getTeams', 'getPlayerPool', 'areCaptainsLocked', 'isDraftOver']);
     api.getTeams.and.returnValue(of(teams));

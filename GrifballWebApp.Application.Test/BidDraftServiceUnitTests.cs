@@ -177,6 +177,73 @@ internal sealed class BidDraftServiceUnitTests : ApplicationDbContextTests
         Assert.That((changed.Budget, changed.CheckMoney, kept.Budget, kept.CheckMoney), Is.EqualTo((380, true, 380, false)));
     }
 
+    private const int LastSeason = 2;
+
+    /// <summary>The league's bid draft before: Cap B captained with 380, and bought P1 (since traded) for 120 and P2 for 900.</summary>
+    private async Task HadABidDraft(int leagueID = 1)
+    {
+        var start = new DateTime(2026, 3, 1, 0, 0, 0, DateTimeKind.Utc);
+        var last = Season.Seed(seasonName: "Spring", seasonID: LastSeason, leagueID: leagueID).WithDates(signupsOpen: start, signupsClose: start, draftStart: start, seasonStart: start, seasonEnd: start.AddMonths(1));
+        last.ChooseDraftType(DraftType.Bid, hasPicks: false);
+        Context.Seasons.Add(last);
+        await Context.SaveChangesAsync();
+        var team = Team.Drafted(LastSeason, "Then", CapB, 1);
+        var draft = BidDraft.Of(LastSeason);
+        Context.AddRange(team, draft);
+        await Context.SaveChangesAsync();
+        team.SetCaptain(CapB);
+        draft.SetMoney(team, 380);
+        team.Draft(P1, 120, start);
+        team.Draft(P2, 900, start);
+        team.Leave(P1, RosterLeave.Traded, start.AddDays(3));
+        await Context.SaveChangesAsync();
+        // This season drafts after it
+        (await Context.Seasons.SingleAsync(s => s.SeasonID == SeasonID)).WithDates(draftStart: start.AddYears(1), seasonStart: start.AddYears(1), seasonEnd: start.AddYears(2));
+        await Context.SaveChangesAsync();
+    }
+
+    [Test]
+    public async Task FillValues_AreWhatWasPaidInTheLeaguesLastBidDraft_NeverOverAValueSet()
+    {
+        await StartDraft(locked: false);
+        await HadABidDraft();
+        var shown = (await _service.LastBidDraftAsync(SeasonID))!;
+        var unchanged = (await Board()).Players.Select(p => p.Value).ToList();
+        await Value(P1, 50);
+
+        var filled = (await _service.FillValuesAsync(SeasonID))!;
+
+        var board = await Board();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((shown.SeasonID, shown.SeasonName), Is.EqualTo((LastSeason, "Spring")));
+            // Traded since, P1 was bought all the same; and no one is worth more than the 600 a team has
+            Assert.That(shown.Prices.Select(p => (p.PersonID, p.Name, p.Price)), Is.EqualTo(new[] { (P1, "User3", 120), (P2, "User4", 600) }));
+            Assert.That(shown.Money.Select(m => (m.CaptainID, m.Name, m.Money)), Is.EqualTo(new[] { (CapB, "User2", 380) }));
+            Assert.That(unchanged, Is.All.Null, "Shown, nothing is saved");
+            Assert.That(filled.Prices.Select(p => p.PersonID), Is.EqualTo(new List<int> { P2 }));
+            Assert.That(board.Players.Select(p => p.Value), Is.EqualTo(new List<int?> { 50, 600, null }));
+            Assert.That(board.Teams.Select(t => t.Budget), Is.All.EqualTo(600), "A captain's money then is only a hint");
+        }
+        await _teams.LockCaptains(SeasonID, @lock: true);
+        Assert.That(await Refusal(() => _service.FillValuesAsync(SeasonID)), Is.EqualTo(BidDraftService.CaptainsAreLocked));
+    }
+
+    [Test]
+    public async Task LastBidDraft_IsNone_OfAnotherLeagueOrASnakeSeason()
+    {
+        var snake = await Refusal(() => _service.LastBidDraftAsync(SeasonID));
+        await StartDraft(locked: false);
+        await HadABidDraft(leagueID: 3);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(snake, Is.EqualTo(BidDraftService.NotABidDraft));
+            Assert.That(await _service.LastBidDraftAsync(SeasonID), Is.Null);
+            Assert.That(await _service.FillValuesAsync(SeasonID), Is.Null);
+        }
+    }
+
     [Test]
     public async Task Bid_HoldsTheSeasonsDraftLock_AndIsTheHighest()
     {

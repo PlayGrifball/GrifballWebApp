@@ -335,6 +335,62 @@ public class BidDraftCommandsHandlerUnitTests : SqliteGrifballContextFixture
         }
     }
 
+    /// <summary>The league's bid draft before this one, not announced: CapA captained with 380 and bought Ace for 120.</summary>
+    private async Task HadABidDraft()
+    {
+        var start = _season.DraftStart.AddYears(-1);
+        var last = Season.Seed(seasonName: "Last Winter").WithDates(signupsOpen: start, signupsClose: start, draftStart: start, seasonStart: start, seasonEnd: start.AddDays(30));
+        last.ChooseDraftType(DraftType.Bid, hasPicks: false);
+        Db.Seasons.Add(last);
+        await Db.SaveChangesAsync();
+        var team = Team.Drafted(last.SeasonID, "Then", _capA.Id, 1);
+        var draft = BidDraft.Of(last.SeasonID);
+        Db.Teams.Add(team);
+        Db.BidDrafts.Add(draft);
+        await Db.SaveChangesAsync();
+        team.SetCaptain(_capA.Id);
+        draft.SetMoney(team, 380);
+        team.Draft(_ace.Id, 120, start);
+        await Db.SaveChangesAsync();
+    }
+
+    [Test]
+    public async Task Staff_FillTheValuesFromTheLastBidDraft_ShownBeforeTheyAreSaved()
+    {
+        await Seed(locked: false);
+        var id = _season.SeasonID;
+        var staff = Tools(_staff, "Commissioner");
+        var none = await Ran(StaffID, c => Handler().FillValues(c.Context, Winter, save: false));
+        var noTool = await Assert.ThrowsAsync<ToolException>(() => staff.FillPlayerValues(seasonID: id));
+        var noContent = await Controller(_staff).GetLastBidDraft(id, CancellationToken.None);
+        await HadABidDraft();
+
+        var refused = await Ran(CapAID, c => Handler().FillValues(c.Context, Winter, save: true));
+        var shown = (await Ran(StaffID, c => Handler().FillValues(c.Context, Winter, save: false))).Embed();
+        var served = (LastBidDraftDto)((OkObjectResult)await Controller(_staff).GetLastBidDraft(id, CancellationToken.None)).Value!;
+        var before = (await Bids().BoardAsync(id))!.Players.Select(p => p.Value).ToList();
+        var saved = (await Ran(StaffID, c => Handler().FillValues(c.Context, Winter, save: true))).Embed();
+        var after = (await Bids().BoardAsync(id))!.Players.Single(p => p.PersonID == _ace.Id).Value;
+        var nothingLeft = (await Ran(StaffID, c => Handler().FillValues(c.Context, Winter, save: true))).Embed();
+        var tool = await staff.FillPlayerValues(save: true, seasonID: id);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(none.Content(), Is.EqualTo(BidDraftService.NoLastBidDraft + "."));
+            Assert.That(noTool!.Message, Is.EqualTo(BidDraftService.NoLastBidDraft + "."));
+            Assert.That(noContent, Is.InstanceOf<NoContentResult>());
+            Assert.That(refused.Content(), Does.StartWith("Only a"));
+            Assert.That(shown.Description, Is.EqualTo("What was paid for them in Last Winter. Nothing is saved yet: use the command again with save."));
+            Assert.That(shown.Fields!.Select(f => f.Value), Is.EqualTo(new List<string> { "Ace · 120", "CapA · 380" }));
+            Assert.That(served.Prices.Single().Price, Is.EqualTo(120));
+            Assert.That(before, Is.All.Null);
+            Assert.That(saved.Description, Is.EqualTo("What was paid for them in Last Winter is their value now."));
+            Assert.That(after, Is.EqualTo(120));
+            Assert.That(nothingLeft.Description, Is.EqualTo("No player without a value was bought in Last Winter."));
+            Assert.That(tool.Prices, Is.Empty);
+        }
+    }
+
     private BidDraftActionTools Tools(User user, params string[] roles) => new(new ToolCaller(user.Id, roles), Seasons(), Visibility(), Bids());
 
     [Test]

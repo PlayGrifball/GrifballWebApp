@@ -287,6 +287,7 @@ public class DiscordModulesRoutingUnitTests : SqliteGrifballContextFixture
     [TestCase("admin draft unlock", "season=Winter", "The captains are unlocked.")]
     [TestCase("admin draft settings", "type=1|money=500|season=Winter", "The season is drafted by bids: 500 for each team unless you set another for it, bids from 10, raises from 10, 4 players a team, 5 minutes a bid.")]
     [TestCase("admin draft money", "captain=Staffer|money=380|season=Winter", "This season isn't drafted by bids.")]
+    [TestCase("admin draft fill-values", "save=true|season=Winter", "!This season isn't drafted by bids")]
     [TestCase("admin draft value", "player=Staffer|value=10|season=Winter", "This season isn't drafted by bids.")]
     [TestCase("admin draft remove-bid", "player=Staffer|season=Winter", "This season isn't drafted by bids.")]
     [TestCase("admin draft end-bidding", "season=Winter", "!This season isn't drafted by bids")]

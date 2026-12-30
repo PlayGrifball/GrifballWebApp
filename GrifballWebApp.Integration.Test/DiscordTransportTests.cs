@@ -517,6 +517,7 @@ public class DiscordTransportTests
         new object[] { "admin draft lock", Array.Empty<(string, string)>() },
         new object[] { "admin draft unlock", Array.Empty<(string, string)>() },
         new object[] { "admin draft settings", Array.Empty<(string, string)>() },
+        new object[] { "admin draft fill-values", Array.Empty<(string, string)>() },
         new object[] { "admin draft money", new[] { ("captain", "Nobody") } },
         new object[] { "admin draft value", new[] { ("player", "Nobody") } },
         new object[] { "admin draft remove-bid", new[] { ("player", "Nobody") } },
