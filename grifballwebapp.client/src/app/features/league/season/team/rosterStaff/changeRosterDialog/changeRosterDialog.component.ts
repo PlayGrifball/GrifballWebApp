@@ -62,10 +62,18 @@ export class ChangeRosterDialogComponent {
   readonly searching = this.store.searching;
   /** Everyone but the captain: who can be taken off, or made captain. */
   readonly others = this.data.players.filter(p => !p.isCaptain);
-  /** The players to add: those the search found, or the season's signups on no team. Never one on this team. */
-  readonly choices = computed(() => {
+  /** Whether the player picked didn't sign up for the season: staff may add them, so it is a note, not a stop. */
+  readonly notSignedUp = computed(() => this.action() === 'add' && this.userID() !== null && this.store.signupsKnown()
+    && !this.store.withoutATeam().some(p => p.userID === this.userID()));
+  /** The signed up players on no team, never one on this team: offered first. */
+  readonly signedUp = computed(() => {
     const onTeam = new Set(this.data.players.map(p => p.userID));
-    return (this.query() ? this.store.matches() : this.store.withoutATeam()).filter(p => !onTeam.has(p.userID));
+    return this.store.withoutATeam().filter(p => !onTeam.has(p.userID));
+  });
+  /** The players the search found, never one on this team. */
+  readonly found = computed(() => {
+    const onTeam = new Set(this.data.players.map(p => p.userID));
+    return this.store.matches().filter(p => !onTeam.has(p.userID));
   });
   readonly ready = computed(() => this.userID() !== null && (this.action() !== 'remove' || this.reason() !== null));
 

@@ -120,10 +120,13 @@ public class StaffToolsUnitTests : SqliteGrifballContextFixture
         var team = await AddTeam(season, "Grifs");
         var one = await AddUser(501, "One");
         var two = await AddUser(502, "Two");
+        // One signed up for the season, the other did not
+        Db.SeasonSignups.Add(SeasonSignup.Seed(season.SeasonID, one.Id));
+        await Db.SaveChangesAsync();
         RosterTools Tools(ToolCaller caller) => new(caller, Visibility(), new RosterService(Db, new GrifballWebApp.Infrastructure.ContextDatabaseLocks(Db), TimeProvider.System));
 
         var added = await Tools(Commissioner).AddPlayerToRoster(team.TeamID, one.Id);
-        await Tools(Sysadmin).AddPlayerToRoster(team.TeamID, two.Id);
+        var addedUnsigned = await Tools(Sysadmin).AddPlayerToRoster(team.TeamID, two.Id);
         var captain = await Tools(Commissioner).ChangeTeamCaptain(team.TeamID, one.Id);
         var noReason = await Assert.ThrowsAsync<ToolException>(() => Tools(Commissioner).RemovePlayerFromRoster(team.TeamID, two.Id, "bored"));
         var noTeam = await Assert.ThrowsAsync<ToolException>(() => Tools(Commissioner).AddPlayerToRoster(999999, two.Id));
@@ -138,6 +141,7 @@ public class StaffToolsUnitTests : SqliteGrifballContextFixture
         using (Assert.EnterMultipleScope())
         {
             Assert.That((added, captain, removed), Is.EqualTo(("The player is on the team.", "The team has a new captain.", "The player is off the team.")));
+            Assert.That(addedUnsigned, Is.EqualTo("The player is on the team. They hadn't signed up for this season."));
             Assert.That(noReason!.Message, Is.EqualTo("Say why: quit, banned or removed."));
             Assert.That(noTeam!.Message, Does.StartWith("There is no team 999999"));
             Assert.That(player!.Message, Does.StartWith("Only a"));

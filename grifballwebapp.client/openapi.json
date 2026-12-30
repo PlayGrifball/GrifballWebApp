@@ -13007,6 +13007,38 @@
         }
       }
     },
+    "/seasons/{seasonID}/draft/over": {
+      "get": {
+        "tags": [
+          "Teams"
+        ],
+        "summary": "Whether the season's draft is over: the draft board changes no team from then on, staff change rosters on the team's page instead.",
+        "operationId": "IsDraftOver",
+        "parameters": [
+          {
+            "name": "seasonID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/seasons/{seasonID}/standings": {
       "get": {
         "tags": [
@@ -16774,6 +16806,7 @@
       "DraftLiveDto": {
         "required": [
           "captainsLocked",
+          "draftOver",
           "pool",
           "seasonID",
           "teams"
@@ -16797,6 +16830,9 @@
             }
           },
           "captainsLocked": {
+            "type": "boolean"
+          },
+          "draftOver": {
             "type": "boolean"
           }
         },
@@ -17246,7 +17282,7 @@
           "gamertag",
           "joinedAt",
           "leftAt",
-          "traded",
+          "leftBecause",
           "userID"
         ],
         "type": "object",
@@ -17269,12 +17305,12 @@
             "description": "When the player left (UTC).",
             "format": "date-time"
           },
-          "traded": {
-            "type": "boolean"
+          "leftBecause": {
+            "$ref": "#/components/schemas/RosterLeave"
           }
         },
         "additionalProperties": false,
-        "description": "A time a player was on the team, now over. Why they left is staff's to know, unless they were traded\n            (Teams.RosterChangeDto has it)."
+        "description": "A time a player was on the team, now over, and why it ended: public, as is when.\n            Who made the change is the staff audit log's alone."
       },
       "GameCareerSummaryDto": {
         "required": [

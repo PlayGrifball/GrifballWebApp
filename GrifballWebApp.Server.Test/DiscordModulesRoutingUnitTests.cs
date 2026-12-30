@@ -283,7 +283,7 @@ public class DiscordModulesRoutingUnitTests : SqliteGrifballContextFixture
     [TestCase("admin bracket seed", "season=Winter", "The bracket is seeded by the standings.")]
     [TestCase("admin draft lock", "season=Winter", "The captains are locked.")]
     [TestCase("admin draft unlock", "season=Winter", "The captains are unlocked.")]
-    [TestCase("admin roster add", "team=Grifs|player=Staffer", "!The season hasn't started: change its teams on the draft board")]
+    [TestCase("admin roster add", "team=Grifs|player=Staffer", "!The draft isn't over yet: change the teams on the draft board")]
     [TestCase("admin roster remove", "team=Nobody's|player=Staffer|reason=0", RosterCommandsHandler.NoSuchTeam)]
     [TestCase("admin roster captain", "team=Grifs|player=Nobody", RosterCommandsHandler.NoSuchPlayer)]
     [TestCase("admin schedule show", "season=Winter", "Schedule (queued)")]

@@ -32,7 +32,7 @@ internal sealed class TeamServiceDraftUnitTests : ApplicationDbContextTests
     private async Task SeedSeasonUser(int userId, string? userName = null)
     {
         if (!await Context.Seasons.AnyAsync(s => s.SeasonID == SeasonID))
-            Context.Seasons.Add(Season.Seed(seasonName: "S1", seasonID: SeasonID));
+            Context.Seasons.Add(Season.Seed(seasonName: "S1", seasonID: SeasonID).WithDates(seasonStart: DateTime.UtcNow.AddDays(30), seasonEnd: DateTime.UtcNow.AddDays(60)));
         Context.Users.Add(User.Seed(userName: userName ?? $"user{userId}", displayName: $"User{userId}", id: userId));
         await Context.SaveChangesAsync();
     }

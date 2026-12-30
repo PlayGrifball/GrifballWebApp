@@ -8,21 +8,36 @@
   </mat-radio-group>
 
   @if (action() === 'add') {
-  <p class="hud-muted">Not for a free agent or a substitute: they play the matches they are needed for, and are not on the team.</p>
+  <p class="hud-muted">Not for a free agent or a substitute: they play the matches they are needed for, and are not on the team. Anyone with an account who is on no other team of the season can be added.</p>
+  <mat-form-field appearance="outline">
+    <mat-label>Signed up, without a team</mat-label>
+    <mat-select [value]="userID()" (selectionChange)="userID.set($event.value)">
+      @for (player of signedUp(); track player.userID) {
+      <mat-option [value]="player.userID">{{ player.name }}</mat-option>
+      } @empty {
+      <mat-option disabled>Nobody</mat-option>
+      }
+    </mat-select>
+  </mat-form-field>
   <mat-form-field appearance="outline" subscriptSizing="dynamic">
     <mat-label>Search all players</mat-label>
     <input matInput type="search" autocomplete="off" [value]="query()" (input)="find($any($event.target).value)" />
   </mat-form-field>
+  @if (query()) {
   <mat-form-field appearance="outline">
-    <mat-label>{{ query() ? 'Player' : 'Signed up, without a team' }}</mat-label>
+    <mat-label>Players found</mat-label>
     <mat-select [value]="userID()" (selectionChange)="userID.set($event.value)">
-      @for (player of choices(); track player.userID) {
+      @for (player of found(); track player.userID) {
       <mat-option [value]="player.userID">{{ player.name }}</mat-option>
       } @empty {
-      <mat-option disabled>{{ query() && searching() ? 'Searching…' : 'Nobody' }}</mat-option>
+      <mat-option disabled>{{ searching() ? 'Searching…' : 'Nobody' }}</mat-option>
       }
     </mat-select>
   </mat-form-field>
+  }
+  @if (notSignedUp()) {
+  <p class="hud-muted cr-note" role="status">They didn't sign up for this season. They can be added all the same.</p>
+  }
   <mat-form-field appearance="outline" subscriptSizing="dynamic">
     <mat-label>Joined on (optional)</mat-label>
     <input matInput type="datetime-local" [min]="earliest" [max]="latest" [value]="at()" (input)="at.set($any($event.target).value)" />

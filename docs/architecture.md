@@ -186,6 +186,21 @@ relays it to the others watching that draft through the topic's group, so across
 checks the sender may make the move (`DraftDragAccess`) and names them itself. Nothing is saved; a drag not repeated for
 ten seconds expires on the page.
 
+## Rosters after the draft
+
+A team keeps who is on it now (`TeamPlayers`) and every stay that is over (`FormerPlayers`: when and how they joined, when and why they left),
+so a game counts for the team a player was on when it started, and a title goes to who was on the champions' team at its final.
+
+**When the draft is over** is one rule, `Season.DraftOverAt` (and `RosterRules.DraftIsOverAsync`, which adds that a roster change made keeps it over):
+the season has started or a game of it is reported; or, before that, its captains are locked, the draft has begun and everyone who signed up is on
+a team. Until then the draft board (`TeamService`) changes teams and keeps no history; from then on it changes none, and staff change rosters
+(`RosterService`: the team page, `/admin roster`, the agents' tools) and players are traded. The board closes the moment the others open, so one of them
+can always change a roster, and a late signup or a player who leaves doesn't turn it back: once a player was added by staff, traded or has left, it stays
+over. Unlocking the captains reopens the draft only before any of that. Anything that needs "the draft is over", such as trades, uses that rule.
+
+Why a player left (traded, quit the season early, banned, removed by staff) is public, with the date, on the team page, in `/team roster` and in the
+team's API and tools. Who made a change is in the staff audit log only. A player staff add who didn't sign up is added all the same, and the reply says so.
+
 ## Caching
 
 What the app caches goes through `HybridCache` (`AddAppDistributedCache`): the process's memory, a value computed once

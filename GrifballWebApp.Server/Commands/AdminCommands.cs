@@ -126,7 +126,7 @@ public class AdminCommands : ApplicationCommandModule<ApplicationCommandContext>
             => _handler.LockCaptains(Context.ToDiscordContext(), season, @lock: false);
     }
 
-    [SubSlashCommand("roster", "A team's roster, once its season has started")]
+    [SubSlashCommand("roster", "A team's roster, once its draft is over")]
     public class Roster : ApplicationCommandModule<ApplicationCommandContext>
     {
         private const string TeamDescription = "The team";

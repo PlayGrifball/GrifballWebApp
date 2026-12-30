@@ -56,6 +56,9 @@ public class RosterCommandsAndControllerUnitTests : SqliteGrifballContextFixture
     {
         var (team, one, two) = await ATeam();
         var handler = Handler();
+        // One of them signed up for the season, the other did not
+        Db.SeasonSignups.Add(SeasonSignup.Seed(team.SeasonID, one.Id));
+        await Db.SaveChangesAsync();
 
         var replies = new[]
         {
@@ -74,7 +77,7 @@ public class RosterCommandsAndControllerUnitTests : SqliteGrifballContextFixture
         var saved = await Db.Teams.Include(t => t.TeamPlayers).Include(t => t.FormerPlayers).SingleAsync(t => t.TeamID == team.TeamID);
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(replies, Is.EqualTo(new List<string?> { RosterCommandsHandler.Added, RosterCommandsHandler.Added, RosterCommandsHandler.CaptainChanged, RosterCommandsHandler.Removed }));
+            Assert.That(replies, Is.EqualTo(new List<string?> { RosterCommandsHandler.Added, $"{RosterCommandsHandler.Added} {RosterService.NotSignedUp}", RosterCommandsHandler.CaptainChanged, RosterCommandsHandler.Removed }));
             Assert.That(saved.IsCaptainedBy(one.Id), Is.True);
             Assert.That(saved.FormerPlayers.OrderBy(p => p.LeftAt).Select(p => (p.UserID, p.LeftBecause)), Is.EqualTo(new[]
             {

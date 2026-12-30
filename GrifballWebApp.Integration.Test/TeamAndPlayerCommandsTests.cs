@@ -9,6 +9,7 @@ using GrifballWebApp.Application.TeamStandings;
 using GrifballWebApp.Application.LateLeague;
 using GrifballWebApp.Application.Historical.Vods;
 using GrifballWebApp.Application.Profile;
+using GrifballWebApp.Application.Queries;
 using GrifballWebApp.Application.Seasons;
 using GrifballWebApp.Application.Stats;
 using GrifballWebApp.Application.TeamPage;
@@ -94,6 +95,30 @@ public class TeamAndPlayerCommandsTests
             $"[CaptainGT](https://grif.test/profile/{_captain.Id}) (captain)\n[PickGT](https://grif.test/profile/{_player.Id}) · round 1"));
     }
 
+
+    [Test]
+    public async Task TeamRoster_Should_SayWhyAFormerPlayerLeft_ToEveryone()
+    {
+        var banned = await _context.AddUser("banned", gamertag: "BannedGT");
+        var quit = await _context.AddUser("quit", gamertag: "QuitGT");
+        var team = await _context.Teams.WithRoster().SingleAsync(t => t.TeamID == _team.TeamID);
+        var at = new DateTime(2026, 11, 20, 20, 0, 0, DateTimeKind.Utc);
+        team.Join(banned.Id, RosterJoin.AddedByStaff, at);
+        team.Join(quit.Id, RosterJoin.AddedByStaff, at);
+        team.Leave(banned.Id, RosterLeave.Banned, at.AddDays(1));
+        team.Leave(quit.Id, RosterLeave.QuitSeasonEarly, at.AddDays(2));
+        await _context.SaveChangesAsync();
+        var discord = new CommandContextRecorder();
+
+        await _teams.Roster(discord.Context, _team.TeamID.ToString());
+
+        var lines = discord.Embed().Description!.Split('\n');
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(lines, Has.One.Matches<string>(l => l.StartsWith($"[BannedGT](https://grif.test/profile/{banned.Id}) · banned <t:")));
+            Assert.That(lines, Has.One.Matches<string>(l => l.StartsWith($"[QuitGT](https://grif.test/profile/{quit.Id}) · quit the season early <t:")));
+        }
+    }
     [Test]
     public async Task TeamCommands_Should_SayThereIsNoSuchTeam_When_NoneMatches()
     {

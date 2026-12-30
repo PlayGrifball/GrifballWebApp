@@ -4,6 +4,7 @@ using GrifballWebApp.Application.Extensions;
 using GrifballWebApp.Application.Historical.Vods;
 using GrifballWebApp.Application.Seasons;
 using GrifballWebApp.Application.TeamPage;
+using GrifballWebApp.Application.Teams;
 using GrifballWebApp.Domain.League;
 using NetCord.Rest;
 
@@ -89,7 +90,7 @@ public class TeamCommandsHandler
                 + (x.IsCaptain ? " (captain)" : x.DraftRound is int round ? $" · round {round}" : "")
                 + (x is { JoinedBy: RosterJoin.Traded or RosterJoin.AddedByStaff, JoinedAt: { } joined } ? $" · joined {joined.DiscordTimeEmbed()}" : "")
                 + (x.Region is { } region ? $" · {region}" : ""))
-            .Concat(team.FormerPlayers.Select(x => $"{x.Gamertag.LinkMarkdown(_urls.Profile(x.UserID))} · {(x.Traded ? "traded" : "left")} {x.LeftAt.DiscordTimeEmbed()}"))
+            .Concat(team.FormerPlayers.Select(x => $"{x.Gamertag.LinkMarkdown(_urls.Profile(x.UserID))} · {RosterLeaveText.Of(x.LeftBecause)} {x.LeftAt.DiscordTimeEmbed()}"))
             .ToList();
         return CommandViews.List(RosterView, teamID.ToString(System.Globalization.CultureInfo.InvariantCulture), page, new CommandList($"{team.TeamName} roster", url, lines, "No players yet."));
     }

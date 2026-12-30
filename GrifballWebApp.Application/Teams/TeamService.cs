@@ -83,7 +83,7 @@ public class TeamService
         using var transaction = await _context.Database.BeginTransactionAsync(ct);
         await LockSeasonDraft(dto.SeasonID, ct);
         await ThrowIfCaptainsLocked(dto.SeasonID, ct);
-        await ThrowIfPlayed(dto.SeasonID, ct);
+        await ThrowIfDraftOver(dto.SeasonID, ct);
         // Grab the season's captained teams, in the captains' order
         var captainedTeams = await CaptainedTeams(dto.SeasonID, ct);
 
@@ -151,7 +151,7 @@ public class TeamService
         using var transaction = await _context.Database.BeginTransactionAsync(ct);
         await LockSeasonDraft(dto.SeasonID, ct);
         await ThrowIfCaptainsLocked(dto.SeasonID, ct);
-        await ThrowIfPlayed(dto.SeasonID, ct);
+        await ThrowIfDraftOver(dto.SeasonID, ct);
         // Grab the season's captained teams, in the captains' order
         var captainedTeams = await CaptainedTeams(dto.SeasonID, ct);
 
@@ -182,7 +182,7 @@ public class TeamService
     {
         using var transaction = await _context.Database.BeginTransactionAsync(ct);
         await LockSeasonDraft(dto.SeasonID, ct);
-        await ThrowIfPlayed(dto.SeasonID, ct);
+        await ThrowIfDraftOver(dto.SeasonID, ct);
         var team = await CaptainsTeam(seasonID: dto.SeasonID, captainID: dto.CaptainID, ct);
 
         // The pick goes, and the picks after it move up a round
@@ -207,7 +207,7 @@ public class TeamService
         // One pick at a time per season: without it two picks of one player (or two picks in one turn) both pass the
         // checks below before either is saved.
         await LockSeasonDraft(dto.SeasonID, ct);
-        await ThrowIfPlayed(dto.SeasonID, ct);
+        await ThrowIfDraftOver(dto.SeasonID, ct);
 
         var isPlayerAlreadyOnTeam = await _context.Teams.Rosters().AnyAsync(x => x.Team.SeasonID == dto.SeasonID && x.UserID == dto.PersonID, ct);
         if (isPlayerAlreadyOnTeam)
@@ -281,7 +281,7 @@ public class TeamService
     {
         using var transaction = await _context.Database.BeginTransactionAsync(ct);
         await LockSeasonDraft(dto.SeasonID, ct);
-        await ThrowIfPlayed(dto.SeasonID, ct);
+        await ThrowIfDraftOver(dto.SeasonID, ct);
         var team = await CaptainsTeam(seasonID: dto.SeasonID, captainID: dto.NewCaptainID, ct);
 
         TeamRosterResult result;
@@ -332,14 +332,21 @@ public class TeamService
     private const string NotAPick = "That player joined the team after the draft: change that on the team's page (Change roster)";
 
     /// <summary>
-    /// The draft's own changes keep nothing of who was on a team, so once the season's games have begun its rosters are
-    /// changed on the team's page (<see cref="RosterService"/>), which does: a game stays with the team it was played for.
+    /// The draft board is only for the draft: its changes keep nothing of who was on a team, so once the draft is over (<see cref="RosterRules"/>)
+    /// rosters are changed on the team's page (<see cref="RosterService"/>), which does: a game stays with the team it was played for.
     /// </summary>
-    private async Task ThrowIfPlayed(int seasonID, CancellationToken ct)
+    private async Task ThrowIfDraftOver(int seasonID, CancellationToken ct)
     {
-        if (await RosterRules.GamesHaveBegunAsync(_context, seasonID, ct))
-            throw new TeamServiceException("The season's games have begun, so the draft board no longer changes its teams. A commissioner adds a player, takes one off or changes the captain on the team's page (Change roster)");
+        if (await IsDraftOver(seasonID, ct))
+            throw new TeamServiceException(DraftOver);
     }
+
+    /// <summary>What the draft board says once the draft is over.</summary>
+    public const string DraftOver = "The draft is over, so the draft board no longer changes teams. A commissioner adds a player, takes one off or changes the captain on the team's page (Change roster). To fix a pick, unlock the captains first: that works until the season starts, a game is reported or a roster is changed there";
+
+    /// <summary>Whether the season's draft is over now: the draft board is closed and staff change rosters instead (<see cref="RosterRules.DraftIsOverAsync"/>).</summary>
+    public Task<bool> IsDraftOver(int seasonID, CancellationToken ct = default)
+        => RosterRules.DraftIsOverAsync(_context, seasonID, _time.GetUtcNow().UtcDateTime, ct);
 
     /// <summary>A person's name as the draft shows it (<see cref="GetTeams"/>, <see cref="UserNames.Pick"/>).</summary>
     private async Task<string> PersonName(int userID, CancellationToken ct)

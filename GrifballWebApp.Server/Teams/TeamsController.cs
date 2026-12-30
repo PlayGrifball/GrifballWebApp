@@ -200,6 +200,15 @@ public class TeamsController : ControllerBase
         return _teamService.AreCaptainsLocked(seasonID, ct);
     }
 
+    /// <summary>Whether the season's draft is over: the draft board changes no team from then on, staff change rosters on the team's page instead.</summary>
+    [AllowAnonymous]
+    [HttpGet("seasons/{seasonID:int}/draft/over", Name = "IsDraftOver")]
+    [ProducesResponseType<bool>(StatusCodes.Status200OK)]
+    public Task<bool> IsDraftOver([FromRoute] int seasonID, CancellationToken ct)
+    {
+        return _teamService.IsDraftOver(seasonID, ct);
+    }
+
     private int GetUserID()
     {
         var userIDStr = User.FindFirstValue(ClaimTypes.NameIdentifier);

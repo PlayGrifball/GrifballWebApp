@@ -79,7 +79,7 @@
                     @for (player of team()!.formerPlayers; track $index) {
                         <li>
                             <a [routerLink]="['/profile', player.userID]" class="team-player__name hud-text-link">{{player.gamertag}}</a>
-                            <span class="hud-muted">{{player.traded ? 'Traded' : 'Left'}} {{player.leftAt | date: 'mediumDate'}}</span>
+                            <span class="hud-muted">{{leftText(player.leftBecause)}} {{player.leftAt | date: 'mediumDate'}}</span>
                         </li>
                     }
                 </ul>

@@ -36,6 +36,8 @@ export class ChangeRosterDialogStore {
   }), [] as PlayerChoice[]);
   /** The season's signups on no team. */
   readonly withoutATeam = this.signups.value;
+  /** The list of signups on no team has arrived: until then nobody can be said not to have signed up. */
+  readonly signupsKnown = this.signups.resolved;
 
   private readonly found = resourceView(rxResource({
     params: () => this.query.value() || undefined,

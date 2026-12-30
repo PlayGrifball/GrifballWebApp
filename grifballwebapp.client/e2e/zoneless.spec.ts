@@ -363,6 +363,7 @@ test('the team builder loads a captain added by another user again when the live
               ...(captainAdded ? [] : [{ name: 'Pool Blair', personID: 102, pick: null, round: null, region: null }]),
             ])),
     [`/api/seasons/${SEASON_ID}/draft/captains/locked`]: route => json(route, typed('areCaptainsLocked', true)),
+    [`/api/seasons/${SEASON_ID}/draft/over`]: route => json(route, typed('isDraftOver', false)),
   });
 
   const hub = await routeLiveHub(page);
@@ -404,6 +405,7 @@ test('the team builder shows a draft the live hub pushes with a change, without 
     teams: [red, { teamID: 2, teamName: "Blair's Team", captain: { name: 'Pool Blair', personID: 102, order: 2, region: null }, players: [] }],
     pool: [alex],
     captainsLocked: true,
+    draftOver: false,
   };
   hub.snapshot(`draft:${SEASON_ID}`, draft);
 

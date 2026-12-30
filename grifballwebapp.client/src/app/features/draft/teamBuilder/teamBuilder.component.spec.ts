@@ -70,6 +70,7 @@ describe('TeamBuilderComponent', () => {
       'getTeams',
       'getPlayerPool',
       'areCaptainsLocked',
+      'isDraftOver',
       'lockCaptains',
       'unlockCaptains',
       'addCaptain',
@@ -88,6 +89,7 @@ describe('TeamBuilderComponent', () => {
     mockDraft.getTeams.and.returnValue(of([]));
     mockDraft.getPlayerPool.and.returnValue(of([]));
     mockDraft.areCaptainsLocked.and.returnValue(of(true));
+    mockDraft.isDraftOver.and.returnValue(of(false));
     mockAccountService.isEventOrganizer.and.returnValue(false);
     mockAccountService.personID.and.returnValue(0);
 
@@ -159,6 +161,24 @@ describe('TeamBuilderComponent', () => {
     expect(mockDraft.getTeams).toHaveBeenCalledWith({ seasonID: 5 });
     expect(mockDraft.getPlayerPool).toHaveBeenCalledWith({ seasonID: 5 });
     expect(mockDraft.areCaptainsLocked).toHaveBeenCalledWith({ seasonID: 5 });
+  });
+
+  it('says the draft is over once it is, links the team pages, and lets nothing be dragged', () => {
+    mockDraft.isDraftOver.and.returnValue(of(true));
+    mockAccountService.isEventOrganizer.and.returnValue(true);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('.draft-over')!.textContent).toContain('The draft is over, so this board no longer changes any team.');
+    expect(el.querySelector('.draft-over a')!.getAttribute('href')).toBe('/season/5/teams');
+    expect(el.querySelector('[role="status"]')!.textContent).toBe('The draft is over');
+    expect([component.DisableDraggingTeams(), component.DisableDraggingPlayerFromTeam(), component.DisableDraggingPlayerFromPool({} as TeamsPlayerDto)]).toEqual([true, true, true]);
+  });
+
+  it('says nothing of the draft being over while it is on', () => {
+    fixture.detectChanges();
+
+    expect((fixture.nativeElement as HTMLElement).querySelector('.draft-over')).toBeNull();
   });
 
   it('heads the page as the draft board, with one link back to the rosters page', () => {
@@ -778,6 +798,7 @@ describe('TeamBuilderComponent', () => {
       ],
       pool: [player(4), player(5)],
       captainsLocked: false,
+      draftOver: false,
     });
 
     describe('when a live change to the draft comes in', () => {
@@ -913,6 +934,7 @@ describe('TeamBuilderComponent', () => {
         ],
         pool: [player(3), player(5)],
         captainsLocked: true,
+      draftOver: false,
       } satisfies DraftLiveDto });
       await fixture.whenStable();
       expect(component.teams()[0].teamID).toBe(31);

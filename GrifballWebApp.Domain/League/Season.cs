@@ -329,27 +329,61 @@ public class Season : AuditableEntity
     /// <summary>
     /// Records the champions of a season of the app's, decided by its playoff bracket: <paramref name="team"/> (one of the
     /// season's) wins its <see cref="ChampionTier"/>, a title for each of <paramref name="roster"/> (its captain flagged),
-    /// and the tier's titles of anyone else (a champion a corrected result replaced) go. A null team takes the tier's titles
-    /// away. Idempotent. An imported season keeps its record's titles: null, nothing changed (its bracket is rebuilt from
+    /// and the tier's titles of anyone else (a champion a corrected result replaced) go. A team that holds the title already keeps it
+    /// as it is, whoever has joined or left since (<see cref="CorrectTitleOf"/> corrects one player's). A null team takes the tier's
+    /// titles away. Idempotent. An imported season keeps its record's titles: null, nothing changed (its bracket is rebuilt from
     /// game order and decides nothing).
     /// </summary>
-    /// <param name="team">The champion; null for none.</param>
-    /// <param name="roster">Its players.</param>
-    /// <param name="whenItWon">The roster is the one that won the title, not the team's now: champions still, their title is corrected
-    /// to it, its captain kept. Otherwise a title the team holds already is left as it is, whoever has joined or left since.</param>
-    public ChampionshipChanges RecordChampions(Team team, IReadOnlyCollection<ChampionMember> roster, bool whenItWon = false)
+    public ChampionshipChanges RecordChampions(Team team, IReadOnlyCollection<ChampionMember> roster)
     {
         if (IsImported)
             return null;
-        var titles = _playerChampionships.Where(c => string.Equals(c.Tier, ChampionTier.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
-        if (team is null || titles.Count == 0 || !titles.TrueForAll(c => c.TeamID == team.TeamID))
-            return SetChampions(ChampionTier, team, roster, GameVersionID);
-        if (!whenItWon || titles.Select(c => c.UserID).ToHashSet().SetEquals(roster.Select(m => m.UserID)))
-            return new ChampionshipChanges(0, 0, 0);
-        // Who captains the team may have changed since: the title keeps the captain it has, while they are on that roster
-        var captain = titles.Find(c => c.IsCaptain && roster.Any(m => m.UserID == c.UserID));
-        return SetChampions(ChampionTier, team, captain is null ? roster : [.. roster.Select(m => m with { IsCaptain = m.UserID == captain.UserID })], GameVersionID);
+        // Champions still: who won the title doesn't change with the team's roster since
+        return IsChampion(team) ? new ChampionshipChanges(0, 0, 0) : SetChampions(ChampionTier, team, roster, GameVersionID);
     }
+
+    /// <summary>Whether <paramref name="team"/> holds the season's title (<see cref="ChampionTier"/>) already, alone.</summary>
+    public bool IsChampion(Team team)
+    {
+        var titles = TitlesOfTier();
+        return team is not null && titles.Count > 0 && titles.TrueForAll(c => c.TeamID == team.TeamID);
+    }
+
+    /// <summary>
+    /// A roster corrected with an earlier date changes whether one player was on the champions' team at its final: their title
+    /// is given, or goes, and no one else's (a player who left after the final, or was merged, keeps theirs).
+    /// <paramref name="onTheTeamThen"/>: the player as they were on the team at the final; null: they weren't. Nothing for a season with no
+    /// champion; an imported season keeps its record's titles: null.
+    /// </summary>
+    public ChampionshipChanges CorrectTitleOf(int userID, ChampionMember onTheTeamThen)
+    {
+        if (IsImported)
+            return null;
+        var titles = TitlesOfTier();
+        // No champion, or the titles of two teams (a corrected result replaces them all at once, not this)
+        if (titles.Count == 0 || !titles.TrueForAll(c => c.TeamID == titles[0].TeamID))
+            return new ChampionshipChanges(0, 0, 0);
+        var held = titles.Find(c => c.UserID == userID);
+        if (onTheTeamThen is null)
+        {
+            if (held is null)
+                return new ChampionshipChanges(0, 0, 0);
+            _playerChampionships.Remove(held);
+            Raise(new SeasonChampionsChanged(this));
+            return new ChampionshipChanges(0, 0, 1);
+        }
+        if (held is not null)
+            return new ChampionshipChanges(0, 0, 0);
+        var title = PlayerChampionship.Won(this, titles[0].Tier, userID);
+        _playerChampionships.Add(title);
+        // Never the captain: the titles have theirs already
+        title.HeldBy(titles[0].TeamID, GameVersionID, false, onTheTeamThen.Gamertag);
+        Raise(new SeasonChampionsChanged(this));
+        return new ChampionshipChanges(1, 0, 0);
+    }
+
+    private List<PlayerChampionship> TitlesOfTier()
+        => _playerChampionships.Where(c => string.Equals(c.Tier, ChampionTier.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
 
     /// <summary>
     /// Records a title of the archive's champions record: <paramref name="team"/> (one of the season's) won
@@ -664,6 +698,17 @@ public class Season : AuditableEntity
 
     /// <summary>The season hasn't ended by <paramref name="now"/>: running, or still to come.</summary>
     public static Expression<Func<Season, bool>> NotEndedAt(DateTime now) => s => now < s.SeasonEnd;
+
+    /// <summary>
+    /// The seasons whose draft is over at <paramref name="now"/>, for queries: the season has started or a game of it is reported,
+    /// or before that, its captains are locked, the draft has begun and everyone who signed up is on a team. The one rule for it:
+    /// the draft board changes no team from then on, staff change rosters (and players are traded) from then on, and the team page
+    /// says so. A roster change staff made keeps it over (<c>RosterRules</c>), whoever signs up or leaves later.
+    /// </summary>
+    public static Expression<Func<Season, bool>> DraftOverAt(DateTime now) => s => s.SeasonStart <= now
+        || s.SeasonMatches.Any(m => m.SeriesGames.Count > 0)
+        || (s.DraftStart <= now && s.CaptainsLocked && s.Teams.Any()
+            && !s.SeasonSignups.Any(u => !s.Teams.Any(t => t.TeamPlayers.Any(p => p.UserID == u.UserID))));
 
     /// <summary>Announced by <paramref name="now"/>: its <see cref="PublicAt"/> has passed.</summary>
     public static Expression<Func<Season, bool>> AnnouncedAt(DateTime now) => s => s.PublicAt != null && s.PublicAt <= now;

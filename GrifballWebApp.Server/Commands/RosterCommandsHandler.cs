@@ -16,7 +16,7 @@ public enum RosterRemoveReason
 }
 
 /// <summary>
-/// /admin roster: a team's roster once its season has started, as its page changes it (<see cref="RosterService"/>, whose
+/// /admin roster: a team's roster once its draft is over, as its page changes it (<see cref="RosterService"/>, whose
 /// refusal is the reply). Commissioner or Sysadmin, as on the site; every reply ephemeral.
 /// </summary>
 public class RosterCommandsHandler(DiscordCaller caller, CommandLookups lookups, RosterService rosters)
@@ -32,20 +32,26 @@ public class RosterCommandsHandler(DiscordCaller caller, CommandLookups lookups,
     public Task Add(IDiscordInteractionContext context, string team, string player, string? joined = null)
     {
         var (since, unreadable) = Typed(joined);
-        return Change(context, team, player, (t, p) => rosters.AddAsync(t, p, since),
-            since is { } time ? $"Added to the team, since {time.DiscordTimeEmbed()}." : Added, unreadable);
+        var added = since is { } time ? $"Added to the team, since {time.DiscordTimeEmbed()}." : Added;
+        // A player who hadn't signed up is added all the same, and the reply says so
+        return Change(context, team, player, async (t, p) => await rosters.AddAsync(t, p, since) ? added : $"{added} {RosterService.NotSignedUp}", unreadable);
     }
 
     /// <summary>Takes the player off, who left at <paramref name="left"/> (UTC, as typed) when given, else now.</summary>
     public Task Remove(IDiscordInteractionContext context, string team, string player, RosterRemoveReason reason, string? left = null)
     {
         var (on, unreadable) = Typed(left);
-        return Change(context, team, player, (t, p) => rosters.RemoveAsync(t, p, reason switch
+        var removed = on is { } time ? $"Taken off the team, since {time.DiscordTimeEmbed()}. Their games for it before then still count for it." : Removed;
+        return Change(context, team, player, async (t, p) =>
         {
-            RosterRemoveReason.QuitSeasonEarly => RosterLeave.QuitSeasonEarly,
-            RosterRemoveReason.Banned => RosterLeave.Banned,
-            _ => RosterLeave.RemovedByStaff,
-        }, on), on is { } time ? $"Taken off the team, since {time.DiscordTimeEmbed()}. Their games for it before then still count for it." : Removed, unreadable);
+            await rosters.RemoveAsync(t, p, reason switch
+            {
+                RosterRemoveReason.QuitSeasonEarly => RosterLeave.QuitSeasonEarly,
+                RosterRemoveReason.Banned => RosterLeave.Banned,
+                _ => RosterLeave.RemovedByStaff,
+            }, on);
+            return removed;
+        }, unreadable);
     }
 
     /// <summary>The time typed (null for none), and the reply when it can't be read.</summary>
@@ -57,9 +63,13 @@ public class RosterCommandsHandler(DiscordCaller caller, CommandLookups lookups,
     }
 
     public Task Captain(IDiscordInteractionContext context, string team, string player)
-        => Change(context, team, player, (t, p) => rosters.ChangeCaptainAsync(t, p), CaptainChanged);
+        => Change(context, team, player, async (t, p) =>
+        {
+            await rosters.ChangeCaptainAsync(t, p);
+            return CaptainChanged;
+        });
 
-    private async Task Change(IDiscordInteractionContext context, string team, string player, Func<int, int, Task> change, string done, string? refusal = null)
+    private async Task Change(IDiscordInteractionContext context, string team, string player, Func<int, int, Task<string>> change, string? refusal = null)
     {
         await context.Defer(ephemeral: true);
         if (await caller.Require(context, DiscordCaller.Roles.Staff) is null)
@@ -79,7 +89,6 @@ public class RosterCommandsHandler(DiscordCaller caller, CommandLookups lookups,
             await context.Reply(NoSuchPlayer);
             return;
         }
-        await change(found.TeamID, userID);
-        await context.Reply(done);
+        await context.Reply(await change(found.TeamID, userID));
     }
 }

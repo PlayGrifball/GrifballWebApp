@@ -1,3 +1,28 @@
+
+    /// <summary>
+    /// A roster corrected with an earlier date (a join or a leave dated back) corrects <paramref name="userID"/>'s title and no one
+    /// else's: they hold it if they were on the champions' team when its final was played, and not if they weren't. The others who held
+    /// it keep it, whoever has joined or left since, and a title stays when the champion's roster is no longer the roster at the final
+    /// (a merge that left someone's time on the team behind, a final decided before its scheduled time). Nothing without a decided
+    /// bracket; a bracket whose champion holds no title yet is awarded from it (<see cref="AwardFromBracketAsync"/>). Saves.
+    /// </summary>
+    public async Task<ChampionshipChanges?> CorrectTitleOfAsync(int seasonID, int userID, CancellationToken ct = default)
+    {
+        var bracket = await _context.SeasonMatches.AsNoTracking().Include(m => m.BracketMatch)
+            .Where(m => m.SeasonID == seasonID && m.BracketMatch != null).ToListAsync(ct);
+        if (DecidingMatchOf(bracket) is not { WinnerTeamID: int champion } final)
+            return null;
+        var season = await _context.Seasons.WithChampionships().SingleAsync(s => s.SeasonID == seasonID, ct);
+        if (season.IsImported)
+            return null;
+        var team = await _context.Teams.SingleAsync(t => t.TeamID == champion, ct);
+        if (!season.IsChampion(team))
+            return await AwardFromBracketAsync(seasonID, ct);
+        var then = (await RosterAsync(champion, await PlayedAtAsync(final, ct), ct)).Find(m => m.UserID == userID);
+        var changes = season.CorrectTitleOf(userID, then!);
+        await _context.SaveChangesAsync(ct);
+        return changes;
+    }
 using GrifballWebApp.Application.Database;
 using GrifballWebApp.Domain.League;
 using GrifballWebApp.Domain.Players;
@@ -19,18 +44,19 @@ public class ChampionshipService
     public const string DefaultTier = Season.DefaultChampionTier;
 
     private readonly IApplicationDbContext _context;
+    private readonly TimeProvider _time;
 
-    public ChampionshipService(IApplicationDbContext context)
+    public ChampionshipService(IApplicationDbContext context, TimeProvider? time = null)
     {
         _context = context;
+        _time = time ?? TimeProvider.System;
     }
 
     /// <summary>
     /// Makes <paramref name="teamID"/> the champions of the season's tier (its division, <see cref="DefaultTier"/> without
     /// one): a title for each player on the team's roster, its captain flagged, and the tier's titles of anyone else (a
-    /// champion a corrected result replaced) go. It goes to the team's roster at <paramref name="wonAt"/> (UTC), so one
-    /// corrected since corrects the title. Null, not known: to the roster now, unless the team holds the title already, which then
-    /// stays as it is, whoever has joined or left since. A null team takes the tier's titles away. Idempotent: running it again
+    /// champion a corrected result replaced) go. A new champion's goes to its roster at <paramref name="wonAt"/> (UTC; null: now). A team that
+    /// holds the title already keeps it as it is, whoever has joined or left since (<see cref="CorrectTitleOfAsync"/> corrects one player's). A null team takes the tier's titles away. Idempotent: running it again
     /// changes nothing. An imported season keeps its record's titles: null, nothing changed. Saves.
     /// </summary>
     public async Task<ChampionshipChanges?> RecordChampionsAsync(int seasonID, int? teamID, DateTime? wonAt = null, CancellationToken ct = default)
@@ -40,7 +66,7 @@ public class ChampionshipService
             return null;
         var team = teamID is int id ? await _context.Teams.SingleAsync(t => t.TeamID == id, ct) : null;
         var roster = teamID is int rosterOf ? await RosterAsync(rosterOf, wonAt, ct) : [];
-        var changes = season.RecordChampions(team, roster, whenItWon: wonAt is not null);
+        var changes = season.RecordChampions(team, roster);
         await _context.SaveChangesAsync(ct);
         return changes;
     }
@@ -87,10 +113,17 @@ public class ChampionshipService
         return bracket.Where(m => m.BracketMatch!.Bracket is Bracket.Winner).MaxBy(m => m.BracketMatch!.RoundNumber);
     }
 
-    /// <summary>When the match was played: its last game with a time, else its scheduled time; null when neither is known.</summary>
+    /// <summary>
+    /// When the match was played: its last game with a time, else its scheduled time; null when neither is known. Never later than now:
+    /// a final decided before its scheduled time (a forfeit, or games entered with no time) was played by now.
+    /// </summary>
     private async Task<DateTime?> PlayedAtAsync(SeasonMatch match, CancellationToken ct)
-        => (await _context.SeasonSeriesGames.Where(g => g.SeasonMatchID == match.SeasonMatchID)
+    {
+        var at = (await _context.SeasonSeriesGames.Where(g => g.SeasonMatchID == match.SeasonMatchID)
             .Select(g => g.Match != null ? g.Match.StartTime : g.RecordedGame!.PlayedAt).ToListAsync(ct)).Max() ?? match.ScheduledTime;
+        var now = _time.GetUtcNow().UtcDateTime;
+        return at > now ? now : at;
+    }
 
     /// <summary>The team's players at <paramref name="at"/> (null: now), its captain now flagged when among them.</summary>
     private async Task<List<ChampionMember>> RosterAsync(int teamID, DateTime? at, CancellationToken ct)

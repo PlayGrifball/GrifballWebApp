@@ -20,8 +20,8 @@ public class TeamDto
     public bool RosterOpen { get; set; }
 }
 
-/// <summary>A time a player was on the team, now over. Why they left is staff's to know, unless they were traded
-/// (Teams.RosterChangeDto has it).</summary>
+/// <summary>A time a player was on the team, now over, and why it ended: public, as is when.
+/// Who made the change is the staff audit log's alone.</summary>
 public class FormerPlayerDto
 {
     public required int UserID { get; set; }
@@ -30,7 +30,8 @@ public class FormerPlayerDto
     public DateTime? JoinedAt { get; set; }
     /// <summary>When the player left (UTC).</summary>
     public required DateTime LeftAt { get; set; }
-    public bool Traded { get; set; }
+    /// <summary>Why the player left: traded, quit the season early, banned or removed by staff. Public: who made the change is the staff audit log's.</summary>
+    public required RosterLeave LeftBecause { get; set; }
 }
 
 public class PlayerDto

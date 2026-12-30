@@ -78,12 +78,38 @@ describe('ChangeRosterDialogComponent', () => {
     http.expectOne('/api/search?q=sar').flush({ players: [{ userID: 2, name: 'Simmons' }, { userID: 9, name: 'Sarge' }], teams: [], seasons: [] });
     await settle();
 
-    expect(component.choices().map(p => p.name)).toEqual(['Sarge']);
+    expect(component.found().map(p => p.name)).toEqual(['Sarge']);
     component.userID.set(9);
     component.find('');
     expect(component.userID()).withContext('a choice of the last search').toBeNull();
     await settle();
-    expect(component.choices().map(p => p.name)).toEqual(['Church', 'Tucker']);
+    expect(component.signedUp().map(p => p.name)).toEqual(['Church', 'Tucker']);
+  });
+
+  it('offers those who signed up first, then a search of all players', () => {
+    const labels = Array.from(el().querySelectorAll('mat-label')).map(l => l.textContent!.trim());
+
+    expect(labels.slice(0, 2)).toEqual(['Signed up, without a team', 'Search all players']);
+  });
+
+  it('says so, and still adds, a player who did not sign up', async () => {
+    expect(el().querySelector('.cr-note')).withContext('nobody picked').toBeNull();
+    chooseOption(fixture, selects()[0], 'Tucker');
+    expect(el().querySelector('.cr-note')).withContext('one who signed up').toBeNull();
+
+    component.find('sar');
+    fixture.detectChanges();
+    await new Promise(resolve => setTimeout(resolve, SEARCH_WAIT_MS + 50));
+    http.expectOne('/api/search?q=sar').flush({ players: [{ userID: 9, name: 'Sarge' }], teams: [], seasons: [] });
+    await settle();
+    chooseOption(fixture, selects()[1], 'Sarge');
+    fixture.detectChanges();
+    expect(el().querySelector('.cr-note')!.textContent).toContain("didn't sign up for this season");
+    save().click();
+
+    const sent = http.expectOne('/api/teams/7/roster');
+    expect(sent.request.body).toEqual({ userID: 9, joinedAt: null });
+    sent.flush(null);
   });
 
   it('takes a player off with a reason, never the captain', () => {

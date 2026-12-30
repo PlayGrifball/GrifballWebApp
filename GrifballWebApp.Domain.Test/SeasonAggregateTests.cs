@@ -226,6 +226,51 @@ public class SeasonAggregateTests
         }
     }
 
+    [Test]
+    public void RecordChampions_ATeamThatHoldsTheTitle_KeepsItAsItIs_WhoeverIsOnItNow()
+    {
+        var season = Organized();
+        var team = TeamOf(season, 7);
+        season.RecordChampions(team, [new ChampionMember(1, "Captain", true), new ChampionMember(2, "Two", false)]);
+
+        var again = season.RecordChampions(team, [new ChampionMember(1, "Captain", false), new ChampionMember(3, "Three", true)]);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(again, Is.EqualTo(new ChampionshipChanges(0, 0, 0)));
+            Assert.That(season.PlayerChampionships.Select(c => (c.UserID, c.IsCaptain)), Is.EquivalentTo(new[] { (1, true), (2, false) }));
+        }
+    }
+
+    [Test]
+    public void CorrectTitleOf_GivesOrTakesTheTitleOfOnePlayer_AndNoOnesElse()
+    {
+        var season = Organized();
+        var team = TeamOf(season, 7);
+        season.RecordChampions(team, [new ChampionMember(1, "Captain", true), new ChampionMember(2, "Two", false)]);
+
+        var given = season.CorrectTitleOf(3, new ChampionMember(3, "Three", true));
+        var already = season.CorrectTitleOf(3, new ChampionMember(3, "Three", false));
+        var taken = season.CorrectTitleOf(2, null);
+        var nothing = season.CorrectTitleOf(9, null);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((given, already, taken, nothing), Is.EqualTo((new ChampionshipChanges(1, 0, 0), new ChampionshipChanges(0, 0, 0), new ChampionshipChanges(0, 0, 1), new ChampionshipChanges(0, 0, 0))));
+            Assert.That(season.PlayerChampionships.Select(c => (c.UserID, c.TeamID, c.IsCaptain)), Is.EquivalentTo(new[] { (1, 7, true), (3, 7, false) }), "The new holder is never the captain");
+        }
+    }
+
+    [Test]
+    public void CorrectTitleOf_ASeasonWithNoChampion_OrAnImportedOne_ChangesNothing()
+    {
+        var season = Organized();
+        var imported = Imported();
+
+        Assert.That(season.CorrectTitleOf(1, new ChampionMember(1, "One", false)), Is.EqualTo(new ChampionshipChanges(0, 0, 0)));
+        Assert.That(imported.CorrectTitleOf(1, new ChampionMember(1, "One", false)), Is.Null);
+    }
+
     private static readonly string[] expectedTiers = new[] { "Pro", "Amateur" };
 
     [Test]

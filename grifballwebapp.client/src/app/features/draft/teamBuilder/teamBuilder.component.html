@@ -17,6 +17,16 @@
 
 <p class="hud-label hud-label--accent" role="status">{{statusText()}}</p>
 
+@if (draftOver()) {
+<p class="hud-muted draft-over">
+  The draft is over, so this board no longer changes any team. A commissioner changes a roster on its team's page (Change roster) from the
+  <a class="hud-text-link" [routerLink]="['/season', shownSeasonID(), 'teams']">Teams &amp; Rosters</a> page.
+  @if (accountService.isEventOrganizer()) {
+  To fix a pick instead, unlock the captains: that works until the season starts, a game is reported or a roster is changed there.
+  }
+</p>
+}
+
 @if (presence.viewers(); as viewers) {
 <div class="viewers">
   <span class="hud-label">Watching</span>

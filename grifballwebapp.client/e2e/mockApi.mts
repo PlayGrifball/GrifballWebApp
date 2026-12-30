@@ -109,8 +109,8 @@ function roster(teamID: number): TeamDto {
     ],
     rosterOpen: true,
     formerPlayers: teamID === 1 ? [
-      { userID: 120, gamertag: 'Ghost Gary', joinedAt: '2026-09-02T00:00:00Z', leftAt: '2026-10-11T18:30:00Z', traded: false },
-      { userID: 121, gamertag: 'Wraith Wendy', joinedAt: '2026-09-02T00:00:00Z', leftAt: '2026-09-28T21:00:00Z', traded: true },
+      { userID: 120, gamertag: 'Ghost Gary', joinedAt: '2026-09-02T00:00:00Z', leftAt: '2026-10-11T18:30:00Z', leftBecause: 'QuitSeasonEarly' },
+      { userID: 121, gamertag: 'Wraith Wendy', joinedAt: '2026-09-02T00:00:00Z', leftAt: '2026-09-28T21:00:00Z', leftBecause: 'Traded' },
     ] : [],
   };
 }
@@ -1077,6 +1077,7 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
     '/api/seasons/13/draft/teams': answer('getTeams', draftTeams),
     '/api/seasons/13/draft/player-pool': answer('getPlayerPool', draftPool),
     '/api/seasons/13/draft/captains/locked': answer('areCaptainsLocked', true),
+    '/api/seasons/13/draft/over': answer('isDraftOver', false),
     // The draft helper: the pool in detail (a career for the first two, the rest new) and the picks for the team on deck
     '/api/seasons/13/draft/pool-details': answer('getDraftPoolDetails', draftPool.map((p, i) => ({
       userID: p.personID, name: p.name, region: p.region ?? null, willCaptain: false,

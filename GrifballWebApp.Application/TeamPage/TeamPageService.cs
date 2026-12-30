@@ -43,7 +43,7 @@ public class TeamPageService
                     Gamertag = UserNames.Pick(p.User.XboxUser!.Gamertag, p.User.DiscordUser!.DiscordUsername, p.User.DisplayName, p.User.UserName),
                     JoinedAt = p.JoinedAt,
                     LeftAt = p.LeftAt,
-                    Traded = p.LeftBecause == RosterLeave.Traded,
+                    LeftBecause = p.LeftBecause,
                 }).ToList(),
             })
             .AsSplitQuery()
