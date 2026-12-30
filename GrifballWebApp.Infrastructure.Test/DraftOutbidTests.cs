@@ -50,6 +50,7 @@ public class DraftOutbidTests : SqliteContextFixture
         _discord.UpsertMessageAsync(Arg.Any<ulong>(), Arg.Any<ulong?>(), Arg.Any<MessageProperties>(), Arg.Any<RestRequestProperties>(), Arg.Any<CancellationToken>()).Returns(sent);
 
         _season = Season.Seed(seasonName: "Bids");
+        _season.ChooseDraftType(DraftType.Bid, hasPicks: false);
         _reds = User.Seed(userName: "reds", displayName: "Reds Cap", discordUser: DiscordUser.FromDiscord(CaptainDiscord, "reds"));
         _blues = User.Seed(userName: "blues", displayName: "Blues Cap", discordUser: DiscordUser.FromDiscord(4343, "blues"));
         _player = User.Seed(userName: "eli", displayName: "Elite Eli");
@@ -136,12 +137,13 @@ public class DraftOutbidTests : SqliteContextFixture
     {
         await BidAsync(_redsTeam, 100);
         await BidAsync(_bluesTeam, 350);
-        _time.Advance(TimeSpan.FromMinutes(6));
-        await Handler().HandleAsync(Message(_reds.Id), Context, CancellationToken.None);
-
         _draft.Pause();
         await Context.SaveChangesAsync();
-        _time.SetUtcNow(new DateTimeOffset(Now.AddMinutes(-6)));
+        await Handler().HandleAsync(Message(_reds.Id), Context, CancellationToken.None);
+
+        _draft.Resume(Now);
+        await Context.SaveChangesAsync();
+        _time.Advance(TimeSpan.FromMinutes(6));
         await Handler().HandleAsync(Message(_reds.Id), Context, CancellationToken.None);
 
         await _discord.DidNotReceiveWithAnyArgs().SendMessageAsync(default, default!, default, default);

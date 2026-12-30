@@ -224,6 +224,8 @@ public class BidDraft : RaisesDomainEvents
         if (!IsBidding(teams))
             return BidDraftResult.BiddingIsOver;
         var open = OpenBidOn(userID);
+        // The team that led, before this bid replaces it
+        var previousTeamID = open?.TeamID;
         if (open?.EndsAt <= now)
             return BidDraftResult.PlayerSold;
         if (open?.TeamID == team.TeamID)
@@ -236,7 +238,7 @@ public class BidDraft : RaisesDomainEvents
         if (amount > money.HighestNextBid)
             return BidDraftResult.NotEnoughMoney;
         PlayerOrNew(userID).BidOn(team.TeamID, amount, now.AddSeconds(BidSeconds));
-        Raise(new BidPlaced(this, team, userID, amount, byUserID, open?.TeamID));
+        Raise(new BidPlaced(this, team, userID, amount, byUserID, previousTeamID));
         return BidDraftResult.Done;
     }
 
