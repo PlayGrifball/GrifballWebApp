@@ -44,6 +44,7 @@ public static class DraftOutbox
         => services
             .AddOutboxHandler<DraftPostHandler>()
             .AddOutboxHandler<DraftBidHandler>()
+            .AddOutboxHandler<DraftOutbidHandler>()
             .AddOutboxHandler<DiscordOnDeckMessages>();
 
     public static Task EnqueuePostAsync(this IOutbox outbox, int seasonId, string content, CancellationToken ct)

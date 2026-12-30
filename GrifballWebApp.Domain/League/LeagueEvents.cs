@@ -62,7 +62,7 @@ public sealed record BidDraftRulesChanged(BidDraft Draft) : IDomainEvent;
 public sealed record PlayerValueChanged(BidDraft Draft, int UserID, int? Value) : IDomainEvent;
 
 /// <summary>The team has the highest bid on <paramref name="UserID"/> now, made by <paramref name="ByUserID"/> (its captain, or staff for them).</summary>
-public sealed record BidPlaced(BidDraft Draft, Team Team, int UserID, int Amount, int? ByUserID) : IDomainEvent;
+public sealed record BidPlaced(BidDraft Draft, Team Team, int UserID, int Amount, int? ByUserID, int? PreviousTeamID = null) : IDomainEvent;
 
 /// <summary>The highest bid on <paramref name="UserID"/> was taken away, by staff or with its team.</summary>
 public sealed record BidRemoved(BidDraft Draft, int UserID) : IDomainEvent;

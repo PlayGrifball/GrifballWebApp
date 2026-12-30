@@ -152,7 +152,7 @@ public class BidDraftAggregateTests
             Assert.That((draft.OpenBidOn(P1)!.HighestBid, draft.OpenBidOn(P1)!.TeamID, draft.OpenBidOn(P1)!.EndsAt),
                 Is.EqualTo(((int?)20, (int?)2, (DateTime?)Start.AddSeconds(599))));
             Assert.That(draft.MoneyOf(teams[0]).BidsOut, Is.Zero, "Outbid, the money is free again");
-            Assert.That(Events(draft).OfType<BidPlaced>().Last(), Is.EqualTo(new BidPlaced(draft, teams[1], P1, 20, CapB)));
+            Assert.That(Events(draft).OfType<BidPlaced>().Last(), Is.EqualTo(new BidPlaced(draft, teams[1], P1, 20, CapB, PreviousTeamID: teams[0].TeamID)));
         }
     }
 
