@@ -443,7 +443,7 @@ internal sealed class UserMergeServiceUnitTests : ApplicationDbContextTests
     }
 
     [Test]
-    public async Task Merge_OfAPlayerSoldToAnotherTeamJustBeforeTheLock_IsRefused_AndNothingIsLeftOpen()
+    public async Task Merge_OfAPlayerSoldToAnotherTeamJustBeforeTheLock_IsRefused_AndTheRollbackIsTheCallers()
     {
         var (to, from) = await TwoUsers();
         var (season, teams) = await BidSeason(to, await Another("rival"));
@@ -457,12 +457,12 @@ internal sealed class UserMergeServiceUnitTests : ApplicationDbContextTests
             await Context.SaveChangesAsync();
         });
 
-        var refused = await Assert.ThrowsAsync<MergeConflictException>(() => new UserMergeService(Context, Substitute.For<ICurrentUserService>(), locks: locks).Merge(to.Id, from.Id));
+        var refused = await Assert.ThrowsAsync<MergeRacedException>(() => new UserMergeService(Context, Substitute.For<ICurrentUserService>(), locks: locks).Merge(to.Id, from.Id));
 
         using (Assert.EnterMultipleScope())
         {
             Assert.That(refused!.Message, Does.StartWith("Both users are on different teams in season Bids"));
-            Assert.That(Context.Database.CurrentTransaction, Is.Null);
+            Assert.That(Context.Database.CurrentTransaction, Is.Not.Null, "Whoever began it rolls it back, the merge never does");
             Assert.That(await Context.Users.CountAsync(u => u.Id == from.Id), Is.EqualTo(1));
         }
     }

@@ -148,6 +148,25 @@ describe('BidDraftComponent', () => {
     expect(aceBid().value).toBe('260');
   });
 
+  it('holds the number sent until the answer to that bid, not any board', () => {
+    const board = bidDraft();
+    render(board, 2);
+    aceBid().dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+    type('Your bid on Ace', '120', 'input');
+    aceBid().dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter' }));
+    fixture.detectChanges();
+
+    // A bid on Bee comes in first: Ace is as it was
+    fixture.componentRef.setInput('board', { ...board, players: [board.players[0], { ...board.players[1], highestBid: 20, lowestBid: 30, teamID: 1 }] });
+    fixture.detectChanges();
+    expect(aceBid().value).toBe('120');
+
+    // Then the answer: Ace is at 150, the bid is refused
+    fixture.componentRef.setInput('board', { ...board, players: [{ ...board.players[0], highestBid: 150, lowestBid: 160 }] });
+    fixture.detectChanges();
+    expect(aceBid().value).toBe('160');
+  });
+
   it('starts from the lowest again after leading on a player and being outbid', () => {
     const board = bidDraft();
     render(board, 2);

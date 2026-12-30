@@ -668,6 +668,13 @@ public class MergeOptions
 public class MergeConflictException(string message) : Exception(message);
 
 /// <summary>
+/// The two users could be merged when it began, but not by the time the draft locks were held: a sale finished meanwhile. Not a
+/// <see cref="MergeConflictException"/>, which callers take to mean nothing was changed and the transaction they began is
+/// theirs to carry on with; this one fails the request, and whoever began the transaction rolls it back.
+/// </summary>
+public class MergeRacedException(string message, Exception inner) : InvalidOperationException(message, inner);
+
+/// <summary>
 /// A user with historical stats or championships can't be deleted (the foreign keys are restricted): merge it
 /// into the account they belong to instead, which moves them.
 /// </summary>

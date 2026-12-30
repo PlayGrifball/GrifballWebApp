@@ -55,7 +55,7 @@ public class UserMergeAuditService
     private readonly ICurrentUserService _currentUser;
 
     /// <summary><paramref name="currentUser"/> is who an undo is recorded as done by.</summary>
-    public UserMergeAuditService(IApplicationDbContext context, TimeProvider time, ICurrentUserService currentUser)
+    public UserMergeAuditService(IApplicationDbContext context, TimeProvider time, ICurrentUserService currentUser, IDatabaseLocks? locks = null)
     {
         _context = context;
         _time = time;

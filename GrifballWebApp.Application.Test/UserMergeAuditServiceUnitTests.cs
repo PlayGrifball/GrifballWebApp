@@ -127,6 +127,37 @@ internal sealed class UserMergeAuditServiceUnitTests : ApplicationDbContextTests
     }
 
     [Test]
+    public async Task Undo_OfAMergeThatTookAnOpenBidAlong_StartsItsTimeOver_UnderTheDraftLock()
+    {
+        var rival = User.Seed(userName: "rival", displayName: "Rival");
+        Context.Users.Add(rival);
+        _season.LockCaptains(true);
+        await Context.SaveChangesAsync();
+        var rivals = Team.Drafted(_season.SeasonID, "Rivals", rival.Id, 1);
+        Context.Teams.Add(rivals);
+        var draft = BidDraft.Of(_season.SeasonID);
+        Context.BidDrafts.Add(draft);
+        await Context.SaveChangesAsync();
+        rivals.SetCaptain(rival.Id);
+        await Context.SaveChangesAsync();
+        // Four minutes of the five are left when the merge takes the bid along
+        draft.Bid(rivals, [rivals], _placeholder.Id, 100, _time.GetUtcNow().UtcDateTime);
+        await Context.SaveChangesAsync();
+        var locks = Substitute.For<GrifballWebApp.Application.Database.IDatabaseLocks>();
+        _time.Advance(TimeSpan.FromMinutes(1));
+        await new UserMergeService(Context, Substitute.For<ICurrentUserService>(), _time, locks).Merge(_real.Id, _placeholder.Id);
+        _time.Advance(TimeSpan.FromMinutes(10));
+        locks.ClearReceivedCalls();
+
+        await new UserMergeAuditService(Context, _time, Substitute.For<ICurrentUserService>(), locks).Undo((await Context.UserMerges.SingleAsync()).UserMergeID, null);
+
+        Context.ChangeTracker.Clear();
+        await locks.Received(1).LockSeasonRowAsync(_season.SeasonID, Arg.Any<CancellationToken>());
+        var back = (await Context.BidDrafts.Include(d => d.Players).SingleAsync()).Players.Single(p => p.UserID == _placeholder.Id);
+        Assert.That((back.HighestBid, back.EndsAt), Is.EqualTo((100, _time.GetUtcNow().UtcDateTime.AddSeconds(BidDraft.DefaultRules.BidSeconds))));
+    }
+
+    [Test]
     public async Task Merge_ThatIsRefused_WritesNoRecord()
     {
         var other = Team.Seed(seasonID: _season.SeasonID, teamName: "Swords");
