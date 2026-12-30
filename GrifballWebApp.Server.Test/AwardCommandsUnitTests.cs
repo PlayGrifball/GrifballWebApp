@@ -285,7 +285,10 @@ public class AwardCommandsUnitTests : SqliteGrifballContextFixture
         var discord = Staff();
         await Awards().Close(discord.Context, SeasonName);
 
-        Assert.That((Said(discord), (await Voting().GetAsync(_season.SeasonID)).Stage), Is.EqualTo((Said(discord), AwardVotingStage.Open)));
-        Assert.That(Said(discord), Does.Contain("for good").And.Contain("confirm"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((await Voting().GetAsync(_season.SeasonID)).Stage, Is.EqualTo(AwardVotingStage.Open));
+            Assert.That(Said(discord), Does.Contain("for good").And.Contain("confirm"));
+        }
     }
 }
