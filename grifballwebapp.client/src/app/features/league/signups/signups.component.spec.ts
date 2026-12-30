@@ -281,8 +281,8 @@ describe('SignupsComponent', () => {
       await render();
 
       expect(open.calls.argsFor(0)[0]).toBe(StaffSignupDialogComponent);
-      expect(open.calls.argsFor(0)[1]!.data).toEqual({ seasonID: 3, player: null });
-      expect(open.calls.argsFor(1)[1]!.data).toEqual({ seasonID: 3, player: { userID: 7, name: 'Ana' } });
+      expect(open.calls.argsFor(0)[1]!.data).toEqual({ seasonID: 3, player: null, signedUp: [7] });
+      expect(open.calls.argsFor(1)[1]!.data).toEqual({ seasonID: 3, player: { userID: 7, name: 'Ana' }, signedUp: [7] });
       expect(api.getSignups.calls.count()).toBeGreaterThan(calls);
     });
 

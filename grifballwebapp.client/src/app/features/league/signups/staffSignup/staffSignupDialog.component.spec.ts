@@ -21,11 +21,12 @@ describe('StaffSignupDialogComponent', () => {
     timeslots: [{ optionID: 41, dayOfWeek: 'Monday', time: '19:00:00', isChecked: true, noLongerOffered: null }, { optionID: 42, dayOfWeek: 'Monday', time: '20:00:00', isChecked: false, noLongerOffered: null }],
   };
 
-  function setup(data: StaffSignupDialogData): void {
+  function setup(data: StaffSignupDialogData, configure?: (api: jasmine.SpyObj<SignupsService>) => void): void {
     api = jasmine.createSpyObj<SignupsService>('SignupsService', ['getSignupForStaff', 'addSignupByStaff', 'changeSignupByStaff']);
     api.getSignupForStaff.and.returnValue(of(response));
     api.changeSignupByStaff.and.returnValue(of(undefined));
     api.addSignupByStaff.and.returnValue(of(undefined));
+    configure?.(api);
     dialogRef = jasmine.createSpyObj('MatDialogRef', ['close']);
     const availability = jasmine.createSpyObj<AvailabilityService>('AvailabilityService', ['getDif', 'parseTime']);
     availability.DayOfWeek = 'Day Of Week';
@@ -161,8 +162,7 @@ describe('StaffSignupDialogComponent', () => {
   });
 
   it("keeps the player when correcting a signup that can't be loaded, and tries again on request", async () => {
-    setup({ seasonID: 3, player: { userID: 7, name: 'Ana' } });
-    api.getSignupForStaff.and.returnValues(throwError(() => new HttpErrorResponse({ status: 500 })), of(response));
+    setup({ seasonID: 3, player: { userID: 7, name: 'Ana' } }, a => a.getSignupForStaff.and.returnValues(throwError(() => new HttpErrorResponse({ status: 500 })), of(response)));
     await render();
 
     expect(text()).toContain("The player's signup could not be loaded.");
@@ -177,8 +177,7 @@ describe('StaffSignupDialogComponent', () => {
   });
 
   it("lets staff save a captain's signup with no team name", async () => {
-    setup({ seasonID: 3, player: { userID: 7, name: 'Ana' } });
-    api.getSignupForStaff.and.returnValue(of({ ...response, teamName: null }));
+    setup({ seasonID: 3, player: { userID: 7, name: 'Ana' } }, a => a.getSignupForStaff.and.returnValue(of({ ...response, teamName: null })));
     await render();
 
     const form = (fixture.nativeElement as HTMLElement).querySelector('button[type="submit"]') as HTMLButtonElement;
