@@ -3,6 +3,7 @@
  * it: who is where at a moment, who has the ball, and the score. Times are ticks (60 a second from the film's first
  * frame), positions feet (x and y the ground, z up), angles radians from +x toward +y.
  */
+import { ballAt, BallPlace, LooseBall, LooseBallFile, readLooseBall } from './replayBall';
 
 /** The replay format this viewer reads. */
 export const replayFormat = 1;
@@ -20,7 +21,8 @@ export interface ReplayFile {
   kills: ReplayKill[],
   actions: { jump: number[][], melee: number[][], thrust: number[][], sprint: number[][] },
   weapons: { tick: number, player: number, weapon?: string }[],
-  ball: { carries: number[][], loose: { from: number, to?: number, at: number[] }[] },
+  /** `strikes`: [tick, player, feet a second], each time a flying ball was struck with a hammer and how fast it flew until then; not in a file an older decoder wrote. */
+  ball: { carries: number[][], loose: LooseBallFile[], strikes?: number[][] },
   score: { teams: number[][], rounds: number[] },
   /** [tick, player, medal], the medal by its place in the game's own list; not in a file an older decoder wrote. */
   medals?: number[][],
@@ -114,8 +116,10 @@ export interface Replay {
   kills: ReplayKill[],
   /** Who had the ball: the player, and the first and last tick. */
   carries: { player: number, from: number, to: number }[],
-  /** The ball lying on the court. */
-  loose: { from: number, to: number, x: number, y: number }[],
+  /** The ball while nobody has it. */
+  loose: LooseBall[],
+  /** Each time a flying ball was struck out of the air with a hammer, in tick order, and how fast it flew until then, in feet a second. */
+  strikes: (ReplayAction & { speed: number })[],
   /** Each swing of a hammer (a melee): the tick and who swung, in tick order. */
   swings: ReplayAction[],
   /** Each jump and each thrust, the same way. */
@@ -339,7 +343,8 @@ export function readReplay(file: ReplayFile): Replay {
     players: sorted,
     kills: file.kills,
     carries: file.ball.carries.map(([player, from, to]) => ({ player, from, to })),
-    loose: file.ball.loose.map(l => ({ from: l.from, to: l.to ?? file.film.end, x: l.at[0], y: l.at[1] })),
+    loose: file.ball.loose.map(l => readLooseBall(l, file.film.end, file.units.position)),
+    strikes: (file.ball.strikes ?? []).map(([tick, player, speed]) => ({ tick, player, speed })).sort((a, b) => a.tick - b.tick),
     swings: actions(file.actions.melee),
     jumps: actions(file.actions.jump),
     thrusts: actions(file.actions.thrust),
@@ -494,10 +499,10 @@ export function carrierAt(replay: Replay, tick: number): number | null {
   return replay.carries.find(c => c.from <= tick && tick <= c.to)?.player ?? null;
 }
 
-/** Where the ball lies at a tick, when nobody has it; null when someone does, or the film doesn't say. */
-export function looseBallAt(replay: Replay, tick: number): { x: number, y: number } | null {
+/** Where the ball is at a tick, when nobody has it; null when someone does, or the film doesn't say. */
+export function looseBallAt(replay: Replay, tick: number): BallPlace | null {
   const loose = replay.loose.find(l => l.from <= tick && tick < l.to);
-  return loose ? { x: loose.x, y: loose.y } : null;
+  return loose ? ballAt(loose, tick) : null;
 }
 
 /** A team's score at a tick. */

@@ -15,6 +15,9 @@ describe('ReplayClipsComponent', () => {
   let here: CameraShot;
   let film: jasmine.Spy;
   let drawUnseen: jasmine.Spy;
+  /** Who is told of each picture of the 3D view; null for nobody. */
+  let drawn: (() => void) | null;
+  const onDrawn = (told: (() => void) | null) => { drawn = told; };
   let start: jasmine.Spy;
   let ended: jasmine.Spy;
   let save: jasmine.Spy;
@@ -44,7 +47,9 @@ describe('ReplayClipsComponent', () => {
     fixture = TestBed.createComponent(ReplayClipsComponent);
     clips = TestBed.inject(ReplayClips);
     playback = TestBed.inject(ReplayPlayback);
-    clips.stage.set({ scene: { shot: () => here, film, drawUnseen }, canvas });
+    clips.stage.set({ scene: { shot: () => here, film, drawUnseen, onDrawn }, canvas });
+    // The view's own canvas, but where a test asks for more
+    playback.clipHud.set(false);
     await update();
   };
 
@@ -56,6 +61,7 @@ describe('ReplayClipsComponent', () => {
     ended = jasmine.createSpy('stop').and.callFake(async () => video);
     film = jasmine.createSpy('film');
     drawUnseen = jasmine.createSpy('drawUnseen');
+    drawn = null;
     start = jasmine.createSpy('start').and.callFake(() => ({ stop: ended }));
     save = jasmine.createSpy('save');
   });
@@ -76,12 +82,36 @@ describe('ReplayClipsComponent', () => {
     expect(drawUnseen.calls.allArgs()).toEqual([[true], [false]]);
   });
 
+  it('records a copy of the view with the score, the kills and the medals on it, unless that is turned off', async () => {
+    await make();
+    await click('Score, kills and medals');
+    const view = document.createElement('canvas');
+    [view.width, view.height] = [320, 180];
+    const ctx = view.getContext('2d')!;
+    ctx.fillStyle = '#0000ff';
+    ctx.fillRect(0, 0, 320, 180);
+    clips.stage.set({ scene: { shot: () => here, film, drawUnseen, onDrawn }, canvas: view });
+    await goTo(660);
+    await click('Record');
+    const copy = start.calls.mostRecent().args[0] as HTMLCanvasElement;
+    expect(copy).not.toBe(view);
+    expect([copy.width, copy.height]).toEqual([320, 180]);
+    drawn!();
+    const at = (x: number, y: number) => [...copy.getContext('2d')!.getImageData(x, y, 1, 1).data];
+    expect(at(160, 150)).toEqual([0, 0, 255, 255]);
+    // The clock's glass over the blue
+    expect(at(160, 11)[2]).toBeLessThan(200);
+    await click('Stop and save the video');
+    expect(drawn).toBeNull();
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
   it('glides through the points as it records, and ends at the last', async () => {
     await make();
     await point(900, [10, 1, 0]);
     expect(names()).toContain('Record');
     await point(600, [0, 1, 0]);
-    expect(names()).toEqual(['Set camera point', 'Preview', 'Record the camera path', 'Names and rings', 'Go to camera point 1, at 0:00', 'Remove camera point 1', 'Go to camera point 2, at 0:05', 'Remove camera point 2', 'Remove all']);
+    expect(names()).toEqual(['Set camera point', 'Preview', 'Record the camera path', 'Names and rings', 'Score, kills and medals', 'Go to camera point 1, at 0:00', 'Remove camera point 1', 'Go to camera point 2, at 0:05', 'Remove camera point 2', 'Remove all']);
     await goTo(1000);
     await click('Record the camera path');
     expect([playback.tick(), playback.camera()]).toEqual([600, 'free']);
@@ -119,14 +149,14 @@ describe('ReplayClipsComponent', () => {
     await click('Remove camera point 1');
     expect(clips.points().map(({ tick }) => tick)).toEqual([900]);
     await click('Remove all');
-    expect(names()).toEqual(['Set camera point', 'Record', 'Names and rings']);
+    expect(names()).toEqual(['Set camera point', 'Record', 'Names and rings', 'Score, kills and medals']);
     await click('Names and rings');
     expect(playback.names()).toBeFalse();
   });
 
   it('saves what there is when the visitor pauses, the view goes, or it has gone on for long', async () => {
     await make();
-    const record = async () => { clips.stage.set({ scene: { shot: () => here, film, drawUnseen }, canvas }); await update(); await click('Record'); };
+    const record = async () => { clips.stage.set({ scene: { shot: () => here, film, drawUnseen, onDrawn }, canvas }); await update(); await click('Record'); };
     await record();
     playback.playing.set(false);
     await update();

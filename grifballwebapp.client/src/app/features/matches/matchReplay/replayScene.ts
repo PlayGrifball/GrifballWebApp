@@ -55,6 +55,7 @@ import { gameDiffuseUniforms, withGameDiffuse, withGameDiffuseChunk } from './ga
 import { BAKED_CUBEMAP_HEIGHT, GameBakedUniforms, gameBakedUniforms, withGameBakedMirrors } from './gameBakedMirrors';
 import { GAME_VOLUME_FOG, gameVolumeUniforms, GameReflectionVolume, GameVolumeUniforms, readGameReflectionVolumes, showVolume, VOLUME_AFTER_FRAMES, volumeInScene, withGameReflectionVolume, withTheCourtAlone } from './gameReflectionVolume';
 import { applyEnergySwords, applyHardLights, BladeView, exposeLightBeams, applyInfiniteCoatings, boundsOf, hardLightSort, joinCoatedParts, keepInView, onPhone, releaseDecodedPictures, releaseModel, SceneGraphicsFactory, sharedPictures, sharedTextures, sharpenTextures, shrinkTextures, textureMegabytes, webglGraphics } from '../../players';
+import { BallPlace, ballTurn } from './replayBall';
 import { PlayerMoment, Replay, ReplayCourt, ReplayPlayer } from './replayFile';
 import { teamColor } from './replayCourt';
 import { Gait, gaitAt, strideFeet } from './replayGait';
@@ -267,10 +268,13 @@ export function toScene(replay: Replay, x: number, y: number, z: number | null, 
 /** A number of a film's own, the same each time it is watched: another film has other birds. */
 const filmSeed = (replay: Replay): number => Math.trunc(hash(replay.start, replay.end, replay.kills.length, replay.carries.length) * 2 ** 31);
 
+/** Where a ball nobody has is; one without a height lies where it is, on the floor or its stand. */
+export type LoosePlace = { x: number, y: number } & Partial<BallPlace>;
+
 /** A match's court in 3D with its players and ball, moved to a moment at a time. */
 export interface ReplayScene {
   /** Puts everyone alive where they are, the bodies of those who died lately as they fall and lie, and the ball where it lies when nobody has it. `tick` is the moment's own (told by the living when left out). */
-  show(moments: readonly PlayerMoment[], looseBall: { x: number, y: number } | null, tick?: number): void;
+  show(moments: readonly PlayerMoment[], looseBall: LoosePlace | null, tick?: number): void;
   /** Shows each team's score of the moment (the first team's first) on the real court's own scoreboard, where its file has one. */
   score(scores: readonly number[]): void;
   /** Holds the camera this way; `player` is who it stays on when following (null: nobody, so it only turns). */
@@ -287,6 +291,8 @@ export interface ReplayScene {
   down(player: number): readonly [number, number, number] | null;
   /** Draws on while its canvas is off the screen, or not: it is being recorded. */
   drawUnseen(on: boolean): void;
+  /** Tells `drawn` of each picture as it stands on the canvas, from where it can be copied then and no later; null for nobody. */
+  onDrawn(drawn: (() => void) | null): void;
   /** Stands the player's own Spartan model in for their figure. False when it could not be shown. */
   spartan(player: number, url: string): Promise<boolean>;
   /**
@@ -1118,7 +1124,13 @@ export const createReplayScene = async (
   resize();
   // Off screen, nothing is drawn, unless it is being recorded
   let unseenToo = false;
-  const draw = () => renderer.setAnimationLoop(seen || unseenToo ? frame : null);
+  /** Who is told of each picture. */
+  let told: (() => void) | null = null;
+  const tellingFrame = () => {
+    frame();
+    told?.();
+  };
+  const draw = () => renderer.setAnimationLoop(seen || unseenToo ? tellingFrame : null);
   const watcher = new IntersectionObserver(entries => {
     if (disposed) return;
     seen = entries.some(e => e.isIntersecting);
@@ -1126,7 +1138,7 @@ export const createReplayScene = async (
     draw();
   });
   watcher.observe(canvas);
-  renderer.setAnimationLoop(frame);
+  renderer.setAnimationLoop(tellingFrame);
 
   // The browser can take the context away (a phone out of GPU memory): stop, and say so rather than show an empty box
   const onLost = (event: Event) => {
@@ -1511,17 +1523,24 @@ export const createReplayScene = async (
     if (posed && actor.grip) actor.grip.getWorldPosition(ball.position);
     else ball.position.set(x + Math.cos(yaw) * carryAhead, y + carryHeight, z - Math.sin(yaw) * carryAhead);
   };
-  /** The ball where `carrier` has it (carry), else where it lies: on its stand as the map places it there, or on the floor. */
-  const showBall = (carrier: Actor | null, lying: { x: number, y: number } | null) => {
+  /** The ball where `carrier` has it (carry), else where it flies or lies as the film has it; without that, on its stand as the map places it there, or on the floor. */
+  const showBall = (carrier: Actor | null, lying: LoosePlace | null) => {
     ball.visible = carrier !== null || lying !== null;
     ballLook.show(carrier?.color ?? null);
+    ballModel?.quaternion.set(...ballTurn((carrier ? null : lying?.turn) ?? null));
     if (carrier || !lying) return;
+    if (lying.z != null) {
+      const [x, y, z] = toScene(replay, lying.x, lying.y, lying.z, true);
+      // The plain court has one floor and no stand
+      ball.position.set(x, realCourt && !before ? y : Math.max(y, ballRest), z);
+      return;
+    }
     const [x, , z] = toScene(replay, lying.x, lying.y, null);
     const stand = ballModel && ballStand && !before && Math.hypot(ballStand.x - x, ballStand.z - z) < standReach ? ballStand : null;
     ball.position.set(x, stand ? stand.y + ballOnStand : ballRest, z);
   };
   /** What was last shown, to show again when something that changes it arrives (clips, a model, the court) while the replay is stopped. */
-  let shown: [readonly PlayerMoment[], { x: number, y: number } | null, number | undefined] | null = null;
+  let shown: [readonly PlayerMoment[], LoosePlace | null, number | undefined] | null = null;
   /** Where the film is, in seconds: what comes and goes by the film (a flock of birds) does by this. */
   let shownAt = replay.start / replay.tickRate;
   const showAgain = () => {
@@ -2258,6 +2277,9 @@ export const createReplayScene = async (
     drawUnseen(on) {
       unseenToo = on;
       if (!disposed) draw();
+    },
+    onDrawn(drawn) {
+      told = drawn;
     },
     score(now) {
       scores = [...now];
