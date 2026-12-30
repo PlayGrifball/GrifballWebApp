@@ -103,7 +103,7 @@ public class SeasonRulesToolsAndCommandsUnitTests : SqliteGrifballContextFixture
     public async Task PublishSeasonRules_PublishesAndTakesBack_ForStaff_AndRefusesWhatTheSiteRefuses()
     {
         var season = await AddSeason("Winter");
-        CommissionerTools StaffTools(ToolCaller caller) => new(caller, Seasons(), new SeasonVisibility(Db, _time), null!, null!, null!, null!, null!, null!, null!, RulesService());
+        CommissionerTools StaffTools(ToolCaller caller) => new(caller, Seasons(), new SeasonVisibility(Db, _time), null!, null!, null!, null!, null!, null!, null!, null!, RulesService());
         var none = await Assert.ThrowsAsync<ToolException>(() => StaffTools(new ToolCaller(5, Staff)).PublishSeasonRules(seasonID: season.SeasonID));
         await Write(season.SeasonID);
 
