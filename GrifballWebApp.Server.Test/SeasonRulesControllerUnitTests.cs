@@ -15,14 +15,6 @@ public class SeasonRulesControllerUnitTests : SqliteGrifballContextFixture
 
     private SeasonRulesController Controller(params string[] roles) => new SeasonRulesController(new SeasonRulesService(Db)).WithUser("1", roles: roles);
 
-    private async Task<int> AddSeason(string name)
-    {
-        var season = Season.Seed(seasonName: name);
-        Db.Seasons.Add(season);
-        await Db.SaveChangesAsync();
-        return season.SeasonID;
-    }
-
     [TestCase(nameof(SeasonRulesController.Write))]
     [TestCase(nameof(SeasonRulesController.Publish))]
     [TestCase(nameof(SeasonRulesController.Unpublish))]
@@ -43,8 +35,8 @@ public class SeasonRulesControllerUnitTests : SqliteGrifballContextFixture
     [Test]
     public async Task Rules_AreWritten_Published_Read_Unpublished_AndCopied_AgainstTheVersionRead()
     {
-        var one = await AddSeason("One");
-        var two = await AddSeason("Two");
+        var one = (await AddSeason("One")).SeasonID;
+        var two = (await AddSeason("Two")).SeasonID;
         var staff = Controller("Commissioner");
 
         var drafted = await staff.Write(one, new SaveSeasonRulesRequest { Content = Text }, CancellationToken.None);
@@ -68,7 +60,7 @@ public class SeasonRulesControllerUnitTests : SqliteGrifballContextFixture
     [Test]
     public async Task ASaveFromAnOlderVersion_IsAConflict_ThatTheApiAnswersWith409()
     {
-        var season = await AddSeason("One");
+        var season = (await AddSeason("One")).SeasonID;
         var staff = Controller("Sysadmin");
         var first = await staff.Write(season, new SaveSeasonRulesRequest { Content = Text }, CancellationToken.None);
         await staff.Write(season, new SaveSeasonRulesRequest { Content = Text, Version = first.Version }, CancellationToken.None);

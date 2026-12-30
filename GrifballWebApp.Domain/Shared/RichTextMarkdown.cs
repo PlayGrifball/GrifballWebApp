@@ -31,7 +31,7 @@ public static class RichTextMarkdown
         switch (Type(block))
         {
             case "heading":
-                var level = block.TryGetProperty("attrs", out var attrs) && attrs.TryGetProperty("level", out var asked) && asked.TryGetInt32(out var number)
+                var level = block.TryGetProperty("attrs", out var attrs) && attrs.TryGetProperty("level", out var asked) && asked.ValueKind == JsonValueKind.Number && asked.TryGetInt32(out var number)
                     ? Math.Clamp(number, 1, RichTextContent.MaxHeadingLevel)
                     : 1;
                 // The text of the heading alone: bold marks add nothing to a heading
@@ -61,7 +61,7 @@ public static class RichTextMarkdown
     private static string Card(JsonElement card, string? siteUrl)
     {
         var kind = Attribute(card, "kind");
-        var id = card.TryGetProperty("attrs", out var attrs) && attrs.TryGetProperty("id", out var number) && number.TryGetInt32(out var value) ? value : 0;
+        var id = card.TryGetProperty("attrs", out var attrs) && attrs.TryGetProperty("id", out var number) && number.ValueKind == JsonValueKind.Number && number.TryGetInt32(out var value) ? value : 0;
         var path = kind switch
         {
             "season" => $"/season/{id}",
