@@ -7,7 +7,7 @@
         @if (showSeason()) {
         <a class="hud-text-link" [routerLink]="['/season', trade.seasonID, 'trades']">{{ trade.seasonName }}</a> ·
         }
-        {{ at(trade) | date: 'medium' }}
+        {{ at(trade) | date: 'MMM d, y, h:mm a' }}
       </span>
     </div>
 

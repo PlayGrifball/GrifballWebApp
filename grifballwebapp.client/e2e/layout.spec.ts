@@ -25,8 +25,8 @@ const SIZES = [
   ['phone-portrait', 360, 640],
 ] as const;
 
-/** The sizes a new page is reviewed at: a laptop's window and today's usual phone. */
-const REVIEW_SIZES = [['laptop-window', 1440, 900], ['phone-tall', 390, 844]] as const;
+/** The widths a new page is reviewed at, a laptop's window and today's usual phone, tall enough for all of it: the app scrolls inside the window. */
+const REVIEW_SIZES = [['laptop-window', 1440, 2400], ['phone-tall', 390, 3200]] as const;
 
 const PHONES: readonly string[] = ['phone-landscape', 'phone-portrait', 'phone-tall'];
 

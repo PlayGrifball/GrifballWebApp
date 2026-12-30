@@ -975,6 +975,7 @@ export const OVERLAYS: Overlay[] = [
       await page.getByRole('combobox', { name: 'For', exact: true }).click();
       const options = page.getByRole('listbox');
       await expect(options).toContainText('Blue Bombers');
+      await expect(options).not.toContainText('Red Rampage');
       return options;
     },
   },

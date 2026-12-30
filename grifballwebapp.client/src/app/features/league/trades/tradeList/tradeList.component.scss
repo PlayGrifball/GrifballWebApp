@@ -21,6 +21,7 @@
 .tl-head {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
   gap: 4px 16px;
 }
@@ -32,6 +33,13 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 20px;
+
+  // One under the other on a phone, "for" between them
+  @media (max-width: 600px) {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
 }
 
 .tl-side {

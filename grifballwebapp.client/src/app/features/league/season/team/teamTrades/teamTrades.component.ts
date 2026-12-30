@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal, numberAttribute, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
@@ -23,8 +23,9 @@ export class TeamTradesComponent {
   private readonly store = inject(TeamTradesStore);
   private readonly actions = inject(TradeActionsStore);
 
-  readonly teamID = input.required<number>();
-  readonly seasonID = input.required<number>();
+  // Numbers, though the route's (which the team page passes on) are text: the team is found by its ID among the season's
+  readonly teamID = input.required({ transform: numberAttribute });
+  readonly seasonID = input.required({ transform: numberAttribute });
 
   readonly team = this.store.team;
   readonly failed = this.store.failed;

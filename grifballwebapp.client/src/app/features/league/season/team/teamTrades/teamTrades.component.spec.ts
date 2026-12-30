@@ -36,8 +36,9 @@ describe('TeamTradesComponent', () => {
     TestBed.configureTestingModule({ providers: [{ provide: LiveService, useValue: live }, provideHttpClient(), provideHttpClientTesting(), provideRouter([]), noMaterialAnimations] });
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(TeamTradesComponent);
-    fixture.componentRef.setInput('teamID', 10);
-    fixture.componentRef.setInput('seasonID', 2);
+    // As the route gives them: text
+    fixture.componentRef.setInput('teamID', '10');
+    fixture.componentRef.setInput('seasonID', '2');
     fixture.detectChanges();
   });
 
