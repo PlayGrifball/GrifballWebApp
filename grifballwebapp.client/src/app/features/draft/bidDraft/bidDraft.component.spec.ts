@@ -14,7 +14,7 @@ import { bidDraft, bidPlayer } from './testBidDraft';
 
 describe('BidDraftComponent', () => {
   let fixture: ComponentFixture<BidDraftComponent>;
-  let store: { teams: () => Map<number, unknown>, careers: () => Map<number, unknown>, clockAhead: () => number, bid: jasmine.Spy, removeBid: jasmine.Spy, setValues: jasmine.Spy };
+  let store: { teams: () => Map<number, unknown>, careers: () => Map<number, unknown>, clockAhead: () => number, bid: jasmine.Spy, removeBid: jasmine.Spy, setMoney: jasmine.Spy, setValues: jasmine.Spy };
 
   /** The bid draft as `personID` sees it, staff or not. */
   function render(board: BidDraftDto, personID: number | null, staff = false, careers = new Map<number, unknown>()): void {
@@ -24,7 +24,8 @@ describe('BidDraftComponent', () => {
       clockAhead: () => 0,
       bid: jasmine.createSpy('bid'),
       removeBid: jasmine.createSpy('removeBid'),
-      setValues: jasmine.createSpy('setValues').and.callFake((_values: unknown, saved: () => void) => saved()),
+      setMoney: jasmine.createSpy('setMoney'),
+      setValues: jasmine.createSpy('setValues'),
     };
     TestBed.configureTestingModule({
       imports: [BidDraftComponent],
@@ -76,7 +77,6 @@ describe('BidDraftComponent', () => {
     expect(text(row('Bee'))).toBe('Bee No stats yet No bid yet');
     expect(text(row('Cid'))).toBe('Cid Value 595 No stats yet No bid yet');
     expect(el().querySelectorAll('button, input:not([type=search])')).toHaveSize(0);
-    expect(row('Cap')).toBeUndefined();
   });
 
   it("lets a captain bid with their money, the lowest bid unless they type another", () => {
@@ -324,7 +324,6 @@ describe('BidDraftComponent', () => {
         bidPlayer(12, 'Bee', { highestBid: 20, lowestBid: 30, teamID: 2, endsAt: soon(10) }),
         bidPlayer(13, 'Cid'), bidPlayer(14, 'Dan'),
         bidPlayer(15, 'Eve', { highestBid: 50, lowestBid: 60, teamID: 1, endsAt: soon(5) }),
-        ...base.players.slice(3),
       ] };
     };
     const names = () => fixture.componentInstance.players().map(p => p.name);
@@ -386,13 +385,6 @@ describe('BidDraftComponent', () => {
     expect(el().querySelector('.outbid')).toBeNull();
   });
 
-  it('tells staff, before the captains are locked, the numbers that do not fit, and still lets them lock', () => {
-    const board = bidDraft({ stage: 'Waiting' });
-    render({ ...board, teams: board.teams.map(t => ({ ...t, placesLeft: 3 })), players: [board.players[1], board.players[3], bidPlayer(2, 'Rival', { isCaptain: true })] }, 99, true);
-
-    expect(text(el().querySelector('.warning'))).toBe('Check before locking the captains 1 player for 6 places. 1 captain has no value. Locking them is still allowed.');
-  });
-
   it('counts no time for a player without a bid', () => {
     render(bidDraft(), null);
     const [, bee] = fixture.componentInstance.players();
@@ -436,23 +428,21 @@ describe('BidDraftComponent', () => {
     }
   });
 
-  it('lets staff set the values before the draft starts, the changed ones saved', () => {
-    render(bidDraft({ stage: 'Waiting' }), 99, true);
-    const save = () => Array.from(el().querySelectorAll('button')).find(b => text(b) === 'Save Values')!;
-    expect(save().disabled).toBeTrue();
+  it('shows only staff what to set before the draft starts', () => {
+    const board = bidDraft({ stage: 'Waiting', players: [bidPlayer(12, 'Bee')] });
+    render(board, 2);
+    expect(text(el())).toBe('');
 
-    type('Value of Cap', '', 'input');
-    type('Value of Ace', '80', 'input');
-    save().click();
-    fixture.detectChanges();
-
-    expect(store.setValues.calls.first().args[0]).toEqual([{ personID: 1, value: null }, { personID: 11, value: 80 }]);
-    expect(save().disabled).toBeTrue();
+    TestBed.resetTestingModule();
+    render(board, 99, true);
+    expect(Array.from(el().querySelectorAll('h2')).map(text)).toEqual(['Team Money', 'Player Values']);
   });
 
-  it('shows no one else the values to set', () => {
-    render(bidDraft({ stage: 'Waiting', players: [bidPlayer(12, 'Bee')] }), 2);
-    expect(text(el())).toBe('');
+  it('says how the players left are picked, once the bidding is over', () => {
+    render(bidDraft({ stage: 'PickingTheRest', biddingEnded: true, onDeckCaptainID: 1 }), 2);
+
+    expect(text(el())).toContain('The captains pick the players left in turn, for no money, until none are left');
+    expect(el().querySelectorAll('.player')).toHaveSize(0);
   });
 
   it('shows the open bids of a paused draft, which staff can take away', () => {

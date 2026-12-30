@@ -17,7 +17,8 @@ public class BidDraftAggregateTests
     private static readonly int[] OnlySecond = [P2];
     private static readonly int[] OnlyFirst = [P1];
     private static readonly int[] SecondAndFourth = [P2, P4];
-    private static readonly int[] MostMoneyFirst = [2, 3, 1];
+    private static readonly int[] FewestPlayersFirst = [3, 3, 2, 1, 3, 2];
+    private static readonly int[] Everyone = [P1, P2, P3, P4];
 
     private static Team TeamOf(int teamID, int captain, int order)
     {
@@ -43,7 +44,7 @@ public class BidDraftAggregateTests
     {
         var draft = BidDraft.Of(SeasonID);
 
-        Assert.That((draft.SeasonID, draft.Rules, draft.BiddingEnded), Is.EqualTo((SeasonID, new BidDraftRules(600, 4, 10, 10, 300, 1), false)));
+        Assert.That((draft.SeasonID, draft.Rules, draft.BiddingEnded), Is.EqualTo((SeasonID, new BidDraftRules(600, 4, 10, 10, 300), false)));
     }
 
     [TestCase(300, "5 minutes")]
@@ -56,7 +57,7 @@ public class BidDraftAggregateTests
     public void Change_TakesTheRules()
     {
         var draft = BidDraft.Of(SeasonID);
-        var rules = new BidDraftRules(400, 5, 30, 1, 120, 0);
+        var rules = new BidDraftRules(400, 5, 30, 1, 120);
 
         using (Assert.EnterMultipleScope())
         {
@@ -66,41 +67,144 @@ public class BidDraftAggregateTests
         }
     }
 
-    [TestCase(-1, 4, 10, 10, 60, 1)]
-    [TestCase(600, 1, 10, 10, 60, 1)]
-    [TestCase(600, 21, 10, 10, 60, 1)]
-    [TestCase(600, 4, 0, 10, 60, 1)]
-    [TestCase(600, 4, 10, 0, 60, 1)]
-    [TestCase(600, 4, 10, 10, 9, 1)]
-    [TestCase(600, 4, 10, 10, 604801, 1)]
-    [TestCase(600, 4, 10, 10, 60, -1)]
+    [TestCase(-1, 4, 10, 10, 60)]
+    [TestCase(600, 1, 10, 10, 60)]
+    [TestCase(600, 21, 10, 10, 60)]
+    [TestCase(600, 4, 0, 10, 60)]
+    [TestCase(600, 4, 10, 0, 60)]
+    [TestCase(600, 4, 10, 10, 9)]
+    [TestCase(600, 4, 10, 10, 604801)]
     // Three places at 10 each can't be bought with 20
-    [TestCase(20, 4, 10, 10, 60, 1)]
-    public void Change_RefusesRulesThatCannotWork_Unchanged(int budget, int size, int bid, int raise, int seconds, int extra)
+    [TestCase(20, 4, 10, 10, 60)]
+    public void Change_RefusesRulesThatCannotWork_Unchanged(int budget, int size, int bid, int raise, int seconds)
     {
         var draft = BidDraft.Of(SeasonID);
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(draft.Change(new BidDraftRules(budget, size, bid, raise, seconds, extra), []), Is.EqualTo(BidDraftResult.InvalidRules));
+            Assert.That(draft.Change(new BidDraftRules(budget, size, bid, raise, seconds), []), Is.EqualTo(BidDraftResult.InvalidRules));
             Assert.That(draft.Rules, Is.EqualTo(BidDraft.DefaultRules));
         }
     }
 
     [Test]
-    public void ACaptainsValue_ComesOutOfTheirMoney()
+    public void ATeamsMoney_IsWhatStaffTyped_AndTheSeasonsAmountUntilThen()
     {
         var draft = BidDraft.Of(SeasonID);
         var teams = TwoTeams();
 
-        // 2022: an A captain is worth 198 of 600, so starts with 402
-        draft.SetValue(CapA, 198, []);
+        // 2025: a figure for each captain, 380 for one of the strongest
+        var typed = draft.SetMoney(teams[0], 380);
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(draft.MoneyOf(teams[0]), Is.EqualTo(new BidMoney(402, 0, 0, 3, 382)));
-            Assert.That(draft.MoneyOf(teams[0]).Left, Is.EqualTo(402));
-            Assert.That(draft.MoneyOf(teams[1]).Budget, Is.EqualTo(600), "No value, all of the money");
+            Assert.That(typed, Is.EqualTo(BidDraftResult.Done));
+            Assert.That(draft.MoneyOf(teams[0]), Is.EqualTo(new BidMoney(380, 0, 0, 3, 360)));
+            Assert.That(draft.MoneyOf(teams[0]).Left, Is.EqualTo(380));
+            Assert.That(draft.MoneyOf(teams[1]).Budget, Is.EqualTo(600), "An empty box: the season's amount");
+            Assert.That(Events(draft).OfType<TeamMoneyChanged>(), Is.EqualTo(new[] { new TeamMoneyChanged(draft, teams[0], 380) }));
+        }
+    }
+
+    [Test]
+    public void ChangingTheSeasonsAmount_MovesOnlyTheTeamsStillOnIt()
+    {
+        var draft = BidDraft.Of(SeasonID);
+        Team[] teams = [TeamOf(1, CapA, 1), TeamOf(2, CapB, 2), TeamOf(3, CapC, 3)];
+        draft.SetMoney(teams[0], 380);
+        // The season's amount typed is an empty box
+        draft.SetMoney(teams[1], 600);
+
+        draft.Change(BidDraft.DefaultRules with { Budget = 500 }, teams);
+        var moved = teams.Select(t => draft.MoneyOf(t).Budget).ToList();
+        draft.SetMoney(teams[0], null);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(moved, Is.EqualTo(new List<int> { 380, 500, 500 }));
+            Assert.That(draft.MoneyOf(teams[0]).Budget, Is.EqualTo(500), "Emptied, it is the season's amount again");
+        }
+    }
+
+    [Test]
+    public void SetMoney_RefusesLessThanTheTeamSpentAndBid_AndWhatIsNoAmount()
+    {
+        var draft = BidDraft.Of(SeasonID);
+        var teams = TwoTeams();
+        draft.SetMoney(teams[0], 700);
+        Buy(draft, teams, teams[0], P1, 500);
+        draft.Bid(teams[0], teams, P2, 110, Start);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(draft.SetMoney(teams[0], 609), Is.EqualTo(BidDraftResult.DoesNotFit));
+            Assert.That(draft.SetMoney(teams[0], null), Is.EqualTo(BidDraftResult.DoesNotFit), "The season's 600 is less than 610 too");
+            Assert.That(draft.SetMoney(teams[0], -1), Is.EqualTo(BidDraftResult.InvalidMoney));
+            Assert.That(draft.SetMoney(teams[0], BidDraft.MaxMoney + 1), Is.EqualTo(BidDraftResult.InvalidMoney));
+            Assert.That(draft.MoneyOf(teams[0]).Budget, Is.EqualTo(700), "Refused, nothing changed");
+            Assert.That(draft.SetMoney(teams[0], 610), Is.EqualTo(BidDraftResult.Done));
+        }
+    }
+
+    [Test]
+    public void AChangeOfCaptain_KeepsTheTeamsMoney_AndAsksStaffToCheckIt()
+    {
+        var draft = BidDraft.Of(SeasonID);
+        var team = TeamOf(1, CapA, 1);
+        draft.SetMoney(team, 380);
+        team.Draft(P1, 50);
+        team.ChangeCaptain(CapA);
+        var same = team.DraftMoneyToCheck;
+
+        team.ChangeCaptain(P1);
+        var money = (draft.MoneyOf(team).Budget, team.DraftMoneyToCheck);
+        var before = Events(draft).Count;
+        draft.SetMoney(team, 380);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(same, Is.False, "The captain they had is no change");
+            Assert.That(money, Is.EqualTo((380, true)));
+            Assert.That(team.DraftMoneyToCheck, Is.False, "The same amount says it was checked");
+            Assert.That(Events(draft), Has.Count.EqualTo(before + 1));
+        }
+    }
+
+    [Test]
+    public void CheckBeforeLocking_SaysInNumbersWhatDoesNotFit()
+    {
+        var draft = BidDraft.Of(SeasonID);
+        var teams = TwoTeams();
+        var none = draft.CheckBeforeLocking([], 4);
+        var fits = draft.CheckBeforeLocking(teams, 6);
+        draft.SetMoney(teams[1], 20);
+        teams[0].Draft(P1);
+        teams[0].ChangeCaptain(P1);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(none, Is.EqualTo(new List<string> { "There are no captains yet." }));
+            Assert.That(fits, Is.Empty);
+            Assert.That(draft.CheckBeforeLocking(teams, 1), Is.EqualTo(new List<string>
+            {
+                "1 player for 5 places.",
+                "Team 2 has 20 for 3 places: less than the lowest bid for each.",
+                "Team 1 has a new captain: check its money.",
+            }));
+        }
+    }
+
+    [Test]
+    public void CheckBeforeLocking_CountsAPlayerWithAnOpenBid_InThePlaceItHolds()
+    {
+        var draft = BidDraft.Of(SeasonID);
+        var teams = TwoTeams();
+        draft.Bid(teams[0], teams, P1, 100, Start);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(draft.CheckBeforeLocking(teams, 6), Is.Empty);
+            Assert.That(draft.CheckBeforeLocking(teams, 5), Is.EqualTo(new List<string> { "4 players for 5 places." }));
         }
     }
 
@@ -129,6 +233,7 @@ public class BidDraftAggregateTests
         {
             Assert.That(draft.SetValue(P1, -1, []), Is.EqualTo(BidDraftResult.InvalidValue));
             Assert.That(draft.SetValue(P1, 601, []), Is.EqualTo(BidDraftResult.InvalidValue));
+            Assert.That(draft.SetValue(CapA, 60, TwoTeams()), Is.EqualTo(BidDraftResult.IsCaptain), "A captain has no value");
             Assert.That(draft.SetValue(P1, 60, []), Is.EqualTo(BidDraftResult.Done));
             Assert.That(draft.SetValue(P1, 60, []), Is.EqualTo(BidDraftResult.Done));
             Assert.That(Events(draft).OfType<PlayerValueChanged>().Count(), Is.EqualTo(1), "The same value is no change");
@@ -258,7 +363,7 @@ public class BidDraftAggregateTests
     public void Sell_ToATeamWithNoPlaceLeft_DoesNothing()
     {
         var draft = BidDraft.Of(SeasonID);
-        draft.Change(new BidDraftRules(600, 2, 10, 10, 300, 1), []);
+        draft.Change(new BidDraftRules(600, 2, 10, 10, 300), []);
         var teams = TwoTeams();
         draft.Bid(teams[0], teams, P1, 10, Start);
         // Staff filled the place meanwhile
@@ -305,28 +410,27 @@ public class BidDraftAggregateTests
     }
 
     [Test]
-    public void AValue_CantChangeToWhatThePurchasesAndBidsNoLongerFit()
+    public void AValue_IsNoMoreThanTheHighestBidOnThem_NorThanTheMostATeamHas()
     {
         var draft = BidDraft.Of(SeasonID);
         var teams = TwoTeams();
-        Buy(draft, teams, teams[0], P1, 300);
+        draft.SetMoney(teams[1], 700);
         draft.Bid(teams[0], teams, P2, 100, Start);
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(draft.SetValue(CapA, 201, teams), Is.EqualTo(BidDraftResult.DoesNotFit));
-            Assert.That(draft.ValueOf(CapA), Is.Null);
-            Assert.That(draft.SetValue(CapA, 200, teams), Is.EqualTo(BidDraftResult.Done));
             Assert.That(draft.SetValue(P2, 101, teams), Is.EqualTo(BidDraftResult.DoesNotFit), "Their highest bid is 100");
             Assert.That(draft.SetValue(P2, 100, teams), Is.EqualTo(BidDraftResult.Done));
+            Assert.That(draft.SetValue(P1, 700, teams), Is.EqualTo(BidDraftResult.Done));
+            Assert.That(draft.SetValue(P1, 701, teams), Is.EqualTo(BidDraftResult.InvalidValue));
         }
     }
 
     [Test]
-    public void HasPlace_CountsTheOpenBids_AndTheExtraPicksOnceTheBiddingIsOver()
+    public void HasPlace_CountsTheOpenBids_AndThereIsNoLimitOnceTheBiddingIsOver()
     {
         var draft = BidDraft.Of(SeasonID);
-        draft.Change(new BidDraftRules(600, 2, 10, 10, 300, 1), []);
+        draft.Change(new BidDraftRules(600, 2, 10, 10, 300), []);
         var teams = TwoTeams();
         var empty = draft.HasPlace(teams[0], teams);
         draft.Bid(teams[0], teams, P1, 10, Start);
@@ -334,13 +438,14 @@ public class BidDraftAggregateTests
         draft.Sell(P1, teams, Start.AddMinutes(5));
         var full = draft.HasPlace(teams[0], teams);
         draft.EndBidding();
-        var extra = draft.HasPlace(teams[0], teams);
+        var over = draft.HasPlace(teams[0], teams);
         teams[0].Draft(P2);
+        teams[0].Draft(P3);
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That((empty, withABid, full, extra), Is.EqualTo((true, false, false, true)));
-            Assert.That(draft.HasPlace(teams[0], teams), Is.False);
+            Assert.That((empty, withABid, full, over), Is.EqualTo((true, false, false, true)));
+            Assert.That(draft.HasPlace(teams[0], teams), Is.True, "No cap on the players left over");
         }
     }
 
@@ -369,17 +474,18 @@ public class BidDraftAggregateTests
     {
         var draft = BidDraft.Of(SeasonID);
         var teams = TwoTeams();
-        draft.Clear();
+        draft.Clear(teams);
         var nothing = Events(draft).Count;
-        draft.SetValue(CapA, 50, teams);
+        draft.SetValue(P1, 50, teams);
+        draft.SetMoney(teams[0], 380);
         draft.EndBidding();
 
-        draft.Clear();
+        draft.Clear(teams);
 
         using (Assert.EnterMultipleScope())
         {
             Assert.That(nothing, Is.Zero, "Nothing to clear");
-            Assert.That((draft.Players.Count, draft.BiddingEnded), Is.EqualTo((0, false)));
+            Assert.That((draft.Players.Count, draft.BiddingEnded, teams[0].DraftMoney), Is.EqualTo((0, false, (int?)null)));
         }
     }
 
@@ -391,7 +497,7 @@ public class BidDraftAggregateTests
         draft.Bid(teams[0], teams, P1, 60, Start);
         draft.SetValue(P2, 20, teams);
 
-        draft.Clear();
+        draft.Clear(teams);
 
         Assert.That(Events(draft).OfType<BidRemoved>().Select(e => e.UserID), Is.EqualTo(OnlyFirst));
     }
@@ -415,14 +521,26 @@ public class BidDraftAggregateTests
     }
 
     [Test]
-    public void ATeamCopiedToAnotherSeason_LeavesThePricesBehind()
+    public void ATeamCopiedToAnotherSeason_LeavesThePricesAndItsMoneyBehind()
     {
         var team = TeamOf(1, CapA, 1);
+        BidDraft.Of(SeasonID).SetMoney(team, 380);
         team.Draft(P1, 120);
 
         var copy = team.Copy(out _);
 
-        Assert.That((copy.PlayerOf(P1)!.DraftRound, copy.PlayerOf(P1)!.WinningBid), Is.EqualTo(((int?)1, (int?)null)));
+        Assert.That((copy.PlayerOf(P1)!.DraftRound, copy.PlayerOf(P1)!.WinningBid, copy.DraftMoney), Is.EqualTo(((int?)1, (int?)null, (int?)null)));
+    }
+
+    [Test]
+    public void APlayerWhoLeavesTheTeam_LeavesWhatWasPaidInItsHistory()
+    {
+        var team = TeamOf(1, CapA, 1);
+        team.Draft(P1, 120);
+
+        team.Leave(P1, RosterLeave.Traded, Start);
+
+        Assert.That(team.FormerPlayers.Single().WinningBid, Is.EqualTo(120));
     }
 
     [Test]
@@ -509,43 +627,58 @@ public class BidDraftAggregateTests
             draft.RemoveBid(P1);
             Assert.That(draft.EndBidding(), Is.EqualTo(BidDraftResult.Done));
             Assert.That(draft.Bid(teams[0], teams, P1, 100, Start), Is.EqualTo(BidDraftResult.BiddingIsOver));
-            Assert.That(draft.StageOf(teams, captainsLocked: true), Is.EqualTo(BidDraftStage.PickingTheRest));
+            Assert.That(draft.StageOf(teams, Everyone, captainsLocked: true), Is.EqualTo(BidDraftStage.PickingTheRest));
             Assert.That(draft.ReopenBidding(), Is.EqualTo(BidDraftResult.Done));
             Assert.That(draft.ReopenBidding(), Is.EqualTo(BidDraftResult.Done));
             Assert.That(Events(draft).OfType<BiddingEndedChanged>().Count(), Is.EqualTo(2));
-            Assert.That(draft.StageOf(teams, captainsLocked: true), Is.EqualTo(BidDraftStage.Bidding));
-            Assert.That(draft.StageOf(teams, captainsLocked: false), Is.EqualTo(BidDraftStage.Waiting));
+            Assert.That(draft.StageOf(teams, Everyone, captainsLocked: true), Is.EqualTo(BidDraftStage.Bidding));
+            Assert.That(draft.StageOf(teams, Everyone, captainsLocked: false), Is.EqualTo(BidDraftStage.Waiting));
         }
     }
 
     [Test]
-    public void OnDeck_OnceEveryTeamIsFull_IsTheCaptainWhoBeganWithTheMostMoney_OnePickEach()
+    public void OnDeck_AfterTheBidding_GoesOnUntilNoOneIsLeft_FewestPlayers_ThenMostMoneyLeft_ThenTheCaptainsOrder()
     {
-        // Winter 2025: the six players nobody bid on went to the captains with the most money first
         var draft = BidDraft.Of(SeasonID);
-        draft.Change(new BidDraftRules(600, 2, 10, 10, 60, 1), []);
-        draft.SetValue(CapA, 220, []);
-        draft.SetValue(CapB, 20, []);
-        draft.SetValue(CapC, 220, []);
         Team[] teams = [TeamOf(1, CapA, 2), TeamOf(2, CapB, 3), TeamOf(3, CapC, 1)];
+        draft.SetMoney(teams[0], 380);
+        // Team 1 has two players and 370 left, team 2 two and 590, team 3 only its captain and 600
         Buy(draft, teams, teams[0], P1, 10);
         Buy(draft, teams, teams[1], P2, 10);
-        var whileBidding = draft.OnDeck(teams);
-        Buy(draft, teams, teams[2], P3, 10);
+        List<int> left = [20, 21, 22, 23, 24, 25];
+        var whileBidding = draft.OnDeck(teams, left);
+        draft.EndBidding();
 
         var order = new List<int>();
-        for (var player = 20; draft.OnDeck(teams) is { } onDeck; player++)
+        while (draft.OnDeck(teams, left) is { } onDeck)
         {
             order.Add(onDeck.TeamID);
-            onDeck.Draft(player);
+            onDeck.Draft(left[0]);
+            left.RemoveAt(0);
         }
 
         using (Assert.EnterMultipleScope())
         {
             Assert.That(whileBidding, Is.Null);
-            // Tied on 380, the captains' order decides
-            Assert.That(order, Is.EqualTo(MostMoneyFirst));
-            Assert.That(draft.StageOf(teams, captainsLocked: true), Is.EqualTo(BidDraftStage.Over));
+            Assert.That(order, Is.EqualTo(FewestPlayersFirst));
+            Assert.That(draft.StageOf(teams, left, captainsLocked: true), Is.EqualTo(BidDraftStage.Over));
+            Assert.That(draft.StageOf(teams, [30], captainsLocked: true), Is.EqualTo(BidDraftStage.PickingTheRest), "Someone signs up late");
+            Assert.That(draft.OnDeck(teams, [30])!.TeamID, Is.EqualTo(1), "The only team with three players");
+        }
+    }
+
+    [Test]
+    public void OnDeck_WithTheSamePlayersAndMoney_IsTheCaptainsOrder_AndNoOneWithoutCaptains()
+    {
+        var draft = BidDraft.Of(SeasonID);
+        Team[] teams = [TeamOf(1, CapA, 2), TeamOf(2, CapB, 1)];
+        draft.EndBidding();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(draft.OnDeck(teams, Everyone)!.TeamID, Is.EqualTo(2));
+            Assert.That(draft.OnDeck([], Everyone), Is.Null);
+            Assert.That(draft.StageOf([], Everyone, captainsLocked: true), Is.EqualTo(BidDraftStage.Over));
         }
     }
 
@@ -563,47 +696,58 @@ public class BidDraftAggregateTests
     }
 
     [Test]
-    public void MergePlayer_LeavesTheMoneyOfACaptainWhoseDraftHasStarted()
+    public void MergePlayer_WithACaptain_LeavesNoValueAndNoBidOnThem_AndNoTeamsMoneyChanged()
     {
         var draft = BidDraft.Of(SeasonID);
         var teams = TwoTeams();
-        draft.SetValue(P1, 100, []);
-        draft.SetValue(P2, 300, []);
-        draft.SetValue(P3, 40, []);
-        draft.SetValue(P4, 50, []);
-        draft.Bid(teams[1], teams, P1, 200, Start);
+        draft.SetMoney(teams[0], 380);
+        draft.SetValue(P1, 50, []);
+        draft.Bid(teams[1], teams, P1, 100, Start);
+        draft.SetValue(P2, 60, []);
 
-        // The account kept is the captain, with no value; then the captain is the one merged, with none, and with their own
-        draft.MergePlayer(P1, CapA, captainUserID: CapA);
-        draft.MergePlayer(CapB, P2, captainUserID: CapB);
-        draft.MergePlayer(P3, P4, captainUserID: P3);
+        // P1's account goes into Cap A's, and Cap B's into P2's
+        draft.MergePlayer(P1, CapA, MergedInto.ACaptain);
+        draft.MergePlayer(CapB, P2, MergedInto.ACaptain);
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That((draft.ValueOf(CapA), draft.OpenBidOn(CapA)), Is.EqualTo(((int?)null, (BidDraftPlayer?)null)), "No bid on a captain either");
-            Assert.That(draft.ValueOf(P2), Is.Null);
-            Assert.That(draft.ValueOf(P4), Is.EqualTo(40));
-            Assert.That(draft.Players.Select(p => p.UserID), Is.EqualTo(new List<int> { P4 }));
+            Assert.That(draft.Players, Is.Empty);
+            Assert.That(teams.Select(t => draft.MoneyOf(t)), Is.EqualTo(new List<BidMoney> { new(380, 0, 0, 3, 360), new(600, 0, 0, 3, 580) }));
+            Assert.That(Events(draft).OfType<BidRemoved>().Select(e => e.UserID), Is.EqualTo(new List<int> { CapA }));
         }
     }
 
     [Test]
-    public void MergePlayer_TakesTheBidOnTheAccountThatIsTheCaptainNow()
+    public void MergePlayer_WithAPlayerOnATeam_TakesTheBidAway_AndKeepsTheirValue()
     {
         var draft = BidDraft.Of(SeasonID);
         var teams = TwoTeams();
         draft.SetValue(P1, 50, []);
         draft.Bid(teams[1], teams, P1, 100, Start);
 
-        // Cap A's account goes into P1's, which team 2 leads on
-        draft.MergePlayer(CapA, P1, captainUserID: CapA);
+        draft.MergePlayer(P1, P2, MergedInto.ATeamsPlayer);
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(draft.Players, Is.Empty);
+            Assert.That((draft.OpenBidOn(P2), draft.ValueOf(P2)), Is.EqualTo(((BidDraftPlayer?)null, (int?)50)), "No one bids on a player on a team");
             Assert.That(draft.MoneyOf(teams[1]).BidsOut, Is.Zero);
-            Assert.That(Events(draft).OfType<BidRemoved>().Select(e => e.UserID), Is.EqualTo(OnlyFirst));
         }
+    }
+
+    [Test]
+    public void MakeCaptain_LeavesNoValueAndNoBidOnThem()
+    {
+        var draft = BidDraft.Of(SeasonID);
+        var teams = TwoTeams();
+        draft.SetValue(P1, 50, []);
+        draft.Bid(teams[1], teams, P1, 100, Start);
+        draft.SetValue(P2, 60, []);
+
+        draft.MakeCaptain(P1);
+        draft.MakeCaptain(P2);
+        draft.MakeCaptain(P3);
+
+        Assert.That(draft.Players, Is.Empty);
     }
 
     [Test]
@@ -621,7 +765,7 @@ public class BidDraftAggregateTests
         draft.ReopenBidding();
         var reopened = (draft.BiddingEnded, draft.EndedByStaff);
         draft.EndBidding();
-        draft.Clear();
+        draft.Clear(teams);
         var cleared = (draft.BiddingEnded, draft.EndedByStaff);
 
         using (Assert.EnterMultipleScope())

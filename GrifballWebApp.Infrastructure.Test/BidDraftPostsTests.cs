@@ -308,20 +308,45 @@ public class BidDraftPostsTests : SqliteContextFixture
     }
 
     [Test]
-    public async Task OnceEveryTeamHasAllItMayPick_TheDraftIsCompleted()
+    public async Task ThePlayersLeft_ArePickedInTurn_EachSayingWhoIsOnDeck_UntilNoOneIsLeft_AndALateSignupJoins()
     {
         await Bids().EndBiddingAsync(_season.SeasonID, ended: true);
-        foreach (var (captain, player) in new[] { (_capA, _ace), (_capB, _bee) })
+        async Task<List<string?>> Pick(User captain, User player)
+        {
             await Teams().AddPlayerToTeam(new AddPlayerToTeamRequestDto { SeasonID = _season.SeasonID, CaptainID = captain.Id, PersonID = player.Id }, captain.Id);
-        await Teams().LockCaptains(_season.SeasonID, @lock: false);
-        await Bids().SetSettingsAsync(_season.SeasonID, new DraftSettingsDto { DraftType = DraftType.Bid, TeamSize = 2, ExtraPicks = 0 });
-        await AddUser("Left");
-        await Teams().LockCaptains(_season.SeasonID, @lock: true);
+            var (team, _) = await Read(captain);
+            await Context.Outbox.ExecuteDeleteAsync();
+            await Posts().Handle(new PlayerDrafted(team, player.Id, 1, captain.Id), Commit, CancellationToken.None);
+            return (await Queued()).ConvertAll(m => m.Content);
+        }
+        var first = await Pick(_capA, _ace);
+        var last = await Pick(_capB, _bee);
+        var late = await AddUser("Late");
+        var signup = await Context.SeasonSignups.SingleAsync(s => s.UserID == late.Id);
+        IDomainEvent[] commit = [new PlayerSignedUp(signup), new PlayerSignedUp(signup)];
         await Context.Outbox.ExecuteDeleteAsync();
+        foreach (var e in commit.Cast<PlayerSignedUp>())
+            await Posts().Handle(e, commit, CancellationToken.None);
+        var joined = await Queued();
 
-        await Posts().Handle(new CaptainsLockChanged(_season), Commit, CancellationToken.None);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(first, Is.EqualTo(new List<string?> { "Ace has been added to CapA's team", "CapB is on deck" }));
+            Assert.That(last, Is.EqualTo(new List<string?> { "Bee has been added to CapB's team", "Draft has been completed" }));
+            Assert.That(joined.Select(m => m.Content), Is.EqualTo(new List<string?> { "CapA is on deck" }), "Said once");
+            Assert.That(joined[0].Menus.Single().Options.Select(o => o.Label), Is.EqualTo(new List<string> { "Late" }));
+        }
+    }
 
-        Assert.That((await Queued()).Select(m => m.Content), Is.EqualTo(new List<string?> { "Captains are now locked", "Draft has been completed" }));
+    [Test]
+    public async Task ASignup_WhileThePlayersAreUpForBids_PostsNothing()
+    {
+        var late = await AddUser("Late");
+        var signup = await Context.SeasonSignups.SingleAsync(s => s.UserID == late.Id);
+
+        await Posts().Handle(new PlayerSignedUp(signup), Commit, CancellationToken.None);
+
+        Assert.That(await Queued(), Is.Empty);
     }
 
     [Test]
@@ -349,6 +374,8 @@ public class BidDraftPostsTests : SqliteContextFixture
             StaffActionDescriptions.Of(new BidDraftRulesChanged(draft)),
             StaffActionDescriptions.Of(new PlayerValueChanged(draft, 7, 50)),
             StaffActionDescriptions.Of(new PlayerValueChanged(draft, 7, null)),
+            StaffActionDescriptions.Of(new TeamMoneyChanged(draft, team, 380)),
+            StaffActionDescriptions.Of(new TeamMoneyChanged(draft, team, null)),
             StaffActionDescriptions.Of(new BidPlaced(draft, team, 7, 50, 1)),
             StaffActionDescriptions.Of(new BidRemoved(draft, 7)),
             StaffActionDescriptions.Of(new BiddingEndedChanged(draft)),
@@ -359,7 +386,7 @@ public class BidDraftPostsTests : SqliteContextFixture
             Assert.That(entries.Select(e => e.Summary), Is.EqualTo(new List<string>
             {
                 "Money 600, lowest bid 10, raise 10, 2 a team, 5 minutes a bid", "User #7 is worth 50", "User #7 has no value",
-                "CapA's Team bids 50 on User #7", "The bid on User #7", "The bidding is open again",
+                "CapA's Team has 380", "CapA's Team has 600", "CapA's Team bids 50 on User #7", "The bid on User #7", "The bidding is open again",
             }));
             Assert.That(entries.Select(e => e.Link), Is.All.EqualTo($"/season/{_season.SeasonID}/draft"));
         }

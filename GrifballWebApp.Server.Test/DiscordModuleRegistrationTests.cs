@@ -156,6 +156,10 @@ public class DiscordModuleRegistrationTests
                 + " [season: String = null \"The season (default: the next to start)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
             "/admin draft lock \"Lock the captains\" permissions: default, preconditions: 0"
                 + " [season: String = null \"The season (default: the next to start)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
+            "/admin draft money \"Set a team's money in a bid draft\" permissions: default, preconditions: 0"
+                + " [captain: String \"The team's captain\" autocomplete: DraftCaptainAutocomplete, preconditions: 0]"
+                + " [money: Nullable`1 = null \"The team's money (default: the season's amount)\" autocomplete: none, preconditions: 0]"
+                + " [season: String = null \"The season (default: the next to start)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
             "/admin draft remove-bid \"Take the highest bid on a player away\" permissions: default, preconditions: 0"
                 + " [player: String \"The player\" autocomplete: DraftPlayerAutocomplete, preconditions: 0]"
                 + " [season: String = null \"The season (default: the next to start)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
@@ -163,18 +167,17 @@ public class DiscordModuleRegistrationTests
                 + " [season: String = null \"The season (default: the next to start)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
             "/admin draft settings \"How the season is drafted: in turns or by bids, and a bid draft's rules\" permissions: default, preconditions: 0"
                 + " [type: Nullable`1 = null \"In turns (snake) or by bids (default: as it is)\" autocomplete: none, preconditions: 0]"
-                + " [money: Nullable`1 = null \"Each captain's money, before their own value comes out of it\" autocomplete: none, preconditions: 0]"
+                + " [money: Nullable`1 = null \"Each team's money, unless you set another for it\" autocomplete: none, preconditions: 0]"
                 + " [team_size: Nullable`1 = null \"Players a team buys up to, its captain counted\" autocomplete: none, preconditions: 0]"
                 + " [lowest_bid: Nullable`1 = null \"The lowest bid on a player\" autocomplete: none, preconditions: 0]"
                 + " [lowest_raise: Nullable`1 = null \"The least a bid must add to the last\" autocomplete: none, preconditions: 0]"
                 + " [bid_minutes: Nullable`1 = null \"How many minutes the highest bid must stand to win\" autocomplete: none, preconditions: 0]"
-                + " [extra_picks: Nullable`1 = null \"Players left over each team may pick after the bidding\" autocomplete: none, preconditions: 0]"
                 + " [season: String = null \"The season (default: the next to start)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
             "/admin draft unlock \"Unlock the captains\" permissions: default, preconditions: 0"
                 + " [season: String = null \"The season (default: the next to start)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
             "/admin draft value \"Set what a player is worth in a bid draft\" permissions: default, preconditions: 0"
                 + " [player: String \"The player\" autocomplete: DraftPlayerAutocomplete, preconditions: 0]"
-                + " [value: Nullable`1 = null \"Their value: a captain's comes out of their money (default: none)\" autocomplete: none, preconditions: 0]"
+                + " [value: Nullable`1 = null \"Their value: the lowest bid on them (default: none)\" autocomplete: none, preconditions: 0]"
                 + " [season: String = null \"The season (default: the next to start)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
             "/admin halo pull \"Pull a Halo game's stats\" permissions: default, preconditions: 0"
                 + " [match_id: String \"The game's Halo match ID\" autocomplete: none, preconditions: 0]",

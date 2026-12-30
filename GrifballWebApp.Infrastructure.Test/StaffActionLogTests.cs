@@ -86,6 +86,7 @@ public class StaffActionLogTests : SqliteContextFixture
         await bids.SetSettingsAsync(id, new GrifballWebApp.Application.Draft.DraftSettingsDto { DraftType = DraftType.Bid, Budget = 500 });
         await teams.AddCaptain(new GrifballWebApp.Application.Teams.CaptainPlacementDto { SeasonID = id, PersonID = staff.Id, OrderNumber = 1 }, resortOnly: false);
         await bids.SetValuesAsync(id, [new GrifballWebApp.Application.Draft.PlayerValueDto { PersonID = player.Id, Value = 50 }]);
+        await bids.SetMoneyAsync(id, [new GrifballWebApp.Application.Draft.TeamMoneyDto { TeamID = (await Context.Teams.SingleAsync()).TeamID, Money = 380 }]);
         await teams.LockCaptains(id, @lock: true);
         // Their own team's: a captain's bid, not a staff action
         await bids.BidAsync(id, new GrifballWebApp.Application.Draft.PlaceBidDto { PersonID = player.Id, Amount = 60 }, staff.Id);
@@ -95,7 +96,7 @@ public class StaffActionLogTests : SqliteContextFixture
         var actions = (await Logged()).Select(a => a.Action).ToList();
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(actions, Is.SupersetOf(new List<string> { "Bid draft changed", "Player value changed", "Bid taken away", "Bidding ended or opened" }));
+            Assert.That(actions, Is.SupersetOf(new List<string> { "Bid draft changed", "Player value changed", "Team money changed", "Bid taken away", "Bidding ended or opened" }));
             Assert.That(actions, Has.None.EqualTo("Bid placed for a captain"));
         }
     }

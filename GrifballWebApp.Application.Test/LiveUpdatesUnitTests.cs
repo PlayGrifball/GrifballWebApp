@@ -416,6 +416,7 @@ internal sealed class LiveUpdatesUnitTests : ApplicationDbContextTests
         yield return Case(new PlayerValueChanged(BidDraft.Of(5), 7, 50), "draft:5");
         yield return Case(new BidPlaced(BidDraft.Of(5), Team.Seed("Reds", 5, 3), 7, 50, 1), "draft:5");
         yield return Case(new BidRemoved(BidDraft.Of(5), 7), "draft:5");
+        yield return Case(new TeamMoneyChanged(BidDraft.Of(5), Team.Seed("Reds", 5, 3), 380), "draft:5");
         yield return Case(new BiddingEndedChanged(BidDraft.Of(5)), "draft:5");
         yield return Case(new DraftBidsClosed(BidDraft.Of(5)), "draft:5");
         yield return Case(new ScheduleRecommendationChanged(ScheduleRecommendation.Propose(5, null, 0.5, 1, [])), "season:5");

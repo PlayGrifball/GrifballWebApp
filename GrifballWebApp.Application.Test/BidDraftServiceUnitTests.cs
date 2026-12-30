@@ -1,4 +1,3 @@
-using GrifballWebApp.Application.Commissioner;
 using GrifballWebApp.Application.Database;
 using GrifballWebApp.Application.Draft;
 using GrifballWebApp.Application.EventOrganizer;
@@ -22,8 +21,8 @@ internal sealed class BidDraftServiceUnitTests : ApplicationDbContextTests
 {
     private const int SeasonID = 1, CapA = 1, CapB = 2, P1 = 3, P2 = 4, P3 = 5, NotSignedUp = 8, Staff = 9;
     private const int CommissionerRoleID = 2; // RoleConfiguration's HasData
-    private static readonly int[] PoolThenCaptains = [P1, P2, P3, CapA, CapB];
-    private static readonly string[] NotFitting = ["3 players for 6 places.", "2 captains have no value."];
+    private static readonly int[] Pool = [P1, P2, P3];
+    private static readonly string[] NotFitting = ["3 players for 6 places."];
 
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 12, 29, 20, 0, 0, TimeSpan.Zero));
     private IDatabaseLocks _locks = null!;
@@ -46,12 +45,12 @@ internal sealed class BidDraftServiceUnitTests : ApplicationDbContextTests
         await Context.SaveChangesAsync();
     }
 
-    private static DraftSettingsDto BidSettings(int teamSize = 4, int extraPicks = 1) => new() { DraftType = DraftType.Bid, TeamSize = teamSize, ExtraPicks = extraPicks };
+    private static DraftSettingsDto BidSettings(int teamSize = 4) => new() { DraftType = DraftType.Bid, TeamSize = teamSize };
 
     /// <summary>A bid draft with captains 1 and 2, locked unless told otherwise.</summary>
-    private async Task StartDraft(int teamSize = 4, int extraPicks = 1, bool locked = true)
+    private async Task StartDraft(int teamSize = 4, bool locked = true)
     {
-        await _service.SetSettingsAsync(SeasonID, BidSettings(teamSize, extraPicks));
+        await _service.SetSettingsAsync(SeasonID, BidSettings(teamSize));
         await _teams.AddCaptain(new CaptainPlacementDto { SeasonID = SeasonID, PersonID = CapA, OrderNumber = 1 }, resortOnly: false);
         await _teams.AddCaptain(new CaptainPlacementDto { SeasonID = SeasonID, PersonID = CapB, OrderNumber = 2 }, resortOnly: false);
         if (locked)
@@ -60,6 +59,15 @@ internal sealed class BidDraftServiceUnitTests : ApplicationDbContextTests
 
     private Task<string> Bid(int captain, int player, int amount, int? by = null)
         => _service.BidAsync(SeasonID, new PlaceBidDto { PersonID = player, Amount = amount, CaptainID = captain }, by ?? captain);
+
+    /// <summary>Staff type <paramref name="captain"/>'s team's money; null: an emptied box.</summary>
+    private async Task Money(int captain, int? money)
+    {
+        var team = await Context.Teams.AsNoTracking().Where(t => t.SeasonID == SeasonID && t.Captain.UserID == captain).Select(t => t.TeamID).SingleAsync();
+        await _service.SetMoneyAsync(SeasonID, [new TeamMoneyDto { TeamID = team, Money = money }]);
+    }
+
+    private Task Value(int player, int? value) => _service.SetValuesAsync(SeasonID, [new PlayerValueDto { PersonID = player, Value = value }]);
 
     private static async Task<string> Refusal(Func<Task> change) => (await Assert.ThrowsAsync<TeamServiceException>(async () => await change()))!.Message;
 
@@ -107,26 +115,66 @@ internal sealed class BidDraftServiceUnitTests : ApplicationDbContextTests
     }
 
     [Test]
-    public async Task SetValues_ComeOutOfACaptainsMoney_AndAreRefusedOnceLocked()
+    public async Task SetValues_AreTheLowestBids_NeverACaptains_AndAreRefusedOnceLocked()
     {
         await StartDraft(locked: false);
 
-        await _service.SetValuesAsync(SeasonID, [new PlayerValueDto { PersonID = CapA, Value = 200 }, new PlayerValueDto { PersonID = P1, Value = 50 }]);
+        await Value(P1, 50);
         var board = await Board();
-        var tooHigh = await Refusal(() => _service.SetValuesAsync(SeasonID, [new PlayerValueDto { PersonID = P1, Value = 601 }]));
-        var stranger = await Refusal(() => _service.SetValuesAsync(SeasonID, [new PlayerValueDto { PersonID = NotSignedUp, Value = 10 }]));
+        var tooHigh = await Refusal(() => Value(P1, 601));
+        var stranger = await Refusal(() => Value(NotSignedUp, 10));
+        var captain = await Refusal(() => Value(CapA, 10));
         await _teams.LockCaptains(SeasonID, @lock: true);
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(board.Teams.Select(t => (t.CaptainID, t.Budget)), Is.EquivalentTo(new[] { (CapA, 400), (CapB, 600) }));
             Assert.That(board.Players.Single(p => p.PersonID == P1).LowestBid, Is.EqualTo(50));
-            Assert.That(board.Players.Select(p => p.PersonID), Is.EqualTo(PoolThenCaptains));
+            Assert.That(board.Players.Select(p => p.PersonID), Is.EqualTo(Pool));
             Assert.That(board.Stage, Is.EqualTo(BidDraftStage.Waiting));
             Assert.That(tooHigh, Is.EqualTo("A player's value is 0 to 600"));
             Assert.That(stranger, Is.EqualTo("This player has not signed up"));
+            Assert.That(captain, Is.EqualTo("A captain has no value: set their team's money instead"));
             Assert.That(await Refusal(() => _service.SetValuesAsync(SeasonID, [])), Is.EqualTo(BidDraftService.CaptainsAreLocked));
         }
+    }
+
+    [Test]
+    public async Task SetMoney_IsTheTeams_UntilTheCaptainsAreLocked_AndTheOthersFollowTheSeasonsAmount()
+    {
+        await StartDraft(locked: false);
+        await Money(CapA, 380);
+        await _service.SetSettingsAsync(SeasonID, new DraftSettingsDto { DraftType = DraftType.Bid, Budget = 500 });
+        var board = await Board();
+        var noTeam = await Refusal(() => _service.SetMoneyAsync(SeasonID, [new TeamMoneyDto { TeamID = 77, Money = 1 }]));
+        var less = await Refusal(() => Money(CapA, -1));
+        await _teams.LockCaptains(SeasonID, @lock: true);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(board.Teams.Select(t => (t.CaptainName, t.Budget, t.TypedMoney, t.CheckMoney)), Is.EquivalentTo(new[] { ("User1", 380, (int?)380, false), ("User2", 500, null, false) }));
+            Assert.That(noTeam, Is.EqualTo("Team not found"));
+            Assert.That(less, Is.EqualTo("A team's money is 0 to 1000000"));
+            Assert.That(await Refusal(() => Money(CapA, 400)), Is.EqualTo(BidDraftService.CaptainsAreLocked));
+            Assert.That(await Refusal(() => Money(CapA, null)), Is.EqualTo(BidDraftService.CaptainsAreLocked));
+        }
+    }
+
+    [Test]
+    public async Task AChangeOfCaptain_KeepsTheMoney_AndTheBoardAsksStaffToCheckIt_UntilTheySayIt()
+    {
+        await StartDraft(locked: false);
+        await Money(CapA, 380);
+        await Pick(CapA, P1);
+        await _teams.LockCaptains(SeasonID, @lock: true);
+        (await Context.Teams.WithRoster().SingleAsync(t => t.Captain.UserID == CapA)).ChangeCaptain(P1);
+        await Context.SaveChangesAsync();
+
+        var changed = (await Board()).Teams.Single(t => t.CaptainID == P1);
+        // The amount it has, though the captains are locked: it was checked
+        await Money(P1, 380);
+        var kept = (await Board()).Teams.Single(t => t.CaptainID == P1);
+
+        Assert.That((changed.Budget, changed.CheckMoney, kept.Budget, kept.CheckMoney), Is.EqualTo((380, true, 380, false)));
     }
 
     [Test]
@@ -249,7 +297,8 @@ internal sealed class BidDraftServiceUnitTests : ApplicationDbContextTests
     public async Task RemovingAPick_EndsTheBidding_WhenNoOneCanBidOnWhoIsLeft()
     {
         await StartDraft(teamSize: 2, locked: false);
-        await _service.SetValuesAsync(SeasonID, [.. new[] { CapA, P1, P2, P3 }.Select(p => new PlayerValueDto { PersonID = p, Value = 400 })]);
+        await _service.SetValuesAsync(SeasonID, [.. Pool.Select(p => new PlayerValueDto { PersonID = p, Value = 400 })]);
+        await Money(CapA, 200);
         await _teams.LockCaptains(SeasonID, @lock: true);
         // Every team full, for no money; then a free place its captain hasn't the money to fill
         await Pick(CapA, P1);
@@ -304,8 +353,8 @@ internal sealed class BidDraftServiceUnitTests : ApplicationDbContextTests
     private async Task EndedAfterASale(bool byStaff)
     {
         await StartDraft(locked: false);
-        await _service.SetValuesAsync(SeasonID, [new PlayerValueDto { PersonID = CapB, Value = 200 },
-            new PlayerValueDto { PersonID = P2, Value = 500 }, new PlayerValueDto { PersonID = P3, Value = byStaff ? 100 : 500 }]);
+        await Money(CapB, 400);
+        await _service.SetValuesAsync(SeasonID, [new PlayerValueDto { PersonID = P2, Value = 500 }, new PlayerValueDto { PersonID = P3, Value = byStaff ? 100 : 500 }]);
         await _teams.LockCaptains(SeasonID, @lock: true);
         await Bid(CapA, P1, 300);
         _time.Advance(TimeSpan.FromMinutes(5));
@@ -412,35 +461,42 @@ internal sealed class BidDraftServiceUnitTests : ApplicationDbContextTests
             Assert.That(warnings, Is.EqualTo(NotFitting));
             Assert.That(unlocking, Is.Empty);
             Assert.That((await Board()).Stage, Is.EqualTo(BidDraftStage.Waiting));
+            Assert.That((await Board()).BeforeLocking, Is.EqualTo(NotFitting));
         }
         var again = await _teams.LockCaptains(SeasonID, @lock: true);
         using (Assert.EnterMultipleScope())
         {
             Assert.That(again, Is.Not.Empty);
             Assert.That((await Board()).Stage, Is.EqualTo(BidDraftStage.Bidding));
+            Assert.That((await Board()).BeforeLocking, Is.Empty);
         }
     }
 
     [Test]
-    public async Task LockCaptains_WithEveryPlaceFillableAndEveryCaptainValued_SaysNothing()
+    public async Task LockCaptains_WithEveryPlaceFillable_SaysNothing()
     {
         await StartDraft(teamSize: 2, locked: false);
-        await _service.SetValuesAsync(SeasonID, [new PlayerValueDto { PersonID = CapA, Value = 100 }, new PlayerValueDto { PersonID = CapB, Value = 100 }]);
 
         Assert.That(await _teams.LockCaptains(SeasonID, @lock: true), Is.Empty);
     }
 
     [Test]
-    public async Task AddCaptain_WhilePaused_TakesTheBidOnThemAway()
+    public async Task AddCaptain_WhilePaused_TakesTheBidOnThemAndTheirValueAway()
     {
-        await StartDraft();
+        await StartDraft(locked: false);
+        await Value(P1, 50);
+        await _teams.LockCaptains(SeasonID, @lock: true);
         await Bid(CapA, P1, 100);
         await _teams.LockCaptains(SeasonID, @lock: false);
 
         await _teams.AddCaptain(new CaptainPlacementDto { SeasonID = SeasonID, PersonID = P1, OrderNumber = 3 }, resortOnly: false);
 
         var board = await Board();
-        Assert.That((board.Players.Single(p => p.PersonID == P1).HighestBid, board.Teams.Single(t => t.CaptainID == CapA).BidsOut), Is.EqualTo(((int?)null, 0)));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(board.Teams.Select(t => (t.CaptainID, t.BidsOut)), Is.EquivalentTo(new[] { (CapA, 0), (CapB, 0), (P1, 0) }));
+            Assert.That((await Context.BidDrafts.AsNoTracking().Include(d => d.Players).SingleAsync()).Players, Is.Empty);
+        }
     }
 
     [Test]
@@ -474,37 +530,73 @@ internal sealed class BidDraftServiceUnitTests : ApplicationDbContextTests
     }
 
     [Test]
-    public async Task EndBidding_TheCaptainWithTheMostMoneyPicksThePlayersLeftFirst()
+    public async Task EndBidding_TheTeamWithTheMostMoneyLeftPicksFirst_InTurn_UntilNoOneIsLeft()
     {
-        await StartDraft(locked: false);
-        await _service.SetValuesAsync(SeasonID, [new PlayerValueDto { PersonID = CapA, Value = 200 }]);
+        await StartDraft(teamSize: 2, locked: false);
+        await Money(CapA, 400);
         await _teams.LockCaptains(SeasonID, @lock: true);
         await Bid(CapA, P1, 100);
         var open = await Refusal(() => _service.EndBiddingAsync(SeasonID, ended: true));
         await _service.RemoveBidAsync(SeasonID, P1);
         var none = await Refusal(() => _service.RemoveBidAsync(SeasonID, P1));
+        Task PickOwn(int captain, int player) => _teams.AddPlayerToTeam(new AddPlayerToTeamRequestDto { SeasonID = SeasonID, CaptainID = captain, PersonID = player }, captain);
 
         await _service.EndBiddingAsync(SeasonID, ended: true);
         var ended = await Board();
-        await _teams.AddPlayerToTeam(new AddPlayerToTeamRequestDto { SeasonID = SeasonID, CaptainID = CapB, PersonID = P1 }, CapB);
-        var picked = await Board();
-        await _service.EndBiddingAsync(SeasonID, ended: false);
+        var notTheirs = await Refusal(() => PickOwn(CapA, P1));
+        await PickOwn(CapB, P1);
+        var second = await Board();
+        // Staff pick for a captain who doesn't
+        await Pick(CapA, P2);
+        var third = await Board();
+        // Past the two places a team bids for
+        await PickOwn(CapB, P3);
+        var over = await Board();
+        Context.SeasonSignups.Add(SeasonSignup.Seed(SeasonID, NotSignedUp));
+        await Context.SaveChangesAsync();
+        var late = await Board();
 
         using (Assert.EnterMultipleScope())
         {
             Assert.That(open, Does.StartWith("There are open bids"));
             Assert.That(none, Is.EqualTo("There is no open bid on this player"));
+            Assert.That(notTheirs, Is.EqualTo("It is not your turn to pick: it is User2's."));
             Assert.That((ended.Stage, ended.OnDeckCaptainID, ended.BiddingEnded), Is.EqualTo((BidDraftStage.PickingTheRest, (int?)CapB, true)));
-            Assert.That(picked.OnDeckCaptainID, Is.EqualTo(CapA));
-            Assert.That((await Board()).Stage, Is.EqualTo(BidDraftStage.Bidding));
+            Assert.That((second.OnDeckCaptainID, third.OnDeckCaptainID), Is.EqualTo(((int?)CapA, (int?)CapB)));
+            Assert.That((over.Stage, over.OnDeckCaptainID), Is.EqualTo((BidDraftStage.Over, (int?)null)));
+            Assert.That(over.Teams.Select(t => t.Spent), Is.All.Zero, "The players left cost nothing");
+            Assert.That((late.Stage, late.OnDeckCaptainID), Is.EqualTo((BidDraftStage.PickingTheRest, (int?)CapA)), "A late signup joins");
         }
+    }
+
+    [Test]
+    public async Task EndBidding_CanBeOpenedAgain()
+    {
+        await StartDraft();
+        await _service.EndBiddingAsync(SeasonID, ended: true);
+
+        await _service.EndBiddingAsync(SeasonID, ended: false);
+
+        Assert.That((await Board()).Stage, Is.EqualTo(BidDraftStage.Bidding));
+    }
+
+    [Test]
+    public async Task ThePlayersLeft_AreNoOnesToPick_OnceTheDraftIsOver()
+    {
+        await StartDraft();
+        await _service.EndBiddingAsync(SeasonID, ended: true);
+        await StaffAddsAPlayer();
+
+        var board = await Board();
+
+        Assert.That((board.Stage, board.OnDeckCaptainID), Is.EqualTo((BidDraftStage.Over, (int?)null)));
     }
 
     [Test]
     public async Task MovePlayer_ToATeamThatCantAffordThem_IsRefused()
     {
         await StartDraft(teamSize: 2, locked: false);
-        await _service.SetValuesAsync(SeasonID, [new PlayerValueDto { PersonID = CapB, Value = 500 }]);
+        await Money(CapB, 100);
         await _teams.LockCaptains(SeasonID, @lock: true);
         await Bid(CapA, P1, 300);
         _time.Advance(TimeSpan.FromMinutes(5));
@@ -592,7 +684,7 @@ internal sealed class BidDraftServiceUnitTests : ApplicationDbContextTests
     [Test]
     public async Task AStaffPick_OrMove_CantGoPastTheTeamsPlaces()
     {
-        await StartDraft(teamSize: 2, extraPicks: 0);
+        await StartDraft(teamSize: 2);
         await Bid(CapA, P1, 100);
         Task Pick(int captain, int player) => _teams.AddPlayerToTeam(new AddPlayerToTeamRequestDto { SeasonID = SeasonID, CaptainID = captain, PersonID = player }, Staff);
         var pick = await Refusal(() => Pick(CapA, P2));
@@ -618,8 +710,8 @@ internal sealed class BidDraftServiceUnitTests : ApplicationDbContextTests
         {
             Assert.That(await Refusal(() => _service.SetSettingsAsync(SeasonID, new DraftSettingsDto { DraftType = DraftType.Bid, Budget = 200 })),
                 Is.EqualTo("What the teams have bought and bid already doesn't fit those settings"));
-            Assert.That(await Refusal(() => _service.SetValuesAsync(SeasonID, [new PlayerValueDto { PersonID = CapA, Value = 400 }])),
-                Is.EqualTo("What has been bought and bid already doesn't fit that value"));
+            Assert.That(await Refusal(() => Money(CapA, 299)), Is.EqualTo("Team1 has spent and bid 300 already: its money can't be less"));
+            Assert.That(await Refusal(() => Value(P1, 301)), Is.EqualTo("The highest bid on this player is lower than that value"));
         }
     }
 
@@ -691,17 +783,23 @@ internal sealed class BidDraftServiceUnitTests : ApplicationDbContextTests
     }
 
     [Test]
-    public async Task AnotherDraftType_ClearsTheValuesAndTheBids()
+    public async Task AnotherDraftType_ClearsTheValues_TheBids_AndTheTeamsMoney()
     {
         await StartDraft();
         await Bid(CapA, P1, 100);
         await _teams.LockCaptains(SeasonID, @lock: false);
-        await _service.SetValuesAsync(SeasonID, [new PlayerValueDto { PersonID = CapB, Value = 50 }]);
+        await Value(P2, 50);
+        await Money(CapB, 380);
 
         await _service.SetSettingsAsync(SeasonID, new DraftSettingsDto { DraftType = DraftType.Snake });
         await _service.SetSettingsAsync(SeasonID, BidSettings());
 
-        Assert.That((await Board()).Players.Select(p => (p.Value, p.HighestBid)), Is.All.EqualTo(((int?)null, (int?)null)));
+        var board = await Board();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(board.Players.Select(p => (p.Value, p.HighestBid)), Is.All.EqualTo(((int?)null, (int?)null)));
+            Assert.That(board.Teams.Select(t => t.Budget), Is.All.EqualTo(600));
+        }
     }
 
     [Test]
@@ -753,25 +851,5 @@ internal sealed class BidDraftServiceUnitTests : ApplicationDbContextTests
             await _teams.AddPlayerToTeam(new AddPlayerToTeamRequestDto { SeasonID = SeasonID, CaptainID = CapA, PersonID = player }, Staff);
 
         Assert.That((await Board()).Stage, Is.EqualTo(BidDraftStage.Over));
-    }
-
-    [Test]
-    public async Task TheDashboard_AsksForTheCaptainsValues_InABidDraft()
-    {
-        var now = _time.GetUtcNow().UtcDateTime;
-        await StartDraft(locked: false);
-        (await Context.Seasons.SingleAsync()).ScheduleSeeded(now.AddDays(-20), now.AddDays(-1), now, now.AddDays(5), now.AddDays(60));
-        await Context.SaveChangesAsync();
-        async Task<SeasonCheckDto> Check() => (await new SeasonDashboardService(Context, _time).GetAsync(SeasonID))!.Checklist
-            .Single(c => c.Title == "Every captain has a value for the bid draft");
-        await _service.SetValuesAsync(SeasonID, [new PlayerValueDto { PersonID = CapA, Value = 200 }]);
-        var one = await Check();
-        await _service.SetValuesAsync(SeasonID, [new PlayerValueDto { PersonID = CapB, Value = 0 }]);
-
-        using (Assert.EnterMultipleScope())
-        {
-            Assert.That((one.Done, one.Detail), Is.EqualTo((false, "1 without a value")));
-            Assert.That((await Check()).Done, Is.True);
-        }
     }
 }

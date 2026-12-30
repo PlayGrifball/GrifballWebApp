@@ -23,7 +23,7 @@ describe('DraftSettingsComponent', () => {
   let fixture: ComponentFixture<SeasonFormComponent>;
   let http: HttpTestingController;
   let snackBar: jasmine.SpyObj<MatSnackBar>;
-  const saved: DraftSettingsDto = { draftType: 'Bid', budget: 400, teamSize: 5, minimumBid: 20, minimumRaise: 5, bidSeconds: 30, extraPicks: 0 };
+  const saved: DraftSettingsDto = { draftType: 'Bid', budget: 400, teamSize: 5, minimumBid: 20, minimumRaise: 5, bidSeconds: 30 };
 
   beforeEach(() => {
     snackBar = jasmine.createSpyObj<MatSnackBar>('MatSnackBar', ['open']);

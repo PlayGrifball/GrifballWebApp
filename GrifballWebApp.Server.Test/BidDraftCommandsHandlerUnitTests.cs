@@ -13,6 +13,7 @@ using GrifballWebApp.Server.Commands;
 using GrifballWebApp.Server.Teams;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using NetCord.Rest;
 using NSubstitute;
 
@@ -26,7 +27,7 @@ public class BidDraftCommandsHandlerUnitTests : SqliteGrifballContextFixture
 {
     private const ulong StaffID = 1, CapAID = 2, CapBID = 3;
     private const string Winter = "Winter";
-    private static readonly string[] AceAndBee = ["Ace", "Bee", "CapA", "CapB"];
+    private static readonly string[] AceAndBee = ["Ace", "Bee"];
     private static readonly string[] CaptainsOnly = ["CapA", "CapB"];
 
     private Season _season = null!;
@@ -150,9 +151,12 @@ public class BidDraftCommandsHandlerUnitTests : SqliteGrifballContextFixture
     public async Task Staff_SetTheSettingsAndValues_TakeABidAway_AndEndTheBidding()
     {
         await Seed(byBids: false, locked: false);
-        var settings = await Ran(StaffID, c => Handler().Settings(c.Context, Winter, new DraftSettingsChange(DraftType.Bid, Money: 400, BidMinutes: 1.5, ExtraPicks: 0)));
-        var value = await Ran(StaffID, c => Handler().SetValue(c.Context, Winter, "CapA", 120));
-        var none = await Ran(StaffID, c => Handler().SetValue(c.Context, Winter, "CapA", null));
+        var settings = await Ran(StaffID, c => Handler().Settings(c.Context, Winter, new DraftSettingsChange(DraftType.Bid, Money: 400, BidMinutes: 1.5)));
+        var value = await Ran(StaffID, c => Handler().SetValue(c.Context, Winter, "Ace", 80));
+        var none = await Ran(StaffID, c => Handler().SetValue(c.Context, Winter, "Ace", null));
+        var money = await Ran(StaffID, c => Handler().SetMoney(c.Context, Winter, "CapA", 380));
+        var seasons = await Ran(StaffID, c => Handler().SetMoney(c.Context, Winter, $"id:{_capB.Id}", null));
+        var noCaptain = await Ran(StaffID, c => Handler().SetMoney(c.Context, Winter, "Ace", 380));
         var unknown = await Ran(StaffID, c => Handler().SetValue(c.Context, Winter, "Nobody", 1));
         await Teams().LockCaptains(_season.SeasonID, @lock: true);
         await Ran(CapAID, c => Handler().Bid(c.Context, "Ace", 100, null, Winter));
@@ -164,15 +168,18 @@ public class BidDraftCommandsHandlerUnitTests : SqliteGrifballContextFixture
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(settings.Content(), Does.StartWith("The season is drafted by bids: 400 for each captain less their own value, bids from 10")
-                .And.Contain("90 seconds a bid, 0 more"));
-            Assert.That(value.Content(), Is.EqualTo("CapA is worth 120."));
-            Assert.That(none.Content(), Is.EqualTo("CapA has no value now."));
+            Assert.That(settings.Content(), Does.StartWith("The season is drafted by bids: 400 for each team unless you set another for it, bids from 10")
+                .And.EndWith("90 seconds a bid."));
+            Assert.That(money.Content(), Is.EqualTo("CapA's team has 380."));
+            Assert.That(seasons.Content(), Is.EqualTo("CapB's team has the season's 400."));
+            Assert.That(noCaptain.Content(), Is.EqualTo(BidDraftCommandsHandler.NoSuchCaptain));
+            Assert.That(value.Content(), Is.EqualTo("Ace is worth 80."));
+            Assert.That(none.Content(), Is.EqualTo("Ace has no value now."));
             Assert.That(unknown.Content(), Is.EqualTo(BidDraftCommandsHandler.NoSuchPlayer));
             Assert.That(removed.Content(), Is.EqualTo("The bid on Ace is taken away."));
             Assert.That(noOne.Content(), Is.EqualTo(BidDraftCommandsHandler.NoSuchPlayer));
             Assert.That(ended.Content(), Is.EqualTo("The bidding is over."));
-            Assert.That(board.Embed().Description, Is.EqualTo("The bidding is over: CapA's Team is on deck to pick a player left over."));
+            Assert.That(board.Embed().Description, Is.EqualTo("The bidding is over: CapB's Team is on deck to pick from the players left."));
             Assert.That(reopened.Content(), Is.EqualTo("The bidding is open again."));
         }
     }
@@ -187,7 +194,7 @@ public class BidDraftCommandsHandlerUnitTests : SqliteGrifballContextFixture
         var paused = await Shown();
         await Teams().LockCaptains(_season.SeasonID, @lock: true);
         await Bids().RemoveBidAsync(_season.SeasonID, _ace.Id);
-        foreach (var player in (await Bids().BoardAsync(_season.SeasonID))!.Players.Where(p => !p.IsCaptain).ToList())
+        foreach (var player in (await Bids().BoardAsync(_season.SeasonID))!.Players)
             await Teams().AddPlayerToTeam(new AddPlayerToTeamRequestDto { SeasonID = _season.SeasonID, CaptainID = _capA.Id, PersonID = player.PersonID }, _staff.Id);
         var over = await Shown();
 
@@ -212,6 +219,7 @@ public class BidDraftCommandsHandlerUnitTests : SqliteGrifballContextFixture
         CommandContextRecorder[] refused =
         [
             await Ran(CapAID, c => Handler().SetValue(c.Context, Winter, "Ace", 1)),
+            await Ran(CapAID, c => Handler().SetMoney(c.Context, Winter, "CapA", 9000)),
             await Ran(CapAID, c => Handler().RemoveBid(c.Context, Winter, "Ace")),
             await Ran(CapAID, c => Handler().EndBidding(c.Context, Winter, ended: true)),
         ];
@@ -285,6 +293,8 @@ public class BidDraftCommandsHandlerUnitTests : SqliteGrifballContextFixture
         }
     }
 
+    private Task<int> TeamOf(User captain) => Db.Teams.Where(t => t.Captain.UserID == captain.Id).Select(t => t.TeamID).SingleAsync();
+
     private BidDraftController Controller(User? user)
     {
         var controller = new BidDraftController(Bids());
@@ -300,7 +310,8 @@ public class BidDraftCommandsHandlerUnitTests : SqliteGrifballContextFixture
         var staff = Controller(_staff);
         var snake = await staff.GetBidDraft(id, CancellationToken.None);
         await staff.SetDraftSettings(id, new DraftSettingsDto { DraftType = DraftType.Bid }, CancellationToken.None);
-        await staff.SetPlayerValues(id, [new PlayerValueDto { PersonID = _capA.Id, Value = 100 }], CancellationToken.None);
+        await staff.SetPlayerValues(id, [new PlayerValueDto { PersonID = _ace.Id, Value = 40 }], CancellationToken.None);
+        await staff.SetTeamMoney(id, [new TeamMoneyDto { TeamID = await TeamOf(_capA), Money = 500 }], CancellationToken.None);
         await Teams().LockCaptains(id, @lock: true);
         await Controller(_capA).PlaceBid(id, new PlaceBidDto { PersonID = _ace.Id, Amount = 50 }, CancellationToken.None);
         var signedOut = (ObjectResult)await Controller(null).PlaceBid(id, new PlaceBidDto { PersonID = _ace.Id, Amount = 60 }, CancellationToken.None);
@@ -335,8 +346,10 @@ public class BidDraftCommandsHandlerUnitTests : SqliteGrifballContextFixture
         var reader = new BidDraftTools(ToolCaller.Anonymous, Seasons(), Visibility(), Bids());
         var snake = await Assert.ThrowsAsync<ToolException>(() => reader.GetBidDraft(id));
         var settings = await staff.SetDraftSettings(byBids: true, budget: 500, seasonID: id);
-        var value = await staff.SetPlayerValue(_capA.Id, 100, id);
-        var noValue = await staff.SetPlayerValue(_capB.Id, null, id);
+        var value = await staff.SetPlayerValue(_ace.Id, 40, id);
+        var noValue = await staff.SetPlayerValue(_ace.Id, null, id);
+        var money = await staff.SetTeamMoney(await TeamOf(_capA), 400, id);
+        var seasons = await staff.SetTeamMoney(await TeamOf(_capB), null, id);
         await Teams().LockCaptains(id, @lock: true);
         var bid = await new BidTools(new ToolCaller(_capA.Id, ["Player"]), Seasons(), Visibility(), Bids()).PlaceBid(_ace.Id, 50, seasonID: id);
         var board = await reader.GetBidDraft(id);
@@ -349,7 +362,8 @@ public class BidDraftCommandsHandlerUnitTests : SqliteGrifballContextFixture
         {
             Assert.That(snake!.Message, Is.EqualTo("This season isn't drafted by bids."));
             Assert.That((settings.DraftType, settings.Budget, settings.TeamSize), Is.EqualTo((DraftType.Bid, 500, 4)));
-            Assert.That(value, Is.EqualTo("The player is worth 100."));
+            Assert.That(value, Is.EqualTo("The player is worth 40."));
+            Assert.That((money, seasons), Is.EqualTo(("The team has 400.", "The team has the season's amount.")));
             Assert.That(noValue, Is.EqualTo("The player has no value now."));
             Assert.That(bid, Is.EqualTo("CapA's Team has the highest bid now: 50."));
             Assert.That(board.Teams.Single(t => t.CaptainID == _capA.Id).Left, Is.EqualTo(350));
