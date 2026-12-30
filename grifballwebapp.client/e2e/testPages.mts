@@ -334,6 +334,19 @@ export const OVERLAYS: Overlay[] = [
     close: null,
   },
   {
+    // The empty values filled in from the league's last bid draft, before they are saved
+    name: 'draft board, values filled in', role: 'admin', path: '/season/15/draft', sheet: 'draft-board',
+    parts: [HEADING, 'app-bid-setup .box'],
+    setup: async page => {
+      await page.getByRole('button', { name: /^Fill Empty Values from/ }).click();
+      const setup = page.locator('app-bid-setup');
+      await expect(setup).toContainText('2 filled in with what was paid');
+      await expect(page.getByLabel('Value of Spartan Sam')).toHaveValue('210');
+      return setup;
+    },
+    close: null,
+  },
+  {
     // A bid draft paused: the bids still open, below the teams
     name: 'draft board, open bids', role: 'admin', path: '/season/15/draft', sheet: 'draft-board',
     parts: [HEADING, 'app-bid-draft .player'],

@@ -2,7 +2,7 @@ import type { HttpErrorResponse } from '@angular/common/http';
 import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import type { BidDraftDto, BidTeamDto, DraftCareer, DraftLiveDto, PlayerValueDto, TeamMoneyDto } from '@api/models';
+import type { BidDraftDto, BidTeamDto, DraftCareer, DraftLiveDto, LastBidDraftDto, PlayerValueDto, TeamMoneyDto } from '@api/models';
 import { BidDraftService } from '@api/services/bid-draft.service';
 import { TeamsService } from '@api/services/teams.service';
 import { liveData } from '@core/live/liveReload';
@@ -73,6 +73,7 @@ export class BidDraftStore {
     this.seasonID.set(seasonID);
     this._board.set(null);
     this._careers.set(new Map());
+    this._last.set(undefined);
     this.careersOf = 0;
     if (seasonID > 0)
       this.reloads.next();
@@ -117,6 +118,25 @@ export class BidDraftStore {
   /** Staff set what players are worth; `saved` once they are. */
   setValues(values: PlayerValueDto[], saved: () => void): void {
     this.send('Values not saved', this.api.setPlayerValues({ seasonID: this.seasonID(), body: values }), saved);
+  }
+
+  /** What the league's last bid draft paid for the players with no value, and what its captains had; null: there was none, undefined: not read yet. */
+  private readonly _last = signal<LastBidDraftDto | null | undefined>(undefined);
+  readonly last = this._last.asReadonly();
+
+  /** Reads it, for staff; `done` with it once it is in. */
+  loadLast(done?: (last: LastBidDraftDto | null) => void): void {
+    const seasonID = this.seasonID();
+    this.api.getLastBidDraft({ seasonID }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: answer => {
+        const last = answer ?? null;
+        if (this.seasonID() !== seasonID)
+          return;
+        this._last.set(last);
+        done?.(last);
+      },
+      error: (e: HttpErrorResponse) => this.snackBar.open(`Last bid draft not loaded: ${errorText(e, 'the server refused it')}`, 'Close'),
+    });
   }
 
   /** Staff end the bidding, or open it again. */

@@ -165,6 +165,12 @@ public class AdminCommands : ApplicationCommandModule<ApplicationCommandContext>
             [SlashCommandParameter(Description = UpcomingSeasonDescription, AutocompleteProviderType = typeof(StaffSeasonAutocomplete))] string? season = null)
             => _bids.SetValue(Context.ToDiscordContext(), season, player, value);
 
+        [SubSlashCommand("fill-values", "Give the players with no value what was paid for them in the league's last bid draft")]
+        public Task FillValues(
+            [SlashCommandParameter(Description = "Save them (default: only show them)")] bool save = false,
+            [SlashCommandParameter(Description = UpcomingSeasonDescription, AutocompleteProviderType = typeof(StaffSeasonAutocomplete))] string? season = null)
+            => _bids.FillValues(Context.ToDiscordContext(), season, save);
+
         [SubSlashCommand("remove-bid", "Take the highest bid on a player away")]
         public Task RemoveBid(
             [SlashCommandParameter(Description = "The player", AutocompleteProviderType = typeof(DraftPlayerAutocomplete))] string player,

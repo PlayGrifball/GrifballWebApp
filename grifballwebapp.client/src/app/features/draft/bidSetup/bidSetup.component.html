@@ -24,6 +24,9 @@
       @if (team.spent + team.bidsOut > 0) {
       <span class="hud-label">{{ team.spent + team.bidsOut }} spent and bid</span>
       }
+      @if (moneyThen(team); as then) {
+      <span class="hud-muted">Had {{ then }} in {{ last()?.seasonName }}</span>
+      }
       @if (team.checkMoney) {
       <span class="hud-label hud-label--accent">New captain: check it</span>
       <button mat-button type="button" [attr.aria-label]="'Keep the money of ' + team.captainName" (click)="keep(team)">Keep {{ team.budget }}</button>
@@ -40,10 +43,18 @@
 <p class="hud-muted">
   A player's value is the lowest bid on them; leave it empty for {{ rules().minimumBid }}.
 </p>
+@if (last(); as before) {
+<button mat-stroked-button type="button" (click)="fill()">Fill Empty Values from {{ before.seasonName }}</button>
+<p class="hud-muted" role="status">{{ fillNote() }}</p>
+}
 <ul class="boxes">
   @for (player of board().players; track player.personID) {
   <li class="box">
-    <div class="who">{{ player.name }}</div>
+    <div class="who">{{ player.name }}
+      @if (isFilled(player)) {
+      <span class="hud-label hud-label--accent">Paid in {{ last()?.seasonName }}</span>
+      }
+    </div>
     <input class="number" type="number" min="0" [attr.aria-label]="'Value of ' + player.name"
            [placeholder]="rules().minimumBid" [value]="value(player) ?? ''" (input)="typeValue(player, $event)">
   </li>

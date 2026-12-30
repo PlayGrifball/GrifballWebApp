@@ -105,3 +105,30 @@ public sealed class PlaceBidDto
     /// <summary>Whose bid it is; null: the captain's who asks.</summary>
     public int? CaptainID { get; init; }
 }
+
+/// <summary>What the last bid draft of a season's league says of this one's players and captains, for staff to set their values and money by.</summary>
+public sealed class LastBidDraftDto
+{
+    public required int SeasonID { get; init; }
+    public required string SeasonName { get; init; }
+    /// <summary>What was paid then for each player up now who has no value yet, by name.</summary>
+    public required List<LastPriceDto> Prices { get; init; }
+    /// <summary>What each captain of now had to spend then, if they captained a team: only a hint.</summary>
+    public required List<LastMoneyDto> Money { get; init; }
+}
+
+/// <summary>What a team paid for a player in the last bid draft.</summary>
+public sealed class LastPriceDto
+{
+    public required int PersonID { get; init; }
+    public required string Name { get; init; }
+    public required int Price { get; init; }
+}
+
+/// <summary>What a captain's team had to spend in the last bid draft.</summary>
+public sealed class LastMoneyDto
+{
+    public required int CaptainID { get; init; }
+    public required string Name { get; init; }
+    public required int Money { get; init; }
+}

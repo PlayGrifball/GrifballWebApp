@@ -20,7 +20,9 @@ They are the season's settings (`BidDraft.Rules`), and start as the league ran i
   amount changes. It is never less than the team has spent and bid. The money is the team's (`Team.DraftMoney`): it stays through a change of captain,
   after which the board asks staff to check it (`Team.DraftMoneyToCheck`) until they save it or say it is right.
 - **Values.** Staff give each player a value on the draft board, before the captains are locked: the lowest bid on them. None set: the
-  season's lowest bid. A captain has none.
+  season's lowest bid. A captain has none. Staff can fill the empty ones from the last bid draft of the same league: the price paid then, also for
+  a player who has left that team since (`FormerTeamPlayer.WinningBid`), and never more than the most a team has now. They are shown before they are saved, and
+  never go over a value that is set. For the captains there is only a hint: what their team had to spend then.
 - **Bidding.** Locking the captains opens it: every player is up at once, and any captain may bid on any of them. The money of a
   captain's highest bids is held until they are beaten.
 - **Places.** A captain keeps the lowest bid for each place they still have to fill, and can't have more highest bids than places.

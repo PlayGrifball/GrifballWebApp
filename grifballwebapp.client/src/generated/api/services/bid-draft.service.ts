@@ -18,6 +18,9 @@ import { getBidDraft } from '../fn/bid-draft/get-bid-draft';
 import { GetBidDraft$Params } from '../fn/bid-draft/get-bid-draft';
 import { getDraftSettings } from '../fn/bid-draft/get-draft-settings';
 import { GetDraftSettings$Params } from '../fn/bid-draft/get-draft-settings';
+import { getLastBidDraft } from '../fn/bid-draft/get-last-bid-draft';
+import { GetLastBidDraft$Params } from '../fn/bid-draft/get-last-bid-draft';
+import { LastBidDraftDto } from '../models/last-bid-draft-dto';
 import { placeBid } from '../fn/bid-draft/place-bid';
 import { PlaceBid$Params } from '../fn/bid-draft/place-bid';
 import { removeBid } from '../fn/bid-draft/remove-bid';
@@ -244,6 +247,41 @@ export class BidDraftService extends BaseService {
     const resp = this.setPlayerValues$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<void>): void => r.body)
+    );
+  }
+
+  /** Path part for operation `getLastBidDraft()` */
+  static readonly GetLastBidDraftPath = '/seasons/{seasonID}/draft/last';
+
+  /**
+   * What was paid in the league's last bid draft for the players with no value yet, and what the captains had to spend then; a 204 when there was none.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `getLastBidDraft()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getLastBidDraft$Response(params: GetLastBidDraft$Params, context?: HttpContext): Observable<StrictHttpResponse<LastBidDraftDto>> {
+    const obs = getLastBidDraft(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * What was paid in the league's last bid draft for the players with no value yet, and what the captains had to spend then; a 204 when there was none.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `getLastBidDraft$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getLastBidDraft(params: GetLastBidDraft$Params, context?: HttpContext): Observable<LastBidDraftDto> {
+    const resp = this.getLastBidDraft$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<LastBidDraftDto>): LastBidDraftDto => r.body)
     );
   }
 

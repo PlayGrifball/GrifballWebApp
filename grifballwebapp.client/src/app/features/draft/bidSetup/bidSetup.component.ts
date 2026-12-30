@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import type { BidDraftDto, BidPlayerDto, BidTeamDto } from '@api/models';
 import { BidDraftStore } from '../bidDraft/bidDraft.store';
@@ -37,6 +37,46 @@ export class BidSetupComponent {
   private readonly typedValues = signal<ReadonlyMap<number, number | null>>(new Map());
   readonly valuesChanged = computed(() => this.typedValues().size > 0);
 
+  constructor() {
+    // Only staff see this, and only they may read it
+    effect(() => {
+      if (this.waiting() && this.store.last() === undefined)
+        untracked(() => this.store.loadLast());
+    });
+  }
+
+  /** The league's last bid draft; null: there was none, undefined: not read yet. */
+  readonly last = this.store.last;
+  /** What each captain had to spend then. */
+  private readonly lastMoney = computed(() => new Map(this.last()?.money.map(m => [m.captainID, m.money])));
+  /** The players whose box was filled in from it, by player: not saved over a value set meanwhile. */
+  private readonly filled = signal<ReadonlySet<number>>(new Set());
+  /** What filling the empty boxes did; empty: they weren't. */
+  readonly fillNote = signal('');
+
+  /** A captain's money in the last bid draft, as a hint; undefined: they captained no team. */
+  moneyThen(team: BidTeamDto): number | undefined {
+    return this.lastMoney().get(team.captainID);
+  }
+
+  /** The empty boxes get what was paid for the player in the last bid draft, to look at before they are saved. */
+  fill(): void {
+    this.store.loadLast(last => {
+      const empty = new Set(this.board().players.filter(p => this.value(p) === null).map(p => p.personID));
+      const prices = (last?.prices ?? []).filter(p => empty.has(p.personID));
+      this.typedValues.update(typed => new Map([...typed, ...prices.map(p => [p.personID, p.price] as const)]));
+      this.filled.update(filled => new Set([...filled, ...prices.map(p => p.personID)]));
+      this.fillNote.set(prices.length > 0
+        ? `${prices.length} filled in with what was paid in ${last?.seasonName}. Check them, then save.`
+        : `No player without a value was bought in ${last?.seasonName ?? 'an earlier bid draft'}.`);
+    });
+  }
+
+  /** The player's box has a price of the last bid draft, not saved yet. */
+  isFilled(player: BidPlayerDto): boolean {
+    return this.filled().has(player.personID);
+  }
+
   /** A team's money as staff typed it, else what it has. */
   money(team: BidTeamDto): number | null {
     const typed = this.typedMoney().get(team.teamID);
@@ -65,10 +105,18 @@ export class BidSetupComponent {
 
   typeValue(player: BidPlayerDto, event: Event): void {
     this.typedValues.update(typed => new Map(typed).set(player.personID, typedIn(event)));
+    this.filled.update(filled => new Set([...filled].filter(id => id !== player.personID)));
   }
 
   saveValues(): void {
-    const values = [...this.typedValues()].map(([personID, value]) => ({ personID, value }));
-    this.store.setValues(values, () => this.typedValues.set(new Map()));
+    // A price filled in never goes over a value someone else set meanwhile
+    const set = new Set(this.board().players.filter(p => p.value !== null).map(p => p.personID));
+    const values = [...this.typedValues()].filter(([personID]) => !(this.filled().has(personID) && set.has(personID)))
+      .map(([personID, value]) => ({ personID, value }));
+    this.store.setValues(values, () => {
+      this.typedValues.set(new Map());
+      this.filled.set(new Set());
+      this.fillNote.set('');
+    });
   }
 }

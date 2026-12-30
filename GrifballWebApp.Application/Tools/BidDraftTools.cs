@@ -109,6 +109,20 @@ public class BidDraftActionTools(ToolCaller caller, SeasonService seasons, Seaso
         return value is int worth ? $"The player is worth {worth}." : "The player has no value now.";
     }
 
+    [Description("What was paid in the league's last bid draft for a season's players who have no value yet, and what its captains had to spend then "
+        + "(only a hint). With save, the prices become those players' values, never over one that is set; without, nothing changes: show them "
+        + "first. Only while the captains are unlocked. Commissioners and sysadmins.")]
+    [ToolRoles(SiteRoles.Commissioner, SiteRoles.Sysadmin)]
+    public async Task<LastBidDraftDto> FillPlayerValues(
+        [Description("True to save the prices as values.")] bool save = false,
+        [Description("The season's ID; left out, the next to start, else the running one.")] int? seasonID = null,
+        CancellationToken ct = default)
+    {
+        caller.RequireRolesOf();
+        var season = await Season(seasonID, ct);
+        return await (save ? bids.FillValuesAsync(season, ct) : bids.LastBidDraftAsync(season, ct)) ?? throw new ToolException(BidDraftService.NoLastBidDraft + ".");
+    }
+
     [Description("Takes the highest bid on a player of a bid draft away: no bid on them then. Commissioners and sysadmins.")]
     [ToolRoles(SiteRoles.Commissioner, SiteRoles.Sysadmin)]
     public async Task<string> RemoveBid(

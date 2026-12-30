@@ -15,6 +15,7 @@ namespace GrifballWebApp.Application.Draft;
 public class BidDraftService(IApplicationDbContext context, IDatabaseLocks locks, TimeProvider? time = null)
 {
     public const string NotABidDraft = "This season isn't drafted by bids";
+    public const string NoLastBidDraft = "The league has no earlier bid draft with players bought in it";
     public const string CaptainsAreLocked = "Unlock the captains first: that pauses the draft";
 
     private readonly TimeProvider _time = time ?? TimeProvider.System;
@@ -211,6 +212,68 @@ public class BidDraftService(IApplicationDbContext context, IDatabaseLocks locks
         }
         await context.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
+    }
+
+    /// <summary>
+    /// The last bid draft of the season's league before it (a season its teams bought players in), as it speaks of the players up now with no
+    /// value, and of the captains; null: there was none.
+    /// </summary>
+    public virtual async Task<LastBidDraftDto?> LastBidDraftAsync(int seasonID, CancellationToken ct = default)
+        => await LastBidDraftAsync(await context.ReadBidDraftBoardAsync(seasonID, ct) ?? throw new TeamServiceException(NotABidDraft), ct);
+
+    private async Task<LastBidDraftDto?> LastBidDraftAsync(BidDraftBoard board, CancellationToken ct)
+    {
+        var last = await context.Seasons.AsNoTracking()
+            .Where(s => s.SeasonID != board.Draft.SeasonID && s.DraftType == DraftType.Bid)
+            .Where(s => context.Seasons.Any(now => now.SeasonID == board.Draft.SeasonID && now.LeagueID == s.LeagueID && s.DraftStart <= now.DraftStart))
+            .Where(s => s.Teams.Any(t => t.TeamPlayers.Any(p => p.WinningBid != null) || t.FormerPlayers.Any(p => p.WinningBid != null)))
+            .OrderByDescending(s => s.DraftStart).ThenByDescending(s => s.SeasonID)
+            .Select(s => new { s.SeasonID, s.SeasonName }).FirstOrDefaultAsync(ct);
+        if (last is null)
+            return null;
+
+        // A player who has left the team they were bought for since has the price in its history
+        var teams = context.Teams.AsNoTracking().Where(t => t.SeasonID == last.SeasonID);
+        var paid = await teams.SelectMany(t => t.TeamPlayers).Where(p => p.WinningBid != null).Select(p => new { p.UserID, Price = p.WinningBid!.Value })
+            .Concat(teams.SelectMany(t => t.FormerPlayers).Where(p => p.WinningBid != null).Select(p => new { p.UserID, Price = p.WinningBid!.Value }))
+            .ToListAsync(ct);
+        // Not a player with a bid on them already (the draft is paused): it may be lower
+        var empty = board.Pool.Where(u => board.Draft.ValueOf(u) is null && board.Draft.OpenBidOn(u) is null).ToHashSet();
+        var prices = paid.Where(p => empty.Contains(p.UserID)).GroupBy(p => p.UserID).ToDictionary(g => g.Key, g => g.Max(p => p.Price));
+        var captains = board.Teams.Select(CaptainOf).OfType<int>().ToHashSet();
+        var seasonsMoney = await context.BidDrafts.Where(d => d.SeasonID == last.SeasonID).Select(d => (int?)d.Budget).FirstOrDefaultAsync(ct) ?? BidDraft.DefaultRules.Budget;
+        var money = (await teams.Where(t => t.CaptainID != null).Select(t => new { t.Captain.UserID, t.DraftMoney }).ToListAsync(ct))
+            .Where(t => captains.Contains(t.UserID)).ToDictionary(t => t.UserID, t => t.DraftMoney ?? seasonsMoney);
+
+        var users = prices.Keys.Concat(money.Keys).ToList();
+        var names = await context.Users.AsNoTracking().Where(u => users.Contains(u.Id)).Select(User.Named).ToDictionaryAsync(n => n.UserID, n => n.Name ?? "Unknown Spartan", ct);
+        // No player is worth more than the most a team has now
+        var most = board.Draft.MostMoney(board.Teams);
+        return new LastBidDraftDto
+        {
+            SeasonID = last.SeasonID,
+            SeasonName = last.SeasonName,
+            Prices = [.. prices.Select(p => new LastPriceDto { PersonID = p.Key, Name = names[p.Key], Price = Math.Min(p.Value, most) }).OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase)],
+            Money = [.. money.Select(m => new LastMoneyDto { CaptainID = m.Key, Name = names[m.Key], Money = m.Value }).OrderBy(m => m.Name, StringComparer.OrdinalIgnoreCase)],
+        };
+    }
+
+    /// <summary>
+    /// Staff give the players up with no value what was paid for them in the league's last bid draft (<see cref="LastBidDraftAsync(int, CancellationToken)"/>),
+    /// never over a value that is set; only while the captains are unlocked. Answers what was filled in; null: there was no such draft.
+    /// </summary>
+    public virtual async Task<LastBidDraftDto?> FillValuesAsync(int seasonID, CancellationToken ct = default)
+    {
+        await using var transaction = await context.Database.BeginTransactionAsync(ct);
+        var board = await LockedBoard(seasonID, ct);
+        if (board.CaptainsLocked)
+            throw new TeamServiceException(CaptainsAreLocked);
+        var last = await LastBidDraftAsync(board, ct);
+        foreach (var price in last?.Prices ?? [])
+            board.Draft.SetValue(price.PersonID, price.Price, board.Teams);
+        await context.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return last;
     }
 
     /// <summary>

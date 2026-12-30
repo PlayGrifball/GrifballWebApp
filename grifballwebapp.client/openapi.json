@@ -1141,6 +1141,76 @@
         ]
       }
     },
+    "/seasons/{seasonID}/draft/last": {
+      "get": {
+        "tags": [
+          "BidDraft"
+        ],
+        "summary": "What was paid in the league's last bid draft for the players with no value yet, and what the captains had to spend then; a 204 when there was none.",
+        "operationId": "GetLastBidDraft",
+        "parameters": [
+          {
+            "name": "seasonID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LastBidDraftDto"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
     "/seasons/{seasonID}/draft/bids/remove": {
       "post": {
         "tags": [
@@ -20187,6 +20257,86 @@
           }
         },
         "additionalProperties": false
+      },
+      "LastBidDraftDto": {
+        "required": [
+          "money",
+          "prices",
+          "seasonID",
+          "seasonName"
+        ],
+        "type": "object",
+        "properties": {
+          "seasonID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "seasonName": {
+            "type": "string"
+          },
+          "prices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LastPriceDto"
+            },
+            "description": "What was paid then for each player up now who has no value yet, by name."
+          },
+          "money": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LastMoneyDto"
+            },
+            "description": "What each captain of now had to spend then, if they captained a team: only a hint."
+          }
+        },
+        "additionalProperties": false,
+        "description": "What the last bid draft of a season's league says of this one's players and captains, for staff to set their values and money by."
+      },
+      "LastMoneyDto": {
+        "required": [
+          "captainID",
+          "money",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "captainID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "name": {
+            "type": "string"
+          },
+          "money": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false,
+        "description": "What a captain's team had to spend in the last bid draft."
+      },
+      "LastPriceDto": {
+        "required": [
+          "name",
+          "personID",
+          "price"
+        ],
+        "type": "object",
+        "properties": {
+          "personID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "name": {
+            "type": "string"
+          },
+          "price": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false,
+        "description": "What a team paid for a player in the last bid draft."
       },
       "LateLeagueEventDetailDto": {
         "required": [

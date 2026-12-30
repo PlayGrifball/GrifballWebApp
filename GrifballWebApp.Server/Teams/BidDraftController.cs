@@ -72,6 +72,18 @@ public class BidDraftController(BidDraftService bids) : ControllerBase
         return NoContent();
     }
 
+    /// <summary>What was paid in the league's last bid draft for the players with no value yet, and what the captains had to spend then; a 204 when there was none.</summary>
+    [Authorize(Roles = "Commissioner,Sysadmin")]
+    [AllowAccessToken]
+    [HttpGet("seasons/{seasonID:int}/draft/last", Name = "GetLastBidDraft")]
+    [ProducesResponseType<LastBidDraftDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden, "application/problem+json")]
+    public async Task<IActionResult> GetLastBidDraft([FromRoute] int seasonID, CancellationToken ct)
+        => await bids.LastBidDraftAsync(seasonID, ct) is { } last ? Ok(last) : NoContent();
+
     /// <summary>A bid on a player, by a captain for their own team or by staff for a captain.</summary>
     [Authorize(Roles = "Commissioner,Sysadmin,Player")]
     [HttpPost("seasons/{seasonID:int}/draft/bids", Name = "PlaceBid")]

@@ -1186,6 +1186,9 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
       [`/api/seasons/${id}/draft/captains/locked`, answer('areCaptainsLocked', id !== 15)],
       [`/api/seasons/${id}/draft/over`, answer('isDraftOver', false)],
       [`/api/seasons/${id}/draft/bids`, answer('getBidDraft', bidDrafts[id]())],
+      [`/api/seasons/${id}/draft/last`, answer('getLastBidDraft', { seasonID: 11, seasonName: seasonNames[11],
+        prices: [{ personID: 405, name: 'Grunt Gus', price: 90 }, { personID: 403, name: 'Spartan Sam', price: 210 }],
+        money: [{ captainID: 117, name: 'MasterChief117', money: 400 }, { captainID: 203, name: 'Donut Delta', money: 540 }] })],
       [`/api/seasons/${id}/draft/pool-details`, answer('getDraftPoolDetails', bidPool.map((p, i) => ({
         userID: p.personID, name: p.name, region: null, willCaptain: false, timeslots: [],
         career: i < 4 ? { seasons: 5 - i, games: 48 - 11 * i, winPercent: 62.5 - 7 * i, goalsPerGame: 1.8 - 0.3 * i, killsPerGame: 14.2 - i, titles: i === 0 ? 1 : 0 } : null,
