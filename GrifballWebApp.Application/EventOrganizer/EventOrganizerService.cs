@@ -1,6 +1,7 @@
 ﻿using GrifballWebApp.Domain.League;
 using Microsoft.EntityFrameworkCore;
 using GrifballWebApp.Application.Database;
+using GrifballWebApp.Application.Queries;
 
 namespace GrifballWebApp.Application.EventOrganizer;
 
@@ -11,9 +12,12 @@ public class EventOrganizerService
 
     private readonly IApplicationDbContext _context;
     private readonly TimeProvider _time;
+    private readonly IDatabaseLocks? _locks;
+
+    /// <param name="locks">The seasons' draft locks, which a copy of teams over a season's holds: always there in the app; none, no lock.</param>
     public EventOrganizerService(IApplicationDbContext context, TimeProvider? time = null, IDatabaseLocks? locks = null)
     {
-        _ = locks;
+        _locks = locks;
         _context = context;
         _time = time ?? TimeProvider.System;
     }
@@ -84,6 +88,9 @@ public class EventOrganizerService
 
         if (dto.SeasonID is not 0)
         {
+            // The teams it has go, and their bids: no pick or bid meanwhile
+            if (dto is { CopyFromSeasonID: not null, CopyTeams: true } && _locks is not null)
+                await _context.LockSeasonDraftAsync(_locks, dto.SeasonID, ct);
             season = await WithEverythingCopied(dto.SeasonID, ct)
                 ?? throw new SeasonRefusedException("There is no such season", StatusCodes.Status404NotFound);
         }
