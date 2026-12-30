@@ -95,6 +95,36 @@ public class RichTextMarkdownUnitTests
     }
 
     [Test]
+    public void AnImagesDescription_IsTheWritersText_SoItsMarksAndBracketsAreShownAsText()
+    {
+        var content = Doc("{\"type\":\"image\",\"attrs\":{\"alt\":\"Court A*\"}},"
+            + "{\"type\":\"image\",\"attrs\":{\"alt\":\"map](https://example.com)\"}},"
+            + "{\"type\":\"image\",\"attrs\":{\"alt\":\"two\\nlines\"}}");
+
+        Assert.That(RichTextMarkdown.From(content), Is.EqualTo("[Image: Court A\\*]\n\n[Image: map\\](https://example.com)]\n\n[Image: two lines]"));
+    }
+
+    [Test]
+    public void ALinkWhoseTextIsItsOwnAddress_IsTheAddressAlone_SoNothingInItNeedsEscaping()
+    {
+        var address = "https://example.com/a_b_(c)";
+        var content = Doc(Paragraph(Text(address, "{\"type\":\"link\",\"attrs\":{\"href\":\"" + address + "\"}}")) + "," + Paragraph(Text("/season/12", "{\"type\":\"link\",\"attrs\":{\"href\":\"/season/12\"}}")));
+
+        Assert.That(RichTextMarkdown.From(content, "https://grif.test"), Is.EqualTo("https://example.com/a_b_%28c%29\n\nhttps://grif.test/season/12"));
+    }
+
+    [Test]
+    public void RunsWithTheSameMarks_AreOneRun_AndOnesThatMeetWithDifferentMarks_AreKeptApart()
+    {
+        var bold = "{\"type\":\"bold\"}";
+        var styled = "{\"type\":\"textStyle\",\"attrs\":{\"fontSize\":\"2rem\"}}";
+        var italic = "{\"type\":\"italic\"}";
+        var content = Doc(Paragraph(Text("a", bold) + "," + Text("b", bold + "," + styled) + "," + Text("c", italic) + "," + Text("d", bold + "," + italic)));
+
+        Assert.That(RichTextMarkdown.From(content), Is.EqualTo("**ab**​*c*​***d***"));
+    }
+
+    [Test]
     public void AHeading_WithoutAUsableLevel_IsTheFirstLevel()
     {
         var content = Doc("{\"type\":\"heading\",\"content\":[" + Text("a") + "]},"

@@ -103,6 +103,15 @@ describe('SeasonRulesEditStore', () => {
     expect(done).toHaveBeenCalledTimes(1);
   });
 
+  it('stays busy from the save to the answer of the publish, so no button comes back in between', () => {
+    store.saveAndPublish('{"type":"doc"}', () => undefined, () => undefined);
+    http.expectOne('/api/seasons/12/rules').flush({ ...none, content: '{"type":"doc"}', version: 'v1' });
+
+    expect(store.busy()).toBeTrue();
+    http.expectOne('/api/seasons/12/rules/publish').flush({ ...none, isPublished: true, content: '{"type":"doc"}', version: 'v2' });
+    expect(store.busy()).toBeFalse();
+  });
+
   it('does not publish what it could not save, and says why', () => {
     store.saveAndPublish('x', () => undefined, () => undefined);
     http.expectOne('/api/seasons/12/rules').flush({ detail: 'The text is too long.' }, { status: 400, statusText: 'Bad Request' });

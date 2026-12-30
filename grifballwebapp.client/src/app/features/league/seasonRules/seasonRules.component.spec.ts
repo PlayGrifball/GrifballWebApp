@@ -51,6 +51,7 @@ describe('SeasonRulesComponent', () => {
   it('draws the published rules with a link on each heading, and the Rules tab as the current page', async () => {
     await answer({ seasonID: 12, isPublished: true, publishedAt: '2026-10-01T12:00:00Z', content: rulesDocument });
 
+    expect(el().querySelector('app-rich-text-content')!.classList.contains('list-markers')).withContext('lists show their bullets and numbers: rule 3 has a 3').toBeTrue();
     expect(el().querySelector('app-rich-text-content h2')!.id).toBe('section-test-section');
     expect(el().querySelector('app-rich-text-content a.anchor')!.getAttribute('href')).toContain('#section-test-section');
     expect(el().textContent).toContain('Test text');

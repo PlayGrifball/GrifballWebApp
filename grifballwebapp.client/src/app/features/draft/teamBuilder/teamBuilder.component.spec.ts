@@ -10,7 +10,7 @@ import { LiveService, type DraftDragMessage, type LiveMessage } from '@core/live
 import { LIVE_RELOAD_MS, LIVE_SPREAD_MS } from '@core/live/liveReload';
 import { config as rxjsConfig, of, Subject, throwError } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
-import type { TeamResponseDto } from '@api/models';
+import type { SeasonSummaryDto, TeamResponseDto } from '@api/models';
 import type { TeamsPlayerDto } from '@api/models';
 import type { CaptainDto } from '@api/models';
 import { GrabbedThing, GrabbedThingTypes } from './personStatus';
@@ -19,6 +19,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component, input, signal } from '@angular/core';
 import { By } from '@angular/platform-browser';
+import { SeasonTabsComponent } from '../../league';
 import { DraftHelperComponent } from '../draftHelper/draftHelper.component';
 import { stubSourceButton } from '@shared/testing/stubSourceButton';
 
@@ -79,7 +80,8 @@ describe('TeamBuilderComponent', () => {
       'movePlayerToTeam',
       'removePlayerFromTeam'
     ]);
-    mockSeason = jasmine.createSpyObj<SeasonService>('SeasonService', ['getCurrentSeasonId']);
+    mockSeason = jasmine.createSpyObj<SeasonService>('SeasonService', ['getCurrentSeasonId', 'getSeasonSummary']);
+    mockSeason.getSeasonSummary.and.returnValue(of({ playerStatCount: 12, hasRules: true } as SeasonSummaryDto));
 
     mockSnackBar = jasmine.createSpyObj('MatSnackBar', ['open', 'dismiss']);
     mockAccountService = jasmine.createSpyObj('AccountService', ['isEventOrganizer', 'isSysAdmin', 'personID']);
@@ -112,6 +114,15 @@ describe('TeamBuilderComponent', () => {
 
   it('should create', () => {
     expect(component).toBeTruthy();
+  });
+
+  it('keeps the season\'s Rules tab among the page\'s tabs, once it has published rules', async () => {
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const tabs = fixture.debugElement.query(By.directive(SeasonTabsComponent)).componentInstance as SeasonTabsComponent;
+
+    expect(tabs.showRules()).toBeTrue();
   });
 
   it("gives the draft helper the season and the draft's state once loaded, to reload as picks, moves, the order or the lock change", () => {
@@ -1384,6 +1395,7 @@ describe('TeamBuilderComponent remove captain request (HttpTestingController)', 
     ]);
     httpTesting.expectOne('/api/seasons/7/draft/player-pool').flush([pooled(30)]);
     httpTesting.expectOne('/api/seasons/7/draft/captains/locked').flush(false);
+    httpTesting.expectOne('/api/seasons/7/summary').flush({ playerStatCount: 12, hasRules: true });
   });
 
   afterEach(() => {

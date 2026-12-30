@@ -147,6 +147,20 @@ describe('TeamComponent', () => {
     expect(editor()!.teamID()).toBe(7);
   });
 
+  it('keeps the Rules tab on a team page of a season with published rules', async () => {
+    const tabs = () => fixture.debugElement.query(By.directive(SeasonTabsComponent)).componentInstance as SeasonTabsComponent;
+    summary = of({ playerStatCount: 12, hasRules: true });
+    await load(team, []);
+    expect(tabs().showRules()).toBeTrue();
+  });
+
+  it('has no Rules tab on a team page of a season without published rules', async () => {
+    const tabs = () => fixture.debugElement.query(By.directive(SeasonTabsComponent)).componentInstance as SeasonTabsComponent;
+    summary = of({ playerStatCount: 12, hasRules: false });
+    await load(team, []);
+    expect(tabs().showRules()).toBeFalse();
+  });
+
   it("hides the Leaderboards tab for a season without player stats", async () => {
     const tabs = () => fixture.debugElement.query(By.directive(SeasonTabsComponent)).componentInstance as SeasonTabsComponent;
     summary = of({ playerStatCount: 0 });

@@ -50,9 +50,24 @@ public class BlogAggregateTests
             Assert.That(() => post.Edit(" ", Content), Throws.TypeOf<BlogRuleException>());
             Assert.That(() => post.Edit(null, Content), Throws.TypeOf<BlogRuleException>());
             Assert.That(() => post.Edit(new string('a', BlogPost.TitleMaxLength + 1), Content), Throws.TypeOf<BlogRuleException>());
-            Assert.That(() => post.Edit("Other", "nonsense"), Throws.TypeOf<RichTextRuleException>());
+            Assert.That(() => post.Edit("Other", "nonsense"), Throws.TypeOf<BlogRuleException>());
             Assert.That(post.Title, Is.EqualTo("News"));
         }
+    }
+
+    [TestCase(null, "A post needs some text or an image.")]
+    [TestCase("""{"type":"doc","content":[]}""", "A post needs some text or an image.")]
+    [TestCase("nonsense", "The post's content couldn't be read.")]
+    [TestCase("""{"type":"doc","content":[{"type":"image","attrs":{"src":"http://elsewhere/a.png"}}]}""", "An image has to be uploaded: one from another site can't be used.")]
+    public void Edit_RefusesContentInTheBlogsOwnWords(string? content, string message)
+        => Assert.That(() => BlogPost.Draft("News", content), Throws.TypeOf<BlogRuleException>().With.Message.EqualTo(message));
+
+    [Test]
+    public void Edit_RefusesAPostThatIsTooLong_InTheBlogsOwnWords()
+    {
+        var long_ = $$"""{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"{{new string('a', 200_001)}}"}]}]}""";
+
+        Assert.That(() => BlogPost.Draft("News", long_), Throws.TypeOf<BlogRuleException>().With.Message.EqualTo("The post is too long."));
     }
 
     [TestCase(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }, "image/png")]

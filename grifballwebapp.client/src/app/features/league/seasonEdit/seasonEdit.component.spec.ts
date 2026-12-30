@@ -430,6 +430,51 @@ describe('SeasonEditComponent', () => {
       expect(api.upsertSeason).toHaveBeenCalledWith(jasmine.objectContaining({ copyRules: true, replaceRules: true }));
     });
 
+    it('copies the rules once: a second save of the form copies nothing again', async () => {
+      rules.getSeasonRules.and.callFake(({ seasonID }) => of(someRules(seasonID)));
+      api.upsertSeason.and.returnValue(of(4));
+      await copyFrom(3);
+      component.patch({ copyRules: true, replaceRules: true });
+
+      component.onSubmit();
+      await render();
+      component.onSubmit();
+
+      expect(api.upsertSeason.calls.argsFor(0)[0]).toEqual(jasmine.objectContaining({ copyRules: true, replaceRules: true }));
+      expect(api.upsertSeason.calls.argsFor(1)[0]).toEqual(jasmine.objectContaining({ copyRules: false, replaceRules: false }));
+    });
+
+    it("reads the season's own rules again after a save, so the next copy is asked about what is there now", async () => {
+      rules.getSeasonRules.and.callFake(({ seasonID }) => of(someRules(seasonID)));
+      api.upsertSeason.and.returnValue(of(4));
+      await copyFrom(3);
+      const reads = () => rules.getSeasonRules.calls.allArgs().filter(([request]) => request.seasonID === 4).length;
+      const before = reads();
+
+      component.patch({ copyRules: true, replaceRules: true });
+      component.onSubmit();
+      await render();
+
+      expect(reads()).toBeGreaterThan(before);
+    });
+
+    it("reads a new season's own rules once it has an ID, so a second save knows whether it has rules", async () => {
+      rules.getSeasonRules.and.callFake(({ seasonID }) => of(seasonID === 3 ? someRules(3) : { ...noRules, seasonID }));
+      fixture.componentRef.setInput('seasonID', '0');
+      await render();
+      component.model.set(season({ seasonID: 0 }));
+      await render();
+      component.patch({ copyFromSeasonID: 3 });
+      await render();
+      component.patch({ copyRules: true });
+      api.upsertSeason.and.returnValue(of(12));
+
+      component.onSubmit();
+      await render();
+
+      expect(rules.getSeasonRules).toHaveBeenCalledWith({ seasonID: 12 });
+    });
+
     it('forgets the replace choice when another season is copied from', async () => {
       rules.getSeasonRules.and.callFake(({ seasonID }) => of(someRules(seasonID)));
       await copyFrom(3);

@@ -54,6 +54,15 @@ describe('RichTextEditorComponent', () => {
       : [];
   }
 
+  it('shows list markers only where asked for (the blog\'s editor looks as it did)', async () => {
+    expect(element.classList.contains('list-markers')).toBeFalse();
+
+    fixture.componentRef.setInput('listMarkers', true);
+    await fixture.whenStable();
+
+    expect(element.classList.contains('list-markers')).toBeTrue();
+  });
+
   it('starts from the content', () => {
     expect(text().textContent).toBe('Hello');
   });

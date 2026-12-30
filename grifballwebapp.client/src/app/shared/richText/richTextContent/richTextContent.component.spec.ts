@@ -192,6 +192,52 @@ describe('RichTextContentComponent', () => {
     expect((harness.routeNativeElement as HTMLElement).querySelector('h2')!.id).toBe(`${ANCHOR_PREFIX}part-one`);
   });
 
+  describe('list markers', () => {
+    const list = JSON.stringify({ type: 'doc', content: [{ type: 'orderedList', content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'One' }] }] }] }] });
+
+    it('are drawn only where asked for (the blog looks as it did)', async () => {
+      await show(list);
+      expect(element.classList.contains('list-markers')).toBeFalse();
+
+      fixture.componentRef.setInput('listMarkers', true);
+      await fixture.whenStable();
+      expect(element.classList.contains('list-markers')).toBeTrue();
+      expect(getComputedStyle(element.querySelector('ol')!).listStyleType).toBe('decimal');
+    });
+  });
+
+  describe('heading links', () => {
+    const doc = JSON.stringify({ type: 'doc', content: [
+      { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'Rules of ' }, { type: 'text', text: 'play', marks: [{ type: 'bold' }] }] },
+      { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'Part two' }] },
+    ] });
+
+    @Component({ imports: [RichTextContentComponent], changeDetection: ChangeDetectionStrategy.OnPush, template: '<app-rich-text-content [content]="content" [anchors]="true" />' })
+    class Host {
+      readonly content = doc;
+    }
+
+    it('each name their heading, so a list of links tells them apart', async () => {
+      TestBed.configureTestingModule({ providers: [provideRouter([{ path: 'season/:id/rules', component: Host }]), provideHttpClient(), provideHttpClientTesting()] });
+      const harness = await RouterTestingHarness.create('/season/12/rules');
+
+      const labels = [...(harness.routeNativeElement as HTMLElement).querySelectorAll('a.anchor')].map(a => a.getAttribute('aria-label'));
+
+      expect(labels).toEqual(['Link to Rules of play', 'Link to Part two']);
+    });
+
+    it('scroll the page to the heading once the text is drawn, when the page is opened from inside the app', async () => {
+      const scrolled: string[] = [];
+      spyOn(Element.prototype, 'scrollIntoView').and.callFake(function (this: Element) { scrolled.push(this.id); });
+      TestBed.configureTestingModule({ providers: [provideRouter([{ path: 'season/:id/rules', component: Host }]), provideHttpClient(), provideHttpClientTesting()] });
+
+      await RouterTestingHarness.create('/season/12/rules#section-part-two');
+      await new Promise(resolve => setTimeout(resolve));
+
+      expect(scrolled).toEqual(['section-part-two']);
+    });
+  });
+
   it('makes an address of a heading by its words', () => {
     expect(headingSlug(' Rules of Play! ')).toBe('rules-of-play');
     expect(headingSlug('Équipes 2')).toBe('equipes-2');

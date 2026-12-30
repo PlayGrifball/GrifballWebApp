@@ -208,26 +208,132 @@ internal sealed class SeasonRulesServiceTests : ApplicationDbContextTests
     }
 }
 
-/// <summary>Two first drafts of a season's rules saved at once: the second finds the season's key taken, which is a conflict (409), not a failure.</summary>
+/// <summary>
+/// Someone else's change landing while a save is on its way: the version a save is made against is the one of the row it changes, so
+/// it is refused (409) and never silently replaces theirs. Only a lost race is a conflict; any other failed save stays a failure.
+/// </summary>
 [TestFixture]
-internal sealed class SeasonRulesFirstDraftRaceTests : ApplicationDbContextTests
+internal sealed class SeasonRulesRaceTests : ApplicationDbContextTests
 {
+    private const string Text = """{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Test text"}]}]}""";
+
+    private readonly Racer _racer = new();
     private readonly FailingSave _failing = new();
 
-    protected override IReadOnlyList<Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor> Interceptors => [_failing];
+    protected override IReadOnlyList<Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor> Interceptors => [_racer, _failing];
 
-    [Test]
-    public async Task AFirstDraft_ThatFindsTheSeasonsKeyTaken_IsAConflict()
+    private SeasonRulesService Service => new(Context);
+
+    private async Task<Season> AddSeason(string name)
     {
-        var season = Season.Seed(seasonName: "One");
+        var season = Season.Seed(seasonName: name);
         Context.Seasons.Add(season);
         await Context.SaveChangesAsync();
+        return season;
+    }
+
+    private static string NewVersion() => Guid.NewGuid().ToString().ToUpperInvariant();
+
+    [Test]
+    public async Task ACopy_SomeoneElsesSaveLandsInTheMiddleOf_IsAConflict_NotAReplacementOfTheirText()
+    {
+        var target = await AddSeason("Target");
+        var source = await AddSeason("Source");
+        var own = await Service.WriteAsync(target.SeasonID, Text, null);
+        await Service.WriteAsync(source.SeasonID, Text, null);
+        _racer.RaceOnLaterReads(() => $"UPDATE \"SeasonRules\" SET \"Version\" = '{NewVersion()}' WHERE \"SeasonID\" = {target.SeasonID}");
+        Context.ChangeTracker.Clear();
+
+        var conflict = await Assert.ThrowsAsync<SeasonRulesConflictException>(() => Service.CopyAsync(target.SeasonID, source.SeasonID, own.Version));
+
+        Assert.That(conflict, Is.Not.Null);
+    }
+
+    [Test]
+    public async Task ACopyIntoASeasonWithNoRules_ThatGetsAFirstDraftInTheMiddleOf_IsAConflict_NotAReplacementOfIt()
+    {
+        var target = await AddSeason("Target");
+        var source = await AddSeason("Source");
+        await Service.WriteAsync(source.SeasonID, Text, null);
+        _racer.RaceOnLaterReads(() => $"INSERT OR IGNORE INTO \"SeasonRules\" (\"SeasonID\", \"Content\", \"PublishedAt\", \"Version\") VALUES ({target.SeasonID}, '{Text.Replace("'", "''")}', NULL, '{NewVersion()}')");
+        Context.ChangeTracker.Clear();
+
+        var conflict = await Assert.ThrowsAsync<SeasonRulesConflictException>(() => Service.CopyAsync(target.SeasonID, source.SeasonID, null));
+
+        Assert.That(conflict, Is.Not.Null);
+    }
+
+    [Test]
+    public async Task TwoFirstDraftsAtOnce_AreAConflict_ForTheSecond()
+    {
+        var season = await AddSeason("One");
+        _racer.BeforeSave = () => $"INSERT INTO \"SeasonRules\" (\"SeasonID\", \"Content\", \"PublishedAt\", \"Version\") VALUES ({season.SeasonID}, '{Text.Replace("'", "''")}', NULL, '{NewVersion()}')";
+
+        var conflict = await Assert.ThrowsAsync<SeasonRulesConflictException>(() => Service.WriteAsync(season.SeasonID, Text, null));
+
+        Assert.That(conflict!.Message, Is.EqualTo("Someone else changed these rules. Nothing was saved."));
+    }
+
+    [Test]
+    public async Task AFailedSave_ThatIsNotALostRace_StaysAFailure_ForAFirstDraftAndForAnEdit()
+    {
+        var season = await AddSeason("One");
+        _failing.Fail = true;
+        var firstDraft = await Assert.ThrowsAsync<Microsoft.EntityFrameworkCore.DbUpdateException>(() => Service.WriteAsync(season.SeasonID, Text, null));
+        _failing.Fail = false;
+        var written = await Service.WriteAsync(season.SeasonID, Text, null);
         _failing.Fail = true;
 
-        var conflict = await Assert.ThrowsAsync<SeasonRulesConflictException>(
-            () => new SeasonRulesService(Context).WriteAsync(season.SeasonID, """{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Test text"}]}]}""", null));
+        var edit = await Assert.ThrowsAsync<Microsoft.EntityFrameworkCore.DbUpdateException>(() => Service.WriteAsync(season.SeasonID, Text, written.Version));
 
-        Assert.That(conflict!.Message, Does.StartWith("Someone else changed these rules."));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(firstDraft, Is.Not.InstanceOf<SeasonRulesConflictException>());
+            Assert.That(edit, Is.Not.InstanceOf<SeasonRulesConflictException>());
+        }
+    }
+
+    /// <summary>Does what someone else's request would, at the moments a save of the rules is open to it.</summary>
+    private sealed class Racer : Microsoft.EntityFrameworkCore.Diagnostics.DbCommandInterceptor
+    {
+        private int _reads;
+        private Func<string>? _beforeLaterReads;
+
+        /// <summary>SQL to run before each read of the rules but the first (what the save checked is behind by then).</summary>
+        public void RaceOnLaterReads(Func<string> sql)
+        {
+            _reads = 0;
+            _beforeLaterReads = sql;
+        }
+
+        /// <summary>SQL to run just before the save of the rules goes to the database.</summary>
+        public Func<string>? BeforeSave { get; set; }
+
+        public override async ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader>> ReaderExecutingAsync(
+            System.Data.Common.DbCommand command, Microsoft.EntityFrameworkCore.Diagnostics.CommandEventData eventData,
+            Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader> result, CancellationToken cancellationToken = default)
+        {
+            var text = command.CommandText;
+            if (text.Contains("FROM \"SeasonRules\"", StringComparison.Ordinal))
+            {
+                if (++_reads > 1 && _beforeLaterReads is not null)
+                    await Run(command.Connection!, _beforeLaterReads(), cancellationToken);
+            }
+            else if (BeforeSave is not null && text.StartsWith("INSERT INTO \"SeasonRules\"", StringComparison.Ordinal))
+            {
+                var sql = BeforeSave();
+                BeforeSave = null;
+                await Run(command.Connection!, sql, cancellationToken);
+            }
+            return result;
+        }
+
+        private static async Task Run(System.Data.Common.DbConnection connection, string sql, CancellationToken cancellationToken)
+        {
+            await using var other = connection.CreateCommand();
+            other.CommandText = sql;
+            await other.ExecuteNonQueryAsync(cancellationToken);
+        }
     }
 
     private sealed class FailingSave : Microsoft.EntityFrameworkCore.Diagnostics.SaveChangesInterceptor
@@ -236,6 +342,6 @@ internal sealed class SeasonRulesFirstDraftRaceTests : ApplicationDbContextTests
 
         public override ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int>> SavingChangesAsync(
             Microsoft.EntityFrameworkCore.Diagnostics.DbContextEventData eventData, Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int> result, CancellationToken cancellationToken = default)
-            => Fail ? throw new Microsoft.EntityFrameworkCore.DbUpdateException("The season's key is taken.") : base.SavingChangesAsync(eventData, result, cancellationToken);
+            => Fail ? throw new Microsoft.EntityFrameworkCore.DbUpdateException("The database timed out.") : base.SavingChangesAsync(eventData, result, cancellationToken);
     }
 }
