@@ -4,6 +4,7 @@ import { rxResource, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import type { MatchBlendDto } from '@api/models';
 import { MatchBlendService } from '@api/services/match-blend.service';
+import { backgroundRead } from '@core/http/backgroundRead';
 import { AppLog } from '@core/telemetry/appLog';
 import { problemText } from '@shared/errorText';
 import { StoreInput } from '@shared/storeInput';
@@ -75,7 +76,7 @@ export class MatchBlendStore {
   }
 
   private look(matchID: string): void {
-    this.api.getMatchBlend({ matchID }).pipe(takeUntilDestroyed(this.destroyed)).subscribe({
+    this.api.getMatchBlend({ matchID }, backgroundRead()).pipe(takeUntilDestroyed(this.destroyed)).subscribe({
       next: status => this.followed.set({ matchID, status }),
       // One look without an answer is no end: it is looked at again, unless the server said no (signed out, no longer staff)
       error: (error: HttpErrorResponse) => {

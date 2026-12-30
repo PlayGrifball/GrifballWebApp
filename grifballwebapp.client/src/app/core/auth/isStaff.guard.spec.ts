@@ -1,54 +1,44 @@
-import { TestBed } from '@angular/core/testing';
-import { ActivatedRouteSnapshot, RouterStateSnapshot } from '@angular/router';
-import { Observable, Subject, firstValueFrom } from 'rxjs';
 import { isStaffGuard } from './isStaff.guard';
-import { AccountService } from './account.service';
-import { MetaInfoResponse } from './accessTokenResponse';
+import { setUpGuard } from './guard.testing';
 
 describe('isStaffGuard', () => {
-  let known: Subject<MetaInfoResponse | null>;
-  let commissioner: boolean;
-  let sysAdmin: boolean;
+  let commissioner = false;
+  let sysAdmin = false;
+  const set = () => setUpGuard(isStaffGuard, { isEventOrganizer: () => commissioner, isSysAdmin: () => sysAdmin });
 
-  beforeEach(() => {
-    known = new Subject();
-    commissioner = false;
-    sysAdmin = false;
-    TestBed.configureTestingModule({
-      providers: [
-        { provide: AccountService, useValue: { whenKnown: () => known, isEventOrganizer: () => commissioner, isSysAdmin: () => sysAdmin } },
-      ],
-    });
-  });
+  beforeEach(() => { commissioner = false; sysAdmin = false; });
 
-  const run = () => TestBed.runInInjectionContext(() =>
-    isStaffGuard({} as ActivatedRouteSnapshot, {} as RouterStateSnapshot)) as Observable<boolean>;
-
-  it('allows a commissioner once the user is known', async () => {
-    const result = firstValueFrom(run());
+  it('allows a commissioner', async () => {
+    const g = set();
+    g.state.loggedIn = true;
     commissioner = true;
-    known.next({ isCommissioner: true } as MetaInfoResponse);
-    expect(await result).toBe(true);
+    expect(await g.decide()).toBe(true);
   });
 
-  it('allows a sysadmin once the user is known', async () => {
-    const result = firstValueFrom(run());
+  it('allows a sysadmin', async () => {
+    const g = set();
+    g.state.loggedIn = true;
     sysAdmin = true;
-    known.next({ isSysAdmin: true } as MetaInfoResponse);
-    expect(await result).toBe(true);
+    expect(await g.decide()).toBe(true);
   });
 
-  it('refuses anyone else', async () => {
-    const result = firstValueFrom(run());
-    known.next(null);
-    expect(await result).toBe(false);
+  it('refuses someone signed in without the role', async () => {
+    const g = set();
+    g.state.loggedIn = true;
+    expect(await g.decide()).toBe(false);
+  });
+
+  it('sends a visitor to Login, to come back to the page with its query', async () => {
+    const g = set();
+    expect(g.serialize(await g.decide('/seasonManager?tab=x'))).toBe('/login?followUp=%2FseasonManager%3Ftab%3Dx');
   });
 
   it('does not decide before the API has said who is signed in', () => {
+    const g = set();
     let decided = false;
-    run().subscribe(() => decided = true);
+    g.run().subscribe(() => decided = true);
     expect(decided).toBe(false);
-    known.next(null);
+    g.known.next(null);
     expect(decided).toBe(true);
   });
 });

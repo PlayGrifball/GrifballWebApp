@@ -3,6 +3,7 @@ import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
 import { EnvironmentInjector, Injectable, PLATFORM_ID, inject } from '@angular/core';
 import { catchError, throwError } from 'rxjs';
 import { parseTraceparent, TELEMETRY_URL } from '../telemetry/browserTelemetry';
+import { BACKGROUND_READ } from './backgroundRead';
 import { callTraceparent, isReportedFailure } from './clientErrors';
 import type { MatSnackBar } from '@angular/material/snack-bar';
 import { errorText } from '@shared/errorText';
@@ -69,10 +70,11 @@ export class ErrorNotice {
 
 /**
  * Shows the user the calls worth telling them about: a server error, or no answer to something they did (a save). A read
- * with no answer is mostly a background refresh, and the telemetry's own batches are nobody's action.
+ * with no answer is mostly a background refresh, and the telemetry's own batches are nobody's action. A read marked
+ * {@link BACKGROUND_READ} (a timed refresh) gets no notice at all: nobody was waiting on it.
  */
 export const errorNoticeInterceptor: HttpInterceptorFn = (req, next) => {
-  if (!isPlatformBrowser(inject(PLATFORM_ID)) || req.url.endsWith(TELEMETRY_URL))
+  if (!isPlatformBrowser(inject(PLATFORM_ID)) || req.url.endsWith(TELEMETRY_URL) || req.context.get(BACKGROUND_READ))
     return next(req);
   const notice = inject(ErrorNotice);
   return next(req).pipe(catchError((error: unknown) => {

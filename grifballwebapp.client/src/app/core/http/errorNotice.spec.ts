@@ -2,6 +2,7 @@ import { HttpClient, provideHttpClient, withInterceptors, withXhr } from '@angul
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { MatSnackBar } from '@angular/material/snack-bar';
+import { backgroundRead } from './backgroundRead';
 import { TELEMETRY_URL } from '../telemetry/browserTelemetry';
 import { errorNoticeInterceptor, SERVER_UNREACHABLE } from './errorNotice';
 
@@ -79,6 +80,17 @@ describe('errorNoticeInterceptor', () => {
     snackBar._openedSnackBarRef!.dismissWithAction();
     await settled();
     expect(shown()).toBeUndefined();
+  });
+
+  it('shows nothing for a background read that gets a 5xx, and still does for the same read without the mark', async () => {
+    client.get('/api/x', { context: backgroundRead() }).subscribe({ error: () => undefined });
+    http.expectOne('/api/x').flush(null, { status: 503, statusText: 'Unavailable', headers: { traceresponse: traceparent } });
+    await settled();
+    expect(shown()).toBeUndefined();
+
+    fail('GET', '/api/x', 503, null, { traceresponse: traceparent });
+    await settled();
+    expect(shown()?.message).toBe(`Something went wrong. (503) Trace ID: ${TRACE}`);
   });
 
   it('says a save got no answer, on a hidden page too', async () => {

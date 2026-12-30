@@ -48,7 +48,7 @@
                 <div class="lb-card__title-wrap">
                   <h2 [id]="'alltime-title-' + card.id" class="hud-lb-card__title">{{card.title}}</h2>
                   @if (card.isRate) {
-                    <span class="hud-label lb-card__badge">Min 50 GP</span>
+                    <span class="hud-label lb-card__badge">{{card.id === 'winPercent' ? 'Min 50 GP' : 'Min 50 games with stats'}}</span>
                   }
                 </div>
                 @if (card.tableBoard; as tb) {
@@ -78,7 +78,7 @@
         </div>
 
         @if (hasRateCard()) {
-          <p class="hud-muted lb-rate-note">Rate cards (per-game, K/D, Win %, averages) require at least 50 games played to rank.</p>
+          <p class="hud-muted lb-rate-note">Rate cards (per-game, K/D, averages) need at least 50 games with a box score to rank: games decided by vote don't count, Stops / Game counts only games that record carrier stops, and the averages only games that record grabs. Win % needs 50 games played.</p>
         }
       } @else {
         <p class="hud-empty">No stat leaderboards available for the selected formats.</p>

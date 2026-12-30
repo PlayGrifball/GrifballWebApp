@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MatSnackBar } from '@angular/material/snack-bar';
+import { BACKGROUND_READ } from '@core/http/backgroundRead';
 import { HistoricalImportStore, isActive, JOB_POLL_MS } from './historicalImport.store';
 
 const job = (jobID: number, status: string) => ({ jobID, status, kind: 'Preview' });
@@ -71,6 +72,33 @@ describe('HistoricalImportStore', () => {
       http.expectOne('/api/historical-imports/9').flush(job(9, 'Succeeded'));
       jasmine.clock().tick(JOB_POLL_MS);
       http.expectNone('/api/historical-imports/9');
+      await Promise.resolve();
+      expect(store.selectedJob()!.status).toBe('Succeeded');
+    } finally {
+      jasmine.clock().uninstall();
+    }
+  });
+
+  it('keeps the job shown and keeps polling through a poll that fails; only the first read raises the notice', async () => {
+    lists();
+    await settle();
+    jasmine.clock().install();
+    try {
+      store.show(9);
+      TestBed.tick();
+      const first = http.expectOne('/api/historical-imports/9');
+      expect(first.request.context.get(BACKGROUND_READ)).toBeFalse();
+      first.flush(job(9, 'Running'));
+      jasmine.clock().tick(JOB_POLL_MS);
+      const failed = http.expectOne('/api/historical-imports/9');
+      expect(failed.request.context.get(BACKGROUND_READ)).toBeTrue();
+      failed.flush('x', { status: 503, statusText: 'Unavailable' });
+      await Promise.resolve();
+      expect(store.selectedJob()!.status).toBe('Running');
+      jasmine.clock().tick(JOB_POLL_MS);
+      const again = http.expectOne('/api/historical-imports/9');
+      expect(again.request.context.get(BACKGROUND_READ)).toBeTrue();
+      again.flush(job(9, 'Succeeded'));
       await Promise.resolve();
       expect(store.selectedJob()!.status).toBe('Succeeded');
     } finally {

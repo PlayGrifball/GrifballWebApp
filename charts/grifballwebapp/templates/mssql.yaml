@@ -9,6 +9,31 @@
 {{- if not $m.acceptEula }}
 {{- fail "mssql.acceptEula must be true to run SQL Server (you accept its EULA); or set mssql.enabled false and database.host" }}
 {{- end }}
+{{- /* mssql.memoryLimitMB (0: off) becomes MSSQL_MEMORY_LIMIT_MB; it can't exceed the container's memory limit when that
+   is a whole number with a binary (Ki Mi Gi Ti) or decimal (k K M G T) suffix, or plain bytes (anything else isn't compared). */}}
+{{- $memMB := 0 }}
+{{- if $m.memoryLimitMB }}
+{{- if or (not (has (kindOf $m.memoryLimitMB) (list "float64" "int" "int64"))) (ne (float64 $m.memoryLimitMB) (floor (float64 $m.memoryLimitMB))) (lt (float64 $m.memoryLimitMB) 1.0) }}
+{{- fail "mssql.memoryLimitMB must be a positive whole number of megabytes (0: SQL Server's own default, 80% of the container's memory)" }}
+{{- end }}
+{{- $memMB = int64 $m.memoryLimitMB }}
+{{- if lt $memMB 2000 }}
+{{- fail (printf "mssql.memoryLimitMB (%d) is below 2000: SQL Server on Linux needs at least 2 GB to start (0 leaves it at SQL Server's own default; the value is in megabytes, not gigabytes)" (int $memMB)) }}
+{{- end }}
+{{- $raw := dig "limits" "memory" "" (default (dict) $m.resources) }}
+{{- if $raw }}
+{{- $limit := ternary (printf "%.0f" $raw) (toString $raw) (kindIs "float64" $raw) }}
+{{- $num := regexFind "^[0-9]+(\\.[0-9]+)?([eE][+-]?[0-9]+)?" $limit }}
+{{- $suffix := trimPrefix $num $limit }}
+{{- $unit := dict "" 1.0 "k" 1e3 "M" 1e6 "G" 1e9 "T" 1e12 "P" 1e15 "E" 1e18 "Ki" 1024.0 "Mi" 1048576.0 "Gi" 1073741824.0 "Ti" 1099511627776.0 "Pi" 1125899906842624.0 "Ei" 1152921504606846976.0 }}
+{{- if or (not $num) (not (hasKey $unit $suffix)) }}
+{{- fail (printf "mssql.resources.limits.memory (%s) can't be read as a memory quantity, so mssql.memoryLimitMB can't be checked against it: write it as whole or decimal bytes with an optional k, M, G, T, P, E, Ki, Mi, Gi, Ti, Pi or Ei suffix" $limit) }}
+{{- end }}
+{{- if ge (mulf (float64 $memMB) 1048576.0) (mulf (float64 $num) (get $unit $suffix)) }}
+{{- fail (printf "mssql.memoryLimitMB (%d MB) is not below the container's memory limit mssql.resources.limits.memory (%s): SQL Server must stay under it, with headroom (Microsoft advises 10-20%%), or it is OOM-killed" (int $memMB) $limit) }}
+{{- end }}
+{{- end }}
+{{- end }}
 {{- if $agOn }}
 {{- if or (lt (int $ag.replicas) 2) (gt (int $ag.replicas) 9) }}
 {{- fail "mssql.availabilityGroup.replicas must be 2 to 9" }}
@@ -371,6 +396,10 @@ spec:
             - name: MSSQL_PID
               value: {{ . | quote }}
             {{- end }}
+            {{- if $memMB }}
+            - name: MSSQL_MEMORY_LIMIT_MB
+              value: {{ $memMB | quote }}
+            {{- end }}
             - name: SA_PASSWORD
               valueFrom:
                 secretKeyRef:
@@ -379,6 +408,7 @@ spec:
             {{- $builtin := list "ACCEPT_EULA" "SA_PASSWORD" }}
             {{- if $agOn }}{{ $builtin = append $builtin "MSSQL_ENABLE_HADR" }}{{ end }}
             {{- if $m.edition }}{{ $builtin = append $builtin "MSSQL_PID" }}{{ end }}
+            {{- if $memMB }}{{ $builtin = append $builtin "MSSQL_MEMORY_LIMIT_MB" }}{{ end }}
             {{- include "grif.checkExtraEnv" (dict "env" $m.extraEnv "builtin" $builtin "value" "mssql.extraEnv") }}
             {{- with $m.extraEnv }}
             {{- toYaml . | nindent 12 }}

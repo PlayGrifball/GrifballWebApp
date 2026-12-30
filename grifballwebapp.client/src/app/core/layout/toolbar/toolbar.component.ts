@@ -5,6 +5,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { RouterLink } from '@angular/router';
 import { MatSidenav } from '@angular/material/sidenav';
 import { AccountService } from '../../auth/account.service';
+import { SignInLink } from '@core/auth/signIn';
 
 @Component({
     selector: 'app-toolbar',
@@ -21,6 +22,7 @@ import { AccountService } from '../../auth/account.service';
 })
 export class ToolbarComponent {
   accountService = inject(AccountService);
+  protected readonly signIn = inject(SignInLink);
   private injector = inject(Injector);
 
   readonly snav = input.required<MatSidenav>();

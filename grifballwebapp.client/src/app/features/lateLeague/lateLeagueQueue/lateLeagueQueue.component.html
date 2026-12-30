@@ -8,7 +8,7 @@
     </p>
     <div class="hud-actions late-league-queue__actions">
       @if (!s.signedIn) {
-        <span class="hud-muted"><a routerLink="/login">Sign in</a> to join the Late League queue.</span>
+        <span class="hud-muted"><a routerLink="/login" [queryParams]="signIn.queryParams()">Sign in</a> to join the Late League queue.</span>
       } @else if (s.inQueue) {
         <!-- First: leaving needs no gamertag, and nobody should be stuck in the queue -->
         <button type="button" class="hud-btn" [disabled]="busy()" (click)="leave()">Leave the queue</button>

@@ -45,6 +45,8 @@ function combine(rows: SeasonPlayerStatDto[], averagesOf: AveragesOf): SeasonPla
     tradeNote: rows.find(p => p.tradeNote)?.tradeNote ?? null,
     roleNote: rows.find(p => p.roleNote)?.roleNote ?? null,
     gamesPlayed,
+    gamesWithStats: sum(rows, p => p.gamesWithStats),
+    stopGames: sum(rows, p => p.stopGames),
     wins,
     losses: sum(rows, p => p.losses),
     // As the server's StatMath counts them

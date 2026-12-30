@@ -1,38 +1,36 @@
-import { signal } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
-import { ActivatedRouteSnapshot, RouterStateSnapshot } from '@angular/router';
-import { Observable, Subject, firstValueFrom } from 'rxjs';
-import { MetaInfoResponse } from './accessTokenResponse';
-import { AccountService } from './account.service';
 import { isBlogWriterGuard } from './isBlogWriter.guard';
+import { setUpGuard } from './guard.testing';
 
 describe('isBlogWriterGuard', () => {
-  let known: Subject<MetaInfoResponse | null>;
-  const writer = signal(false);
+  let writer = false;
+  const set = () => setUpGuard(isBlogWriterGuard, { isBlogWriter: () => writer });
 
-  beforeEach(() => {
-    known = new Subject();
-    writer.set(false);
-    TestBed.configureTestingModule({ providers: [{ provide: AccountService, useValue: { whenKnown: () => known, isBlogWriter: writer } }] });
+  beforeEach(() => { writer = false; });
+
+  it('allows a writer', async () => {
+    const g = set();
+    g.state.loggedIn = true;
+    writer = true;
+    expect(await g.decide()).toBe(true);
   });
 
-  const run = () => TestBed.runInInjectionContext(() =>
-    isBlogWriterGuard({} as ActivatedRouteSnapshot, {} as RouterStateSnapshot)) as Observable<boolean>;
-
-  it('allows a writer once the user is known', async () => {
-    const result = firstValueFrom(run());
-    writer.set(true);
-    known.next({ isWriter: true } as MetaInfoResponse);
-    expect(await result).toBe(true);
+  it('turns away someone signed in who is not one', async () => {
+    const g = set();
+    g.state.loggedIn = true;
+    expect(await g.decide()).toBe(false);
   });
 
-  it('turns anyone else away, and waits until the user is known', async () => {
-    let settled = false;
-    const result = firstValueFrom(run()).then(allowed => { settled = true; return allowed; });
-    await Promise.resolve();
-    expect(settled).toBe(false);
+  it('sends a visitor to Login, to come back to the page', async () => {
+    const g = set();
+    expect(g.serialize(await g.decide('/blog/new'))).toBe('/login?followUp=%2Fblog%2Fnew');
+  });
 
-    known.next(null);
-    expect(await result).toBe(false);
+  it('waits until the user is known', () => {
+    const g = set();
+    let decided = false;
+    g.run().subscribe(() => decided = true);
+    expect(decided).toBe(false);
+    g.known.next(null);
+    expect(decided).toBe(true);
   });
 });

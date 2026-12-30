@@ -6,6 +6,7 @@ import { provideRouter } from '@angular/router';
 import type { BlogCommentDto } from '@api/models';
 import { AccountService } from '@core/auth/account.service';
 import { BlogCommentsComponent } from './blogComments.component';
+import { visit } from '@core/auth/signIn.testing';
 
 const mine: BlogCommentDto = { blogCommentID: 1, body: 'Great read\nTwo lines', authorName: 'Sarge', authorUserID: 7, createdAt: '2026-12-01T10:00:00Z', canDelete: true };
 const theirs: BlogCommentDto = { blogCommentID: 2, body: 'Agreed', authorName: null, authorUserID: null, createdAt: '2026-12-01T11:00:00Z', canDelete: false };
@@ -115,5 +116,14 @@ describe('BlogCommentsComponent', () => {
 
     expect(element().querySelector('textarea')).toBeNull();
     expect(element().querySelector('a[href="/login"]')).not.toBeNull();
+  });
+
+  it('sends the visitor back to the post after signing in', async () => {
+    signedIn.set(false);
+    await load([]);
+    await visit('/blog/4');
+    fixture.detectChanges();
+
+    expect(element().querySelector('a[href="/login?followUp=%2Fblog%2F4"]')).not.toBeNull();
   });
 });

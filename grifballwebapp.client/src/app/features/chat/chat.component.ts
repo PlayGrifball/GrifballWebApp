@@ -10,6 +10,7 @@ import { AccountService } from '@core/auth/account.service';
 import { ChatQuestionForm } from './chatQuestionForm';
 import { ChatStore } from './chat.store';
 import { chatParts } from './chatLinks';
+import { SignInLink } from '@core/auth/signIn';
 
 /**
  * The chat page: the league's chat, as the Discord bot answers in Discord, on the site. It looks up seasons, teams,
@@ -47,6 +48,7 @@ export class ChatComponent {
     return on !== null && on !== this.store.models()?.autoApprove;
   });
   readonly signedIn = inject(AccountService).isLoggedIn;
+  protected readonly signIn = inject(SignInLink);
   /** The user's models, when there is a choice to make (more than one they may use); else none, and no picker. */
   readonly picker = computed(() => {
     const models = this.store.models();

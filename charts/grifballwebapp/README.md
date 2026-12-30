@@ -301,6 +301,17 @@ The chart's SQL Server stops cleanly: a `preStop` hook runs `SHUTDOWN` through `
 SIGTERM, so otherwise it is killed uncleanly and recovers from its log on the next start), and
 `mssql.terminationGracePeriodSeconds` (default 120) gives it time to checkpoint.
 
+`mssql.memoryLimitMB` (default 0: off) caps the memory of each SQL Server process, the standalone server and every
+availability group replica (not the witness), through `MSSQL_MEMORY_LIMIT_MB`. Per [Microsoft's
+documentation](https://learn.microsoft.com/sql/linux/configure/performance-best-practices-sql-server-memory) that
+variable takes precedence over `memory.memorylimitmb` in mssql.conf, and both are read at start, so changing it restarts
+the pods. The render refuses a value under 2000 (SQL Server on Linux needs [2 GB to
+start](https://learn.microsoft.com/sql/linux/install-upgrade/setup#system-requirements)) and one not below
+`mssql.resources.limits.memory` (any Kubernetes quantity: bytes, decimals, exponents, k/M/G/T/P/E or Ki/Mi/Gi/Ti/Pi/Ei;
+an unreadable limit fails the render too). Microsoft advises keeping the cap 10-20% under the container's limit for the
+operating system and other processes; the chart doesn't enforce that. `max server memory` (`sp_configure`) only sizes the
+buffer pool and is not set by the chart.
+
 ### SQL Server availability group
 
 `mssql.availabilityGroup.enabled: true` runs the chart's SQL Server as two or more replicas (up to 9) in an
@@ -1175,6 +1186,11 @@ onDemand:
   under two minutes is too short for that. Their NetworkPolicies allow `sablierUrl`'s port in
   `onDemand.networkPolicy.sablierNamespace`. With an external database, or the chart's kept running (`exclude`),
   they don't call Sablier.
+- **A backup is skipped when the database can't start.** If it still takes no connection after
+  `migrations.databaseWaitSeconds` (no room on its node, say), the scheduled backup and SQL Server's retention log
+  `Skipped` and succeed: that night has no new backup, and the next run tries again. A database that crashes at every
+  start looks the same, so watch its pod for that. One that answers but fails (a wrong password, a failed backup) still
+  fails them, as does Sablier not answering, and the migration Job never skips.
 - **`exclude` keeps components running**, by their `app.kubernetes.io/component`: `frontend`, `backend`, `worker`,
   `discord`, `mssql`, `postgres`, `redis`, `ollama`, `sql-exporter`. They get no Sablier labels and keep their
   `replicas`. What an excluded app needs from the chart stays up with it: `backend` and `discord` keep the database,

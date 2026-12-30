@@ -50,6 +50,10 @@
             @if (playback.view() === 'theater') {
               <app-replay-choices of="court" />
               <app-replay-choices of="outlines" />
+              <app-replay-choices of="pose" />
+              @if (playback.lights()) {
+                <app-replay-light />
+              }
             }
             @if (flat()) {
               <app-replay-choices of="shown" />
