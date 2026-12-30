@@ -150,7 +150,7 @@ erDiagram
 
 ### Event
 
-Leagues, seasons, teams, matches and brackets, signups and availability, reschedules, VODs, and the historical archive and gamertag claims (30 tables).
+Leagues, seasons, teams, matches and brackets, signups and availability, reschedules, VODs, and the historical archive and gamertag claims (31 tables).
 
 ```mermaid
 erDiagram
