@@ -148,8 +148,13 @@ public class AdminCommandsHandler
         };
         if (shown is { Checklist.Count: > 0 })
         {
-            var left = shown.Checklist.Where(c => !c.Done).Select(c => c.Title.LinkMarkdown(_urls.Page(c.Link)) + (c.Detail is null ? "" : $" · {c.Detail}")).ToList();
+            string Line(SeasonCheckDto c) => c.Title.LinkMarkdown(_urls.Page(c.Link)) + (c.Detail is null ? "" : $" · {c.Detail}");
+            // An optional item is not to do, as the site's checklist says: it is listed apart
+            var left = shown.Checklist.Where(c => !c.Done && !c.Optional).Select(Line).ToList();
             fields.Add(new() { Name = "Still to do", Value = CommandReplies.FieldLines(left, "Everything this stage needs is done.") });
+            var optional = shown.Checklist.Where(c => !c.Done && c.Optional).Select(Line).ToList();
+            if (optional.Count > 0)
+                fields.Add(new() { Name = "Optional", Value = CommandReplies.FieldLines(optional, "") });
         }
         await context.Reply(embed.WithFields(fields));
     }
