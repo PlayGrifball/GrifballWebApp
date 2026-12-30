@@ -25,6 +25,13 @@ there are no rules yet.
   season's never changes an old season's. The season editor's "Copy from another season" has a *Rules* choice
   (`SeasonDto.CopyRules`), and the rules editor has its own "Start from another season's rules".
 - Editing published rules changes them for everyone at once; unpublishing makes them a draft again.
+- Two staff writing at once can't silently overwrite one another: the rules have a `Version` (a concurrency token) that changes with
+  every change. A save, publish, unpublish or copy from the editor sends the version it read, and one from an older version is a
+  409 ("Someone else changed these rules"); so are two first drafts at once. The editor then keeps the typed text, says the rules
+  changed under it (also when the change arrives live), and lets the writer keep their text (the next save replaces the other's)
+  or take the other's version. `/admin rules` and `publish_season_rules` publish the rules as they are.
+- The season form's "Copy Rules" is off for a season copied from that has no rules; and it never replaces rules the season has
+  unasked: it warns and needs "Replace this season's rules" ticked (`SeasonDto.ReplaceRules`), the server refusing otherwise.
 - Headings on the page have an address of their own (`#rules-of-play`) and a link, so a part of the rules can be linked to.
   The page is rendered by the server like every other.
 
@@ -33,9 +40,9 @@ there are no rules yet.
 | Endpoint | Who | |
 |---|---|---|
 | `GET /api/seasons/{seasonID}/rules` | anyone | The published rules; staff get a draft too. No rules to show: 200 with no content |
-| `POST /api/seasons/{seasonID}/rules` | staff | Saves the text (a new draft, or over the rules there) |
-| `POST /api/seasons/{seasonID}/rules/publish`, `/unpublish` | staff | |
-| `POST /api/seasons/{seasonID}/rules/copy` | staff | `{ fromSeasonID }`: a draft copy of that season's rules |
+| `POST /api/seasons/{seasonID}/rules` | staff | Saves the text (a new draft, or over the rules there), from the `version` read; 409 for an older one |
+| `POST /api/seasons/{seasonID}/rules/publish`, `/unpublish` | staff | `{ version }`; 409 for an older one |
+| `POST /api/seasons/{seasonID}/rules/copy` | staff | `{ fromSeasonID, version }`: a draft copy of that season's rules, replacing the rules at `version` |
 
 `GET /api/seasons/{id}/summary` has `hasRules` (published), which shows the rules tab.
 

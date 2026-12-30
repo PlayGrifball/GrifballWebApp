@@ -1,11 +1,13 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { computed, inject, Injectable, signal } from '@angular/core';
+import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import type { SeasonDto, SeasonRulesDto } from '@api/models';
 import { BlogService } from '@api/services/blog.service';
 import { EventOrganizerService } from '@api/services/event-organizer.service';
 import { SeasonRulesService } from '@api/services/season-rules.service';
 import { nullWhenNotFound } from '@core/http/nullWhenNotFound';
+import { liveReload } from '@core/live/liveReload';
+import { LiveTopics } from '@core/live/liveTopics';
 import { AppLog } from '@core/telemetry/appLog';
 import { errorText } from '@shared/errorText';
 import { resourceView } from '@shared/resourceView';
@@ -43,7 +45,7 @@ export class SeasonRulesEditStore {
     })),
   }), [] as SeasonDto[]);
 
-  /** The rules as the server has them (staff see a draft too); no content: none written yet. */
+  /** The rules as the server has them now (staff see a draft too); no content: none written yet. */
   readonly rules = this.loaded.value;
   readonly seasonName = computed(() => this.season.value()?.seasonName ?? null);
   readonly firstLoad = this.loaded.firstLoad;
@@ -52,6 +54,17 @@ export class SeasonRulesEditStore {
   /** There is no such season. */
   readonly missing = computed(() => this.loaded.resolved() && this.loaded.value() === null);
 
+  /**
+   * The version the text being written is based on: what was read when the page opened, then what each of its own saves
+   * answered. Saves are made against it, so someone else's change in between is refused (409) rather than overwritten.
+   */
+  private readonly held = signal<{ seasonID: number, version: string | null } | null>(null);
+  /** Someone else changed the rules since the text was read: it is kept, and the writer chooses what comes of it. */
+  readonly changedUnderIt = computed(() => {
+    const held = this.held();
+    return held !== null && held.seasonID === this.seasonID.value() && this.loaded.resolved() && (this.loaded.value()?.version ?? null) !== held.version;
+  });
+
   private readonly _busy = signal(false);
   /** A change is on its way. */
   readonly busy = this._busy.asReadonly();
@@ -59,36 +72,56 @@ export class SeasonRulesEditStore {
   /** Why the last change failed. */
   readonly error = this._error.asReadonly();
 
+  constructor() {
+    // The page's text is based on the rules as the first read of a season has them
+    effect(() => {
+      const seasonID = this.seasonID.value();
+      if (seasonID !== undefined && this.loaded.resolved() && untracked(() => this.held()?.seasonID !== seasonID))
+        untracked(() => this.held.set({ seasonID, version: this.loaded.value()?.version ?? null }));
+    });
+    // Others' changes come to the page by themselves
+    liveReload(() => { const seasonID = this.seasonID.value(); return seasonID ? [LiveTopics.season(seasonID)] : []; }, () => this.loaded.reload());
+  }
+
+  /** Takes the rules as they are now as what the text is based on: the next save overwrites theirs. */
+  adopt(): void {
+    this.held.set({ seasonID: this.seasonID.value()!, version: this.loaded.value()?.version ?? null });
+  }
+
   /** Saves the text (a new draft, or over the rules there); `saved` runs once it is. */
   save(content: string, saved: () => void): void {
-    this.change(this.api.writeSeasonRules({ seasonID: this.seasonID.value()!, body: { content } }), 'Failed to save the rules', saved);
+    this.change(this.api.writeSeasonRules({ seasonID: this.seasonID.value()!, body: { content, version: this.version() } }), 'Failed to save the rules', saved);
   }
 
   /** Saves the text, then publishes it: `done` runs once both are. */
   saveAndPublish(content: string, saved: () => void, done: () => void): void {
     const seasonID = this.seasonID.value()!;
-    this.change(this.api.writeSeasonRules({ seasonID, body: { content } }), 'Failed to save the rules', () => {
+    this.change(this.api.writeSeasonRules({ seasonID, body: { content, version: this.version() } }), 'Failed to save the rules', () => {
       saved();
-      this.change(this.api.publishSeasonRules({ seasonID }), 'Failed to publish the rules', done);
+      this.change(this.api.publishSeasonRules({ seasonID, body: { version: this.version() } }), 'Failed to publish the rules', done);
     });
   }
 
   publish(done: () => void): void {
-    this.change(this.api.publishSeasonRules({ seasonID: this.seasonID.value()! }), 'Failed to publish the rules', done);
+    this.change(this.api.publishSeasonRules({ seasonID: this.seasonID.value()!, body: { version: this.version() } }), 'Failed to publish the rules', done);
   }
 
   unpublish(): void {
-    this.change(this.api.unpublishSeasonRules({ seasonID: this.seasonID.value()! }), 'Failed to take the rules back to a draft', () => undefined);
+    this.change(this.api.unpublishSeasonRules({ seasonID: this.seasonID.value()!, body: { version: this.version() } }), 'Failed to take the rules back to a draft', () => undefined);
   }
 
   /** Takes another season's rules as this season's draft, in place of any it has; `done` runs once it is. */
   copyFrom(fromSeasonID: number, done: () => void): void {
-    this.change(this.api.copySeasonRules({ seasonID: this.seasonID.value()!, body: { fromSeasonID } }), 'Failed to copy the rules', done);
+    this.change(this.api.copySeasonRules({ seasonID: this.seasonID.value()!, body: { fromSeasonID, version: this.version() } }), 'Failed to copy the rules', done);
   }
 
   /** Uploads an image and answers where it is read from (the blog's uploads). */
   readonly uploadImage = (image: File): Observable<string> =>
     this.blog.uploadBlogImage({ body: { image } }).pipe(map(uploaded => uploaded.url));
+
+  private version(): string | null {
+    return this.held()?.version ?? null;
+  }
 
   private change(call: Observable<SeasonRulesDto>, failure: string, done: () => void): void {
     this._busy.set(true);
@@ -96,11 +129,15 @@ export class SeasonRulesEditStore {
     call.pipe(finalize(() => this._busy.set(false))).subscribe({
       next: rules => {
         this.loaded.set(rules);
+        this.held.set({ seasonID: rules.seasonID, version: rules.version });
         done();
       },
       error: (error: HttpErrorResponse) => {
         this._error.set(errorText(error, failure));
         this.log.error(failure, error);
+        // Someone else's change: read it, so the page says so and the text typed stays
+        if (error.status === 409)
+          this.loaded.reload();
       },
     });
   }

@@ -5,6 +5,8 @@ import { DateTime } from 'luxon';
 import { of, Subject, throwError } from 'rxjs';
 import { SeasonEditComponent } from './seasonEdit.component';
 import { EventOrganizerService } from '@api/services/event-organizer.service';
+import { SeasonRulesService } from '@api/services/season-rules.service';
+import type { SeasonRulesDto } from '@api/models';
 import { SeasonSettingsApiService } from '../api/seasonSettingsApi.service';
 import { SeasonSettings } from '../api/seasonSettings';
 
@@ -13,6 +15,9 @@ describe('SeasonEditComponent', () => {
   let component: SeasonEditComponent;
   let eventOrganizer: jasmine.SpyObj<EventOrganizerService>;
   let api: jasmine.SpyObj<SeasonSettingsApiService>;
+  let rules: jasmine.SpyObj<SeasonRulesService>;
+  const noRules: SeasonRulesDto = { seasonID: 0, isPublished: false, content: null, publishedAt: null, version: null };
+  const someRules = (seasonID: number): SeasonRulesDto => ({ ...noRules, seasonID, content: '{"type":"doc"}', version: 'v1' });
 
   const t = DateTime.fromISO('2026-05-01T19:00:00');
   const season = (overrides: Partial<SeasonSettings> = {}): SeasonSettings => Object.assign(new SeasonSettings(), {
@@ -24,6 +29,8 @@ describe('SeasonEditComponent', () => {
   beforeEach(async () => {
     eventOrganizer = jasmine.createSpyObj<EventOrganizerService>('EventOrganizerService', ['getGameVersions', 'getLeagues']);
     api = jasmine.createSpyObj<SeasonSettingsApiService>('SeasonSettingsApiService', ['getSeason', 'getSeasons', 'upsertSeason']);
+    rules = jasmine.createSpyObj<SeasonRulesService>('SeasonRulesService', ['getSeasonRules']);
+    rules.getSeasonRules.and.callFake(({ seasonID }) => of({ ...noRules, seasonID }));
     eventOrganizer.getGameVersions.and.returnValue(of([{ gameVersionID: 1, name: 'Halo 3' }, { gameVersionID: 6, name: 'Halo Infinite' }]));
     eventOrganizer.getLeagues.and.returnValue(of([{ leagueID: 1, name: 'AGLA' }, { leagueID: 2, name: 'GWL' }]));
     api.getSeason.and.returnValue(of(season()));
@@ -36,6 +43,7 @@ describe('SeasonEditComponent', () => {
         provideLuxonDatetimeAdapter(),
         { provide: EventOrganizerService, useValue: eventOrganizer },
         { provide: SeasonSettingsApiService, useValue: api },
+        { provide: SeasonRulesService, useValue: rules },
       ]
     }).compileComponents();
 
@@ -367,5 +375,69 @@ describe('SeasonEditComponent', () => {
 
     component.onSubmit();
     expect(api.upsertSeason).toHaveBeenCalledWith(jasmine.objectContaining({ copyFromSeasonID: 7 }));
+  });
+
+  describe('Copy Rules', () => {
+    const checkbox = (name: string) => el().querySelector<HTMLInputElement>(`mat-checkbox[name="${name}"] input`);
+
+    async function copyFrom(seasonID: number): Promise<void> {
+      await render();
+      component.patch({ copyFromSeasonID: seasonID });
+      await render();
+    }
+
+    it('is off, with a note, for a season that has no rules to copy, and the save asks for none', async () => {
+      api.upsertSeason.and.returnValue(of(4));
+      await copyFrom(3);
+
+      expect(checkbox('copyRules')!.disabled).toBeTrue();
+      expect(el().textContent).toContain('That season has no rules to copy.');
+      component.patch({ copyRules: true });
+      component.onSubmit();
+      expect(api.upsertSeason).toHaveBeenCalledWith(jasmine.objectContaining({ copyRules: false, replaceRules: false }));
+    });
+
+    it('is on for a season with rules, and a season with none of its own is copied into without a warning', async () => {
+      rules.getSeasonRules.and.callFake(({ seasonID }) => of(seasonID === 3 ? someRules(3) : { ...noRules, seasonID }));
+      api.upsertSeason.and.returnValue(of(4));
+      await copyFrom(3);
+
+      expect(checkbox('copyRules')!.disabled).toBeFalse();
+      component.patch({ copyRules: true });
+      await render();
+      expect(el().querySelector('.copy-rules-warning')).toBeNull();
+      component.onSubmit();
+      expect(api.upsertSeason).toHaveBeenCalledWith(jasmine.objectContaining({ copyRules: true, replaceRules: false }));
+    });
+
+    it("warns that a season's own rules would be replaced, and does not save until the editor says to replace them", async () => {
+      rules.getSeasonRules.and.callFake(({ seasonID }) => of(someRules(seasonID)));
+      api.upsertSeason.and.returnValue(of(4));
+      await copyFrom(3);
+
+      component.patch({ copyRules: true });
+      await render();
+
+      expect(el().querySelector('.copy-rules-warning')!.textContent).toContain('already has rules');
+      expect(saveButton().disabled).toBeTrue();
+      component.onSubmit();
+      expect(api.upsertSeason).not.toHaveBeenCalled();
+
+      component.patch({ replaceRules: true });
+      await render();
+      expect(saveButton().disabled).toBeFalse();
+      component.onSubmit();
+      expect(api.upsertSeason).toHaveBeenCalledWith(jasmine.objectContaining({ copyRules: true, replaceRules: true }));
+    });
+
+    it('forgets the replace choice when another season is copied from', async () => {
+      rules.getSeasonRules.and.callFake(({ seasonID }) => of(someRules(seasonID)));
+      await copyFrom(3);
+      component.patch({ copyRules: true, replaceRules: true });
+
+      component.patch({ copyFromSeasonID: 2 });
+
+      expect([component.model().copyRules, component.model().replaceRules]).toEqual([false, false]);
+    });
   });
 });

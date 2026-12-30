@@ -148,7 +148,7 @@ export class SeasonRulesService extends BaseService {
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
    * To access only the response body, use `publishSeasonRules()` instead.
    *
-   * This method doesn't expect any request body.
+   * This method sends `application/json` and handles request body of type `application/json`.
    */
   publishSeasonRules$Response(params: PublishSeasonRules$Params, context?: HttpContext): Observable<StrictHttpResponse<SeasonRulesDto>> {
     const obs = publishSeasonRules(this.http, this.rootUrl, params, context);
@@ -163,7 +163,7 @@ export class SeasonRulesService extends BaseService {
    * This method provides access only to the response body.
    * To access the full response (for headers, for example), `publishSeasonRules$Response()` instead.
    *
-   * This method doesn't expect any request body.
+   * This method sends `application/json` and handles request body of type `application/json`.
    */
   publishSeasonRules(params: PublishSeasonRules$Params, context?: HttpContext): Observable<SeasonRulesDto> {
     const resp = this.publishSeasonRules$Response(params, context);
@@ -183,7 +183,7 @@ export class SeasonRulesService extends BaseService {
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
    * To access only the response body, use `unpublishSeasonRules()` instead.
    *
-   * This method doesn't expect any request body.
+   * This method sends `application/json` and handles request body of type `application/json`.
    */
   unpublishSeasonRules$Response(params: UnpublishSeasonRules$Params, context?: HttpContext): Observable<StrictHttpResponse<SeasonRulesDto>> {
     const obs = unpublishSeasonRules(this.http, this.rootUrl, params, context);
@@ -198,7 +198,7 @@ export class SeasonRulesService extends BaseService {
    * This method provides access only to the response body.
    * To access the full response (for headers, for example), `unpublishSeasonRules$Response()` instead.
    *
-   * This method doesn't expect any request body.
+   * This method sends `application/json` and handles request body of type `application/json`.
    */
   unpublishSeasonRules(params: UnpublishSeasonRules$Params, context?: HttpContext): Observable<SeasonRulesDto> {
     const resp = this.unpublishSeasonRules$Response(params, context);

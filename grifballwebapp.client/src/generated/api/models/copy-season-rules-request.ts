@@ -11,4 +11,9 @@ export interface CopySeasonRulesRequest {
    * The season whose rules are copied.
    */
   fromSeasonID: number;
+
+  /**
+   * The version of this season's own rules that the copy replaces; null when it has none.
+   */
+  version: string | null;
 }

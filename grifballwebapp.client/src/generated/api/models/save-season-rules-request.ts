@@ -11,4 +11,9 @@ export interface SaveSeasonRulesRequest {
    * The rich text, a JSON document as SeasonRulesDto.Content.
    */
   content: string | null;
+
+  /**
+   * The version the text was written from (SeasonRulesDto.Version); null when there were no rules yet.
+   */
+  version: string | null;
 }

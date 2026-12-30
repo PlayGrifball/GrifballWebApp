@@ -33,6 +33,8 @@ export class SeasonRulesEditComponent {
   readonly busy = this.store.busy;
   readonly error = this.store.error;
   readonly otherSeasons = this.store.otherSeasons;
+  /** Someone else changed the rules while this text was being written. */
+  readonly changedUnderIt = this.store.changedUnderIt;
   readonly uploadImage = this.store.uploadImage;
   readonly isPublished = computed(() => this.rules()?.isPublished === true);
 
@@ -112,6 +114,20 @@ export class SeasonRulesEditComponent {
 
   private hasText(): boolean {
     return this.rules()?.content != null || this.unsaved();
+  }
+
+  /** Takes their version in place of the text written here. */
+  useTheirs(): void {
+    this.content = null;
+    this.changes.set(0);
+    this.saved.set(0);
+    this.store.adopt();
+    this.editorVersion.update(n => n + 1);
+  }
+
+  /** Keeps the text written here: the next save overwrites theirs. */
+  keepMine(): void {
+    this.store.adopt();
   }
 
   /** The route's guard: leaving with unsaved writing, or an image on its way, asks first. */

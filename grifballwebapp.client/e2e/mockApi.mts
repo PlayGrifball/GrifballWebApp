@@ -578,7 +578,7 @@ const leader = (rank: number, userID: number, gamertag: string, statValue: numbe
 
 /** Season 12's rules: made-up test text with headings, to see the page and its heading links (the league's real rules are written on the site). */
 const seasonRules = {
-  seasonID: 12, isPublished: true, publishedAt: '2026-10-01T12:00:00Z',
+  seasonID: 12, isPublished: true, publishedAt: '2026-10-01T12:00:00Z', version: '0b6f3c1e-8a53-4a57-9d0d-2f4b7a1c9e10',
   content: JSON.stringify({ type: 'doc', content: [
     { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'Test section one' }] },
     { type: 'paragraph', content: [{ type: 'text', text: 'Test paragraph of text, to see how the page reads.' }] },
@@ -864,7 +864,7 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
             }),
     '/api/seasons/12/rules': answer('getSeasonRules', seasonRules),
     // Season 13 has no rules yet
-    '/api/seasons/13/rules': answer('getSeasonRules', { seasonID: 13, isPublished: false, content: null, publishedAt: null }),
+    '/api/seasons/13/rules': answer('getSeasonRules', { seasonID: 13, isPublished: false, content: null, publishedAt: null, version: null }),
     '/api/blog/posts': answer('getBlogPosts', [blogPost]),
     '/api/blog/posts/1': answer('getBlogPost', blogPost),
     '/api/blog/posts/1/comments': answer('getBlogComments', []),

@@ -28,6 +28,8 @@ export class SeasonSettings {
   copyTeams: boolean = false;
   /** Also start the season's rules text from the season copied from: a draft copy, nothing shared. */
   copyRules: boolean = false;
+  /** Allows the copy of the rules to replace rules the season has: set only once the editor was told they would be. */
+  replaceRules: boolean = false;
 }
 
 /** A season as the API sends it (dates as ISO strings), with real DateTimes; null (no such season) stays null. */

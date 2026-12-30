@@ -84,13 +84,21 @@ export class SeasonEditComponent implements OnInit {
     }));
   });
 
-  /** Form edits replace the model rather than mutating it. */
+  /** The season copied from has rules (staff read a draft too): without them "Copy Rules" can't be ticked. */
+  readonly sourceHasRules = this.store.sourceHasRules;
+  /** This season has rules of its own: copying would replace them, which the editor must say it wants. */
+  readonly ownHasRules = this.store.ownHasRules;
+  /** Rules would be replaced and the editor has not said to. */
+  readonly replaceUnconfirmed = computed(() => this.model().copyRules && this.ownHasRules() && this.sourceHasRules() && !this.model().replaceRules);
+
+  /** Form edits replace the model rather than mutating it; another season to copy from starts the rules' copy over. */
   patch(changes: Partial<SeasonSettings>): void {
-    this.model.update(model => ({ ...model, ...changes }));
+    this.model.update(model => ({ ...model, ...changes, ...('copyFromSeasonID' in changes ? { copyRules: false, replaceRules: false } : {}) }));
   }
 
   constructor() {
     this.store.seasonID.use(this.seasonID);
+    this.store.copyFromSeasonID.use(computed(() => this.model().copyFromSeasonID));
   }
 
   ngOnInit(): void {
@@ -102,6 +110,12 @@ export class SeasonEditComponent implements OnInit {
       return;
     }
 
-    this.store.save(this.model(), seasonID => this.patch({ seasonID }));
+    if (this.replaceUnconfirmed())
+      return;
+    // Rules the source hasn't are not copied (the box is off for such a season), and rules are never replaced unasked
+    const model = this.model();
+    const copying = model.copyRules && this.sourceHasRules();
+    const settings = copying === model.copyRules && (copying || !model.replaceRules) ? model : { ...model, copyRules: copying, replaceRules: copying && model.replaceRules };
+    this.store.save(settings, seasonID => this.patch({ seasonID }));
   }
 }

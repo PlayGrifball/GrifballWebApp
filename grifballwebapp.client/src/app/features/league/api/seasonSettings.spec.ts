@@ -18,6 +18,7 @@ describe('SeasonSettings', () => {
     expect(dto.copySignups).toBe(false);
     expect(dto.copyTeams).toBe(false);
     expect(dto.copyRules).toBe(false);
+    expect(dto.replaceRules).toBe(false);
   });
 
   it('should allow setting all numeric and string properties', () => {

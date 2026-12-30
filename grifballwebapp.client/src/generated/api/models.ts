@@ -259,6 +259,7 @@ export type { SeasonNotPublicBySignupsDto } from './models/season-not-public-by-
 export type { SeasonPlayerStatDto } from './models/season-player-stat-dto';
 export type { SeasonRefDto } from './models/season-ref-dto';
 export type { SeasonRulesDto } from './models/season-rules-dto';
+export type { SeasonRulesVersionRequest } from './models/season-rules-version-request';
 export type { SeasonSchedulingRulesDto } from './models/season-scheduling-rules-dto';
 export type { SeasonSignupTimesDto } from './models/season-signup-times-dto';
 export type { SeasonsLiveDto } from './models/seasons-live-dto';

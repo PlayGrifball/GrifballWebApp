@@ -3,17 +3,21 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ApplicationRef, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import type { SeasonDto, SeasonRulesDto } from '@api/models';
+import { LiveService, type LiveMessage } from '@core/live/live.service';
 import { SeasonRulesEditStore } from './seasonRulesEdit.store';
 
-const none: SeasonRulesDto = { seasonID: 12, isPublished: false, content: null, publishedAt: null };
+const none: SeasonRulesDto = { seasonID: 12, isPublished: false, content: null, publishedAt: null, version: null };
 
 describe('SeasonRulesEditStore', () => {
   let store: SeasonRulesEditStore;
   let http: HttpTestingController;
   let app: ApplicationRef;
+  const watchers: ((message: LiveMessage) => void)[] = [];
 
   beforeEach(async () => {
-    TestBed.configureTestingModule({ providers: [SeasonRulesEditStore, provideHttpClient(withXhr()), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [SeasonRulesEditStore, provideHttpClient(withXhr()), provideHttpClientTesting(),
+      { provide: LiveService, useValue: { watch: (_topics: readonly string[], listener: (message: LiveMessage) => void) => { watchers.push(listener); return () => undefined; } } }] });
+    watchers.length = 0;
     store = TestBed.inject(SeasonRulesEditStore);
     http = TestBed.inject(HttpTestingController);
     app = TestBed.inject(ApplicationRef);
@@ -44,6 +48,46 @@ describe('SeasonRulesEditStore', () => {
     expect(store.busy()).toBeFalse();
     expect(store.rules()?.content).toBe('{"type":"doc"}');
     expect(saved).toHaveBeenCalledTimes(1);
+  });
+
+  it('saves against the version it read, and the next save against the version the last answered', () => {
+    store.save('{"type":"doc"}', () => undefined);
+    const first = http.expectOne('/api/seasons/12/rules');
+    expect(first.request.body).toEqual({ content: '{"type":"doc"}', version: null });
+    first.flush({ ...none, content: '{"type":"doc"}', version: 'v1' });
+
+    store.save('{"type":"doc","x":1}', () => undefined);
+    const second = http.expectOne('/api/seasons/12/rules');
+    expect(second.request.body).toEqual({ content: '{"type":"doc","x":1}', version: 'v1' });
+    second.flush({ ...none, content: '{"type":"doc","x":1}', version: 'v2' });
+  });
+
+  it('refused as a conflict (409), reads what is there and says it changed under the writer; adopting it lets the next save through', async () => {
+    store.save('mine', () => undefined);
+    http.expectOne('/api/seasons/12/rules').flush({ detail: 'Someone else changed these rules.' }, { status: 409, statusText: 'Conflict' });
+    http.expectOne('/api/seasons/12/rules').flush({ ...none, content: 'theirs', version: 'v5' });
+    await app.whenStable();
+
+    expect(store.error()).toBe('Someone else changed these rules.');
+    expect(store.changedUnderIt()).toBeTrue();
+    store.adopt();
+    expect(store.changedUnderIt()).toBeFalse();
+    store.save('mine', () => undefined);
+    expect(http.expectOne('/api/seasons/12/rules').request.body).toEqual({ content: 'mine', version: 'v5' });
+  });
+
+  it("notices another's change that arrives live, and not its own", async () => {
+    jasmine.clock().install();
+    try {
+      watchers.at(-1)!({ topic: 'season:12' });
+      jasmine.clock().tick(10_000);
+    } finally {
+      jasmine.clock().uninstall();
+    }
+    http.expectOne('/api/seasons/12/rules').flush({ ...none, content: 'theirs', version: 'v8' });
+    await app.whenStable();
+
+    expect(store.changedUnderIt()).toBeTrue();
   });
 
   it('saves, then publishes', () => {

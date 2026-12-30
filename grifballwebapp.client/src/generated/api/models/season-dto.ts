@@ -42,6 +42,11 @@ export interface SeasonDto {
    * When the season is announced (Discord events channel); null keeps it unannounced.
    */
   publicAt: string | null;
+
+  /**
+   * Allows CopyRules to replace rules the season already has (published or not) with the copy, a draft. Without it, a season with rules refuses the copy: nothing is replaced by accident.
+   */
+  replaceRules: boolean;
   seasonEnd: string;
   seasonID: number;
   seasonName: string;

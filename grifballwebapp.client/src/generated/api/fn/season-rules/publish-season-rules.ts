@@ -8,15 +8,18 @@ import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
 import { SeasonRulesDto } from '../../models/season-rules-dto';
+import { SeasonRulesVersionRequest } from '../../models/season-rules-version-request';
 
 export interface PublishSeasonRules$Params {
   seasonID: number;
+      body?: SeasonRulesVersionRequest
 }
 
 export function publishSeasonRules(http: HttpClient, rootUrl: string, params: PublishSeasonRules$Params, context?: HttpContext): Observable<StrictHttpResponse<SeasonRulesDto>> {
   const rb = new RequestBuilder(rootUrl, publishSeasonRules.PATH, 'post');
   if (params) {
     rb.path('seasonID', params.seasonID, {});
+    rb.body(params.body, 'application/json');
   }
 
   return http.request(

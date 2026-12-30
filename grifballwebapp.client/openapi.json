@@ -9735,6 +9735,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -9821,6 +9831,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -9898,13 +9918,32 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         },
         "security": [
           {
             "Bearer": []
           }
-        ]
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SeasonRulesVersionRequest"
+              }
+            }
+          }
+        }
       }
     },
     "/seasons/{seasonID}/rules/unpublish": {
@@ -9975,13 +10014,32 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         },
         "security": [
           {
             "Bearer": []
           }
-        ]
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SeasonRulesVersionRequest"
+              }
+            }
+          }
+        }
       }
     },
     "/search": {
@@ -16405,7 +16463,8 @@
       },
       "CopySeasonRulesRequest": {
         "required": [
-          "fromSeasonID"
+          "fromSeasonID",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -16413,6 +16472,12 @@
             "type": "integer",
             "description": "The season whose rules are copied.",
             "format": "int32"
+          },
+          "version": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "The version of this season's own rules that the copy replaces; null when it has none."
           }
         },
         "additionalProperties": false,
@@ -23365,7 +23430,8 @@
       },
       "SaveSeasonRulesRequest": {
         "required": [
-          "content"
+          "content",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -23373,6 +23439,12 @@
             "type": "string",
             "description": "The rich text, a JSON document as SeasonRulesDto.Content.",
             "nullable": true
+          },
+          "version": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "The version the text was written from (SeasonRulesDto.Version); null when there were no rules yet."
           }
         },
         "additionalProperties": false,
@@ -23879,6 +23951,7 @@
           "gameVersionID",
           "leagueID",
           "publicAt",
+          "replaceRules",
           "seasonEnd",
           "seasonID",
           "seasonName",
@@ -23971,6 +24044,10 @@
           "copyRules": {
             "type": "boolean",
             "description": "Also start the season's rules text from SeasonDto.CopyFromSeasonID's: a copy as an unpublished draft, in place of any it has."
+          },
+          "replaceRules": {
+            "type": "boolean",
+            "description": "Allows CopyRules to replace rules the season already has (published or not) with the copy, a draft. Without it, a season with rules refuses the copy: nothing is replaced by accident."
           }
         },
         "additionalProperties": false
@@ -24811,7 +24888,8 @@
           "content",
           "isPublished",
           "publishedAt",
-          "seasonID"
+          "seasonID",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -24833,10 +24911,32 @@
             "description": "When they were published (UTC); null for a draft or none.",
             "format": "date-time",
             "nullable": true
+          },
+          "version": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Which version of the rules this is, for staff to send back with a save: it changes with every change, so a save of an older\nversion is refused (409). Null when the reader sees none."
           }
         },
         "additionalProperties": false,
         "description": "A season's rules as a reader sees them."
+      },
+      "SeasonRulesVersionRequest": {
+        "required": [
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "The version the page showed (SeasonRulesDto.Version)."
+          }
+        },
+        "additionalProperties": false,
+        "description": "What staff publish or unpublish a season's rules at."
       },
       "SeasonSchedulingRulesDto": {
         "required": [

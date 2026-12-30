@@ -22,4 +22,10 @@ export interface SeasonRulesDto {
    */
   publishedAt: string | null;
   seasonID: number;
+
+  /**
+   * Which version of the rules this is, for staff to send back with a save: it changes with every change, so a save of an older
+   * version is refused (409). Null when the reader sees none.
+   */
+  version: string | null;
 }

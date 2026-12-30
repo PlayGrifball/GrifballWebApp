@@ -21,6 +21,16 @@
       }
     </p>
 
+    @if (changedUnderIt()) {
+      <div class="hud-empty hud-empty--error rules-changed" role="alert">
+        <p>Someone else changed these rules while you were writing. Your text is kept below.</p>
+        <div class="hud-actions">
+          <button mat-flat-button type="button" (click)="keepMine()">Keep my text (saving replaces theirs)</button>
+          <button mat-stroked-button type="button" (click)="useTheirs()">Use their version (drops my text)</button>
+        </div>
+      </div>
+    }
+
     @if (otherSeasons().length > 0) {
       <div class="rules-copy">
         <mat-form-field appearance="outline" subscriptSizing="dynamic">
@@ -33,7 +43,7 @@
           </mat-select>
           <mat-hint>A copy: editing it never changes that season's.</mat-hint>
         </mat-form-field>
-        <button mat-stroked-button type="button" [disabled]="busy() || copyFrom() === null" (click)="copy()">Copy</button>
+        <button mat-stroked-button type="button" [disabled]="busy() || changedUnderIt() || copyFrom() === null" (click)="copy()">Copy</button>
       </div>
     }
 
@@ -48,12 +58,12 @@
 
     <div class="hud-actions">
       @if (isPublished()) {
-        <button mat-flat-button type="button" [disabled]="busy() || uploading() || !unsaved()" (click)="save()">Save changes</button>
+        <button mat-flat-button type="button" [disabled]="busy() || changedUnderIt() || uploading() || !unsaved()" (click)="save()">Save changes</button>
         <a mat-stroked-button [routerLink]="['/season', seasonID(), 'rules']">View</a>
-        <button mat-stroked-button type="button" [disabled]="busy()" (click)="unpublish()">Unpublish</button>
+        <button mat-stroked-button type="button" [disabled]="busy() || changedUnderIt()" (click)="unpublish()">Unpublish</button>
       } @else {
-        <button mat-flat-button type="button" [disabled]="busy() || uploading()" (click)="publish()">Publish</button>
-        <button mat-stroked-button type="button" [disabled]="busy() || uploading() || !unsaved()" (click)="save()">Save draft</button>
+        <button mat-flat-button type="button" [disabled]="busy() || changedUnderIt() || uploading()" (click)="publish()">Publish</button>
+        <button mat-stroked-button type="button" [disabled]="busy() || changedUnderIt() || uploading() || !unsaved()" (click)="save()">Save draft</button>
         <a mat-stroked-button [routerLink]="['/season', seasonID(), 'rules']">Preview</a>
       }
     </div>
