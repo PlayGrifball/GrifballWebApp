@@ -14,7 +14,7 @@ const newDraft = (): DraftSettingsDto => ({ draftType: 'Snake', budget: 600, tea
   selector: 'app-draft-settings',
   imports: [FormsModule, MatFormFieldModule, MatInputModule, MatSelectModule],
   templateUrl: './draftSettings.component.html',
-  styles: ':host { display: contents; }',
+  styles: ':host { display: contents; } .hud-field-grid { align-items: start; }',
   providers: [DraftSettingsStore],
   // Its fields are the season form's
   viewProviders: [{ provide: ControlContainer, useExisting: NgForm }],

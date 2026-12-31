@@ -87,12 +87,10 @@ public class RemoveTotalsDummyUsersMigrationTests
         _context.UserRoles.Add(new UserRole { UserId = withRole.Id, RoleId = 3 });
         _context.UserClaims.Add(new UserClaim { UserId = withClaim.Id, ClaimType = "note", ClaimValue = "keep" });
 
-        // The season and its team as that model had them: not how it was drafted, nor when its player joined
+        // The team as that model had it: not when its player joined, nor what was paid for them
         Team team;
         await using (var old = BeforeSeasonSourceLinksContext.On(_context))
         {
-            old.Seasons.Add(season);
-            await old.SaveChangesAsync();
             team = Team.Seed(seasonID: season.SeasonID, teamName: "A");
             team.SeedPlayer(total.Id);
             old.Teams.Add(team);

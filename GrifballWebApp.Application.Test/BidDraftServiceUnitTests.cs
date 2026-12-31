@@ -636,7 +636,7 @@ internal sealed class BidDraftServiceUnitTests : ApplicationDbContextTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(bid, Is.EqualTo("The bidding is over"));
-            Assert.That(reopen, Is.EqualTo(TeamService.DraftOver));
+            Assert.That(reopen, Is.EqualTo(TeamService.DraftOverForGood));
             Assert.That(left, Is.All.Null);
         }
     }

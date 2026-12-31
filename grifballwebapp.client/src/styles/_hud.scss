@@ -293,8 +293,6 @@ a.hud-kicker {
 }
 
 .hud-field-grid {
-  // A field beside one with a longer hint keeps its own height
-  align-items: start;
   gap: 16px 22px;
 
   > mat-form-field { width: 100%; min-width: 0; }
