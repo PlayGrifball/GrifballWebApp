@@ -8,6 +8,7 @@ using GrifballWebApp.Domain.League;
 using GrifballWebApp.Domain.Players;
 using GrifballWebApp.Domain.Shared;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
 
@@ -16,6 +17,7 @@ namespace GrifballWebApp.Application.Test;
 /// <summary>SignupsService against the fake IApplicationDbContext: reading a season's signups and a player's timeslots
 /// (shifted to their time zone), and signing up or changing a signup with each refusal.</summary>
 [TestFixture]
+[FixtureLifeCycle(LifeCycle.InstancePerTestCase)]
 internal sealed class SignupsServiceUnitTests : ApplicationDbContextTests
 {
     private static readonly DateTime Now = new(2026, 6, 1, 12, 0, 0, DateTimeKind.Utc);
@@ -38,6 +40,11 @@ internal sealed class SignupsServiceUnitTests : ApplicationDbContextTests
     private static readonly bool[] OnlyLastChecked = [false, false, true];
 
     private SignupsService _service = null!;
+
+    /// <summary>The clock the rows are stamped by (CreatedAt): before <see cref="Now"/> until a draft is seeded.</summary>
+    private readonly FakeTimeProvider _stamps = new(SignedUpAt);
+
+    protected override IReadOnlyList<IInterceptor> Interceptors => [new AuditInterceptor(Substitute.For<ICurrentUserService>(), _stamps)];
 
     [SetUp]
     public void SetUp()
@@ -1287,7 +1294,7 @@ internal sealed class SignupsServiceUnitTests : ApplicationDbContextTests
         season.LockCaptains(true);
         await SeedLinkedPlayer();
         foreach (var (id, name) in new[] { (RedCaptain, "cap"), (RedPick, "pick"), (Unpicked, "unpicked") })
-            Context.Users.Add(User.Seed(userName: name, displayName: name, id: id));
+            Context.Users.Add(User.Seed(userName: name, displayName: name, id: id, xboxUser: XboxUser.FromXbox(600 + id, name)));
         await Context.SaveChangesAsync();
         var team = Team.Drafted(SeasonID, "Reds", RedCaptain, 1);
         team.Draft(RedPick);
@@ -1299,6 +1306,7 @@ internal sealed class SignupsServiceUnitTests : ApplicationDbContextTests
             Context.SeasonSignups.Add(SeasonSignup.Seed(SeasonID, Unpicked, SignedUpAt));
         await Context.SaveChangesAsync();
         Context.ChangeTracker.Clear();
+        _stamps.SetUtcNow(Now);
     }
 
     private Task<bool> DraftOver() => RosterRules.DraftIsOverAsync(Context, SeasonID, Now);
@@ -1389,6 +1397,68 @@ internal sealed class SignupsServiceUnitTests : ApplicationDbContextTests
         await Captains(locked: true);
 
         Assert.That(await DraftOver(), Is.False, "someone who signed up before it ended has no team");
+    }
+
+    // With a clock that moves on every reading, as the real one does: one reading, after the lock, and a signup time that edits leave alone
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task ALateSignup_LeavesTheDraftOver_ThoughTheClockMovesBetweenReadings(bool byStaff)
+    {
+        await SeedDraft();
+        _stamps.AutoAdvanceAmount = TimeSpan.FromMilliseconds(10);
+        var service = new SignupsService(Context, _stamps, null, _outbox);
+
+        if (byStaff)
+            await service.AddSignupByStaff(Request(OnlySaturdayLate));
+        else
+            await service.UpsertSignup(Request(OnlySaturdayLate));
+        Context.ChangeTracker.Clear();
+
+        Assert.That(await RosterRules.DraftIsOverAsync(Context, SeasonID, Now.AddMinutes(1)), Is.True, "the late signup doesn't count");
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task TheTimeTheDraftWasFoundOver_IsReadAfterTheSeasonsLock(bool byStaff)
+    {
+        await SeedDraft();
+        var locks = Substitute.For<IDatabaseLocks>();
+        locks.LockSeasonRowAsync(SeasonID, Arg.Any<CancellationToken>()).Returns(_ =>
+        {
+            // Another signup's turn went by while this one waited
+            _stamps.Advance(TimeSpan.FromMinutes(1));
+            return Task.CompletedTask;
+        });
+        var service = new SignupsService(Context, _stamps, locks, _outbox);
+
+        if (byStaff)
+            await service.AddSignupByStaff(Request(OnlySaturdayLate));
+        else
+            await service.UpsertSignup(Request(OnlySaturdayLate));
+
+        Assert.That(await DraftEndedAt(), Is.EqualTo(Now.AddMinutes(1)));
+    }
+
+    [Test]
+    public async Task APickWhoEditsTheirSignupAfterTheDraftEnded_StillCounts_WhenTheirPickIsTakenBack()
+    {
+        await SeedDraft();
+        await WithOutbox().UpsertSignup(Request(OnlySaturdayLate));
+        _stamps.Advance(TimeSpan.FromHours(1));
+        var edit = Request(OnlySaturdayLate, "Edited");
+        edit.UserID = RedPick;
+        await new SignupsService(Context, _stamps).UpsertSignup(edit);
+        Context.ChangeTracker.Clear();
+        await Captains(locked: false);
+        var team = await Context.Teams.Include(t => t.TeamPlayers).SingleAsync();
+        team.Undraft(RedPick);
+        await Context.SaveChangesAsync();
+        Context.ChangeTracker.Clear();
+
+        await Captains(locked: true);
+
+        Assert.That(await RosterRules.DraftIsOverAsync(Context, SeasonID, Now.AddHours(2)), Is.False, "they signed up before the draft ended");
     }
 
     [Test]

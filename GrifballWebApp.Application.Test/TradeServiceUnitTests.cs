@@ -39,6 +39,9 @@ internal sealed class TradeServiceUnitTests : ApplicationDbContextTests
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(Now));
     private TradeService _service = null!;
 
+    // The rows are stamped (CreatedAt) by the test's clock, as the app stamps them by its own
+    protected override IReadOnlyList<Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor> Interceptors => [new AuditInterceptor(Substitute.For<ICurrentUserService>(), _time)];
+
     [SetUp]
     public async Task SetUp()
     {
