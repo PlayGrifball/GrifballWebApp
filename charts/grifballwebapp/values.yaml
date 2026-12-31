@@ -151,9 +151,9 @@ backend:
       # QueueChannel: "0"
       # EventsChannel: "0"
       # ReschedulesChannel: "0"
-      # Optional: where trades are offered, answered and decided, a channel only the captains and staff read
-      # (none: they aren't posted, only on the site and by /trade).
-      # TradesChannel: "0"
+      # Optional: where staff approve or reject trades both captains accepted, a channel only commissioners and
+      # sysadmins read (captains get private messages; none: staff decide them on the site and by /trade).
+      # StaffTradesChannel: "0"
       # LogChannel: "0"
       # Optional: where a newly published blog post is announced (none: nothing is).
       # BlogChannel: "0"
