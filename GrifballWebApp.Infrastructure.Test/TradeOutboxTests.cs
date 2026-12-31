@@ -386,9 +386,11 @@ public class TradeOutboxTests : SqliteContextFixture
         await _discord.DidNotReceive().SendMessageAsync(Arg.Any<ulong>(), Arg.Any<MessageProperties>(), Arg.Any<RestRequestProperties>(), Arg.Any<CancellationToken>());
     }
 
-    [TestCase(false)]
-    [TestCase(true)]
-    public async Task ATradeThatGoesWithItsTeam_HasItsPostEnded_OrLeavesADeletedOneBe(bool deleted)
+    /// <summary>A post ended, or one deleted since, or a captain's private message Discord won't let be edited (their messages closed since): done, not retried.</summary>
+    [TestCase(null)]
+    [TestCase(System.Net.HttpStatusCode.NotFound)]
+    [TestCase(System.Net.HttpStatusCode.Forbidden)]
+    public async Task ATradeThatGoesWithItsTeam_HasItsPostEnded_OrLeavesOneItCantEditBe(System.Net.HttpStatusCode? refused)
     {
         var trade = await Offered();
         trade.PostedAs(Trades, PostID);
@@ -396,15 +398,36 @@ public class TradeOutboxTests : SqliteContextFixture
         await _posts.Handle(new TradeRemoved(trade), [], CancellationToken.None);
         Context.Trades.Remove(trade);
         await Context.SaveChangesAsync();
-        var queued = await Context.Outbox.AsNoTracking().SingleAsync();
-        if (deleted)
+        var queued = await Context.Outbox.AsNoTracking().SingleAsync(m => m.Kind == TradeOutbox.Close);
+        if (refused is { } status)
             _discord.ModifyMessageAsync(Trades, PostID, Arg.Any<Action<IDiscordMessageOptions>>(), Arg.Any<RestRequestProperties>(), Arg.Any<CancellationToken>())
-                .ThrowsAsync(new RestException(System.Net.HttpStatusCode.NotFound, "Not Found", new RestError(10008, "Unknown Message", null)));
+                .ThrowsAsync(new RestException(status, status.ToString(), new RestError(status is System.Net.HttpStatusCode.NotFound ? 10008 : 50007, "Refused", null)));
 
         var outcome = await new TradeCloseHandler(_discord).HandleAsync(queued, Context, CancellationToken.None);
 
         Assert.That(outcome, Is.EqualTo(OutboxOutcome.Done));
         await _discord.Received(1).ModifyMessageAsync(Trades, PostID, Arg.Any<Action<IDiscordMessageOptions>>(), Arg.Any<RestRequestProperties>(), Arg.Any<CancellationToken>());
+    }
+
+    /// <summary>A team no more: the captains of its open trades hear of each, as they do whatever else becomes of it.</summary>
+    [TestCase(false, "offerer")]
+    [TestCase(true, "offerer answerer")]
+    public async Task ATradeCalledOff_AsATeamIsNoMore_IsToldToItsCaptains(bool accepted, string told)
+    {
+        var trade = await Offered();
+        if (accepted)
+            trade.Answer(true, CaptainOf(_blues), _season);
+        trade.Remove();
+
+        await _posts.Handle(new TradeRemoved(trade), [], CancellationToken.None);
+
+        var names = new Dictionary<int, string> { [CaptainOf(_reds)] = "offerer", [CaptainOf(_blues)] = "answerer" };
+        var messages = await Messages();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(string.Join(' ', messages.Select(m => m.To is int to ? names[to] : "staff")), Is.EqualTo(told));
+            Assert.That(messages.Select(m => m.Content), Has.All.EndWith("called off, as one of its teams is no more."));
+        }
     }
 
     [Test]
