@@ -19,7 +19,7 @@ public static class RosterRules
     /// are its sheets' (<see cref="DraftEnd.Archive"/>). Over for good once a game is reported or a roster was changed (staff added a player, a trade,
     /// someone left a team): those aren't the draft board's to take back, so it stays over whoever signs up or leaves later
     /// (<see cref="DraftEnd.ForGood"/>). Over by <see cref="Season.DraftOverAt"/> alone, staff unlock the captains to reopen it
-    /// (<see cref="DraftEnd.Reopenable"/>), and a late signup turns it back on. The season's start doesn't end it.
+    /// (<see cref="DraftEnd.Reopenable"/>); a late signup doesn't turn it back on (<see cref="Season.DraftEndedAt"/>). The season's start doesn't end it.
     /// </summary>
     public static async Task<DraftEnd> DraftEndAsync(IApplicationDbContext context, int seasonID, DateTime now, CancellationToken ct = default)
     {

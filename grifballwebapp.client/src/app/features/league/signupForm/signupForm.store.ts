@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import type { SignupBodyDto, SignupResponseDto } from '@api/models';
+import type { SignupBodyDto, SignupResponseDto, SignupStatusDto } from '@api/models';
 import { HomeService } from '@api/services/home.service';
 import { SeasonService } from '@api/services/season.service';
 import { SignupsService } from '@api/services/signups.service';
@@ -50,6 +50,9 @@ export class SignupFormStore {
   /** The signup and its timeslots are in (or failed to load). */
   private readonly _loaded = signal(false);
   readonly loaded = this._loaded.asReadonly();
+  /** Whether staff withdrew the player and chose that they can't sign up again this season, and why (the reason is theirs alone to see); none until known. */
+  private readonly _status = signal<SignupStatusDto | null>(null);
+  readonly status = this._status.asReadonly();
 
   constructor() {
     effect(() => {
@@ -79,6 +82,8 @@ export class SignupFormStore {
       this._loaded.set(true);
       return;
     }
+    this._status.set(null);
+    this.signups.getSignupStatus({ seasonID }).pipe(whileCurrent(seasonID, this.seasonID.value)).subscribe({ next: status => this._status.set(status), error: () => {} });
     this.loadSeasonInfo(seasonID);
     const offset = this.availabilityService.getDif();
     // 204 before the user signs up (not a 404: the season takes signups, this user has none yet).

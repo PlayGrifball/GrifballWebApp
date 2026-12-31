@@ -10,6 +10,7 @@ using GrifballWebApp.Application.MatchPlanner;
 using GrifballWebApp.Application.Reschedule;
 using GrifballWebApp.Application.Scheduler;
 using GrifballWebApp.Application.SeasonMatchPage;
+using GrifballWebApp.Application.Signups;
 using GrifballWebApp.Application.Teams;
 using GrifballWebApp.Domain.Archive;
 using GrifballWebApp.Infrastructure.Jobs;
@@ -18,6 +19,7 @@ using Quartz;
 using DiscordInterfaces;
 using GrifballWebApp.Infrastructure.Discord;
 using GrifballWebApp.Server.Extensions;
+using GrifballWebApp.Server.Signups;
 using CheckboxProperties = NetCord.Rest.CheckboxProperties;
 using InteractionCallback = NetCord.Rest.InteractionCallback;
 using LabelProperties = NetCord.Rest.LabelProperties;
@@ -83,11 +85,12 @@ public class AdminCommandsHandler
     private readonly GamertagClaimService _claims;
     private readonly IDataPullService _dataPull;
     private readonly UrlService _urls;
+    private readonly SignupsService _signups;
 
     public AdminCommandsHandler(DiscordCaller caller, CommandLookups lookups, RescheduleService reschedules, CommissionerDashboardService dashboard,
         SeasonMatchService seasonMatches,
         MatchPlannerService matchPlanner, IBracketService brackets, TeamService teams, ScheduleRecommendations recommendations,
-        IScheduleRecommendationRuns runs, JobsService jobs, GamertagClaimService claims, IDataPullService dataPull, UrlService urls)
+        IScheduleRecommendationRuns runs, JobsService jobs, GamertagClaimService claims, IDataPullService dataPull, UrlService urls, SignupsService signups)
     {
         _caller = caller;
         _lookups = lookups;
@@ -103,6 +106,7 @@ public class AdminCommandsHandler
         _claims = claims;
         _dataPull = dataPull;
         _urls = urls;
+        _signups = signups;
     }
 
     /// <summary>The reply deferred ephemerally, then the caller when they have one of <paramref name="roles"/>; null otherwise, told why.</summary>
@@ -711,4 +715,140 @@ public class AdminCommandsHandler
     /// <summary>The rejection modal's answer: rejected as the command rejects, an empty reason meaning none.</summary>
     public Task SaveRejection(IDiscordModalInteractionContext context, int claimID)
         => DecideClaim(context, claimID, approve: false, ModalAnswers.Text(context.Components, ReasonInput) ?? "");
+
+    // Signups: staff add, correct and withdraw a player's, as the season's Signups page does
+
+    public const string NoSuchPlayer = "I found no player with a gamertag for that: pick one from the list.";
+
+    /// <summary><c>/admin signup add</c>: the signup form for the player, empty, as the first response.</summary>
+    public Task SignupAdd(IDiscordInteractionContext context, string? season, string player) => OpenSignupModal(context, season, player, adding: true);
+
+    /// <summary><c>/admin signup edit</c>: the signup form for the player, filled in with their signup, as the first response.</summary>
+    public Task SignupEdit(IDiscordInteractionContext context, string? season, string player) => OpenSignupModal(context, season, player, adding: false);
+
+    private async Task OpenSignupModal(IDiscordInteractionContext context, string? season, string player, bool adding)
+    {
+        if (await _caller.RequireBeforeResponding(context, DiscordCaller.Roles.Staff) is null)
+            return;
+        if (await _lookups.Season(season, SeasonPurpose.Upcoming, SeasonViewer.Staff) is not int seasonID)
+        {
+            await context.EphemeralResponse(CommandLookups.NoSuchSeason);
+            return;
+        }
+        if (await _lookups.Player(player) is not int userID)
+        {
+            await context.EphemeralResponse(NoSuchPlayer);
+            return;
+        }
+        if (await _signups.IsImported(seasonID))
+        {
+            await context.EphemeralResponse(SignupsService.ImportedSeason);
+            return;
+        }
+        var hasSignup = await _signups.HasSignup(seasonID, userID);
+        if (adding && hasSignup)
+        {
+            await context.EphemeralResponse("That player is already signed up for this season: /admin signup edit corrects their signup.");
+            return;
+        }
+        if (!adding && !hasSignup)
+        {
+            await context.EphemeralResponse("That player has no signup for this season: /admin signup add adds one.");
+            return;
+        }
+
+        // The form is staff's own view of the signup, a time the season no longer offers included
+        var signup = await _signups.GetSignupForStaff(seasonID, userID, 0);
+        var modal = SignupButtonHandler.BuildModal(
+            DiscordModalsContants.StaffSignupWithParams(adding ? DiscordModalsContants.StaffSignupAdd : DiscordModalsContants.StaffSignupEdit, seasonID, userID),
+            ModalTitle(adding ? "Add signup" : "Correct signup", signup.PersonName, await _signups.SeasonName(seasonID)), signup, signup.Timeslots);
+        await context.Interaction.SendResponseAsync(InteractionCallback.Modal(modal));
+    }
+
+    /// <summary>Discord's limit on a modal's title.</summary>
+    private const int ModalTitleLimit = 45;
+
+    /// <summary>
+    /// "Add signup: Ana, Winter League 2027": whose and for which season, the room shared by what each needs. A season that must be
+    /// cut keeps its end (the year), a player's name its start.
+    /// </summary>
+    private static string ModalTitle(string what, string? player, string? season)
+    {
+        player ??= "";
+        season ??= "";
+        var room = ModalTitleLimit - what.Length - ": ".Length - ", ".Length;
+        if (player.Length + season.Length > room)
+        {
+            // The player keeps what the season leaves, or half the room, whichever is more
+            var playerRoom = Math.Min(player.Length, Math.Max(room / 2, room - season.Length));
+            player = player.Length <= playerRoom ? player : player[..(playerRoom - 1)] + "…";
+            var seasonRoom = room - player.Length;
+            season = season.Length <= seasonRoom ? season : "…" + season[^(seasonRoom - 1)..];
+        }
+        return $"{what}: {player}, {season}";
+    }
+
+    /// <summary>The signup form's answer: the signup added or corrected as the site's form does it. The times the form showed become what was ticked; the player's others stay.</summary>
+    public async Task SaveSignup(IDiscordModalInteractionContext context, int seasonID, int userID, bool adding)
+    {
+        if (await Staff(context, DiscordCaller.Roles.Staff) is null)
+            return;
+        var form = SignupButtonHandler.SubmittedForm.Read(context.Components);
+        var current = await _signups.GetSignupForStaff(seasonID, userID, 0);
+        SignupButtonHandler.ApplyTicks(current.Timeslots, form);
+        var request = new SignupRequestDto
+        {
+            SeasonID = seasonID,
+            UserID = userID,
+            TeamName = form.TeamName,
+            WillCaptain = form.WillCaptain,
+            RequiresAssistanceDrafting = form.DraftHelp,
+            Timeslots = current.Timeslots,
+        };
+        var block = adding ? await _signups.GetBlock(seasonID, userID) : new SignupStatusDto();
+        var notice = adding ? await _signups.AddSignupByStaff(request) : await _signups.ChangeSignupByStaff(request);
+        var lifted = PlayerNotices.BlockLifted(block, forDiscord: true) is { Length: > 0 } liftedNote ? " " + liftedNote : "";
+        var draftHelp = form.DraftHelp && !form.WillCaptain ? " Draft help is only for captains, so it is off." : "";
+        var more = current.Timeslots.Length > SignupButtonHandler.MaxTimeslotGroups * SignupButtonHandler.TimeslotsPerGroup
+            ? $" This season has more times than fit here: set them on {"the season's Signups page".LinkMarkdown(_urls.Page($"season/{seasonID}/signups"))}."
+            : "";
+        await context.Reply($"{current.PersonName}'s signup for {await _signups.SeasonName(seasonID)} is {(adding ? "added" : "saved")}.{draftHelp}{more}{lifted}{Said(notice)}");
+    }
+
+    /// <summary>
+    /// <c>/admin signup withdraw</c>: the player's signup withdrawn, refused with the reason for a player on a team. <paramref name="canSignUpAgain"/>
+    /// false (the default) is the choice that they can't sign up again this season. The reply says whether the player was told.
+    /// </summary>
+    public async Task SignupWithdraw(IDiscordInteractionContext context, string? season, string player, bool canSignUpAgain = false, string? reason = null)
+    {
+        if (await Staff(context, DiscordCaller.Roles.Staff) is null || await _lookups.SeasonFor(context, season, SeasonPurpose.Upcoming, SeasonViewer.Staff) is not int seasonID)
+            return;
+        if (await _lookups.Player(player) is not int userID)
+        {
+            await context.Reply(NoSuchPlayer);
+            return;
+        }
+        var name = (await _signups.GetSignupForStaff(seasonID, userID, 0)).PersonName;
+        var notice = await _signups.WithdrawSignupByStaff(seasonID, userID, canSignUpAgain, reason);
+        var choice = canSignUpAgain ? "They can sign up again." : "They can't sign up again this season: /admin signup allow lets them.";
+        await context.Reply($"{name}'s signup for {await _signups.SeasonName(seasonID)} is withdrawn. {choice}{Said(notice)}");
+    }
+
+    /// <summary><c>/admin signup allow</c>: a withdrawal that said the player can't sign up again is lifted, with no signup added.</summary>
+    public async Task SignupAllow(IDiscordInteractionContext context, string? season, string player)
+    {
+        if (await Staff(context, DiscordCaller.Roles.Staff) is null || await _lookups.SeasonFor(context, season, SeasonPurpose.Upcoming, SeasonViewer.Staff) is not int seasonID)
+            return;
+        if (await _lookups.Player(player) is not int userID)
+        {
+            await context.Reply(NoSuchPlayer);
+            return;
+        }
+        var name = (await _signups.GetSignupForStaff(seasonID, userID, 0)).PersonName;
+        var notice = await _signups.AllowSignupAgain(seasonID, userID);
+        await context.Reply($"{name} can sign up for {await _signups.SeasonName(seasonID)} again.{Said(notice)}");
+    }
+
+    /// <summary>What staff are told about the message to the player, after a space; nothing when there is none to tell.</summary>
+    private static string Said(PlayerNotice notice) => PlayerNotices.Say(notice) is { Length: > 0 } said ? " " + said : "";
 }

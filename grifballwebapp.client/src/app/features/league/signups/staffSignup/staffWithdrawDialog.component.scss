@@ -1,0 +1,30 @@
+:host {
+  display: block;
+}
+
+.swd-content {
+  min-width: min(100%, 360px);
+}
+
+.swd-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.swd-choice {
+  display: block;
+  font-weight: 700;
+  color: var(--hud-heading);
+}
+
+.swd-hint {
+  display: block;
+  font-size: 15px;
+  color: var(--hud-muted);
+}
+
+// The outlined field's label floats above its border: room for it, so it does not run into the last choice's hint
+.swd-reason {
+  margin-top: 28px;
+}

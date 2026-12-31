@@ -7,6 +7,7 @@ using GrifballWebApp.Application.MatchDetails;
 using GrifballWebApp.Application.Profile;
 using GrifballWebApp.Application.Queries;
 using GrifballWebApp.Application.SeasonMatchPage;
+using GrifballWebApp.Application.Signups;
 using GrifballWebApp.Application.Seasons;
 using GrifballWebApp.Application.StatFlags;
 using GrifballWebApp.Application.Stats;
@@ -827,26 +828,63 @@ public class RosterHistoryTests
         Assert.That(teamName, Is.Not.Null);
     }
 
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task ALateSignup_OnARealDatabase_WithAClockThatMoves_LeavesTheDraftOver(bool byStaff)
+    {
+        var (draft, _, time, waiting, captain, commissioner) = await TheDraftIsOn();
+        var early = time.GetUtcNow().UtcDateTime;
+        await draft.AddPlayerToTeam(new AddPlayerToTeamRequestDto { SeasonID = SeasonID, CaptainID = captain, PersonID = waiting.Id }, commissioner);
+        var late = await _context.AddUser("late", gamertag: "LateOne");
+        var season = await _context.Seasons.SingleAsync(s => s.SeasonID == SeasonID);
+        season.WithDates(signupsOpen: early.AddDays(-30), signupsClose: early.AddDays(5), draftStart: early.AddDays(-1), seasonStart: early.AddDays(10), seasonEnd: early.AddDays(60));
+        await _context.SaveChangesAsync();
+        time.AutoAdvanceAmount = TimeSpan.FromMilliseconds(10);
+
+        await using (var stamped = Stamped(time))
+        {
+            var signups = new SignupsService(stamped, time, new ContextDatabaseLocks(stamped));
+            var request = new SignupRequestDto { SeasonID = SeasonID, UserID = late.Id };
+            if (byStaff)
+                await signups.AddSignupByStaff(request);
+            else
+                await signups.UpsertSignup(request);
+        }
+        _context.ChangeTracker.Clear();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await DraftIsOver(early.AddMinutes(1)), Is.True, "the late signup doesn't count");
+            Assert.That(await RosterRules.OpenToStaffAsync(_context, [SeasonID], early.AddMinutes(1)), Is.EqualTo(new[] { SeasonID }));
+        }
+    }
+
+    /// <summary>A context on the test's database that stamps its rows (CreatedAt) by <paramref name="time"/>, as the app's does by its clock.</summary>
+    private GrifballContext Stamped(TimeProvider time)
+        => new(TestDatabase.Options(_context.Database.GetConnectionString()!).AddInterceptors(new AuditInterceptor(Substitute.For<ICurrentUserService>(), time)).Options);
+
     [Test]
-    public async Task ALateSignup_AfterTheLastPick_MayBeDraftedOnTheBoard_BeforeTheSeasonStartsAndAnyRosterChange()
+    public async Task ALateSignup_AfterTheLastPick_LeavesTheDraftOver_AndStaffPutThemOnATeamWithChangeRoster()
     {
         var (draft, staff, time, waiting, captain, commissioner) = await TheDraftIsOn();
         var early = time.GetUtcNow().UtcDateTime;
         await draft.AddPlayerToTeam(new AddPlayerToTeamRequestDto { SeasonID = SeasonID, CaptainID = captain, PersonID = waiting.Id }, commissioner);
-        var late = await _context.AddUser("late");
-        _context.SeasonSignups.Add(SeasonSignup.Seed(SeasonID, late.Id, timestamp: new DateTime(2024, 12, 2)));
-        await _context.SaveChangesAsync();
-        var newcomer = await _context.AddUser("newcomer");
+        var late = await _context.AddUser("late", gamertag: "LateOne");
 
+        await using (var stamped = Stamped(time))
+            await new SignupsService(stamped, time, new ContextDatabaseLocks(stamped)).AddSignupByStaff(new SignupRequestDto { SeasonID = SeasonID, UserID = late.Id });
+        _context.ChangeTracker.Clear();
         var over = await DraftIsOver(early);
-        var staffRefused = await Assert.ThrowsAsync<TeamServiceException>(() => staff.AddAsync(Home, newcomer.Id));
-        await draft.AddPlayerToTeam(new AddPlayerToTeamRequestDto { SeasonID = SeasonID, CaptainID = captain, PersonID = late.Id }, commissioner);
+        var boardRefused = await Assert.ThrowsAsync<TeamServiceException>(() => draft.AddPlayerToTeam(new AddPlayerToTeamRequestDto { SeasonID = SeasonID, CaptainID = captain, PersonID = late.Id }, commissioner));
+        var trades = await RosterRules.OpenToStaffAsync(_context, [SeasonID], early);
+        await staff.AddAsync(Home, late.Id);
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(over, Is.False, "The draft is back on: the board is the one place that works");
-            Assert.That(staffRefused!.Message, Does.StartWith("The draft isn't over yet"));
-            Assert.That(await DraftIsOver(early), Is.True, "And over again once they are picked");
+            Assert.That(over, Is.True, "a finished draft stays over");
+            Assert.That(boardRefused!.Message, Is.EqualTo(TeamService.DraftOver));
+            Assert.That(trades, Is.EqualTo(new[] { SeasonID }), "the several-seasons query trades use says the same");
+            Assert.That(await _context.Teams.AnyAsync(t => t.TeamID == Home && t.TeamPlayers.Any(p => p.UserID == late.Id)), Is.True);
         }
     }
 

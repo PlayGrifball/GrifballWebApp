@@ -69,6 +69,7 @@ public class SignupButtonHandler
         {
             SeasonID = seasonId,
             UserID = userId,
+            BuiltFromNoSignup = true,
         };
         try
         {
@@ -77,6 +78,11 @@ public class SignupButtonHandler
         catch (SignupsClosedException)
         {
             await discordContext.EphemeralResponse(SignupsClosed);
+            return;
+        }
+        catch (SignupWithdrawnByStaffException refused)
+        {
+            await discordContext.EphemeralResponse(refused.ForDiscord());
             return;
         }
 
@@ -96,7 +102,7 @@ public class SignupButtonHandler
 
     /// <summary>
     /// Opens the signup modal, filled in with the player's signup as it is: team name, captain and draft help, and the
-    /// times they can play (UTC). While signups are closed it says so instead.
+    /// times they can play (league time, US Eastern). While signups are closed it says so instead.
     /// </summary>
     public async Task OpenSignupDetails(IDiscordButtonInteractionContext discordContext, int seasonId)
     {
@@ -115,19 +121,26 @@ public class SignupButtonHandler
             return;
         }
 
+        if (await _signupsService.GetSignupStatus(seasonId, userId) is { CannotSignUpAgain: true } status)
+        {
+            await context.EphemeralResponse(new SignupWithdrawnByStaffException(status.Reason).ForDiscord());
+            return;
+        }
+
         var signup = await _context.SeasonSignups
             .Where(Domain.League.SeasonSignup.Of(seasonId, userId))
             .Select(x => new SignupResponseDto { TeamName = x.TeamName, WillCaptain = x.WillCaptain, RequiresAssistanceDrafting = x.RequiresAssistanceDrafting })
             .AsNoTracking()
             .FirstOrDefaultAsync();
         var timeslots = await _signupsService.GetTimeslots(seasonId, 0, userId);
-        await context.Interaction.SendResponseAsync(InteractionCallback.Modal(BuildModal(seasonId, signup, timeslots)));
+        await context.Interaction.SendResponseAsync(InteractionCallback.Modal(BuildModal(DiscordModalsContants.SignupWithParams(seasonId), "Season signup", signup, timeslots)));
     }
 
-    public static ModalProperties BuildModal(int seasonId, SignupResponseDto? signup, IEnumerable<TimeslotDto> timeslots)
+    /// <summary>The signup form: the player's own (the signup modal) and staff's for a player (<c>/admin signup</c>) share its fields and timeslot boxes.</summary>
+    public static ModalProperties BuildModal(string modalId, string title, SignupResponseDto? signup, IEnumerable<TimeslotDto> timeslots)
     {
         var teamName = signup?.TeamName;
-        var modal = new ModalProperties(DiscordModalsContants.SignupWithParams(seasonId), "Season signup")
+        var modal = new ModalProperties(modalId, title)
         {
             new LabelProperties("Team name (if you captain)", new TextInputProperties(TeamNameInput, TextInputStyle.Short)
             {
@@ -150,7 +163,7 @@ public class SignupButtonHandler
         var groups = InWeekOrder(timeslots).Take(MaxTimeslotGroups * TimeslotsPerGroup).Chunk(TimeslotsPerGroup).ToList();
         for (var i = 0; i < groups.Count; i++)
         {
-            var label = groups.Count == 1 ? "Times you can play (UTC)" : $"Times you can play (UTC) {i + 1}/{groups.Count}";
+            var label = groups.Count == 1 ? "Times you can play (US Eastern)" : $"Times you can play (US Eastern) {i + 1}/{groups.Count}";
             var customId = TimesInputPrefix + string.Join(',', groups[i].Select(t => t.OptionID));
             modal.Add(new LabelProperties(label, new CheckboxGroupProperties(customId,
                 groups[i].Select(t => new CheckboxGroupOptionProperties(TimeLabel(t), t.OptionID.ToString()) { Default = t.IsChecked }).ToList())
@@ -162,10 +175,17 @@ public class SignupButtonHandler
         return modal;
     }
 
+    /// <summary>The timeslots after the form: the ones it showed are as ticked, the rest as they were.</summary>
+    internal static void ApplyTicks(IEnumerable<TimeslotDto> timeslots, SubmittedForm form)
+    {
+        foreach (var slot in timeslots.Where(t => form.Shown.Contains(t.OptionID)))
+            slot.IsChecked = form.Ticked.Contains(slot.OptionID);
+    }
+
     private static IOrderedEnumerable<TimeslotDto> InWeekOrder(IEnumerable<TimeslotDto> timeslots)
         => timeslots.OrderBy(t => ((int)t.DayOfWeek + 6) % 7).ThenBy(t => t.Time);
 
-    private static string TimeLabel(TimeslotDto timeslot) => $"{timeslot.DayOfWeek.ToString()[..3]} {timeslot.Time:HH\\:mm}";
+    private static string TimeLabel(TimeslotDto timeslot) => $"{timeslot.DayOfWeek.ToString()[..3]} {timeslot.Time:HH\\:mm}" + (timeslot.NoLongerOffered == true ? " (no longer offered)" : "");
 
     /// <summary>
     /// Saves what the signup modal sent. The times it showed become what was ticked; the player's other times keep their
@@ -178,8 +198,7 @@ public class SignupButtonHandler
 
         var form = SubmittedForm.Read(context.Components);
         var timeslots = await _signupsService.GetTimeslots(seasonId, 0, userId);
-        foreach (var slot in timeslots.Where(t => form.Shown.Contains(t.OptionID)))
-            slot.IsChecked = form.Ticked.Contains(slot.OptionID);
+        ApplyTicks(timeslots, form);
         var offered = timeslots.Select(t => t.OptionID).ToHashSet();
         var chosen = await _context.SeasonSignups
             .Where(Domain.League.SeasonSignup.Of(seasonId, userId))
@@ -204,6 +223,11 @@ public class SignupButtonHandler
             await context.Reply(SignupsClosed);
             return;
         }
+        catch (SignupWithdrawnByStaffException refused)
+        {
+            await context.Reply(refused.ForDiscord());
+            return;
+        }
 
         await context.Reply(SavedReply(seasonId, timeslots, form));
     }
@@ -211,7 +235,7 @@ public class SignupButtonHandler
     private string SavedReply(int seasonId, TimeslotDto[] timeslots, SubmittedForm form)
     {
         var picked = InWeekOrder(timeslots).Where(t => t.IsChecked).Select(TimeLabel).ToList();
-        var summary = picked.Count > 0 ? $"Times (UTC): {string.Join(", ", picked)}." : "No times set yet.";
+        var summary = picked.Count > 0 ? $"Times (US Eastern): {string.Join(", ", picked)}." : "No times set yet.";
         var more = timeslots.Length > MaxTimeslotGroups * TimeslotsPerGroup
             ? $" This season has more times than fit here: set them {"on the signup form".LinkMarkdown(_urlService.SignupForm(seasonId))}."
             : "";
@@ -220,7 +244,7 @@ public class SignupButtonHandler
     }
 
     /// <summary>The signup modal's answers. Time IDs that aren't numbers are left out: only the modal's own IDs count.</summary>
-    private sealed record SubmittedForm(string? TeamName, bool WillCaptain, bool DraftHelp, HashSet<int> Shown, HashSet<int> Ticked)
+    internal sealed record SubmittedForm(string? TeamName, bool WillCaptain, bool DraftHelp, HashSet<int> Shown, HashSet<int> Ticked)
     {
         public static SubmittedForm Read(IEnumerable<IModalComponent> components)
         {

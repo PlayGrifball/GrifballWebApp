@@ -82,7 +82,7 @@ public class CommandReviewFindingsTests
         new SeasonMatchService(_context, Substitute.For<IDataPullService>(), _brackets, new ChampionshipService(_context)), new MatchPlannerService(_context), _brackets,
         new TeamService(_context, new ContextDatabaseLocks(_context)),
         new ScheduleRecommendations(_context, TimeProvider.System), runs: null!, jobs: null!, new GamertagClaimService(_context, new UserMergeService(_context, Substitute.For<ICurrentUserService>())),
-        Substitute.For<IDataPullService>(), _urls);
+        Substitute.For<IDataPullService>(), _urls, new GrifballWebApp.Application.Signups.SignupsService(_context));
 
     private PersonalCommandsHandler Personal()
     {

@@ -169,7 +169,7 @@ const bracket: ViewerDataDto = {
 const days: DayOfWeek[] = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const times = ['18:00:00', '19:00:00', '20:00:00', '21:00:00', '22:00:00'];
 const timeslots = days.flatMap((dayOfWeek, d) => times.map((time, t) =>
-  ({ optionID: d * times.length + t + 1, dayOfWeek, time, isChecked: (d * times.length + t + 1) % 3 === 0 })));
+  ({ optionID: d * times.length + t + 1, dayOfWeek, time, isChecked: (d * times.length + t + 1) % 3 === 0, noLongerOffered: null })));
 
 const players = ['MasterChief117', 'Plasma Pete', 'Banshee Bri', 'Warthog Wes', 'Needler Nan', 'Caboose42'];
 const letters = ['S', 'A+', 'A', 'B+', 'B', 'C', 'D'];
@@ -1112,9 +1112,21 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
     '/api/me/external-logins': answer('getMyExternalLogins', { hasPassword: true, logins: [{ loginProvider: 'Discord', providerKey: '81234567890123456', providerDisplayName: 'Discord', isMain: true, canBeMain: false }], providers: [{ name: 'Discord', displayName: 'Discord' }] }),
     '/api/me/xbox-verification': answer('getMyXboxVerification', { offered: true, discordOffered: true, gamertag: null }),
     '/api/seasons/13/signups/mine': answer('getSignup', null),
+    '/api/seasons/13/signups/mine/status': answer('getSignupStatus', { cannotSignUpAgain: false, reason: null }),
     '/api/seasons/13/signups/mine/timeslots': answer('getTimeslots', timeslots),
     '/api/seasons/12/signups': answer('getSignups', players.map((personName, i) => ({ seasonID: 12, userID: i, personName, timestamp: `2026-10-2${i}T18:0${i}:00Z`,
               teamName: i % 3 === 0 ? `${personName}'s Crew` : null, willCaptain: i % 3 === 0, requiresAssistanceDrafting: i === 3, region: null, timeslots: [] }))),
+    // Staff's form for a player's signup (the Signups page): a signup as it is, or a blank one for a player with none yet
+    ...Object.fromEntries([...players.keys(), 117].map(userID => [`/api/seasons/12/signups/${userID}`, answer('getSignupForStaff', {
+      seasonID: 12, userID, personName: userID === 117 ? 'MasterChief117' : players[userID], timestamp: userID === 117 ? '2026-10-29T18:00:00Z' : `2026-10-2${userID}T18:0${userID}:00Z`,
+      teamName: userID !== 117 && userID % 3 === 0 ? `${players[userID]}'s Crew` : null, willCaptain: userID !== 117 && userID % 3 === 0, requiresAssistanceDrafting: userID === 3, region: null,
+      timeslots: timeslots.map(t => ({ ...t, isChecked: userID !== 117 && t.isChecked })),
+    })])),
+    ...Object.fromEntries([...players.keys(), 117].flatMap(userID => ([['add', 'addSignupByStaff'], ['change', 'changeSignupByStaff'], ['withdraw', 'withdrawSignupByStaff']] as const)
+      .map(([action, operation]) => [`/api/seasons/12/signups/${userID}/${action}`, answer(operation, { playerNotice: '' })]))),
+    // Staff's list of who can't sign up again (the Signups page): one player, with the reason staff gave
+    '/api/seasons/12/signups/withdrawn': answer('getWithdrawals', [{ userID: 4, personName: 'Needler Nan', timestamp: '2026-10-25T18:00:00Z', reason: 'No show to the first two games' }]),
+    ...Object.fromEntries([...players.keys(), 117].map(userID => [`/api/seasons/12/signups/${userID}/allow`, answer('allowSignupByStaff', { playerNotice: '' })])),
     '/api/seasons/12/grades': answer('getGrades', { totals: [], perMinutes: [], letters: players.slice(0, 5).map((p, i) => grades(i, p)) }),
     '/api/seasons/settings': answer('getSeasons', [12, 13, 11].map(season)),
     '/api/seasons/12/settings': answer('getSeason', season(12)),

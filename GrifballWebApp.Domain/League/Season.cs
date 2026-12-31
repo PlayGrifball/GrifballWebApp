@@ -258,6 +258,19 @@ public class Season : AuditableEntity
             throw new InvalidOperationException($"Season {SeasonID} ({SeasonName}) was imported from the historical archive: only the import changes it");
     }
 
+    /// <summary>
+    /// When the draft was found over as someone signed up, if it ever was; null otherwise (every season that had no late signup to a finished draft
+    /// reads by <see cref="DraftOverAt"/>'s other conditions alone). Signups made from then on (by when their row was made, which a change leaves alone: the
+    /// signup's own time moves when the player changes it) don't count towards it: they can't reopen it.
+    /// </summary>
+    public DateTime? DraftEndedAt { get; private set; }
+
+    /// <summary>
+    /// The draft is over as someone signs up at <paramref name="now"/> (<see cref="DraftOverAt"/>): remembered, the first time only, so this signup
+    /// and later ones leave it over. Staff unlocking the captains still reopens it to fix a pick; only those signed up before count then.
+    /// </summary>
+    public void RememberDraftEnded(DateTime now) => DraftEndedAt ??= now;
+
     /// <summary>Locks the season's captains (the draft is on) or unlocks them.</summary>
     public void LockCaptains(bool locked)
     {
@@ -575,11 +588,13 @@ public class Season : AuditableEntity
     /// Sets the season's dates, as a commissioner schedules or reschedules it; refused, the dates left as they were, when
     /// the season was imported from the historical archive (<see cref="SeasonScheduleResult.Imported"/>: its spreadsheets
     /// date it, <see cref="ScheduleArchived"/>) or when their order can't happen (<see cref="SeasonScheduleResult"/>):
-    /// signups that close before they open, a draft after the season starts, a season that ends before it starts. Equal
+    /// signups that close before they open or after the draft starts, a draft after the season starts, a season that ends before it starts. Equal
     /// dates are fine: a window that ends as it begins is never open.
     /// </summary>
     public SeasonScheduleResult Schedule(DateTime signupsOpen, DateTime signupsClose, DateTime draftStart, DateTime seasonStart, DateTime seasonEnd)
         => IsImported ? SeasonScheduleResult.Imported
+        // Signups close by the draft's start (staff add late players). A rule of saving the dates: seasons saved before it keep theirs
+        : signupsClose >= signupsOpen && signupsClose > draftStart ? SeasonScheduleResult.SignupsCloseAfterDraftStart
         : ScheduleInOrder(signupsOpen, signupsClose, draftStart, seasonStart, seasonEnd);
 
     /// <summary>
@@ -658,8 +673,8 @@ public class Season : AuditableEntity
     /// <summary>
     /// Where the season is in its life at <paramref name="now"/>: the latest of its dates that has passed decides. Each
     /// phase runs from its date up to the next one, not including it, so a season has ended at its <see cref="SeasonEnd"/>
-    /// exactly. Late signups can be open while the draft is or the season runs, and signups can open after the draft has
-    /// started: the phase is then the later one (the draft has started: drafting), and <see cref="SignupsAreOpenAt"/> says
+    /// exactly. In a season saved before signups had to close by the draft's start, late signups can be open while the draft is or the
+    /// season runs: the phase is then the later one (the draft has started: drafting), and <see cref="SignupsAreOpenAt"/> says
     /// whether one can sign up.
     /// </summary>
     public SeasonPhase PhaseAt(DateTime now) =>
@@ -731,14 +746,14 @@ public class Season : AuditableEntity
 
     /// <summary>
     /// The seasons whose draft is over at <paramref name="now"/>, for queries: a game of it is reported, or its captains are locked, the draft has
-    /// begun and everyone who signed up is on a team. The season's start alone doesn't end it: a draft still running keeps its board. Over, the
+    /// begun and everyone who signed up is on a team (not those who signed up after the draft was found over, <see cref="DraftEndedAt"/>). The season's start alone doesn't end it: a draft still running keeps its board. Over, the
     /// draft board changes no team (a roster change staff made, a trade or someone leaving keeps it over: <c>RosterRules</c>). Staff change rosters
     /// (and players are traded) once the draft is over or the season has started (<see cref="StartedAt"/>): between the start and the first
     /// change both can work, and one always does.
     /// </summary>
     public static Expression<Func<Season, bool>> DraftOverAt(DateTime now) => s => s.SeasonMatches.Any(m => m.SeriesGames.Count > 0)
         || (s.DraftStart <= now && s.CaptainsLocked && s.Teams.Any()
-            && !s.SeasonSignups.Any(u => !s.Teams.Any(t => t.TeamPlayers.Any(p => p.UserID == u.UserID))));
+            && !s.SeasonSignups.Any(u => (s.DraftEndedAt == null || u.CreatedAt < s.DraftEndedAt) && !s.Teams.Any(t => t.TeamPlayers.Any(p => p.UserID == u.UserID))));
 
     /// <summary>Announced by <paramref name="now"/>: its <see cref="PublicAt"/> has passed.</summary>
     public static Expression<Func<Season, bool>> AnnouncedAt(DateTime now) => s => s.PublicAt != null && s.PublicAt <= now;
@@ -793,6 +808,7 @@ public enum SeasonScheduleResult
 {
     Scheduled,
     SignupsCloseBeforeTheyOpen,
+    SignupsCloseAfterDraftStart,
     DraftAfterSeasonStart,
     EndsBeforeItStarts,
     /// <summary>The season was imported from the historical archive: its spreadsheets date it, not the editor.</summary>

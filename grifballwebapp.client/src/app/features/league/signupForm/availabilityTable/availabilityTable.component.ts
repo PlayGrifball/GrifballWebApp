@@ -60,7 +60,7 @@ export class AvailabilityTableComponent {
     uniqueDaysOfWeek.forEach((dayOfWeek, index, arr) => {
       const row: TimeslotCell[] = [];
 
-      const header: TimeslotCell = { optionID: 0, dayOfWeek, time: dayOfWeek.toString(), isChecked: false, isDisabled: false, isHeader: true };
+      const header: TimeslotCell = { optionID: 0, dayOfWeek, time: dayOfWeek.toString(), isChecked: false, noLongerOffered: null, isDisabled: false, isHeader: true };
 
       // Create a new cell for each time slot, disabled if not a valid timeslot in backend
       timeColumns.forEach((time, index2, arr2) => {
@@ -74,7 +74,7 @@ export class AvailabilityTableComponent {
 
         let cell: TimeslotCell;
         if (source === undefined) {
-          cell = { optionID: 0, dayOfWeek, time, isChecked: false, isDisabled: true, isHeader: false };
+          cell = { optionID: 0, dayOfWeek, time, isChecked: false, noLongerOffered: null, isDisabled: true, isHeader: false };
         } else {
           // A copy with the display time and the values not sent from the api
           cell = { ...source, isDisabled: false, isHeader: false, time };
@@ -98,7 +98,7 @@ export class AvailabilityTableComponent {
     if (c !== undefined) {
       return c;
     }
-    return { optionID: 0, dayOfWeek: '', time, isChecked: false, isDisabled: true, isHeader: false };
+    return { optionID: 0, dayOfWeek: '', time, isChecked: false, noLongerOffered: null, isDisabled: true, isHeader: false };
   }
 
   /** Sets the checked state of the timeslots behind `cells` (headers and fillers are skipped) and emits the new list. */

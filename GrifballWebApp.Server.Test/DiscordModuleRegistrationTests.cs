@@ -63,6 +63,8 @@ public class DiscordModuleRegistrationTests
         "set_gamertag_for(UInt64 targetDiscordUserId, String targetUsername) preconditions: 0",
         "set_region() preconditions: 0",
         "signup(Int32 seasonId) preconditions: 0",
+        "staff_signup_add(Int32 seasonId, Int32 userId) preconditions: 0",
+        "staff_signup_edit(Int32 seasonId, Int32 userId) preconditions: 0",
         "trade_reject(Int32 trade) preconditions: 0",
     ];
 
@@ -230,6 +232,20 @@ public class DiscordModuleRegistrationTests
                 + " [season: String \"The season (its matches not played yet are replaced)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]"
                 + " [home_matches: Int32 \"Home matches per team\" autocomplete: none, preconditions: 0]"
                 + " [best_of: Int32 \"Games per match\" autocomplete: none, preconditions: 0]",
+            "/admin signup add \"Sign a player up (a form asks for their choices)\" permissions: default, preconditions: 0"
+                + " [player: String \"The player\" autocomplete: PlayerAutocomplete, preconditions: 0]"
+                + " [season: String = null \"The season (default: the next to start)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
+            "/admin signup allow \"Let a player sign up again (lifts a withdrawal that said they can't)\" permissions: default, preconditions: 0"
+                + " [player: String \"The player\" autocomplete: PlayerAutocomplete, preconditions: 0]"
+                + " [season: String = null \"The season (default: the next to start)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
+            "/admin signup edit \"Correct a player's signup (a form shows their choices)\" permissions: default, preconditions: 0"
+                + " [player: String \"The player\" autocomplete: PlayerAutocomplete, preconditions: 0]"
+                + " [season: String = null \"The season (default: the next to start)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
+            "/admin signup withdraw \"Withdraw a player's signup (refused for a player already on a team)\" permissions: default, preconditions: 0"
+                + " [player: String \"The player\" autocomplete: PlayerAutocomplete, preconditions: 0]"
+                + " [season: String = null \"The season (default: the next to start)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]"
+                + " [signup_again: Boolean = False \"They can sign up again (default: no, not this season)\" autocomplete: none, preconditions: 0]"
+                + " [reason: String = null \"Why, shown to the player (optional, up to 300 characters)\" autocomplete: none, preconditions: 0]",
             "/admin strike give \"Give a player a strike, with a ban from the queue or without\" permissions: default, preconditions: 0"
                 + " [player: String \"The player\" autocomplete: PlayerAutocomplete, preconditions: 0]"
                 + " [reason: String \"Why (they see it when they try to queue)\" autocomplete: none, preconditions: 0]"

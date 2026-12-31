@@ -550,6 +550,8 @@ public class DiscordTransportTests
         new object[] { "admin rating adjust", new[] { ("player", "Nobody"), ("change", "10"), ("reason", "Corrected") } },
         new object[] { "admin lowpriority list", Array.Empty<(string, string)>() },
         new object[] { "admin lowpriority set", new[] { ("player", "Nobody"), ("games", "2") } },
+        new object[] { "admin signup withdraw", new[] { ("player", "Nobody") } },
+        new object[] { "admin signup allow", new[] { ("player", "Nobody") } },
         new object[] { "matches", Array.Empty<(string, string)>() },
         new object[] { "verify", Array.Empty<(string, string)>() },
     ];
@@ -591,6 +593,22 @@ public class DiscordTransportTests
         }
     }
 
+    /// <summary>The commands whose first answer is a form (a modal), so they never defer: each has its own test.</summary>
+    private static readonly string[] OpenAFormFirst = ["admin signup add", "admin signup edit"];
+
+    [TestCaseSource(nameof(OpenAFormFirst))]
+    public async Task TheSignupFormCommands_ReachTheirHandler_AndAnswerAMessageToAnUnknownCaller(string path)
+    {
+        var requests = await _host.SendAsync(DiscordInteractionJson.SubCommand(path, 6002, ("player", "Nobody")));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(requests, Is.Not.Empty);
+            Assert.That(requests[0].CallbackType, Is.EqualTo(DiscordRequest.ChannelMessage), $"{path}: {requests[0].Body}");
+            Assert.That(requests.Select(r => r.Content), Has.None.EqualTo(DiscordInteractionPipeline.GenericErrorMessage), path);
+        }
+    }
+
     [Test]
     public void EveryRegisteredCommand_IsSentByTheDeferTest()
     {
@@ -598,7 +616,7 @@ public class DiscordTransportTests
         var registered = scope.ServiceProvider.GetRequiredService<HelpCommandsHandler>().Commands().Select(x => x.Path.TrimStart('/'));
         var sent = Commands.Cast<object[]>().Select(x => (string)x[0]);
 
-        Assert.That(registered.Except(sent), Is.Empty, "add each to Commands with its required options");
+        Assert.That(registered.Except(sent).Except(OpenAFormFirst), Is.Empty, "add each to Commands with its required options");
     }
 
     [Test]

@@ -133,6 +133,14 @@ public class DiscordModalsContants
         return $"{Signup}:{seasonId}";
     }
 
+    /// <summary>Staff's signup form for a player: <c>adding</c> one, or <c>editing</c> the one they have.</summary>
+    public const string StaffSignupAdd = "staff_signup_add";
+    public const string StaffSignupEdit = "staff_signup_edit";
+    public static string StaffSignupWithParams(string modal, int seasonId, int userId)
+    {
+        return $"{modal}:{seasonId}:{userId}";
+    }
+
     public const string BracketCreate = "bracket_create";
     public static string BracketCreateWithParams(int seasonId, int participants, int bestOf)
     {

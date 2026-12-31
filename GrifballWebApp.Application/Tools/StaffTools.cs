@@ -7,6 +7,7 @@ using GrifballWebApp.Application.Jobs;
 using GrifballWebApp.Application.Profile;
 using GrifballWebApp.Application.Scheduler;
 using GrifballWebApp.Application.Seasons;
+using GrifballWebApp.Application.Signups;
 using GrifballWebApp.Application.Trades;
 using GrifballWebApp.Domain.Archive;
 
@@ -32,11 +33,12 @@ public class StaffTools
     private readonly IJobControl _jobs;
     private readonly DuplicateSuggestionService _duplicates;
     private readonly UserMergeAuditService _merges;
+    private readonly SignupsService _signups;
     private readonly TradeService _trades;
 
     public StaffTools(ToolCaller caller, CommissionerDashboardService dashboard, GamertagClaimService claims, SeasonService seasons,
         SeasonVisibility visibility, ScheduleRecommendations recommendations, IScheduleRecommendationRuns runs, IJobControl jobs,
-        DuplicateSuggestionService duplicates, UserMergeAuditService merges, TradeService trades)
+        DuplicateSuggestionService duplicates, UserMergeAuditService merges, SignupsService signups, TradeService trades)
     {
         _trades = trades;
         _caller = caller;
@@ -49,6 +51,7 @@ public class StaffTools
         _jobs = jobs;
         _duplicates = duplicates;
         _merges = merges;
+        _signups = signups;
     }
 
     [Description("The commissioner dashboard: a season's stage, counts and checklist of what is still to do; what waits for staff in every season, "
@@ -64,6 +67,19 @@ public class StaffTools
         if (seasonID is int id && !await _visibility.CanSeeSeason(id, _caller.Viewer, ct))
             throw new ToolException($"There is no season {id}: list_seasons has their IDs.");
         return await _dashboard.GetAsync(seasonID, ct);
+    }
+
+    [Description("A player's signup for a season as staff see it: their team name, whether they will captain, whether they need drafting help, and every timeslot the season offers (its optionID) with whether they can play it. "
+        + "A player with no signup yet gets the same with none checked: the form add_season_signup starts from. cannotSignUpAgain (with blockReason) says staff withdrew them and chose that they can't sign up again this season: add_season_signup or allow_season_signup lifts it. Times are league time (US Eastern), as /availability shows them (the site's signup form shows them in the viewer's own time zone). Commissioners and sysadmins.")]
+    [ToolRoles(SiteRoles.Commissioner, SiteRoles.Sysadmin)]
+    public async Task<StaffPlayerSignupDto> GetPlayerSignup(
+        [Description("The player's user ID (search finds them by gamertag); they need a gamertag.")] int userID,
+        [Description("The season's ID; left out, the next season to start, else the running one.")] int? seasonID = null,
+        CancellationToken ct = default)
+    {
+        _caller.RequireRolesOf();
+        var season = await StaffSeasons.SeasonOrDefault(_seasons, _visibility, _caller, seasonID, SeasonPurpose.Upcoming, ct);
+        return StaffPlayerSignupDto.Of(await _signups.GetSignupForStaff(season, userID, 0, ct), await _signups.GetBlock(season, userID, ct));
     }
 
     [Description("The trades both captains agreed to, waiting for a commissioner or sysadmin in every season, the one waiting longest first: each one's ID "

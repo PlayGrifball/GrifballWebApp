@@ -8,6 +8,11 @@
 
     @if (!loaded()) {
     <app-skeleton label="your signup" shape="block" height="520px" />
+    } @else if (cannotSignUpAgain()) {
+    <p class="hud-empty">Staff withdrew your signup for this season and chose that you can't sign up again this season: ask a commissioner if that is a mistake.</p>
+    @if (staffReason(); as reason) {
+    <p class="hud-well enlist-reason"><span class="hud-label">Reason from staff</span> {{reason}}</p>
+    }
     } @else {
     @if (accountService.displayName(); as name) {
     <div class="enlist-who hud-well">
@@ -16,31 +21,7 @@
     </div>
     }
 
-    <div class="enlist-captain">
-      <mat-checkbox [ngModel]="model().willCaptain" (ngModelChange)="patch({ willCaptain: $event })" name="willCaptain">
-        <span class="enlist-option">Willing to captain</span>
-      </mat-checkbox>
-      <span class="enlist-hint">Captains draft their roster and run the team.</span>
-      <app-error-message [control]="signupForm.controls['willCaptain']" />
-    </div>
-
-    <div class="enlist-sub">
-      <mat-form-field appearance="outline" class="app-full-width">
-        <mat-label>Team name</mat-label>
-        <input matInput required [maxlength]="teamNameMaxLength" [ngModel]="model().teamName" (ngModelChange)="patch({ teamName: $event })" name="teamName" [disabled]="!model().willCaptain" >
-        <app-error-message [control]="signupForm.controls['teamName']" />
-      </mat-form-field>
-
-      <mat-checkbox [ngModel]="model().requiresAssistanceDrafting" (ngModelChange)="patch({ requiresAssistanceDrafting: $event })" name="requiresAssistanceDrafting" [disabled]="!model().willCaptain" >
-        I Require Assistance Drafting
-      </mat-checkbox>
-      <app-error-message [control]="signupForm.controls['requiresAssistanceDrafting']" />
-    </div>
-
-    <section class="hud-section" aria-labelledby="enlist-availability">
-      <h2 id="enlist-availability" class="hud-label">Availability</h2>
-      <app-availability-table [timeslots]="model().timeslots" (timeslotsChange)="patch({ timeslots: $event ?? [] })" />
-    </section>
+    <app-signup-fields [(value)]="model" />
 
     <div>
       <button class="hud-btn hud-btn--primary" [disabled]="!signupForm.form.valid">

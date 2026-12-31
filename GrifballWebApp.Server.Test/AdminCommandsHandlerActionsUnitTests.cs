@@ -1,3 +1,4 @@
+using DiscordInterfaces;
 using GrifballWebApp.Application;
 using GrifballWebApp.Application.Brackets;
 using GrifballWebApp.Application.Championships;
@@ -14,6 +15,8 @@ using GrifballWebApp.Application.SeasonMatchPage;
 using GrifballWebApp.Application.StatFlags;
 using GrifballWebApp.Domain.Archive;
 using GrifballWebApp.Domain.League;
+using GrifballWebApp.Domain.Shared;
+using GrifballWebApp.Infrastructure.Discord;
 using GrifballWebApp.Infrastructure.Jobs;
 using GrifballWebApp.Infrastructure.Scheduler;
 using GrifballWebApp.Infrastructure.SeasonMatchPage;
@@ -79,7 +82,8 @@ public class AdminCommandsHandlerActionsUnitTests : SqliteGrifballContextFixture
             new JobsService(_schedulers, history, new RecurringJobs(), time),
             new GamertagClaimService(Db, Substitute.For<IUserMergeService>(), null, time),
             Substitute.For<IDataPullService>(),
-            Urls());
+            Urls(),
+            new GrifballWebApp.Application.Signups.SignupsService(Db, time, null, Substitute.For<GrifballWebApp.Application.Outbox.IOutbox>()));
     }
 
     private async Task<(CommandContextRecorder Discord, User Caller)> Caller(params string[] roles)
@@ -545,5 +549,482 @@ public class AdminCommandsHandlerActionsUnitTests : SqliteGrifballContextFixture
             Assert.That(sysadmin.Modal().CustomId, Is.EqualTo(GrifballWebApp.Infrastructure.Discord.DiscordModalsContants.ClaimRejectWithParams(claim.GamertagClaimID)));
             Assert.That(none.Message().Content, Is.EqualTo(AdminCommandsHandler.NoClaimPending));
         }
+    }
+
+    private static GrifballWebApp.Server.Test.CommandContextRecorder Another(ulong discordUserId) => new(discordUserId);
+
+    [Test]
+    public async Task SignupAdd_OpensTheSignupFormForThePlayer_AndRefusesAPlayerAlreadySignedUp()
+    {
+        var (staff, _) = await Caller(DiscordCaller.Roles.Commissioner);
+        var again = Another(42);
+        var season = await AddSeason("Winter");
+        var late = await AddUser(60, "LatePlayer");
+        var signed = await AddUser(61, "SignedPlayer");
+        Db.Set<SeasonSignup>().Add(SeasonSignup.Seed(season.SeasonID, signed.Id, teamName: "Mine", willCaptain: true));
+        await Db.SaveChangesAsync();
+        var handler = await Handler();
+
+        await handler.SignupAdd(staff.Context, season.SeasonID.ToString(), "LatePlayer");
+        await handler.SignupAdd(again.Context, season.SeasonID.ToString(), "SignedPlayer");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(staff.Modal().CustomId, Is.EqualTo(GrifballWebApp.Infrastructure.Discord.DiscordModalsContants.StaffSignupWithParams(
+                GrifballWebApp.Infrastructure.Discord.DiscordModalsContants.StaffSignupAdd, season.SeasonID, late.Id)));
+            Assert.That(staff.Modal().Title, Is.EqualTo("Add signup: LatePlayer, Winter"));
+            Assert.That(Typed(staff.Modal(), GrifballWebApp.Server.Signups.SignupButtonHandler.TeamNameInput), Is.Null);
+            Assert.That(again.Message().Content, Does.Contain("already signed up"));
+        }
+    }
+
+    [Test]
+    public async Task SignupEdit_OpensTheFormFilledIn_AndRefusesAPlayerWithNoSignup()
+    {
+        var (staff, _) = await Caller(DiscordCaller.Roles.Commissioner);
+        var none = Another(42);
+        var season = await AddSeason("Winter");
+        var signed = await AddUser(61, "SignedPlayer");
+        await AddUser(62, "NoSignup");
+        Db.Set<SeasonSignup>().Add(SeasonSignup.Seed(season.SeasonID, signed.Id, teamName: "Mine", willCaptain: true));
+        await Db.SaveChangesAsync();
+        var handler = await Handler();
+
+        await handler.SignupEdit(staff.Context, season.SeasonID.ToString(), "SignedPlayer");
+        await handler.SignupEdit(none.Context, season.SeasonID.ToString(), "NoSignup");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(staff.Modal().CustomId, Is.EqualTo(GrifballWebApp.Infrastructure.Discord.DiscordModalsContants.StaffSignupWithParams(
+                GrifballWebApp.Infrastructure.Discord.DiscordModalsContants.StaffSignupEdit, season.SeasonID, signed.Id)));
+            Assert.That(Typed(staff.Modal(), GrifballWebApp.Server.Signups.SignupButtonHandler.TeamNameInput), Is.EqualTo("Mine"));
+            Assert.That(none.Message().Content, Does.Contain("no signup"));
+        }
+    }
+
+    [Test]
+    public async Task SignupAddAndEdit_AreRefusedToOthers_AndForAnUnknownPlayerOrSeason_BeforeTheFormOpens()
+    {
+        var (player, _) = await Caller(DiscordCaller.Roles.Player);
+        var season = await AddSeason("Winter");
+        await AddUser(43, "Commish", DiscordCaller.Roles.Commissioner);
+        var noPlayer = Another(43);
+        var noSeason = Another(43);
+        var handler = await Handler();
+
+        await handler.SignupAdd(player.Context, season.SeasonID.ToString(), "Commish");
+        await handler.SignupAdd(noPlayer.Context, season.SeasonID.ToString(), "Nobody");
+        await handler.SignupEdit(noSeason.Context, "99999", "Commish");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(player.Message().Content, Is.EqualTo(DiscordCaller.MissingRole(DiscordCaller.Roles.Staff)));
+            Assert.That(noPlayer.Message().Content, Is.EqualTo(AdminCommandsHandler.NoSuchPlayer));
+            Assert.That(noSeason.Message().Content, Is.EqualTo(CommandLookups.NoSuchSeason));
+        }
+    }
+
+    [Test]
+    public async Task SignupWithdraw_RemovesTheSignup_ButNotOfAPlayerOnATeam()
+    {
+        var (staff, _) = await Caller(DiscordCaller.Roles.Commissioner);
+        var refused = Another(42);
+        var season = await AddSeason("Winter");
+        var free = await AddUser(60, "FreePlayer");
+        var rostered = await AddUser(61, "RosteredPlayer");
+        Db.Set<SeasonSignup>().AddRange(SeasonSignup.Seed(season.SeasonID, free.Id), SeasonSignup.Seed(season.SeasonID, rostered.Id));
+        var team = Team.Seed("Home", season.SeasonID);
+        team.AddPlayer(rostered.Id);
+        Db.Teams.Add(team);
+        await Db.SaveChangesAsync();
+        var handler = await Handler();
+
+        await handler.SignupWithdraw(staff.Context, season.SeasonID.ToString(), "FreePlayer", canSignUpAgain: true);
+        var ex = await Assert.ThrowsAsync<SeasonRefusedException>(() => handler.SignupWithdraw(refused.Context, season.SeasonID.ToString(), "RosteredPlayer", canSignUpAgain: true));
+
+        var left = await Db.SeasonSignups.AsNoTracking().Select(s => s.UserID).ToListAsync();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(staff.Content(), Does.StartWith("FreePlayer's signup for Winter is withdrawn."));
+            Assert.That(ex!.Message, Does.Contain("take them off the roster first"));
+            Assert.That(left, Is.EqualTo(new List<int> { rostered.Id }));
+        }
+    }
+
+    [Test]
+    public async Task SignupWithdraw_ByDefaultBarsThePlayerWithTheReason_AndAllowLiftsIt()
+    {
+        var (staff, _) = await Caller(DiscordCaller.Roles.Commissioner);
+        var allowing = Another(42);
+        var season = await AddSeason("Winter");
+        var player = await AddUser(60, "FreePlayer");
+        Db.Set<SeasonSignup>().Add(SeasonSignup.Seed(season.SeasonID, player.Id));
+        await Db.SaveChangesAsync();
+        var handler = await Handler();
+
+        await handler.SignupWithdraw(staff.Context, season.SeasonID.ToString(), "FreePlayer", reason: "No show to two games");
+        var barred = await Db.SignupWithdrawals.AsNoTracking().ToListAsync();
+        await handler.SignupAllow(allowing.Context, season.SeasonID.ToString(), "FreePlayer");
+        var lifted = await Db.SignupWithdrawals.AsNoTracking().ToListAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(staff.Content(), Does.Contain("can't sign up again this season"));
+            Assert.That(barred.Select(b => (b.UserID, b.Reason)), Is.EqualTo(new[] { (player.Id, (string?)"No show to two games") }));
+            Assert.That(allowing.Content(), Does.StartWith("FreePlayer can sign up for Winter again."));
+            Assert.That(lifted, Is.Empty);
+        }
+    }
+
+    [Test]
+    public async Task SignupWithdrawAndAllow_AreRefusedToOthers_AndForAnUnknownPlayer()
+    {
+        var (player, _) = await Caller(DiscordCaller.Roles.Player);
+        var season = await AddSeason("Winter");
+        await AddUser(43, "Commish", DiscordCaller.Roles.Commissioner);
+        var withdrawNobody = Another(43);
+        var allowNobody = Another(43);
+        var allowByPlayer = Another(42);
+        var handler = await Handler();
+
+        await handler.SignupWithdraw(player.Context, season.SeasonID.ToString(), "Commish");
+        await handler.SignupWithdraw(withdrawNobody.Context, season.SeasonID.ToString(), "Nobody");
+        await handler.SignupAllow(allowNobody.Context, season.SeasonID.ToString(), "Nobody");
+        await handler.SignupAllow(allowByPlayer.Context, season.SeasonID.ToString(), "Commish");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(player.Content(), Is.EqualTo(DiscordCaller.MissingRole(DiscordCaller.Roles.Staff)));
+            Assert.That(withdrawNobody.Content(), Is.EqualTo(AdminCommandsHandler.NoSuchPlayer));
+            Assert.That(allowNobody.Content(), Is.EqualTo(AdminCommandsHandler.NoSuchPlayer));
+            Assert.That(allowByPlayer.Content(), Is.EqualTo(DiscordCaller.MissingRole(DiscordCaller.Roles.Staff)));
+        }
+    }
+
+    [Test]
+    public async Task SignupAdd_FitsALongPlayerAndSeasonNameInTheModalTitle()
+    {
+        var (staff, _) = await Caller(DiscordCaller.Roles.Commissioner);
+        var season = await AddSeason("The Very Long Winter Championship League 2027");
+        await AddUser(60, "AnExtremelyLongGamertagIndeed");
+        var handler = await Handler();
+
+        await handler.SignupAdd(staff.Context, season.SeasonID.ToString(), "AnExtremelyLongGamertagIndeed");
+
+        var title = staff.Modal().Title;
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(title, Has.Length.LessThanOrEqualTo(45));
+            Assert.That(title, Does.StartWith("Add signup: An").And.Contain("…").And.EndWith("2027"));
+        }
+    }
+
+    [Test]
+    public async Task SignupAddAndEdit_ForAnArchiveSeason_AreRefusedBeforeTheFormOpens()
+    {
+        var (add, _) = await Caller(DiscordCaller.Roles.Commissioner);
+        var edit = Another(42);
+        var archived = Season.Seed(seasonName: "Old League", historicalSourceID: "wb/Stats", historicalSourceUrl: "https://sheets/wb");
+        Db.Seasons.Add(archived);
+        await AddUser(60, "OldPlayer");
+        await Db.SaveChangesAsync();
+        var handler = await Handler();
+
+        await handler.SignupAdd(add.Context, archived.SeasonID.ToString(), "OldPlayer");
+        await handler.SignupEdit(edit.Context, archived.SeasonID.ToString(), "OldPlayer");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(add.Message().Content, Is.EqualTo(GrifballWebApp.Application.Signups.SignupsService.ImportedSeason));
+            Assert.That(edit.Message().Content, Is.EqualTo(GrifballWebApp.Application.Signups.SignupsService.ImportedSeason));
+        }
+    }
+
+    /// <summary>A submit of the staff signup form from Discord user 42 with no answers: nothing ticked, no team name.</summary>
+    private static DiscordInterfaces.IDiscordModalInteractionContext EmptySubmit()
+    {
+        var context = Substitute.For<DiscordInterfaces.IDiscordModalInteractionContext>();
+        context.User.Id.Returns(42ul);
+        context.Interaction.User.Id.Returns(42ul);
+        context.Components.Returns([]);
+        return context;
+    }
+
+    [Test]
+    public async Task SaveSignup_Adds_ThenCorrects_AsTheFormsAnswersSay_AndRefusesOthers()
+    {
+        await Caller(DiscordCaller.Roles.Commissioner);
+        var season = await AddSeason("Winter");
+        var player = await AddUser(60, "LatePlayer");
+        var handler = await Handler();
+        var player42 = Substitute.For<DiscordInterfaces.IDiscordModalInteractionContext>();
+        player42.User.Id.Returns(999ul);
+        player42.Interaction.User.Id.Returns(999ul);
+        player42.Components.Returns([]);
+
+        await handler.SaveSignup(player42, season.SeasonID, player.Id, adding: true);
+        var refused = await Db.SeasonSignups.AsNoTracking().AnyAsync();
+        await handler.SaveSignup(EmptySubmit(), season.SeasonID, player.Id, adding: true);
+        var added = await Db.SeasonSignups.AsNoTracking().SingleAsync();
+        Db.ChangeTracker.Clear();
+        await handler.SaveSignup(EmptySubmit(), season.SeasonID, player.Id, adding: false);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(refused, Is.False, "not for a caller who isn't staff");
+            Assert.That((added.UserID, added.WillCaptain, added.TeamName), Is.EqualTo((player.Id, false, (string?)null)));
+            Assert.That(await Db.SeasonSignups.AsNoTracking().CountAsync(), Is.EqualTo(1));
+        }
+    }
+
+
+    private static readonly System.Text.Json.JsonSerializerOptions NumbersFromStrings = new() { NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.AllowReadingFromString };
+
+    /// <summary>
+    /// A submit of the staff signup form from Discord user 42, with a team name, the choices ticked and, of the times it showed
+    /// (<paramref name="shown"/>), those <paramref name="ticked"/>; the answer the handler edits into the response is read from
+    /// <paramref name="rest"/>.
+    /// </summary>
+    private static DiscordInterfaces.IDiscordModalInteractionContext Submit(out FakeRestRequestHandler rest, int seasonID, int userID, bool adding,
+        string teamName, string[] choices, int[] shown, int[] ticked)
+    {
+        static string Quoted(IEnumerable<string> values) => string.Join(",", values.Select(v => $"\"{v}\""));
+        var timeGroup = shown.Length == 0 ? "" : $$$"""
+            ,{"type":18,"id":10,"component":{"type":22,"id":20,"custom_id":"times:{{{string.Join(",", shown)}}}","values":[{{{Quoted(ticked.Select(t => t.ToString()))}}}]}}
+            """;
+        var modal = adding ? GrifballWebApp.Infrastructure.Discord.DiscordModalsContants.StaffSignupAdd : GrifballWebApp.Infrastructure.Discord.DiscordModalsContants.StaffSignupEdit;
+        var model = DiscordInteractionJson.ModalWith($"{modal}:{seasonID}:{userID}", $$$"""
+            [{"type":18,"id":1,"component":{"type":4,"id":2,"custom_id":"team_name","value":"{{{teamName}}}"}},
+             {"type":18,"id":3,"component":{"type":22,"id":4,"custom_id":"choices","values":[{{{Quoted(choices)}}}]}}
+             {{{timeGroup}}}]
+            """, 42);
+        var client = FakeRestRequestHandler.CreateClient(out rest);
+        var interaction = new NetCord.ModalInteraction(model, null!, (_, _, _, _, _) => Task.FromResult<NetCord.Rest.InteractionCallbackResponse?>(null), client);
+        return new NetCord.Services.ComponentInteractions.ModalInteractionContext(interaction, null!).ToDiscordContext();
+    }
+
+    private static string RepliedWith(FakeRestRequestHandler rest)
+        => rest.Requests.Last(r => r.Method == HttpMethod.Patch).Json.RootElement.GetProperty("content").GetString()!;
+
+    /// <summary>A season offering three times (Mon, Tue, Wed 20:00) and a Friday time it no longer does, as <see cref="SeasonSignup"/> options.</summary>
+    private async Task<(Season Season, int[] Offered, int NoLongerOffered)> ASeasonWithTimes(string name)
+    {
+        var season = await AddSeason(name);
+        var options = new[] { DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Friday }
+            .Select(day => AvailabilityOption.Seed(dayOfWeek: day, time: new TimeOnly(20, 0))).ToList();
+        Db.Availability.AddRange(options);
+        await Db.SaveChangesAsync();
+        Db.Set<SeasonAvailability>().AddRange(options.Take(3).Select(o => SeasonAvailability.Seed(season.SeasonID, o.AvailabilityOptionID)));
+        await Db.SaveChangesAsync();
+        return (season, options.Take(3).Select(o => o.AvailabilityOptionID).ToArray(), options[3].AvailabilityOptionID);
+    }
+
+    [Test]
+    public async Task SaveSignup_StoresWhatTheFormAnswers_ThenCorrectsIt_AndTheRepliesNameTheSeasonAndPlayer()
+    {
+        await Caller(DiscordCaller.Roles.Commissioner);
+        var (season, offered, _) = await ASeasonWithTimes("Winter");
+        var player = await AddUser(60, "LatePlayer");
+        var handler = await Handler();
+
+        await handler.SaveSignup(Submit(out var addReply, season.SeasonID, player.Id, adding: true, "Late Ones", ["captain", "draft_help"], offered, [offered[0], offered[2]]), season.SeasonID, player.Id, adding: true);
+        Db.ChangeTracker.Clear();
+        var added = await Db.SeasonSignups.AsNoTracking().Include(s => s.SignupAvailability).SingleAsync();
+        await handler.SaveSignup(Submit(out var editReply, season.SeasonID, player.Id, adding: false, "Later Ones", [], offered, [offered[1]]), season.SeasonID, player.Id, adding: false);
+        Db.ChangeTracker.Clear();
+        var edited = await Db.SeasonSignups.AsNoTracking().Include(s => s.SignupAvailability).SingleAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((added.TeamName, added.WillCaptain, added.RequiresAssistanceDrafting), Is.EqualTo(((string?)"Late Ones", true, true)));
+            Assert.That(added.SignupAvailability.Select(a => a.AvailabilityOptionID).Order(), Is.EqualTo(new[] { offered[0], offered[2] }.Order()));
+            Assert.That((edited.TeamName, edited.WillCaptain, edited.RequiresAssistanceDrafting), Is.EqualTo(((string?)"Later Ones", false, false)));
+            Assert.That(edited.SignupAvailability.Select(a => a.AvailabilityOptionID), Is.EqualTo(new[] { offered[1] }));
+            Assert.That(RepliedWith(addReply), Does.StartWith("LatePlayer's signup for Winter is added."));
+            Assert.That(RepliedWith(editReply), Does.StartWith("LatePlayer's signup for Winter is saved."));
+        }
+    }
+
+    [Test]
+    public async Task SaveSignup_AddingABlockedPlayerBack_SaysTheBlockIsLifted_AndWhyTheyWereBlocked_AsPlainText()
+    {
+        await Caller(DiscordCaller.Roles.Commissioner);
+        var (season, offered, _) = await ASeasonWithTimes("Winter");
+        var player = await AddUser(60, "LatePlayer");
+        Db.SignupWithdrawals.Add(GrifballWebApp.Domain.League.SignupWithdrawal.Record(season, player.Id, DateTime.UtcNow, "No show @everyone")!);
+        await Db.SaveChangesAsync();
+        var handler = await Handler();
+
+        await handler.SaveSignup(Submit(out var reply, season.SeasonID, player.Id, adding: true, "Late Ones", [], offered, [offered[0]]), season.SeasonID, player.Id, adding: true);
+
+        var said = RepliedWith(reply);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(said, Does.Contain("couldn't sign up again this season").And.Contain("lifted").And.Contain("No show"));
+            Assert.That(said.Contains("@everyone", StringComparison.Ordinal), Is.False, "no ping from staff's own words");
+            Assert.That(await Db.SignupWithdrawals.AnyAsync(), Is.False);
+        }
+    }
+
+    [Test]
+    public async Task SaveSignup_ForASeasonWithMoreTimesThanTheFormShows_SaysSo_AndWhereToSetThem()
+    {
+        await Caller(DiscordCaller.Roles.Commissioner);
+        var season = await AddSeason("Winter");
+        var options = Enumerable.Range(0, 31).Select(i => AvailabilityOption.Seed(dayOfWeek: (DayOfWeek)(i % 7), time: new TimeOnly(i % 24, i / 24))).ToList();
+        Db.Availability.AddRange(options);
+        await Db.SaveChangesAsync();
+        Db.Set<SeasonAvailability>().AddRange(options.Select(o => SeasonAvailability.Seed(season.SeasonID, o.AvailabilityOptionID)));
+        var player = await AddUser(60, "LatePlayer");
+        await Db.SaveChangesAsync();
+        var handler = await Handler();
+
+        await handler.SaveSignup(Submit(out var reply, season.SeasonID, player.Id, adding: true, "", [], [], []), season.SeasonID, player.Id, adding: true);
+
+        Assert.That(RepliedWith(reply), Does.Contain("more times than fit here").And.Contain($"https://grif.test/season/{season.SeasonID}/signups"));
+    }
+
+    [Test]
+    public async Task SignupEdit_ShowsATimeTheSeasonNoLongerOffers_AndTheFormCanTakeItOff()
+    {
+        var (staff, _) = await Caller(DiscordCaller.Roles.Commissioner);
+        var (season, offered, old) = await ASeasonWithTimes("Winter");
+        var player = await AddUser(60, "LatePlayer");
+        Db.Set<SeasonSignup>().Add(SeasonSignup.Seed(season.SeasonID, player.Id, timeslots: [offered[0], old]));
+        await Db.SaveChangesAsync();
+        var handler = await Handler();
+
+        await handler.SignupEdit(staff.Context, season.SeasonID.ToString(), "LatePlayer");
+        var labels = staff.Modal().Components.OfType<NetCord.Rest.LabelProperties>().Select(l => l.Component).OfType<NetCord.Rest.CheckboxGroupProperties>()
+            .SelectMany(g => g.Options).Select(o => (o.Label, o.Default)).ToList();
+        var shown = staff.Modal().Components.OfType<NetCord.Rest.LabelProperties>().Select(l => l.Component).OfType<NetCord.Rest.CheckboxGroupProperties>()
+            .Select(g => g.CustomId).Single(id => id.StartsWith("times:", StringComparison.Ordinal));
+        var shownIDs = shown["times:".Length..].Split(',').Select(int.Parse).ToArray();
+        await handler.SaveSignup(Submit(out _, season.SeasonID, player.Id, adding: false, "", [], shownIDs, [offered[0]]), season.SeasonID, player.Id, adding: false);
+        Db.ChangeTracker.Clear();
+        var kept = (await Db.SeasonSignups.AsNoTracking().Include(s => s.SignupAvailability).SingleAsync()).SignupAvailability.Select(a => a.AvailabilityOptionID).ToList();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(labels, Does.Contain(("Fri 20:00 (no longer offered)", true)));
+            Assert.That(kept, Is.EqualTo(new[] { offered[0] }), "unticked on purpose");
+        }
+    }
+
+    [Test]
+    public async Task TheSignupFormsAndReplies_NameTheSeasonAndThePlayer()
+    {
+        var (add, _) = await Caller(DiscordCaller.Roles.Commissioner);
+        var withdraw = Another(42);
+        var season = await AddSeason("Winter");
+        var late = await AddUser(60, "LatePlayer");
+        var signed = await AddUser(61, "SignedPlayer");
+        Db.Set<SeasonSignup>().Add(SeasonSignup.Seed(season.SeasonID, signed.Id));
+        await Db.SaveChangesAsync();
+        var handler = await Handler();
+
+        await handler.SignupAdd(add.Context, season.SeasonID.ToString(), "LatePlayer");
+        await handler.SignupWithdraw(withdraw.Context, season.SeasonID.ToString(), "SignedPlayer", canSignUpAgain: true);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(add.Modal().Title, Does.Contain("LatePlayer").And.Contain("Winter"));
+            Assert.That(add.Modal().Title, Has.Length.LessThanOrEqualTo(45));
+            Assert.That(withdraw.Content(), Does.StartWith("SignedPlayer's signup for Winter is withdrawn."));
+        }
+    }
+
+    [Test]
+    public async Task TheSignupFormTitle_TellsTwoSeasonsOfOneNameApart_AndKeepsALongGamertag()
+    {
+        var (a, _) = await Caller(DiscordCaller.Roles.Commissioner);
+        var b = Another(42);
+        var winter26 = await AddSeason("Winter League 2026");
+        var winter27 = await AddSeason("Winter League 2027");
+        await AddUser(60, "ALongGamertag01");
+        var handler = await Handler();
+
+        await handler.SignupAdd(a.Context, winter26.SeasonID.ToString(), "ALongGamertag01");
+        await handler.SignupAdd(b.Context, winter27.SeasonID.ToString(), "ALongGamertag01");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(a.Modal().Title, Does.Contain("2026").And.Contain("ALongGamertag01"));
+            Assert.That(b.Modal().Title, Does.Contain("2027").And.Contain("ALongGamertag01"));
+            Assert.That(new[] { a.Modal().Title, b.Modal().Title }, Has.All.Length.LessThanOrEqualTo(45));
+        }
+            }
+
+    [Test]
+    public async Task SignupWithdraw_TheyCantSignUpAgainIsTheDefault_AndSaysSoToStaff_AndAllowLiftsIt()
+    {
+        var (staff, _) = await Caller(DiscordCaller.Roles.Commissioner);
+        var allow = Another(42);
+        var season = await AddSeason("Winter");
+        var player = await AddUser(60, "LatePlayer");
+        Db.Set<SeasonSignup>().Add(SeasonSignup.Seed(season.SeasonID, player.Id));
+        await Db.SaveChangesAsync();
+        var handler = await Handler();
+
+        await handler.SignupWithdraw(staff.Context, season.SeasonID.ToString(), "LatePlayer");
+        var barred = await Db.SignupWithdrawals.AsNoTracking().AnyAsync();
+        await handler.SignupAllow(allow.Context, season.SeasonID.ToString(), "LatePlayer");
+        var lifted = await Db.SignupWithdrawals.AsNoTracking().AnyAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(staff.Content(), Does.StartWith("LatePlayer's signup for Winter is withdrawn.").And.Contain("can't sign up again"));
+            Assert.That((barred, lifted), Is.EqualTo((true, false)));
+            Assert.That(allow.Content(), Does.StartWith("LatePlayer can sign up for Winter again."));
+        }
+    }
+
+    [Test]
+    public async Task TheSignupReplies_SayWhetherThePlayerWasTold_AndWhyNot()
+    {
+        await Caller(DiscordCaller.Roles.Commissioner);
+        var season = await AddSeason("Winter");
+        var noDiscord = GrifballWebApp.Domain.Players.User.Seed(userName: "nodisc", xboxUser: GrifballWebApp.Domain.Players.XboxUser.FromXbox(71, "NoDisc"));
+        Db.Users.Add(noDiscord);
+        await Db.SaveChangesAsync();
+        var handler = await Handler();
+
+        await handler.SaveSignup(Submit(out var reply, season.SeasonID, noDiscord.Id, adding: true, "", [], [], []), season.SeasonID, noDiscord.Id, adding: true);
+
+        Assert.That(RepliedWith(reply), Does.StartWith("NoDisc's signup for Winter is added.").And.Contain("no Discord linked"));
+    }
+
+    [Test]
+    public async Task SignupWithdraw_TakesAReason_ForThePlayer_NotRepeatedInTheStaffReply()
+    {
+        var (staff, _) = await Caller(DiscordCaller.Roles.Commissioner);
+        var season = await AddSeason("Winter");
+        var player = await AddUser(60, "LatePlayer");
+        Db.Set<SeasonSignup>().Add(SeasonSignup.Seed(season.SeasonID, player.Id));
+        await Db.SaveChangesAsync();
+        var handler = await Handler();
+
+        await handler.SignupWithdraw(staff.Context, season.SeasonID.ToString(), "LatePlayer", canSignUpAgain: false, reason: "No show to **two** games");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((await Db.SignupWithdrawals.AsNoTracking().SingleAsync()).Reason, Is.EqualTo("No show to **two** games"));
+            Assert.That(staff.Content(), Does.StartWith("LatePlayer's signup for Winter is withdrawn."));
+        }
+    }
+
+    [Test]
+    public async Task SignupWithdraw_AReasonOverTheLimit_IsRefusedWithTheLimit()
+    {
+        var (staff, _) = await Caller(DiscordCaller.Roles.Commissioner);
+        var season = await AddSeason("Winter");
+        var player = await AddUser(60, "LatePlayer");
+        Db.Set<SeasonSignup>().Add(SeasonSignup.Seed(season.SeasonID, player.Id));
+        await Db.SaveChangesAsync();
+        var handler = await Handler();
+
+        var ex = await Assert.ThrowsAsync<SeasonRefusedException>(() => handler.SignupWithdraw(staff.Context, season.SeasonID.ToString(), "LatePlayer", canSignUpAgain: false, reason: new string('x', 301)));
+
+        Assert.That(ex!.Message, Does.Contain("300"));
     }
 }

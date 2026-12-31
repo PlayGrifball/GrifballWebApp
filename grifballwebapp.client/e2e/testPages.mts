@@ -961,6 +961,99 @@ export const OVERLAYS: Overlay[] = [
       return dialog;
     },
   },
+  // The season's Signups page as staff see it: adding, correcting and withdrawing a signup (and a withdrawal the server refuses)
+  {
+    name: 'signups, staff controls', role: 'admin', path: '/season/12/signups', sheet: 'signups',
+    parts: [HEADING, TABS],
+    setup: async page => {
+      await expect(page.getByRole('button', { name: 'Add a signup' })).toBeVisible();
+      const table = page.locator('.hud-table-wrap');
+      // One set of a row's links shows at any size (up to 1100px they are under the player's name, above it in the Staff column): a second would be a strict-mode error here
+      const correct = table.getByRole('button', { name: 'Correct the signup of Plasma Pete' });
+      await expect(correct).toBeVisible();
+      // and it is reachable without scrolling the table sideways
+      const box = (await correct.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width, 'a row link is off the right of the screen').toBeLessThanOrEqual(page.viewportSize()!.width);
+      return table;
+    },
+    close: null,
+  },
+  {
+    name: 'signups, add a signup dialog', role: 'admin', path: '/season/12/signups', sheet: 'signups',
+    setup: async page => {
+      await page.getByRole('button', { name: 'Add a signup' }).click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByRole('textbox', { name: 'Player' }).fill('Master');
+      await dialog.getByRole('button', { name: /MasterChief117/ }).first().click();
+      await expect(dialog).toContainText('Willing to captain');
+      return dialog;
+    },
+  },
+  {
+    name: 'signups, correct a signup dialog', role: 'admin', path: '/season/12/signups', sheet: 'signups',
+    setup: async page => {
+      await page.getByRole('button', { name: 'Correct the signup of MasterChief117' }).click();
+      const dialog = page.getByRole('dialog');
+      await expect(dialog).toContainText('Willing to captain');
+      return dialog;
+    },
+  },
+  {
+    name: 'signups, withdraw choice', role: 'admin', path: '/season/12/signups', sheet: 'signups',
+    setup: async page => {
+      await page.getByRole('button', { name: 'Withdraw the signup of Plasma Pete' }).click();
+      const dialog = page.getByRole('dialog');
+      await expect(dialog).toContainText("Can't sign up again this season");
+      await dialog.getByRole('textbox', { name: /Reason/ }).fill('No show to the first two games');
+      return dialog;
+    },
+  },
+  {
+    name: 'signups, who cannot sign up again', role: 'admin', path: '/season/12/signups', sheet: 'signups',
+    parts: [HEADING, TABS],
+    setup: async page => {
+      const list = page.getByRole('region', { name: "Can't sign up again" }).or(page.locator('section[aria-labelledby="signup-withdrawn"]'));
+      await expect(list).toContainText('Needler Nan');
+      await expect(list.getByRole('button', { name: 'Allow Needler Nan to sign up again' })).toBeVisible();
+      return list;
+    },
+    close: null,
+  },
+  {
+    name: 'signup form, withdrawn by staff', role: 'player', path: '/season/13/signupForm', sheet: 'signup',
+    parts: [HEADING],
+    setup: async page => {
+      await page.route('**/api/seasons/13/signups/mine/status', route => route.fulfill({ status: 200, contentType: 'application/json',
+        body: JSON.stringify({ cannotSignUpAgain: true, reason: 'No show to the first two games' }) }));
+      // The page was drawn by the server, which asked the mock API itself; its calls are not the browser's. Leaving it and coming
+      // back in the browser asks again, through the route above.
+      await page.getByRole('link', { name: 'See who signed up' }).click();
+      await expect(page).toHaveURL(/\/season\/13\/signups$/);
+      await page.goBack();
+      const note = page.getByText("can't sign up again this season");
+      await expect(note).toBeVisible();
+      await expect(page.getByText('No show to the first two games')).toBeVisible();
+      return note;
+    },
+    close: null,
+  },
+  {
+    name: 'signups, withdrawal refused', role: 'admin', path: '/season/12/signups', sheet: 'signups',
+    parts: [HEADING, TABS],
+    setup: async page => {
+      await page.route('**/api/seasons/12/signups/1/withdraw', route => route.request().method() === 'POST'
+        ? route.fulfill({ status: 409, contentType: 'application/problem+json', body: JSON.stringify({ title: 'Conflict', status: 409,
+          detail: "That player is on one of the season's teams: take them off the roster first, then withdraw their signup." }) })
+        : route.fallback());
+      await page.getByRole('button', { name: 'Withdraw the signup of Plasma Pete' }).click();
+      await page.getByRole('dialog').getByRole('button', { name: 'Withdraw', exact: true }).click();
+      const refusal = page.getByRole('alert').filter({ hasText: 'take them off the roster first' });
+      await expect(refusal).toBeVisible();
+      return refusal;
+    },
+    close: null,
+  },
   {
     name: 'seeds dialog', role: 'admin', path: '/season/12?tab=bracket', sheet: 'season-bracket',
     setup: async page => {

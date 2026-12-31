@@ -124,6 +124,22 @@ public partial class EntityConfigurationUnitTests
     }
 
     [Test]
+    public void SignupWithdrawalConfiguration_OneAUserASeason_WithItsHistory()
+    {
+        var entity = Configured(new SignupWithdrawalConfiguration());
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(TableOf(entity), Is.EqualTo(("Event", "SignupWithdrawals")));
+            Assert.That(entity.IsTemporal(), Is.True);
+            Assert.That(KeyOf(entity), Is.EqualTo(new List<string> { nameof(SignupWithdrawal.SignupWithdrawalID) }));
+            Assert.That(IndexIsUnique(entity, nameof(SignupWithdrawal.UserID), nameof(SignupWithdrawal.SeasonID)), Is.True, "One a user a season");
+            Assert.That(ColumnsOf(ForeignKeyOf(entity, nameof(SignupWithdrawal.Season))), Is.EqualTo(new List<string> { nameof(SignupWithdrawal.SeasonID) }));
+            Assert.That(ColumnsOf(ForeignKeyOf(entity, nameof(SignupWithdrawal.User))), Is.EqualTo(new List<string> { nameof(SignupWithdrawal.UserID) }));
+        }
+    }
+
+    [Test]
     public void VodTeamAndTeamPlayerConfigurations_KeysAndDeletes()
     {
         var vodTeam = Configured(new VodTeamConfiguration());

@@ -22,6 +22,63 @@ public class StaffActionDescriptionsTests
     private static Team Beta() => Team.Seed(teamName: "Beta", seasonID: 12, teamID: 41);
 
     [Test]
+    public void SignupEvents_NameThePlayerByIDAndTheSeason_AndLinkToItsSignups()
+    {
+        var signup = SeasonSignup.Seed(Winter());
+        var unloaded = SeasonSignup.Seed(7, 9);
+
+        StaffActionEntry[] entries =
+        [
+            StaffActionDescriptions.Of(new PlayerSignedUp(signup, ByStaff: true)),
+            StaffActionDescriptions.Of(new SignupChanged(signup, ByStaff: true)),
+            StaffActionDescriptions.Of(new SignupWithdrawn(unloaded, ByStaff: true)),
+        ];
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(entries.Select(e => e.Action), Is.EqualTo(new List<string> { "Signup added", "Signup changed", "Signup withdrawn" }));
+            Assert.That(entries[0].Summary, Is.EqualTo("User #0 added to the signups of Winter"));
+            Assert.That(entries[2].Summary, Is.EqualTo("User #9 withdrawn from the signups of Season 7 (can sign up again)"));
+            Assert.That(entries[2].Subject, Is.EqualTo("signup:7:9"));
+            Assert.That(entries[2].Link, Is.EqualTo("/season/7/signups"));
+        }
+    }
+
+    [Test]
+    public void TheSignupWithdrawalsChoice_IsInTheAuditLog_AndSoIsLiftingIt()
+    {
+        var signup = SeasonSignup.Seed(Winter());
+        var withdrawal = SignupWithdrawal.Seed(12, 9);
+
+        StaffActionEntry[] entries =
+        [
+            StaffActionDescriptions.Of(new SignupWithdrawn(signup, ByStaff: true, CannotSignUpAgain: true)),
+            StaffActionDescriptions.Of(new SignupWithdrawn(signup, ByStaff: true, CannotSignUpAgain: false)),
+            StaffActionDescriptions.Of(new SignupWithdrawalLifted(withdrawal)),
+        ];
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(entries[0].Summary, Does.Contain("can't sign up again"));
+            Assert.That(StaffActionDescriptions.Of(new SignupWithdrawn(signup, ByStaff: true, CannotSignUpAgain: true, Reason: "No show to two games")).Summary, Does.Contain("reason: No show to two games"));
+            Assert.That(entries[1].Summary, Does.Contain("can sign up again"));
+            Assert.That((entries[2].Action, entries[2].Summary), Is.EqualTo(("Signup allowed again", "User #9 allowed to sign up for Season 12 again")));
+        }
+    }
+
+    [Test]
+    public void AWithdrawalsWholeReason_SurvivesIntoTheAuditLogsRow_OfTheLongestAllowed()
+    {
+        var signup = SeasonSignup.Seed(Winter());
+        var reason = new string('r', SignupWithdrawal.MaxReasonLength - 1) + "!";
+
+        var entry = StaffActionDescriptions.Of(new SignupWithdrawn(signup, ByStaff: true, CannotSignUpAgain: true, Reason: reason));
+        var row = StaffAction.Record(7, At, entry.Action, entry.Summary, entry.Link);
+
+        Assert.That(row.Summary, Does.EndWith(reason + ")"), "the row holds the reason whole, to its last character");
+    }
+
+    [Test]
     public void SeasonEvents_NameTheSeason_AndLinkToIt()
     {
         var season = Winter();

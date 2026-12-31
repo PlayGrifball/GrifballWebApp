@@ -101,10 +101,36 @@ public class SeasonPhaseUnitTests
             Assert.That(season.Schedule(Open, Close, Start.AddTicks(1), Start, End), Is.EqualTo(SeasonScheduleResult.DraftAfterSeasonStart));
             Assert.That(season.Schedule(Open, Close, Draft, End, Start), Is.EqualTo(SeasonScheduleResult.EndsBeforeItStarts));
             Assert.That((season.SignupsOpen, season.SignupsClose, season.DraftStart, season.SeasonStart, season.SeasonEnd), Is.EqualTo((Open, Close, Draft, Start, End)));
-            // Equal dates are fine, and signups may close after the draft or the start (late signups)
+            // Equal dates are fine: signups may close as the draft starts (never after it)
             Assert.That(season.Schedule(Open, Open, Start, Start, Start), Is.EqualTo(SeasonScheduleResult.Scheduled));
-            Assert.That(season.Schedule(Open, End, Draft, Start, End), Is.EqualTo(SeasonScheduleResult.Scheduled));
-            Assert.That(season.SignupsClose, Is.EqualTo(End));
+            Assert.That(season.Schedule(Open, Draft, Draft, Start, End), Is.EqualTo(SeasonScheduleResult.Scheduled));
+            Assert.That(season.SignupsClose, Is.EqualTo(Draft));
+        }
+    }
+
+    [Test]
+    public void Schedule_RefusesSignupsThatCloseAfterTheDraftStarts_AndLeavesTheDates()
+    {
+        var season = Scheduled();
+        var late = season.Schedule(Open, Draft.AddTicks(1), Draft, Start, End);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(late, Is.EqualTo(SeasonScheduleResult.SignupsCloseAfterDraftStart));
+            Assert.That((season.SignupsOpen, season.SignupsClose, season.DraftStart, season.SeasonStart, season.SeasonEnd), Is.EqualTo((Open, Close, Draft, Start, End)));
+        }
+    }
+
+    [Test]
+    public void ASeasonAlreadySavedWithSignupsClosingAfterTheDraft_StillLoadsAndWorks()
+    {
+        var season = Scheduled();
+        season.ScheduleSeeded(Open, Start, Draft, Start, End);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(season.SignupsClose, Is.EqualTo(Start), "as it was saved before the rule");
+            Assert.That(season.SignupsAreOpenAt(Draft), Is.True, "and players still sign up late in it");
         }
     }
 

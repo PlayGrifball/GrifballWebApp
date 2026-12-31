@@ -139,6 +139,20 @@ public class SeasonAggregateTests
     }
 
     [Test]
+    public void RememberDraftEnded_KeepsTheFirstTime_ThroughUnlockingTheCaptains()
+    {
+        var season = Organized();
+        var first = new DateTime(2026, 6, 1, 12, 0, 0, DateTimeKind.Utc);
+        var before = season.DraftEndedAt;
+
+        season.RememberDraftEnded(first);
+        season.LockCaptains(false);
+        season.RememberDraftEnded(first.AddDays(1));
+
+        Assert.That((before, season.DraftEndedAt), Is.EqualTo(((DateTime?)null, (DateTime?)first)));
+    }
+
+    [Test]
     public void LockCaptains_LocksAndUnlocks()
     {
         var season = Organized();

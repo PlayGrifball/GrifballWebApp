@@ -39,6 +39,9 @@ internal sealed class TradeServiceUnitTests : ApplicationDbContextTests
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(Now));
     private TradeService _service = null!;
 
+    // The rows are stamped (CreatedAt) by the test's clock, as the app stamps them by its own
+    protected override IReadOnlyList<Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor> Interceptors => [new AuditInterceptor(Substitute.For<ICurrentUserService>(), _time)];
+
     [SetUp]
     public async Task SetUp()
     {
@@ -377,6 +380,33 @@ internal sealed class TradeServiceUnitTests : ApplicationDbContextTests
             Assert.That(drafting, Is.EqualTo(Trade.DraftNotOver));
             Assert.That(refused, Is.EqualTo((StatusCodes.Status400BadRequest, drafting)));
             Assert.That(await Closed(), Is.Null, "the last pick is made");
+        }
+    }
+
+    [Test]
+    public async Task AnAcceptedTrade_CanStillBeApproved_AfterSomeoneSignsUpLate_ToAFinishedDraft()
+    {
+        // The draft has ended, the season not yet started, signups still open
+        var season = await Context.Seasons.SingleAsync();
+        season.ScheduleSeeded(Now.AddDays(-30), Now.AddDays(3), Now.AddDays(-1), Now.AddDays(5), Now.AddDays(60));
+        season.LockCaptains(true);
+        foreach (var user in new[] { Red, Blue })
+            Context.SeasonSignups.Add(SeasonSignup.Seed(SeasonID, user, Now.AddDays(-25)));
+        Context.Users.Add(User.Seed(userName: "late", displayName: "Late", xboxUser: XboxUser.FromXbox(900, "Late"), id: 30));
+        await Context.SaveChangesAsync();
+        Context.ChangeTracker.Clear();
+        var id = await Accepted();
+
+        await new GrifballWebApp.Application.Signups.SignupsService(Context, _time, _locks)
+            .AddSignupByStaff(new GrifballWebApp.Application.Signups.SignupRequestDto { SeasonID = SeasonID, UserID = 30 });
+        Context.ChangeTracker.Clear();
+        var open = await RosterRules.StaffMayChangeAsync(Context, SeasonID, Now);
+        await _service.DecideAsync(id, Approval(), Staff);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(open, Is.True, "the late signup did not reopen the draft");
+            Assert.That((await Saved(id)).Status, Is.EqualTo(TradeStatus.Approved));
         }
     }
 

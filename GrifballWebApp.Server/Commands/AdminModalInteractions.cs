@@ -36,4 +36,10 @@ public class AdminModalInteractions : ComponentInteractionModule<ModalInteractio
 
     [ComponentInteraction(DiscordModalsContants.ClaimReject)]
     public Task ClaimReject(int claim) => _handler.SaveRejection(Context.ToDiscordContext(), claim);
+
+    [ComponentInteraction(DiscordModalsContants.StaffSignupAdd)]
+    public Task StaffSignupAdd(int seasonId, int userId) => _handler.SaveSignup(Context.ToDiscordContext(), seasonId, userId, adding: true);
+
+    [ComponentInteraction(DiscordModalsContants.StaffSignupEdit)]
+    public Task StaffSignupEdit(int seasonId, int userId) => _handler.SaveSignup(Context.ToDiscordContext(), seasonId, userId, adding: false);
 }

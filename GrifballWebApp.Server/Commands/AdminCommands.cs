@@ -145,6 +145,44 @@ public class AdminCommands : ApplicationCommandModule<ApplicationCommandContext>
             => _handler.LockCaptains(Context.ToDiscordContext(), season, @lock: false);
     }
 
+    [SubSlashCommand("signup", "A player's season signup, also after signups close")]
+    public class Signup : ApplicationCommandModule<ApplicationCommandContext>
+    {
+        private const string PlayerDescription = "The player";
+        private readonly AdminCommandsHandler _handler;
+
+        public Signup(AdminCommandsHandler handler)
+        {
+            _handler = handler;
+        }
+
+        [SubSlashCommand("add", "Sign a player up (a form asks for their choices)")]
+        public Task Add(
+            [SlashCommandParameter(Description = PlayerDescription, AutocompleteProviderType = typeof(PlayerAutocomplete))] string player,
+            [SlashCommandParameter(Description = UpcomingSeasonDescription, AutocompleteProviderType = typeof(StaffSeasonAutocomplete))] string? season = null)
+            => _handler.SignupAdd(Context.ToDiscordContext(), season, player);
+
+        [SubSlashCommand("edit", "Correct a player's signup (a form shows their choices)")]
+        public Task Edit(
+            [SlashCommandParameter(Description = PlayerDescription, AutocompleteProviderType = typeof(PlayerAutocomplete))] string player,
+            [SlashCommandParameter(Description = UpcomingSeasonDescription, AutocompleteProviderType = typeof(StaffSeasonAutocomplete))] string? season = null)
+            => _handler.SignupEdit(Context.ToDiscordContext(), season, player);
+
+        [SubSlashCommand("allow", "Let a player sign up again (lifts a withdrawal that said they can't)")]
+        public Task Allow(
+            [SlashCommandParameter(Description = PlayerDescription, AutocompleteProviderType = typeof(PlayerAutocomplete))] string player,
+            [SlashCommandParameter(Description = UpcomingSeasonDescription, AutocompleteProviderType = typeof(StaffSeasonAutocomplete))] string? season = null)
+            => _handler.SignupAllow(Context.ToDiscordContext(), season, player);
+
+        [SubSlashCommand("withdraw", "Withdraw a player's signup (refused for a player already on a team)")]
+        public Task Withdraw(
+            [SlashCommandParameter(Description = PlayerDescription, AutocompleteProviderType = typeof(PlayerAutocomplete))] string player,
+            [SlashCommandParameter(Description = UpcomingSeasonDescription, AutocompleteProviderType = typeof(StaffSeasonAutocomplete))] string? season = null,
+            [SlashCommandParameter(Name = "signup_again", Description = "They can sign up again (default: no, not this season)")] bool signupAgain = false,
+            [SlashCommandParameter(Description = "Why, shown to the player (optional, up to 300 characters)", MaxLength = Domain.League.SignupWithdrawal.MaxReasonLength)] string? reason = null)
+            => _handler.SignupWithdraw(Context.ToDiscordContext(), season, player, signupAgain, reason);
+    }
+
     [SubSlashCommand("roster", "A team's roster, once its draft is over or its season has started")]
     public class Roster : ApplicationCommandModule<ApplicationCommandContext>
     {
