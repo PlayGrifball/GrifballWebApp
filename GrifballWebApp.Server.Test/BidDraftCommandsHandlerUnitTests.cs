@@ -131,7 +131,7 @@ public class BidDraftCommandsHandlerUnitTests : SqliteGrifballContextFixture
     {
         await Seed();
         // The draft was found over before anyone here signed up, as far as the season knows
-        _season.RememberDraftEnded(DateTime.MinValue);
+        (await Db.Seasons.SingleAsync(s => s.SeasonID == _season.SeasonID)).RememberDraftEnded(DateTime.MinValue);
         await Db.SaveChangesAsync();
 
         var opened = await Ran(CapAID, c => Handler().OpenBidForm(c.Context, _season.SeasonID, _ace.Id));
