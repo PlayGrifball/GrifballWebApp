@@ -7,7 +7,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace GrifballWebApp.Migrations.Postgres.Migrations;
 
 /// <inheritdoc />
-public partial class _20261231030453_StaffSignupWithdrawals : Migration
+public partial class _20261231040224_StaffSignupWithdrawals : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -38,6 +38,22 @@ public partial class _20261231030453_StaffSignupWithdrawals : Migration
             oldType: "character varying(300)",
             oldMaxLength: 300,
             oldCollation: "case_insensitive");
+
+        migrationBuilder.AddColumn<DateTime>(
+            name: "DraftEndedAt",
+            schema: "Event",
+            table: "SeasonsHistory",
+            type: "timestamp with time zone",
+            nullable: true);
+
+        migrationBuilder.AddColumn<DateTime>(
+            name: "DraftEndedAt",
+            schema: "Event",
+            table: "Seasons",
+            type: "timestamp with time zone",
+            nullable: true);
+
+        migrationBuilder.Sql("CALL public.grif_refresh_versioning('\"Event\".\"Seasons\"');");
 
         migrationBuilder.CreateTable(
             name: "SignupWithdrawals",
@@ -143,6 +159,18 @@ public partial class _20261231030453_StaffSignupWithdrawals : Migration
         migrationBuilder.DropTable(
             name: "SignupWithdrawalsHistory",
             schema: "Event");
+
+        migrationBuilder.DropColumn(
+            name: "DraftEndedAt",
+            schema: "Event",
+            table: "SeasonsHistory");
+
+        migrationBuilder.DropColumn(
+            name: "DraftEndedAt",
+            schema: "Event",
+            table: "Seasons");
+
+        migrationBuilder.Sql("CALL public.grif_refresh_versioning('\"Event\".\"Seasons\"');");
 
         migrationBuilder.AlterColumn<string>(
             name: "Summary",

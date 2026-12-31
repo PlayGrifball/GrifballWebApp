@@ -12,8 +12,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace GrifballWebApp.Migrations.SqlServer.Migrations;
 
 [DbContext(typeof(GrifballContext))]
-[Migration("20261231030420_StaffSignupWithdrawals")]
-partial class _20261231030420_StaffSignupWithdrawals
+[Migration("20261231040158_StaffSignupWithdrawals")]
+partial class _20261231040158_StaffSignupWithdrawals
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -3453,6 +3453,9 @@ partial class _20261231030420_StaffSignupWithdrawals
                 b.Property<string>("Division")
                     .HasMaxLength(50)
                     .HasColumnType("nvarchar(50)");
+
+                b.Property<DateTime?>("DraftEndedAt")
+                    .HasColumnType("datetime2");
 
                 b.Property<DateTime>("DraftStart")
                     .HasColumnType("datetime2");

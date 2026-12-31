@@ -16,7 +16,7 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261231030453_StaffSignupWithdrawals";
+    public override string LastMigrationId => "20261231040224_StaffSignupWithdrawals";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -5664,6 +5664,9 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                     .HasColumnType("character varying(50)")
                     .UseCollation("case_insensitive");
 
+                b.Property<DateTime?>("DraftEndedAt")
+                    .HasColumnType("timestamp with time zone");
+
                 b.Property<DateTime>("DraftStart")
                     .HasColumnType("timestamp with time zone");
 
@@ -5769,6 +5772,10 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                     .HasColumnType("character varying(50)")
                     .HasColumnName("Division")
                     .UseCollation("case_insensitive");
+
+                b.Property<DateTime?>("DraftEndedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("DraftEndedAt");
 
                 b.Property<DateTime?>("DraftStart")
                     .HasColumnType("timestamp with time zone")
