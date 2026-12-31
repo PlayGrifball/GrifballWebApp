@@ -1,0 +1,58 @@
+@if (team(); as t) {
+@if (t.isCaptain || t.trades.length > 0) {
+<section class="hud-section" aria-labelledby="team-trades">
+  <div class="tt-head">
+    <h2 id="team-trades" class="hud-h2">Trades</h2>
+    <a class="hud-text-link tt-all" [routerLink]="['/season', seasonID(), 'trades']">All the season's trades</a>
+  </div>
+
+  @if (t.isCaptain) {
+  @if (t.whyClosed) {
+  <p class="hud-empty">{{ t.whyClosed }}</p>
+  } @else {
+  <form class="hud-panel tt-offer" aria-labelledby="tt-offer" (submit)="$event.preventDefault(); offer()">
+    <h3 id="tt-offer" class="hud-kicker">Offer a trade</h3>
+    <p class="hud-muted">One of your players for one of another team's. The other captain answers it, then a commissioner decides. Captains can't be traded.</p>
+    <div class="hud-field-grid">
+      <mat-form-field appearance="outline">
+        <mat-label>Your player</mat-label>
+        <mat-select [value]="player()" (valueChange)="player.set($event)">
+          @for (p of mine(); track p.userID) {
+          <mat-option [value]="p.userID">{{ p.name }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+      <mat-form-field appearance="outline">
+        <mat-label>For</mat-label>
+        <mat-select [value]="otherPlayer()" (valueChange)="otherPlayer.set($event)">
+          @for (other of otherTeams(); track other.teamID) {
+          <mat-optgroup [label]="other.teamName">
+            @for (p of other.players; track p.userID) {
+            <mat-option [value]="p.userID">{{ p.name }}</mat-option>
+            }
+          </mat-optgroup>
+          }
+        </mat-select>
+      </mat-form-field>
+    </div>
+    <div class="hud-actions tt-actions">
+      <button mat-flat-button type="submit" [disabled]="busy() || player() === null || otherPlayer() === null">Offer trade</button>
+      @if (offered()) {
+      <span class="hud-muted" role="status">Offered.</span>
+      }
+    </div>
+    @if (error(); as message) {
+    <p class="hud-empty hud-empty--error" role="alert">{{ message }}</p>
+    }
+  </form>
+  }
+  }
+
+  @if (t.trades.length > 0) {
+  <app-trade-list [trades]="t.trades" (changed)="reload()" />
+  }
+</section>
+}
+} @else if (failed()) {
+<p class="hud-empty hud-empty--error" role="alert">The team's trades couldn't be loaded. Refresh the page to try again.</p>
+}

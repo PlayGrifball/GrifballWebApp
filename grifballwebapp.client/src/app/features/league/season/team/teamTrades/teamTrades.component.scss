@@ -1,0 +1,28 @@
+// The section takes the team page's whole width; nothing to show, no room taken
+:host { display: contents; }
+
+section { flex: 1 1 100%; }
+
+.tt-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+}
+
+.tt-all {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.tt-offer {
+  display: grid;
+  gap: 12px;
+  padding: 18px;
+
+  p { margin: 0; }
+}
+
+.tt-actions { align-items: center; gap: 12px; }

@@ -35,6 +35,7 @@ using GrifballWebApp.Server.Matchmaking;
 using GrifballWebApp.Server.Signups;
 using GrifballWebApp.Server.Teams;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 using NetCord;
@@ -46,7 +47,11 @@ using NSubstitute;
 using Quartz;
 using Quartz.Extensibility;
 using MsOptions = Microsoft.Extensions.Options.Options;
+using LeagueTeam = GrifballWebApp.Domain.League.Team;
 using Season = GrifballWebApp.Domain.League.Season;
+using Trade = GrifballWebApp.Domain.League.Trade;
+using TradeSeason = GrifballWebApp.Domain.League.TradeSeason;
+using TradeStatus = GrifballWebApp.Domain.League.TradeStatus;
 using User = GrifballWebApp.Domain.Players.User;
 
 namespace GrifballWebApp.Server.Test;
@@ -180,7 +185,7 @@ public class DiscordModulesRoutingUnitTests : SqliteGrifballContextFixture
         _discordSetter.SetGamertagForDiscordUser(Arg.Any<ulong>(), Arg.Any<string?>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns((string?)null);
         var admin = new AdminCommandsHandler(caller, lookups, reschedules,
             new GrifballWebApp.Application.Commissioner.CommissionerDashboardService(reschedules, new GrifballWebApp.Application.EventOrganizer.EventOrganizerService(Db),
-                new GrifballWebApp.Application.StatFlags.StaffStatFlagService(Db), new GrifballWebApp.Application.Commissioner.SeasonDashboardService(Db), new GrifballWebApp.Application.Audit.StaffActionService(Db)), seasonMatches, new MatchPlannerService(Db), brackets, teams,
+                new GrifballWebApp.Application.StatFlags.StaffStatFlagService(Db), new GrifballWebApp.Application.Commissioner.SeasonDashboardService(Db), new GrifballWebApp.Application.Audit.StaffActionService(Db), new GrifballWebApp.Application.Trades.TradeService(Db, Substitute.For<GrifballWebApp.Application.Database.IDatabaseLocks>())), seasonMatches, new MatchPlannerService(Db), brackets, teams,
             new ScheduleRecommendations(Db, _time), new GrifballWebApp.Infrastructure.Scheduler.ScheduleRecommendationRuns(new OnDemandJobs(schedulers, history)),
             new JobsService(schedulers, history, new RecurringJobs().AddOnDemand<SeasonMatchPullJob>("season-match-pull", "Pulls a match's games"), _time),
             new GamertagClaimService(Db, Substitute.For<IUserMergeService>(), null, _time), dataPull, urls);
@@ -188,6 +193,7 @@ public class DiscordModulesRoutingUnitTests : SqliteGrifballContextFixture
             .AddSingleton<ApplicationCommandService<ApplicationCommandContext>>(SlashCommands)
             .AddSingleton(new HelpCommandsHandler(SlashCommands, urls))
             .AddSingleton(admin)
+            .AddSingleton(new TradeCommandsHandler(caller, lookups, new GrifballWebApp.Application.Trades.TradeService(Db, Substitute.For<IDatabaseLocks>(), _time), urls))
             .AddSingleton(new LowPriorityCommandsHandler(caller, lookups, new GrifballWebApp.Application.Matchmaking.LowPriorityService(Db, new GrifballWebApp.Infrastructure.ContextDatabaseLocks(Db), MsOptions.Create(new GrifballWebApp.Application.Discord.DiscordOptions()))))
             .AddSingleton(new RosterCommandsHandler(caller, lookups, new RosterService(Db, new GrifballWebApp.Infrastructure.ContextDatabaseLocks(Db), _time)))
             .AddSingleton(new LateLeagueStaffCommandsHandler(caller, lookups,
@@ -314,6 +320,13 @@ public class DiscordModulesRoutingUnitTests : SqliteGrifballContextFixture
     [TestCase("reschedule pending", "", "Pending reschedules")]
     [TestCase("reschedule decide", "request=999|approve=true|notes=Fine", "Reschedule request not found")]
     [TestCase("reschedule request", "match={match}|reason=Away|new_time=2026-11-20 20:00", "Your reschedule request is in, for <t:1795204800>. A commissioner will decide it.")]
+    [TestCase("trade offer", "player=Nobody|for=Nobody", TradeCommandsHandler.NoSuchPlayer)]
+    [TestCase("trade mine", "", "Your open trades")]
+    [TestCase("trade list", "season=Winter", "Trades")]
+    [TestCase("trade pending", "", "Trades to decide")]
+    [TestCase("trade answer", "trade=999|accept=true", "!" + GrifballWebApp.Application.Trades.TradeService.NoSuchTrade)]
+    [TestCase("trade withdraw", "trade=999", "!" + GrifballWebApp.Application.Trades.TradeService.NoSuchTrade)]
+    [TestCase("trade decide", "trade=999|approve=true", "!" + GrifballWebApp.Application.Trades.TradeService.NoSuchTrade)]
     [TestCase("queue join", "", "You are already in the Late League queue!")]
     [TestCase("queue leave", "", "You are not in the Late League queue.")]
     [TestCase("queue status", "", "1 player is in the Late League queue.\nYou are in the queue.")]
@@ -393,6 +406,11 @@ public class DiscordModulesRoutingUnitTests : SqliteGrifballContextFixture
 
     [TestCase("join_queue", "You are already in the Late League queue!")]
     [TestCase("leave_queue", "You are not in the Late League queue.")]
+    [TestCase("tradeaccept:999", "!" + GrifballWebApp.Application.Trades.TradeService.NoSuchTrade)]
+    [TestCase("tradedecline:999", "!" + GrifballWebApp.Application.Trades.TradeService.NoSuchTrade)]
+    [TestCase("tradewithdraw:999", "!" + GrifballWebApp.Application.Trades.TradeService.NoSuchTrade)]
+    [TestCase("tradeapprove:999", "!" + GrifballWebApp.Application.Trades.TradeService.NoSuchTrade)]
+    [TestCase("tradereject:999", TradeCommandsHandler.NoTradeWaiting)]
     [TestCase("voteforwinner:999:Home", "Match does not exist or it is no longer active")]
     [TestCase("signup:{season}", "You have signed up for the season. Remember you can do more things like set your availability [here](https://grif.test/login?followUp=/season/{season}/signupForm)")]
     public async Task AButton_ReachesItsHandlerMethod_WithItsArguments(string customId, string expected)
@@ -404,6 +422,79 @@ public class DiscordModulesRoutingUnitTests : SqliteGrifballContextFixture
         var result = await ButtonModules.ExecuteAsync(new ButtonInteractionContext(interaction, null!), services);
 
         AssertReplied(result, expected);
+    }
+
+    /// <summary>A trade offered to the team the caller captains (or offered by it), accepted already when staff are to decide it: each
+    /// button, pressed through its module, ends it its own way.</summary>
+    [TestCase("tradeaccept", false, false, TradeStatus.Accepted)]
+    [TestCase("tradedecline", false, false, TradeStatus.Declined)]
+    [TestCase("tradewithdraw", true, false, TradeStatus.Withdrawn)]
+    [TestCase("tradeapprove", null, true, TradeStatus.Approved)]
+    public async Task ATradeButton_DoesWhatItSays(string button, bool? callersOffer, bool accepted, TradeStatus expected)
+    {
+        var id = await SeedTrade(callersOffer, accepted);
+        var interaction = new ButtonInteraction(DiscordInteractionJson.Button($"{button}:{id}", CallerDiscordID), null, SendResponse, Rest());
+
+        var result = await ButtonModules.ExecuteAsync(new ButtonInteractionContext(interaction, null!), Services());
+
+        await AssertTradeEnded(result, id, expected);
+    }
+
+    /// <summary>The captain's commands by a trade's number, on a trade that is there.</summary>
+    [TestCase("trade answer", "accept=true", false, TradeStatus.Accepted)]
+    [TestCase("trade answer", "accept=false", false, TradeStatus.Declined)]
+    [TestCase("trade withdraw", "", true, TradeStatus.Withdrawn)]
+    public async Task ATradeCommand_DoesWhatItSays(string path, string options, bool callersOffer, TradeStatus expected)
+    {
+        var id = await SeedTrade(callersOffer, accepted: false);
+        var given = options.Length > 0 ? $"trade={id}|{options}" : $"trade={id}";
+        var interaction = new SlashCommandInteraction(DiscordInteractionJson.SubCommand(path, CallerDiscordID, OptionsOf(given)), null, SendResponse, Rest());
+
+        var result = await SlashCommands.ExecuteAsync(new ApplicationCommandContext(interaction, null!), Services());
+
+        await AssertTradeEnded(result, id, expected);
+    }
+
+    private async Task AssertTradeEnded(IExecutionResult result, int tradeID, TradeStatus expected)
+    {
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result, Is.Not.InstanceOf<IFailResult>(), (result as IFailResult)?.Message);
+            Assert.That(await Db.Trades.AsNoTracking().Where(t => t.TradeID == tradeID).Select(t => t.Status).SingleAsync(), Is.EqualTo(expected));
+        }
+    }
+
+    /// <summary>A trade the caller's team was offered, or offered (<paramref name="callersOffer"/>), or between two others' (null); its ID.</summary>
+    private async Task<int> SeedTrade(bool? callersOffer, bool accepted)
+    {
+        await Seed();
+        // The season has started, so its trades are open
+        var season = await Db.Seasons.SingleAsync();
+        season.ScheduleSeeded(Now.AddDays(-30), Now.AddDays(-20), Now.AddDays(-10), Now.AddDays(-5), Now.AddDays(60));
+        await Db.SaveChangesAsync();
+        var caller = int.Parse(_seeded["{caller}"], System.Globalization.CultureInfo.InvariantCulture);
+        async Task<LeagueTeam> TeamOf(string name, int captain, ulong player)
+        {
+            var team = LeagueTeam.Drafted(season.SeasonID, name, captain, 1);
+            team.Draft((await AddUser(player, $"Player{player}")).Id);
+            Db.Teams.Add(team);
+            await Db.SaveChangesAsync();
+            team.SetCaptain(captain);
+            await Db.SaveChangesAsync();
+            return team;
+        }
+        var someone = (await AddUser(8001, "Someone")).Id;
+        var theirs = await TeamOf("Theirs", someone, 8002);
+        var other = await TeamOf("Other", callersOffer is null ? (await AddUser(8003, "Else")).Id : caller, 8004);
+        var (from, to) = callersOffer is true ? (other, theirs) : (theirs, other);
+        var when = new TradeSeason(season, RostersOpen: true, ReachedPlayoffs: false, Now);
+        var trade = Trade.Offer(when, from, from.Picks.Single().UserID, to, to.Picks.Single().UserID, from.Captain.UserID).Trade!;
+        if (accepted)
+            trade.Answer(true, to.Captain.UserID, when);
+        Db.Trades.Add(trade);
+        await Db.SaveChangesAsync();
+        Db.ChangeTracker.Clear();
+        return trade.TradeID;
     }
 
     [TestCase("votetokick:999", "This match does not exist")]

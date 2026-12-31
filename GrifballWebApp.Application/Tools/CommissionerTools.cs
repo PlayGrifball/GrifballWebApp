@@ -9,13 +9,14 @@ using GrifballWebApp.Application.Scheduler;
 using GrifballWebApp.Application.SeasonMatchPage;
 using GrifballWebApp.Application.Seasons;
 using GrifballWebApp.Application.Teams;
+using GrifballWebApp.Application.Trades;
 using GrifballWebApp.Application.EventOrganizer;
 
 namespace GrifballWebApp.Application.Tools;
 
 /// <summary>
 /// Commissioners' actions, as the dashboard, the season match page and the season's setup pages do them, on the same services
-/// as those pages and /admin: deciding reschedules, reporting and undoing results, scheduling, generating matches, making and
+/// as those pages and /admin: deciding reschedules and trades, reporting and undoing results, scheduling, generating matches, making and
 /// seeding the bracket, locking the draft's captains. A service's refusal (a match already reported, a season already played)
 /// is the answer, as the site's 400 is. A season left out is the one its purpose means for staff, who see one not announced yet.
 /// </summary>
@@ -31,13 +32,15 @@ public class CommissionerTools
     private readonly TeamService _teams;
     private readonly ScheduleRecommendations _recommendations;
     private readonly IScheduleRecommendationRuns _runs;
+    private readonly TradeService _trades;
     private readonly SeasonRulesService _rules;
 
     public CommissionerTools(ToolCaller caller, SeasonService seasons, SeasonVisibility visibility, RescheduleService reschedules,
         SeasonMatchService seasonMatches, MatchPlannerService matchPlanner, IBracketService brackets, TeamService teams,
-        ScheduleRecommendations recommendations, IScheduleRecommendationRuns runs, SeasonRulesService rules)
+        ScheduleRecommendations recommendations, IScheduleRecommendationRuns runs, SeasonRulesService rules, TradeService trades)
     {
         _rules = rules;
+        _trades = trades;
         _recommendations = recommendations;
         _runs = runs;
         _caller = caller;
@@ -75,6 +78,20 @@ public class CommissionerTools
             throw new ToolException(e.Message);
         }
         return approve ? "Approved." : "Rejected.";
+    }
+
+    [Description("Approves or rejects a trade both captains agreed to (list_waiting_trades lists them), as the trades page does: approved, "
+        + "both players change teams at once. Refused when it can't happen any more, or when you are part of it (traded, or a captain): someone else on staff decides that. The notes are for the two captains. Commissioners and sysadmins.")]
+    [ToolRoles(SiteRoles.Commissioner, SiteRoles.Sysadmin)]
+    public async Task<string> DecideTrade(
+        [Description("The trade's ID.")] int tradeID,
+        [Description("True to approve, false to reject.")] bool approve,
+        [Description("Notes for the captains, optional, at most 1000 characters.")] string? notes = null,
+        CancellationToken ct = default)
+    {
+        _caller.RequireRolesOf();
+        await TradeCallers.OrRefused(() => _trades.DecideAsync(tradeID, new DecideTradeDto { Approve = approve, Notes = notes }, _caller.Me(), ct));
+        return approve ? "Approved: both players have changed teams." : "Rejected.";
     }
 
     [Description("Reports a recorded Halo game as one of a season match's games, as the match page does (get_season_match lists the possible "

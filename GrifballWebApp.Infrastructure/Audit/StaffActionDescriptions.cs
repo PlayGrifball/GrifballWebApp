@@ -87,6 +87,10 @@ internal static class StaffActionDescriptions
     public static StaffActionEntry Of(RescheduleChanged e) => new("Reschedule changed", $"reschedule:{e.Reschedule.MatchRescheduleID}",
         $"Reschedule of match {e.Reschedule.SeasonMatchID} is {e.Reschedule.Status.ToString().ToLowerInvariant()}", MatchLink(e.Reschedule.SeasonMatchID));
 
+    public static StaffActionEntry Of(TradeChanged e) => new($"Trade {e.Trade.Status.ToString().ToLowerInvariant()}", $"trade:{e.Trade.TradeID}",
+        $"{UserLabel(e.Trade.PlayerUserID)} of {TeamName(e.Trade.Team)} for {UserLabel(e.Trade.OtherPlayerUserID)} of {TeamName(e.Trade.OtherTeam)}",
+        $"/season/{e.Trade.SeasonID}/trades");
+
     // The Archive's and the Players'
 
     public static StaffActionEntry Of(UserMergeChanged e) => new(e.Merge.UndoneAt is null ? "Users merged" : "Merge undone", $"merge:{e.Merge.UserMergeID}",
@@ -150,6 +154,7 @@ internal static class StaffActionDescriptions
                 case PickMoved e: named.Add(e.UserID); break;
                 case TeamRosterChanged e: named.UnionWith(e.UserIDs); break;
                 case TeamDisbanded e: named.UnionWith(e.UserIDs); break;
+                case TradeChanged e: named.Add(e.Trade.PlayerUserID); named.Add(e.Trade.OtherPlayerUserID); break;
                 case TeamCaptainChanged { Team.Captain: { } captain }: named.Add(captain.UserID); break;
                 case UserMergeChanged e: named.Add(e.Merge.SourceUserID); named.Add(e.Merge.TargetUserID); break;
                 case GamertagClaimChanged e:

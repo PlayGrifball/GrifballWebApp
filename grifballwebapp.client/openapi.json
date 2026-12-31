@@ -13822,6 +13822,517 @@
         ]
       }
     },
+    "/seasons/{seasonID}/trades": {
+      "get": {
+        "tags": [
+          "Trades"
+        ],
+        "summary": "A season's trades, newest first: the approved ones to anyone, the rest to staff and the two teams' captains.",
+        "operationId": "GetSeasonTrades",
+        "parameters": [
+          {
+            "name": "seasonID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TradeDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Trades"
+        ],
+        "summary": "A captain offers one of their players for another team's: a 201 with the trade's ID, at the season's trades.",
+        "operationId": "OfferTrade",
+        "parameters": [
+          {
+            "name": "seasonID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/OfferTradeDto"
+                  }
+                ],
+                "description": "An offer: a player of the captain's team for one of another team of the season."
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TradeOfferedDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/teams/{teamID}/trades": {
+      "get": {
+        "tags": [
+          "Trades"
+        ],
+        "summary": "A team's trades, and for its captain the players to offer and ask for.",
+        "operationId": "GetTeamTrades",
+        "parameters": [
+          {
+            "name": "teamID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamTradesDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/trades/{tradeID}/answer": {
+      "post": {
+        "tags": [
+          "Trades"
+        ],
+        "summary": "The other team's captain accepts or declines the offer.",
+        "operationId": "AnswerTrade",
+        "parameters": [
+          {
+            "name": "tradeID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/AnswerTradeDto"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/trades/{tradeID}/withdraw": {
+      "post": {
+        "tags": [
+          "Trades"
+        ],
+        "summary": "The offering team's captain takes the offer back, until it is decided.",
+        "operationId": "WithdrawTrade",
+        "parameters": [
+          {
+            "name": "tradeID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/trades/{tradeID}/decision": {
+      "post": {
+        "tags": [
+          "Trades"
+        ],
+        "summary": "Approves an accepted trade, and both players change teams, or rejects it. Not by someone who is part of it.",
+        "operationId": "DecideTrade",
+        "parameters": [
+          {
+            "name": "tradeID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/DecideTradeDto"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/trades/waiting": {
+      "get": {
+        "tags": [
+          "Trades"
+        ],
+        "summary": "The trades waiting for staff, in every season, the one waiting longest first.",
+        "operationId": "GetWaitingTrades",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TradeDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
     "/users": {
       "get": {
         "tags": [
@@ -15442,6 +15953,19 @@
         "additionalProperties": false,
         "description": "An MMR adjustment: how much (negative takes away) and why."
       },
+      "AnswerTradeDto": {
+        "required": [
+          "accept"
+        ],
+        "type": "object",
+        "properties": {
+          "accept": {
+            "type": "boolean",
+            "description": "Accept it (false declines it)."
+          }
+        },
+        "additionalProperties": false
+      },
       "AntiforgeryTokenResponse": {
         "required": [
           "token"
@@ -16965,12 +17489,18 @@
           "openStatFlagCount",
           "overdueMatchCount",
           "pendingRescheduleCount",
-          "seasonsNotPublicBySignupsCount"
+          "seasonsNotPublicBySignupsCount",
+          "waitingTradeCount"
         ],
         "type": "object",
         "properties": {
           "pendingRescheduleCount": {
             "type": "integer",
+            "format": "int32"
+          },
+          "waitingTradeCount": {
+            "type": "integer",
+            "description": "Trades both captains agreed to, to approve or reject.",
             "format": "int32"
           },
           "overdueMatchCount": {
@@ -17004,6 +17534,26 @@
           "Saturday"
         ],
         "type": "string"
+      },
+      "DecideTradeDto": {
+        "required": [
+          "approve",
+          "notes"
+        ],
+        "type": "object",
+        "properties": {
+          "approve": {
+            "type": "boolean",
+            "description": "Approve it (false rejects it)."
+          },
+          "notes": {
+            "maxLength": 1000,
+            "type": "string",
+            "description": "Notes for the two captains.",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
       },
       "DeploymentFinish": {
         "enum": [
@@ -21612,6 +22162,27 @@
           }
         },
         "additionalProperties": false
+      },
+      "OfferTradeDto": {
+        "required": [
+          "otherPlayerUserID",
+          "playerUserID"
+        ],
+        "type": "object",
+        "properties": {
+          "playerUserID": {
+            "type": "integer",
+            "description": "The captain's own player.",
+            "format": "int32"
+          },
+          "otherPlayerUserID": {
+            "type": "integer",
+            "description": "The player they want for them, of another team.",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false,
+        "description": "An offer: a player of the captain's team for one of another team of the season."
       },
       "OnDemandJobState": {
         "enum": [
@@ -27784,6 +28355,42 @@
         },
         "additionalProperties": false
       },
+      "TeamTradesDto": {
+        "required": [
+          "isCaptain",
+          "teams",
+          "trades",
+          "whyClosed"
+        ],
+        "type": "object",
+        "properties": {
+          "isCaptain": {
+            "type": "boolean",
+            "description": "The viewer captains the team."
+          },
+          "whyClosed": {
+            "type": "string",
+            "description": "Why the season takes no trades (its playoffs have started, say); null when it does.",
+            "nullable": true
+          },
+          "trades": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TradeDto"
+            },
+            "description": "The team's trades the viewer may see, newest first."
+          },
+          "teams": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TradeTeamDto"
+            },
+            "description": "The season's teams and who of each can be traded, this team first; for its captain while trades are open, else empty."
+          }
+        },
+        "additionalProperties": false,
+        "description": "A team's trades as its page shows them, and what its captain can offer."
+      },
       "TeamsLiveDto": {
         "required": [
           "seasonID",
@@ -28072,6 +28679,195 @@
           }
         },
         "additionalProperties": false
+      },
+      "TradeDto": {
+        "required": [
+          "answeredAt",
+          "canAnswer",
+          "canDecide",
+          "canWithdraw",
+          "decidedAt",
+          "offeredAt",
+          "otherTeam",
+          "seasonID",
+          "seasonName",
+          "staffNotes",
+          "status",
+          "team",
+          "tradeID",
+          "whyNotPossible"
+        ],
+        "type": "object",
+        "properties": {
+          "tradeID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "seasonID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "seasonName": {
+            "type": "string"
+          },
+          "team": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TradeSideDto"
+              }
+            ],
+            "description": "The team whose captain offers."
+          },
+          "otherTeam": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TradeSideDto"
+              }
+            ],
+            "description": "The team the offer is made to."
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TradeStatus"
+              }
+            ]
+          },
+          "offeredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "answeredAt": {
+            "type": "string",
+            "description": "When the other captain accepted or declined it; null until then.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "decidedAt": {
+            "type": "string",
+            "description": "When it was approved, rejected or withdrawn, or closed as a captain changed; null until then.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "staffNotes": {
+            "type": "string",
+            "description": "The staff member's notes, for the two captains and staff.",
+            "nullable": true
+          },
+          "whyNotPossible": {
+            "type": "string",
+            "description": "Why an open trade can't happen now; null when it can, or when it is no longer open.",
+            "nullable": true
+          },
+          "canAnswer": {
+            "type": "boolean",
+            "description": "The viewer is the captain it waits for: they may accept it (when still possible) or decline it."
+          },
+          "canDecide": {
+            "type": "boolean",
+            "description": "The viewer is staff and may decide it: both captains agree, and they are no part of it themselves."
+          },
+          "canWithdraw": {
+            "type": "boolean",
+            "description": "The viewer captains the offering team and it is still open."
+          }
+        },
+        "additionalProperties": false
+      },
+      "TradeOfferedDto": {
+        "required": [
+          "tradeID"
+        ],
+        "type": "object",
+        "properties": {
+          "tradeID": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false,
+        "description": "A trade made: its ID."
+      },
+      "TradePlayerDto": {
+        "required": [
+          "name",
+          "userID"
+        ],
+        "type": "object",
+        "properties": {
+          "userID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TradeSideDto": {
+        "required": [
+          "player",
+          "playerUserID",
+          "teamID",
+          "teamName"
+        ],
+        "type": "object",
+        "properties": {
+          "teamID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "teamName": {
+            "type": "string"
+          },
+          "playerUserID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "player": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "description": "A team's side of a trade: the player it gives."
+      },
+      "TradeStatus": {
+        "enum": [
+          "Offered",
+          "Accepted",
+          "Declined",
+          "Withdrawn",
+          "Approved",
+          "Rejected",
+          "CaptainChanged"
+        ],
+        "type": "string"
+      },
+      "TradeTeamDto": {
+        "required": [
+          "players",
+          "teamID",
+          "teamName"
+        ],
+        "type": "object",
+        "properties": {
+          "teamID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "teamName": {
+            "type": "string"
+          },
+          "players": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TradePlayerDto"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "description": "A team and its players who can be traded: all but its captain."
       },
       "UndoMergeRequest": {
         "required": [
@@ -29073,6 +29869,9 @@
     },
     {
       "name": "Telemetry"
+    },
+    {
+      "name": "Trades"
     },
     {
       "name": "UserManagement"

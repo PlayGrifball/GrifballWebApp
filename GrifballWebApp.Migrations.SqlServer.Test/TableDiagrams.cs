@@ -18,7 +18,7 @@ public static class TableDiagrams
         ["Auth"] = "Identity (users, roles, claims, logins, tokens), password resets, user merges, the staff audit log, the chat's choices and spend, data protection keys",
         ["Blog"] = "The blog's posts, their comments and uploaded images",
         ["Discord"] = "Discord messages and the outbox",
-        ["Event"] = "Leagues, seasons, teams, matches and brackets, signups and availability, reschedules, VODs, and the historical archive and gamertag claims",
+        ["Event"] = "Leagues, seasons, teams, matches and brackets, signups and availability, reschedules, trades, VODs, and the historical archive and gamertag claims",
         ["Infinite"] = "Halo Infinite matches, participants and medals",
         ["Matchmaking"] = "Late League: the queue, matched matches, votes, ladder and events",
         ["Other"] = "Game versions, regions and user experiences",

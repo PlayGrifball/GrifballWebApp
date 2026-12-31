@@ -58,6 +58,7 @@ test sends every registered command and fails one whose first answer isn't a def
 | `/leaderboard top\|rank` | The all-time boards |
 | `/lateleague seasons\|season\|event` | Late League seasons and their top players; a Late League event's top 10 (with none named, the current event, else the latest; its autocomplete offers the events that have started) |
 | `/events` | Upcoming signups, drafts and seasons |
+| `/trade list` | A season's approved trades |
 | `/search` | Players, teams and seasons |
 | `/queue status` | The Late League queue's size, and the caller's place in it |
 | `/availability show` | A season's match times, in UTC |
@@ -75,6 +76,7 @@ test sends every registered command and fails one whose first answer isn't a def
 | `/signup` | The signup form. With nothing to change given, it opens the signup modal: team name, captain, draft help and the times you can play (up to 30; more on the form). With options given, those change and the rest keeps its value (times included). Player or Sysadmin |
 | `/reschedule request` | The reschedule request form. The service decides who may (a player on either team, or a commissioner). `match` lists your own open matches (both teams set, no result): a commissioner's own first, then every other. `new_time` offers the match's best times (`/reschedule suggest`'s). With no `reason`, a modal asks for it and the time, the time starting as the one typed, else the best one |
 | `/reschedule suggest` | The best times for a match from its season's timeslots, each with how many of each team's players can play and its warnings. The agents' `suggest_match_times` |
+| `/trade offer\|mine\|answer\|withdraw` | A captain's trades, as their team page has them. `offer`: one of your `player`s `for` another team's (both lists are of who can be traded, in the seasons whose draft is over or that have started, and whose playoffs haven't started). `mine`: your teams' open trades, those to answer first, with Accept and Decline, or Withdraw, under the first five. `answer` and `withdraw` take any of them by its number. The agents' `offer_trade`, `answer_trade` and `withdraw_trade` |
 | `/match pull` | A season match page's Pull buttons: queues the pull of its players' recent games from Halo (back to the season's start, when asked; left out, a modal asks with a checkbox). The agents' `pull_season_match_games`. Player, Commissioner or Sysadmin |
 | `/player pull` | An Xbox account page's Pull button: queues the pull of the account's recent games (yours when no gamertag is given). The agents' `pull_xbox_account_games`. Player, Commissioner or Sysadmin |
 
@@ -83,6 +85,7 @@ test sends every registered command and fails one whose first answer isn't a def
 | Command | Role |
 |---|---|
 | `/admin dashboard\|overdue`, `/reschedule pending\|decide` | Commissioner or Sysadmin. `dashboard` is the site's Commissioner Dashboard for a `season`: its stage and counts, what waits for staff, and what the season still needs, each linked to its page |
+| `/trade pending\|decide` | Commissioner or Sysadmin. The trades both captains agreed to, as the site's Trades page has them. Someone else on staff decides one you are part of (traded, or a captain) |
 | `/admin match report\|forfeit\|undo\|time` | Commissioner or Sysadmin |
 | `/admin rules publish\|unpublish` | Commissioner or Sysadmin. Shows a season's rules to everyone, or takes them back to a draft. The text is written on the site ([season rules](season-rules.md)); `/season rules` shows the published text, a long one cut with a link |
 | `/admin season generate`, `/admin bracket create\|seed`, `/admin draft lock\|unlock` | Commissioner or Sysadmin. Generate and create name their season and are refused once a match is played (on the site too): they replace the matches |
@@ -103,6 +106,7 @@ Free text left out opens a modal for it the same way, the match or claim picked 
 - **Paging.** `/season standings|schedule|stats|grades|signups` and `/team roster` show 10 lines a page. With more, ◀ and ▶ under the reply page through the rest in place (the message is edited for everyone in the channel), and the footer says which page. `/season stats` and `/season grades` list every player that way, not only the top 10. `/search` needs none: its service gives at most 8 hits of each kind.
 - **Menus.** A `/season` list has a menu of the latest seasons (as anyone sees them): picking one shows the same list for it. `/season stats` has a second menu for the stat. `/player profile|stats|commendations|history` has a menu to switch between those views of the same player. A season or team that isn't there any more (a click on an old message) gets a reply saying so, seen only by who clicked.
 - **Approve and Reject.** `/reschedule pending` and `/admin claims list` put Approve and Reject under each of their first five items (a message holds five rows). Approve decides at once, as the command with `approve:true` does; Reject opens the decision modal with Reject picked (a reschedule, for the players' notes) or the rejection modal (a claim, for its reason). The role is checked on the click, as the commands check it.
+- **Trades.** An offer is seen only by the two captains and staff, in Discord too. The other captain gets it in a private message, with Accept and Decline. Accepted, it is posted in the staff's trades channel (`Discord:StaffTradesChannel`, one only commissioners and sysadmins read; none set, staff decide on the site and by `/trade`) with Approve and Reject; Reject opens a modal for the notes. What comes of a trade is told in a private message to the captain who offered it (but of their own withdrawal), and to the one who accepted it once something else became of it. No message mentions anyone, or a role. A captain with no Discord linked, or whose private messages are closed, is sent nothing. Who may is checked on the click. Once dealt with, wherever and whenever that was, the message with its buttons says what came of it and loses them; so it does when a team gets another captain, which closes the team's open trades, or a team is no more. An approved trade is told in the draft channel, where the rosters' other moves are.
 
 ## Left on the site
 
