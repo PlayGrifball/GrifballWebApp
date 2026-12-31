@@ -247,20 +247,18 @@ public class BidDraftService(IApplicationDbContext context, IDatabaseLocks locks
 
         var users = prices.Keys.Concat(money.Keys).ToList();
         var names = await context.Users.AsNoTracking().Where(u => users.Contains(u.Id)).Select(User.Named).ToDictionaryAsync(n => n.UserID, n => n.Name ?? "Unknown Spartan", ct);
-        // No player is worth more than a team can bid first now
-        var most = board.Draft.HighestFirstBid(board.Teams);
         return new LastBidDraftDto
         {
             SeasonID = last.SeasonID,
             SeasonName = last.SeasonName,
-            Prices = [.. prices.Select(p => new LastPriceDto { PersonID = p.Key, Name = names[p.Key], Price = Math.Min(p.Value, most) }).OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase)],
+            Prices = [.. prices.Select(p => new LastPriceDto { PersonID = p.Key, Name = names[p.Key], Price = p.Value, Value = board.Draft.ValueAfter(p.Value, board.Teams) }).OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase)],
             Money = [.. money.Select(m => new LastMoneyDto { CaptainID = m.Key, Name = names[m.Key], Money = m.Value }).OrderBy(m => m.Name, StringComparer.OrdinalIgnoreCase)],
         };
     }
 
     /// <summary>
-    /// Staff give the players up with no value what was paid for them in the league's last bid draft (<see cref="LastBidDraftAsync(int, CancellationToken)"/>),
-    /// never over a value that is set; only while the captains are unlocked. Answers what was filled in; null: there was no such draft.
+    /// Staff give the players up with no value half of what was paid for them in the league's last bid draft (<see cref="BidDraft.ValueAfter"/>,
+    /// <see cref="LastBidDraftAsync(int, CancellationToken)"/>), never over a value that is set; only while the captains are unlocked. Answers what was filled in; null: there was no such draft.
     /// </summary>
     public virtual async Task<LastBidDraftDto?> FillValuesAsync(int seasonID, CancellationToken ct = default)
     {
@@ -270,7 +268,7 @@ public class BidDraftService(IApplicationDbContext context, IDatabaseLocks locks
             throw new TeamServiceException(CaptainsAreLocked);
         var last = await LastBidDraftAsync(board, ct);
         foreach (var price in last?.Prices ?? [])
-            board.Draft.SetValue(price.PersonID, price.Price, board.Teams);
+            board.Draft.SetValue(price.PersonID, price.Value, board.Teams);
         await context.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return last;

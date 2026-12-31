@@ -69,25 +69,32 @@ export class BidSetupComponent {
     return this.lastMoney().get(team.captainID);
   }
 
-  /** The empty boxes get what was paid for the player in the last bid draft, to look at before they are saved. */
+  /** The empty boxes get half of what was paid for the player in the last bid draft, to look at before they are saved. */
   fill(): void {
     this.store.loadLast(last => {
       const empty = new Set(this.board().players.filter(p => this.value(p) === null).map(p => p.personID));
       const prices = (last?.prices ?? []).filter(p => empty.has(p.personID));
-      this.typedValues.update(typed => new Map([...typed, ...prices.map(p => [p.personID, p.price] as const)]));
+      this.typedValues.update(typed => new Map([...typed, ...prices.map(p => [p.personID, p.value] as const)]));
       this.filled.update(filled => new Set([...filled, ...prices.map(p => p.personID)]));
       this.fillNote.set(prices.length > 0
-        ? `${prices.length} filled in with what was paid in ${last?.seasonName}. Check them, then save.`
+        ? `${prices.length} filled in with half of what was paid in ${last?.seasonName}. Check them, then save.`
         : `No player without a value was bought in ${last?.seasonName ?? 'an earlier bid draft'}.`);
     });
   }
 
-  /** The player's box has a price of the last bid draft, not saved yet. */
+  /** What was paid for each player in the last bid draft, shown beside a value filled in from it. */
+  private readonly paid = computed(() => new Map(this.last()?.prices.map(p => [p.personID, p.price])));
+
+  paidThen(player: BidPlayerDto): number | undefined {
+    return this.paid().get(player.personID);
+  }
+
+  /** The player's box has a value from the last bid draft, not saved yet. */
   isFilled(player: BidPlayerDto): boolean {
     return this.filled().has(player.personID) && player.value === null;
   }
 
-  /** The price filled in for the player: someone else gave them a value meanwhile, which stays. */
+  /** The value filled in for the player: someone else gave them a value meanwhile, which stays. */
   private overtaken(player: BidPlayerDto): boolean {
     return this.filled().has(player.personID) && player.value !== null;
   }

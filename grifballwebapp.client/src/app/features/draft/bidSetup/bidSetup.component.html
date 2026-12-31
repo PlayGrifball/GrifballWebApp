@@ -54,7 +54,7 @@
   <li class="box">
     <div class="who">{{ player.name }}
       @if (isFilled(player)) {
-      <span class="hud-label hud-label--accent">Paid in {{ last()?.seasonName }}</span>
+      <span class="hud-label hud-label--accent">Paid {{ paidThen(player) }} in {{ last()?.seasonName }}</span>
       }
     </div>
     <input class="number" type="number" min="0" [attr.aria-label]="'Value of ' + player.name"

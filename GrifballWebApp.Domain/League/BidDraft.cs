@@ -191,6 +191,13 @@ public class BidDraft : RaisesDomainEvents
     public int HighestFirstBid(IReadOnlyCollection<Team> teams)
         => Math.Max(0, teams.Select(t => MoneyOf(t).Budget).DefaultIfEmpty(Budget).Max() - (TeamSize - 2) * MinimumBid);
 
+    /// <summary>
+    /// The value a player bought for <paramref name="paid"/> in an earlier draft starts at here (the owner's decision): half of it, down to a
+    /// whole step of the lowest raise, never under the lowest bid, and never over the highest first bid a team of <paramref name="teams"/> can make.
+    /// </summary>
+    public int ValueAfter(int paid, IReadOnlyCollection<Team> teams)
+        => Math.Min(Math.Max(paid / 2 / MinimumRaise * MinimumRaise, MinimumBid), HighestFirstBid(teams));
+
     /// <summary>The most any team with a place to buy can bid next; 0: no team can bid.</summary>
     public int HighestBidPossible(IReadOnlyCollection<Team> teams)
         => teams.Select(MoneyOf).Where(m => m.PlacesLeft > 0).Select(m => m.HighestNextBid).DefaultIfEmpty(0).Max();

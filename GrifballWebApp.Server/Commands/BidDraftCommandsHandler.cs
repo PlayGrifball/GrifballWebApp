@@ -221,7 +221,7 @@ public class BidDraftCommandsHandler
         await context.Reply(value is int worth ? $"{named.Name} is worth {worth}." : $"{named.Name} has no value now.");
     }
 
-    /// <summary>What the league's last bid draft paid for the players with no value: shown, and with <paramref name="save"/> set as their values.</summary>
+    /// <summary>Half of what the league's last bid draft paid for the players with no value, the price beside it: shown, and with <paramref name="save"/> set as their values.</summary>
     public async Task FillValues(IDiscordInteractionContext context, string? season, bool save)
     {
         if (!await IsStaff(context) || await _lookups.SeasonFor(context, season, SeasonPurpose.Upcoming, SeasonViewer.Staff) is not int id)
@@ -234,12 +234,12 @@ public class BidDraftCommandsHandler
         var embed = CommandReplies.Embed(save ? "Player values filled in" : "Player values to fill in", _urls.Draft(id), (save, last.Prices.Count) switch
         {
             (_, 0) => $"No player without a value was bought in {last.SeasonName}.",
-            (true, _) => $"What was paid for them in {last.SeasonName} is their value now.",
-            _ => $"What was paid for them in {last.SeasonName}. Nothing is saved yet: use the command again with save.",
+            (true, _) => $"Half of what was paid for them in {last.SeasonName} is their value now.",
+            _ => $"Half of what was paid for them in {last.SeasonName}. Nothing is saved yet: use the command again with save.",
         });
         embed.Fields =
         [
-            new EmbedFieldProperties().WithName("Players").WithValue(CommandReplies.FieldLines([.. last.Prices.Select(p => $"{p.Name} · {p.Price}")], "None.")),
+            new EmbedFieldProperties().WithName("Players").WithValue(CommandReplies.FieldLines([.. last.Prices.Select(p => $"{p.Name} · {p.Value} (paid {p.Price})")], "None.")),
             new EmbedFieldProperties().WithName("The captains' money then").WithValue(CommandReplies.FieldLines([.. last.Money.Select(m => $"{m.Name} · {m.Money}")], "None captained a team.")),
         ];
         await context.Reply(embed);

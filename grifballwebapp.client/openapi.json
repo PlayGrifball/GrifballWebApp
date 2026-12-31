@@ -1146,7 +1146,7 @@
         "tags": [
           "BidDraft"
         ],
-        "summary": "What was paid in the league's last bid draft for the players with no value yet, and what the captains had to spend then; a 204 when there was none.",
+        "summary": "What was paid in the league's last bid draft for the players with no value yet and the value that makes, and what the captains had to spend then; a 204 when there was none.",
         "operationId": "GetLastBidDraft",
         "parameters": [
           {
@@ -21351,7 +21351,7 @@
             "items": {
               "$ref": "#/components/schemas/LastPriceDto"
             },
-            "description": "What was paid then for each player up now who has no value yet, by name."
+            "description": "What was paid then for each player up now who has no value yet, and the value that makes, by name."
           },
           "money": {
             "type": "array",
@@ -21391,7 +21391,8 @@
         "required": [
           "name",
           "personID",
-          "price"
+          "price",
+          "value"
         ],
         "type": "object",
         "properties": {
@@ -21408,7 +21409,7 @@
           },
           "value": {
             "type": "integer",
-            "description": "The value filling in gives the player.",
+            "description": "The value filling in gives the player: half of the price, within the season's rules.",
             "format": "int32"
           }
         },

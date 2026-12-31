@@ -133,7 +133,7 @@ done by someone (a schedule applied, a job paused) is the token's user name (`To
 | `set_draft_settings` | Commissioner, Sysadmin | How a season is drafted (in turns or by bids), and a bid draft's rules |
 | `set_team_money` | Commissioner, Sysadmin | A team's money in a bid draft (none given: the season's amount) |
 | `set_player_value` | Commissioner, Sysadmin | What a player of a bid draft is worth: the lowest bid on them |
-| `fill_player_values` | Commissioner, Sysadmin | What the league's last bid draft paid for the players with no value; with `save`, it becomes their value |
+| `fill_player_values` | Commissioner, Sysadmin | What the league's last bid draft paid for the players with no value, and the value that makes (half); with `save`, it becomes their value |
 | `place_bid` | Player, Commissioner, Sysadmin | A bid on a player: a captain's own, or staff's for a captain (this server alone: the chats give a player no tool that changes data) |
 | `remove_bid` | Commissioner, Sysadmin | Takes the highest bid on a player away |
 | `set_bidding_ended` | Commissioner, Sysadmin | Ends a bid draft's bidding, or opens it again |

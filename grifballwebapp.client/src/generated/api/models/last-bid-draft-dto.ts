@@ -15,7 +15,7 @@ export interface LastBidDraftDto {
   money: Array<LastMoneyDto>;
 
   /**
-   * What was paid then for each player up now who has no value yet, by name.
+   * What was paid then for each player up now who has no value yet, and the value that makes, by name.
    */
   prices: Array<LastPriceDto>;
   seasonID: number;

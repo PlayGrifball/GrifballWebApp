@@ -111,7 +111,7 @@ public sealed class LastBidDraftDto
 {
     public required int SeasonID { get; init; }
     public required string SeasonName { get; init; }
-    /// <summary>What was paid then for each player up now who has no value yet, by name.</summary>
+    /// <summary>What was paid then for each player up now who has no value yet, and the value that makes, by name.</summary>
     public required List<LastPriceDto> Prices { get; init; }
     /// <summary>What each captain of now had to spend then, if they captained a team: only a hint.</summary>
     public required List<LastMoneyDto> Money { get; init; }
@@ -123,8 +123,8 @@ public sealed class LastPriceDto
     public required int PersonID { get; init; }
     public required string Name { get; init; }
     public required int Price { get; init; }
-    /// <summary>The value filling in gives the player (<see cref="Domain.League.BidDraft.ValueAfter"/>).</summary>
-    public int Value { get; init; }
+    /// <summary>The value filling in gives the player: half of the price, within the season's rules.</summary>
+    public required int Value { get; init; }
 }
 
 /// <summary>What a captain's team had to spend in the last bid draft.</summary>

@@ -109,12 +109,13 @@ public class BidDraftActionTools(ToolCaller caller, SeasonService seasons, Seaso
         return value is int worth ? $"The player is worth {worth}." : "The player has no value now.";
     }
 
-    [Description("What was paid in the league's last bid draft for a season's players who have no value yet, and what its captains had to spend then "
-        + "(only a hint). With save, the prices become those players' values, never over one that is set; without, nothing changes: show them "
-        + "first. Only while the captains are unlocked. Commissioners and sysadmins.")]
+    [Description("What was paid in the league's last bid draft for a season's players who have no value yet (price), the value that makes "
+        + "for each (value: half the price, down to a step of the lowest raise, at least the lowest bid, at most what a team can bid first), and "
+        + "what its captains had to spend then (only a hint). With save, those values are set, never over one that is set; without, nothing "
+        + "changes: show both numbers first. Only while the captains are unlocked. Commissioners and sysadmins.")]
     [ToolRoles(SiteRoles.Commissioner, SiteRoles.Sysadmin)]
     public async Task<LastBidDraftDto> FillPlayerValues(
-        [Description("True to save the prices as values.")] bool save = false,
+        [Description("True to save the values.")] bool save = false,
         [Description("The season's ID; left out, the next to start, else the running one.")] int? seasonID = null,
         CancellationToken ct = default)
     {

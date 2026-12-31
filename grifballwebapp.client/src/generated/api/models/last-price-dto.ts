@@ -11,7 +11,7 @@ export interface LastPriceDto {
   price: number;
 
   /**
-   * The value filling in gives the player.
+   * The value filling in gives the player: half of the price, within the season's rules.
    */
-  value?: number;
+  value: number;
 }

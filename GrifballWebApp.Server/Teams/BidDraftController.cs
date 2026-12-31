@@ -72,7 +72,7 @@ public class BidDraftController(BidDraftService bids) : ControllerBase
         return NoContent();
     }
 
-    /// <summary>What was paid in the league's last bid draft for the players with no value yet, and what the captains had to spend then; a 204 when there was none.</summary>
+    /// <summary>What was paid in the league's last bid draft for the players with no value yet and the value that makes, and what the captains had to spend then; a 204 when there was none.</summary>
     [Authorize(Roles = "Commissioner,Sysadmin")]
     [AllowAccessToken]
     [HttpGet("seasons/{seasonID:int}/draft/last", Name = "GetLastBidDraft")]

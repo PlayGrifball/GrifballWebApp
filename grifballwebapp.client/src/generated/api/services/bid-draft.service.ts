@@ -254,7 +254,7 @@ export class BidDraftService extends BaseService {
   static readonly GetLastBidDraftPath = '/seasons/{seasonID}/draft/last';
 
   /**
-   * What was paid in the league's last bid draft for the players with no value yet, and what the captains had to spend then; a 204 when there was none.
+   * What was paid in the league's last bid draft for the players with no value yet and the value that makes, and what the captains had to spend then; a 204 when there was none.
    *
    *
    *
@@ -269,7 +269,7 @@ export class BidDraftService extends BaseService {
   }
 
   /**
-   * What was paid in the league's last bid draft for the players with no value yet, and what the captains had to spend then; a 204 when there was none.
+   * What was paid in the league's last bid draft for the players with no value yet and the value that makes, and what the captains had to spend then; a 204 when there was none.
    *
    *
    *
