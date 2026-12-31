@@ -642,7 +642,7 @@ internal sealed class BidDraftServiceUnitTests : ApplicationDbContextTests
         }
     }
 
-    private Task Withdraw(int player)
+    private Task<PlayerNotice> Withdraw(int player)
         => new SignupsService(Context, _time, _locks).WithdrawSignupByStaff(SeasonID, player, canSignUpAgain: true);
 
     [Test]
