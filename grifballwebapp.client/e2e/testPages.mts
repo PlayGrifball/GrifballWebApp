@@ -366,7 +366,7 @@ export const OVERLAYS: Overlay[] = [
     setup: async page => {
       await page.getByRole('button', { name: /^Fill Empty Values from/ }).click();
       const setup = page.locator('app-bid-setup');
-      await expect(setup).toContainText('2 filled in with what was paid');
+      await expect(setup).toContainText('2 filled in with half of what was paid');
       await expect(page.getByLabel('Value of Spartan Sam')).toHaveValue('100');
       return setup;
     },

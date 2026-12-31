@@ -144,7 +144,7 @@ describe('BidSetupComponent', () => {
     answers.forEach(saved => saved());
     fixture.componentRef.setInput('board', board);
     fixture.detectChanges();
-    expect([box('Value of Bee').value, box('Value of Ace').value, box('Money of Rival').value]).toEqual(['50', '120', '380']);
+    expect([box('Value of Bee').value, box('Value of Ace').value, box('Money of Rival').value]).toEqual(['50', '60', '380']);
   });
 
   it('says when there is nothing to fill, and offers nothing without an earlier bid draft', () => {
