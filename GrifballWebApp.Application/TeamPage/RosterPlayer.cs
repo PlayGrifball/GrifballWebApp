@@ -20,6 +20,7 @@ public class RosterPlayer
     public string? UserName { get; set; }
     public int? DraftCaptainOrder { get; set; }
     public int? DraftRound { get; set; }
+    public int? WinningBid { get; set; }
     public bool IsCaptain { get; set; }
     public string? Region { get; set; }
     public DateTime? JoinedAt { get; set; }
@@ -36,6 +37,7 @@ public class RosterPlayer
         UserName = p.User.UserName,
         DraftCaptainOrder = p.DraftCaptainOrder,
         DraftRound = p.DraftRound,
+        WinningBid = p.WinningBid,
         IsCaptain = p.CaptainTeam != null || p.DraftCaptainOrder != null,
         Region = p.User.Region != null ? p.User.Region.RegionName : null,
         JoinedAt = p.JoinedAt,
@@ -52,6 +54,7 @@ public class RosterPlayer
         Gamertag = UserNames.Pick(p.Gamertag, p.Discord, p.DisplayName, p.UserName),
         DraftCaptainOrder = p.DraftCaptainOrder,
         DraftRound = p.DraftRound,
+        WinningBid = p.WinningBid,
         IsCaptain = p.IsCaptain,
         Region = p.Region,
         JoinedAt = p.JoinedAt,

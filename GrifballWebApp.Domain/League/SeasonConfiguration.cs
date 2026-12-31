@@ -48,6 +48,8 @@ public partial class SeasonConfiguration : IEntityTypeConfiguration<Season>
                     v => v == null ? null! : v.ToList()));
         // Existing seasons are league seasons: a default, not an UPDATE of the temporal table
         entity.Property(e => e.Format).HasDefaultValue(SeasonFormat.LeagueSeason);
+        // And were drafted in turns
+        entity.Property(e => e.DraftType).HasDefaultValue(DraftType.Snake);
 
         // Season names are unique within a league: two leagues can each have a "Winter League 2019".
         entity.HasIndex(e => new { e.LeagueID, e.SeasonName }).IsUnique();

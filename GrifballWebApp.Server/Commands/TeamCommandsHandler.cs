@@ -88,6 +88,7 @@ public class TeamCommandsHandler
             .ThenBy(x => x.DraftRound ?? int.MaxValue)
             .Select(x => x.Gamertag.LinkMarkdown(_urls.Profile(x.UserID))
                 + (x.IsCaptain ? " (captain)" : x.DraftRound is int round ? $" · round {round}" : "")
+                + (x.WinningBid is int price ? $" · bought for {price}" : "")
                 + (x is { JoinedBy: RosterJoin.Traded or RosterJoin.AddedByStaff, JoinedAt: { } joined } ? $" · joined {joined.DiscordTimeEmbed()}" : "")
                 + (x.Region is { } region ? $" · {region}" : ""))
             .Concat(team.FormerPlayers.Select(x => $"{x.Gamertag.LinkMarkdown(_urls.Profile(x.UserID))} · {RosterLeaveText.Of(x.LeftBecause)} {x.LeftAt.DiscordTimeEmbed()}"))

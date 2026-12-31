@@ -776,6 +776,635 @@
         ]
       }
     },
+    "/seasons/{seasonID}/draft/settings": {
+      "get": {
+        "tags": [
+          "BidDraft"
+        ],
+        "summary": "How the season is drafted, and a bid draft's rules (the defaults until set).",
+        "operationId": "GetDraftSettings",
+        "parameters": [
+          {
+            "name": "seasonID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftSettingsDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "BidDraft"
+        ],
+        "summary": "Chooses how the season is drafted (until its draft starts) and sets a bid draft's rules (while the captains are unlocked).",
+        "operationId": "SetDraftSettings",
+        "parameters": [
+          {
+            "name": "seasonID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/DraftSettingsDto"
+                  }
+                ],
+                "description": "How a season is drafted, and a bid draft's rules: what the season editor shows and saves."
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/seasons/{seasonID}/draft/bids": {
+      "get": {
+        "tags": [
+          "BidDraft"
+        ],
+        "summary": "The bid draft's board: the teams' money and the players still up; a 204 for a season drafted in turns.",
+        "operationId": "GetBidDraft",
+        "parameters": [
+          {
+            "name": "seasonID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BidDraftDto"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "BidDraft"
+        ],
+        "summary": "A bid on a player, by a captain for their own team or by staff for a captain.",
+        "operationId": "PlaceBid",
+        "parameters": [
+          {
+            "name": "seasonID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/PlaceBidDto"
+                  }
+                ],
+                "description": "A bid, by the captain asking, or by staff for GrifballWebApp.Application.Draft.PlaceBidDto.CaptainID."
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/seasons/{seasonID}/draft/money": {
+      "post": {
+        "tags": [
+          "BidDraft"
+        ],
+        "summary": "Sets teams' money (null: the season's amount), never less than a team has spent and bid; only while the captains are unlocked.",
+        "operationId": "SetTeamMoney",
+        "parameters": [
+          {
+            "name": "seasonID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/TeamMoneyDto"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/seasons/{seasonID}/draft/values": {
+      "post": {
+        "tags": [
+          "BidDraft"
+        ],
+        "summary": "Sets what players are worth: the lowest bid on them.",
+        "operationId": "SetPlayerValues",
+        "parameters": [
+          {
+            "name": "seasonID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/PlayerValueDto"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/seasons/{seasonID}/draft/last": {
+      "get": {
+        "tags": [
+          "BidDraft"
+        ],
+        "summary": "What was paid in the league's last bid draft for the players with no value yet and the value that makes, and what the captains had to spend then; a 204 when there was none.",
+        "operationId": "GetLastBidDraft",
+        "parameters": [
+          {
+            "name": "seasonID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LastBidDraftDto"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/seasons/{seasonID}/draft/bids/remove": {
+      "post": {
+        "tags": [
+          "BidDraft"
+        ],
+        "summary": "Takes the highest bid on a player away: no bid on them then.",
+        "operationId": "RemoveBid",
+        "parameters": [
+          {
+            "name": "seasonID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/RemoveBidDto"
+                  }
+                ],
+                "description": "The player whose highest bid is taken away."
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/seasons/{seasonID}/draft/bidding/end": {
+      "post": {
+        "tags": [
+          "BidDraft"
+        ],
+        "summary": "Ends the bidding: the captains pick the players left in turn. Refused while a bid is open.",
+        "operationId": "EndBidding",
+        "parameters": [
+          {
+            "name": "seasonID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/seasons/{seasonID}/draft/bidding/reopen": {
+      "post": {
+        "tags": [
+          "BidDraft"
+        ],
+        "summary": "Opens the bidding again after it was ended.",
+        "operationId": "ReopenBidding",
+        "parameters": [
+          {
+            "name": "seasonID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
     "/blog/posts": {
       "get": {
         "tags": [
@@ -16405,6 +17034,11 @@
           "personID": {
             "type": "integer",
             "format": "int32"
+          },
+          "onDeckOnly": {
+            "type": "boolean",
+            "description": "The pick is for the captain's turn (the board's Pick button): refused, a commissioner's too, once they aren't on deck. Left out: no.",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -16704,6 +17338,212 @@
         },
         "additionalProperties": false,
         "description": "What the Database Backup page shows: the server the app is on, the migration a backup is at, and the formats it can download."
+      },
+      "BidDraftDto": {
+        "required": [
+          "beforeLocking",
+          "biddingEnded",
+          "now",
+          "onDeckCaptainID",
+          "players",
+          "seasonID",
+          "settings",
+          "stage",
+          "teams"
+        ],
+        "type": "object",
+        "properties": {
+          "seasonID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "settings": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DraftSettingsDto"
+              }
+            ],
+            "description": "How a season is drafted, and a bid draft's rules: what the season editor shows and saves."
+          },
+          "stage": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BidDraftStage"
+              }
+            ],
+            "description": "Where a season's bid draft is (M:GrifballWebApp.Domain.League.BidDraft.StageOf(System.Collections.Generic.IReadOnlyCollection{GrifballWebApp.Domain.League.Team},System.Collections.Generic.IReadOnlyCollection{System.Int32},System.Boolean))."
+          },
+          "biddingEnded": {
+            "type": "boolean",
+            "description": "Staff ended the bidding: they may open it again."
+          },
+          "onDeckCaptainID": {
+            "type": "integer",
+            "description": "The captain whose pick it is of the players left over; null: no one's.",
+            "format": "int32",
+            "nullable": true
+          },
+          "now": {
+            "type": "string",
+            "description": "The server's time as this was read, which the bids' ends are counted down from.",
+            "format": "date-time"
+          },
+          "teams": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BidTeamDto"
+            }
+          },
+          "players": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BidPlayerDto"
+            },
+            "description": "The players on no team."
+          },
+          "beforeLocking": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What staff are told before they lock the captains, in numbers (M:GrifballWebApp.Domain.League.BidDraft.CheckBeforeLocking(System.Collections.Generic.IReadOnlyCollection{GrifballWebApp.Domain.League.Team},System.Int32)); none once they are locked."
+          }
+        },
+        "additionalProperties": false,
+        "description": "A season's bid draft as its board shows it."
+      },
+      "BidDraftStage": {
+        "enum": [
+          "Waiting",
+          "Bidding",
+          "PickingTheRest",
+          "Over"
+        ],
+        "type": "string",
+        "description": "Where a season's bid draft is (M:GrifballWebApp.Domain.League.BidDraft.StageOf(System.Collections.Generic.IReadOnlyCollection{GrifballWebApp.Domain.League.Team},System.Collections.Generic.IReadOnlyCollection{System.Int32},System.Boolean))."
+      },
+      "BidPlayerDto": {
+        "required": [
+          "endsAt",
+          "highestBid",
+          "lowestBid",
+          "name",
+          "personID",
+          "teamID",
+          "value"
+        ],
+        "type": "object",
+        "properties": {
+          "personID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "name": {
+            "type": "string"
+          },
+          "value": {
+            "type": "integer",
+            "description": "What staff say they are worth, the lowest bid on them; null: nothing set.",
+            "format": "int32",
+            "nullable": true
+          },
+          "lowestBid": {
+            "type": "integer",
+            "description": "The lowest bid they take now.",
+            "format": "int32"
+          },
+          "highestBid": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "teamID": {
+            "type": "integer",
+            "description": "The team whose bid it is.",
+            "format": "int32",
+            "nullable": true
+          },
+          "endsAt": {
+            "type": "string",
+            "description": "When the bid wins them; null: no bid, or the draft is paused.",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "A player of a bid draft, on no team yet."
+      },
+      "BidTeamDto": {
+        "required": [
+          "bidsOut",
+          "budget",
+          "captainID",
+          "captainName",
+          "checkMoney",
+          "highestNextBid",
+          "left",
+          "placesLeft",
+          "spent",
+          "teamID",
+          "teamName",
+          "typedMoney"
+        ],
+        "type": "object",
+        "properties": {
+          "teamID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "captainID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "captainName": {
+            "type": "string"
+          },
+          "teamName": {
+            "type": "string"
+          },
+          "budget": {
+            "type": "integer",
+            "description": "What the team began with.",
+            "format": "int32"
+          },
+          "typedMoney": {
+            "type": "integer",
+            "description": "What staff typed as the team's money; null: it has the season's amount.",
+            "format": "int32",
+            "nullable": true
+          },
+          "checkMoney": {
+            "type": "boolean",
+            "description": "The team has a new captain since its money was set: staff are asked to check it."
+          },
+          "spent": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "bidsOut": {
+            "type": "integer",
+            "description": "What its open bids hold.",
+            "format": "int32"
+          },
+          "left": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "placesLeft": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "highestNextBid": {
+            "type": "integer",
+            "description": "The most its next bid may be: what is left, less the lowest bid for each other place.",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false,
+        "description": "A team's money."
       },
       "BlogCommentDto": {
         "required": [
@@ -18288,10 +19128,19 @@
               }
             ],
             "description": "How a season's draft stands: still on, or over, and then whether unlocking the captains would reopen it."
+          },
+          "bids": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BidDraftDto"
+              }
+            ],
+            "description": "A season's bid draft as its board shows it.",
+            "nullable": true
           }
         },
         "additionalProperties": false,
-        "description": "A season's draft as its page shows it: what its reads give (the teams, the player pool, the lock, how it stands: whether unlocking it would reopen the draft)."
+        "description": "A season's draft as its page shows it: what its reads give (the teams, the player pool, the lock, how it stands: whether unlocking\n            it would reopen the draft, and a bid draft's bids and money; null for a season drafted in turns)."
       },
       "DraftPoolPlayer": {
         "required": [
@@ -18336,6 +19185,52 @@
         },
         "additionalProperties": false,
         "description": "A player still to be drafted, with what a captain weighs; GrifballWebApp.Application.Draft.DraftPoolPlayer.Career is null for one who never played."
+      },
+      "DraftSettingsDto": {
+        "required": [
+          "bidSeconds",
+          "budget",
+          "draftType",
+          "minimumBid",
+          "minimumRaise",
+          "teamSize"
+        ],
+        "type": "object",
+        "properties": {
+          "draftType": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DraftType"
+              }
+            ],
+            "description": "How a season's players are drafted (M:GrifballWebApp.Domain.League.Season.ChooseDraftType(GrifballWebApp.Domain.League.DraftType,System.Boolean))."
+          },
+          "budget": {
+            "type": "integer",
+            "description": "Each team's money, unless staff typed another for it on the draft board.",
+            "format": "int32"
+          },
+          "teamSize": {
+            "type": "integer",
+            "description": "How many players a team buys up to, its captain counted.",
+            "format": "int32"
+          },
+          "minimumBid": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "minimumRaise": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "bidSeconds": {
+            "type": "integer",
+            "description": "How long the highest bid must stand to win.",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false,
+        "description": "How a season is drafted, and a bid draft's rules: what the season editor shows and saves."
       },
       "DraftSuggestion": {
         "required": [
@@ -18422,6 +19317,14 @@
         },
         "additionalProperties": false,
         "description": "One of a season's weekly timeslots a player ticked when they signed up."
+      },
+      "DraftType": {
+        "enum": [
+          "Snake",
+          "Bid"
+        ],
+        "type": "string",
+        "description": "How a season's players are drafted (M:GrifballWebApp.Domain.League.Season.ChooseDraftType(GrifballWebApp.Domain.League.DraftType,System.Boolean))."
       },
       "DtosMatchDto": {
         "required": [
@@ -20426,6 +21329,92 @@
           }
         },
         "additionalProperties": false
+      },
+      "LastBidDraftDto": {
+        "required": [
+          "money",
+          "prices",
+          "seasonID",
+          "seasonName"
+        ],
+        "type": "object",
+        "properties": {
+          "seasonID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "seasonName": {
+            "type": "string"
+          },
+          "prices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LastPriceDto"
+            },
+            "description": "What was paid then for each player up now who has no value yet, and the value that makes, by name."
+          },
+          "money": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LastMoneyDto"
+            },
+            "description": "What each captain of now had to spend then, if they captained a team: only a hint."
+          }
+        },
+        "additionalProperties": false,
+        "description": "What the last bid draft of a season's league says of this one's players and captains, for staff to set their values and money by."
+      },
+      "LastMoneyDto": {
+        "required": [
+          "captainID",
+          "money",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "captainID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "name": {
+            "type": "string"
+          },
+          "money": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false,
+        "description": "What a captain's team had to spend in the last bid draft."
+      },
+      "LastPriceDto": {
+        "required": [
+          "name",
+          "personID",
+          "price",
+          "value"
+        ],
+        "type": "object",
+        "properties": {
+          "personID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "name": {
+            "type": "string"
+          },
+          "price": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "value": {
+            "type": "integer",
+            "description": "The value filling in gives the player: half of the price, within the season's rules.",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false,
+        "description": "What a team paid for a player in the last bid draft."
       },
       "LateLeagueEventDetailDto": {
         "required": [
@@ -23201,6 +24190,32 @@
         },
         "additionalProperties": false
       },
+      "PlaceBidDto": {
+        "required": [
+          "amount",
+          "captainID",
+          "personID"
+        ],
+        "type": "object",
+        "properties": {
+          "personID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "amount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "captainID": {
+            "type": "integer",
+            "description": "Whose bid it is; null: the captain's who asks.",
+            "format": "int32",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "A bid, by the captain asking, or by staff for GrifballWebApp.Application.Draft.PlaceBidDto.CaptainID."
+      },
       "PlayerAllTimeRankDto": {
         "required": [
           "carrierStops",
@@ -23721,6 +24736,26 @@
         },
         "additionalProperties": false,
         "description": "A strike of a player, with who gave and lifted it."
+      },
+      "PlayerValueDto": {
+        "required": [
+          "personID",
+          "value"
+        ],
+        "type": "object",
+        "properties": {
+          "personID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "value": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "What staff say a player is worth; a null value takes it away."
       },
       "PossibleMatchDto": {
         "required": [
@@ -24407,6 +25442,20 @@
           }
         },
         "additionalProperties": false
+      },
+      "RemoveBidDto": {
+        "required": [
+          "personID"
+        ],
+        "type": "object",
+        "properties": {
+          "personID": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false,
+        "description": "The player whose highest bid is taken away."
       },
       "RemoveCaptainDto": {
         "required": [
@@ -26852,6 +27901,12 @@
             "format": "int32",
             "nullable": true
           },
+          "winningBid": {
+            "type": "integer",
+            "description": "What the team paid for the player in a bid draft; null: not bought.",
+            "format": "int32",
+            "nullable": true
+          },
           "region": {
             "type": "string",
             "nullable": true
@@ -28664,6 +29719,26 @@
         "additionalProperties": false,
         "description": "A team's page: the team (null once it is gone), its matches, and its players' stats for its season."
       },
+      "TeamMoneyDto": {
+        "required": [
+          "money",
+          "teamID"
+        ],
+        "type": "object",
+        "properties": {
+          "teamID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "money": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "A team's money as staff typed it; null: the season's amount."
+      },
       "TeamPageMatchDto": {
         "required": [
           "bestOf",
@@ -28772,6 +29847,12 @@
           },
           "draftRound": {
             "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "winningBid": {
+            "type": "integer",
+            "description": "What the team paid for the player in a bid draft; null: not bought.",
             "format": "int32",
             "nullable": true
           },
@@ -29036,6 +30117,12 @@
           },
           "pick": {
             "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "winningBid": {
+            "type": "integer",
+            "description": "What the team paid for the player in a bid draft; null: not bought.",
             "format": "int32",
             "nullable": true
           },
@@ -30324,6 +31411,9 @@
     },
     {
       "name": "Backup"
+    },
+    {
+      "name": "BidDraft"
     },
     {
       "name": "Blog"

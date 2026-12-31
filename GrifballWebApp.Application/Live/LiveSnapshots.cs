@@ -1,4 +1,5 @@
 using GrifballWebApp.Application.Brackets;
+using GrifballWebApp.Application.Draft;
 using GrifballWebApp.Application.Home;
 using GrifballWebApp.Application.Matchmaking;
 using GrifballWebApp.Application.MatchPlanner;
@@ -8,8 +9,10 @@ using GrifballWebApp.Application.TeamStandings;
 
 namespace GrifballWebApp.Application.Live;
 
-/// <summary>A season's draft as its page shows it: what its reads give (the teams, the player pool, the lock, how it stands: whether unlocking it would reopen the draft).</summary>
-public sealed record DraftLiveDto(int SeasonID, List<TeamResponseDto> Teams, List<PlayerDto> Pool, bool CaptainsLocked, bool DraftOver, DraftEnd Ending);
+/// <summary>A season's draft as its page shows it: what its reads give (the teams, the player pool, the lock, how it stands: whether unlocking
+/// it would reopen the draft, and a bid draft's bids and money; null for a season drafted in turns).</summary>
+public sealed record DraftLiveDto(int SeasonID, List<TeamResponseDto> Teams, List<PlayerDto> Pool, bool CaptainsLocked, bool DraftOver, DraftEnd Ending,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] BidDraftDto? Bids = null);
 
 /// <summary>
 /// A season's page as it shows it: its summary (header, champions, awards), standings, scheduled and unscheduled matches
@@ -79,15 +82,15 @@ public class LiveSnapshots(TeamService teams, SeasonService seasons, TeamStandin
         };
     }
 
-    /// <summary>A team's page: the team, its matches, and its players' stats for its season (none once the team is gone).</summary>
     /// <summary>The draft as it stands now: how it ends is worked out once, and whether it is over follows from that.</summary>
     private async Task<DraftLiveDto> Draft(int seasonID, CancellationToken ct)
     {
         var ending = await teams.DraftEnding(seasonID, ct);
         return new DraftLiveDto(seasonID, await teams.GetTeams(seasonID, ct), await teams.GetPlayerPool(seasonID, ct),
-            await teams.AreCaptainsLocked(seasonID, ct), ending is not DraftEnd.Running, ending);
+            await teams.AreCaptainsLocked(seasonID, ct), ending is not DraftEnd.Running, ending, await teams.GetBidDraft(seasonID, ct));
     }
 
+    /// <summary>A team's page: the team, its matches, and its players' stats for its season (none once the team is gone).</summary>
     private async Task<TeamLiveDto> Team(int teamID, CancellationToken ct)
     {
         var team = await teamPages.GetAsync(teamID, ct);

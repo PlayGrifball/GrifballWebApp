@@ -252,6 +252,23 @@ public class StaffToolsUnitTests : SqliteGrifballContextFixture
     }
 
     [Test]
+    public async Task TheCaptainsLock_OfABidDraftWithNoCaptains_SaysSo_AndLocksAllTheSame()
+    {
+        var season = await AddSeason("Winter");
+        (await Db.Seasons.SingleAsync(s => s.SeasonID == season.SeasonID)).ChooseDraftType(DraftType.Bid, hasPicks: false);
+        Db.BidDrafts.Add(BidDraft.Of(season.SeasonID));
+        await Db.SaveChangesAsync();
+
+        var locked = await Commissioners(Commissioner).SetCaptainsLocked(true, season.SeasonID);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(locked, Is.EqualTo("The captains are locked. Check: There are no captains yet."));
+            Assert.That((await Db.Seasons.AsNoTracking().SingleAsync(s => s.SeasonID == season.SeasonID)).CaptainsLocked, Is.True);
+        }
+    }
+
+    [Test]
     public async Task AMatchsTime_AndTheCaptainsLock_AreSet()
     {
         var match = await AMatch();

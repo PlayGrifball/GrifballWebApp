@@ -36,13 +36,16 @@ public class UserMergeService : IUserMergeService
     private readonly IApplicationDbContext _context;
     private readonly TimeProvider _time;
     private readonly ICurrentUserService _currentUser;
+    private readonly IDatabaseLocks? _locks;
     /// <summary>The merge in progress: every SaveChanges of it goes through this, so the audit record has all it changed.</summary>
     private MergeManifestRecorder _recorder = null!;
 
     /// <summary><paramref name="currentUser"/> is who a merge is audited as triggered by, when its options name nobody.
-    /// A personal access token may merge, as its user: the audit record and Undo are the safety net.</summary>
-    public UserMergeService(IApplicationDbContext context, ICurrentUserService currentUser, TimeProvider? time = null)
+    /// A personal access token may merge, as its user: the audit record and Undo are the safety net. <paramref name="locks"/> are
+    /// the seasons' draft locks, which a merge of a bid draft's player holds: always there in the app; none, no lock.</summary>
+    public UserMergeService(IApplicationDbContext context, ICurrentUserService currentUser, TimeProvider? time = null, IDatabaseLocks? locks = null)
     {
+        _locks = locks;
         _context = context;
         _time = time ?? TimeProvider.System;
         _currentUser = currentUser;
@@ -73,6 +76,9 @@ public class UserMergeService : IUserMergeService
         // What the caller left unsaved (a claim it just added) is its own change, not the merge's: saved before the
         // merge starts recording
         await _context.SaveChangesAsync(ct);
+        var bidDrafts = await LockBidDrafts(mergeToId, mergeFromId, ct);
+        if (options.TransferTeamPlayers)
+            await RefuseTeamsSoldMeanwhile(mergeToId, mergeFromId, ct);
         _recorder = new MergeManifestRecorder(_context);
         var sourceUserName = mergeFrom.UserName;
         var targetUserName = mergeTo.UserName;
@@ -94,6 +100,10 @@ public class UserMergeService : IUserMergeService
 
         if (options.TransferSignups)
             await TransferSignups(mergeToId, mergeFromId, ct);
+
+        // What the source is worth in a bid draft, and an open bid on them: always, as their foreign key is restricted
+        foreach (var (draft, kept) in bidDrafts)
+            draft.MergePlayer(mergeFromId, mergeToId, kept);
 
         // Matchmaking history and reschedule requests always move: deleting the source would otherwise take its
         // matched players (and their votes) with it, or fail on the reschedules' restricted foreign keys.
@@ -158,6 +168,52 @@ public class UserMergeService : IUserMergeService
         await _context.SaveChangesAsync(ct);
 
         await _context.CommitTransactionAsync(ct);
+    }
+
+    /// <summary>
+    /// The bid drafts the source is in, each season's draft lock held, so a bid made meanwhile isn't lost; and with each, whether
+    /// one of the two is on a team of it, or captains one.
+    /// </summary>
+    private async Task<List<(BidDraft Draft, MergedInto Kept)>> LockBidDrafts(int mergeToId, int mergeFromId, CancellationToken ct)
+    {
+        // In one order, so two merges never wait for each other
+        var seasons = await _context.BidDrafts.AsNoTracking()
+            .Where(d => d.Players.Any(p => p.UserID == mergeFromId) || _context.SeasonSignups.Any(s => s.SeasonID == d.SeasonID && s.UserID == mergeFromId))
+            .OrderBy(d => d.SeasonID).Select(d => d.SeasonID).ToListAsync(ct);
+        foreach (var seasonID in seasons)
+            await (_locks?.LockSeasonRowAsync(seasonID, ct) ?? Task.CompletedTask);
+        // Read again under the locks, not what the caller's context had of them
+        foreach (var known in _context.ChangeTracker.Entries().Where(e => e.Entity is BidDraft or BidDraftPlayer).ToList())
+            known.State = EntityState.Detached;
+
+        var onTeams = await _context.Teams.Rosters()
+            .Where(p => seasons.Contains(p.Team.SeasonID) && (p.UserID == mergeToId || p.UserID == mergeFromId))
+            .Select(p => new { p.Team.SeasonID, IsCaptain = p.Team.CaptainID == p.TeamPlayerID }).ToListAsync(ct);
+        var drafts = await _context.BidDrafts.Include(d => d.Players).Where(d => seasons.Contains(d.SeasonID)).ToListAsync(ct);
+        return drafts.ConvertAll(d =>
+        {
+            var on = onTeams.FindAll(p => p.SeasonID == d.SeasonID);
+            if (on.Exists(p => p.IsCaptain))
+                return (d, MergedInto.ACaptain);
+            return (d, on.Count > 0 ? MergedInto.ATeamsPlayer : MergedInto.APlayerUp);
+        });
+    }
+
+    /// <summary>
+    /// The check for different teams again, now that the draft locks are held: a sale may have finished since the first one. Refused
+    /// as <see cref="MergeRacedException"/>, with the same reason, and the rollback left to whoever began the transaction (the
+    /// callers that have one of their own count on the merge not ending it).
+    /// </summary>
+    private async Task RefuseTeamsSoldMeanwhile(int mergeToId, int mergeFromId, CancellationToken ct)
+    {
+        try
+        {
+            await ThrowIfOnDifferentTeamsInASeason(mergeToId, mergeFromId, ct);
+        }
+        catch (MergeConflictException e)
+        {
+            throw new MergeRacedException($"{e.Message} A sale finished while they were being merged; nothing was merged.", e);
+        }
     }
 
     /// <summary>The conflicts no merge rule can settle, for what the options transfer: thrown.</summary>
@@ -662,6 +718,13 @@ public class MergeConflictException(string message, string? sysadminAdvice = nul
     /// <summary>What clashes, and what a sysadmin can do: for where they merge.</summary>
     public string ForSysadmins => sysadminAdvice is null ? Message : $"{Message} {sysadminAdvice}";
 }
+
+/// <summary>
+/// The two users could be merged when it began, but not by the time the draft locks were held: a sale finished meanwhile. Not a
+/// <see cref="MergeConflictException"/>, which callers take to mean nothing was changed and the transaction they began is
+/// theirs to carry on with; this one fails the request, and whoever began the transaction rolls it back.
+/// </summary>
+public class MergeRacedException(string message, Exception inner) : InvalidOperationException(message, inner);
 
 /// <summary>
 /// A user with historical stats or championships can't be deleted (the foreign keys are restricted): merge it

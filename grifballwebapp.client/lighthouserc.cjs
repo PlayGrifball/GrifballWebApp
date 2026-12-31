@@ -45,6 +45,7 @@ const publicPages = [
   '/season/12/signups',
   // The draft board, and the read-only rosters page
   '/season/13/draft',
+  '/season/14/draft',
   '/season/12/teams',
   '/season/12/trades',
   '/season/12/team/1',

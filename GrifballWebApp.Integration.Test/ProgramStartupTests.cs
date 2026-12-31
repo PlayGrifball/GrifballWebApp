@@ -56,6 +56,11 @@ public class ProgramStartupTests
     private static readonly string[] DiscordModuleNames =
     [
         "GrifballWebApp.Server.Commands.AdminCommands",
+        "GrifballWebApp.Server.Commands.DraftCommands",
+        "GrifballWebApp.Server.Commands.DraftBidButtonInteractions",
+        "GrifballWebApp.Server.Commands.DraftBidModalInteractions",
+        "GrifballWebApp.Server.Commands.DraftCaptainAutocomplete",
+        "GrifballWebApp.Server.Commands.DraftPlayerAutocomplete",
         "GrifballWebApp.Server.Commands.VoiceCommands",
         "GrifballWebApp.Server.Commands.AdminCommands+Bracket",
         "GrifballWebApp.Server.Commands.AdminCommands+Claims",

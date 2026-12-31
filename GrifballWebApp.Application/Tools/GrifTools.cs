@@ -112,19 +112,22 @@ public static class GrifTools
 {
     /// <summary>The classes of the tools that only read: open to anyone on the site, but staff's (<see cref="StaffTools"/>), each for its roles.</summary>
     public static readonly Type[] ReadOnly =
-        [typeof(SeasonTools), typeof(SeasonRulesTools), typeof(TeamTools), typeof(PlayerTools), typeof(MatchTools), typeof(BrowseTools), typeof(LinkTools), typeof(ImageTools), typeof(ClockTools), typeof(HaloTools), typeof(SlashCommandTools), typeof(ButtonTools), typeof(FormTools), typeof(PersonalTools), typeof(TradeTools), typeof(StaffTools)];
+        [typeof(SeasonTools), typeof(SeasonRulesTools), typeof(TeamTools), typeof(PlayerTools), typeof(MatchTools), typeof(BrowseTools), typeof(LinkTools), typeof(ImageTools), typeof(ClockTools), typeof(HaloTools), typeof(SlashCommandTools), typeof(ButtonTools), typeof(FormTools), typeof(PersonalTools), typeof(TradeTools), typeof(StaffTools), typeof(BidDraftTools)];
 
     /// <summary>The classes of the tools that queue a pull from Halo (<see cref="ToolEffect.QueuesHaloPull"/>).</summary>
     public static readonly Type[] QueuingHaloPulls = [typeof(HaloPullTools)];
 
     /// <summary>The classes of the tools that change the league's data (<see cref="ToolEffect.ChangesData"/>), each tool for its roles: staff's, and a captain's own.</summary>
-    public static readonly Type[] ChangingData = [typeof(CommissionerTools), typeof(RosterTools), typeof(SysadminTools), typeof(CaptainTools)];
+    public static readonly Type[] ChangingData = [typeof(CommissionerTools), typeof(RosterTools), typeof(SysadminTools), typeof(CaptainTools), typeof(BidDraftActionTools)];
+
+    /// <summary>The classes of a captain's tools that change data and are the MCP server's alone: a bid is against the clock, so no chat holds one for approval.</summary>
+    public static readonly Type[] Captains = [typeof(BidTools)];
 
     /// <summary>Every tool class, with what its tools do.</summary>
     public static IEnumerable<(Type Type, ToolEffect Effect)> All
         => ReadOnly.Select(t => (t, ToolEffect.ReadsOnly))
             .Concat(QueuingHaloPulls.Select(t => (t, ToolEffect.QueuesHaloPull)))
-            .Concat(ChangingData.Select(t => (t, ToolEffect.ChangesData)));
+            .Concat(ChangingData.Concat(Captains).Select(t => (t, ToolEffect.ChangesData)));
 
     /// <summary>The name of the tool that lists the bot's slash commands, offered only to hosts that have them (<c>ChatHost.HasSlashCommands</c>).</summary>
     public const string ListSlashCommands = "list_slash_commands";
@@ -175,10 +178,10 @@ public static class GrifTools
     public static readonly string[] PrivateChat = [.. Chat, .. PrivateOnly, GetTeamTrades, .. Staff.SelectMany(Methods).Select(Name)];
 
     /// <summary>
-    /// Every tool, as the MCP server gives them (<see cref="All"/>), each for its roles: for a chat in private (in public, <see cref="EveryPublic"/>) with a model that picks well from
+    /// Every tool, as the MCP server gives them (<see cref="All"/>) but <see cref="Captains"/>', each for its roles: for a chat in private (in public, <see cref="EveryPublic"/>) with a model that picks well from
     /// a long list (the chat model option EveryTool), so it can answer what the short list can't (every season, a Late League season).
     /// </summary>
-    public static readonly string[] Every = [.. All.SelectMany(set => Methods(set.Type)).Select(Name)];
+    public static readonly string[] Every = [.. All.Where(set => !Captains.Contains(set.Type)).SelectMany(set => Methods(set.Type)).Select(Name)];
 
     /// <summary>
     /// Every tool but staff's (<see cref="Staff"/>) and <see cref="PrivateOnly"/>'s: for a chat in public (a Discord channel) with a model that picks well from a long list

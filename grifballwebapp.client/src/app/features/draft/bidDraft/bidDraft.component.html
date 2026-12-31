@@ -1,0 +1,140 @@
+@if (bidding()) {
+<h2 class="hud-h2">Players Up for Bids</h2>
+
+<p class="hud-muted">
+  Bids start at {{ rules().minimumBid }} and go up by {{ rules().minimumRaise }} or more. The highest bid wins the player once it has
+  stood for {{ bidTime() }}; a higher one starts the time over. A captain keeps {{ rules().minimumBid }} for each place still to fill.
+</p>
+
+@if (isStaff()) {
+<mat-form-field appearance="outline" class="hud-field-inline" subscriptSizing="dynamic">
+  <mat-label>Bid for</mat-label>
+  <mat-select [value]="chosenCaptain()" (selectionChange)="chosenCaptain.set($event.value)">
+    @for (team of board().teams; track team.captainID) {
+    <mat-option [value]="team.captainID">{{ team.teamName }}</mat-option>
+    }
+  </mat-select>
+</mat-form-field>
+}
+
+<div class="status" [class.status--alert]="outbid().length > 0">
+  @if (outbid().length > 0) {
+  <div class="outbid">
+  <ul>
+    @for (player of outbid(); track player.personID) {
+    <li>
+      <!-- The time left changes each second: beside the alert, which is read out whenever it changes -->
+      <span role="alert"><strong>Outbid on {{ player.name }}</strong>: {{ player.highestBid }} by {{ teams().get(player.teamID ?? 0)?.teamName }}</span>
+      <span class="hud-label hud-label--accent">{{ left(player) }} left</span>
+      <button mat-button type="button" [attr.aria-label]="'Go to card of ' + player.name" (click)="goTo(player)">Go to card</button>
+      <button mat-button type="button" [attr.aria-label]="'Dismiss the notice about ' + player.name" (click)="dismiss(player)">Dismiss</button>
+    </li>
+    }
+  </ul>
+  </div>
+  }
+  @if (bidder(); as team) {
+  <p class="money" role="status">
+    <strong>{{ team.teamName }}</strong>: {{ team.left }} left of {{ team.budget }}, {{ team.placesLeft }} {{ team.placesLeft === 1 ? 'place' : 'places' }} to fill,
+    next bid {{ team.highestNextBid }} at most
+  </p>
+  }
+</div>
+} @else if (picking()) {
+<h2 class="hud-h2">Players Left</h2>
+
+<p class="hud-muted">
+  The bidding is over. The captains pick the players left in turn, for no money, until none are left: the team with the fewest players
+  first, then the one with the most money left, then the captains' order.
+</p>
+} @else if (players().length > 0) {
+<h2 class="hud-h2">Open Bids</h2>
+<p class="hud-muted">The draft is paused. Each bid's time starts over once the captains are locked.</p>
+}
+
+@if (players().length > 0 || search() !== '') {
+@if (bidding() || picking()) {
+<mat-form-field appearance="outline" class="hud-field-inline search" subscriptSizing="dynamic">
+  <mat-label>Find a gamertag</mat-label>
+  <input matInput type="search" [value]="search()" (input)="findPlayer($event)">
+</mat-form-field>
+}
+<ul class="players" (pointerdown)="touching.set(true)">
+  @for (player of players(); track player.personID) {
+  <li class="player" [id]="'player-' + player.personID" [class.mine]="bidder() && player.teamID === bidder()?.teamID">
+    <div class="who">
+      <a class="hud-text-link" [routerLink]="['/profile', player.personID]">{{ player.name }}</a>
+      @if (player.value !== null) {
+      <span class="hud-label">Value {{ player.value }}</span>
+      }
+    </div>
+    @if (bidding() || picking()) {
+    <div class="stats hud-muted">{{ statLine(player) }}</div>
+    }
+    @if (!picking()) {
+    <div class="highest">
+      @if (player.highestBid !== null) {
+      <span class="hud-num amount">{{ player.highestBid }}</span>
+      <span class="team">{{ teams().get(player.teamID ?? 0)?.teamName }}</span>
+      <span class="hud-label hud-label--accent left">{{ left(player) }}</span>
+      } @else {
+      <span class="hud-muted">No bid yet</span>
+      }
+    </div>
+    }
+    @if (bidding() && bidder()) {
+    <div class="act" (focusin)="hold(player)" (focusout)="letGo($event)">
+      @let q = question();
+      @if (q && q.player.personID === player.personID) {
+      <div class="question" role="group" [attr.data-player]="player.personID" [attr.aria-label]="'Bid ' + q.amount + ' on ' + player.name" (keydown.escape)="cancel()">
+        <p class="ask">Bid <strong>{{ q.amount }}</strong> on {{ player.name }}?
+          @if (!q.problem) {
+          <span class="hud-muted">{{ q.left }} left afterwards.</span>
+          }
+        </p>
+        @if (q.problem) {
+        <p class="problem" role="alert">{{ q.problem }}</p>
+        }
+        <button mat-flat-button class="yes" type="button" [disabled]="!!q.problem" [attr.aria-label]="'Confirm bid on ' + player.name" (click)="confirm()">Bid</button>
+        <button mat-button type="button" [attr.aria-label]="'Cancel bid on ' + player.name" (click)="cancel()">Cancel</button>
+      </div>
+      } @else if (cannotBid(player); as reason) {
+      <span class="hud-label">{{ reason }}</span>
+      } @else {
+      <input class="number" type="number" [attr.data-player]="player.personID" [attr.aria-label]="'Your bid on ' + player.name" [min]="player.lowestBid" [step]="rules().minimumRaise"
+             [value]="amount(player) ?? ''" [placeholder]="player.lowestBid" (input)="type(player, $event)" (keyup.enter)="bid(player)">
+      <button mat-flat-button type="button" [disabled]="amount(player) === null" [attr.aria-label]="'Bid on ' + player.name" (click)="bid(player)">Bid</button>
+      }
+      @if (isStaff() && player.highestBid !== null) {
+      <button mat-button type="button" [attr.aria-label]="'Take away the bid on ' + player.name" (click)="removeBid(player)">Take away</button>
+      }
+    </div>
+    } @else if (picker(); as team) {
+    <div class="act">
+      @if (picked() === player.personID) {
+      <div class="question" role="group" [attr.data-player]="player.personID" [attr.aria-label]="'Pick ' + player.name + ' for ' + team.teamName" (keydown.escape)="cancelPick(player)">
+        <p class="ask">Pick {{ player.name }} for {{ team.teamName }}?</p>
+        <button mat-flat-button class="yes" type="button" [attr.aria-label]="'Pick: confirm ' + player.name" (click)="pick(player, team)">Pick</button>
+        <button mat-button type="button" [attr.aria-label]="'Cancel the pick of ' + player.name" (click)="cancelPick(player)">Cancel</button>
+      </div>
+      } @else {
+      <button mat-flat-button type="button" [attr.data-pick]="player.personID" [attr.aria-label]="'Pick ' + player.name" (click)="askPick(player)">Pick</button>
+      }
+    </div>
+    } @else if (isStaff() && player.highestBid !== null) {
+    <div class="act">
+      <button mat-button type="button" [attr.aria-label]="'Take away the bid on ' + player.name" (click)="removeBid(player)">Take away</button>
+    </div>
+    }
+  </li>
+  }
+</ul>
+}
+
+@if (bidding() && bidder(); as team) {
+<app-draft-helper [seasonID]="board().seasonID" [draftKey]="helperKey()" [teamID]="team.teamID" />
+}
+
+@if (isStaff() && board().stage !== 'Over') {
+<app-bid-setup [board]="board()" />
+}

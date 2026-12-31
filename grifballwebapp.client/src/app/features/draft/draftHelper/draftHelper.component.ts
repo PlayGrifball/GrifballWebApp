@@ -22,6 +22,8 @@ export class DraftHelperComponent {
   readonly seasonID = input.required<number>();
   /** The draft's state as the page has it: a change (a pick made, undone or moved, the order or the lock changed) loads the helper again. */
   readonly draftKey = input('');
+  /** The team to suggest picks for; left out, the team on deck. */
+  readonly teamID = input<number | undefined>(undefined);
 
   readonly pool = this.store.pool;
   readonly suggestions = this.store.suggestions;
@@ -30,6 +32,7 @@ export class DraftHelperComponent {
   constructor() {
     this.store.seasonID.use(this.seasonID);
     this.store.draftKey.use(this.draftKey);
+    this.store.teamID.use(this.teamID);
   }
 
   /** "Mon 20:00, Tue 21:30": the timeslots in league time, as the season offers them. */

@@ -8,7 +8,7 @@ namespace GrifballWebApp.Domain.League;
 /// <summary>
 /// A season's team: the root of its roster (<see cref="TeamPlayers"/>, with its captain among them) and its timeslots
 /// (<see cref="TeamAvailability"/>), and of who was on it before (<see cref="FormerPlayers"/>). It begins one of two ways: the draft's (<see cref="Drafted"/>), a captain's team the
-/// draft fills (<see cref="Draft"/>, <see cref="MovePick"/>, <see cref="TradePick"/>), or the historical archive's
+/// draft fills (<see cref="Draft(int, DateTime?)"/>, <see cref="MovePick"/>, <see cref="TradePick"/>), or the historical archive's
 /// (<see cref="Imported"/>), whose roster and record the import keeps as the archive gives them (<see cref="AddPlayer"/>,
 /// <see cref="RecordArchive"/>). Once the draft is over players come and go through <see cref="Join"/> and <see cref="Leave"/>,
 /// which keep when and why. Nothing outside it sets its fields: only its own methods, and EF (which uses the private setters).
@@ -85,6 +85,14 @@ public class Team : AuditableEntity
     /// <summary>The team's final place (1 for the champion, the round it went out in for the others) as its source
     /// spreadsheet gives it (<see cref="RecordArchivedPlacing"/>); null when it gives none.</summary>
     public int? ArchivedFinish { get; private set; }
+
+    /// <summary>What staff typed as the team's money in a bid draft (<see cref="BidDraft.SetMoney"/>); null: the season's amount.</summary>
+    public int? DraftMoney { get; private set; }
+    /// <summary>Another player captains the team since its money was set: staff are asked to check it (<see cref="BidDraft.SetMoney"/>).</summary>
+    public bool DraftMoneyToCheck { get; private set; }
+
+    /// <summary>The team's money in a bid draft is <paramref name="money"/> now (null: the season's amount), and checked.</summary>
+    internal void GiveDraftMoney(int? money) => (DraftMoney, DraftMoneyToCheck) = (money, false);
 
     // Read-only collections: the roster and timeslots change through the team's methods alone; a match takes its teams
     // through its own methods; stat rows and titles are their own code's and the season's (EF uses the fields)
@@ -244,13 +252,18 @@ public class Team : AuditableEntity
     /// The draft's pick of <paramref name="userID"/>: on the roster in the round after its last pick (the first, for the
     /// first pick). Refused, nothing changed, when already on it. <paramref name="at"/> is when (UTC); null: not known.
     /// </summary>
-    public TeamRosterResult Draft(int userID, DateTime? at = null)
+    public TeamRosterResult Draft(int userID, DateTime? at = null) => Draft(userID, null, at);
+
+    /// <summary>The pick of a bid draft: the same, bought for <paramref name="winningBid"/>.</summary>
+    public TeamRosterResult Draft(int userID, int winningBid, DateTime? at = null) => Draft(userID, (int?)winningBid, at);
+
+    private TeamRosterResult Draft(int userID, int? winningBid, DateTime? at)
     {
         if (PlayerOf(userID) is not null)
             return TeamRosterResult.AlreadyOnTeam;
         var round = Picks.Select(p => p.DraftRound).Max() + 1 ?? 1;
-        _teamPlayers.Add(TeamPlayer.On(this, userID, draftRound: round).Joined(RosterJoin.Drafted, at));
-        Raise(new PlayerDrafted(this, userID, round, CaptainPlayer?.UserID));
+        _teamPlayers.Add(TeamPlayer.On(this, userID, draftRound: round, winningBid: winningBid).Joined(RosterJoin.Drafted, at));
+        Raise(new PlayerDrafted(this, userID, round, CaptainPlayer?.UserID, winningBid));
         return TeamRosterResult.Done;
     }
 
@@ -369,6 +382,8 @@ public class Team : AuditableEntity
         {
             player.OrderedAsCaptain(before.DraftCaptainOrder);
             before.OrderedAsCaptain(null);
+            // The team keeps its money, which was given for the captain before
+            DraftMoneyToCheck = true;
         }
         return SetCaptain(userID);
     }

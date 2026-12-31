@@ -57,6 +57,19 @@ describe('DraftHelperStore', () => {
     expect(store.suggestions()).toBeNull();
   });
 
+  it('asks for the picks of the team given, not the one on deck', async () => {
+    store.seasonID.use(signal(5));
+    store.draftKey.use(signal('7'));
+    store.teamID.use(signal(2));
+    TestBed.tick();
+
+    http.expectOne('/api/seasons/5/draft/pool-details').flush(pool);
+    http.expectOne('/api/seasons/5/draft/suggestions?teamID=2').flush(suggestions);
+    await settle();
+
+    expect(store.suggestions()).toEqual(suggestions);
+  });
+
   it('starts over for another season', async () => {
     const seasonID = signal(5);
     store.seasonID.use(seasonID);

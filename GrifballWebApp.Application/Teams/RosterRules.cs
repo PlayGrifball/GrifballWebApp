@@ -53,8 +53,18 @@ public static class RosterRules
     }
 
     /// <summary>
+    /// Those of <paramref name="seasonIDs"/> whose draft is over (<see cref="DraftIsOverAsync"/>), those of the archive too, in one query:
+    /// what a bid draft asks before and between its bids.
+    /// </summary>
+    public static Task<List<int>> OfThoseOverAsync(IApplicationDbContext context, IQueryable<int> seasonIDs, DateTime now, CancellationToken ct = default)
+    {
+        var seasons = context.Seasons.Where(s => seasonIDs.Contains(s.SeasonID));
+        return DraftIsOver(seasons, now).Union(seasons.Where(s => s.HistoricalSourceID != null).Select(s => s.SeasonID)).ToListAsync(ct);
+    }
+
+    /// <summary>
     /// Those of <paramref name="seasons"/> whose draft is over, in one query: <see cref="DraftEndAsync"/>'s answer for several at once. None
-    /// of them from the archive, whose draft is over too: the one caller has left those out.
+    /// of them from the archive, whose draft is over too: the callers leave those out, or add them.
     /// </summary>
     private static IQueryable<int> DraftIsOver(IQueryable<Season> seasons, DateTime now)
         => seasons.Where(Season.DraftOverAt(now)).Select(s => s.SeasonID).Union(seasons.Where(Changed).Select(s => s.SeasonID));

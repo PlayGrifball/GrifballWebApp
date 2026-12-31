@@ -11,7 +11,7 @@ namespace GrifballWebApp.Application.Queries;
 /// </summary>
 public static class TeamQueries
 {
-    /// <summary>The teams with their rosters: all their roster methods need (<see cref="Team.Draft"/>, <see cref="Team.SetCaptain"/>, ...).</summary>
+    /// <summary>The teams with their rosters: all their roster methods need (<see cref="Team.Draft(int, DateTime?)"/>, <see cref="Team.SetCaptain"/>, ...).</summary>
     public static IQueryable<Team> WithRoster(this IQueryable<Team> teams) => teams.Include(t => t.TeamPlayers);
 
     /// <summary>The teams with their rosters and who left them: for a user merge (<see cref="Team.MergePlayer"/>).</summary>

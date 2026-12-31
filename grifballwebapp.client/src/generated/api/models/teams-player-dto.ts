@@ -11,4 +11,9 @@ export interface TeamsPlayerDto {
    */
   region: string | null;
   round: number | null;
+
+  /**
+   * What the team paid for the player in a bid draft; null: not bought.
+   */
+  winningBid?: number | null;
 }

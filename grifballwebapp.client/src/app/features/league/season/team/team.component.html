@@ -74,6 +74,9 @@
                     } @else if (player.joinedAt && player.joinedBy) {
                         <span class="hud-label">{{player.joinedBy === 'Traded' ? 'Traded' : 'Joined'}} {{player.joinedAt | date: 'MMM d'}}</span>
                     }
+                    @if (player.winningBid != null) {
+                        <span class="hud-label hud-label--accent">Bought for {{player.winningBid}}</span>
+                    }
                 </div>
             }
             @if (team()?.formerPlayers?.length) {

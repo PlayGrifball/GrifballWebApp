@@ -71,6 +71,7 @@ internal sealed class GlobalExceptionHandler : IExceptionHandler
         // The player is told what staff wrote; the log (the exception's message) is not
         SignupWithdrawnByStaffException e => Refusal(StatusCodes.Status400BadRequest, "Request refused", e.ForSite()),
         MergeConflictException => Refusal(StatusCodes.Status409Conflict, "Conflict", exception.Message),
+        MergeRacedException => Refusal(StatusCodes.Status409Conflict, "Conflict", exception.Message),
         MergeUndoRefusedException => Refusal(StatusCodes.Status409Conflict, "Conflict", exception.Message),
         UserHasHistoricalStatsException => Refusal(StatusCodes.Status409Conflict, "Conflict", "User has historical stats; merge instead."),
         GamertagClaimException => Refusal(StatusCodes.Status400BadRequest, "Request refused", exception.Message),

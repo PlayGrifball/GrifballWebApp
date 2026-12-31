@@ -4,7 +4,7 @@ import { SeasonSettings } from '../api/seasonSettings';
 import { seasonFormats } from '@shared/seasonFormats';
 import { FormsModule, NgForm } from '@angular/forms';
 import { MatInputModule } from '@angular/material/input';
-import { MatFormFieldModule } from '@angular/material/form-field';
+import { MAT_FORM_FIELD_DEFAULT_OPTIONS, type MatFormFieldDefaultOptions, MatFormFieldModule } from '@angular/material/form-field';
 import { MatButtonModule } from '@angular/material/button';
 import { ErrorMessageComponent } from '@shared/validation/errorMessage.component';
 import { MtxDatetimepickerModule, } from '@ng-matero/extensions/datetimepicker';
@@ -12,6 +12,7 @@ import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatSelectModule } from '@angular/material/select';
 import { provideDatePickers } from '@shared/datePickers';
 import { SkeletonComponent } from '@shared/skeleton/skeleton.component';
+import { DraftSettingsComponent } from './draftSettings/draftSettings.component';
 import { SeasonEditStore } from './seasonEdit.store';
 
 /** A new season: in the main league, its game still to choose. */
@@ -30,16 +31,24 @@ const newSeason = (): SeasonSettings => ({ leagueID: 1, gameVersionID: null, div
         MatCheckboxModule,
         MatSelectModule,
         SkeletonComponent,
+        DraftSettingsComponent,
     ],
     templateUrl: './seasonEdit.component.html',
     styleUrl: './seasonEdit.component.scss',
-    providers: [provideDatePickers(), SeasonEditStore],
+    providers: [
+        provideDatePickers(),
+        SeasonEditStore,
+        // A hint of two lines or more makes its field taller, the draft's section's too
+        { provide: MAT_FORM_FIELD_DEFAULT_OPTIONS, useValue: { subscriptSizing: 'dynamic' } satisfies MatFormFieldDefaultOptions },
+    ],
     changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class SeasonEditComponent implements OnInit {
   private readonly store = inject(SeasonEditStore);
 
   readonly seasonForm = viewChild.required<NgForm>('seasonForm');
+  /** The draft's section, which saves its own once the season is saved (a new one has no ID before). */
+  private readonly draftSettings = viewChild(DraftSettingsComponent);
 
   /** The :seasonID of the route (0: a new season). Angular keeps this page when only it changes, so a new one resets
    * the form to that season. */
@@ -120,6 +129,9 @@ export class SeasonEditComponent implements OnInit {
     const copying = model.copyRules && this.sourceHasRules();
     const settings = copying === model.copyRules && (copying || !model.replaceRules) ? model : { ...model, copyRules: copying, replaceRules: copying && model.replaceRules };
     // The rules are copied by this save and no other: the form doesn't ask for it again (the season's own rules are read again)
-    this.store.save(settings, seasonID => this.patch({ seasonID, copyRules: false, replaceRules: false }));
+    this.store.save(settings, seasonID => {
+      this.patch({ seasonID, copyRules: false, replaceRules: false });
+      this.draftSettings()?.save(seasonID);
+    });
   }
 }

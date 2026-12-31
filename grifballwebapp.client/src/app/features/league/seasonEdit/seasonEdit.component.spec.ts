@@ -10,12 +10,14 @@ import { SeasonRulesService } from '@api/services/season-rules.service';
 import type { SeasonRulesDto } from '@api/models';
 import { SeasonSettingsApiService } from '../api/seasonSettingsApi.service';
 import { SeasonSettings } from '../api/seasonSettings';
+import { BidDraftService } from '@api/services/bid-draft.service';
 
 describe('SeasonEditComponent', () => {
   let fixture: ComponentFixture<SeasonEditComponent>;
   let component: SeasonEditComponent;
   let eventOrganizer: jasmine.SpyObj<EventOrganizerService>;
   let api: jasmine.SpyObj<SeasonSettingsApiService>;
+  let drafts: jasmine.SpyObj<BidDraftService>;
   let rules: jasmine.SpyObj<SeasonRulesService>;
   const noRules: SeasonRulesDto = { seasonID: 0, isPublished: false, content: null, publishedAt: null, version: null };
   const someRules = (seasonID: number): SeasonRulesDto => ({ ...noRules, seasonID, content: '{"type":"doc"}', version: 'v1' });
@@ -37,9 +39,14 @@ describe('SeasonEditComponent', () => {
     api.getSeason.and.returnValue(of(season()));
     api.getSeasons.and.returnValue(of([season({ seasonID: 3, seasonName: 'Season 3' }), season()]));
 
+    drafts = jasmine.createSpyObj<BidDraftService>('BidDraftService', ['getDraftSettings', 'setDraftSettings']);
+    drafts.getDraftSettings.and.returnValue(of({ draftType: 'Snake', budget: 600, teamSize: 4, minimumBid: 10, minimumRaise: 10, bidSeconds: 300 }));
+    drafts.setDraftSettings.and.returnValue(of(undefined));
+
     await TestBed.configureTestingModule({
       imports: [SeasonEditComponent],
       providers: [
+        { provide: BidDraftService, useValue: drafts },
         provideRouter([]),
         provideLuxonDatetimeAdapter(),
         { provide: EventOrganizerService, useValue: eventOrganizer },
@@ -100,6 +107,21 @@ describe('SeasonEditComponent', () => {
     const availability = Array.from(el().querySelectorAll('a')).find(a => a.textContent!.includes('Edit Availability'))!;
     expect(availability.getAttribute('href')).toBe('/seasonAvailability/4');
   });
+
+  for (const width of [390, 700])
+    it(`keeps each hint within its field at ${width} px`, async () => {
+      el().style.display = 'block';
+      el().style.width = `${width}px`;
+      await render();
+
+      const spilled = Array.from(el().querySelectorAll('mat-form-field'))
+        .filter(field => {
+          const hint = field.querySelector('mat-hint');
+          return hint && hint.getBoundingClientRect().bottom > field.getBoundingClientRect().bottom + 1;
+        })
+        .map(field => field.querySelector('mat-label')!.textContent);
+      expect(spilled).toEqual([]);
+    });
 
   it('only shows the copy options when copying from another season', async () => {
     await render();
@@ -213,7 +235,7 @@ describe('SeasonEditComponent', () => {
   it('labels its fields for people, not with the field names', async () => {
     await render();
     const labels = Array.from(el().querySelectorAll('mat-label')).map(l => l.textContent!.trim());
-    expect(labels).toEqual(['Season name', 'Game', 'League', 'Division', 'Format', 'Public from', 'Signups open', 'Signups close', 'Draft start', 'Season start', 'Season end', 'Copy from']);
+    expect(labels).toEqual(['Season name', 'Game', 'League', 'Division', 'Format', 'Public from', 'Signups open', 'Signups close', 'Draft start', 'Season start', 'Season end', 'Draft type', 'Copy from']);
   });
 
   it('keeps a new season unannounced until a time is set', async () => {
@@ -376,6 +398,19 @@ describe('SeasonEditComponent', () => {
 
     component.onSubmit();
     expect(api.upsertSeason).toHaveBeenCalledWith(jasmine.objectContaining({ copyFromSeasonID: 7 }));
+  });
+
+  it("saves the season's draft once the season is saved, when it was changed", async () => {
+    api.upsertSeason.and.returnValue(of(4));
+    await render();
+    saveButton().click();
+    expect(drafts.setDraftSettings).not.toHaveBeenCalled();
+
+    await pick('draftType', 'Bid: the captains bid on the players');
+    await render();
+    saveButton().click();
+
+    expect(drafts.setDraftSettings).toHaveBeenCalledOnceWith({ seasonID: 4, body: jasmine.objectContaining({ draftType: 'Bid', budget: 600 }) });
   });
 
   describe('Copy Rules', () => {

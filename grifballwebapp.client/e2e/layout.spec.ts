@@ -138,6 +138,18 @@ const PAGES: PageCase[] = [
     parts: ['text:app-team-builder h1', 'app-team-builder .draft-over'] },
   { name: 'draft-board-commissioner', sheet: 'draft-board', path: '/season/13/draft', role: 'admin', ready: 'app-team-builder .player-pool-item',
     parts: ['text:app-team-builder h1'] },
+  // Drafted by bids: under way, as one of its captains sees it, and paused, as a commissioner does
+  { name: 'draft-board-bids', sheet: 'draft-board', path: '/season/14/draft', role: 'player', ready: 'app-bid-draft .player input',
+    parts: ['text:app-team-builder h1', 'app-bid-draft .player'] },
+  { name: 'draft-board-bids-paused', sheet: 'draft-board', path: '/season/15/draft', role: 'admin', ready: 'app-bid-setup .box',
+    parts: ['text:app-team-builder h1', 'app-bid-setup .box'] },
+  // Its players left picked in turn, as the captain on deck sees it and as a commissioner does, one team's captain new
+  { name: 'draft-board-players-left', sheet: 'draft-board', path: '/season/16/draft', role: 'player', ready: 'app-team-builder .player-pool-item',
+    parts: ['text:app-team-builder h1'] },
+  { name: 'draft-board-players-left-commissioner', sheet: 'draft-board', path: '/season/16/draft', role: 'admin', ready: 'app-bid-setup .notice',
+    parts: ['text:app-team-builder h1', 'app-bid-setup .notice'] },
+  { name: 'draft-board-bids-commissioner', sheet: 'draft-board', path: '/season/14/draft', role: 'admin', ready: 'app-bid-draft .player',
+    parts: ['text:app-team-builder h1', 'app-bid-draft .player'] },
   { name: 'season-archive', path: '/season/5', role: 'player', ready: 'app-season-player-stats tbody tr',
     parts: ['text:.season-head h1', ...TABS, 'app-season-player-stats .hud-table-wrap'] },
   { name: 'season-archive-leaderboards', sheet: 'season-archive', path: '/season/5/leaderboards', role: 'player', ready: 'app-season-leaderboards .lb-card .lb-row',

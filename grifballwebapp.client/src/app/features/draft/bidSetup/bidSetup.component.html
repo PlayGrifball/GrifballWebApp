@@ -1,0 +1,74 @@
+@if (waiting()) {
+@if (board().beforeLocking.length > 0) {
+<div class="notice" role="status">
+  <strong>Check before locking the captains</strong>
+  <ul>
+    @for (line of board().beforeLocking; track line) {
+    <li>{{ line }}</li>
+    }
+  </ul>
+  <span class="hud-muted">Locking them is still allowed.</span>
+</div>
+}
+
+<h2 class="hud-h2">Team Money</h2>
+<p class="hud-muted">
+  What each team can spend. An empty box follows the season's {{ rules().budget }}; a number typed stays that number. A team can't have less than it has spent and bid.
+</p>
+<ul class="boxes">
+  @for (team of board().teams; track team.teamID) {
+  <li class="box">
+    <div class="who">
+      <strong>{{ team.captainName }}</strong>
+      <span class="hud-muted">{{ team.teamName }}</span>
+    </div>
+    <input class="number" type="number" [min]="team.spent + team.bidsOut" max="1000000" [attr.aria-label]="'Money of ' + team.captainName"
+           [placeholder]="rules().budget" [value]="money(team) ?? ''" (input)="typeMoney(team, $event)">
+    <div class="details">
+      @if (team.spent + team.bidsOut > 0) {
+      <span class="hud-label">{{ team.spent + team.bidsOut }} spent and bid</span>
+      }
+      @if (moneyThen(team); as then) {
+      <span class="hud-muted">Had {{ then }} in {{ last()?.seasonName }}</span>
+      }
+      @if (team.checkMoney) {
+      <span class="hud-label hud-label--accent">New captain: check it</span>
+      <button mat-button type="button" [attr.aria-label]="'Keep ' + team.budget + ' for ' + team.teamName" (click)="keep(team)">Keep {{ team.budget }}</button>
+      }
+    </div>
+  </li>
+  }
+</ul>
+<button mat-flat-button type="button" [disabled]="!moneyChanged()" (click)="saveMoney()">Save Money</button>
+
+<h2 class="hud-h2">Player Values</h2>
+<p class="hud-muted">
+  A player's value is the lowest bid on them; leave it empty for {{ rules().minimumBid }}.
+</p>
+@if (last(); as before) {
+<button class="fill" mat-stroked-button type="button" (click)="fill()">Fill Empty Values from {{ before.seasonName }}</button>
+<p class="hud-muted" role="status">{{ fillNote() }}</p>
+}
+<ul class="boxes">
+  @for (player of board().players; track player.personID) {
+  <li class="box">
+    <div class="who">{{ player.name }}
+      @if (isFilled(player)) {
+      <span class="hud-label hud-label--accent">Paid {{ paidThen(player) }} in {{ last()?.seasonName }}</span>
+      }
+    </div>
+    <input class="number" type="number" min="0" [attr.aria-label]="'Value of ' + player.name"
+           [placeholder]="rules().minimumBid" [value]="value(player) ?? ''" (input)="typeValue(player, $event)">
+  </li>
+  }
+</ul>
+<button mat-flat-button type="button" [disabled]="!valuesChanged()" (click)="saveValues()">Save Values</button>
+} @else {
+@for (team of toCheck(); track team.teamID) {
+<div class="notice notice--row" role="status">
+  <span><strong>{{ team.teamName }}</strong> has a new captain, {{ team.captainName }}. It kept its money, {{ team.budget }}: check it.
+    Unlock the captains to change it.</span>
+  <button mat-button type="button" [attr.aria-label]="'Keep ' + team.budget + ' for ' + team.teamName" (click)="keep(team)">Keep {{ team.budget }}</button>
+</div>
+}
+}

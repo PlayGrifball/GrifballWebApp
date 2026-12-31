@@ -43,7 +43,7 @@ export const APP_ROUTES: Routes = [
   },
   {
     path: 'season/:seasonID/draft',
-    loadComponent: () => import('./features/draft/teamBuilder/teamBuilder.component').then(m => m.TeamBuilderComponent),
+    loadComponent: () => import('./features/draft/draftBoard/draftBoard.component').then(m => m.DraftBoardComponent),
     title: 'Draft Board'
   },
   {

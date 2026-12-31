@@ -78,6 +78,8 @@ public class Season : AuditableEntity
     public string SeasonName { get; private set; }
     /// <summary>Captains can't be changed while locked (the draft), <see cref="LockCaptains"/>.</summary>
     public bool CaptainsLocked { get; private set; }
+    /// <summary>How the season's players are drafted (<see cref="ChooseDraftType"/>).</summary>
+    public DraftType DraftType { get; private set; } = DraftType.Snake;
 
     // The season's dates change only through Schedule, ScheduleArchived and AnnounceAt below, which keep them in an order
     // that can happen (CK_Event_Seasons_DatesInOrder), and through EF (the private setters). Which phase of its life a season
@@ -256,6 +258,23 @@ public class Season : AuditableEntity
     {
         if (IsImported)
             throw new InvalidOperationException($"Season {SeasonID} ({SeasonName}) was imported from the historical archive: only the import changes it");
+    }
+
+    /// <summary>
+    /// The organizer chooses how the season is drafted, until its draft starts: refused, nothing changed, once the captains are
+    /// locked or a player is picked (<paramref name="hasPicks"/>), and for an imported season. The type it has is no change.
+    /// </summary>
+    public SeasonDraftTypeResult ChooseDraftType(DraftType type, bool hasPicks)
+    {
+        if (type == DraftType)
+            return SeasonDraftTypeResult.Chosen;
+        if (IsImported)
+            return SeasonDraftTypeResult.Imported;
+        if (CaptainsLocked || hasPicks)
+            return SeasonDraftTypeResult.DraftStarted;
+        DraftType = type;
+        Raise(new SeasonEdited(this));
+        return SeasonDraftTypeResult.Chosen;
     }
 
     /// <summary>
@@ -792,6 +811,15 @@ public enum SeasonEditResult
 {
     Edited,
     /// <summary>The season was imported from the historical archive: its spreadsheets say what it is, not the editor.</summary>
+    Imported,
+}
+
+/// <summary>What <see cref="Season.ChooseDraftType"/> did.</summary>
+public enum SeasonDraftTypeResult
+{
+    Chosen,
+    /// <summary>The captains are locked, or a player is picked: the season is drafted the way it began.</summary>
+    DraftStarted,
     Imported,
 }
 

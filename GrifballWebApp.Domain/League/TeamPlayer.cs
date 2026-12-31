@@ -13,13 +13,14 @@ public class TeamPlayer : AuditableEntity
     private TeamPlayer() { }
 
     /// <summary><paramref name="userID"/> on <paramref name="team"/>'s roster, which may be new (not saved yet).</summary>
-    internal static TeamPlayer On(Team team, int userID, int? draftRound = null, int? draftCaptainOrder = null) => new()
+    internal static TeamPlayer On(Team team, int userID, int? draftRound = null, int? draftCaptainOrder = null, int? winningBid = null) => new()
     {
         Team = team,
         TeamID = team.TeamID,
         UserID = userID,
         DraftRound = draftRound,
         DraftCaptainOrder = draftCaptainOrder,
+        WinningBid = winningBid,
     };
 
     /// <summary>A roster row of saved rows by their keys, or of entities not saved yet (the navigations): for tests, which
@@ -46,11 +47,14 @@ public class TeamPlayer : AuditableEntity
     public Team CaptainTeam { get; private set; }
     /// <summary>Where the player's team is among the season's captains (<see cref="Team.OrderCaptain"/>), for a captain.</summary>
     public int? DraftCaptainOrder { get; private set; }
-    /// <summary>The draft round the player was picked in (<see cref="Team.Draft"/>); null: not drafted (a captain, an import).</summary>
+    /// <summary>The draft round the player was picked in (<see cref="Team.Draft(int, DateTime?)"/>); null: not drafted (a captain, an import).</summary>
     public int? DraftRound { get; private set; }
     /// <summary>The pick's number in the whole draft, as an archived draft's board gives it (<see cref="Team.RecordArchivedDraft"/>);
     /// null: none given.</summary>
     public int? DraftPick { get; private set; }
+    /// <summary>What the team paid for the player in a bid draft (<see cref="BidDraft.Sell"/>); null: not bought.</summary>
+    public int? WinningBid { get; private set; }
+
     /// <summary>When the player joined the team (UTC); null: not known (the archive's rosters, and those from before it was kept).</summary>
     public DateTime? JoinedAt { get; private set; }
     /// <summary>How the player joined the team; null: not known, as <see cref="JoinedAt"/>.</summary>
@@ -101,5 +105,6 @@ public class TeamPlayer : AuditableEntity
         DraftCaptainOrder = DraftCaptainOrder,
         DraftRound = DraftRound,
         DraftPick = DraftPick,
+        // Not what was paid: that was another season's money
     };
 }

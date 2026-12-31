@@ -5,7 +5,7 @@
 import type { BrowserContext } from '@playwright/test';
 import type { AnswerOf, Operation } from './apiOperations.mts';
 import type {
-  CalendarMatchDto, RosterChangeDto, SeasonCalendarDto,
+  BidDraftDto, BidPlayerDto, BidTeamDto, CalendarMatchDto, DraftLiveDto, DraftSettingsDto, RosterChangeDto, SeasonCalendarDto,
   BracketsMatch, CommissionerDashboardDto, CourtModelQueueItemDto, DayOfWeek, GamertagClaimDto, HistoricalImportJobDto, LetterDto, MatchDetailsDto, MatchDetailsMedalDto,
   LateLeagueEventDetailDto, LateLeagueEventDto, LateLeagueEventListDto, MatchDetailsTeamDto, MatchmakingLadderRankDto, MatchmakingPlayerStatDto, MatchmakingSeasonDto, MetricLeaderDto, Outcomes, ParticpantResult, Participant, PossibleTeamDto,
   ProfileCommendationsDto, ProfileStatsDto, QuickSearchDto, QuickSearchPlayerDto, SeasonDto, SeasonInfoDto, SeasonListItemDto, SeasonPlayerStatDto,
@@ -102,7 +102,7 @@ function roster(teamID: number): TeamDto {
     teamName: name, season: seasonInfo(12, { hasEnded: false }), wins: 7 - teamID, losses: teamID - 1, tbd: 2, recordFromSource: false, titles: [],
     players: [
       { teamPlayerID: teamID * 10, userID: teamID * 10, gamertag: captain, draftCaptainOrder: teamID, draftRound: null, isCaptain: true, region: null, joinedAt: '2026-09-02T00:00:00Z', joinedBy: 'Drafted' },
-      ...[0, 1, 2].map(i => ({ teamPlayerID: teamID * 10 + i + 1, userID: teamID * 10 + i + 1, gamertag: base[(teamID + i) % 8], draftCaptainOrder: null, isCaptain: false, region: null,
+      ...[0, 1, 2].map(i => ({ teamPlayerID: teamID * 10 + i + 1, userID: teamID * 10 + i + 1, gamertag: base[(teamID + i) % 8], draftCaptainOrder: null, winningBid: 210 - 90 * i, isCaptain: false, region: null,
         // Red Rampage's last player joined since the draft, in place of one who left
         ...(teamID === 1 && i === 2 ? { draftRound: null, joinedAt: '2026-10-12T19:00:00Z', joinedBy: 'AddedByStaff' as const }
           : { draftRound: i + 1, joinedAt: '2026-09-02T00:00:00Z', joinedBy: 'Drafted' as const }) })),
@@ -280,6 +280,77 @@ const draftPlayer = (personID: number, name: string, round: number | null = null
 const draftTeams: TeamResponseDto[] = [
   { teamID: 1, teamName: "Sarge Prime's Crew", captain: { name: 'Sarge Prime', personID: 201, order: 1, region: null }, players: [draftPlayer(301, 'Plasma Pete', 1)] },
   { teamID: 2, teamName: "Caboose42's Crew", captain: { name: 'Caboose42', personID: 202, order: 2, region: null }, players: [draftPlayer(302, 'Banshee Bri', 1)] },
+];
+// A bid draft while its players are up for bids (/season/14/draft), one paused, where staff set the money and the values and may take the open
+// bids away (/season/15/draft), and one whose captains pick the players left (/season/16/draft)
+const bidSettings: DraftSettingsDto = { draftType: 'Bid', budget: 600, teamSize: 4, minimumBid: 10, minimumRaise: 10, bidSeconds: 300 };
+const bidTeams: TeamResponseDto[] = [
+  { teamID: 1, teamName: "MasterChief117's Crew", captain: { name: 'MasterChief117', personID: 117, order: 1, region: null }, players: [{ ...draftPlayer(301, 'Plasma Pete', 1), winningBid: 210 }] },
+  { teamID: 2, teamName: "Caboose42's Crew", captain: { name: 'Caboose42', personID: 202, order: 2, region: null }, players: [{ ...draftPlayer(302, 'Banshee Bri', 1), winningBid: 90 }, { ...draftPlayer(303, 'Sticky Stu', 2), winningBid: 10 }] },
+  { teamID: 3, teamName: 'Gravity Wells', captain: { name: 'Donut Delta', personID: 203, order: 3, region: null }, players: [] },
+];
+const bidPlayer = (personID: number, name: string, bid: Partial<BidPlayerDto> = {}): BidPlayerDto =>
+  ({ personID, name, value: null, lowestBid: 10, highestBid: null, teamID: null, endsAt: null, ...bid });
+const bidPool = ['Warthog Wes', 'Needler Nan', 'Spartan Sam', 'Elite Eli', 'Grunt Gus', 'Jackal Jo'].map((name, i) => draftPlayer(401 + i, name));
+const bidMoney = (teamID: number, captainID: number, captainName: string, teamName: string, money: Pick<BidTeamDto, 'budget' | 'spent' | 'bidsOut' | 'placesLeft'>, checkMoney = false): BidTeamDto => {
+  const left = money.budget - money.spent - money.bidsOut;
+  return { teamID, captainID, captainName, teamName, ...money, typedMoney: money.budget === bidSettings.budget ? null : money.budget, checkMoney,
+    left, highestNextBid: money.placesLeft ? left - 10 * (money.placesLeft - 1) : 0 };
+};
+/** Season 14's: MasterChief117's team leads on Needler Nan, Caboose42's on Elite Eli. */
+const bidsUnderWay: BidDraftDto = {
+  seasonID: 14, settings: bidSettings, stage: 'Bidding', biddingEnded: false, onDeckCaptainID: null, now: MOCK_NOW, beforeLocking: [],
+  teams: [
+    bidMoney(1, 117, 'MasterChief117', "MasterChief117's Crew", { budget: 420, spent: 210, bidsOut: 60, placesLeft: 1 }),
+    bidMoney(2, 202, 'Caboose42', "Caboose42's Crew", { budget: 560, spent: 100, bidsOut: 340, placesLeft: 0 }),
+    bidMoney(3, 203, 'Donut Delta', 'Gravity Wells', { budget: 600, spent: 0, bidsOut: 0, placesLeft: 3 }),
+  ],
+  players: [
+    bidPlayer(404, 'Elite Eli', { highestBid: 340, lowestBid: 350, teamID: 2, endsAt: '2026-10-29T18:04:42Z' }),
+    bidPlayer(405, 'Grunt Gus'),
+    bidPlayer(406, 'Jackal Jo', { value: 150, lowestBid: 150 }),
+    bidPlayer(402, 'Needler Nan', { highestBid: 60, lowestBid: 70, teamID: 1, endsAt: '2026-10-29T18:00:08Z' }),
+    bidPlayer(403, 'Spartan Sam'),
+    bidPlayer(401, 'Warthog Wes'),
+  ],
+};
+/** The same once Gravity Wells has bid 70 on Needler Nan: MasterChief117's team is outbid. */
+const bidsOutbid: BidDraftDto = {
+  ...bidsUnderWay,
+  teams: [
+    bidMoney(1, 117, 'MasterChief117', "MasterChief117's Crew", { budget: 420, spent: 210, bidsOut: 0, placesLeft: 2 }),
+    bidsUnderWay.teams[1],
+    bidMoney(3, 203, 'Donut Delta', 'Gravity Wells', { budget: 600, spent: 0, bidsOut: 70, placesLeft: 2 }),
+  ],
+  players: bidsUnderWay.players.map(p => p.personID === 402 ? { ...p, highestBid: 70, lowestBid: 80, teamID: 3, endsAt: '2026-10-29T18:04:58Z' } : p),
+};
+/** Season 15's: paused with a player fewer, and Caboose42 captain since the money was set. */
+const bidsPaused: BidDraftDto = {
+  ...bidsUnderWay, seasonID: 15, stage: 'Waiting',
+  teams: bidsUnderWay.teams.map(t => ({ ...t, checkMoney: t.teamID === 2 })),
+  players: bidsUnderWay.players.filter(p => p.personID !== 401).map(p => ({ ...p, endsAt: null })),
+  beforeLocking: ['3 players for 4 places.', "Caboose42's Crew has a new captain: check its money."],
+};
+/** Season 16's: the captains pick the players left. */
+const bidsPickingTheRest = (): BidDraftDto => ({
+  ...bidsUnderWay, seasonID: 16, stage: 'PickingTheRest', biddingEnded: true, onDeckCaptainID: 117,
+  teams: [
+    bidMoney(1, 117, 'MasterChief117', "MasterChief117's Crew", { budget: 420, spent: 390, bidsOut: 0, placesLeft: 0 }),
+    bidMoney(2, 202, 'Caboose42', "Caboose42's Crew", { budget: 470, spent: 460, bidsOut: 0, placesLeft: 0 }, true),
+    bidMoney(3, 203, 'Donut Delta', 'Gravity Wells', { budget: 600, spent: 480, bidsOut: 0, placesLeft: 0 }),
+  ],
+  players: bidLeft.map(p => bidPlayer(p.personID, p.name)),
+});
+const bidDrafts: Record<number, () => BidDraftDto> = { 14: () => bidsUnderWay, 15: () => bidsPaused, 16: bidsPickingTheRest };
+/** Season 14's draft as the live hub pushes it when MasterChief117's team is outbid. */
+export const outbidLive: DraftLiveDto = { seasonID: 14, teams: bidTeams, pool: bidPool, captainsLocked: true, draftOver: false, ending: 'Running', bids: bidsOutbid };
+// Season 16's teams once the bidding is over: four players each, one picked of those left, two more to go
+const bidLeft = [draftPlayer(405, 'Grunt Gus'), draftPlayer(403, 'Spartan Sam')];
+const bought = (id: number, name: string, round: number, winningBid: number): TeamsPlayerDto => ({ ...draftPlayer(id, name, round), winningBid });
+const bidLeftTeams: TeamResponseDto[] = [
+  { ...bidTeams[0], players: [bought(301, 'Plasma Pete', 1, 210), bought(401, 'Warthog Wes', 2, 120), bought(402, 'Needler Nan', 3, 60)] },
+  { ...bidTeams[1], players: [bought(302, 'Banshee Bri', 1, 90), bought(303, 'Sticky Stu', 2, 10), bought(404, 'Elite Eli', 3, 360)] },
+  { ...bidTeams[2], players: [bought(304, 'Hunter Hal', 1, 300), bought(305, 'Rocket Ro', 2, 170), bought(306, 'Mongoose Mo', 3, 10), draftPlayer(406, 'Jackal Jo', 4)] },
 ];
 const draftPool = ['Warthog Wes', 'Needler Nan', 'Spartan Sam', 'Elite Eli', 'Grunt Gus', 'Jackal Jo'].map((name, i) => draftPlayer(401 + i, name));
 
@@ -1006,6 +1077,7 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
               teamID, teamName: name, wins: 7 - i - (i > 2 ? 1 : 0), losses: i + 1, tbd: 0, recordFromSource: false, titles: [], draftCaptainOrder: i + 1,
               players: [
                 { teamPlayerID: teamID * 10 + 1, userID: teamID * 100 + 1, gamertag: `${name} Captain`, isCaptain: true, draftCaptainOrder: i + 1, draftPick: null, draftRound: null, region: null },
+                { teamPlayerID: teamID * 10 + 2, userID: teamID * 100 + 2, gamertag: `${name} Runner`, isCaptain: false, draftCaptainOrder: null, draftPick: null, draftRound: 1, winningBid: 120, region: null },
               ],
             }))),
     // Where the archive's season came from (its Source button); every other page has nothing recorded (NO_SOURCES)
@@ -1146,6 +1218,27 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
     // The accounts linked to a user, on their edit page
     ...Object.fromEntries(users.map(user => [`/api/users/${user.userID}/external-logins`, answer('getUserExternalLogins', { hasPassword: user.hasPassword,
       logins: [{ loginProvider: 'Discord', providerKey: '8123456789012345' + user.userID, providerDisplayName: 'Discord', isMain: true, canBeMain: false }], providers: [{ name: 'Discord', displayName: 'Discord' }] })])),
+    // How season 12 and a bid draft are drafted, and the draft pages: in turns (13), by bids (14 under way, 15 paused, 16 its players left picked)
+    '/api/seasons/12/draft/settings': answer('getDraftSettings', bidSettings),
+    '/api/seasons/13/draft/bids': answer('getBidDraft', null),
+    ...Object.fromEntries([14, 15, 16].flatMap(id => [
+      [`/api/seasons/${id}/draft/teams`, answer('getTeams', id === 16 ? bidLeftTeams : bidTeams)],
+      [`/api/seasons/${id}/draft/player-pool`, answer('getPlayerPool', id === 16 ? bidLeft : bidPool.filter(p => id === 14 || p.personID !== 401))],
+      [`/api/seasons/${id}/draft/captains/locked`, answer('areCaptainsLocked', id !== 15)],
+      [`/api/seasons/${id}/draft/over`, answer('isDraftOver', false)],
+      [`/api/seasons/${id}/draft/bids`, answer('getBidDraft', bidDrafts[id]())],
+      [`/api/seasons/${id}/draft/last`, answer('getLastBidDraft', { seasonID: 11, seasonName: seasonNames[11],
+        prices: [{ personID: 405, name: 'Grunt Gus', price: 90, value: 40 }, { personID: 403, name: 'Spartan Sam', price: 210, value: 100 }],
+        money: [{ captainID: 117, name: 'MasterChief117', money: 400 }, { captainID: 203, name: 'Donut Delta', money: 540 }] })],
+      [`/api/seasons/${id}/draft/pool-details`, answer('getDraftPoolDetails', bidPool.map((p, i) => ({
+        userID: p.personID, name: p.name, region: null, willCaptain: false, timeslots: [],
+        career: i < 4 ? { seasons: 5 - i, games: 48 - 11 * i, winPercent: 62.5 - 7 * i, goalsPerGame: 1.8 - 0.3 * i, killsPerGame: 14.2 - i, titles: i === 0 ? 1 : 0 } : null,
+      })))],
+      [`/api/seasons/${id}/draft/suggestions`, answer('getDraftSuggestions', { teamID: 1, teamName: "MasterChief117's Crew", captainName: 'MasterChief117', picks: [
+        { userID: 403, name: 'Spartan Sam', score: 0.7, reasons: ['Won 48.5% of 26 games (top 40% of the pool)'] },
+        { userID: 405, name: 'Grunt Gus', score: 0.5, reasons: ['No recorded games: an unknown'] },
+      ] })],
+    ])),
     '/api/seasons/13/draft/teams': answer('getTeams', draftTeams),
     '/api/seasons/13/draft/player-pool': answer('getPlayerPool', draftPool),
     '/api/seasons/13/draft/captains/locked': answer('areCaptainsLocked', true),

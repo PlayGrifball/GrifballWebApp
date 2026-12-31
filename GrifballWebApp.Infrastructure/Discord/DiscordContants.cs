@@ -77,6 +77,12 @@ public class DiscordButtonContants
         return $"{Signup}:{seasonId}";
     }
 
+    public const string DraftBid = "draftbid";
+    public static string DraftBidWithParams(int seasonId, int playerId)
+    {
+        return $"{DraftBid}:{seasonId}:{playerId}";
+    }
+
     public const string SignupDetails = "signupdetails";
     public static string SignupDetailsWithParams(int seasonId)
     {
@@ -118,6 +124,12 @@ public class DiscordStringMenuContants
     {
         return $"{DraftPick}:{seasonId}:{captainId}:{index}";
     }
+
+    public const string DraftBid = "draftbid";
+    public static string DraftBidWithParams(int seasonId, int index)
+    {
+        return $"{DraftBid}:{seasonId}:{index}";
+    }
 }
 
 /// <summary>
@@ -131,6 +143,12 @@ public class DiscordModalsContants
     public static string SignupWithParams(int seasonId)
     {
         return $"{Signup}:{seasonId}";
+    }
+
+    public const string DraftBid = "draftbid";
+    public static string DraftBidWithParams(int seasonId, int playerId)
+    {
+        return $"{DraftBid}:{seasonId}:{playerId}";
     }
 
     /// <summary>Staff's signup form for a player: <c>adding</c> one, or <c>editing</c> the one they have.</summary>

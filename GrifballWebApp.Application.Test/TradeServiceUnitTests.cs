@@ -262,7 +262,10 @@ internal sealed class TradeServiceUnitTests : ApplicationDbContextTests
     {
         await Offer();
         Context.ChangeTracker.Clear();
-        var trade = await Context.Trades.SingleAsync();
+        // The service reads the trade itself (it forgets what was read before it holds the draft lock): heard as it saves
+        var removed = 0;
+        Context.SavingChanges += (_, _) => removed += Context.ChangeTracker.Entries<Trade>()
+            .SelectMany(e => ((IHasDomainEvents)e.Entity).DomainEvents).OfType<TradeRemoved>().Count();
 
         await new TeamService(Context, _locks, _time).RemoveCaptain(new RemoveCaptainDto { SeasonID = SeasonID, PersonID = BlueCap });
 
@@ -270,7 +273,7 @@ internal sealed class TradeServiceUnitTests : ApplicationDbContextTests
         {
             Assert.That(await Context.Teams.AnyAsync(t => t.TeamID == Blues), Is.False);
             Assert.That(await Context.Trades.AnyAsync(), Is.False);
-            Assert.That(((IHasDomainEvents)trade).DomainEvents.OfType<TradeRemoved>().Count(), Is.EqualTo(1), "so its lists update and its post ends");
+            Assert.That(removed, Is.EqualTo(1), "so its lists update and its post ends");
         }
     }
 

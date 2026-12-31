@@ -49,7 +49,7 @@ public class AdminCommandsHandlerUnitTests : SqliteGrifballContextFixture
         new SeasonMatchService(Db, Substitute.For<IDataPullService>(), Substitute.For<IBracketService>(), new ChampionshipService(Db)),
         new MatchPlannerService(Db),
         _bracketService,
-        new TeamService(Db, null!),
+        new TeamService(Db, new GrifballWebApp.Infrastructure.ContextDatabaseLocks(Db)),
         new ScheduleRecommendations(Db, TimeProvider.System),
         null!, null!,
         new GamertagClaimService(Db, Substitute.For<IUserMergeService>()),
@@ -342,6 +342,24 @@ public class AdminCommandsHandlerUnitTests : SqliteGrifballContextFixture
         {
             Assert.That(discord.Content(), Is.EqualTo("The captains are locked."));
             Assert.That(locked, Is.True);
+        }
+    }
+
+    [Test]
+    public async Task LockCaptains_OfABidDraftWithNoCaptains_SaysSo_AndLocksAllTheSame()
+    {
+        var season = await AddSeason("Winter");
+        (await Db.Seasons.SingleAsync(s => s.SeasonID == season.SeasonID)).ChooseDraftType(GrifballWebApp.Domain.League.DraftType.Bid, hasPicks: false);
+        Db.BidDrafts.Add(GrifballWebApp.Domain.League.BidDraft.Of(season.SeasonID));
+        await Db.SaveChangesAsync();
+        var discord = await AuthorizedCaller(DiscordCaller.Roles.Commissioner);
+
+        await DeepHandler().LockCaptains(discord.Context, "Winter", @lock: true);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(discord.Content(), Is.EqualTo("The captains are locked. Check: There are no captains yet."));
+            Assert.That(await Db.Seasons.Where(s => s.SeasonID == season.SeasonID).Select(s => s.CaptainsLocked).FirstAsync(), Is.True);
         }
     }
 

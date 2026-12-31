@@ -523,8 +523,8 @@ public class AdminCommandsHandler
     {
         if (await Staff(context, DiscordCaller.Roles.Staff) is null || await _lookups.SeasonFor(context, season, SeasonPurpose.Upcoming, SeasonViewer.Staff) is not int id)
             return;
-        await _teams.LockCaptains(id, @lock);
-        await context.Reply(@lock ? "The captains are locked." : "The captains are unlocked.");
+        var warnings = await _teams.LockCaptains(id, @lock);
+        await context.Reply(@lock ? "The captains are locked." + (warnings.Count > 0 ? $" Check: {string.Join(' ', warnings)}" : "") : "The captains are unlocked.");
     }
 
     /// <summary>The season's latest schedule recommendation, and whether one is being worked out.</summary>

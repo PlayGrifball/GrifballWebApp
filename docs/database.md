@@ -150,12 +150,20 @@ erDiagram
 
 ### Event
 
-Leagues, seasons, teams, matches and brackets, signups and availability, reschedules, trades, VODs, and the historical archive and gamertag claims (33 tables).
+Leagues, seasons, teams, matches and brackets, signups and availability, reschedules, trades, VODs, and the historical archive and gamertag claims (35 tables).
 
 ```mermaid
 erDiagram
     AvailabilityOptions {
         int AvailabilityOptionID PK
+    }
+    BidDraftPlayers {
+        int SeasonID PK, FK
+        int UserID PK, FK
+        int TeamID FK
+    }
+    BidDrafts {
+        int SeasonID PK, FK
     }
     FormerTeamPlayers {
         int FormerTeamPlayerID PK
@@ -332,6 +340,7 @@ erDiagram
     AvailabilityOptions ||--o{ SeasonAvailability : "AvailabilityOptionID"
     AvailabilityOptions ||--o{ SignupAvailability : "AvailabilityOptionID"
     AvailabilityOptions ||--o{ TeamAvailability : "AvailabilityOptionID"
+    BidDrafts ||--o{ BidDraftPlayers : "SeasonID"
     GameVersions |o--o{ PlayerChampionships : "GameVersionID"
     GameVersions |o--o{ Seasons : "GameVersionID"
     GameVersions ||--o{ PlayerSeasonStats : "GameVersionID"
@@ -363,9 +372,11 @@ erDiagram
     Seasons ||--o{ SignupWithdrawals : "SeasonID"
     Seasons ||--o{ Teams : "SeasonID"
     Seasons ||--o{ Trades : "SeasonID"
+    Seasons ||--o| BidDrafts : "SeasonID"
     Seasons ||--o| SeasonRules : "SeasonID"
     Seasons ||--o| SeasonSchedulingRules : "SeasonID"
     TeamPlayers |o--o| Teams : "CaptainID"
+    Teams |o--o{ BidDraftPlayers : "TeamID"
     Teams |o--o{ GamertagClaims : "TeamID"
     Teams |o--o{ PlayerSeasonStats : "TeamID"
     Teams |o--o{ SeasonAwards : "TeamID"
@@ -384,6 +395,7 @@ erDiagram
     Users |o--o{ SeasonAwards : "UserID"
     Users |o--o{ Trades : "AnsweredByUserID"
     Users |o--o{ Trades : "DecidedByUserID"
+    Users ||--o{ BidDraftPlayers : "UserID"
     Users ||--o{ FormerTeamPlayers : "UserID"
     Users ||--o{ MatchReschedules : "RequestedByUserID"
     Users ||--o{ PlayerChampionships : "UserID"

@@ -17,6 +17,7 @@
 
 ## Features
 
+- [Bid drafts](bid-drafts.md) - How a season is drafted by bids: its settings, the rules, and where it runs
 - [Background jobs](jobs.md) - The Quartz jobs, where they run, and the Jobs page
 - [Match replays](replays.md) - League matches' theater films from Halo, the decoder, and the replays made from them
 - [Discord commands](discord-commands.md) - The bot's slash commands, who may run each, and adding one

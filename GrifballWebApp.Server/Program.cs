@@ -339,6 +339,7 @@ public class Program
         services.AddTransient<ChatConfirmButtonHandler>();
         services.AddTransient<ChatFormHandler>();
         services.AddTransient<DraftStringMenuHandler>();
+        services.AddTransient<BidDraftCommandsHandler>();
         services.AddTransient<DiscordCommandsHandler>();
         services.AddTransient<DiscordCaller>();
         services.AddTransient<CommandLookups>();

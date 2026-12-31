@@ -51,6 +51,28 @@ public sealed record TeamCaptainChanged(Team Team) : IDomainEvent;
 /// </summary>
 public sealed record TeamRosterChanged(Team Team, IReadOnlyCollection<int> UserIDs) : IDomainEvent;
 
+/// <summary>The draft picked <paramref name="UserID"/> for the team, in <paramref name="Round"/>, its captain's pick; in a bid draft,
+/// for <paramref name="WinningBid"/>.</summary>
+public sealed record PlayerDrafted(Team Team, int UserID, int Round, int? CaptainUserID, int? WinningBid = null) : IDomainEvent;
+
+/// <summary>Staff changed a bid draft's rules, or a user merge moved a player of it.</summary>
+public sealed record BidDraftRulesChanged(BidDraft Draft) : IDomainEvent;
+
+/// <summary>Staff set what a player of a bid draft is worth (null: no value now).</summary>
+public sealed record PlayerValueChanged(BidDraft Draft, int UserID, int? Value) : IDomainEvent;
+
+/// <summary>Staff set a team's money in a bid draft, or said it was checked (null: the season's amount).</summary>
+public sealed record TeamMoneyChanged(BidDraft Draft, Team Team, int? Money) : IDomainEvent;
+
+/// <summary>The team has the highest bid on <paramref name="UserID"/> now, made by <paramref name="ByUserID"/> (its captain, or staff for them).</summary>
+public sealed record BidPlaced(BidDraft Draft, Team Team, int UserID, int Amount, int? ByUserID, int? PreviousTeamID = null) : IDomainEvent;
+
+/// <summary>The highest bid on <paramref name="UserID"/> was taken away, by staff or with its team.</summary>
+public sealed record BidRemoved(BidDraft Draft, int UserID) : IDomainEvent;
+
+/// <summary>A bid draft's bidding ended, or opened again, by itself or by staff (<see cref="BidDraft.BiddingEnded"/>).</summary>
+public sealed record BiddingEndedChanged(BidDraft Draft) : IDomainEvent;
+
 /// <summary>A player joined the team after the draft (<see cref="Team.Join"/>, <see cref="Team.JoinSince"/>): traded to it, or
 /// added by staff. <paramref name="Since"/>: the earlier time (UTC) staff say they joined; null: as it was recorded.</summary>
 public sealed record PlayerJoinedTeam(Team Team, int UserID, RosterJoin How, DateTime? Since = null) : IDomainEvent;
@@ -58,9 +80,6 @@ public sealed record PlayerJoinedTeam(Team Team, int UserID, RosterJoin How, Dat
 /// <summary>A player left the team after the draft (<see cref="Team.Leave"/>, <see cref="Team.LeaveOn"/>); it is in the team's
 /// history now. <paramref name="On"/>: the earlier time (UTC) staff say they left; null: as it was recorded.</summary>
 public sealed record PlayerLeftTeam(Team Team, int UserID, RosterLeave Why, DateTime? On = null) : IDomainEvent;
-
-/// <summary>The draft picked <paramref name="UserID"/> for the team, in <paramref name="Round"/>, its captain's pick.</summary>
-public sealed record PlayerDrafted(Team Team, int UserID, int Round, int? CaptainUserID) : IDomainEvent;
 
 /// <summary>The draft took <paramref name="UserID"/>'s pick off the team: back in the player pool.</summary>
 public sealed record PlayerUndrafted(Team Team, int UserID, int? CaptainUserID) : IDomainEvent;
@@ -145,6 +164,9 @@ public sealed record SchedulingRulesChanged(SeasonSchedulingRules Rules) : IDoma
 
 /// <summary>A schedule was proposed for a season's matches, or applied to them.</summary>
 public sealed record ScheduleRecommendationChanged(ScheduleRecommendation Recommendation) : IDomainEvent;
+
+/// <summary>The draft is over (a game was reported, or a roster changed) while bids were open or the bidding ran: it ended for good and the open bids were taken away.</summary>
+public sealed record DraftBidsClosed(BidDraft Draft) : IDomainEvent;
 
 /// <summary>What happened to a season's rules (<see cref="SeasonRulesChanged"/>).</summary>
 public enum SeasonRulesChange
