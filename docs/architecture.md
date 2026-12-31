@@ -198,7 +198,7 @@ so a game counts for the team a player was on when it started, and a title goes 
   any other way (a player staff added, a trade, someone left). The season's start alone doesn't end a draft that is still running. Unlocking the
   captains reopens it, until a game is reported or a roster is changed, to fix a pick. A late signup (staff add one, or the player's own in a season
   still open to them) doesn't reopen a draft that is over: the season remembers when it was (`Season.DraftEndedAt`, set as that signup is saved, under the
-  draft lock), and those who signed up from then on don't count towards it. Staff put them on a team with Change roster. A draft still running takes late
+  draft lock), and those who signed up from then on (by when their row was made: editing a signup doesn't move it) don't count towards it. Staff put them on a team with Change roster. A draft still running takes late
   signups as before. A season saved before this has no time remembered and reads as it did.
 - Signups close by the draft's start: saving a season's dates refuses otherwise (`Season.Schedule`). Seasons saved before the rule, and the
   archive's, keep theirs and work as they did; editing one has to fix the dates to save.

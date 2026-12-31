@@ -260,7 +260,8 @@ public class Season : AuditableEntity
 
     /// <summary>
     /// When the draft was found over as someone signed up, if it ever was; null otherwise (every season that had no late signup to a finished draft
-    /// reads by <see cref="DraftOverAt"/>'s other conditions alone). Those who sign up from then on don't count towards it: they can't reopen it.
+    /// reads by <see cref="DraftOverAt"/>'s other conditions alone). Signups made from then on (by when their row was made, which a change leaves alone: the
+    /// signup's own time moves when the player changes it) don't count towards it: they can't reopen it.
     /// </summary>
     public DateTime? DraftEndedAt { get; private set; }
 
@@ -752,7 +753,7 @@ public class Season : AuditableEntity
     /// </summary>
     public static Expression<Func<Season, bool>> DraftOverAt(DateTime now) => s => s.SeasonMatches.Any(m => m.SeriesGames.Count > 0)
         || (s.DraftStart <= now && s.CaptainsLocked && s.Teams.Any()
-            && !s.SeasonSignups.Any(u => (s.DraftEndedAt == null || u.Timestamp < s.DraftEndedAt) && !s.Teams.Any(t => t.TeamPlayers.Any(p => p.UserID == u.UserID))));
+            && !s.SeasonSignups.Any(u => (s.DraftEndedAt == null || u.CreatedAt < s.DraftEndedAt) && !s.Teams.Any(t => t.TeamPlayers.Any(p => p.UserID == u.UserID))));
 
     /// <summary>Announced by <paramref name="now"/>: its <see cref="PublicAt"/> has passed.</summary>
     public static Expression<Func<Season, bool>> AnnouncedAt(DateTime now) => s => s.PublicAt != null && s.PublicAt <= now;

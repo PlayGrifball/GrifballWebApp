@@ -135,10 +135,11 @@ public class SignupsService
 
     private async Task UpsertOnce(SignupRequestDto dto, CancellationToken ct)
     {
-        var now = _time.GetUtcNow().UtcDateTime;
         // Under the season's draft lock, as the picks are: the last pick and a new signup can't pass each other, so whether the draft was over is known
         await using var transaction = _locks is null ? null : await _context.Database.BeginTransactionAsync(ct);
         await LockSeason(dto.SeasonID, ct);
+        // Read after the lock, and once: the lock makes the order of these times the order of the saves
+        var now = _time.GetUtcNow().UtcDateTime;
         Season season = await _context.Seasons.Include(x => x.SeasonAvailability).Where(x => x.SeasonID == dto.SeasonID).FirstOrDefaultAsync(ct) ?? throw new Exception("Season does not exist");
 
         SeasonSignup? seasonSignup = await _context.SeasonSignups
@@ -255,13 +256,14 @@ public class SignupsService
         if (await _context.SeasonSignups.AnyAsync(SeasonSignup.Of(dto.SeasonID, dto.UserID), ct))
             throw AlreadySignedUp();
 
-        var outcome = SeasonSignup.AddByStaff(season, dto.UserID, _time.GetUtcNow().UtcDateTime, ChoicesOf(dto));
+        var now = _time.GetUtcNow().UtcDateTime;
+        var outcome = SeasonSignup.AddByStaff(season, dto.UserID, now, ChoicesOf(dto));
         // The season's rules first, then the player's gamertag (the player's, not the signup's rule)
         Refuse(outcome.Result, outcome.RefusedTimeslots, dto.SeasonID);
         if (!await _context.Users.AnyAsync(u => u.Id == dto.UserID && u.XboxUserID != null, ct))
             throw new SeasonRefusedException(PlayerHasNoGamertag);
 
-        await RememberAFinishedDraft(season, _time.GetUtcNow().UtcDateTime, ct);
+        await RememberAFinishedDraft(season, now, ct);
         _context.SeasonSignups.Add(outcome.Signup!);
         // Adding them back lifts the withdrawal that said they can't sign up again
         if (await _context.SignupWithdrawals.FirstOrDefaultAsync(SignupWithdrawal.Of(dto.SeasonID, dto.UserID), ct) is { } held)
