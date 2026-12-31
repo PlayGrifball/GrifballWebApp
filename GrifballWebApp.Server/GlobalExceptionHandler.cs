@@ -73,6 +73,7 @@ internal sealed class GlobalExceptionHandler : IExceptionHandler
         UserHasHistoricalStatsException => Refusal(StatusCodes.Status409Conflict, "Conflict", "User has historical stats; merge instead."),
         GamertagClaimException => Refusal(StatusCodes.Status400BadRequest, "Request refused", exception.Message),
         GamertagClaimConflictException => Refusal(StatusCodes.Status409Conflict, "Conflict", exception.Message),
+        GrifballWebApp.Application.Trades.TradeRefusedException e => Refusal(e.Status, ApiProblems.Title(e.Status), exception.Message),
         SeasonRefusedException e => Refusal(e.Status, ApiProblems.Title(e.Status), exception.Message),
         UserNotFoundException => Refusal(StatusCodes.Status404NotFound, "Not found", exception.Message),
         RescheduleNotAllowedException => Refusal(StatusCodes.Status400BadRequest, "Request refused", exception.Message),

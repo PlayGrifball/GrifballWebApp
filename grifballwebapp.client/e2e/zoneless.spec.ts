@@ -247,7 +247,7 @@ test('processing a reschedule in the dialog refreshes the commissioner dashboard
           attention: processed ? [] : [{ severity: 'Normal', title: '1 reschedule to decide', link: '/commissioner-dashboard?list=reschedules' }],
           pendingReschedules: processed ? [] : [reschedule],
           overdueMatches: [], seasonsNotPublicBySignups: [],
-          summary: { pendingRescheduleCount: processed ? 0 : 1, overdueMatchCount: 0, criticalOverdueCount: 0, seasonsNotPublicBySignupsCount: 0, openStatFlagCount: 0 },
+          summary: { pendingRescheduleCount: processed ? 0 : 1, waitingTradeCount: 0, overdueMatchCount: 0, criticalOverdueCount: 0, seasonsNotPublicBySignupsCount: 0, openStatFlagCount: 0 },
         })),
     '/api/reschedules/8/decision': route => {
       processed = true;

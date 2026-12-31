@@ -99,6 +99,7 @@ public class UserMergeService : IUserMergeService
         // matched players (and their votes) with it, or fail on the reschedules' restricted foreign keys.
         await TransferMatchmaking(mergeTo, mergeFrom, ct);
         await TransferReschedules(mergeToId, mergeFromId, ct);
+        await TransferTrades(mergeToId, mergeFromId, ct);
         // What a staff member did stays on the log, whichever account: its actor key is restricted, so it moves too
         await TransferStaffActions(mergeToId, mergeFromId, ct);
         // Recorded games are what the player played, whichever account: they always move (their user key is restricted)
@@ -567,6 +568,17 @@ public class UserMergeService : IUserMergeService
             .ToListAsync(ct);
         foreach (var reschedule in reschedules)
             reschedule.ReassignUser(mergeFromId, mergeToId);
+    }
+
+    /// <summary>Trades the source was in, offered, answered or decided are the target's (their foreign keys are restricted).</summary>
+    private async Task TransferTrades(int mergeToId, int mergeFromId, CancellationToken ct)
+    {
+        var trades = await _context.Trades
+            .Where(t => t.PlayerUserID == mergeFromId || t.OtherPlayerUserID == mergeFromId || t.OfferedByUserID == mergeFromId
+                || t.AnsweredByUserID == mergeFromId || t.DecidedByUserID == mergeFromId)
+            .ToListAsync(ct);
+        foreach (var trade in trades)
+            trade.ReassignUser(mergeFromId, mergeToId);
     }
 
 

@@ -73,9 +73,12 @@
 
 .teams-toolbar__actions {
   display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
   align-items: center;
 }
 
+.trades-link,
 .draft-board-link {
   display: inline-flex;
   align-items: center;

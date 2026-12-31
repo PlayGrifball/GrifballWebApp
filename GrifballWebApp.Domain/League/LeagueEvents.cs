@@ -119,6 +119,15 @@ public sealed record RescheduleRequested(MatchReschedule Reschedule) : IDomainEv
 /// <summary>A reschedule request was approved or denied, closed because the match was decided, or given its thread.</summary>
 public sealed record RescheduleChanged(MatchReschedule Reschedule) : IDomainEvent;
 
+/// <summary>A captain offered a trade.</summary>
+public sealed record TradeOffered(Trade Trade) : IDomainEvent;
+
+/// <summary>A trade was accepted, declined, withdrawn, approved, rejected, or closed as a captain changed (<see cref="Trade.Status"/> says which).</summary>
+public sealed record TradeChanged(Trade Trade) : IDomainEvent;
+
+/// <summary>The trade is about to go (<see cref="Trade.Remove"/>): one of its teams does, taken apart by the draft or replaced by another season's.</summary>
+public sealed record TradeRemoved(Trade Trade) : IDomainEvent;
+
 /// <summary>A VOD was found, refreshed, or matched to a season and its match (or dismissed).</summary>
 public sealed record VodChanged(Vod Vod) : IDomainEvent;
 

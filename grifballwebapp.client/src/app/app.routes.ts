@@ -37,6 +37,11 @@ export const APP_ROUTES: Routes = [
     title: 'Teams'
   },
   {
+    path: 'season/:seasonID/trades',
+    loadComponent: () => import('./features/league/season/seasonTrades/seasonTrades.component').then(m => m.SeasonTradesComponent),
+    title: 'Trades'
+  },
+  {
     path: 'season/:seasonID/draft',
     loadComponent: () => import('./features/draft/teamBuilder/teamBuilder.component').then(m => m.TeamBuilderComponent),
     title: 'Draft Board'
@@ -333,6 +338,13 @@ export const APP_ROUTES: Routes = [
     loadComponent: () => import('./features/league/statFlags/statFlags.component').then(m => m.StatFlagsComponent),
     title: 'Stat Flags',
     // Commissioners or sysadmins, matching the API's role check and the match page's own marker
+    canActivate: [isStaffGuard],
+    data: COMMISSIONER_AREA
+  },
+  {
+    path: 'trades',
+    loadComponent: () => import('./features/league/trades/waitingTrades/waitingTrades.component').then(m => m.WaitingTradesComponent),
+    title: 'Trades to decide',
     canActivate: [isStaffGuard],
     data: COMMISSIONER_AREA
   },

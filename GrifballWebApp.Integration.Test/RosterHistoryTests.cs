@@ -925,6 +925,33 @@ public class RosterHistoryTests
     }
 
     [Test]
+    public async Task ATradeClosesTheBoardForGood_AndAnArchiveSeasonsDraftIsOverButNeverOpen_ForOneSeasonAndSeveral()
+    {
+        var archive = await _context.AddSeason("Archive");
+        _context.MarkImported(archive, "wb/sheet");
+        await _context.SaveChangesAsync();
+        var (_, _, time, _, _, _) = await TheDraftIsOn();
+        var early = time.GetUtcNow().UtcDateTime;
+        int[] both = [SeasonID, archive.SeasonID];
+        var running = await RosterRules.OpenToStaffAsync(_context, both, early);
+
+        await Trade(Mover, Home, Away);
+        (await _context.Seasons.SingleAsync(s => s.SeasonID == SeasonID)).LockCaptains(false);
+        await _context.SaveChangesAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(running, Is.Empty, "Trades wait for the draft, and the archive has none");
+            Assert.That(await RosterRules.DraftEndAsync(_context, SeasonID, early), Is.EqualTo(DraftEnd.ForGood), "Unlocking the captains doesn't undo a trade");
+            Assert.That(await RosterRules.OpenToStaffAsync(_context, both, early), Is.EqualTo(new[] { SeasonID }));
+            Assert.That(await RosterRules.OpenToStaffAsync(_context, both, Now), Is.EqualTo(new[] { SeasonID }), "Not once its start has passed either");
+            Assert.That(await RosterRules.DraftEndAsync(_context, archive.SeasonID, Now), Is.EqualTo(DraftEnd.Archive));
+            Assert.That(await RosterRules.DraftIsOverAsync(_context, archive.SeasonID, Now), Is.True);
+            Assert.That(await RosterRules.StaffMayChangeAsync(_context, archive.SeasonID, Now), Is.False);
+        }
+    }
+
+    [Test]
     public async Task TheTeamPage_SaysWhetherTheDraftBoardStillWorks()
     {
         var (draft, _, time, waiting, captain, commissioner) = await TheDraftIsOn();

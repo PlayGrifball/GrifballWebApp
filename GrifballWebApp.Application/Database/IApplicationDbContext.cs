@@ -75,6 +75,7 @@ public interface IApplicationDbContext
     DbSet<MatchmakingPlayerStat> MatchmakingPlayerStats { get; }
     DbSet<MatchmakingLadderRank> MatchmakingLadderRanks { get; }
     DbSet<MatchReschedule> MatchReschedules { get; }
+    DbSet<Trade> Trades { get; }
     DbSet<PasswordResetLink> PasswordResetLinks { get; }
     DbSet<ScheduleRecommendation> ScheduleRecommendations { get; }
     DbSet<OutboxMessage> Outbox { get; }

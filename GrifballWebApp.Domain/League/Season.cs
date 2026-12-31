@@ -712,6 +712,24 @@ public class Season : AuditableEntity
     public static Expression<Func<Season, bool>> NotEndedAt(DateTime now) => s => now < s.SeasonEnd;
 
     /// <summary>
+    /// The seasons whose matches have come to the playoffs, for queries: there is a bracket, and no regular match is left to
+    /// play or one of the bracket's has a game or a result (a BYE is no match). A running one of them is in its playoffs.
+    /// </summary>
+    public static readonly Expression<Func<Season, bool>> ReachedPlayoffs = s =>
+        s.SeasonMatches.Any(m => m.BracketMatch != null && m.HomeTeamResult != SeasonMatchResult.Bye && m.AwayTeamResult != SeasonMatchResult.Bye)
+        && (!s.SeasonMatches.Any(m => m.BracketMatch == null && m.HomeTeamResult == null && m.AwayTeamResult == null)
+            || s.SeasonMatches.Any(m => m.BracketMatch != null && (m.SeriesGames.Count > 0 || m.HomeTeamResult != null || m.AwayTeamResult != null)
+                && m.HomeTeamResult != SeasonMatchResult.Bye && m.AwayTeamResult != SeasonMatchResult.Bye));
+
+    /// <summary>
+    /// The seasons whose playoffs are being played, or were, for queries: a match of the bracket has a game or a result (a BYE is
+    /// no match), whatever the season's dates say (a game may be played up to <see cref="BeforeStart"/> before its start).
+    /// </summary>
+    public static readonly Expression<Func<Season, bool>> PlayoffsPlayed = s =>
+        s.SeasonMatches.Any(m => m.BracketMatch != null && (m.SeriesGames.Count > 0 || m.HomeTeamResult != null || m.AwayTeamResult != null)
+            && m.HomeTeamResult != SeasonMatchResult.Bye && m.AwayTeamResult != SeasonMatchResult.Bye);
+
+    /// <summary>
     /// The seasons whose draft is over at <paramref name="now"/>, for queries: a game of it is reported, or its captains are locked, the draft has
     /// begun and everyone who signed up is on a team. The season's start alone doesn't end it: a draft still running keeps its board. Over, the
     /// draft board changes no team (a roster change staff made, a trade or someone leaving keeps it over: <c>RosterRules</c>). Staff change rosters

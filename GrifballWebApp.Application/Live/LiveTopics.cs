@@ -30,6 +30,9 @@ public static class LiveTopics
     /// <summary>A season's signups: who signed up and how (the staff's signups and grades pages, the availability).</summary>
     public static string Signups(int seasonID) => Keyed(SignupsKind, seasonID);
 
+    /// <summary>A season's trades: those made, and the offers its captains and staff see.</summary>
+    public static string Trades(int seasonID) => Keyed(TradesKind, seasonID);
+
     /// <summary>A season match's page: its teams, time, result, games, reschedules and VODs.</summary>
     public static string SeasonMatch(int seasonMatchID) => Keyed(SeasonMatchKind, seasonMatchID);
 
@@ -72,11 +75,14 @@ public static class LiveTopics
     /// <summary>Staff: the reschedule requests (the commissioner dashboard).</summary>
     public const string StaffReschedules = "staff:reschedules";
 
+    /// <summary>Staff: the trades (the ones waiting for a decision).</summary>
+    public const string StaffTrades = "staff:trades";
+
     /// <summary>Staff: the open stat flags (#548).</summary>
     public const string StaffStatFlags = "staff:statflags";
 
     public const string SeasonKind = "season", BracketKind = "bracket", TeamsKind = "teams", TeamKind = "team", DraftKind = "draft",
-        SignupsKind = "signups", SeasonMatchKind = "seasonmatch",
+        SignupsKind = "signups", TradesKind = "trades", SeasonMatchKind = "seasonmatch",
         HaloMatchKind = "match", PlayerKind = "player", XboxKind = "xbox", StaffKind = "staff";
 
     /// <summary>The longest topic a client may name: a kind and a GUID with room to spare.</summary>

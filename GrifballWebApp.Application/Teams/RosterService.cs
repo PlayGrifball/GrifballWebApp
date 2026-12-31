@@ -95,14 +95,15 @@ public class RosterService(IApplicationDbContext context, IDatabaseLocks locks, 
         };
     }, ct);
 
-    /// <summary>Makes another of the team's players its captain; the captain before stays on the team.</summary>
-    public Task ChangeCaptainAsync(int teamID, int userID, CancellationToken ct = default) => ChangeAsync(teamID, userID, false, (team, _) =>
+    /// <summary>Makes another of the team's players its captain; the captain before stays on the team. The team's open trades are
+    /// closed: both captains agreed to them, and one is another now.</summary>
+    public Task ChangeCaptainAsync(int teamID, int userID, CancellationToken ct = default) => ChangeAsync(teamID, userID, false, async (team, _) =>
     {
         if (team.IsCaptainedBy(userID))
             throw new TeamServiceException("That player is the captain already");
         if (team.ChangeCaptain(userID) is TeamCaptainResult.NotOnRoster)
             throw new TeamServiceException("That player is not on the team: a captain is one of its players");
-        return Task.CompletedTask;
+        await Trades.TradeEnds.CaptainReplacedAsync(context, teamID, Now, ct);
     }, ct);
 
     private DateTime Now => time.GetUtcNow().UtcDateTime;

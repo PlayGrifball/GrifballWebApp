@@ -287,6 +287,45 @@ internal sealed class EventOrganizerServiceUnitTests : ApplicationDbContextTests
         }
     }
 
+    [Test]
+    public async Task UpsertSeason_CopyTeamsOverASeasonsOwn_TakesTheirTradesWithThem_AndSaysSo()
+    {
+        var sourceId = await _service.UpsertSeason(NewSeasonDto("Source"));
+        var targetId = await _service.UpsertSeason(NewSeasonDto("Target"));
+        foreach (var user in new[] { 1, 2, 3, 4 })
+            Context.Users.Add(Domain.Players.User.Seed(userName: $"user{user}", id: user));
+        async Task<Team> AddTeam(int seasonId, string name, int captain, int player)
+        {
+            var team = Team.Drafted(seasonId, name, captain, 1);
+            team.Draft(player);
+            Context.Teams.Add(team);
+            await Context.SaveChangesAsync();
+            team.SetCaptain(captain);
+            await Context.SaveChangesAsync();
+            return team;
+        }
+        await AddTeam(sourceId, "Reclaimers", 1, 2);
+        var reds = await AddTeam(targetId, "Reds", 1, 2);
+        var blues = await AddTeam(targetId, "Blues", 3, 4);
+        var target = await Context.Seasons.SingleAsync(s => s.SeasonID == targetId);
+        var trade = Trade.Offer(new TradeSeason(target, RostersOpen: true, ReachedPlayoffs: false, target.SeasonStart), reds, 2, blues, 4, 1).Trade!;
+        Context.Trades.Add(trade);
+        await Context.SaveChangesAsync();
+
+        var dto = NewSeasonDto("Target");
+        dto.SeasonID = targetId;
+        dto.CopyFromSeasonID = sourceId;
+        dto.CopyTeams = true;
+        await _service.UpsertSeason(dto);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await Context.Trades.AnyAsync(), Is.False);
+            Assert.That(((IHasDomainEvents)trade).DomainEvents.OfType<TradeRemoved>().Count(), Is.EqualTo(1), "so its lists update and its post ends");
+            Assert.That(await Context.Teams.Where(t => t.SeasonID == targetId).Select(t => t.TeamName).ToListAsync(), Is.EqualTo(new List<string> { "Reclaimers" }));
+        }
+    }
+
     private const string RulesText = """{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Test text"}]}]}""";
 
     [Test]
