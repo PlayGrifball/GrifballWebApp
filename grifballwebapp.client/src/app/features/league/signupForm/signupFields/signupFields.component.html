@@ -1,0 +1,25 @@
+<div class="enlist-captain">
+  <mat-checkbox [ngModel]="value().willCaptain" (ngModelChange)="patch({ willCaptain: $event })" name="willCaptain" #willCaptain="ngModel">
+    <span class="enlist-option">Willing to captain</span>
+  </mat-checkbox>
+  <span class="enlist-hint">Captains draft their roster and run the team.</span>
+  <app-error-message [control]="willCaptain" />
+</div>
+
+<div class="enlist-sub">
+  <mat-form-field appearance="outline" class="app-full-width">
+    <mat-label>Team name</mat-label>
+    <input matInput [required]="teamNameRequired()" [maxlength]="teamNameMaxLength" [ngModel]="value().teamName" (ngModelChange)="patch({ teamName: $event })" name="teamName" #teamName="ngModel" [disabled]="!value().willCaptain" >
+    <app-error-message [control]="teamName" />
+  </mat-form-field>
+
+  <mat-checkbox [ngModel]="value().requiresAssistanceDrafting" (ngModelChange)="patch({ requiresAssistanceDrafting: $event })" name="requiresAssistanceDrafting" #assistance="ngModel" [disabled]="!value().willCaptain" >
+    I Require Assistance Drafting
+  </mat-checkbox>
+  <app-error-message [control]="assistance" />
+</div>
+
+<section class="hud-section" aria-labelledby="enlist-availability">
+  <h2 id="enlist-availability" class="hud-label">Availability</h2>
+  <app-availability-table [timeslots]="value().timeslots" (timeslotsChange)="patch({ timeslots: $event ?? [] })" />
+</section>

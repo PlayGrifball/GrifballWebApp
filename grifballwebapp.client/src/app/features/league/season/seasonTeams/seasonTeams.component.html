@@ -42,11 +42,16 @@
       }
     </div>
 
-    @if (canAccessDraft()) {
+    @if (hasTrades() || canAccessDraft()) {
       <div class="teams-toolbar__actions">
+        @if (hasTrades()) {
+        <a [routerLink]="['/season', seasonID(), 'trades']" class="hud-btn trades-link">Trades</a>
+        }
+        @if (canAccessDraft()) {
         <a [routerLink]="['/season', seasonID(), 'draft']" class="hud-btn hud-btn--accent draft-board-link">
           Open Draft Board →
         </a>
+        }
       </div>
     }
   </div>

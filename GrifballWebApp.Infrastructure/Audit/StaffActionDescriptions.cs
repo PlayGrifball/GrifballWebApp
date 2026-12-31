@@ -88,6 +88,12 @@ internal static class StaffActionDescriptions
         ? $"{UserLabel(e.UserID)} to round {e.Round} of {TeamName(e.To)}"
         : $"{UserLabel(e.UserID)} from {TeamName(e.From)} to {TeamName(e.To)}, round {e.Round}", e.UserID);
 
+    public static StaffActionEntry Of(PlayerSignedUp e) => ForSignup("Signup added", e.Signup, "added to");
+    public static StaffActionEntry Of(SignupChanged e) => ForSignup("Signup changed", e.Signup, "changed in");
+    public static StaffActionEntry Of(SignupWithdrawn e) => ForSignup("Signup withdrawn", e.Signup, "withdrawn from", $" ({(e.CannotSignUpAgain ? "can't sign up again this season" : "can sign up again")}{(e.Reason is null ? "" : $"; reason: {e.Reason}")})");
+    public static StaffActionEntry Of(SignupWithdrawalLifted e) => new("Signup allowed again", $"signup:{e.Withdrawal.SeasonID}:{e.Withdrawal.UserID}",
+        $"{UserLabel(e.Withdrawal.UserID)} allowed to sign up for {(e.Withdrawal.Season is { } season ? SeasonName(season) : $"Season {e.Withdrawal.SeasonID}")} again", $"/season/{e.Withdrawal.SeasonID}/signups");
+
     public static StaffActionEntry Of(SeasonMatchCreated e) => ForMatch("Match created", e.Match, MatchName(e.Match));
     public static StaffActionEntry Of(SeasonMatchCanceled e) => ForMatch("Match canceled", e.Match, MatchName(e.Match), SeasonLink(e.Match.SeasonID));
     public static StaffActionEntry Of(SeasonMatchScheduled e) => ForMatch("Match scheduled", e.Match,
@@ -99,6 +105,10 @@ internal static class StaffActionDescriptions
     public static StaffActionEntry Of(SeasonMatchResultChanged e) => ForMatch("Match result changed", e.Match, MatchName(e.Match));
     public static StaffActionEntry Of(RescheduleChanged e) => new("Reschedule changed", $"reschedule:{e.Reschedule.MatchRescheduleID}",
         $"Reschedule of match {e.Reschedule.SeasonMatchID} is {e.Reschedule.Status.ToString().ToLowerInvariant()}", MatchLink(e.Reschedule.SeasonMatchID));
+
+    public static StaffActionEntry Of(TradeChanged e) => new($"Trade {e.Trade.Status.ToString().ToLowerInvariant()}", $"trade:{e.Trade.TradeID}",
+        $"{UserLabel(e.Trade.PlayerUserID)} of {TeamName(e.Trade.Team)} for {UserLabel(e.Trade.OtherPlayerUserID)} of {TeamName(e.Trade.OtherTeam)}",
+        $"/season/{e.Trade.SeasonID}/trades");
 
     // The Archive's and the Players'
 
@@ -164,6 +174,7 @@ internal static class StaffActionDescriptions
                 case PickMoved e: named.Add(e.UserID); break;
                 case TeamRosterChanged e: named.UnionWith(e.UserIDs); break;
                 case TeamDisbanded e: named.UnionWith(e.UserIDs); break;
+                case TradeChanged e: named.Add(e.Trade.PlayerUserID); named.Add(e.Trade.OtherPlayerUserID); break;
                 case TeamCaptainChanged { Team.Captain: { } captain }: named.Add(captain.UserID); break;
                 case UserMergeChanged e: named.Add(e.Merge.SourceUserID); named.Add(e.Merge.TargetUserID); break;
                 case GamertagClaimChanged e:
@@ -198,6 +209,12 @@ internal static class StaffActionDescriptions
     // A canceled match has no page left: the caller gives the season's link instead
     private static StaffActionEntry ForMatch(string action, SeasonMatch match, string summary, string? link = null)
         => new(action, $"match:{match.SeasonMatchID}", summary, link ?? MatchLink(match.SeasonMatchID));
+
+    // A player's login name is never written: the player is their ID
+    private static StaffActionEntry ForSignup(string action, SeasonSignup signup, string what, string after = "")
+        => new(action, $"signup:{signup.SeasonID}:{signup.UserID}",
+            $"{UserLabel(signup.UserID)} {what} the signups of {(signup.Season is { } season ? SeasonName(season) : $"Season {signup.SeasonID}")}{after}",
+            $"/season/{signup.SeasonID}/signups");
 
     private static StaffActionEntry ForFlag(string action, StatFlag flag)
         => new(action, $"flag:{flag.StatFlagID}", $"Flag {flag.StatFlagID}: {flag.Reason}", "/stat-flags");

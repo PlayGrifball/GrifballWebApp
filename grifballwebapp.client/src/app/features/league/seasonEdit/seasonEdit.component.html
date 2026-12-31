@@ -87,7 +87,7 @@
           <input matInput [mtxDatetimepicker]="datetimePicker2" [ngModel]="model().signupsClose" (ngModelChange)="patch({ signupsClose: $event })" required name="signupsClose">
           <mtx-datetimepicker-toggle [for]="datetimePicker2" matSuffix />
           <mtx-datetimepicker #datetimePicker2 [timeInput]="true" [twelvehour]="true" type="datetime" />
-          <mat-hint>The last moment to sign up.</mat-hint>
+          <mat-hint>The last moment to sign up: no later than the draft starts.</mat-hint>
           <app-error-message [control]="seasonForm.controls['signupsClose']" />
         </mat-form-field>
 

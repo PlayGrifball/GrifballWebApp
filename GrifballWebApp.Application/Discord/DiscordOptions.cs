@@ -13,6 +13,9 @@ public class DiscordOptions
     public ulong QueueChannel { get; set; }
     public ulong EventsChannel { get; set; }
     public ulong ReschedulesChannel { get; set; }
+    /// <summary>The staff's own channel, where trades both captains accepted are approved or rejected: only commissioners and sysadmins
+    /// read it (the captains are asked and told in private messages). None (0): staff decide them on the site and by /trade.</summary>
+    public ulong StaffTradesChannel { get; set; }
     /// <summary>Where a newly published blog post is announced; none (0) announces nothing.</summary>
     public ulong BlogChannel { get; set; }
     public ulong LogChannel { get; set; }

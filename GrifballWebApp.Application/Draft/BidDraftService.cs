@@ -335,8 +335,8 @@ public class BidDraftService(IApplicationDbContext context, IDatabaseLocks locks
         await SellDueAsync(seasonID, ct);
         await using var transaction = await context.Database.BeginTransactionAsync(ct);
         var board = await LockedBoard(seasonID, ct);
-        if (!ended && await RosterRules.DraftIsOverAsync(context, seasonID, Now, ct))
-            throw new TeamServiceException(TeamService.DraftOver);
+        if (!ended && await RosterRules.DraftEndAsync(context, seasonID, Now, ct) is var ending and not DraftEnd.Running)
+            throw new TeamServiceException(TeamService.Over(ending));
         if (!ended && !board.Draft.AnyoneCanBid(board.Teams, board.Pool()))
             throw new TeamServiceException("No team can bid on a player that is left: it has no place, or not the money");
         if ((ended ? board.Draft.EndBidding() : board.Draft.ReopenBidding()) is BidDraftResult.BidsOpen)
@@ -402,7 +402,9 @@ public class BidDraftService(IApplicationDbContext context, IDatabaseLocks locks
     /// </summary>
     private async Task<bool> CloseIfDraftOverAsync(int seasonID, CancellationToken ct)
     {
-        if (!await RosterRules.DraftIsOverAsync(context, seasonID, Now, ct))
+        // One query, as every bid asks it
+        var season = context.Seasons.Where(s => s.SeasonID == seasonID).Select(s => s.SeasonID);
+        if ((await RosterRules.OfThoseOverAsync(context, season, Now, ct)).Count == 0)
             return false;
         await using var transaction = await context.Database.BeginTransactionAsync(ct);
         await context.LockSeasonDraftAsync(locks, seasonID, ct);

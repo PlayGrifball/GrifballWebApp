@@ -50,7 +50,7 @@ internal sealed class RosterToolsChatUnitTests : ApplicationDbContextTests
         {
             Assert.That(removed, Is.EqualTo("Refused: That player is not on the team"));
             Assert.That(captain, Is.EqualTo("Refused: That player is not on the team: a captain is one of its players"));
-            Assert.That(added, Is.EqualTo("The player is on the team. They hadn't signed up for this season."));
+            Assert.That(added, Is.EqualTo($"The player is on the team. They hadn't signed up for this season. {RosterService.ClosedTheBoard}"), "The season has started with players unpicked: the first change closes the board");
             Assert.That(again, Is.EqualTo("Refused: That player is on the team already"));
         }
     }

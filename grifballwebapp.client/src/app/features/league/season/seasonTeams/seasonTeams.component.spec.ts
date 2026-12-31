@@ -292,6 +292,18 @@ describe('SeasonTeamsComponent', () => {
     });
   });
 
+  it("links to the season's trades, but not for one from the archive", () => {
+    summaries.get.and.returnValue(of(mockSummary));
+    component.loadData(7);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.trades-link').getAttribute('href')).toBe('/season/7/trades');
+
+    summaries.get.and.returnValue(of({ ...mockSummary, isHistorical: true }));
+    component.loadData(7);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.trades-link')).toBeNull();
+  });
+
   it('links every player to their profile, with ? for a player without a name', () => {
     api.getSeasonTeams.and.returnValue(of([{
       ...mockTeams[1],

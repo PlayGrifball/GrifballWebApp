@@ -59,7 +59,7 @@ describe('BidDraftStore', () => {
 
     expect(store.careers().get(11)).toEqual(careers[0].career);
     expect(store.careers().get(99)).toBeUndefined();
-    watched[0].listener({ topic: 'draft:5', data: { seasonID: 5, teams: [], pool: [], captainsLocked: true, draftOver: false, bids: bidDraft({ stage: 'PickingTheRest' }) } satisfies DraftLiveDto });
+    watched[0].listener({ topic: 'draft:5', data: { seasonID: 5, teams: [], pool: [], captainsLocked: true, draftOver: false, ending: 'Running', bids: bidDraft({ stage: 'PickingTheRest' }) } satisfies DraftLiveDto });
     http.expectNone('/api/seasons/5/draft/pool-details');
   });
 
@@ -78,7 +78,7 @@ describe('BidDraftStore', () => {
     const loading = http.expectOne('/api/seasons/5/draft/bids');
     expect(watched.map(w => w.topics)).toEqual([['draft:5']]);
 
-    const draft: DraftLiveDto = { seasonID: 5, teams: [], pool: [], captainsLocked: true, draftOver: false, bids: bidDraft({ stage: 'PickingTheRest' }) };
+    const draft: DraftLiveDto = { seasonID: 5, teams: [], pool: [], captainsLocked: true, draftOver: false, ending: 'Running', bids: bidDraft({ stage: 'PickingTheRest' }) };
     watched[0].listener({ topic: 'draft:5', data: draft });
     watched[0].listener({ topic: 'draft:5', data: { ...draft, seasonID: 6, bids: bidDraft({ stage: 'Over' }) } });
     loading.flush(bidDraft());

@@ -70,8 +70,11 @@ public sealed class TeamStaffActions(StaffActionLog log)
     : IBeforeCommitHandler<TeamFormed>, IBeforeCommitHandler<TeamRenamed>, IBeforeCommitHandler<TeamCaptainChanged>,
         IBeforeCommitHandler<TeamRosterChanged>, IBeforeCommitHandler<TeamDisbanded>, IBeforeCommitHandler<PlayerDrafted>,
         IBeforeCommitHandler<PlayerUndrafted>, IBeforeCommitHandler<PickMoved>, IBeforeCommitHandler<PlayerJoinedTeam>,
-        IBeforeCommitHandler<PlayerLeftTeam>
+        IBeforeCommitHandler<PlayerLeftTeam>, IBeforeCommitHandler<TradeChanged>
 {
+    // Accepting, declining and withdrawing are a captain's; the decision is staff's
+    public Task Handle(TradeChanged domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken)
+        => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken, _ => domainEvent.Trade.Status is not (TradeStatus.Approved or TradeStatus.Rejected));
     public Task Handle(TeamFormed domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
     public Task Handle(TeamRenamed domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
     public Task Handle(TeamCaptainChanged domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
@@ -89,6 +92,21 @@ public sealed class TeamStaffActions(StaffActionLog log)
         => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken, actor => domainEvent.CaptainUserID == actor);
     public Task Handle(PickMoved domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken)
         => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken, actor => domainEvent.FromCaptainUserID == actor || domainEvent.ToCaptainUserID == actor);
+}
+
+/// <summary>The log's signups: a signup staff added, corrected or withdrew for a player. A player's own, a copy's and a merge's write nothing.</summary>
+public sealed class SignupStaffActions(StaffActionLog log)
+    : IBeforeCommitHandler<PlayerSignedUp>, IBeforeCommitHandler<SignupChanged>, IBeforeCommitHandler<SignupWithdrawn>, IBeforeCommitHandler<SignupWithdrawalLifted>
+{
+    public Task Handle(PlayerSignedUp domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken)
+        => domainEvent.ByStaff ? log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken) : Task.CompletedTask;
+    public Task Handle(SignupChanged domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken)
+        => domainEvent.ByStaff ? log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken) : Task.CompletedTask;
+    public Task Handle(SignupWithdrawn domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken)
+        => domainEvent.ByStaff ? log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken) : Task.CompletedTask;
+    // Only staff lift one (a merge removes its rows without the event)
+    public Task Handle(SignupWithdrawalLifted domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken)
+        => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
 }
 
 /// <summary>The log's accounts: user merges, gamertag claims, stat flags, and a user changed by someone else.</summary>

@@ -104,6 +104,53 @@ internal sealed class EventOrganizerServiceUnitTests : ApplicationDbContextTests
     }
 
     [Test]
+    public async Task UpsertSeason_SignupsClosingAfterTheDraftStarts_Throws()
+    {
+        var dto = NewSeasonDto();
+        dto.SignupsClose = dto.DraftStart.AddMinutes(1);
+
+        var ex = await Assert.ThrowsAsync<SeasonRefusedException>(() => _service.UpsertSeason(dto));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ex!.Message, Is.EqualTo("Signups must close before the draft starts, or as it starts."));
+            Assert.That(await Context.Seasons.AnyAsync(s => s.SeasonName == dto.SeasonName), Is.False);
+        }
+    }
+
+    [Test]
+    public async Task UpsertSeason_SignupsClosingAsTheDraftStarts_IsSaved()
+    {
+        var dto = NewSeasonDto();
+        dto.SignupsClose = dto.DraftStart;
+
+        var id = await _service.UpsertSeason(dto);
+
+        Assert.That(id, Is.GreaterThan(0));
+    }
+
+    [Test]
+    public async Task UpsertSeason_EditingASeasonSavedWithLateSignups_NeedsTheDatesFixedToSave()
+    {
+        var dto = NewSeasonDto();
+        dto.SeasonID = await _service.UpsertSeason(dto);
+        var saved = await Context.Seasons.SingleAsync(s => s.SeasonID == dto.SeasonID);
+        saved.ScheduleSeeded(dto.SignupsOpen, dto.DraftStart.AddDays(3), dto.DraftStart, dto.SeasonStart, dto.SeasonEnd);
+        await Context.SaveChangesAsync();
+        dto.SeasonName = "Renamed";
+        dto.SignupsClose = dto.DraftStart.AddDays(3);
+
+        var refused = await Assert.ThrowsAsync<SeasonRefusedException>(() => _service.UpsertSeason(dto));
+        dto.SignupsClose = dto.DraftStart;
+        await _service.UpsertSeason(dto);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(refused!.Message, Does.StartWith("Signups must close before the draft starts"));
+            Assert.That((await Context.Seasons.AsNoTracking().SingleAsync(s => s.SeasonID == dto.SeasonID)).SeasonName, Is.EqualTo("Renamed"));
+        }
+    }
+
+    [Test]
     public async Task UpsertSeason_DraftAfterTheSeasonStarts_Throws()
     {
         var dto = NewSeasonDto();
@@ -284,6 +331,45 @@ internal sealed class EventOrganizerServiceUnitTests : ApplicationDbContextTests
         {
             Assert.That(copiedTeam.TeamName, Is.EqualTo("Reclaimers"));
             Assert.That(copiedTeam.Captain!.UserID, Is.EqualTo(1));
+        }
+    }
+
+    [Test]
+    public async Task UpsertSeason_CopyTeamsOverASeasonsOwn_TakesTheirTradesWithThem_AndSaysSo()
+    {
+        var sourceId = await _service.UpsertSeason(NewSeasonDto("Source"));
+        var targetId = await _service.UpsertSeason(NewSeasonDto("Target"));
+        foreach (var user in new[] { 1, 2, 3, 4 })
+            Context.Users.Add(Domain.Players.User.Seed(userName: $"user{user}", id: user));
+        async Task<Team> AddTeam(int seasonId, string name, int captain, int player)
+        {
+            var team = Team.Drafted(seasonId, name, captain, 1);
+            team.Draft(player);
+            Context.Teams.Add(team);
+            await Context.SaveChangesAsync();
+            team.SetCaptain(captain);
+            await Context.SaveChangesAsync();
+            return team;
+        }
+        await AddTeam(sourceId, "Reclaimers", 1, 2);
+        var reds = await AddTeam(targetId, "Reds", 1, 2);
+        var blues = await AddTeam(targetId, "Blues", 3, 4);
+        var target = await Context.Seasons.SingleAsync(s => s.SeasonID == targetId);
+        var trade = Trade.Offer(new TradeSeason(target, RostersOpen: true, ReachedPlayoffs: false, target.SeasonStart), reds, 2, blues, 4, 1).Trade!;
+        Context.Trades.Add(trade);
+        await Context.SaveChangesAsync();
+
+        var dto = NewSeasonDto("Target");
+        dto.SeasonID = targetId;
+        dto.CopyFromSeasonID = sourceId;
+        dto.CopyTeams = true;
+        await _service.UpsertSeason(dto);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await Context.Trades.AnyAsync(), Is.False);
+            Assert.That(((IHasDomainEvents)trade).DomainEvents.OfType<TradeRemoved>().Count(), Is.EqualTo(1), "so its lists update and its post ends");
+            Assert.That(await Context.Teams.Where(t => t.SeasonID == targetId).Select(t => t.TeamName).ToListAsync(), Is.EqualTo(new List<string> { "Reclaimers" }));
         }
     }
 

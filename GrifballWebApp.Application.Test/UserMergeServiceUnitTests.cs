@@ -484,6 +484,27 @@ internal sealed class UserMergeServiceUnitTests : ApplicationDbContextTests
     }
 
     [Test]
+    public async Task Merge_TheStricterWithdrawalWins_ItMovesToTheTarget_AndOneIsKeptWhenBothHave_AndTheMergeRecordsThem()
+    {
+        var (to, from) = await TwoUsers();
+        var onlySource = Season.Seed(seasonName: "Only source").WithDates(seasonStart: DateTime.UtcNow, seasonEnd: DateTime.UtcNow.AddDays(30));
+        var both = Season.Seed(seasonName: "Both").WithDates(seasonStart: DateTime.UtcNow, seasonEnd: DateTime.UtcNow.AddDays(30));
+        var onlyTarget = Season.Seed(seasonName: "Only target").WithDates(seasonStart: DateTime.UtcNow, seasonEnd: DateTime.UtcNow.AddDays(30));
+        Context.Seasons.AddRange(onlySource, both, onlyTarget);
+        await Context.SaveChangesAsync();
+        Context.Set<SignupWithdrawal>().AddRange(
+            SignupWithdrawal.Seed(onlySource.SeasonID, from.Id), SignupWithdrawal.Seed(both.SeasonID, from.Id), SignupWithdrawal.Seed(both.SeasonID, to.Id),
+            SignupWithdrawal.Seed(onlyTarget.SeasonID, to.Id));
+        await Context.SaveChangesAsync();
+
+        await _service.Merge(to.Id, from.Id, new MergeOptions { TransferSignups = true });
+
+        Context.ChangeTracker.Clear();
+        var rows = await Context.Set<SignupWithdrawal>().AsNoTracking().Select(w => new { w.SeasonID, w.UserID }).OrderBy(w => w.SeasonID).ToListAsync();
+        Assert.That(rows.Select(r => (r.SeasonID, r.UserID)), Is.EqualTo(new[] { onlySource.SeasonID, both.SeasonID, onlyTarget.SeasonID }.Select(s => (s, to.Id)).ToList()));
+    }
+
+    [Test]
     public async Task Signups_ForTheSameSeason_KeepTheTargets()
     {
         var (to, from) = await TwoUsers();

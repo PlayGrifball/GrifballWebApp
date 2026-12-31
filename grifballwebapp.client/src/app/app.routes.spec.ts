@@ -44,6 +44,8 @@ import { LateLeagueEventComponent } from './features/lateLeague/lateLeagueEvent/
 import { LateLeagueEventFormComponent } from './features/lateLeague/lateLeagueEventForm/lateLeagueEventForm.component';
 import { ExcelComponent } from './features/admin/excel/excel.component';
 import { CommissionerDashboardComponent } from './features/league/commissionerDashboard/commissionerDashboard.component';
+import { SeasonTradesComponent } from './features/league/season/seasonTrades/seasonTrades.component';
+import { WaitingTradesComponent } from './features/league/trades/waitingTrades/waitingTrades.component';
 import { StatFlagsComponent } from './features/league/statFlags/statFlags.component';
 import { AuditLogComponent } from './features/admin/auditLog/auditLog.component';
 import { isSignedInGuard } from './core/auth/isSignedIn.guard';
@@ -299,6 +301,8 @@ describe('APP_ROUTES lazy loading', () => {
     'excel/:inputSpreadsheetId/:inputSheetName': ExcelComponent,
     'commissioner-dashboard': CommissionerDashboardComponent,
     'stat-flags': StatFlagsComponent,
+    'trades': WaitingTradesComponent,
+    'season/:seasonID/trades': SeasonTradesComponent,
     'audit-log': AuditLogComponent,
     'court-models': CourtModelsComponent,
     'vod-review': VodReviewComponent,
@@ -342,7 +346,7 @@ describe('APP_ROUTES lazy loading', () => {
       'usermanagement/edituser/:userID', 'usermanagement/mergeuser',
       'usermanagement/mergeuser/:fromInput', 'usermanagement/mergeuser/:fromInput/:toInput', 'usermanagement/claims',
       'usermanagement/merges', 'usermanagement/pastgamertags', 'excel', 'excel/:inputSpreadsheetId/:inputSheetName', 'commissioner-dashboard',
-      'stat-flags', 'audit-log', 'court-models', 'vod-review', 'late-league/events/new', 'late-league/events/:eventID/edit', 'blog/new', 'blog/:blogPostID/edit',
+      'stat-flags', 'trades', 'audit-log', 'court-models', 'vod-review', 'late-league/events/new', 'late-league/events/:eventID/edit', 'blog/new', 'blog/:blogPostID/edit',
       'season/:seasonID/signupForm', 'reschedule-request/:seasonMatchID',
     ]));
     expect(APP_ROUTES.find(r => r.path === 'season/:seasonID/signupForm')!.canActivate).toEqual([isSignedInGuard]);

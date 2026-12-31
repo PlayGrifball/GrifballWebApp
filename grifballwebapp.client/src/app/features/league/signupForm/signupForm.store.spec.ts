@@ -7,7 +7,7 @@ import type { SignupsTimeslotDto } from '@api/models';
 import { AvailabilityService } from '../availability.service';
 import { emptySignup, SignupFormStore } from './signupForm.store';
 
-const timeslots: SignupsTimeslotDto[] = [{ optionID: 41, dayOfWeek: 'Monday', time: '19:00:00', isChecked: false }];
+const timeslots: SignupsTimeslotDto[] = [{ optionID: 41, dayOfWeek: 'Monday', time: '19:00:00', isChecked: false, noLongerOffered: null }];
 
 describe('SignupFormStore', () => {
   let store: SignupFormStore;
@@ -29,7 +29,11 @@ describe('SignupFormStore', () => {
     http = TestBed.inject(HttpTestingController);
   });
 
-  afterEach(() => http.verify());
+  afterEach(() => {
+    // Whether staff withdrew the player for good: most tests don't look at it
+    http.match(r => r.url.endsWith('/mine/status'));
+    http.verify();
+  });
 
   /** Shows season 5, answering its name and the events. */
   const show = (seasonID = signal(5)) => {

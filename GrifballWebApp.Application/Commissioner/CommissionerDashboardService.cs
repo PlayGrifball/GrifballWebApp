@@ -3,11 +3,12 @@ using GrifballWebApp.Application.Dtos;
 using GrifballWebApp.Application.EventOrganizer;
 using GrifballWebApp.Application.Reschedule;
 using GrifballWebApp.Application.StatFlags;
+using GrifballWebApp.Application.Trades;
 
 namespace GrifballWebApp.Application.Commissioner;
 
 /// <summary>
-/// The commissioner dashboard (#880): one season's stage and checklist, what waits for staff in every season (reschedules,
+/// The commissioner dashboard (#880): one season's stage and checklist, what waits for staff in every season (reschedules, trades,
 /// overdue matches, seasons that won't be public by their signups, stat flags), and staff's latest changes. The site's dashboard, /admin dashboard and the agents' get_commissioner_dashboard all read it.
 /// </summary>
 public class CommissionerDashboardService
@@ -23,15 +24,17 @@ public class CommissionerDashboardService
     private readonly StaffStatFlagService _statFlags;
     private readonly SeasonDashboardService _season;
     private readonly StaffActionService _actions;
+    private readonly TradeService _trades;
 
     public CommissionerDashboardService(RescheduleService reschedules, EventOrganizerService seasons, StaffStatFlagService statFlags,
-        SeasonDashboardService season, StaffActionService actions)
+        SeasonDashboardService season, StaffActionService actions, TradeService trades)
     {
         _reschedules = reschedules;
         _seasons = seasons;
         _statFlags = statFlags;
         _season = season;
         _actions = actions;
+        _trades = trades;
     }
 
     /// <summary>The dashboard, on <paramref name="seasonID"/> (<see cref="SeasonDashboardService.GetAsync"/> has the default).</summary>
@@ -44,6 +47,7 @@ public class CommissionerDashboardService
         var summary = new DashboardSummaryDto
         {
             PendingRescheduleCount = pendingReschedules.Count,
+            WaitingTradeCount = await _trades.CountWaitingAsync(ct),
             OverdueMatchCount = overdueMatches.Count,
             CriticalOverdueCount = overdueMatches.Count(m => m.HoursOverdue > CriticalHoursOverdue),
             SeasonsNotPublicBySignupsCount = notPublic.Count,
@@ -87,6 +91,7 @@ public class CommissionerDashboardService
             Link = $"/seasonEdit/{s.SeasonID}",
         }));
         Add(summary.PendingRescheduleCount, AttentionSeverity.Normal, "reschedule to decide", "reschedules to decide", OnDashboard("reschedules"));
+        Add(summary.WaitingTradeCount, AttentionSeverity.Normal, "trade to decide", "trades to decide", "/trades");
         Add(summary.OverdueMatchCount - summary.CriticalOverdueCount, AttentionSeverity.Normal, "match overdue", "matches overdue", OnDashboard("overdue"));
         Add(summary.OpenStatFlagCount, AttentionSeverity.Normal, "stat flag to check", "stat flags to check", "/stat-flags");
         return items;

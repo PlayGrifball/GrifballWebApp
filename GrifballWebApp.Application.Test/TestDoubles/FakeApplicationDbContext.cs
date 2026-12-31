@@ -134,6 +134,7 @@ internal sealed class FakeApplicationDbContext :
     public DbSet<Vod> Vods { get; set; } = null!;
     public DbSet<SeasonMatch> SeasonMatches { get; set; } = null!;
     public DbSet<SeasonSignup> SeasonSignups { get; set; } = null!;
+    public DbSet<SignupWithdrawal> SignupWithdrawals { get; set; } = null!;
     public DbSet<Team> Teams { get; set; } = null!;
     public DbSet<XboxUser> XboxUsers { get; set; } = null!;
     public DbSet<Rank> Ranks { get; set; } = null!;
@@ -144,6 +145,7 @@ internal sealed class FakeApplicationDbContext :
     public DbSet<MatchmakingPlayerStat> MatchmakingPlayerStats { get; set; } = null!;
     public DbSet<MatchmakingLadderRank> MatchmakingLadderRanks { get; set; } = null!;
     public DbSet<MatchReschedule> MatchReschedules { get; set; } = null!;
+    public DbSet<Trade> Trades { get; set; } = null!;
     public DbSet<PasswordResetLink> PasswordResetLinks { get; set; } = null!;
     public DbSet<ScheduleRecommendation> ScheduleRecommendations { get; set; } = null!;
     public DbSet<OutboxMessage> Outbox { get; set; } = null!;
@@ -248,6 +250,7 @@ internal sealed class FakeApplicationDbContext :
         builder.ApplyConfiguration(new SeasonAvailabilityConfiguration());
         builder.ApplyConfiguration(new SeasonMatchConfiguration());
         builder.ApplyConfiguration(new SeasonSignupConfiguration());
+        builder.ApplyConfiguration(new SignupWithdrawalConfiguration());
         builder.ApplyConfiguration(new SignupAvailabilityConfiguration());
         builder.ApplyConfiguration(new TeamConfiguration());
         builder.ApplyConfiguration(new TeamAvailabilityConfiguration());
@@ -271,6 +274,7 @@ internal sealed class FakeApplicationDbContext :
         builder.ApplyConfiguration(new MatchedWinnerVoteConfiguration());
         builder.ApplyConfiguration(new MatchedKickVoteConfiguration());
         builder.ApplyConfiguration(new MatchRescheduleConfiguration());
+        builder.ApplyConfiguration(new TradeConfiguration());
         builder.ApplyConfiguration(new PasswordResetLinkConfiguration());
         builder.ApplyConfiguration(new ScheduleRecommendationConfiguration());
         builder.ApplyConfiguration(new ScheduleRecommendationMatchConfiguration());

@@ -95,7 +95,7 @@ server (`GrifballWebApp.Seeder`, `GrifballWebApp.Convert`) sit outside the layer
 
 | Context | What it holds |
 | --- | --- |
-| `League` | Seasons, teams, season matches and series, brackets, signups, availability, reschedules, championships, VODs |
+| `League` | Seasons, teams, season matches and series, brackets, signups, availability, reschedules, trades, championships, VODs |
 | `LateLeague` | Late League matchmaking: the queue, matched matches and their votes, matchmaking seasons and stats |
 | `Archive` | The historical archive: its sources and imports, recorded games, gamertag claims |
 | `Players` | Users, roles, Discord and Xbox users, user merges |
@@ -142,7 +142,7 @@ refuses raises nothing. An aggregate about to be removed says so first (`Team.Di
     it commits, in the context's own scope, so a handler reads the change as saved and what it adds (an outbox message)
     commits with it, or not at all. A plain save whose events have such handlers gets a transaction of its own. A
     handler's failure fails the change. The Discord posts are these: the draft's (`DraftDiscordPosts`: a pick, a pick
-    taken back or moved, the captains locked) and Late League's (`LateLeagueDiscordPosts`: a match made, decided with
+    taken back or moved, the captains locked), the trades' (`TradeDiscordPosts`) and Late League's (`LateLeagueDiscordPosts`: a match made, decided with
     its players' MMR, called off).
   - **After it** (`IDomainEventHandler<TEvent>`, or of `IDomainEvent` for every event): once the save or its
     transaction is committed, nothing for a rolled back one or a failed save, in a scope of their own; a handler's
@@ -196,7 +196,12 @@ so a game counts for the team a player was on when it started, and a title goes 
 - The draft board (`TeamService`, which keeps no history) works until the draft is over (`Season.DraftOverAt`, `RosterRules.DraftIsOverAsync`): a game of
   the season is reported, or the captains are locked, the draft has begun and everyone who signed up is on a team, or a roster change was made in
   any other way (a player staff added, a trade, someone left). The season's start alone doesn't end a draft that is still running. Unlocking the
-  captains reopens it, until a game is reported or a roster is changed. A late signup after the last pick, before any of that, turns it back on: the board drafts them.
+  captains reopens it, until a game is reported or a roster is changed, to fix a pick. A late signup (staff add one, or the player's own in a season
+  still open to them) doesn't reopen a draft that is over: the season remembers when it was (`Season.DraftEndedAt`, set as that signup is saved, under the
+  draft lock), and those who signed up from then on (by when their row was made: editing a signup doesn't move it) don't count towards it. Staff put them on a team with Change roster. A draft still running takes late
+  signups as before. A season saved before this has no time remembered and reads as it did.
+- Signups close by the draft's start: saving a season's dates refuses otherwise (`Season.Schedule`). Seasons saved before the rule, and the
+  archive's, keep theirs and work as they did; editing one has to fix the dates to save.
 - Staff's Change roster (`RosterService`: the team page, `/admin roster`, the agents' tools) and trades work once the draft is over or the season has
   started (`RosterRules.StaffMayChangeAsync`). From the start until the first roster change both work, while players are unpicked; that first change
   closes the board for good, and the dialog says so before saving. A season with no captains placed yet, or drafted on its first day, still has its board.

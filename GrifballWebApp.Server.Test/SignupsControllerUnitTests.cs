@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Http;
 using GrifballWebApp.Server.Signups;
 using Microsoft.AspNetCore.Mvc;
@@ -37,6 +38,21 @@ public class SignupsControllerUnitTests
     }
 
     [Test]
+    public void Authorization_StaffSignupActionsRequireCommissionerOrSysadmin()
+    {
+        var t = typeof(SignupsController);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ControllerTestHelpers.ActionAuthorize(t, nameof(SignupsController.GetSignupForStaff))!.Roles, Is.EqualTo("Commissioner,Sysadmin"));
+            Assert.That(ControllerTestHelpers.ActionAuthorize(t, nameof(SignupsController.AddSignupByStaff))!.Roles, Is.EqualTo("Commissioner,Sysadmin"));
+            Assert.That(ControllerTestHelpers.ActionAuthorize(t, nameof(SignupsController.ChangeSignupByStaff))!.Roles, Is.EqualTo("Commissioner,Sysadmin"));
+            Assert.That(ControllerTestHelpers.ActionAuthorize(t, nameof(SignupsController.WithdrawSignupByStaff))!.Roles, Is.EqualTo("Commissioner,Sysadmin"));
+            Assert.That(ControllerTestHelpers.ActionAuthorize(t, nameof(SignupsController.AllowSignupByStaff))!.Roles, Is.EqualTo("Commissioner,Sysadmin"));
+            Assert.That(ControllerTestHelpers.ActionAuthorize(t, nameof(SignupsController.GetWithdrawals))!.Roles, Is.EqualTo("Commissioner,Sysadmin"));
+        }
+    }
+
+    [Test]
     public async Task UserScopedActions_WithoutUser_Unauthorized()
     {
         _controller.WithAnonymousUser();
@@ -65,7 +81,7 @@ public class SignupsControllerUnitTests
 [Parallelizable(ParallelScope.All)]
 public class SignupsControllerDatabaseUnitTests : SqliteGrifballContextFixture
 {
-    private SignupsController Controller() => new(new SignupsService(Db));
+    private SignupsController Controller() => new(new SignupsService(Db, null, null, NSubstitute.Substitute.For<GrifballWebApp.Application.Outbox.IOutbox>()));
 
     [Test]
     public async Task GetSignups_ReturnsNone_ForASeasonWithNoSignups()
@@ -118,6 +134,66 @@ public class SignupsControllerDatabaseUnitTests : SqliteGrifballContextFixture
             Assert.That(ControllerTestHelpers.StatusOf(result), Is.EqualTo(StatusCodes.Status204NoContent));
             var dto = (SignupResponseDto)((OkObjectResult)signup).Value!;
             Assert.That((dto.UserID, dto.PersonName, dto.TeamName, dto.WillCaptain), Is.EqualTo((user.Id, "Grifter1", (string?)"Grifs", true)));
+        }
+    }
+
+    [Test]
+    public async Task TheStaffActions_AddCorrectWithdrawAndAllow_AfterSignupsClose_SayingWhetherThePlayerWasTold()
+    {
+        var season = await AddSeason("Winter");
+        var user = await AddUser(discordUserId: 1, gamertag: "Grifter1");
+        var controller = Controller();
+        var body = new SignupBodyDto { TeamName = "Late", WillCaptain = true, RequiresAssistanceDrafting = false };
+
+        var blank = await controller.GetSignupForStaff(season.SeasonID, user.Id, 0, CancellationToken.None);
+        var added = await controller.AddSignupByStaff(season.SeasonID, user.Id, body, CancellationToken.None);
+        body.RequiresAssistanceDrafting = true;
+        var changed = await controller.ChangeSignupByStaff(season.SeasonID, user.Id, body, CancellationToken.None);
+        var shown = await controller.GetSignupForStaff(season.SeasonID, user.Id, 0, CancellationToken.None);
+        var withdrawn = await controller.WithdrawSignupByStaff(season.SeasonID, user.Id, new WithdrawSignupBodyDto { CanSignUpAgain = false, Reason = "Left the league" }, CancellationToken.None);
+        var listed = await controller.GetWithdrawals(season.SeasonID, CancellationToken.None);
+        var allowed = await controller.AllowSignupByStaff(season.SeasonID, user.Id, CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(blank.PersonName, Is.EqualTo("Grifter1"));
+            Assert.That(new[] { added, changed, withdrawn, allowed }.Select(r => r.PlayerNotice), Is.All.Contain("message"));
+            Assert.That((shown.TeamName, shown.WillCaptain, shown.RequiresAssistanceDrafting), Is.EqualTo(((string?)"Late", true, true)));
+            Assert.That(listed.Select(w => w.UserID), Is.EqualTo(new[] { user.Id }));
+            Assert.That(listed.Single().Reason, Is.EqualTo("Left the league"));
+            Assert.That(await Db.SeasonSignups.AnyAsync(), Is.False);
+            Assert.That(await Db.SignupWithdrawals.AnyAsync(), Is.False);
+        }
+    }
+
+    [Test]
+    public async Task AddingABlockedPlayerBack_OnTheSite_SaysTheBlockIsLifted_AndWhyTheyWereBlocked()
+    {
+        var season = await AddSeason("Winter");
+        var user = await AddUser(discordUserId: 1, gamertag: "Grifter1");
+        Db.Set<GrifballWebApp.Domain.League.SignupWithdrawal>().Add(GrifballWebApp.Domain.League.SignupWithdrawal.Record(season, user.Id, DateTime.UtcNow, "No show")!);
+        await Db.SaveChangesAsync();
+
+        var added = await Controller().AddSignupByStaff(season.SeasonID, user.Id, new SignupBodyDto { WillCaptain = false, RequiresAssistanceDrafting = false }, CancellationToken.None);
+
+        Assert.That(added.PlayerNotice, Does.Contain("couldn't sign up again this season").And.Contain("No show").And.Contain("lifted"));
+    }
+
+    [Test]
+    public async Task GetSignupStatus_SaysWhetherTheCallerCantSignUpAgain_AndNeedsASignedInUser()
+    {
+        var season = await AddSeason("Winter");
+        var user = await AddUser(discordUserId: 1, gamertag: "Grifter1");
+        Db.Set<GrifballWebApp.Domain.League.SignupWithdrawal>().Add(GrifballWebApp.Domain.League.SignupWithdrawal.Record(season, user.Id, DateTime.UtcNow)!);
+        await Db.SaveChangesAsync();
+
+        var status = await Controller().WithUser(user.Id.ToString()).GetSignupStatus(season.SeasonID, CancellationToken.None);
+        var anonymous = await Controller().WithAnonymousUser().GetSignupStatus(season.SeasonID, CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(status.Value!.CannotSignUpAgain, Is.True);
+            anonymous.AssertProblem(StatusCodes.Status401Unauthorized);
         }
     }
 }

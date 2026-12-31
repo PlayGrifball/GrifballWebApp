@@ -3,7 +3,7 @@ import { DEFAULT_HUD_COLORS } from '@shared/charts/hudColors';
 import { availability, availabilityOption, cumulativeByDay, describeAvailability, signupsOverTimeOption, timeLabel } from './signupsCharts';
 
 const colors = DEFAULT_HUD_COLORS;
-const slot = (dayOfWeek: SignupsTimeslotDto['dayOfWeek'], time: string, isChecked = true): SignupsTimeslotDto => ({ dayOfWeek, time, isChecked, optionID: 1 });
+const slot = (dayOfWeek: SignupsTimeslotDto['dayOfWeek'], time: string, isChecked = true): SignupsTimeslotDto => ({ dayOfWeek, time, isChecked, optionID: 1, noLongerOffered: null });
 const signup = (timeslots: SignupsTimeslotDto[], timestamp = '2026-01-07T19:00:00Z'): SignupResponseDto => ({
   seasonID: 1, userID: 1, personName: 'Grif', timestamp, teamName: null, willCaptain: false, requiresAssistanceDrafting: false, region: null, timeslots,
 });

@@ -74,6 +74,13 @@ public class RemoveTotalsDummyUsersMigrationTests
         var mmSeason = MatchmakingSeason.Seed("MM1", gameVersionID: 1);
         _context.MatchmakingSeasons.Add(mmSeason);
         await _context.SaveChangesAsync();
+        // The season as that model had it (no remembered end of its draft), then followed here for the awards added to it
+        await using (var before = BeforeSeasonSourceLinksContext.On(_context))
+        {
+            before.Seasons.Add(season);
+            await before.SaveChangesAsync();
+        }
+        _context.Seasons.Attach(season);
 
         ((IAuditStamp)modifiedByStaff).ModifiedByID = nonDummy.Id;
         _context.UserLogins.Add(new UserLogin { UserId = signedInto.Id, LoginProvider = "Discord", ProviderKey = "7" });

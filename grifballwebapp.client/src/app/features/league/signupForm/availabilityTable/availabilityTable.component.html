@@ -16,7 +16,7 @@
         </button>
         }
         @else {
-        <mat-checkbox [ngModel]="cell.isChecked" (ngModelChange)="setChecked([cell], $event)" [disabled]="cell.isDisabled" [aria-label]="row[0].time + ' ' + cell.time" />
+        <mat-checkbox [ngModel]="cell.isChecked" (ngModelChange)="setChecked([cell], $event)" [disabled]="cell.isDisabled" [class.no-longer-offered]="cell.noLongerOffered" [attr.title]="cell.noLongerOffered ? 'The season no longer offers this time: it stays unless you untick it' : null" [aria-label]="row[0].time + ' ' + cell.time + (cell.noLongerOffered ? ' (no longer offered)' : '')" />
         }
       }
     </td>

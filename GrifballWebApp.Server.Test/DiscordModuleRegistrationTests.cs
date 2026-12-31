@@ -31,6 +31,11 @@ public class DiscordModuleRegistrationTests
         "set_gamertag() preconditions: 0",
         "signup(Int32 seasonId) preconditions: 0",
         "signupdetails(Int32 seasonId) preconditions: 0",
+        "tradeaccept(Int32 trade) preconditions: 0",
+        "tradeapprove(Int32 trade) preconditions: 0",
+        "tradedecline(Int32 trade) preconditions: 0",
+        "tradereject(Int32 trade) preconditions: 0",
+        "tradewithdraw(Int32 trade) preconditions: 0",
         "voteforwinner(Int32 matchId, String winner) preconditions: 0",
     ];
 
@@ -61,6 +66,9 @@ public class DiscordModuleRegistrationTests
         "set_gamertag_for(UInt64 targetDiscordUserId, String targetUsername) preconditions: 0",
         "set_region() preconditions: 0",
         "signup(Int32 seasonId) preconditions: 0",
+        "staff_signup_add(Int32 seasonId, Int32 userId) preconditions: 0",
+        "staff_signup_edit(Int32 seasonId, Int32 userId) preconditions: 0",
+        "trade_reject(Int32 trade) preconditions: 0",
     ];
 
     private static List<string> ComponentInteractions<TContext>() where TContext : IComponentInteractionContext
@@ -227,14 +235,14 @@ public class DiscordModuleRegistrationTests
                 + " [player: String \"The player\" autocomplete: PlayerAutocomplete, preconditions: 0]"
                 + " [change: Int32 \"MMR to add (negative takes away)\" autocomplete: none, preconditions: 0]"
                 + " [reason: String \"Why (kept in their history)\" autocomplete: none, preconditions: 0]",
-            "/admin roster add \"Add a player to a team (not a free agent or a substitute)\" permissions: default, preconditions: 0"
+            "/admin roster add \"Add a player (not a sub) to a team. While the draft is on, this closes the draft board for good\" permissions: default, preconditions: 0"
                 + " [team: String \"The team\" autocomplete: TeamAutocomplete, preconditions: 0]"
                 + " [player: String \"The player\" autocomplete: PlayerAutocomplete, preconditions: 0]"
                 + " [joined: String = null \"When they joined in UTC, like 2026-11-20 20:00, if they played already (default: now)\" autocomplete: none, preconditions: 0]",
             "/admin roster captain \"Make another of a team's players its captain\" permissions: default, preconditions: 0"
                 + " [team: String \"The team\" autocomplete: TeamAutocomplete, preconditions: 0]"
                 + " [player: String \"The new captain\" autocomplete: PlayerAutocomplete, preconditions: 0]",
-            "/admin roster remove \"Take a player off a team (their games for it still count for it)\" permissions: default, preconditions: 0"
+            "/admin roster remove \"Take a player off a team. While the draft is on, this closes the draft board for good\" permissions: default, preconditions: 0"
                 + " [team: String \"The team\" autocomplete: TeamAutocomplete, preconditions: 0]"
                 + " [player: String \"The player\" autocomplete: PlayerAutocomplete, preconditions: 0]"
                 + " [reason: RosterRemoveReason \"Why they leave\" autocomplete: none, preconditions: 0]"
@@ -253,6 +261,20 @@ public class DiscordModuleRegistrationTests
                 + " [season: String \"The season (its matches not played yet are replaced)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]"
                 + " [home_matches: Int32 \"Home matches per team\" autocomplete: none, preconditions: 0]"
                 + " [best_of: Int32 \"Games per match\" autocomplete: none, preconditions: 0]",
+            "/admin signup add \"Sign a player up (a form asks for their choices)\" permissions: default, preconditions: 0"
+                + " [player: String \"The player\" autocomplete: PlayerAutocomplete, preconditions: 0]"
+                + " [season: String = null \"The season (default: the next to start)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
+            "/admin signup allow \"Let a player sign up again (lifts a withdrawal that said they can't)\" permissions: default, preconditions: 0"
+                + " [player: String \"The player\" autocomplete: PlayerAutocomplete, preconditions: 0]"
+                + " [season: String = null \"The season (default: the next to start)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
+            "/admin signup edit \"Correct a player's signup (a form shows their choices)\" permissions: default, preconditions: 0"
+                + " [player: String \"The player\" autocomplete: PlayerAutocomplete, preconditions: 0]"
+                + " [season: String = null \"The season (default: the next to start)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
+            "/admin signup withdraw \"Withdraw a player's signup (refused for a player already on a team)\" permissions: default, preconditions: 0"
+                + " [player: String \"The player\" autocomplete: PlayerAutocomplete, preconditions: 0]"
+                + " [season: String = null \"The season (default: the next to start)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]"
+                + " [signup_again: Boolean = False \"They can sign up again (default: no, not this season)\" autocomplete: none, preconditions: 0]"
+                + " [reason: String = null \"Why, shown to the player (optional, up to 300 characters)\" autocomplete: none, preconditions: 0]",
             "/admin strike give \"Give a player a strike, with a ban from the queue or without\" permissions: default, preconditions: 0"
                 + " [player: String \"The player\" autocomplete: PlayerAutocomplete, preconditions: 0]"
                 + " [reason: String \"Why (they see it when they try to queue)\" autocomplete: none, preconditions: 0]"
@@ -364,6 +386,22 @@ public class DiscordModuleRegistrationTests
                 + " [team: String \"The team\" autocomplete: TeamAutocomplete, preconditions: 0]",
             "/team vods \"A team's VODs\" permissions: default, preconditions: 0"
                 + " [team: String \"The team\" autocomplete: TeamAutocomplete, preconditions: 0]",
+            "/trade answer \"Accept or decline a trade offered to your team (captains)\" permissions: default, preconditions: 0"
+                + " [trade: Int32 \"The trade's number, from /trade mine\" autocomplete: none, preconditions: 0]"
+                + " [accept: Boolean \"Accept it (false declines it)\" autocomplete: none, preconditions: 0]",
+            "/trade decide \"Approve or reject a trade (staff)\" permissions: default, preconditions: 0"
+                + " [trade: Int32 \"The trade's number, from /trade pending\" autocomplete: none, preconditions: 0]"
+                + " [approve: Boolean \"Approve it (false rejects it)\" autocomplete: none, preconditions: 0]"
+                + " [notes: String = null \"Notes for the captains\" autocomplete: none, preconditions: 0]",
+            "/trade list \"A season's trades\" permissions: default, preconditions: 0"
+                + " [season: String = null \"The season (default: the current one)\" autocomplete: SeasonAutocomplete, preconditions: 0]",
+            "/trade mine \"Your team's open trades, to accept, decline or withdraw (captains)\" permissions: default, preconditions: 0",
+            "/trade offer \"Offer one of your players for another team's (captains)\" permissions: default, preconditions: 0"
+                + " [player: String \"Your player\" autocomplete: OwnTradePlayerAutocomplete, preconditions: 0]"
+                + " [for: String \"The player you want\" autocomplete: OtherTradePlayerAutocomplete, preconditions: 0]",
+            "/trade pending \"Trades waiting for a decision (staff)\" permissions: default, preconditions: 0",
+            "/trade withdraw \"Take back a trade your team offered, until it is decided (captains)\" permissions: default, preconditions: 0"
+                + " [trade: Int32 \"The trade's number, from /trade mine\" autocomplete: none, preconditions: 0]",
             "/verify \"Prove your gamertag is yours (a link to the site)\" permissions: default, preconditions: 0",
             "/voice join \"The bot joins your voice channel and answers when called by name\" permissions: default, preconditions: 0",
             "/voice leave \"The bot leaves its voice channel\" permissions: default, preconditions: 0",

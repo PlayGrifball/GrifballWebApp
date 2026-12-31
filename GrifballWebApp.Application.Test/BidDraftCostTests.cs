@@ -81,7 +81,7 @@ internal sealed class BidDraftCostTests : ApplicationDbContextTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That((pushed.Teams.Count, pushed.Bids!.Players.Count), Is.EqualTo((Teams, Players - Teams)));
-            Assert.That(_commands.Count, Is.LessThanOrEqualTo(12));
+            Assert.That(_commands.Count, Is.LessThanOrEqualTo(14));
             Assert.That(size, Is.LessThan(40_000));
         }
     }

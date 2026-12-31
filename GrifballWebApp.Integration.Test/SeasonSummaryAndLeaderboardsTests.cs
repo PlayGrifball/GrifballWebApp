@@ -47,7 +47,7 @@ public class SeasonSummaryAndLeaderboardsTests
 
     private async Task<Season> AddSeason(string name, int year, bool historical, string? division = null)
     {
-        var season = Season.Seed(seasonName: name, gameVersionID: 1, division: division, historicalSourceID: historical ? "wb/" + name : null, historicalSourceUrl: historical ? Source : null).WithDates(signupsOpen: new DateTime(year, 1, 1, 0, 0, 0, DateTimeKind.Utc), signupsClose: new DateTime(year, 1, 1, 0, 0, 0, DateTimeKind.Utc), draftStart: new DateTime(year, 1, 1, 0, 0, 0, DateTimeKind.Utc), seasonStart: new DateTime(year, 1, 1, 0, 0, 0, DateTimeKind.Utc), seasonEnd: new DateTime(year, 12, 31, 0, 0, 0, DateTimeKind.Utc));
+        var season = Season.Seed(seasonName: name, gameVersionID: 1, division: division, historicalSourceID: historical ? "wb/" + name : null, historicalSourceUrl: historical ? Source : null).WithDates(signupsOpen: new DateTime(year, 1, 1, 0, 0, 0, DateTimeKind.Utc), signupsClose: new DateTime(year, 1, 1, 0, 0, 0, DateTimeKind.Utc), draftStart: new DateTime(year, 1, 1, 0, 0, 0, DateTimeKind.Utc), seasonStart: new DateTime(year, 1, 1, 0, 0, 0, DateTimeKind.Utc), seasonEnd: new DateTime(year + 1, 1, 1, 0, 0, 0, DateTimeKind.Utc));
         _context.Seasons.Add(season);
         await _context.SaveChangesAsync();
         return season;

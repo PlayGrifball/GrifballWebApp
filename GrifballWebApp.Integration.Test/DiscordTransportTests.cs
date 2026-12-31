@@ -501,6 +501,13 @@ public class DiscordTransportTests
         new object[] { "reschedule suggest", new[] { ("match", "Missing") } },
         new object[] { "reschedule pending", Array.Empty<(string, string)>() },
         new object[] { "reschedule decide", new[] { ("request", "1"), ("approve", "true") } },
+        new object[] { "trade offer", new[] { ("player", "Nobody"), ("for", "Nobody") } },
+        new object[] { "trade mine", Array.Empty<(string, string)>() },
+        new object[] { "trade list", Array.Empty<(string, string)>() },
+        new object[] { "trade pending", Array.Empty<(string, string)>() },
+        new object[] { "trade answer", new[] { ("trade", "1"), ("accept", "true") } },
+        new object[] { "trade withdraw", new[] { ("trade", "1") } },
+        new object[] { "trade decide", new[] { ("trade", "1"), ("approve", "true") } },
         new object[] { "admin dashboard", Array.Empty<(string, string)>() },
         new object[] { "admin overdue", Array.Empty<(string, string)>() },
         new object[] { "admin medals", Array.Empty<(string, string)>() },
@@ -552,10 +559,33 @@ public class DiscordTransportTests
         new object[] { "admin rating adjust", new[] { ("player", "Nobody"), ("change", "10"), ("reason", "Corrected") } },
         new object[] { "admin lowpriority list", Array.Empty<(string, string)>() },
         new object[] { "admin lowpriority set", new[] { ("player", "Nobody"), ("games", "2") } },
+        new object[] { "admin signup withdraw", new[] { ("player", "Nobody") } },
+        new object[] { "admin signup allow", new[] { ("player", "Nobody") } },
         new object[] { "matches", Array.Empty<(string, string)>() },
         new object[] { "verify", Array.Empty<(string, string)>() },
     ];
 
+
+    [TestCase("player")]
+    [TestCase("for")]
+    public async Task TradeAutocomplete_ReachesItsProvider_WithNobodyForSomeoneWhoCaptainsNoTeam(string option)
+    {
+        var requests = await _host.SendAsync(DiscordInteractionJson.SubCommandAutocomplete("trade offer", option, "a", 6601));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(Routes(requests), Is.EqualTo(new[] { Callback }));
+            Assert.That(requests[0].Data.GetProperty("choices").GetArrayLength(), Is.Zero);
+        }
+    }
+
+    [Test]
+    public async Task TradeRejectionModal_ReachesItsHandler_WhichChecksTheCaller()
+    {
+        var requests = await _host.SendAsync(DiscordInteractionJson.ModalWith("trade_reject:424242", TextInputs(("notes", "Too late")), 6602));
+
+        Assert.That(requests[^1].Content, Is.EqualTo(DiscordCaller.NoGamertag));
+    }
 
     [TestCaseSource(nameof(Commands))]
     public async Task SlashCommand_ReachesItsHandler_AndDefersFirst(string path, (string Name, string Value)[] options)
@@ -572,6 +602,22 @@ public class DiscordTransportTests
         }
     }
 
+    /// <summary>The commands whose first answer is a form (a modal), so they never defer: each has its own test.</summary>
+    private static readonly string[] OpenAFormFirst = ["admin signup add", "admin signup edit"];
+
+    [TestCaseSource(nameof(OpenAFormFirst))]
+    public async Task TheSignupFormCommands_ReachTheirHandler_AndAnswerAMessageToAnUnknownCaller(string path)
+    {
+        var requests = await _host.SendAsync(DiscordInteractionJson.SubCommand(path, 6002, ("player", "Nobody")));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(requests, Is.Not.Empty);
+            Assert.That(requests[0].CallbackType, Is.EqualTo(DiscordRequest.ChannelMessage), $"{path}: {requests[0].Body}");
+            Assert.That(requests.Select(r => r.Content), Has.None.EqualTo(DiscordInteractionPipeline.GenericErrorMessage), path);
+        }
+    }
+
     [Test]
     public void EveryRegisteredCommand_IsSentByTheDeferTest()
     {
@@ -579,7 +625,7 @@ public class DiscordTransportTests
         var registered = scope.ServiceProvider.GetRequiredService<HelpCommandsHandler>().Commands().Select(x => x.Path.TrimStart('/'));
         var sent = Commands.Cast<object[]>().Select(x => (string)x[0]);
 
-        Assert.That(registered.Except(sent), Is.Empty, "add each to Commands with its required options");
+        Assert.That(registered.Except(sent).Except(OpenAFormFirst), Is.Empty, "add each to Commands with its required options");
     }
 
     [Test]

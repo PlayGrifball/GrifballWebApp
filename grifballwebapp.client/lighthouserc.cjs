@@ -47,6 +47,7 @@ const publicPages = [
   '/season/13/draft',
   '/season/14/draft',
   '/season/12/teams',
+  '/season/12/trades',
   '/season/12/team/1',
   '/season/12/playergrades',
   // A season's rules, and one with none yet
@@ -101,6 +102,7 @@ const signedInPages = [
   '/seasonAvailability/12',
   '/seasonRulesEdit/12',
   '/commissioner-dashboard',
+  '/trades',
   '/vod-review',
   '/excel',
   '/excel/1xGrifballAutumnBrawl2026/Week%203',

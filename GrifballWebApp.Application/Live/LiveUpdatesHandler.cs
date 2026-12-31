@@ -47,10 +47,11 @@ public static class LiveChanges
         TeamFormed e => OfTeam(e.Team, []),
         TeamDisbanded e => OfTeam(e.Team, e.UserIDs),
         TeamRenamed e => OfTeam(e.Team, []),
-        TeamCaptainChanged e => OfTeam(e.Team, []),
-        TeamRosterChanged e => OfTeam(e.Team, e.UserIDs),
-        PlayerJoinedTeam e => OfTeam(e.Team, [e.UserID]),
-        PlayerLeftTeam e => OfTeam(e.Team, [e.UserID]),
+        // Who is on a team, and who captains it, says which trades can still happen: staff's page of those hears of it too
+        TeamCaptainChanged e => OfTeam(e.Team, []).Concat(All(T.StaffTrades)),
+        TeamRosterChanged e => OfTeam(e.Team, e.UserIDs).Concat(All(T.StaffTrades)),
+        PlayerJoinedTeam e => OfTeam(e.Team, [e.UserID]).Concat(All(T.StaffTrades)),
+        PlayerLeftTeam e => OfTeam(e.Team, [e.UserID]).Concat(All(T.StaffTrades)),
         PlayerDrafted e => OfTeam(e.Team, [e.UserID]),
         PlayerUndrafted e => OfTeam(e.Team, [e.UserID]),
         PickMoved e => OfTeam(e.From, [e.UserID]).Concat(All(T.Team(e.To.TeamID))),
@@ -79,9 +80,15 @@ public static class LiveChanges
         PlayerSignedUp e => OfSignup(e.Signup),
         SignupChanged e => OfSignup(e.Signup),
         SignupWithdrawn e => OfSignup(e.Signup),
+        SignupWithdrawalRecorded e => OfSignup(e.Withdrawal.SeasonID, e.Withdrawal.UserID),
+        SignupWithdrawalLifted e => OfSignup(e.Withdrawal.SeasonID, e.Withdrawal.UserID),
 
         RescheduleRequested e => All(T.SeasonMatch(e.Reschedule.SeasonMatchID), T.StaffReschedules),
         RescheduleChanged e => All(T.SeasonMatch(e.Reschedule.SeasonMatchID), T.StaffReschedules),
+        // Its trades; the teams' pages hear of an approved one from their rosters
+        TradeOffered e => All(T.Trades(e.Trade.SeasonID), T.StaffTrades),
+        TradeChanged e => All(T.Trades(e.Trade.SeasonID), T.StaffTrades),
+        TradeRemoved e => All(T.Trades(e.Trade.SeasonID), T.StaffTrades),
         VodChanged e => OfVod(e.Vod),
         PlayerSeasonStatsChanged e => All(T.Season(e.Stat.SeasonID), T.Player(e.Stat.UserID)).Concat(e.Stat.TeamID is int statTeamID ? All(T.Team(statTeamID)) : []),
         SchedulingRulesChanged e => All(T.Season(e.Rules.SeasonID)),
@@ -144,6 +151,9 @@ public static class LiveChanges
 
     private static IEnumerable<LiveChange> OfSignup(SeasonSignup signup)
         => All(T.Signups(signup.SeasonID), T.Draft(signup.SeasonID), T.Season(signup.SeasonID), T.Player(signup.UserID));
+
+    private static IEnumerable<LiveChange> OfSignup(int seasonID, int userID)
+        => All(T.Signups(seasonID), T.Draft(seasonID), T.Season(seasonID), T.Player(userID));
 
     private static IEnumerable<LiveChange> OfVod(Vod vod)
         => All(T.StaffVods)

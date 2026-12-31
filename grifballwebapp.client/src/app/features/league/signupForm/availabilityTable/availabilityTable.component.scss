@@ -1,3 +1,9 @@
 :host {
   display: block;
 }
+
+// A time the player's signup keeps that the season no longer offers (staff's form): outlined, so it is told from the rest
+.no-longer-offered {
+  outline: 2px dashed var(--hud-border);
+  outline-offset: -2px;
+}

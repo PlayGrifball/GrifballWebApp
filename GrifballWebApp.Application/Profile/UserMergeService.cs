@@ -109,6 +109,7 @@ public class UserMergeService : IUserMergeService
         // matched players (and their votes) with it, or fail on the reschedules' restricted foreign keys.
         await TransferMatchmaking(mergeTo, mergeFrom, ct);
         await TransferReschedules(mergeToId, mergeFromId, ct);
+        await TransferTrades(mergeToId, mergeFromId, ct);
         // What a staff member did stays on the log, whichever account: its actor key is restricted, so it moves too
         await TransferStaffActions(mergeToId, mergeFromId, ct);
         // Recorded games are what the player played, whichever account: they always move (their user key is restricted)
@@ -510,7 +511,8 @@ public class UserMergeService : IUserMergeService
 
     /// <summary>
     /// The source's signups move to the target, except for seasons the target signed up for itself: (UserID, SeasonID)
-    /// is unique, and the target's own signup (and availability) is the one kept.
+    /// is unique, and the target's own signup (and availability) is the one kept. Withdrawals staff chose that the player can't sign up again from
+    /// move the same way (the stricter wins: one is kept, the target's when both have one).
     /// </summary>
     private async Task TransferSignups(int mergeToId, int mergeFromId, CancellationToken ct)
     {
@@ -525,6 +527,17 @@ public class UserMergeService : IUserMergeService
             }
             else
                 signup.MoveToUser(mergeToId);
+        }
+
+        // A withdrawal staff chose they can't sign up again from keeps: the stricter one wins, so it moves to the target, or the target's own stays
+        var withdrawals = await _context.SignupWithdrawals.Where(x => x.UserID == mergeFromId).ToListAsync(ct);
+        var targetWithdrawn = await _context.SignupWithdrawals.Where(x => x.UserID == mergeToId).Select(x => x.SeasonID).ToListAsync(ct);
+        foreach (var withdrawal in withdrawals)
+        {
+            if (targetWithdrawn.Contains(withdrawal.SeasonID))
+                _context.SignupWithdrawals.Remove(withdrawal);
+            else
+                withdrawal.MoveToUser(mergeToId);
         }
     }
 
@@ -623,6 +636,17 @@ public class UserMergeService : IUserMergeService
             .ToListAsync(ct);
         foreach (var reschedule in reschedules)
             reschedule.ReassignUser(mergeFromId, mergeToId);
+    }
+
+    /// <summary>Trades the source was in, offered, answered or decided are the target's (their foreign keys are restricted).</summary>
+    private async Task TransferTrades(int mergeToId, int mergeFromId, CancellationToken ct)
+    {
+        var trades = await _context.Trades
+            .Where(t => t.PlayerUserID == mergeFromId || t.OtherPlayerUserID == mergeFromId || t.OfferedByUserID == mergeFromId
+                || t.AnsweredByUserID == mergeFromId || t.DecidedByUserID == mergeFromId)
+            .ToListAsync(ct);
+        foreach (var trade in trades)
+            trade.ReassignUser(mergeFromId, mergeToId);
     }
 
 

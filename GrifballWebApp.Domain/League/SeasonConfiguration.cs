@@ -15,8 +15,8 @@ public partial class SeasonConfiguration : IEntityTypeConfiguration<Season>
         {
             tb.IsTemporal();
             // Dates in an order that can happen (Season.Schedule): signups close no earlier than they open, the draft is no
-            // later than the season's start, and the season ends no earlier than it starts. Signups may close after the
-            // draft or the start (late signups), and equal dates are fine (an imported season's are all its start).
+            // later than the season's start, and the season ends no earlier than it starts. Equal dates are fine (an imported
+            // season's are all its start). That signups close by the draft's start is Season.Schedule's alone: rows saved before it keep theirs.
             tb.HasCheckConstraint("CK_Event_Seasons_DatesInOrder",
                 "SignupsOpen <= SignupsClose AND DraftStart <= SeasonStart AND SeasonStart <= SeasonEnd");
             // A source link is the archive's: only an imported season (its key set) has one (Season.Imported, UpdateArchived)

@@ -335,6 +335,41 @@ public class StaffActionLogTests : SqliteContextFixture
     }
 
     [Test]
+    public async Task ATrade_IsLoggedOnceStaffDecideIt_NotAStaffCaptainsOwnAnswer()
+    {
+        var staff = await AddUser("staffer", "Commissioner");
+        var season = Season.Seed(seasonName: "Winter", seasonID: 12);
+        season.ScheduleSeeded(Now.AddDays(-30), Now.AddDays(-20), Now.AddDays(-15), Now.AddDays(-10), Now.AddDays(30));
+        Team NewTeam(string name, int teamID, int captain, int player)
+        {
+            var team = Team.Drafted(12, name, captain, 1);
+            team.TeamID = teamID;
+            team.SetCaptain(captain);
+            team.Draft(player);
+            return team;
+        }
+        var when = new TradeSeason(season, RostersOpen: true, ReachedPlayoffs: false, Now);
+        var trade = Trade.Offer(when, NewTeam("Reds", 10, 1001, 1002), 1002, NewTeam("Blues", 20, staff.Id, 1004), 1004, 1001).Trade!;
+        var teams = new TeamStaffActions(Log(staff.Id));
+
+        trade.Answer(true, staff.Id, when);
+        await teams.Handle(new TradeChanged(trade), [], CancellationToken.None);
+        await Context.SaveChangesAsync();
+        var afterAnswer = (await Logged()).Count;
+        // Decided by someone who is no part of it, as it must be; the log asks who is signed in
+        trade.Decide(false, 1005, null, when);
+        await teams.Handle(new TradeChanged(trade), [], CancellationToken.None);
+        await Context.SaveChangesAsync();
+
+        var entry = (await Logged()).Single();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(afterAnswer, Is.Zero, "a captain's answer, though they are staff");
+            Assert.That((entry.Action, entry.Summary, entry.Link), Is.EqualTo(("Trade rejected", "User #1002 of Reds for User #1004 of Blues", "/season/12/trades")));
+        }
+    }
+
+    [Test]
     public async Task TheWriters_WriteWhatTheirEventsDescribe_ForAStaffMember()
     {
         var staff = await AddUser("staffer", "Commissioner");
@@ -400,6 +435,50 @@ public class StaffActionLogTests : SqliteContextFixture
             Assert.That(entries.Select(a => a.Action).Distinct().Count(), Is.GreaterThanOrEqualTo(25), "Each event its own action name");
             Assert.That(entries.Select(a => a.Link), Is.All.Not.Null.And.Matches<string>(link => link!.StartsWith('/')));
         }
+    }
+
+    [Test]
+    public async Task ASignupStaffChange_IsLogged_ButAPlayersOwnCopyOrMergeIsNot()
+    {
+        var staff = await AddUser("staffer", "Commissioner");
+        var log = Log(staff.Id);
+        var signup = SeasonSignup.Seed(12, 9);
+        var signups = new SignupStaffActions(log);
+        IDomainEvent[] commit = [];
+        var ct = CancellationToken.None;
+
+        await signups.Handle(new PlayerSignedUp(signup), commit, ct);
+        await signups.Handle(new SignupChanged(signup), commit, ct);
+        await signups.Handle(new SignupWithdrawn(signup), commit, ct);
+        await Context.SaveChangesAsync();
+        var none = await Logged();
+        await signups.Handle(new PlayerSignedUp(signup, ByStaff: true), commit, ct);
+        await signups.Handle(new SignupChanged(signup, ByStaff: true), commit, ct);
+        await signups.Handle(new SignupWithdrawn(signup, ByStaff: true), commit, ct);
+        await Context.SaveChangesAsync();
+
+        var entries = await Logged();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(none, Is.Empty);
+            Assert.That(entries.Select(a => a.Action), Is.EqualTo(new List<string> { "Signup added", "Signup changed", "Signup withdrawn" }));
+            Assert.That(entries.Select(a => a.ActorUserID), Is.All.EqualTo(staff.Id));
+        }
+    }
+
+    [Test]
+    public async Task LiftingAWithdrawal_IsLogged_ForAStaffMember_AndRecordingOneIsNot_ItsWithdrawalSaysIt()
+    {
+        var staff = await AddUser("staffer", "Commissioner");
+        var log = Log(staff.Id);
+        var signups = new SignupStaffActions(log);
+        var withdrawal = SignupWithdrawal.Seed(12, 9);
+        IDomainEvent[] commit = [];
+
+        await signups.Handle(new SignupWithdrawalLifted(withdrawal), commit, CancellationToken.None);
+        await Context.SaveChangesAsync();
+
+        Assert.That((await Logged()).Select(a => a.Action), Is.EqualTo(new List<string> { "Signup allowed again" }));
     }
 
     [Test]

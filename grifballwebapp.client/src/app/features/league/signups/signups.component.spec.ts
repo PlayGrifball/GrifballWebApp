@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { of, Subject, throwError } from 'rxjs';
@@ -5,11 +6,17 @@ import { SignupsComponent } from './signups.component';
 import { SeasonService } from '@api/services/season.service';
 import { SeasonHistoryService } from '@api/services/season-history.service';
 import { SignupsService } from '@api/services/signups.service';
-import type { SignupResponseDto, SeasonSignupTimesDto } from '@api/models';
+import { MatDialog } from '@angular/material/dialog';
+import { StaffSignupDialogComponent } from './staffSignup/staffSignupDialog.component';
+import { StaffWithdrawDialogComponent } from './staffSignup/staffWithdrawDialog.component';
+import type { SignupResponseDto, SeasonSignupTimesDto, StaffSignupResultDto } from '@api/models';
 import { SeasonSummaryService } from '../season/seasonSummary';
+import { AccountService } from '@core/auth/account.service';
+import { signal } from '@angular/core';
 import type { SeasonSummaryDto } from '@api/models';
 
 describe('SignupsComponent', () => {
+  const organizer = signal(false);
   let fixture: ComponentFixture<SignupsComponent>;
   let component: SignupsComponent;
   let seasons: jasmine.SpyObj<SeasonService>;
@@ -24,8 +31,10 @@ describe('SignupsComponent', () => {
     });
 
   beforeEach(async () => {
+    organizer.set(false);
     summary = { isHistorical: false, hasEnded: false, signupCount: 0 };
-    api = jasmine.createSpyObj<SignupsService>('SignupsService', ['getSignups']);
+    api = jasmine.createSpyObj<SignupsService>('SignupsService', ['getSignups', 'withdrawSignupByStaff', 'getWithdrawals', 'allowSignupByStaff']);
+    api.getWithdrawals.and.returnValue(of([]));
     seasons = jasmine.createSpyObj<SeasonService>('SeasonService', ['getCurrentSeasonId']);
     history = jasmine.createSpyObj<SeasonHistoryService>('SeasonHistoryService', ['getPreviousSignups']);
     history.getPreviousSignups.and.returnValue(of(null as unknown as SeasonSignupTimesDto));
@@ -40,6 +49,7 @@ describe('SignupsComponent', () => {
         { provide: SeasonService, useValue: seasons },
         { provide: SeasonHistoryService, useValue: history },
         { provide: SeasonSummaryService, useValue: { get: () => of(summary) } },
+        { provide: AccountService, useValue: { isEventOrganizer: organizer } },
       ]
     }).compileComponents();
 
@@ -181,8 +191,8 @@ describe('SignupsComponent', () => {
 
   it('charts when the signups can play and how they came in, and draws no charts without signups', async () => {
     api.getSignups.and.returnValue(of([
-      signup('Grif', { timestamp: '2026-01-05T19:00:00Z', timeslots: [{ dayOfWeek: 'Monday', time: '20:00:00', isChecked: true, optionID: 1 }] }),
-      signup('Simmons', { timestamp: '2026-01-07T19:00:00Z', timeslots: [{ dayOfWeek: 'Monday', time: '20:00:00', isChecked: true, optionID: 1 }] }),
+      signup('Grif', { timestamp: '2026-01-05T19:00:00Z', timeslots: [{ dayOfWeek: 'Monday', time: '20:00:00', isChecked: true, optionID: 1, noLongerOffered: null }] }),
+      signup('Simmons', { timestamp: '2026-01-07T19:00:00Z', timeslots: [{ dayOfWeek: 'Monday', time: '20:00:00', isChecked: true, optionID: 1, noLongerOffered: null }] }),
     ]));
     await render();
     const label = (id: string) => (fixture.nativeElement as HTMLElement).querySelector(`section[aria-labelledby="${id}"] app-chart`)?.getAttribute('aria-label');
@@ -229,5 +239,145 @@ describe('SignupsComponent', () => {
     api.getSignups.and.returnValue(of([signup('Ana')]));
     await render();
     expect(rows()[0][1]).toMatch(/^1\/7\/26, \d+:00\s[AP]M$/);
+  });
+
+  describe('for staff', () => {
+    const buttons = () => Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button')).map(b => b.textContent!.trim());
+
+    it('shows nobody else the controls or a column for them', async () => {
+      api.getSignups.and.returnValue(of([signup('Ana')]));
+      await render();
+      expect(buttons()).not.toContain('Add a signup');
+      expect(buttons()).not.toContain('Correct');
+      expect(component.displayedColumns()).not.toContain('actions');
+    });
+
+    it('shows staff Add, Correct and Withdraw, for a season of the app\'s own', async () => {
+      organizer.set(true);
+      api.getSignups.and.returnValue(of([signup('Ana')]));
+      await render();
+      expect(buttons()).toEqual(jasmine.arrayContaining(['Add a signup', 'Correct', 'Withdraw']));
+      expect(component.displayedColumns()).toContain('actions');
+    });
+
+    it('shows staff no controls for an imported season', async () => {
+      organizer.set(true);
+      summary = { isHistorical: true, hasEnded: true, signupCount: 1 };
+      api.getSignups.and.returnValue(of([signup('Ana')]));
+      await render();
+      expect(buttons()).not.toContain('Add a signup');
+      expect(buttons()).not.toContain('Correct');
+      expect(component.displayedColumns()).not.toContain('actions');
+    });
+
+    it('opens the form empty to add, and filled with the player to correct, and reads the list again once saved', async () => {
+      organizer.set(true);
+      api.getSignups.and.returnValue(of([signup('Ana', { userID: 7 })]));
+      const dialog = TestBed.inject(MatDialog);
+      const open = spyOn(dialog, 'open').and.returnValue({ afterClosed: () => of({ playerNotice: '' }) } as never);
+      await render();
+      const calls = api.getSignups.calls.count();
+
+      component.openForm(null);
+      component.openForm(component.signUps()[0]);
+      await render();
+
+      expect(open.calls.argsFor(0)[0]).toBe(StaffSignupDialogComponent);
+      expect(open.calls.argsFor(0)[1]!.data).toEqual({ seasonID: 3, player: null, signedUp: [7] });
+      expect(open.calls.argsFor(1)[1]!.data).toEqual({ seasonID: 3, player: { userID: 7, name: 'Ana' }, signedUp: [7] });
+      expect(api.getSignups.calls.count()).toBeGreaterThan(calls);
+    });
+
+    const chooses = (canSignUpAgain: boolean | undefined, reason: string | null = null) => spyOn(TestBed.inject(MatDialog), 'open').and.returnValue({ afterClosed: () => of(canSignUpAgain === undefined ? undefined : { canSignUpAgain, reason }) } as never);
+    const result = (playerNotice = ''): StaffSignupResultDto => ({ playerNotice });
+
+    it('asks which kind of withdrawal, then withdraws the signup with that choice and reads the list again', async () => {
+      organizer.set(true);
+      api.getSignups.and.returnValue(of([signup('Ana', { userID: 7 })]));
+      api.withdrawSignupByStaff.and.returnValue(of(result('They were sent a Discord message.')));
+      const open = chooses(false, 'Left the league');
+      await render();
+      const calls = api.getSignups.calls.count();
+
+      component.withdraw(component.signUps()[0]);
+      await render();
+
+      expect(open.calls.argsFor(0)[0]).toBe(StaffWithdrawDialogComponent);
+      expect(open.calls.argsFor(0)[1]!.data).toEqual({ playerName: 'Ana' });
+      expect(api.withdrawSignupByStaff).toHaveBeenCalledOnceWith({ seasonID: 3, userID: 7, body: { canSignUpAgain: false, reason: 'Left the league' } });
+      expect(api.getSignups.calls.count()).toBeGreaterThan(calls);
+      expect((fixture.nativeElement as HTMLElement).querySelector('[role="status"]')!.textContent).toContain('They were sent a Discord message.');
+    });
+
+    it('withdraws nothing when the choice is canceled', async () => {
+      organizer.set(true);
+      api.getSignups.and.returnValue(of([signup('Ana', { userID: 7 })]));
+      chooses(undefined);
+      await render();
+
+      component.withdraw(component.signUps()[0]);
+      await render();
+
+      expect(api.withdrawSignupByStaff).not.toHaveBeenCalled();
+    });
+
+    it('says why a withdrawal was refused', async () => {
+      organizer.set(true);
+      spyOn(console, 'error');
+      api.getSignups.and.returnValue(of([signup('Ana', { userID: 7 })]));
+      api.withdrawSignupByStaff.and.returnValue(throwError(() => new HttpErrorResponse({ status: 409, error: { detail: 'That player is on one of the season\'s teams: take them off the roster first, then withdraw their signup.' } })));
+      chooses(true);
+      await render();
+
+      component.withdraw(component.signUps()[0]);
+      await render();
+
+      expect((fixture.nativeElement as HTMLElement).querySelector('[role="alert"]')!.textContent).toContain('take them off the roster first');
+    });
+
+    it("forgets a withdrawal's refusal and the notice, when the page moves to another season or a form opens", async () => {
+      organizer.set(true);
+      spyOn(console, 'error');
+      api.getSignups.and.returnValue(of([signup('Ana', { userID: 7 })]));
+      api.withdrawSignupByStaff.and.returnValue(throwError(() => new HttpErrorResponse({ status: 409, error: { detail: 'Take them off the roster first.' } })));
+      const open = chooses(true);
+      await render();
+      const alert = () => (fixture.nativeElement as HTMLElement).querySelector('[role="alert"]');
+
+      component.withdraw(component.signUps()[0]);
+      await render();
+      expect(alert()).not.toBeNull();
+      open.and.returnValue({ afterClosed: () => of(false) } as never);
+      component.openForm(null);
+      await render();
+
+      expect(alert()).toBeNull();
+    });
+
+    it('lists who cannot sign up again, for staff, and lets staff lift it without adding a signup', async () => {
+      organizer.set(true);
+      api.getSignups.and.returnValue(of([]));
+      api.getWithdrawals.and.returnValue(of([{ userID: 8, personName: 'Bo', timestamp: '2026-01-08T19:00:00Z', reason: 'No show to two games' }]));
+      api.allowSignupByStaff.and.returnValue(of(result('They have no Discord linked, so they were not told.')));
+      await render();
+      const el = fixture.nativeElement as HTMLElement;
+
+      expect(el.textContent).toContain("Can't sign up again");
+      expect(el.textContent).toContain('Bo');
+      expect(el.textContent).toContain('No show to two games');
+      Array.from(el.querySelectorAll('button')).find(b => b.textContent!.trim() === 'Allow')!.click();
+      await render();
+
+      expect(api.allowSignupByStaff).toHaveBeenCalledOnceWith({ seasonID: 3, userID: 8 });
+      expect(el.querySelector('[role="status"]')!.textContent).toContain('no Discord linked');
+    });
+
+    it('shows nobody else the list of who cannot sign up again, and asks the server for none', async () => {
+      api.getSignups.and.returnValue(of([]));
+      await render();
+
+      expect(api.getWithdrawals).not.toHaveBeenCalled();
+      expect((fixture.nativeElement as HTMLElement).textContent).not.toContain("Can't sign up again");
+    });
   });
 });

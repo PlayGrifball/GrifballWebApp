@@ -119,6 +119,9 @@ public sealed class DraftDiscordPosts(GrifballContext context, IOutbox outbox, T
     public async Task Handle(CaptainsLockChanged domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken)
     {
         var season = domainEvent.Season;
+        // Locking or unlocking changes nothing once the draft is over for good (a game reported, a roster changed, a season from the archive): no word of a pause, no one on deck
+        if (await RosterRules.DraftEndAsync(context, season.SeasonID, _time.GetUtcNow().UtcDateTime, cancellationToken) is DraftEnd.ForGood or DraftEnd.Archive)
+            return;
         if (await IsPublic(season.SeasonID, cancellationToken))
             await outbox.EnqueueLockChangedAsync(context, teams, season.SeasonID, season.CaptainsLocked, helper, cancellationToken, EndsTheBidding(commit, season.SeasonID));
     }

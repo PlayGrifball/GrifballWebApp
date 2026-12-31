@@ -241,15 +241,25 @@ public class PersonalCommandsHandler
         var name = (await _seasons.GetSeasonName(seasonID))!;
 
         var existing = await _signups.GetSignup(seasonID, 0, caller.UserID);
-        await _signups.UpsertSignup(new SignupRequestDto
+        try
         {
-            SeasonID = seasonID,
-            UserID = caller.UserID,
-            TeamName = teamName ?? existing?.TeamName,
-            WillCaptain = willCaptain ?? existing?.WillCaptain ?? false,
-            RequiresAssistanceDrafting = needsDraftHelp ?? existing?.RequiresAssistanceDrafting ?? false,
-            Timeslots = existing?.Timeslots ?? [],
-        });
+            await _signups.UpsertSignup(new SignupRequestDto
+            {
+                SeasonID = seasonID,
+                UserID = caller.UserID,
+                TeamName = teamName ?? existing?.TeamName,
+                WillCaptain = willCaptain ?? existing?.WillCaptain ?? false,
+                RequiresAssistanceDrafting = needsDraftHelp ?? existing?.RequiresAssistanceDrafting ?? false,
+                Timeslots = existing?.Timeslots ?? [],
+                BuiltFromNoSignup = existing is null,
+            });
+        }
+        catch (SignupWithdrawnByStaffException refused)
+        {
+            // What staff wrote is shown as plain text, not as the markdown it may hold
+            await context.Reply(refused.ForDiscord());
+            return;
+        }
 
         var form = "the signup form".LinkMarkdown(_urls.SignupForm(seasonID));
         await context.Reply(existing is null
@@ -270,7 +280,7 @@ public class PersonalCommandsHandler
         await _signupModal.OpenModal(context, caller.UserID, seasonID);
     }
 
-    /// <summary>The times a season's matches can be played (by default the next season's), in UTC.</summary>
+    /// <summary>The times a season's matches can be played (by default the next season's), in league time (US Eastern).</summary>
     public async Task AvailabilityShow(IDiscordInteractionContext context, string? season)
     {
         await context.Defer(ephemeral: false);
@@ -285,7 +295,7 @@ public class PersonalCommandsHandler
             .GroupBy(x => x.DayOfWeek)
             .Select(day => $"**{day.Key}**: {string.Join(", ", day.Select(x => x.Time.ToString("HH:mm")))}")
             .ToList();
-        var description = CommandReplies.Lines(lines, "No times are set yet.", tail: $"\n\nTimes are UTC. Pick yours on {"the signup form".LinkMarkdown(_urls.SignupForm(seasonID))}.");
+        var description = CommandReplies.Lines(lines, "No times are set yet.", tail: $"\n\nTimes are league time (US Eastern). Pick yours on {"the signup form".LinkMarkdown(_urls.SignupForm(seasonID))}.");
         await context.Reply(CommandReplies.Embed($"{name} availability", _urls.Season(seasonID), description));
     }
 

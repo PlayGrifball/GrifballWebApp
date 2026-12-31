@@ -7,6 +7,27 @@ namespace GrifballWebApp.Domain.Test;
 public partial class EntityConfigurationUnitTests
 {
     [Test]
+    public void TradeConfiguration_ItsStepsKnowWhoAndWhen_AndItGoesWithItsSeason()
+    {
+        var entity = Configured(new TradeConfiguration());
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(TableOf(entity), Is.EqualTo(("Event", "Trades")));
+            Assert.That(entity.IsTemporal(), Is.True);
+            Assert.That(entity.FindCheckConstraint("CK_Event_Trades_EndedHasDecider")!.Sql, Is.EqualTo(
+                "(Status IN (0, 1, 2) AND DecidedByUserID IS NULL AND DecidedAt IS NULL) OR (Status IN (3, 4, 5) AND DecidedByUserID IS NOT NULL AND DecidedAt IS NOT NULL) OR (Status = 6 AND DecidedByUserID IS NULL AND DecidedAt IS NOT NULL)"));
+            Assert.That(entity.FindCheckConstraint("CK_Event_Trades_AnsweredHasAnswerer")!.Sql, Is.EqualTo(
+                "(Status IN (0, 3, 6) AND AnsweredByUserID IS NULL AND AnsweredAt IS NULL) OR (Status <> 0 AND AnsweredByUserID IS NOT NULL AND AnsweredAt IS NOT NULL)"));
+            Assert.That(MaxLengthOf(entity, nameof(Trade.StaffNotes)), Is.EqualTo((int?)Trade.NotesMaxLength));
+            Assert.That(IsIgnored(entity, nameof(Trade.IsOpen)), Is.True, "Computed from Status");
+            Assert.That(DeleteOf(ForeignKeyOf(entity, nameof(Trade.Season))), Is.EqualTo((DeleteBehavior?)DeleteBehavior.Cascade));
+            Assert.That(DeleteOf(ForeignKeyOf(entity, nameof(Trade.Team))), Is.EqualTo((DeleteBehavior?)DeleteBehavior.NoAction), "SQL Server allows one path from the season");
+            Assert.That(DeleteOf(ForeignKeyOf(entity, nameof(Trade.Player))), Is.EqualTo((DeleteBehavior?)DeleteBehavior.Restrict));
+        }
+    }
+
+    [Test]
     public void MatchBracketInfoConfiguration_EachSideASeedOrAMatchBefore()
     {
         var entity = Configured(new MatchBracketInfoConfiguration());
@@ -99,6 +120,22 @@ public partial class EntityConfigurationUnitTests
             Assert.That(IndexIsUnique(entity, nameof(SeasonSignup.UserID), nameof(SeasonSignup.SeasonID)), Is.True, "One signup a user a season");
             Assert.That(ColumnsOf(ForeignKeyOf(entity, nameof(SeasonSignup.Season))), Is.EqualTo(new List<string> { nameof(SeasonSignup.SeasonID) }));
             Assert.That(ColumnsOf(ForeignKeyOf(entity, nameof(SeasonSignup.User))), Is.EqualTo(new List<string> { nameof(SeasonSignup.UserID) }));
+        }
+    }
+
+    [Test]
+    public void SignupWithdrawalConfiguration_OneAUserASeason_WithItsHistory()
+    {
+        var entity = Configured(new SignupWithdrawalConfiguration());
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(TableOf(entity), Is.EqualTo(("Event", "SignupWithdrawals")));
+            Assert.That(entity.IsTemporal(), Is.True);
+            Assert.That(KeyOf(entity), Is.EqualTo(new List<string> { nameof(SignupWithdrawal.SignupWithdrawalID) }));
+            Assert.That(IndexIsUnique(entity, nameof(SignupWithdrawal.UserID), nameof(SignupWithdrawal.SeasonID)), Is.True, "One a user a season");
+            Assert.That(ColumnsOf(ForeignKeyOf(entity, nameof(SignupWithdrawal.Season))), Is.EqualTo(new List<string> { nameof(SignupWithdrawal.SeasonID) }));
+            Assert.That(ColumnsOf(ForeignKeyOf(entity, nameof(SignupWithdrawal.User))), Is.EqualTo(new List<string> { nameof(SignupWithdrawal.UserID) }));
         }
     }
 

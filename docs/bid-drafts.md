@@ -37,6 +37,11 @@ They are the season's settings (`BidDraft.Rules`), and start as the league ran i
   the most money left, then the captains' order. Staff can pick for a captain who doesn't. The captain on deck, or
   staff, press Pick on a player's card (asked first: "Pick Ace for Reds?"; refused, staff's too, once that team's turn has passed), drag the player to the team, or use the draft channel's menus. Someone who signs up meanwhile joins them, and the
   draft channel says again who is on deck. While the players are up for bids, not even staff put a player on a team past its places.
+- **Late signups.** Someone who signs up while players are left over joins them. Someone who signs up once the draft is over (staff add
+  them, as signups close by the draft's start) doesn't reopen it, nor the bidding: staff put them on a team with Change roster.
+- **A trade** ([rosters](architecture.md)) can happen once the season has started, also while the bidding runs. An approved one ends the
+  draft, and so the bidding: the open bids are taken away. What was paid stays with the team that paid it, on its record of the player who
+  left; the traded player has no price on their new team.
 - **Staff** may bid for a captain, take a bid away, end the bidding and open it again, and still move or remove any pick. A player
   taken off a team is up again, and their price is the captain's to spend again; bidding that ended by itself (or
   with every team full) opens again if a team can pay for a player left, while bidding that staff ended stays ended until they

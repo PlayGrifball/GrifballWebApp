@@ -76,6 +76,7 @@ public class GrifballContext :
     public virtual DbSet<Vod> Vods { get; set; }
     public virtual DbSet<SeasonMatch> SeasonMatches { get; set; }
     public virtual DbSet<SeasonSignup> SeasonSignups { get; set; }
+    public virtual DbSet<SignupWithdrawal> SignupWithdrawals { get; set; }
     public virtual DbSet<Team> Teams { get; set; }
     public virtual DbSet<XboxUser> XboxUsers { get; set; }
     public virtual DbSet<Rank> Ranks { get; set; }
@@ -89,6 +90,7 @@ public class GrifballContext :
     public virtual DbSet<MatchmakingPlayerStat> MatchmakingPlayerStats { get; set; }
     public virtual DbSet<MatchmakingLadderRank> MatchmakingLadderRanks { get; set; }
     public virtual DbSet<MatchReschedule> MatchReschedules { get; set; }
+    public virtual DbSet<Trade> Trades { get; set; }
     public virtual DbSet<PasswordResetLink> PasswordResetLinks { get; set; }
     public virtual DbSet<ScheduleRecommendation> ScheduleRecommendations { get; set; }
     public virtual DbSet<DataProtectionKey> DataProtectionKeys { get; set; }
@@ -230,6 +232,7 @@ public class GrifballContext :
         builder.ApplyConfiguration(new SeasonAvailabilityConfiguration());
         builder.ApplyConfiguration(new SeasonMatchConfiguration());
         builder.ApplyConfiguration(new SeasonSignupConfiguration());
+        builder.ApplyConfiguration(new SignupWithdrawalConfiguration());
         builder.ApplyConfiguration(new SignupAvailabilityConfiguration());
         builder.ApplyConfiguration(new TeamConfiguration());
         builder.ApplyConfiguration(new TeamAvailabilityConfiguration());
@@ -256,6 +259,7 @@ public class GrifballContext :
         builder.ApplyConfiguration(new MatchedWinnerVoteConfiguration());
         builder.ApplyConfiguration(new MatchedKickVoteConfiguration());
         builder.ApplyConfiguration(new MatchRescheduleConfiguration());
+        builder.ApplyConfiguration(new TradeConfiguration());
         builder.ApplyConfiguration(new PasswordResetLinkConfiguration());
         builder.ApplyConfiguration(new ScheduleRecommendationConfiguration());
         builder.ApplyConfiguration(new ScheduleRecommendationMatchConfiguration());

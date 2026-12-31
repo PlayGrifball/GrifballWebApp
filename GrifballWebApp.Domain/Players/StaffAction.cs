@@ -13,8 +13,8 @@ public class StaffAction : RaisesDomainEvents
 {
     /// <summary>The longest action name kept (the column's length); a longer one is cut.</summary>
     public const int ActionMaxLength = 64;
-    /// <summary>The longest summary kept; a longer one is cut.</summary>
-    public const int SummaryMaxLength = 300;
+    /// <summary>The longest summary kept; a longer one is cut. Room for a signup withdrawal's whole reason (300 characters) and what goes with it.</summary>
+    public const int SummaryMaxLength = 700;
     /// <summary>The longest link kept; a longer one is cut.</summary>
     public const int LinkMaxLength = 200;
 
