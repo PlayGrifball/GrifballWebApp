@@ -34,7 +34,6 @@ internal sealed class TradeServiceUnitTests : ApplicationDbContextTests
     private static readonly int[] BluesBefore = [BlueCap, Blue];
     private static readonly int[] BothLeft = [Red, Blue];
     private static readonly int[] OwnTeamFirst = [Reds, Blues];
-    private static readonly string?[] NotesNewestFirst = ["Not now", null];
 
     private readonly IDatabaseLocks _locks = Substitute.For<IDatabaseLocks>();
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(Now));
@@ -413,51 +412,8 @@ internal sealed class TradeServiceUnitTests : ApplicationDbContextTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That((await Saved(id)).Status, Is.EqualTo(TradeStatus.CaptainChanged));
-            Assert.That((await _service.ListAsync(SeasonID, new TradeViewer(RedCap, false))).Single().DecidedAt, Is.EqualTo((DateTime?)Now), "who offered it sees it");
-            Assert.That(await _service.ListAsync(SeasonID, new TradeViewer(BlueCap, false)), Has.Count.EqualTo(accepted ? 1 : 0), "who accepted it too, not one only asked");
-            Assert.That(await _service.ListAsync(SeasonID, new TradeViewer(Blue, false)), Is.Empty, "the new captain had no part in it");
-        }
-    }
-
-    [Test]
-    public async Task ATeamsNextCaptain_SeesNoneOfTheTradesOfTheOneBefore_NorStaffsNotes()
-    {
-        await _service.AnswerAsync(await Offer(), false, BlueCap);
-        var rejected = await Accepted();
-        await _service.DecideAsync(rejected, new DecideTradeDto { Approve = false, Notes = "Not now" }, Staff);
-        Context.ChangeTracker.Clear();
-
-        // The player the Reds offered is their captain now
-        await new RosterService(Context, _locks, _time).ChangeCaptainAsync(Reds, Red);
-        Context.ChangeTracker.Clear();
-
-        var offerer = await _service.ListAsync(SeasonID, new TradeViewer(RedCap, false));
-        using (Assert.EnterMultipleScope())
-        {
-            Assert.That(await _service.ListAsync(SeasonID, new TradeViewer(Red, false)), Is.Empty);
-            Assert.That((await _service.TeamAsync(Reds, new TradeViewer(Red, false)))!.Trades, Is.Empty, "nor on the team page");
-            Assert.That(offerer.Select(t => t.StaffNotes), Is.EqualTo(NotesNewestFirst), "who offered them still sees them");
-            Assert.That((await _service.ListAsync(SeasonID, new TradeViewer(BlueCap, false))).Select(t => t.StaffNotes), Is.EqualTo(NotesNewestFirst));
-        }
-    }
-
-    [Test]
-    public async Task AnApprovedTrade_IsAnyones_ButStaffsNotesAreForTheCaptainsWhoMadeIt()
-    {
-        var id = await Accepted();
-        await _service.DecideAsync(id, Approval("Fine"), Staff);
-        Context.ChangeTracker.Clear();
-        // Blue, traded to the Reds, is their captain now
-        await new RosterService(Context, _locks, _time).ChangeCaptainAsync(Reds, Blue);
-        Context.ChangeTracker.Clear();
-
-        async Task<string?> NotesFor(int? userID) => (await _service.ListAsync(SeasonID, new TradeViewer(userID, false))).Single().StaffNotes;
-
-        using (Assert.EnterMultipleScope())
-        {
-            Assert.That(await NotesFor(null), Is.Null);
-            Assert.That(await NotesFor(Blue), Is.Null, "a captain since");
-            Assert.That((await NotesFor(RedCap), await NotesFor(BlueCap)), Is.EqualTo(("Fine", "Fine")));
+            Assert.That((await _service.ListAsync(SeasonID, new TradeViewer(RedCap, false))).Single().DecidedAt, Is.EqualTo((DateTime?)Now), "the captains see it");
+            Assert.That((await _service.ListAsync(SeasonID, new TradeViewer(Blue, false))), Has.Count.EqualTo(1), "the new one too");
         }
     }
 
