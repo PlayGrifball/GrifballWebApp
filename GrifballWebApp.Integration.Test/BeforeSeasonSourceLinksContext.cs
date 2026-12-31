@@ -19,6 +19,8 @@ internal sealed class BeforeSeasonSourceLinksContext(DbContextOptions<GrifballCo
     public static void IgnoreSourceLinks(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<Season>().Ignore(s => s.HistoricalSourceLinks);
+        // And than the time a season remembers its draft ended
+        modelBuilder.Entity<Season>().Ignore(s => s.DraftEndedAt);
         // Every database this is for is older than the users' picture choice, theme and Late League low priority, which the
         // model would insert and read back
         modelBuilder.Entity<User>().Ignore(u => u.ProfilePicture);
