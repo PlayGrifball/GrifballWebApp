@@ -15,7 +15,7 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261230171410_Trades";
+    public override string LastMigrationId => "20261231030552_StaffSignupWithdrawals";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -6898,6 +6898,123 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                 b.HasAnnotation("Grif:HistoryOf", "SignupAvailability");
             });
 
+        modelBuilder.Entity("GrifballWebApp.Domain.League.SignupWithdrawal", b =>
+            {
+                b.Property<int>("SignupWithdrawalID")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<int?>("CreatedByID")
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTime>("ModifiedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<int?>("ModifiedByID")
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTime>("PeriodEnd")
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("TEXT")
+                    .HasComputedColumnSql("'9999-12-31 23:59:59.9999999'", false);
+
+                b.Property<DateTime>("PeriodStart")
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("TEXT")
+                    .HasDefaultValueSql("rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.')");
+
+                b.Property<string>("Reason")
+                    .HasMaxLength(300)
+                    .HasColumnType("TEXT")
+                    .UseCollation("NOCASE");
+
+                b.Property<int>("SeasonID")
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTime>("Timestamp")
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("UserID")
+                    .HasColumnType("INTEGER");
+
+                b.HasKey("SignupWithdrawalID");
+
+                b.HasIndex("SeasonID");
+
+                b.HasIndex("UserID", "SeasonID")
+                    .IsUnique();
+
+                b.ToTable("SignupWithdrawals", "Event", t =>
+                    {
+                        t.HasTrigger("SignupWithdrawals_History_Delete");
+
+                        t.HasTrigger("SignupWithdrawals_History_Update");
+                    });
+
+                b.HasAnnotation("Sqlite:UseSqlReturningClause", false);
+            });
+
+        modelBuilder.Entity("GrifballWebApp.Domain.League.SignupWithdrawal.History", b =>
+            {
+                b.Property<DateTime?>("CreatedAt")
+                    .HasColumnType("TEXT")
+                    .HasColumnName("CreatedAt");
+
+                b.Property<int?>("CreatedByID")
+                    .HasColumnType("INTEGER")
+                    .HasColumnName("CreatedByID");
+
+                b.Property<DateTime?>("ModifiedAt")
+                    .HasColumnType("TEXT")
+                    .HasColumnName("ModifiedAt");
+
+                b.Property<int?>("ModifiedByID")
+                    .HasColumnType("INTEGER")
+                    .HasColumnName("ModifiedByID");
+
+                b.Property<DateTime>("PeriodEnd")
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("PeriodStart")
+                    .HasColumnType("TEXT")
+                    .HasColumnName("PeriodStart");
+
+                b.Property<string>("Reason")
+                    .HasMaxLength(300)
+                    .HasColumnType("TEXT")
+                    .HasColumnName("Reason")
+                    .UseCollation("NOCASE");
+
+                b.Property<int?>("SeasonID")
+                    .HasColumnType("INTEGER")
+                    .HasColumnName("SeasonID");
+
+                b.Property<int?>("SignupWithdrawalID")
+                    .HasColumnType("INTEGER")
+                    .HasColumnName("SignupWithdrawalID");
+
+                b.Property<DateTime?>("Timestamp")
+                    .HasColumnType("TEXT")
+                    .HasColumnName("Timestamp");
+
+                b.Property<int?>("UserID")
+                    .HasColumnType("INTEGER")
+                    .HasColumnName("UserID");
+
+                b.HasIndex("SeasonID", "PeriodEnd");
+
+                b.HasIndex("SignupWithdrawalID", "PeriodEnd");
+
+                b.HasIndex("UserID", "PeriodEnd");
+
+                b.ToTable("SignupWithdrawalsHistory", "Event");
+
+                b.HasAnnotation("Grif:HistoryOf", "SignupWithdrawals");
+            });
+
         modelBuilder.Entity("GrifballWebApp.Domain.League.Team", b =>
             {
                 b.Property<int>("TeamID")
@@ -8654,7 +8771,7 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
 
                 b.Property<string>("Summary")
                     .IsRequired()
-                    .HasMaxLength(300)
+                    .HasMaxLength(700)
                     .HasColumnType("TEXT")
                     .UseCollation("NOCASE");
 
@@ -8708,7 +8825,7 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                     .HasColumnName("StaffActionID");
 
                 b.Property<string>("Summary")
-                    .HasMaxLength(300)
+                    .HasMaxLength(700)
                     .HasColumnType("TEXT")
                     .HasColumnName("Summary")
                     .UseCollation("NOCASE");
@@ -12130,6 +12247,25 @@ partial class GrifballContextModelSnapshot : ModelSnapshot
                 b.Navigation("AvailabilityOption");
 
                 b.Navigation("SeasonSignup");
+            });
+
+        modelBuilder.Entity("GrifballWebApp.Domain.League.SignupWithdrawal", b =>
+            {
+                b.HasOne("GrifballWebApp.Domain.League.Season", "Season")
+                    .WithMany()
+                    .HasForeignKey("SeasonID")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("GrifballWebApp.Domain.Players.User", "User")
+                    .WithMany()
+                    .HasForeignKey("UserID")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("Season");
+
+                b.Navigation("User");
             });
 
         modelBuilder.Entity("GrifballWebApp.Domain.League.Team", b =>

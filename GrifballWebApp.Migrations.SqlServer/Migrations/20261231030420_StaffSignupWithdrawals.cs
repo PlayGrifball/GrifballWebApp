@@ -6,11 +6,22 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace GrifballWebApp.Migrations.SqlServer.Migrations;
 
 /// <inheritdoc />
-public partial class _20261230171034_StaffSignupWithdrawals : Migration
+public partial class _20261231030420_StaffSignupWithdrawals : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
     {
+        migrationBuilder.AlterColumn<string>(
+            name: "Summary",
+            schema: "Auth",
+            table: "StaffActions",
+            type: "nvarchar(700)",
+            maxLength: 700,
+            nullable: false,
+            oldClrType: typeof(string),
+            oldType: "nvarchar(300)",
+            oldMaxLength: 300);
+
         migrationBuilder.CreateTable(
             name: "SignupWithdrawals",
             schema: "Event",
@@ -80,5 +91,16 @@ public partial class _20261230171034_StaffSignupWithdrawals : Migration
             .Annotation("SqlServer:TemporalHistoryTableSchema", "Event")
             .Annotation("SqlServer:TemporalPeriodEndColumnName", "PeriodEnd")
             .Annotation("SqlServer:TemporalPeriodStartColumnName", "PeriodStart");
+
+        migrationBuilder.AlterColumn<string>(
+            name: "Summary",
+            schema: "Auth",
+            table: "StaffActions",
+            type: "nvarchar(300)",
+            maxLength: 300,
+            nullable: false,
+            oldClrType: typeof(string),
+            oldType: "nvarchar(700)",
+            oldMaxLength: 700);
     }
 }

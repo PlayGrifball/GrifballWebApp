@@ -7,11 +7,38 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace GrifballWebApp.Migrations.Postgres.Migrations;
 
 /// <inheritdoc />
-public partial class _20261230171117_StaffSignupWithdrawals : Migration
+public partial class _20261231030453_StaffSignupWithdrawals : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
     {
+        migrationBuilder.AlterColumn<string>(
+            name: "Summary",
+            schema: "Auth",
+            table: "StaffActionsHistory",
+            type: "character varying(700)",
+            maxLength: 700,
+            nullable: true,
+            collation: "case_insensitive",
+            oldClrType: typeof(string),
+            oldType: "character varying(300)",
+            oldMaxLength: 300,
+            oldNullable: true,
+            oldCollation: "case_insensitive");
+
+        migrationBuilder.AlterColumn<string>(
+            name: "Summary",
+            schema: "Auth",
+            table: "StaffActions",
+            type: "character varying(700)",
+            maxLength: 700,
+            nullable: false,
+            collation: "case_insensitive",
+            oldClrType: typeof(string),
+            oldType: "character varying(300)",
+            oldMaxLength: 300,
+            oldCollation: "case_insensitive");
+
         migrationBuilder.CreateTable(
             name: "SignupWithdrawals",
             schema: "Event",
@@ -116,5 +143,32 @@ public partial class _20261230171117_StaffSignupWithdrawals : Migration
         migrationBuilder.DropTable(
             name: "SignupWithdrawalsHistory",
             schema: "Event");
+
+        migrationBuilder.AlterColumn<string>(
+            name: "Summary",
+            schema: "Auth",
+            table: "StaffActionsHistory",
+            type: "character varying(300)",
+            maxLength: 300,
+            nullable: true,
+            collation: "case_insensitive",
+            oldClrType: typeof(string),
+            oldType: "character varying(700)",
+            oldMaxLength: 700,
+            oldNullable: true,
+            oldCollation: "case_insensitive");
+
+        migrationBuilder.AlterColumn<string>(
+            name: "Summary",
+            schema: "Auth",
+            table: "StaffActions",
+            type: "character varying(300)",
+            maxLength: 300,
+            nullable: false,
+            collation: "case_insensitive",
+            oldClrType: typeof(string),
+            oldType: "character varying(700)",
+            oldMaxLength: 700,
+            oldCollation: "case_insensitive");
     }
 }

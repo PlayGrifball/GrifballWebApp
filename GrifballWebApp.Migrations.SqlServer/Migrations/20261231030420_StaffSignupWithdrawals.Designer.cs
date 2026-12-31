@@ -12,8 +12,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace GrifballWebApp.Migrations.SqlServer.Migrations;
 
 [DbContext(typeof(GrifballContext))]
-[Migration("20261230171034_StaffSignupWithdrawals")]
-partial class _20261230171034_StaffSignupWithdrawals
+[Migration("20261231030420_StaffSignupWithdrawals")]
+partial class _20261231030420_StaffSignupWithdrawals
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -4310,6 +4310,123 @@ partial class _20261230171034_StaffSignupWithdrawals
                         }));
             });
 
+        modelBuilder.Entity("GrifballWebApp.Domain.League.Trade", b =>
+            {
+                var tradeID = b.Property<int>("TradeID")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("int");
+
+                SqlServerPropertyBuilderExtensions.UseIdentityColumn(tradeID);
+
+                b.Property<DateTime?>("AnsweredAt")
+                    .HasColumnType("datetime2");
+
+                b.Property<int?>("AnsweredByUserID")
+                    .HasColumnType("int");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("datetime2");
+
+                b.Property<int?>("CreatedByID")
+                    .HasColumnType("int");
+
+                b.Property<DateTime?>("DecidedAt")
+                    .HasColumnType("datetime2");
+
+                b.Property<int?>("DecidedByUserID")
+                    .HasColumnType("int");
+
+                b.Property<decimal?>("DiscordChannelID")
+                    .HasColumnType("decimal(20,0)");
+
+                b.Property<decimal?>("DiscordMessageID")
+                    .HasColumnType("decimal(20,0)");
+
+                b.Property<DateTime>("ModifiedAt")
+                    .HasColumnType("datetime2");
+
+                b.Property<int?>("ModifiedByID")
+                    .HasColumnType("int");
+
+                b.Property<DateTime>("OfferedAt")
+                    .HasColumnType("datetime2");
+
+                b.Property<int>("OfferedByUserID")
+                    .HasColumnType("int");
+
+                b.Property<int>("OtherPlayerUserID")
+                    .HasColumnType("int");
+
+                b.Property<int>("OtherTeamID")
+                    .HasColumnType("int");
+
+                b.Property<DateTime>("PeriodEnd")
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("datetime2")
+                    .HasColumnName("PeriodEnd");
+
+                b.Property<DateTime>("PeriodStart")
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("datetime2")
+                    .HasColumnName("PeriodStart");
+
+                b.Property<int>("PlayerUserID")
+                    .HasColumnType("int");
+
+                b.Property<int>("SeasonID")
+                    .HasColumnType("int");
+
+                b.Property<string>("StaffNotes")
+                    .HasMaxLength(1000)
+                    .HasColumnType("nvarchar(1000)");
+
+                b.Property<int>("Status")
+                    .HasColumnType("int");
+
+                b.Property<int>("TeamID")
+                    .HasColumnType("int");
+
+                b.HasKey("TradeID");
+
+                b.HasIndex("AnsweredByUserID");
+
+                b.HasIndex("DecidedByUserID");
+
+                b.HasIndex("OfferedByUserID");
+
+                b.HasIndex("OtherPlayerUserID");
+
+                b.HasIndex("OtherTeamID");
+
+                b.HasIndex("PlayerUserID");
+
+                b.HasIndex("SeasonID");
+
+                b.HasIndex("Status");
+
+                b.HasIndex("TeamID");
+
+                b.ToTable("Trades", "Event", t =>
+                    {
+                        t.HasCheckConstraint("CK_Event_Trades_AnsweredHasAnswerer", "(Status IN (0, 3, 6) AND AnsweredByUserID IS NULL AND AnsweredAt IS NULL) OR (Status <> 0 AND AnsweredByUserID IS NOT NULL AND AnsweredAt IS NOT NULL)");
+
+                        t.HasCheckConstraint("CK_Event_Trades_EndedHasDecider", "(Status IN (0, 1, 2) AND DecidedByUserID IS NULL AND DecidedAt IS NULL) OR (Status IN (3, 4, 5) AND DecidedByUserID IS NOT NULL AND DecidedAt IS NOT NULL) OR (Status = 6 AND DecidedByUserID IS NULL AND DecidedAt IS NOT NULL)");
+
+                        t.HasCheckConstraint("CK_Event_Trades_TwoTeams", "TeamID <> OtherTeamID");
+                    });
+
+                b.ToTable(tb => tb.IsTemporal(ttb =>
+                        {
+                            ttb.UseHistoryTable("TradesHistory", "Event");
+                            ttb
+                                .HasPeriodStart("PeriodStart")
+                                .HasColumnName("PeriodStart");
+                            ttb
+                                .HasPeriodEnd("PeriodEnd")
+                                .HasColumnName("PeriodEnd");
+                        }));
+            });
+
         modelBuilder.Entity("GrifballWebApp.Domain.League.Vod", b =>
             {
                 var vodID = b.Property<int>("VodID")
@@ -5043,8 +5160,8 @@ partial class _20261230171034_StaffSignupWithdrawals
 
                 b.Property<string>("Summary")
                     .IsRequired()
-                    .HasMaxLength(300)
-                    .HasColumnType("nvarchar(300)");
+                    .HasMaxLength(700)
+                    .HasColumnType("nvarchar(700)");
 
                 b.HasKey("StaffActionID");
 
@@ -7564,6 +7681,71 @@ partial class _20261230171034_StaffSignupWithdrawals
                 b.Navigation("Team");
 
                 b.Navigation("User");
+            });
+
+        modelBuilder.Entity("GrifballWebApp.Domain.League.Trade", b =>
+            {
+                b.HasOne("GrifballWebApp.Domain.Players.User", "AnsweredByUser")
+                    .WithMany()
+                    .HasForeignKey("AnsweredByUserID")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne("GrifballWebApp.Domain.Players.User", "DecidedByUser")
+                    .WithMany()
+                    .HasForeignKey("DecidedByUserID")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne("GrifballWebApp.Domain.Players.User", "OfferedByUser")
+                    .WithMany()
+                    .HasForeignKey("OfferedByUserID")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("GrifballWebApp.Domain.Players.User", "OtherPlayer")
+                    .WithMany()
+                    .HasForeignKey("OtherPlayerUserID")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("GrifballWebApp.Domain.League.Team", "OtherTeam")
+                    .WithMany()
+                    .HasForeignKey("OtherTeamID")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired();
+
+                b.HasOne("GrifballWebApp.Domain.Players.User", "Player")
+                    .WithMany()
+                    .HasForeignKey("PlayerUserID")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("GrifballWebApp.Domain.League.Season", "Season")
+                    .WithMany()
+                    .HasForeignKey("SeasonID")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("GrifballWebApp.Domain.League.Team", "Team")
+                    .WithMany()
+                    .HasForeignKey("TeamID")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired();
+
+                b.Navigation("AnsweredByUser");
+
+                b.Navigation("DecidedByUser");
+
+                b.Navigation("OfferedByUser");
+
+                b.Navigation("OtherPlayer");
+
+                b.Navigation("OtherTeam");
+
+                b.Navigation("Player");
+
+                b.Navigation("Season");
+
+                b.Navigation("Team");
             });
 
         modelBuilder.Entity("GrifballWebApp.Domain.League.Vod", b =>
