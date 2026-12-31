@@ -23,6 +23,8 @@ internal sealed class BidDraftRosterRulesUnitTests : ApplicationDbContextTests
     private const int SeasonID = 1, CapA = 1, CapB = 2, P1 = 3, P2 = 4, P3 = 5, Late = 6, Staff = 9;
     private const int CommissionerRoleID = 2; // RoleConfiguration's HasData
 
+    private const string NotUpForBids = "This player signed up after the draft finished, so they aren't up for bids: a commissioner adds them to a team with Change roster";
+
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 12, 29, 20, 0, 0, TimeSpan.Zero));
     private BidDraftService _service = null!;
     private TeamService _teams = null!;
@@ -91,9 +93,58 @@ internal sealed class BidDraftRosterRulesUnitTests : ApplicationDbContextTests
         {
             Assert.That((before, await _teams.IsDraftOver(SeasonID)), Is.EqualTo((true, true)));
             Assert.That((board.Stage, board.BiddingEnded, board.OnDeckCaptainID), Is.EqualTo((BidDraftStage.Over, true, (int?)null)));
-            Assert.That(await Refusal(() => Bid(CapA, Late, 10)), Is.EqualTo("The bidding is over"));
+            Assert.That(await Refusal(() => Bid(CapA, Late, 10)), Is.EqualTo(NotUpForBids));
             Assert.That(await Refusal(() => _service.EndBiddingAsync(SeasonID, ended: false)), Is.EqualTo(TeamService.DraftOver));
         }
+    }
+
+    /// <summary>Both teams buy, the draft is over, Late signs up, then staff unlock the captains, take P1 off and lock them again.</summary>
+    private async Task ReopenedWithALateSignup()
+    {
+        await BothBuy();
+        await StaffAddsLate();
+        await _teams.LockCaptains(SeasonID, @lock: false);
+        Context.ChangeTracker.Clear();
+        await _teams.RemovePlayerFromTeam(new RemovePlayerFromTeamRequestDto { SeasonID = SeasonID, CaptainID = CapA, PersonID = P1 });
+        Context.ChangeTracker.Clear();
+    }
+
+    [Test]
+    public async Task AReopenedBidDraft_LeavesALateSignupOut()
+    {
+        await StartDraft(teamSize: 4, seasonStart: Now.AddDays(5), P1, P2);
+        await ReopenedWithALateSignup();
+        var value = await Refusal(() => _service.SetValuesAsync(SeasonID, [new PlayerValueDto { PersonID = Late, Value = 50 }]));
+        await _teams.LockCaptains(SeasonID, @lock: true);
+
+        var board = await Board();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(board.Stage, Is.EqualTo(BidDraftStage.Bidding));
+            Assert.That(board.Players.Select(p => p.PersonID), Is.EqualTo(new[] { P1 }));
+            Assert.That((await _teams.GetPlayerPool(SeasonID)).Select(p => p.PersonID), Is.EqualTo(new[] { P1 }), "the board's and Discord's menus");
+            Assert.That(await _service.PlayerUpAsync(SeasonID, Late), Is.Null);
+            Assert.That(value, Is.EqualTo(NotUpForBids));
+            Assert.That(await Refusal(() => Bid(CapA, Late, 10)), Is.EqualTo(NotUpForBids));
+            Assert.That(await Refusal(() => _teams.AddPlayerToTeam(new AddPlayerToTeamRequestDto { SeasonID = SeasonID, CaptainID = CapA, PersonID = Late }, Staff)),
+                Is.EqualTo(NotUpForBids), "nor picked: staff use Change roster");
+        }
+    }
+
+    [Test]
+    public async Task AReopenedBidDraft_KeepsNoBidToTakeAwayWithItsEnd()
+    {
+        await StartDraft(teamSize: 4, seasonStart: Now.AddDays(5), P1, P2);
+        await ReopenedWithALateSignup();
+        await _teams.LockCaptains(SeasonID, @lock: true);
+
+        await Bid(CapA, P1, 10);
+        _time.Advance(TimeSpan.FromMinutes(5));
+        await _service.SellDueAsync();
+        await _service.SellDueAsync();
+
+        var board = await Board();
+        Assert.That((await _teams.IsDraftOver(SeasonID), board.Stage, board.Players.Count), Is.EqualTo((true, BidDraftStage.Over, 0)));
     }
 
     [Test]

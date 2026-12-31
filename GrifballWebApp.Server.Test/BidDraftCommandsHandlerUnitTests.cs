@@ -127,6 +127,19 @@ public class BidDraftCommandsHandlerUnitTests : SqliteGrifballContextFixture
     }
 
     [Test]
+    public async Task TheBidForm_ForALateSignup_SaysStaffAddThem()
+    {
+        await Seed();
+        // The draft was found over before anyone here signed up, as far as the season knows
+        _season.RememberDraftEnded(DateTime.MinValue);
+        await Db.SaveChangesAsync();
+
+        var opened = await Ran(CapAID, c => Handler().OpenBidForm(c.Context, _season.SeasonID, _ace.Id));
+
+        Assert.That(opened.Message().Content, Is.EqualTo("This player signed up after the draft finished, so they aren't up for bids: a commissioner adds them to a team with Change roster"));
+    }
+
+    [Test]
     public async Task TheBidForm_AsksHowMuch_AndBids()
     {
         await Seed();
