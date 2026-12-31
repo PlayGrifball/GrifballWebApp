@@ -9,4 +9,9 @@ export interface LastPriceDto {
   name: string;
   personID: number;
   price: number;
+
+  /**
+   * The value filling in gives the player.
+   */
+  value?: number;
 }

@@ -123,6 +123,8 @@ public sealed class LastPriceDto
     public required int PersonID { get; init; }
     public required string Name { get; init; }
     public required int Price { get; init; }
+    /// <summary>The value filling in gives the player (<see cref="Domain.League.BidDraft.ValueAfter"/>).</summary>
+    public int Value { get; init; }
 }
 
 /// <summary>What a captain's team had to spend in the last bid draft.</summary>

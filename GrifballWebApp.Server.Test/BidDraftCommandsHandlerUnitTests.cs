@@ -380,12 +380,12 @@ public class BidDraftCommandsHandlerUnitTests : SqliteGrifballContextFixture
             Assert.That(noTool!.Message, Is.EqualTo(BidDraftService.NoLastBidDraft + "."));
             Assert.That(noContent, Is.InstanceOf<NoContentResult>());
             Assert.That(refused.Content(), Does.StartWith("Only a"));
-            Assert.That(shown.Description, Is.EqualTo("What was paid for them in Last Winter. Nothing is saved yet: use the command again with save."));
-            Assert.That(shown.Fields!.Select(f => f.Value), Is.EqualTo(new List<string> { "Ace · 120", "CapA · 380" }));
-            Assert.That(served.Prices.Single().Price, Is.EqualTo(120));
+            Assert.That(shown.Description, Is.EqualTo("Half of what was paid for them in Last Winter. Nothing is saved yet: use the command again with save."));
+            Assert.That(shown.Fields!.Select(f => f.Value), Is.EqualTo(new List<string> { "Ace · 60 (paid 120)", "CapA · 380" }));
+            Assert.That((served.Prices.Single().Price, served.Prices.Single().Value), Is.EqualTo((120, 60)));
             Assert.That(before, Is.All.Null);
-            Assert.That(saved.Description, Is.EqualTo("What was paid for them in Last Winter is their value now."));
-            Assert.That(after, Is.EqualTo(120));
+            Assert.That(saved.Description, Is.EqualTo("Half of what was paid for them in Last Winter is their value now."));
+            Assert.That(after, Is.EqualTo(60));
             Assert.That(nothingLeft.Description, Is.EqualTo("No player without a value was bought in Last Winter."));
             Assert.That(tool.Prices, Is.Empty);
         }

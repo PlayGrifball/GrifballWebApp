@@ -8,7 +8,7 @@ import { BidSetupComponent } from './bidSetup.component';
 describe('BidSetupComponent', () => {
   let fixture: ComponentFixture<BidSetupComponent>;
   let store: { last: ReturnType<typeof signal<LastBidDraftDto | null | undefined>>, loadLast: jasmine.Spy, setMoney: jasmine.Spy, setValues: jasmine.Spy };
-  const winter: LastBidDraftDto = { seasonID: 3, seasonName: 'Winter', prices: [{ personID: 11, name: 'Ace', price: 120 }, { personID: 13, name: 'Cid', price: 70 }], money: [{ captainID: 2, name: 'Rival', money: 380 }] };
+  const winter: LastBidDraftDto = { seasonID: 3, seasonName: 'Winter', prices: [{ personID: 11, name: 'Ace', price: 120, value: 60 }, { personID: 13, name: 'Cid', price: 70, value: 30 }], money: [{ captainID: 2, name: 'Rival', money: 380 }] };
 
   function render(board: BidDraftDto, last: LastBidDraftDto | null = null): void {
     const done = (_changes: unknown, saved: () => void) => saved();
@@ -98,7 +98,7 @@ describe('BidSetupComponent', () => {
     expect(button('Save Values').disabled).toBeTrue();
   });
 
-  it("fills the empty values with what was paid in the league's last bid draft, shown before they are saved, never over one that is set", () => {
+  it("fills the empty values with half of what was paid in the league's last bid draft, shown before they are saved, never over one that is set", () => {
     const board = bidDraft({ stage: 'Waiting' });
     render(board, winter);
     expect(text(el())).toContain('Had 380 in Winter');
@@ -106,9 +106,9 @@ describe('BidSetupComponent', () => {
 
     click('Fill Empty Values from Winter');
 
-    expect([box('Value of Ace').value, box('Value of Bee').value, box('Value of Cid').value]).toEqual(['120', '40', '595']);
-    expect(text(el())).toContain('1 filled in with what was paid in Winter. Check them, then save.');
-    expect(text(el())).toContain('Ace Paid in Winter');
+    expect([box('Value of Ace').value, box('Value of Bee').value, box('Value of Cid').value]).toEqual(['60', '40', '595']);
+    expect(text(el())).toContain('1 filled in with half of what was paid in Winter. Check them, then save.');
+    expect(text(el())).toContain('Ace Paid 120 in Winter');
     expect(store.setValues).not.toHaveBeenCalled();
 
     // Another commissioner gives Ace a value meanwhile: the price doesn't go over it
@@ -116,7 +116,7 @@ describe('BidSetupComponent', () => {
     fixture.detectChanges();
     click('Save Values');
     expect(store.setValues.calls.first().args[0]).toEqual([{ personID: 12, value: 40 }]);
-    expect(text(el())).not.toContain('Paid in Winter');
+    expect(text(el())).not.toContain('Paid 120 in Winter');
   });
 
   it('sends only what is still on the board, and loses nothing typed', () => {

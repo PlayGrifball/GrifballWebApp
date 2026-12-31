@@ -232,8 +232,8 @@ internal sealed class BidDraftServiceUnitTests : ApplicationDbContextTests
 
     private const int LastSeason = 2;
 
-    /// <summary>The league's bid draft before: Cap B captained with 380, and bought P1 (since traded) for 120 and P2 for 900.</summary>
-    private async Task HadABidDraft(int leagueID = 1)
+    /// <summary>The league's bid draft before: Cap B captained with 380, and bought P1 (since traded) for 120, unless another price is given, and P2 for 900.</summary>
+    private async Task HadABidDraft(int leagueID = 1, int firstPrice = 120)
     {
         var start = new DateTime(2026, 3, 1, 0, 0, 0, DateTimeKind.Utc);
         var last = Season.Seed(seasonName: "Spring", seasonID: LastSeason, leagueID: leagueID).WithDates(signupsOpen: start, signupsClose: start, draftStart: start, seasonStart: start, seasonEnd: start.AddMonths(1));
@@ -246,7 +246,7 @@ internal sealed class BidDraftServiceUnitTests : ApplicationDbContextTests
         await Context.SaveChangesAsync();
         team.SetCaptain(CapB);
         draft.SetMoney(team, 380);
-        team.Draft(P1, 120, start);
+        team.Draft(P1, firstPrice, start);
         team.Draft(P2, 900, start);
         team.Leave(P1, RosterLeave.Traded, start.AddDays(3));
         await Context.SaveChangesAsync();
@@ -256,7 +256,7 @@ internal sealed class BidDraftServiceUnitTests : ApplicationDbContextTests
     }
 
     [Test]
-    public async Task FillValues_AreWhatWasPaidInTheLeaguesLastBidDraft_NeverOverAValueSet()
+    public async Task FillValues_AreHalfOfWhatWasPaidInTheLeaguesLastBidDraft_NeverOverAValueSet()
     {
         await StartDraft(locked: false);
         await HadABidDraft();
@@ -270,16 +270,33 @@ internal sealed class BidDraftServiceUnitTests : ApplicationDbContextTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That((shown.SeasonID, shown.SeasonName), Is.EqualTo((LastSeason, "Spring")));
-            // Traded since, P1 was bought all the same; and no one is worth more than the 580 a team can bid first
-            Assert.That(shown.Prices.Select(p => (p.PersonID, p.Name, p.Price)), Is.EqualTo(new[] { (P1, "User3", 120), (P2, "User4", 580) }));
+            // Traded since, P1 was bought all the same. The price paid then stands beside the value, half of it
+            Assert.That(shown.Prices.Select(p => (p.PersonID, p.Name, p.Price, p.Value)), Is.EqualTo(new[] { (P1, "User3", 120, 60), (P2, "User4", 900, 450) }));
             Assert.That(shown.Money.Select(m => (m.CaptainID, m.Name, m.Money)), Is.EqualTo(new[] { (CapB, "User2", 380) }));
             Assert.That(unchanged, Is.All.Null, "Shown, nothing is saved");
             Assert.That(filled.Prices.Select(p => p.PersonID), Is.EqualTo(new List<int> { P2 }));
-            Assert.That(board.Players.Select(p => p.Value), Is.EqualTo(new List<int?> { 50, 580, null }));
+            Assert.That(board.Players.Select(p => p.Value), Is.EqualTo(new List<int?> { 50, 450, null }));
             Assert.That(board.Teams.Select(t => t.Budget), Is.All.EqualTo(600), "A captain's money then is only a hint");
         }
         await _teams.LockCaptains(SeasonID, @lock: true);
         Assert.That(await Refusal(() => _service.FillValuesAsync(SeasonID)), Is.EqualTo(BidDraftService.CaptainsAreLocked));
+    }
+
+    // Half of the price, down to a whole step of the lowest raise, at least the lowest bid, at most the highest first bid
+    [TestCase(250, 10, 10, 120)]
+    [TestCase(255, 50, 10, 100)]
+    [TestCase(30, 10, 20, 20)]
+    [TestCase(2000, 10, 10, 580)]
+    public async Task FillValues_RoundHalfThePriceDownToARaise_WithinTheLowestBidAndTheHighestFirstBid(int paid, int raise, int lowest, int value)
+    {
+        await StartDraft(locked: false);
+        await _service.SetSettingsAsync(SeasonID, new DraftSettingsDto { DraftType = DraftType.Bid, MinimumRaise = raise, MinimumBid = lowest });
+        await HadABidDraft(firstPrice: paid);
+
+        var filled = (await _service.FillValuesAsync(SeasonID))!;
+
+        var price = filled.Prices.Single(p => p.PersonID == P1);
+        Assert.That((price.Price, price.Value, (await Board()).Players.Single(p => p.PersonID == P1).Value), Is.EqualTo((paid, value, (int?)value)));
     }
 
     [Test]

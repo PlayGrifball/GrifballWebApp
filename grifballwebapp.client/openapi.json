@@ -21405,6 +21405,11 @@
           "price": {
             "type": "integer",
             "format": "int32"
+          },
+          "value": {
+            "type": "integer",
+            "description": "The value filling in gives the player.",
+            "format": "int32"
           }
         },
         "additionalProperties": false,

@@ -162,7 +162,7 @@ public class DiscordModuleRegistrationTests
                 + " [season: String = null \"The season (default: the current one)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
             "/admin draft end-bidding \"End the bidding: the captains pick the players left in turn\" permissions: default, preconditions: 0"
                 + " [season: String = null \"The season (default: the next to start)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
-            "/admin draft fill-values \"Give the players with no value what was paid for them in the league's last bid draft\" permissions: default, preconditions: 0"
+            "/admin draft fill-values \"Give players with no value half of what was paid for them in the league's last bid draft\" permissions: default, preconditions: 0"
                 + " [save: Boolean = False \"Save them (default: only show them)\" autocomplete: none, preconditions: 0]"
                 + " [season: String = null \"The season (default: the next to start)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
             "/admin draft lock \"Lock the captains\" permissions: default, preconditions: 0"
