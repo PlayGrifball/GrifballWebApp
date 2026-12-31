@@ -122,7 +122,6 @@ public class SeasonSignup : AuditableEntity
     public IReadOnlyCollection<SignupAvailability> SignupAvailability => _signupAvailability;
     private readonly HashSet<SignupAvailability> _signupAvailability = [];
 
-    /// <summary>The signup of <paramref name="userID"/> for <paramref name="seasonID"/>, for queries: whether they're signed up.</summary>
     /// <summary>
     /// The signups whose player is in their season's draft, for queries: every one, but in a bid draft not those made once the draft was found
     /// over (<c>Season.DraftEndedAt</c>). Such a player is never up for bids nor picked there, also when staff reopen the draft
@@ -131,6 +130,7 @@ public class SeasonSignup : AuditableEntity
     public static readonly Expression<Func<SeasonSignup, bool>> InTheDraft =
         s => s.Season.DraftType != DraftType.Bid || s.Season.DraftEndedAt == null || s.CreatedAt < s.Season.DraftEndedAt;
 
+    /// <summary>The signup of <paramref name="userID"/> for <paramref name="seasonID"/>, for queries: whether they're signed up.</summary>
     public static Expression<Func<SeasonSignup, bool>> Of(int seasonID, int userID) => s => s.SeasonID == seasonID && s.UserID == userID;
 
     /// <summary>
