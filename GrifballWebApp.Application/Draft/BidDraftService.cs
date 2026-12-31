@@ -209,8 +209,8 @@ public class BidDraftService(IApplicationDbContext context, IDatabaseLocks locks
         var board = await LockedBoard(seasonID, ct);
         if (board.CaptainsLocked)
             throw new TeamServiceException(CaptainsAreLocked);
-        foreach (var value in values.Where(v => !board.SignedUp.Contains(v.PersonID)))
-            throw new TeamServiceException(await WhyNotUp(seasonID, value.PersonID, ct));
+        if (values.FirstOrDefault(v => !board.SignedUp.Contains(v.PersonID)) is { } other)
+            throw new TeamServiceException(await WhyNotUp(seasonID, other.PersonID, ct));
         foreach (var value in values)
         {
             var set = board.Draft.SetValue(value.PersonID, value.Value, board.Teams);
