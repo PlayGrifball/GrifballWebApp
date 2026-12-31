@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace GrifballWebApp.Application.Queries;
 
-/// <summary>A season's bid draft with what its rules read: the season's teams with their rosters, whether its captains are locked, and who signed up.</summary>
+/// <summary>A season's bid draft with what its rules read: the season's teams with their rosters, whether its captains are locked, and who signed up (<see cref="SeasonSignup.InTheDraft"/>).</summary>
 public sealed record BidDraftBoard(BidDraft Draft, IReadOnlyCollection<Team> Teams, bool CaptainsLocked, IReadOnlyCollection<int> SignedUp)
 {
     /// <summary>The players of the draft on no team: signed up, and not on the rosters as they are now.</summary>
@@ -113,7 +113,7 @@ public static class BidDraftQueries
     }
 
     private static Task<List<int>> SignedUpAsync(IApplicationDbContext context, int seasonID, CancellationToken ct)
-        => context.SeasonSignups.AsNoTracking().Where(s => s.SeasonID == seasonID).Select(s => s.UserID).ToListAsync(ct);
+        => context.SeasonSignups.AsNoTracking().Where(s => s.SeasonID == seasonID).Where(SeasonSignup.InTheDraft).Select(s => s.UserID).ToListAsync(ct);
 
     /// <summary>The names the app shows for <paramref name="users"/>, by user; null: none.</summary>
     public static Task<Dictionary<int, string?>> NamesOfAsync(this IApplicationDbContext context, IReadOnlyCollection<int> users, CancellationToken ct = default)

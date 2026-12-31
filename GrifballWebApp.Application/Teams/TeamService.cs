@@ -66,6 +66,8 @@ public class TeamService
             .AsSplitQuery()
             // Filter only approved signups this season
             .Where(signup => signup.SeasonID == seasonID)
+            // A bid draft leaves out who signed up after it was over
+            .Where(SeasonSignup.InTheDraft)
             // Only care about the person
             .Select(signup => signup.User)
             // Filter out any people that are already on a team for this season
@@ -244,6 +246,8 @@ public class TeamService
         var hasPlayerSignedUp = await _context.SeasonSignups.AnyAsync(SeasonSignup.Of(dto.SeasonID, dto.PersonID), ct);
         if (!hasPlayerSignedUp)
             throw new TeamServiceException("This player has not signed up");
+        if (!await _context.SeasonSignups.Where(SeasonSignup.Of(dto.SeasonID, dto.PersonID)).AnyAsync(SeasonSignup.InTheDraft, ct))
+            throw new TeamServiceException(BidDraftService.SignedUpLate);
 
         var team = await CaptainsTeam(seasonID: dto.SeasonID, captainID: dto.CaptainID, ct) ?? throw new TeamServiceException("Team not found");
 

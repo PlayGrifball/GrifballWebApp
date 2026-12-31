@@ -60,6 +60,7 @@ public sealed class DraftHelperService(IApplicationDbContext context, Leaderboar
         var rostered = context.Teams.Rosters().Where(p => p.Team.SeasonID == seasonID).Select(p => p.UserID);
         var signups = await context.SeasonSignups.AsNoTracking()
             .Where(s => s.SeasonID == seasonID && !rostered.Contains(s.UserID))
+            .Where(SeasonSignup.InTheDraft)
             .Select(s => new
             {
                 s.UserID,

@@ -141,7 +141,7 @@ public class BidDraftCommandsHandler
         // Only this player: Discord gives a form three seconds to open
         if (await _bids.PlayerUpAsync(seasonID, playerID) is not { } player)
         {
-            await context.EphemeralResponse("The bidding on this player is over.");
+            await context.EphemeralResponse(await _bids.SignedUpLateAsync(seasonID, playerID) ? BidDraftService.SignedUpLate : "The bidding on this player is over.");
             return;
         }
         // Discord's limits: a title and a label of 45 characters

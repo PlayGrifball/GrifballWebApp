@@ -17,6 +17,7 @@ public class BidDraftService(IApplicationDbContext context, IDatabaseLocks locks
     public const string NotABidDraft = "This season isn't drafted by bids";
     public const string NoLastBidDraft = "The league has no earlier bid draft with players bought in it";
     public const string CaptainsAreLocked = "Unlock the captains first: that pauses the draft";
+    public const string SignedUpLate = "This player signed up after the draft finished, so they aren't up for bids: a commissioner adds them to a team with Change roster";
 
     private readonly TimeProvider _time = time ?? TimeProvider.System;
 
@@ -85,6 +86,7 @@ public class BidDraftService(IApplicationDbContext context, IDatabaseLocks locks
     public virtual async Task<(string Name, int LowestBid)?> PlayerUpAsync(int seasonID, int personID, CancellationToken ct = default)
     {
         var name = await context.SeasonSignups.AsNoTracking().Where(SeasonSignup.Of(seasonID, personID))
+            .Where(SeasonSignup.InTheDraft)
             .Where(s => s.Season.DraftType == DraftType.Bid && !context.Teams.Rosters().Any(p => p.Team.SeasonID == seasonID && p.UserID == personID))
             .Select(s => s.User).Select(User.Named).Select(n => n.Name ?? "Unknown Spartan").FirstOrDefaultAsync(ct);
         if (name is null)
@@ -92,6 +94,15 @@ public class BidDraftService(IApplicationDbContext context, IDatabaseLocks locks
         var draft = await context.BidDrafts.AsNoTracking().Include(d => d.Players.Where(p => p.UserID == personID)).FirstOrDefaultAsync(d => d.SeasonID == seasonID, ct);
         return (name, (draft ?? BidDraft.Of(seasonID)).LowestBidOn(personID));
     }
+
+    /// <summary>Whether the player signed up once the bid draft was over, so is never up in it (<see cref="SeasonSignup.InTheDraft"/>).</summary>
+    public virtual async Task<bool> SignedUpLateAsync(int seasonID, int personID, CancellationToken ct = default)
+        => await context.SeasonSignups.AnyAsync(SeasonSignup.Of(seasonID, personID), ct)
+            && !await context.SeasonSignups.Where(SeasonSignup.Of(seasonID, personID)).AnyAsync(SeasonSignup.InTheDraft, ct);
+
+    /// <summary>What is said of a player who isn't among the draft's signups.</summary>
+    private async Task<string> WhyNotUp(int seasonID, int personID, CancellationToken ct)
+        => await SignedUpLateAsync(seasonID, personID, ct) ? SignedUpLate : "This player has not signed up";
 
     private static BidTeamDto Money(BidDraft draft, Team team, string captainName)
     {
@@ -198,8 +209,8 @@ public class BidDraftService(IApplicationDbContext context, IDatabaseLocks locks
         var board = await LockedBoard(seasonID, ct);
         if (board.CaptainsLocked)
             throw new TeamServiceException(CaptainsAreLocked);
-        if (values.Any(v => !board.SignedUp.Contains(v.PersonID)))
-            throw new TeamServiceException("This player has not signed up");
+        foreach (var value in values.Where(v => !board.SignedUp.Contains(v.PersonID)))
+            throw new TeamServiceException(await WhyNotUp(seasonID, value.PersonID, ct));
         foreach (var value in values)
         {
             var set = board.Draft.SetValue(value.PersonID, value.Value, board.Teams);
@@ -293,7 +304,7 @@ public class BidDraftService(IApplicationDbContext context, IDatabaseLocks locks
         if (board.Teams.Any(t => t.PlayerOf(bid.PersonID) is not null))
             throw new TeamServiceException("This player is already on a team");
         if (!board.SignedUp.Contains(bid.PersonID))
-            throw new TeamServiceException("This player has not signed up");
+            throw new TeamServiceException(await WhyNotUp(seasonID, bid.PersonID, ct));
 
         var lowest = board.Draft.LowestBidOn(bid.PersonID);
         var money = board.Draft.MoneyOf(team);

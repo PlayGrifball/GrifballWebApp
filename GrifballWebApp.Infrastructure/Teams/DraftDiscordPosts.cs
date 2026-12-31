@@ -78,7 +78,9 @@ public sealed class DraftDiscordPosts(GrifballContext context, IOutbox outbox, T
         // Most signups are of a season whose draft isn't on: one read
         if (!await context.Seasons.AnyAsync(s => s.SeasonID == seasonID && s.DraftType == DraftType.Bid && s.CaptainsLocked, cancellationToken)
             || !await IsPublic(seasonID, cancellationToken)
-            || await context.ReadBidDraftBoardAsync(seasonID, cancellationToken) is not { Stage: BidDraftStage.PickingTheRest }
+            || await context.ReadBidDraftBoardAsync(seasonID, cancellationToken) is not { Stage: BidDraftStage.PickingTheRest } board
+            // One who signed up once the draft was over isn't in it: nothing new to pick from
+            || !commit.OfType<PlayerSignedUp>().Any(e => e.Signup.SeasonID == seasonID && board.SignedUp.Contains(e.Signup.UserID))
             || await RosterRules.DraftIsOverAsync(context, seasonID, _time.GetUtcNow().UtcDateTime, cancellationToken))
             return;
         await outbox.EnqueueOnDeckAsync(context, teams, seasonID, helper, cancellationToken);
