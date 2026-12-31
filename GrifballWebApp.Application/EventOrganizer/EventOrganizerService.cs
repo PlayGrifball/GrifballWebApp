@@ -201,6 +201,7 @@ public class EventOrganizerService
     private static string? ScheduleRefusal(SeasonScheduleResult result) => result switch
     {
         SeasonScheduleResult.SignupsCloseBeforeTheyOpen => "Signups can't close before they open.",
+        SeasonScheduleResult.SignupsCloseAfterDraftStart => "Signups must close before the draft starts, or as it starts.",
         SeasonScheduleResult.DraftAfterSeasonStart => "The draft can't start after the season does.",
         SeasonScheduleResult.EndsBeforeItStarts => "The season can't end before it starts.",
         // An imported season is rewritten from its spreadsheets on every import, so an edit made here would be reverted by the

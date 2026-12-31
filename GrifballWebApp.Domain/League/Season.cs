@@ -587,11 +587,13 @@ public class Season : AuditableEntity
     /// Sets the season's dates, as a commissioner schedules or reschedules it; refused, the dates left as they were, when
     /// the season was imported from the historical archive (<see cref="SeasonScheduleResult.Imported"/>: its spreadsheets
     /// date it, <see cref="ScheduleArchived"/>) or when their order can't happen (<see cref="SeasonScheduleResult"/>):
-    /// signups that close before they open, a draft after the season starts, a season that ends before it starts. Equal
+    /// signups that close before they open or after the draft starts, a draft after the season starts, a season that ends before it starts. Equal
     /// dates are fine: a window that ends as it begins is never open.
     /// </summary>
     public SeasonScheduleResult Schedule(DateTime signupsOpen, DateTime signupsClose, DateTime draftStart, DateTime seasonStart, DateTime seasonEnd)
         => IsImported ? SeasonScheduleResult.Imported
+        // Signups close by the draft's start (staff add late players). A rule of saving the dates: seasons saved before it keep theirs
+        : signupsClose >= signupsOpen && signupsClose > draftStart ? SeasonScheduleResult.SignupsCloseAfterDraftStart
         : ScheduleInOrder(signupsOpen, signupsClose, draftStart, seasonStart, seasonEnd);
 
     /// <summary>
@@ -670,8 +672,8 @@ public class Season : AuditableEntity
     /// <summary>
     /// Where the season is in its life at <paramref name="now"/>: the latest of its dates that has passed decides. Each
     /// phase runs from its date up to the next one, not including it, so a season has ended at its <see cref="SeasonEnd"/>
-    /// exactly. Late signups can be open while the draft is or the season runs, and signups can open after the draft has
-    /// started: the phase is then the later one (the draft has started: drafting), and <see cref="SignupsAreOpenAt"/> says
+    /// exactly. In a season saved before signups had to close by the draft's start, late signups can be open while the draft is or the
+    /// season runs: the phase is then the later one (the draft has started: drafting), and <see cref="SignupsAreOpenAt"/> says
     /// whether one can sign up.
     /// </summary>
     public SeasonPhase PhaseAt(DateTime now) =>
@@ -805,6 +807,7 @@ public enum SeasonScheduleResult
 {
     Scheduled,
     SignupsCloseBeforeTheyOpen,
+    SignupsCloseAfterDraftStart,
     DraftAfterSeasonStart,
     EndsBeforeItStarts,
     /// <summary>The season was imported from the historical archive: its spreadsheets date it, not the editor.</summary>
