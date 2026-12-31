@@ -136,6 +136,9 @@ public class SignupsService
     private async Task UpsertOnce(SignupRequestDto dto, CancellationToken ct)
     {
         var now = _time.GetUtcNow().UtcDateTime;
+        // Under the season's draft lock, as the picks are: the last pick and a new signup can't pass each other, so whether the draft was over is known
+        await using var transaction = _locks is null ? null : await _context.Database.BeginTransactionAsync(ct);
+        await LockSeason(dto.SeasonID, ct);
         Season season = await _context.Seasons.Include(x => x.SeasonAvailability).Where(x => x.SeasonID == dto.SeasonID).FirstOrDefaultAsync(ct) ?? throw new Exception("Season does not exist");
 
         SeasonSignup? seasonSignup = await _context.SeasonSignups
@@ -169,11 +172,21 @@ public class SignupsService
             case SignupResult.TimeslotsNotOffered:
                 throw new Exception($"Cannot add options for season {dto.SeasonID}. The following are not valid {string.Join(',', outcome.RefusedTimeslots!)}");
             case SignupResult.SignedUp:
+                await RememberAFinishedDraft(season, now, ct);
                 _context.SeasonSignups.Add(outcome.Signup!);
                 break;
         }
 
         await _context.SaveChangesAsync(ct);
+        if (transaction is not null)
+            await transaction.CommitAsync(ct);
+    }
+
+    /// <summary>A draft that is over as someone new signs up stays over (<see cref="Season.DraftEndedAt"/>): asked before the signup is saved.</summary>
+    private async Task RememberAFinishedDraft(Season season, DateTime now, CancellationToken ct)
+    {
+        if (season.DraftEndedAt is null && await _context.Seasons.Where(x => x.SeasonID == season.SeasonID).Where(Season.DraftOverAt(now)).AnyAsync(ct))
+            season.RememberDraftEnded(now);
     }
 
     // Staff's signups: for a chosen player, whether or not signups are open, never for an imported season
@@ -248,6 +261,7 @@ public class SignupsService
         if (!await _context.Users.AnyAsync(u => u.Id == dto.UserID && u.XboxUserID != null, ct))
             throw new SeasonRefusedException(PlayerHasNoGamertag);
 
+        await RememberAFinishedDraft(season, _time.GetUtcNow().UtcDateTime, ct);
         _context.SeasonSignups.Add(outcome.Signup!);
         // Adding them back lifts the withdrawal that said they can't sign up again
         if (await _context.SignupWithdrawals.FirstOrDefaultAsync(SignupWithdrawal.Of(dto.SeasonID, dto.UserID), ct) is { } held)
