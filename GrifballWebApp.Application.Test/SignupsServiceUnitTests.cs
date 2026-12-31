@@ -2,6 +2,7 @@ using GrifballWebApp.Application.Database;
 using GrifballWebApp.Application.Outbox;
 using GrifballWebApp.Application.EventOrganizer;
 using GrifballWebApp.Application.Signups;
+using GrifballWebApp.Application.Teams;
 using GrifballWebApp.Application.Test.TestDoubles;
 using GrifballWebApp.Domain.League;
 using GrifballWebApp.Domain.Players;
@@ -1271,6 +1272,150 @@ internal sealed class SignupsServiceUnitTests : ApplicationDbContextTests
             Assert.That(withoutReason, Does.Contain("lifted").And.Not.Contain("reason"));
             Assert.That(none, Is.Empty);
         }
+    }
+
+    // A draft that is over stays over when someone signs up late (the owner's decision): staff put them on a team with Change Roster
+
+    private const int RedCaptain = 11, RedPick = 12, Unpicked = 13;
+
+    /// <summary>The draft has begun, before the season starts, signups still open: the captains locked, a captain and a pick who signed up, and (unless everyone is placed) one with no team.</summary>
+    private async Task SeedDraft(bool everyonePlaced = true)
+    {
+        await SeedSeason();
+        var season = await Context.Seasons.SingleAsync(s => s.SeasonID == SeasonID);
+        season.ScheduleSeeded(Now.AddDays(-30), Now.AddDays(3), Now.AddDays(-1), Now.AddDays(5), Now.AddDays(60));
+        season.LockCaptains(true);
+        await SeedLinkedPlayer();
+        foreach (var (id, name) in new[] { (RedCaptain, "cap"), (RedPick, "pick"), (Unpicked, "unpicked") })
+            Context.Users.Add(User.Seed(userName: name, displayName: name, id: id));
+        await Context.SaveChangesAsync();
+        var team = Team.Drafted(SeasonID, "Reds", RedCaptain, 1);
+        team.Draft(RedPick);
+        Context.Teams.Add(team);
+        await Context.SaveChangesAsync();
+        team.SetCaptain(RedCaptain);
+        Context.SeasonSignups.AddRange(SeasonSignup.Seed(SeasonID, RedCaptain, SignedUpAt), SeasonSignup.Seed(SeasonID, RedPick, SignedUpAt));
+        if (!everyonePlaced)
+            Context.SeasonSignups.Add(SeasonSignup.Seed(SeasonID, Unpicked, SignedUpAt));
+        await Context.SaveChangesAsync();
+        Context.ChangeTracker.Clear();
+    }
+
+    private Task<bool> DraftOver() => RosterRules.DraftIsOverAsync(Context, SeasonID, Now);
+
+    private Task<DateTime?> DraftEndedAt() => Context.Seasons.AsNoTracking().Where(s => s.SeasonID == SeasonID).Select(s => s.DraftEndedAt).SingleAsync();
+
+    private async Task Captains(bool locked)
+    {
+        (await Context.Seasons.SingleAsync(s => s.SeasonID == SeasonID)).LockCaptains(locked);
+        await Context.SaveChangesAsync();
+        Context.ChangeTracker.Clear();
+    }
+
+    [Test]
+    public async Task APlayersOwnLateSignup_LeavesAFinishedDraftOver()
+    {
+        await SeedDraft();
+        var before = await DraftOver();
+
+        await WithOutbox().UpsertSignup(Request(OnlySaturdayLate));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(before, Is.True, "everyone who signed up is on a team");
+            Assert.That(await DraftOver(), Is.True);
+            Assert.That(await DraftEndedAt(), Is.EqualTo(Now), "remembered when the late signup came");
+            Assert.That(await RosterRules.DraftEndAsync(Context, SeasonID, Now), Is.EqualTo(DraftEnd.Reopenable), "staff may still unlock the captains to fix a pick");
+            Assert.That(await RosterRules.StaffMayChangeAsync(Context, SeasonID, Now), Is.True, "Change roster stays open");
+        }
+    }
+
+    [Test]
+    public async Task AStaffAddedLateSignup_LeavesAFinishedDraftOver()
+    {
+        await SeedDraft();
+
+        await WithOutbox().AddSignupByStaff(Request(OnlySaturdayLate));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await DraftOver(), Is.True);
+            Assert.That(await DraftEndedAt(), Is.EqualTo(Now));
+        }
+    }
+
+    [Test]
+    public async Task ASignupWhileTheDraftRuns_IsTakenAsBefore()
+    {
+        await SeedDraft(everyonePlaced: false);
+
+        await WithOutbox().UpsertSignup(Request(OnlySaturdayLate));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await DraftOver(), Is.False);
+            Assert.That(await DraftEndedAt(), Is.Null);
+        }
+    }
+
+    [Test]
+    public async Task UnlockingTheCaptainsStillReopensIt_AndLockedAgain_TheLateSignupDoesNotKeepItOpen()
+    {
+        await SeedDraft();
+        await WithOutbox().UpsertSignup(Request(OnlySaturdayLate));
+
+        await Captains(locked: false);
+        var unlocked = await DraftOver();
+        await Captains(locked: true);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(unlocked, Is.False, "staff unlock the captains to fix a pick");
+            Assert.That(await DraftOver(), Is.True, "nothing that signed up before it ended has no team");
+        }
+    }
+
+    [Test]
+    public async Task APickTakenBackAfterTheDraftEnded_HasToBeMadeAgain_BeforeItIsOver()
+    {
+        await SeedDraft();
+        await WithOutbox().UpsertSignup(Request(OnlySaturdayLate));
+        await Captains(locked: false);
+        var team = await Context.Teams.Include(t => t.TeamPlayers).SingleAsync();
+        team.Undraft(RedPick);
+        await Context.SaveChangesAsync();
+        Context.ChangeTracker.Clear();
+
+        await Captains(locked: true);
+
+        Assert.That(await DraftOver(), Is.False, "someone who signed up before it ended has no team");
+    }
+
+    [Test]
+    public async Task ASeasonThatNeverRememberedItsDraftsEnd_ReadsAsItDid()
+    {
+        // As a season already in the database: a signup with no team, however late it came, keeps the draft on
+        await SeedDraft();
+        Context.SeasonSignups.Add(SeasonSignup.Seed(SeasonID, Unpicked, Now.AddHours(1)));
+        await Context.SaveChangesAsync();
+        Context.ChangeTracker.Clear();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await DraftEndedAt(), Is.Null);
+            Assert.That(await DraftOver(), Is.False);
+        }
+    }
+
+    [Test]
+    public async Task APlayersNewSignup_TakesTheSeasonsDraftLock_SoAPickCantSlipBesideIt()
+    {
+        await SeedDraft();
+        var locks = Substitute.For<IDatabaseLocks>();
+
+        await WithLocks(locks).UpsertSignup(Request(OnlySaturdayLate));
+
+        await locks.Received().LockSeasonRowAsync(SeasonID, Arg.Any<CancellationToken>());
     }
 
     [Test]

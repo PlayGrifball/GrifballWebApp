@@ -381,6 +381,33 @@ internal sealed class TradeServiceUnitTests : ApplicationDbContextTests
     }
 
     [Test]
+    public async Task AnAcceptedTrade_CanStillBeApproved_AfterSomeoneSignsUpLate_ToAFinishedDraft()
+    {
+        // The draft has ended, the season not yet started, signups still open
+        var season = await Context.Seasons.SingleAsync();
+        season.ScheduleSeeded(Now.AddDays(-30), Now.AddDays(3), Now.AddDays(-1), Now.AddDays(5), Now.AddDays(60));
+        season.LockCaptains(true);
+        foreach (var user in new[] { Red, Blue })
+            Context.SeasonSignups.Add(SeasonSignup.Seed(SeasonID, user, Now.AddDays(-25)));
+        Context.Users.Add(User.Seed(userName: "late", displayName: "Late", xboxUser: XboxUser.FromXbox(900, "Late"), id: 30));
+        await Context.SaveChangesAsync();
+        Context.ChangeTracker.Clear();
+        var id = await Accepted();
+
+        await new GrifballWebApp.Application.Signups.SignupsService(Context, _time, _locks)
+            .AddSignupByStaff(new GrifballWebApp.Application.Signups.SignupRequestDto { SeasonID = SeasonID, UserID = 30 });
+        Context.ChangeTracker.Clear();
+        var open = await RosterRules.StaffMayChangeAsync(Context, SeasonID, Now);
+        await _service.DecideAsync(id, Approval(), Staff);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(open, Is.True, "the late signup did not reopen the draft");
+            Assert.That((await Saved(id)).Status, Is.EqualTo(TradeStatus.Approved));
+        }
+    }
+
+    [Test]
     public async Task OnceTheSeasonStarts_TradesAreOpen_ThoughSomeoneIsUnpicked_AndAnApprovedOneClosesTheDraftBoard()
     {
         Context.SeasonSignups.Add(SeasonSignup.Seed(SeasonID, Staff));
