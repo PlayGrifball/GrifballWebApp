@@ -352,6 +352,8 @@ public class StaffActionDescriptionsTests
         var team = Alpha();
         var merge = UserMerge.Record(At, MergeTrigger.Manual, 3, null, 1, null, 2, null, "{}", 0, 0, 0);
         var claim = GamertagClaim.FromDiscordMatch(10, null, "Tag", "tag", 11);
+        var season = new TradeSeason(Season.Seed(seasonName: "Winter", seasonID: 5).WithDates(At.AddDays(-30), At.AddDays(-20), At.AddDays(-15), At.AddDays(-10), At.AddDays(30)), RostersOpen: true, ReachedPlayoffs: false, At);
+        var trade = Trade.Offer(season, TradingTeam("Reds", 10, 30, 31), 31, TradingTeam("Blues", 20, 32, 33), 33, 30).Trade!;
         var flag = StatFlag.Found(StatFlagRule.ScoreDoesNotMatchGoals, null, 8, null, 12, "r", At);
         var flagWithoutPlayer = StatFlag.Found(StatFlagRule.ScoreDoesNotMatchGoals, null, 9, null, null, "r", At);
         IDomainEvent[] commit =
@@ -360,10 +362,20 @@ public class StaffActionDescriptionsTests
             new TeamRosterChanged(team, [23, 24]), new TeamDisbanded(team, [25]), new UserMergeChanged(merge), new GamertagClaimChanged(claim),
             new StatFlagCleared(flag), new StatFlagDismissed(flag), new StatFlagReopened(flagWithoutPlayer), new SeasonEdited(Winter()),
             new PlayerJoinedTeam(team, 26, RosterJoin.AddedByStaff), new PlayerLeftTeam(team, 27, RosterLeave.Banned),
+            new TradeChanged(trade),
         ];
 
         var named = StaffActionDescriptions.UsersNamed(commit);
 
-        Assert.That(named, Is.EquivalentTo(new List<int> { 20, 21, 22, 23, 24, 25, 26, 27, 1, 2, 10, 11, 12 }));
+        Assert.That(named, Is.EquivalentTo(new List<int> { 20, 21, 22, 23, 24, 25, 26, 27, 31, 33, 1, 2, 10, 11, 12 }));
+
+        static Team TradingTeam(string name, int teamID, int captain, int player)
+        {
+            var trading = Team.Drafted(5, name, captain, 1);
+            trading.TeamID = teamID;
+            trading.SetCaptain(captain);
+            trading.Draft(player);
+            return trading;
+        }
     }
 }

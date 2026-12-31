@@ -74,6 +74,8 @@ the channel, so it uses the public view whoever asks (`ToolCaller.InPublic`, #43
 | `get_team_matches` | A team's matches and results |
 | `get_team_history` | A franchise's seasons, records and titles |
 | `get_team_vods` | Videos of a team's matches |
+| `list_season_trades` | A season's approved trades; its offers too, to the two teams' captains and staff |
+| `get_team_trades` | A team's trades, and for its captain the players to offer and ask for |
 | `get_player` | A player's profile and career stats |
 | `get_player_commendations` | A player's medals |
 | `get_player_history` | A player's teams by season |
@@ -113,7 +115,12 @@ done by someone (a schedule applied, a job paused) is the token's user name (`To
 | `list_pending_gamertag_claims` | Sysadmin | The claims waiting for a decision, of one kind or every kind, with the user approving each would merge it into |
 | `list_duplicate_users` | Sysadmin | Possible duplicate users, as the claims page lists them |
 | `list_user_merges` | Sysadmin | The merges of users, newest first, with their IDs |
+| `list_waiting_trades` | Commissioner, Sysadmin | The trades both captains agreed to, waiting for a decision |
 | `decide_reschedule` | Commissioner, Sysadmin | Approves or rejects a reschedule request |
+| `decide_trade` | Commissioner, Sysadmin | Approves a trade both captains agreed to, and both players change teams, or rejects it; not by someone who is part of it |
+| `offer_trade` | Player, Commissioner, Sysadmin | A team's captain offers one of their players for another team's |
+| `answer_trade` | Player, Commissioner, Sysadmin | The other captain accepts or declines it |
+| `withdraw_trade` | Player, Commissioner, Sysadmin | The offering captain takes it back, until it is decided |
 | `report_season_match_game` | Commissioner, Sysadmin | Reports a Halo game as one of a season match's games |
 | `forfeit_season_match` | Commissioner, Sysadmin | Home, away or both forfeit |
 | `undo_season_match_result` | Commissioner, Sysadmin | Undoes a match's result |
@@ -123,8 +130,8 @@ done by someone (a schedule applied, a job paused) is the token's user name (`To
 | `seed_season_bracket` | Commissioner, Sysadmin | Seeds the bracket by the standings |
 | `set_captains_locked` | Commissioner, Sysadmin | Locks or unlocks the draft's captains |
 | `publish_season_rules` | Commissioner, Sysadmin | Publishes a season's rules, or takes them back to a draft (they are written on the site) |
-| `add_player_to_roster` | Commissioner, Sysadmin | Puts a player on a team once its draft is over or its season has started, now or since an earlier time of the season; one who didn't sign up is added all the same, and the answer says so |
-| `remove_player_from_roster` | Commissioner, Sysadmin | Takes a player off a team, with why (quit, banned, removed), now or since an earlier time; their games for it still count for it |
+| `add_player_to_roster` | Commissioner, Sysadmin | Puts a player on a team once its draft is over or its season has started, now or since an earlier time of the season; one who didn't sign up is added all the same, and the answer says so; while the draft board still works this closes it for good, which the answer says |
+| `remove_player_from_roster` | Commissioner, Sysadmin | Takes a player off a team, with why (quit, banned, removed), now or since an earlier time; their games for it still count for it; while the draft board still works this closes it for good, which the answer says |
 | `change_team_captain` | Commissioner, Sysadmin | Makes another of a team's players its captain |
 | `get_player_signup` | Commissioner, Sysadmin | A player's signup for a season as staff see it, with every timeslot the season offers (a player with no signup gets none checked), and whether staff said they can't sign up again this season (`cannotSignUpAgain`, with `blockReason`); adding them back lifts it |
 | `add_season_signup` | Commissioner, Sysadmin | Adds a signup for a player with a gamertag, also after signups close; never for an imported season |

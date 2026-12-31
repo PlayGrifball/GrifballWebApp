@@ -51,8 +51,11 @@ public sealed class TeamStaffActions(StaffActionLog log)
     : IBeforeCommitHandler<TeamFormed>, IBeforeCommitHandler<TeamRenamed>, IBeforeCommitHandler<TeamCaptainChanged>,
         IBeforeCommitHandler<TeamRosterChanged>, IBeforeCommitHandler<TeamDisbanded>, IBeforeCommitHandler<PlayerDrafted>,
         IBeforeCommitHandler<PlayerUndrafted>, IBeforeCommitHandler<PickMoved>, IBeforeCommitHandler<PlayerJoinedTeam>,
-        IBeforeCommitHandler<PlayerLeftTeam>
+        IBeforeCommitHandler<PlayerLeftTeam>, IBeforeCommitHandler<TradeChanged>
 {
+    // Accepting, declining and withdrawing are a captain's; the decision is staff's
+    public Task Handle(TradeChanged domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken)
+        => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken, _ => domainEvent.Trade.Status is not (TradeStatus.Approved or TradeStatus.Rejected));
     public Task Handle(TeamFormed domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
     public Task Handle(TeamRenamed domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);
     public Task Handle(TeamCaptainChanged domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken) => log.Record(commit, StaffActionDescriptions.Of(domainEvent), cancellationToken);

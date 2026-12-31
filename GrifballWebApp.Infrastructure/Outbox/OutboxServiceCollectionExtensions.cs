@@ -6,6 +6,7 @@ using GrifballWebApp.Infrastructure.Blog;
 using GrifballWebApp.Infrastructure.Signups;
 using GrifballWebApp.Infrastructure.Matchmaking;
 using GrifballWebApp.Infrastructure.Teams;
+using GrifballWebApp.Infrastructure.Trades;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -29,6 +30,7 @@ public static class OutboxServiceCollectionExtensions
         services.AddHostedService<OutboxDispatcher>();
         // Matchmaking's are added by AddDiscordInfrastructure (AddMatchmakingOutboxHandlers).
         services.AddRescheduleOutboxHandlers();
+        services.AddTradeOutboxHandlers();
         services.AddEventsOutboxHandlers();
         services.AddDraftOutboxHandlers();
         services.AddBlogOutboxHandlers();

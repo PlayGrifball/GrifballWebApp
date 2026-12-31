@@ -8,8 +8,8 @@ using GrifballWebApp.Application.TeamStandings;
 
 namespace GrifballWebApp.Application.Live;
 
-/// <summary>A season's draft as its page shows it: what its three reads give (the teams, the player pool, the lock).</summary>
-public sealed record DraftLiveDto(int SeasonID, List<TeamResponseDto> Teams, List<PlayerDto> Pool, bool CaptainsLocked, bool DraftOver);
+/// <summary>A season's draft as its page shows it: what its reads give (the teams, the player pool, the lock, how it stands: whether unlocking it would reopen the draft).</summary>
+public sealed record DraftLiveDto(int SeasonID, List<TeamResponseDto> Teams, List<PlayerDto> Pool, bool CaptainsLocked, bool DraftOver, DraftEnd Ending);
 
 /// <summary>
 /// A season's page as it shows it: its summary (header, champions, awards), standings, scheduled and unscheduled matches
@@ -68,8 +68,7 @@ public class LiveSnapshots(TeamService teams, SeasonService seasons, TeamStandin
             return null;
         return kind switch
         {
-            LiveTopics.DraftKind => new DraftLiveDto(id, await teams.GetTeams(id, ct), await teams.GetPlayerPool(id, ct),
-                await teams.AreCaptainsLocked(id, ct), await teams.IsDraftOver(id, ct)),
+            LiveTopics.DraftKind => await Draft(id, ct),
             LiveTopics.SeasonKind => new SeasonLiveDto(id, await seasons.GetSeasonSummary(id, ct), await standings.GetTeamStandings(id, ct),
                 await planner.GetScheduledMatches(id, ct), await planner.GetUnscheduledMatches(id, ct),
                 await planner.GetSeasonCalendar(id, ct), await seasons.GetSeasonPlayerStats(id, null, ct)),
@@ -81,6 +80,14 @@ public class LiveSnapshots(TeamService teams, SeasonService seasons, TeamStandin
     }
 
     /// <summary>A team's page: the team, its matches, and its players' stats for its season (none once the team is gone).</summary>
+    /// <summary>The draft as it stands now: how it ends is worked out once, and whether it is over follows from that.</summary>
+    private async Task<DraftLiveDto> Draft(int seasonID, CancellationToken ct)
+    {
+        var ending = await teams.DraftEnding(seasonID, ct);
+        return new DraftLiveDto(seasonID, await teams.GetTeams(seasonID, ct), await teams.GetPlayerPool(seasonID, ct),
+            await teams.AreCaptainsLocked(seasonID, ct), ending is not DraftEnd.Running, ending);
+    }
+
     private async Task<TeamLiveDto> Team(int teamID, CancellationToken ct)
     {
         var team = await teamPages.GetAsync(teamID, ct);

@@ -171,17 +171,16 @@ public class Team : AuditableEntity
     /// <summary>The draft's picks: the players but the captain, in their draft rounds' order (<see cref="PicksOf"/> for queries).</summary>
     public IEnumerable<TeamPlayer> Picks => _teamPlayers.Where(p => !IsCaptainRow(p)).OrderBy(p => p.DraftRound);
 
-    /// <summary>The picks the draft board moves and numbers: not a player traded to the team or added by staff, who has no round.</summary>
-    private IEnumerable<TeamPlayer> BoardPicks => Picks.Where(p => !JoinedAfterTheDraft(p));
-
-    private static bool JoinedAfterTheDraft(TeamPlayer player) => player.JoinedBy is RosterJoin.Traded or RosterJoin.AddedByStaff;
+    /// <summary>The picks the draft board moves and numbers: not a player traded to the team or added by staff, nor the captain before a change of captain, who have no round.</summary>
+    private IEnumerable<TeamPlayer> BoardPicks => Picks.Where(p => p.DraftRound is not null);
 
     /// <summary>Why <paramref name="userID"/> isn't one of the board's picks.</summary>
     private TeamRosterResult NotAPick(int userID) => PlayerOf(userID) switch
     {
         null => TeamRosterResult.NotOnTeam,
         var player when IsCaptainRow(player) => TeamRosterResult.Captain,
-        _ => TeamRosterResult.JoinedAfterTheDraft,
+        var player when player.JoinedBy is RosterJoin.Traded or RosterJoin.AddedByStaff => TeamRosterResult.JoinedAfterTheDraft,
+        _ => TeamRosterResult.FormerCaptain,
     };
 
     /// <summary>Renames the team; refused, nothing changed, for a blank name or one longer than its column.</summary>
@@ -635,6 +634,8 @@ public enum TeamRosterResult
     BeforeTheyJoined,
     /// <summary>The player was traded to the team or added by staff: not a pick the draft board moves or takes back.</summary>
     JoinedAfterTheDraft,
+    /// <summary>The player has no draft round and joined with the draft (the team's captain before a change of captain): no pick either.</summary>
+    FormerCaptain,
     /// <summary>The player was on a team of the season at the time given.</summary>
     OnATeamThen,
 }

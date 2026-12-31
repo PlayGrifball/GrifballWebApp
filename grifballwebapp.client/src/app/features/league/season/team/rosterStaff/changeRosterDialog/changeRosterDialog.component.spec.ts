@@ -187,6 +187,7 @@ describe('ChangeRosterDialogComponent, while the draft still has players without
     await open(true);
 
     expect(el().querySelector('.cr-warning')!.textContent).toContain('closes the draft board for good');
+    expect(el().querySelector('.cr-warning')!.textContent).withContext('players may or may not be waiting').not.toContain('waiting');
   });
 
   it('says nothing of it once the draft is over', async () => {

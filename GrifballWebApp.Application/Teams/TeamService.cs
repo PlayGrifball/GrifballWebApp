@@ -42,7 +42,7 @@ public class TeamService
                 },
                 Players = team.Apply(Team.PicksOf)
                     // Those with no round of their own last, so the rounds shown are the picks' places
-                    .OrderBy(tp => tp.JoinedBy == RosterJoin.Traded || tp.JoinedBy == RosterJoin.AddedByStaff)
+                    .OrderBy(tp => tp.DraftRound == null || tp.JoinedBy == RosterJoin.Traded || tp.JoinedBy == RosterJoin.AddedByStaff)
                     .ThenBy(tp => tp.DraftRound)
                     .Select(tp => new PlayerDto()
                     {
@@ -164,6 +164,7 @@ public class TeamService
 
         // The captain leaves the roster (no captain then), and the team goes with them
         await _context.Teams.WithRoster().Where(t => t.TeamID == team.TeamID).LoadAsync(ct);
+        await Trades.TradeEnds.RemoveAsync(_context, t => t.TeamID == team.TeamID || t.OtherTeamID == team.TeamID, ct);
         team.RemovePlayer(dto.PersonID);
         await _context.SaveChangesAsync(ct);
         team.Disband();
@@ -187,6 +188,8 @@ public class TeamService
 
         // The pick goes, and the picks after it move up a round
         var result = team?.Undraft(dto.PersonID);
+        if (result is TeamRosterResult.FormerCaptain)
+            throw new TeamServiceException(FormerCaptain);
         if (result is TeamRosterResult.JoinedAfterTheDraft)
             throw new TeamServiceException(NotAPick);
         if (result is not TeamRosterResult.Done)
@@ -301,6 +304,8 @@ public class TeamService
             result = team?.MovePick(dto.PersonID, dto.RoundNumber) ?? TeamRosterResult.NotOnTeam;
         }
 
+        if (result is TeamRosterResult.FormerCaptain)
+            throw new TeamServiceException(FormerCaptain);
         if (result is TeamRosterResult.JoinedAfterTheDraft)
             throw new TeamServiceException(NotAPick);
         if (result is TeamRosterResult.RoundOutOfRange)
@@ -336,16 +341,30 @@ public class TeamService
     /// </summary>
     private async Task ThrowIfDraftOver(int seasonID, CancellationToken ct)
     {
-        if (await IsDraftOver(seasonID, ct))
-            throw new TeamServiceException(DraftOver);
+        var ending = await DraftEnding(seasonID, ct);
+        if (ending is not DraftEnd.Running)
+            throw new TeamServiceException(ending switch { DraftEnd.Reopenable => DraftOver, DraftEnd.Archive => DraftOverArchive, _ => DraftOverForGood });
     }
 
-    /// <summary>What the draft board says once the draft is over.</summary>
+    /// <summary>What the draft board says once the draft is over, when unlocking the captains would reopen it.</summary>
     public const string DraftOver = "The draft is over, so the draft board no longer changes teams. A commissioner adds a player, takes one off or changes the captain on the team's page (Change roster). To fix a pick, unlock the captains first: that works until a game is reported or a roster is changed there";
+
+    /// <summary>What the draft board says once the draft is over for good (a game is reported, a roster was changed, or the season is from the archive): unlocking the captains doesn't reopen it.</summary>
+    public const string DraftOverForGood = "The draft is over for good, so the draft board no longer changes teams. A commissioner adds a player, takes one off or changes the captain on the team's page (Change roster)";
 
     /// <summary>Whether the season's draft is over now: the draft board is closed and staff change rosters instead (<see cref="RosterRules.DraftIsOverAsync"/>).</summary>
     public Task<bool> IsDraftOver(int seasonID, CancellationToken ct = default)
         => RosterRules.DraftIsOverAsync(_context, seasonID, _time.GetUtcNow().UtcDateTime, ct);
+
+    /// <summary>How the season's draft stands (<see cref="RosterRules"/>): running, or over, and whether unlocking the captains would reopen it.</summary>
+    public Task<DraftEnd> DraftEnding(int seasonID, CancellationToken ct = default)
+        => RosterRules.DraftEndAsync(_context, seasonID, _time.GetUtcNow().UtcDateTime, ct);
+
+    /// <summary>What the draft board says of a season from the archive: staff can't change its rosters on the team's page either.</summary>
+    public const string DraftOverArchive = "This season is from the archive: its rosters are those of its sheets, so the draft board changes no team";
+
+    /// <summary>What the draft board says of the captain before a change of captain: no pick, so not the board's to move or take back.</summary>
+    public const string FormerCaptain = "That player was the team's captain before a change of captain: change the roster on the team's page (Change roster)";
 
     /// <summary>A person's name as the draft shows it (<see cref="GetTeams"/>, <see cref="UserNames.Pick"/>).</summary>
     private async Task<string> PersonName(int userID, CancellationToken ct)

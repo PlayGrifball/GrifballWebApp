@@ -40,6 +40,9 @@ export class SeasonTeamsComponent {
 
   readonly isHistorical = computed(() => this.summary()?.isHistorical ?? false);
 
+  /** The season's trades are on the site: not one from the archive. */
+  readonly hasTrades = computed(() => this.summary() !== null && !this.isHistorical());
+
   readonly isCaptainOfAnyTeam = computed(() => {
     const personID = this.accountService.personID();
     if (!personID) return false;

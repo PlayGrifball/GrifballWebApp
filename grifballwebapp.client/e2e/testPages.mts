@@ -12,7 +12,7 @@ export const SITE = `http://localhost:${process.env.E2E_PORT ?? 4300}`;
 // for signing in, which a signed-in user has no use for.
 export const PUBLIC = [
   '/', '/season/12', '/season/12?tab=schedule', '/season/12?tab=bracket', '/season/12/signups',
-  '/season/13/draft', '/season/12/draft', '/season/12/teams', '/season/12/team/1', '/season/12/playergrades', '/season/12/rules', '/season/13/rules', '/seasonmatch/31',
+  '/season/13/draft', '/season/12/draft', '/season/12/teams', '/season/12/trades', '/season/12/team/1', '/season/12/playergrades', '/season/12/rules', '/season/13/rules', '/seasonmatch/31',
   '/match/0f8fad5b-d9cb-469f-a165-70867728950e',
   // A Waypoint match the site has no record of (a link to it from elsewhere): its "not found"
   '/match/00000000-0000-0000-0000-000000000000',
@@ -28,7 +28,7 @@ export const VISITOR = ['/profile/117', '/login', '/login?method=password', '/re
 export const SIGNED_IN = [
   // For someone signed in (a visitor is sent to Login and back): filling in a season's signup, asking to reschedule a match
   '/season/13/signupForm', '/reschedule-request/31',
-  '/profile/999', '/seasonManager', '/seasonEdit/0', '/seasonEdit/12', '/seasonAvailability/12', '/seasonRulesEdit/12', '/seasonRulesEdit/13', '/commissioner-dashboard', '/audit-log', '/stat-flags', '/court-models', '/vod-review',
+  '/profile/999', '/seasonManager', '/seasonEdit/0', '/seasonEdit/12', '/seasonAvailability/12', '/seasonRulesEdit/12', '/seasonRulesEdit/13', '/commissioner-dashboard', '/audit-log', '/stat-flags', '/trades', '/court-models', '/vod-review',
   '/excel', '/excel/1xGrifballAutumnBrawl2026/Week%203', '/sysadmin', '/infiniteclient', '/usermanagement', '/usermanagement/createuser',
   '/usermanagement/edituser/2', '/usermanagement/mergeuser', '/usermanagement/mergeuser/2', '/usermanagement/mergeuser/2/3',
   '/usermanagement/claims', '/usermanagement/merges', '/usermanagement/pastgamertags', '/usermanagement/pastgamertags?xboxUserID=2535400000000117',
@@ -1061,6 +1061,17 @@ export const OVERLAYS: Overlay[] = [
       const dialog = page.getByRole('dialog');
       await expect(dialog).toContainText('Red Rampage');
       return dialog;
+    },
+  },
+  // A captain offers a trade from their team's page: the other teams' players to ask for
+  {
+    name: 'trade offer, the player to ask for', role: 'player', path: '/season/12/team/1', sheet: 'team',
+    setup: async page => {
+      await page.getByRole('combobox', { name: 'For', exact: true }).click();
+      const options = page.getByRole('listbox');
+      await expect(options).toContainText('Blue Bombers');
+      await expect(options).not.toContainText('Red Rampage');
+      return options;
     },
   },
   // The commissioner dashboard: its Overdue Matches tab (it opens on Pending Reschedules), processing a reschedule,

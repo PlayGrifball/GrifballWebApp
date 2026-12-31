@@ -501,6 +501,13 @@ public class DiscordTransportTests
         new object[] { "reschedule suggest", new[] { ("match", "Missing") } },
         new object[] { "reschedule pending", Array.Empty<(string, string)>() },
         new object[] { "reschedule decide", new[] { ("request", "1"), ("approve", "true") } },
+        new object[] { "trade offer", new[] { ("player", "Nobody"), ("for", "Nobody") } },
+        new object[] { "trade mine", Array.Empty<(string, string)>() },
+        new object[] { "trade list", Array.Empty<(string, string)>() },
+        new object[] { "trade pending", Array.Empty<(string, string)>() },
+        new object[] { "trade answer", new[] { ("trade", "1"), ("accept", "true") } },
+        new object[] { "trade withdraw", new[] { ("trade", "1") } },
+        new object[] { "trade decide", new[] { ("trade", "1"), ("approve", "true") } },
         new object[] { "admin dashboard", Array.Empty<(string, string)>() },
         new object[] { "admin overdue", Array.Empty<(string, string)>() },
         new object[] { "admin medals", Array.Empty<(string, string)>() },
@@ -549,6 +556,27 @@ public class DiscordTransportTests
         new object[] { "verify", Array.Empty<(string, string)>() },
     ];
 
+
+    [TestCase("player")]
+    [TestCase("for")]
+    public async Task TradeAutocomplete_ReachesItsProvider_WithNobodyForSomeoneWhoCaptainsNoTeam(string option)
+    {
+        var requests = await _host.SendAsync(DiscordInteractionJson.SubCommandAutocomplete("trade offer", option, "a", 6601));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(Routes(requests), Is.EqualTo(new[] { Callback }));
+            Assert.That(requests[0].Data.GetProperty("choices").GetArrayLength(), Is.Zero);
+        }
+    }
+
+    [Test]
+    public async Task TradeRejectionModal_ReachesItsHandler_WhichChecksTheCaller()
+    {
+        var requests = await _host.SendAsync(DiscordInteractionJson.ModalWith("trade_reject:424242", TextInputs(("notes", "Too late")), 6602));
+
+        Assert.That(requests[^1].Content, Is.EqualTo(DiscordCaller.NoGamertag));
+    }
 
     [TestCaseSource(nameof(Commands))]
     public async Task SlashCommand_ReachesItsHandler_AndDefersFirst(string path, (string Name, string Value)[] options)

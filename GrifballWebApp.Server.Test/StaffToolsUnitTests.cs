@@ -75,8 +75,10 @@ public class StaffToolsUnitTests : SqliteGrifballContextFixture
     private StaffTools Staff(ToolCaller caller)
     {
         var reschedules = new RescheduleService(Db, Substitute.For<IOutbox>());
-        return new(caller, new CommissionerDashboardService(reschedules, new EventOrganizerService(Db), new StaffStatFlagService(Db), new GrifballWebApp.Application.Commissioner.SeasonDashboardService(Db), new GrifballWebApp.Application.Audit.StaffActionService(Db)), Claims(), Seasons(), Visibility(), Recommendations(), _runs, _jobs, Duplicates(), AuditedMerges(), new GrifballWebApp.Application.Signups.SignupsService(Db, null, null, Substitute.For<GrifballWebApp.Application.Outbox.IOutbox>()));
+        return new(caller, new CommissionerDashboardService(reschedules, new EventOrganizerService(Db), new StaffStatFlagService(Db), new GrifballWebApp.Application.Commissioner.SeasonDashboardService(Db), new GrifballWebApp.Application.Audit.StaffActionService(Db), new GrifballWebApp.Application.Trades.TradeService(Db, Substitute.For<GrifballWebApp.Application.Database.IDatabaseLocks>())), Claims(), Seasons(), Visibility(), Recommendations(), _runs, _jobs, Duplicates(), AuditedMerges(), new GrifballWebApp.Application.Signups.SignupsService(Db, null, null, Substitute.For<GrifballWebApp.Application.Outbox.IOutbox>()), Trades());
     }
+
+    private GrifballWebApp.Application.Trades.TradeService Trades() => new(Db, Substitute.For<IDatabaseLocks>());
 
     private GamertagClaimService Claims() => new(Db, Substitute.For<IUserMergeService>(), null);
 
@@ -85,7 +87,7 @@ public class StaffToolsUnitTests : SqliteGrifballContextFixture
         new SeasonMatchService(Db, _dataPull, Substitute.For<IBracketService>(), new ChampionshipService(Db)),
         new MatchPlannerService(Db), _brackets,
         new TeamService(Db, Substitute.For<IDatabaseLocks>()), Recommendations(), _runs, new GrifballWebApp.Application.Signups.SignupsService(Db, null, null, Substitute.For<GrifballWebApp.Application.Outbox.IOutbox>()),
-        new GrifballWebApp.Application.Rules.SeasonRulesService(Db));
+        new GrifballWebApp.Application.Rules.SeasonRulesService(Db), Trades());
 
     private SysadminTools Sysadmins(ToolCaller caller) => new(caller, Claims(), _dataPull, new MatchDetailsService(Db), _jobs, _setGamertag, Db, _discordSetter, Duplicates(), _userMerges, AuditedMerges());
 
@@ -106,6 +108,8 @@ public class StaffToolsUnitTests : SqliteGrifballContextFixture
             await Assert.ThrowsAsync<ToolException>(() => Staff(Commissioner).ListPendingGamertagClaims()),
             await Assert.ThrowsAsync<ToolException>(() => Commissioners(Player).DecideReschedule(1, true)),
             await Assert.ThrowsAsync<ToolException>(() => Commissioners(Player).ForfeitSeasonMatch(match, "home")),
+            await Assert.ThrowsAsync<ToolException>(() => Commissioners(Player).DecideTrade(1, true)),
+            await Assert.ThrowsAsync<ToolException>(() => Staff(Player).ListWaitingTrades()),
             await Assert.ThrowsAsync<ToolException>(() => Sysadmins(Commissioner).RefreshMedals()),
             await Assert.ThrowsAsync<ToolException>(() => Commissioners(Player).AddSeasonSignup(5)),
             await Assert.ThrowsAsync<ToolException>(() => Commissioners(Player).ChangeSeasonSignup(5)),
@@ -146,13 +150,35 @@ public class StaffToolsUnitTests : SqliteGrifballContextFixture
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That((added, captain, removed), Is.EqualTo(("The player is on the team.", "The team has a new captain.", "The player is off the team.")));
+            Assert.That((added, captain, removed), Is.EqualTo(($"The player is on the team. {RosterService.ClosedTheBoard}", "The team has a new captain.", "The player is off the team.")), "Only the first change closed the running draft board");
             Assert.That(addedUnsigned, Is.EqualTo("The player is on the team. They hadn't signed up for this season."));
             Assert.That(noReason!.Message, Is.EqualTo("Say why: quit, banned or removed."));
             Assert.That(noTeam!.Message, Does.StartWith("There is no team 999999"));
             Assert.That(player!.Message, Does.StartWith("Only a"));
             Assert.That(await Db.Teams.SelectMany(t => t.FormerPlayers).OrderBy(p => p.LeftAt).Select(p => p.LeftBecause).ToListAsync(),
                 Is.EqualTo(new List<RosterLeave> { RosterLeave.QuitSeasonEarly, RosterLeave.Banned, RosterLeave.RemovedByStaff }));
+        }
+    }
+
+    [Test]
+    public async Task TheRemoveTool_SaysItClosedARunningDraftBoard_WhenItWasTheFirstChange_AndNoTeamHasNoBoard()
+    {
+        var season = Season.Seed(seasonName: "Running").WithDates(seasonStart: DateTime.UtcNow.AddDays(-5), seasonEnd: DateTime.UtcNow.AddDays(30), publicAt: DateTime.UtcNow.AddDays(-9));
+        Db.Seasons.Add(season);
+        await Db.SaveChangesAsync();
+        var team = await AddTeam(season, "Grifs");
+        var picked = await AddUser(601, "Picked");
+        (await Db.Teams.Include(t => t.TeamPlayers).SingleAsync(t => t.TeamID == team.TeamID)).Draft(picked.Id);
+        await Db.SaveChangesAsync();
+        var rosters = new RosterService(Db, new GrifballWebApp.Infrastructure.ContextDatabaseLocks(Db), TimeProvider.System);
+
+        var removed = await new RosterTools(Commissioner, Visibility(), rosters).RemovePlayerFromRoster(team.TeamID, picked.Id, "quit");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(removed, Is.EqualTo($"The player is off the team. {RosterService.ClosedTheBoard}"));
+            Assert.That(await rosters.DraftBoardIsOpenAsync(team.TeamID), Is.False, "Closed now");
+            Assert.That(await rosters.DraftBoardIsOpenAsync(999999), Is.False, "No team, no board");
         }
     }
 
@@ -363,6 +389,47 @@ public class StaffToolsUnitTests : SqliteGrifballContextFixture
         {
             Assert.That(answer, Is.EqualTo(reply));
             Assert.That((decided.Status, decided.ApprovedByUserID), Is.EqualTo((status, (int?)staffer.Id)));
+        }
+    }
+
+    [TestCase(true, "Approved: both players have changed teams.", TradeStatus.Approved)]
+    [TestCase(false, "Rejected.", TradeStatus.Rejected)]
+    public async Task ATrade_WaitsForStaff_AndIsDecided_AsTheCaller(bool approve, string reply, TradeStatus status)
+    {
+        var now = DateTime.UtcNow;
+        var season = Season.Seed(seasonName: "Running").WithDates(now.AddDays(-30), now.AddDays(-20), now.AddDays(-15), now.AddDays(-5), now.AddDays(30));
+        Db.Seasons.Add(season);
+        await Db.SaveChangesAsync();
+        async Task<(int Captain, int Player)> TradingTeam(string name, ulong ids)
+        {
+            var (captain, player) = ((await AddUser(ids, $"{name}Cap")).Id, (await AddUser(ids + 1, $"{name}Player")).Id);
+            var team = Team.Drafted(season.SeasonID, name, captain, 1);
+            team.Draft(player);
+            Db.Teams.Add(team);
+            await Db.SaveChangesAsync();
+            team.SetCaptain(captain);
+            await Db.SaveChangesAsync();
+            return (captain, player);
+        }
+        var reds = await TradingTeam("Reds", 601);
+        var blues = await TradingTeam("Blues", 611);
+        var staffer = new ToolCaller((await AddUser(621, "Staffer", SiteRoles.Commissioner)).Id, [SiteRoles.Commissioner]);
+        var id = await Trades().OfferAsync(season.SeasonID, new GrifballWebApp.Application.Trades.OfferTradeDto { PlayerUserID = reds.Player, OtherPlayerUserID = blues.Player }, reds.Captain);
+        var tooSoon = await Assert.ThrowsAsync<ToolException>(() => Commissioners(staffer).DecideTrade(id, approve));
+        await Trades().AnswerAsync(id, true, blues.Captain);
+
+        var waiting = await Staff(staffer).ListWaitingTrades();
+        var answer = await Commissioners(staffer).DecideTrade(id, approve, "Fine by me");
+
+        Db.ChangeTracker.Clear();
+        var decided = await Db.Trades.SingleAsync();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(tooSoon!.Message, Is.EqualTo(GrifballWebApp.Application.Trades.TradeService.NotAccepted));
+            Assert.That(waiting.Select(t => (t.TradeID, t.CanDecide)), Is.EqualTo(new List<(int, bool)> { (id, true) }));
+            Assert.That(answer, Is.EqualTo(reply));
+            Assert.That((decided.Status, decided.DecidedByUserID, decided.StaffNotes), Is.EqualTo((status, (int?)staffer.UserID, "Fine by me")));
+            Assert.That(await Staff(staffer).ListWaitingTrades(), Is.Empty);
         }
     }
 

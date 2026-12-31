@@ -89,6 +89,7 @@ public class GrifballContext :
     public virtual DbSet<MatchmakingPlayerStat> MatchmakingPlayerStats { get; set; }
     public virtual DbSet<MatchmakingLadderRank> MatchmakingLadderRanks { get; set; }
     public virtual DbSet<MatchReschedule> MatchReschedules { get; set; }
+    public virtual DbSet<Trade> Trades { get; set; }
     public virtual DbSet<PasswordResetLink> PasswordResetLinks { get; set; }
     public virtual DbSet<ScheduleRecommendation> ScheduleRecommendations { get; set; }
     public virtual DbSet<DataProtectionKey> DataProtectionKeys { get; set; }
@@ -255,6 +256,7 @@ public class GrifballContext :
         builder.ApplyConfiguration(new MatchedWinnerVoteConfiguration());
         builder.ApplyConfiguration(new MatchedKickVoteConfiguration());
         builder.ApplyConfiguration(new MatchRescheduleConfiguration());
+        builder.ApplyConfiguration(new TradeConfiguration());
         builder.ApplyConfiguration(new PasswordResetLinkConfiguration());
         builder.ApplyConfiguration(new ScheduleRecommendationConfiguration());
         builder.ApplyConfiguration(new ScheduleRecommendationMatchConfiguration());

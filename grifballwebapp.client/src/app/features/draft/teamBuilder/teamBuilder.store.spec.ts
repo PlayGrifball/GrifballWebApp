@@ -46,13 +46,14 @@ describe('TeamBuilderStore', () => {
     // No spread: a reload runs LIVE_RELOAD_MS after a change
     spyOn(Math, 'random').and.returnValue(0);
     api = jasmine.createSpyObj<TeamsService>('TeamsService', [
-      'getTeams', 'getPlayerPool', 'areCaptainsLocked', 'isDraftOver', 'lockCaptains', 'unlockCaptains', 'addCaptain', 'resortCaptain',
+      'getTeams', 'getPlayerPool', 'areCaptainsLocked', 'isDraftOver', 'getDraftEnding', 'lockCaptains', 'unlockCaptains', 'addCaptain', 'resortCaptain',
       'removeCaptain', 'addPlayerToTeam', 'movePlayerToTeam', 'removePlayerFromTeam',
     ]);
     api.getTeams.and.returnValue(of([team(1, 'Cap')]));
     api.getPlayerPool.and.returnValue(of([player(2, 'Pool')]));
     api.areCaptainsLocked.and.returnValue(of(false));
     api.isDraftOver.and.returnValue(of(false));
+    api.getDraftEnding.and.returnValue(of('Reopenable'));
     seasons = jasmine.createSpyObj<SeasonService>('SeasonService', ['getCurrentSeasonId']);
     snackBar = jasmine.createSpyObj<MatSnackBar>('MatSnackBar', ['open']);
     live = new FakeLive();
@@ -78,7 +79,7 @@ describe('TeamBuilderStore', () => {
   };
   /** Season 5's draft as the live hub pushes it. */
   const pushed = (overrides: Partial<DraftLiveDto> = {}): DraftLiveDto =>
-    ({ seasonID: 5, teams: [team(1, 'Cap'), team(3, 'New')], pool: [], captainsLocked: true, draftOver: false, ...overrides });
+    ({ seasonID: 5, teams: [team(1, 'Cap'), team(3, 'New')], pool: [], captainsLocked: true, draftOver: false, ending: 'Running', ...overrides });
   const push = (draft: DraftLiveDto) => live.send({ topic: 'draft:5', data: draft });
   /** Long enough for any reload a change could start. */
   const waitOut = () => jasmine.clock().tick(LIVE_RELOAD_MS + LIVE_SPREAD_MS);
@@ -104,6 +105,36 @@ describe('TeamBuilderStore', () => {
     expect(store.draftOver()).toBeFalse();
     push(pushed({ draftOver: true }));
     expect(store.draftOver()).toBeTrue();
+  });
+
+  it('knows how the draft ends once it is over: asked then, and pushed', () => {
+    api.isDraftOver.and.returnValue(of(true));
+    api.getDraftEnding.and.returnValue(of('Reopenable'));
+    store.show(5);
+    expect(api.getDraftEnding).toHaveBeenCalledWith({ seasonID: 5 });
+    expect(store.ending()).toBe('Reopenable');
+
+    TestBed.tick();
+    push(pushed({ draftOver: true, ending: 'ForGood' }));
+    expect(store.ending()).toBe('ForGood');
+    push(pushed({ draftOver: true, ending: 'Archive' }));
+    expect(store.ending()).toBe('Archive');
+  });
+
+  it('does not ask while the draft is on', () => {
+    store.show(5);
+    expect(api.getDraftEnding).not.toHaveBeenCalled();
+    expect(store.ending()).toBe('Running');
+  });
+
+  it('keeps "not known" apart from "closed for good" when the ending cannot be read, and shows the usual load error', () => {
+    api.isDraftOver.and.returnValue(of(true));
+    api.getDraftEnding.and.returnValue(throwError(() => new Error('down')));
+    store.show(5);
+
+    expect(store.ending()).toBeNull();
+    expect(store.draftOver()).withContext('the draft is over all the same').toBeTrue();
+    expect(snackBar.open).toHaveBeenCalledWith('Failed to load the draft', 'Close');
   });
 
   it('says the draft is not over, and not loaded, when it cannot be read', () => {

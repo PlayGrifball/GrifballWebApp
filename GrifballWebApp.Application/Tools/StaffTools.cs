@@ -8,6 +8,7 @@ using GrifballWebApp.Application.Profile;
 using GrifballWebApp.Application.Scheduler;
 using GrifballWebApp.Application.Seasons;
 using GrifballWebApp.Application.Signups;
+using GrifballWebApp.Application.Trades;
 using GrifballWebApp.Domain.Archive;
 
 namespace GrifballWebApp.Application.Tools;
@@ -33,11 +34,13 @@ public class StaffTools
     private readonly DuplicateSuggestionService _duplicates;
     private readonly UserMergeAuditService _merges;
     private readonly SignupsService _signups;
+    private readonly TradeService _trades;
 
     public StaffTools(ToolCaller caller, CommissionerDashboardService dashboard, GamertagClaimService claims, SeasonService seasons,
         SeasonVisibility visibility, ScheduleRecommendations recommendations, IScheduleRecommendationRuns runs, IJobControl jobs,
-        DuplicateSuggestionService duplicates, UserMergeAuditService merges, SignupsService signups)
+        DuplicateSuggestionService duplicates, UserMergeAuditService merges, SignupsService signups, TradeService trades)
     {
+        _trades = trades;
         _caller = caller;
         _dashboard = dashboard;
         _claims = claims;
@@ -77,6 +80,15 @@ public class StaffTools
         _caller.RequireRolesOf();
         var season = await StaffSeasons.SeasonOrDefault(_seasons, _visibility, _caller, seasonID, SeasonPurpose.Upcoming, ct);
         return StaffPlayerSignupDto.Of(await _signups.GetSignupForStaff(season, userID, 0, ct), await _signups.GetBlock(season, userID, ct));
+    }
+
+    [Description("The trades both captains agreed to, waiting for a commissioner or sysadmin in every season, the one waiting longest first: each one's ID "
+        + "(for decide_trade), the two teams and players, and why it can't happen any more if so. Commissioners and sysadmins.")]
+    [ToolRoles(SiteRoles.Commissioner, SiteRoles.Sysadmin)]
+    public async Task<List<TradeDto>> ListWaitingTrades(CancellationToken ct = default)
+    {
+        _caller.RequireRolesOf();
+        return await _trades.ListWaitingAsync(_caller.Me(), ct);
     }
 
     [Description("The possible duplicate users, as the claims page lists them: a placeholder (a gamertag from the archive) and another user (signed up, or a placeholder) "

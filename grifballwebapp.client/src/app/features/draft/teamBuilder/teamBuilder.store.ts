@@ -2,7 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import type { CaptainDto, CaptainPlacementDto, DraftLiveDto, RemoveCaptainDto, TeamResponseDto, TeamsPlayerDto } from '@api/models';
+import type { CaptainDto, CaptainPlacementDto, DraftEnd, DraftLiveDto, RemoveCaptainDto, TeamResponseDto, TeamsPlayerDto } from '@api/models';
 import { SeasonService } from '@api/services/season.service';
 import { TeamsService } from '@api/services/teams.service';
 import { liveData } from '@core/live/liveReload';
@@ -34,6 +34,8 @@ export class TeamBuilderStore {
   readonly captainLocked = signal(true);
   /** The draft is over (a game is reported, a roster was changed, or the captains are locked and everyone signed up is on a team): the board changes no team; staff change rosters on the team page. */
   readonly draftOver = signal(false);
+  /** Unlocking the captains would reopen the draft (it is over, with no game reported and no roster changed): staff are told to do it only then. */
+  readonly ending = signal<DraftEnd | null>(null);
   readonly teams = signal<TeamResponseDto[]>([]);
   readonly playerPool = signal<TeamsPlayerDto[]>([]);
   /**
@@ -85,7 +87,11 @@ export class TeamBuilderStore {
           teams: part(this.draft.getTeams({ seasonID })),
           pool: part(this.draft.getPlayerPool({ seasonID })),
           locked: part(this.draft.areCaptainsLocked({ seasonID })),
-          over: part(this.draft.isDraftOver({ seasonID })),
+          // How it ends (whether unlocking would reopen it) is asked only of a draft that is over
+          over: part(this.draft.isDraftOver({ seasonID }).pipe(
+            switchMap(over => over
+              ? this.draft.getDraftEnding({ seasonID }).pipe(catchError(() => of(null)), map(ending => ({ over, ending })))
+              : of({ over, ending: 'Running' as DraftEnd | null })))),
         }).pipe(whileCurrent(seasonID, this.shownSeasonID), map(snapshot => ({ ...snapshot, savesStarted, taken })));
       }),
       takeUntilDestroyed(),
@@ -109,9 +115,12 @@ export class TeamBuilderStore {
       }
       if (locked !== undefined)
         this.captainLocked.set(locked);
-      if (over !== undefined)
-        this.draftOver.set(over);
-      if (teams === undefined || pool === undefined || locked === undefined || over === undefined)
+      if (over !== undefined) {
+        this.draftOver.set(over.over);
+        this.ending.set(over.ending);
+      }
+      // A draft over whose ending could not be read is not "closed for good": the page says it could not load it
+      if (teams === undefined || pool === undefined || locked === undefined || over === undefined || over.ending === null)
         this.snackBarService.open('Failed to load the draft', 'Close');
     });
     this.destroyRef.onDestroy(() => this.destroyed = true);
@@ -131,6 +140,7 @@ export class TeamBuilderStore {
     this.state.set('loading');
     this.captainLocked.set(true);
     this.draftOver.set(false);
+    this.ending.set(null);
     if (seasonID === 0) {
       this.seasons.getCurrentSeasonId()
         .pipe(whileCurrent(seasonID, this.routeSeasonID))
@@ -180,6 +190,7 @@ export class TeamBuilderStore {
     this.state.set('loaded');
     this.captainLocked.set(draft.captainsLocked);
     this.draftOver.set(draft.draftOver);
+    this.ending.set(draft.ending);
     return true;
   }
 

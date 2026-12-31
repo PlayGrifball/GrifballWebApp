@@ -26,7 +26,7 @@ public partial class GrifChatUnitTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(GrifTools.MayChangeData(Commissioner), Is.True);
-            Assert.That(GrifTools.MayChangeData(Player), Is.False);
+            Assert.That(GrifTools.MayChangeData(Player), Is.False, "a captain's trades always ask");
             Assert.That(GrifTools.MayChangeData(ToolCaller.Anonymous), Is.False);
         }
     }

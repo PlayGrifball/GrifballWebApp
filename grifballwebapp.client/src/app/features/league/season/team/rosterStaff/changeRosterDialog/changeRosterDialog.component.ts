@@ -15,7 +15,7 @@ export interface ChangeRosterDialogData {
   teamName: string,
   /** When the season started, as the API sends it. */
   seasonStart: string,
-  /** The draft board still works (players are waiting to be picked): changing the roster here closes it for good. */
+  /** The draft board still works: changing the roster here closes it for good. */
   draftOpen: boolean,
   players: TeamPagePlayerDto[],
 }
