@@ -286,6 +286,10 @@ public sealed class DraftBidHandler(IDiscordRestClient discord, IOptions<Discord
         if (sold is not null)
             return (new DraftMessage($"**{name}**: {(sold.WinningBid is int price ? $"sold to {sold.TeamName} for {price}" : $"picked by {sold.TeamName}")}", []), State.Sold);
 
+        // Staff withdrew them: nothing to bid on
+        if (!await context.SeasonSignups.AnyAsync(SeasonSignup.Of(seasonId, userId), ct))
+            return (new DraftMessage($"**{name}**: signup withdrawn", [], []), State.NoBid);
+
         var draft = await context.BidDrafts.AsNoTracking().Include(d => d.Players.Where(p => p.UserID == userId)).FirstOrDefaultAsync(d => d.SeasonID == seasonId, ct);
         // None to press once the season is drafted in turns
         List<DraftButton> button = await context.Seasons.AnyAsync(s => s.SeasonID == seasonId && s.DraftType == DraftType.Bid, ct)

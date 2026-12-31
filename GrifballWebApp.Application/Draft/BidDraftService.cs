@@ -442,7 +442,8 @@ public class BidDraftService(IApplicationDbContext context, IDatabaseLocks locks
         if (await context.BidDraftBoardAsync(seasonID, ct) is not { CaptainsLocked: true } board
             || board.Draft.WonAt(Now) is not [var userID, ..])
             return null;
-        var sold = board.Draft.Sell(userID, board.Teams, Now);
+        // No one who isn't signed up is sold, however their bid came to stay
+        var sold = board.SignedUp.Contains(userID) && board.Draft.Sell(userID, board.Teams, Now);
         if (!sold)
             board.Draft.RemoveBid(userID);
         board.EndIfNoOneCanBid();

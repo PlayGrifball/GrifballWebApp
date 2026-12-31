@@ -213,7 +213,12 @@ public class BidDraft : RaisesDomainEvents
     }
 
     /// <summary><paramref name="userID"/> captains a team now: no value, and no bid on them.</summary>
-    public void MakeCaptain(int userID)
+    public void MakeCaptain(int userID) => TakeOut(userID);
+
+    /// <summary>Staff withdrew <paramref name="userID"/>'s signup: no value, and no bid on them, whose money and place are the team's again.</summary>
+    public void Withdraw(int userID) => TakeOut(userID);
+
+    private void TakeOut(int userID)
     {
         RemoveBid(userID);
         if (Player(userID) is { } player)

@@ -363,9 +363,25 @@ public class SignupsService
         else if (SignupWithdrawal.Record(season, userID, now, kept) is { } withdrawal)
             _context.SignupWithdrawals.Add(withdrawal);
         await _context.SaveChangesAsync(ct);
+        await TakeOutOfTheBidDraft(seasonID, userID, ct);
         var notice = await TellThePlayer(season, userID, changed: true, SignupNoticeText.Withdrawn(SeasonLabel(season), canSignUpAgain, kept), ct);
         await SaveAndCommit(notice, transaction, ct);
         return notice;
+    }
+
+    /// <summary>
+    /// A withdrawn player leaves a bid draft too (<see cref="BidDraft.Withdraw"/>), under the draft lock the withdrawal holds, and the bidding
+    /// ends if no one can bid on who is left. Asked once the signup is gone, so the players up no longer have them.
+    /// </summary>
+    private async Task TakeOutOfTheBidDraft(int seasonID, int userID, CancellationToken ct)
+    {
+        // A season drafted in turns has none, and one is not made for it here
+        if (!await _context.BidDrafts.AnyAsync(d => d.SeasonID == seasonID, ct)
+            || await _context.BidDraftBoardAsync(seasonID, ct) is not { } board)
+            return;
+        board.Draft.Withdraw(userID);
+        board.EndIfNoOneCanBid();
+        await _context.SaveChangesAsync(ct);
     }
 
     /// <summary>
