@@ -5,6 +5,7 @@ using GrifballWebApp.Application.Draft;
 using GrifballWebApp.Application.LateLeague;
 using GrifballWebApp.Application.Leaderboards;
 using GrifballWebApp.Application.Outbox;
+using GrifballWebApp.Application.Signups;
 using GrifballWebApp.Application.Stats;
 using GrifballWebApp.Application.Teams;
 using GrifballWebApp.Domain.League;
@@ -174,6 +175,23 @@ public class BidDraftPostsTests : SqliteContextFixture
                 "**Ace**: sold to CapA's Team for 120",
             }));
             Assert.That(_sent.Select(s => s.Message.Components!.Count()), Is.EqualTo(new List<int> { 1, 1, 0 }), "No Bid button once sold");
+        }
+    }
+
+    [Test]
+    public async Task AWithdrawnPlayersMessage_SaysSo_WithNoBidButton()
+    {
+        await Bid(_capA, _ace, 100);
+        await Tell(_ace);
+        await Send(_ace);
+        await new SignupsService(Context, _time, new ContextDatabaseLocks(Context)).WithdrawSignupByStaff(_season.SeasonID, _ace.Id, canSignUpAgain: true);
+        await Tell(_ace);
+        await Send(_ace);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((_sent[^1].MessageID, _sent[^1].Message.Content), Is.EqualTo(((ulong?)900, "**Ace**: signup withdrawn")));
+            Assert.That(_sent[^1].Message.Components!.Count(), Is.Zero);
         }
     }
 

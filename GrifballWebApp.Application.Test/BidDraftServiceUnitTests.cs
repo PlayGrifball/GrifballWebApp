@@ -4,6 +4,7 @@ using GrifballWebApp.Application.EventOrganizer;
 using GrifballWebApp.Application.Live;
 using GrifballWebApp.Application.Queries;
 using GrifballWebApp.Application.Seasons;
+using GrifballWebApp.Application.Signups;
 using GrifballWebApp.Application.Teams;
 using GrifballWebApp.Application.Test.TestDoubles;
 using GrifballWebApp.Domain.League;
@@ -638,6 +639,65 @@ internal sealed class BidDraftServiceUnitTests : ApplicationDbContextTests
             Assert.That(bid, Is.EqualTo("The bidding is over"));
             Assert.That(reopen, Is.EqualTo(TeamService.DraftOverForGood));
             Assert.That(left, Is.All.Null);
+        }
+    }
+
+    private Task Withdraw(int player)
+        => new SignupsService(Context, _time, _locks).WithdrawSignupByStaff(SeasonID, player, canSignUpAgain: true);
+
+    [Test]
+    public async Task AWithdrawnSignup_TakesItsBidAndValueAway_AndFreesTheMoneyAndThePlace()
+    {
+        await StartDraft(teamSize: 2, locked: false);
+        await Value(P1, 50);
+        await _teams.LockCaptains(SeasonID, @lock: true);
+        await Bid(CapA, P1, 100);
+
+        await Withdraw(P1);
+
+        var board = await Board();
+        var team = board.Teams.Single(t => t.CaptainID == CapA);
+        var left = await Context.BidDrafts.AsNoTracking().SelectMany(d => d.Players).Select(p => p.UserID).ToListAsync();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((team.BidsOut, team.Left, team.PlacesLeft), Is.EqualTo((0, 600, 1)));
+            Assert.That(left, Is.Empty);
+            Assert.That(board.Players.Select(p => p.PersonID), Is.EquivalentTo(new[] { P2, P3 }));
+            Assert.That(await Bid(CapA, P2, 10), Is.EqualTo("Team1 has the highest bid now: 10"));
+        }
+    }
+
+    [Test]
+    public async Task WithdrawingTheOnlyPlayerLeft_EndsTheBidding()
+    {
+        await StartDraft(teamSize: 4);
+        await Pick(CapA, P1);
+        await Pick(CapB, P2);
+        await Bid(CapA, P3, 10);
+
+        await Withdraw(P3);
+
+        Assert.That((await Board()).BiddingEnded, Is.True);
+    }
+
+    [Test]
+    public async Task ASale_IsRefused_OfAPlayerNotSignedUp()
+    {
+        await StartDraft();
+        await Bid(CapA, P1, 100);
+        Context.ChangeTracker.Clear();
+        Context.SeasonSignups.Remove(await Context.SeasonSignups.SingleAsync(s => s.SeasonID == SeasonID && s.UserID == P1));
+        await Context.SaveChangesAsync();
+        _time.Advance(TimeSpan.FromMinutes(5));
+
+        var sold = await _service.SellDueAsync();
+
+        var team = (await Board()).Teams.Single(t => t.CaptainID == CapA);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(sold, Is.Zero);
+            Assert.That((await _teams.GetTeams(SeasonID)).SelectMany(t => t.Players).Select(p => p.PersonID), Does.Not.Contain(P1));
+            Assert.That((team.BidsOut, team.Spent), Is.EqualTo((0, 0)));
         }
     }
 
