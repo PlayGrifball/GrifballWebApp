@@ -35,7 +35,7 @@ public class RosterTools(ToolCaller caller, SeasonVisibility visibility, RosterS
     };
 
     [Description("Puts a player on a team's roster once its draft is over or its season has started, as the team page does. Anyone with an account on no other team of the season: one who didn't sign up is added all the same, and the answer says so. Not for a free agent or a substitute: they play "
-        + "the matches they are needed for and are never on a roster. A trade is not this either. Commissioners and sysadmins.")]
+        + "the matches they are needed for and are never on a roster. A trade is not this either. While the draft board still works, this closes it for good, and the answer says so when it did. Commissioners and sysadmins.")]
     [ToolRoles(SiteRoles.Commissioner, SiteRoles.Sysadmin)]
     public async Task<string> AddPlayerToRoster(
         [Description("The team's ID.")] int teamID,
@@ -46,13 +46,18 @@ public class RosterTools(ToolCaller caller, SeasonVisibility visibility, RosterS
     {
         caller.RequireRolesOf();
         var team = await Team(teamID, ct);
-        return await Change(async () => await rosters.AddAsync(team, userID, joinedAt, ct)
-            ? "The player is on the team."
-            : $"The player is on the team. {RosterService.NotSignedUp}");
+        return await Change(async () =>
+        {
+            var open = await rosters.DraftBoardIsOpenAsync(team, ct);
+            var reply = await rosters.AddAsync(team, userID, joinedAt, ct)
+                ? "The player is on the team."
+                : $"The player is on the team. {RosterService.NotSignedUp}";
+            return open ? $"{reply} {RosterService.ClosedTheBoard}" : reply;
+        });
     }
 
     [Description("Takes a player off a team's roster once its draft is over or its season has started, as the team page does. Their games for the team still count for it. "
-        + "The captain can't be taken off: change the captain first (change_team_captain). Commissioners and sysadmins.")]
+        + "The captain can't be taken off: change the captain first (change_team_captain). While the draft board still works, this closes it for good, and the answer says so when it did. Commissioners and sysadmins.")]
     [ToolRoles(SiteRoles.Commissioner, SiteRoles.Sysadmin)]
     public async Task<string> RemovePlayerFromRoster(
         [Description("The team's ID.")] int teamID,
@@ -71,7 +76,12 @@ public class RosterTools(ToolCaller caller, SeasonVisibility visibility, RosterS
             _ => throw new ToolException("Say why: quit, banned or removed."),
         };
         var team = await Team(teamID, ct);
-        return await Change(Answer(() => rosters.RemoveAsync(team, userID, why, leftAt, ct), "The player is off the team."));
+        return await Change(async () =>
+        {
+            var open = await rosters.DraftBoardIsOpenAsync(team, ct);
+            await rosters.RemoveAsync(team, userID, why, leftAt, ct);
+            return open ? $"The player is off the team. {RosterService.ClosedTheBoard}" : "The player is off the team.";
+        });
     }
 
     [Description("Makes another of a team's players its captain once its draft is over or its season has started, as the team page does; the captain before stays on the team. "

@@ -523,6 +523,8 @@ export type { AreCaptainsLocked$Params as AreCaptainsLocked$Params } from './fn/
 export { areCaptainsLocked as areCaptainsLocked } from './fn/teams/are-captains-locked';
 export type { IsDraftOver$Params as IsDraftOver$Params } from './fn/teams/is-draft-over';
 export { isDraftOver as isDraftOver } from './fn/teams/is-draft-over';
+export type { GetDraftEnding$Params as GetDraftEnding$Params } from './fn/teams/get-draft-ending';
+export { getDraftEnding as getDraftEnding } from './fn/teams/get-draft-ending';
 export type { GetTeamStandings$Params as GetTeamStandings$Params } from './fn/team-standings/get-team-standings';
 export { getTeamStandings as getTeamStandings } from './fn/team-standings/get-team-standings';
 export type { GetStandingsRace$Params as GetStandingsRace$Params } from './fn/team-standings/get-standings-race';

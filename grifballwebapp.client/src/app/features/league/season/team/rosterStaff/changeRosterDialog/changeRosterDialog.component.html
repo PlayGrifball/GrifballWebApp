@@ -8,7 +8,7 @@
   </mat-radio-group>
 
   @if (data.draftOpen && action() !== 'captain') {
-  <p class="hud-muted cr-warning" role="note">Players are still waiting to be picked. Adding or taking off a player here closes the draft board for good: picks and moves are made here after that.</p>
+  <p class="hud-muted cr-warning" role="note">Adding or taking off a player here closes the draft board for good: picks and moves are made here after that.</p>
   }
 
   @if (action() === 'add') {

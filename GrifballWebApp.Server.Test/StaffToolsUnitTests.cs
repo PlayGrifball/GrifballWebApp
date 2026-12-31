@@ -144,13 +144,35 @@ public class StaffToolsUnitTests : SqliteGrifballContextFixture
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That((added, captain, removed), Is.EqualTo(("The player is on the team.", "The team has a new captain.", "The player is off the team.")));
+            Assert.That((added, captain, removed), Is.EqualTo(($"The player is on the team. {RosterService.ClosedTheBoard}", "The team has a new captain.", "The player is off the team.")), "Only the first change closed the running draft board");
             Assert.That(addedUnsigned, Is.EqualTo("The player is on the team. They hadn't signed up for this season."));
             Assert.That(noReason!.Message, Is.EqualTo("Say why: quit, banned or removed."));
             Assert.That(noTeam!.Message, Does.StartWith("There is no team 999999"));
             Assert.That(player!.Message, Does.StartWith("Only a"));
             Assert.That(await Db.Teams.SelectMany(t => t.FormerPlayers).OrderBy(p => p.LeftAt).Select(p => p.LeftBecause).ToListAsync(),
                 Is.EqualTo(new List<RosterLeave> { RosterLeave.QuitSeasonEarly, RosterLeave.Banned, RosterLeave.RemovedByStaff }));
+        }
+    }
+
+    [Test]
+    public async Task TheRemoveTool_SaysItClosedARunningDraftBoard_WhenItWasTheFirstChange_AndNoTeamHasNoBoard()
+    {
+        var season = Season.Seed(seasonName: "Running").WithDates(seasonStart: DateTime.UtcNow.AddDays(-5), seasonEnd: DateTime.UtcNow.AddDays(30), publicAt: DateTime.UtcNow.AddDays(-9));
+        Db.Seasons.Add(season);
+        await Db.SaveChangesAsync();
+        var team = await AddTeam(season, "Grifs");
+        var picked = await AddUser(601, "Picked");
+        (await Db.Teams.Include(t => t.TeamPlayers).SingleAsync(t => t.TeamID == team.TeamID)).Draft(picked.Id);
+        await Db.SaveChangesAsync();
+        var rosters = new RosterService(Db, new GrifballWebApp.Infrastructure.ContextDatabaseLocks(Db), TimeProvider.System);
+
+        var removed = await new RosterTools(Commissioner, Visibility(), rosters).RemovePlayerFromRoster(team.TeamID, picked.Id, "quit");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(removed, Is.EqualTo($"The player is off the team. {RosterService.ClosedTheBoard}"));
+            Assert.That(await rosters.DraftBoardIsOpenAsync(team.TeamID), Is.False, "Closed now");
+            Assert.That(await rosters.DraftBoardIsOpenAsync(999999), Is.False, "No team, no board");
         }
     }
 

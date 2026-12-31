@@ -1,3 +1,4 @@
+using GrifballWebApp.Application.Teams;
 using System.Diagnostics;
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Containers;
@@ -223,7 +224,7 @@ public class LiveRedisTests
         async Task<object?> SlowDraftBuild(NSubstitute.Core.CallInfo _)
         {
             await Task.Delay(TimeSpan.FromSeconds(3));
-            return new DraftLiveDto(1, [], [], false, false);
+            return new DraftLiveDto(1, [], [], false, false, DraftEnd.Running);
         }
         var snapshots = Substitute.For<LiveSnapshots>(null!, null!, null!, null!, null!, null!, null!, null!);
         snapshots.For(LiveTopics.Draft(1), Arg.Any<SeasonViewer>(), Arg.Any<CancellationToken>()).Returns(SlowDraftBuild);
