@@ -2,7 +2,6 @@ using System.Linq.Expressions;
 using GrifballWebApp.Application.Database;
 using GrifballWebApp.Domain.League;
 using Microsoft.EntityFrameworkCore;
-using System.Linq.Expressions;
 
 namespace GrifballWebApp.Application.Teams;
 
