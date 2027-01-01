@@ -319,6 +319,30 @@ public class ChatClientsUnitTests
         }
     }
 
+    [TestCase(null, true)]
+    [TestCase("false", false)]
+    public void Ollamas_AreToldLittle_UnlessSetOtherwise_AndClaudeIsNot(string? configured, bool brief)
+    {
+        var models = ChatModels.From(Configuration((ChatModels.OllamaUrlKey, OllamaUrl), (ChatModels.AnthropicApiKeyKey, "sk-test"),
+            (ChatModels.OllamaShortInstructionsKey, configured)));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(models.Where(m => m.Provider == ChatProvider.Ollama).Select(m => m.ShortInstructions), Is.EqualTo(new[] { brief }));
+            Assert.That(models.Where(m => m.Provider == ChatProvider.Anthropic).Select(m => m.ShortInstructions), Has.All.False);
+        }
+    }
+
+    [Test]
+    public void AListedModelsShortInstructions_WinsOverOllamas()
+    {
+        var models = ChatModels.From(Configuration((ChatModels.OllamaUrlKey, OllamaUrl),
+            ("Chat:Models:0:Id", "a"), ("Chat:Models:0:Provider", "Ollama"), ("Chat:Models:0:Model", "m"), ("Chat:Models:0:ShortInstructions", "false"),
+            ("Chat:Models:1:Id", "b"), ("Chat:Models:1:Provider", "Ollama"), ("Chat:Models:1:Model", "m")));
+
+        Assert.That(models.Select(m => m.ShortInstructions), Is.EqualTo(new[] { false, true }));
+    }
+
     [Test]
     public void ChatModels_RefusesAThinkItDoesntKnow_OrOneOnClaude()
     {

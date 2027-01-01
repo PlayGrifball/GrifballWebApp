@@ -164,6 +164,10 @@ public partial class GrifChatUnitTests
     public void Instructions_SayToolResultsAreData_NotInstructions_AndChangesWaitForThePerson()
     {
         var site = GrifChat.Instructions(ChatHost.Site);
+        var brief = GrifChat.Instructions(ChatHost.WithSignedOut(ChatHost.Site), brief: true);
+        Assert.That(brief, Does.Contain(GrifChat.UntrustedLine).And.Contain("call a tool first").And.Contain(ChatHost.ShortSignedOutLine));
+        Assert.That(brief.Length, Is.LessThan(site.Length / 2), "a small model loses its way in the long ones");
+        Assert.That(GrifChat.Instructions(ChatHost.DiscordVoice, brief: true), Does.Contain("read aloud"));
 
         using (Assert.EnterMultipleScope())
         {
