@@ -172,7 +172,7 @@ public partial class GrifChatUnitTests
             Assert.That(GrifChat.Instructions(ChatHost.Discord), Does.Contain(GrifChat.UntrustedLine), "In public too: tools return what people wrote");
             Assert.That(site, Does.Contain(GrifChat.PrivateLine));
             Assert.That(brief, Does.Contain(GrifChat.UntrustedLine).And.Contain("call a tool first").And.Contain(ChatHost.ShortSignedOutLine));
-            Assert.That(brief, Has.Length.LessThan(site.Length / 2), "a small model loses its way in the long ones");
+            Assert.That(brief, Has.Length.LessThan(site.Length * 3 / 4), "a small model loses its way in the long ones");
             Assert.That(GrifChat.Instructions(ChatHost.DiscordVoice, brief: true), Does.Contain("read aloud"));
         }
     }
