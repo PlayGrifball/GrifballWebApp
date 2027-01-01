@@ -76,7 +76,7 @@ public sealed class FakeRestRequestHandler : IRestRequestHandler
         if (FailWhenAttaching && body is not null && JsonDocument.Parse(body).RootElement.TryGetProperty("attachments", out var files) && files.GetArrayLength() > 0)
             return new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StringContent("""{"message":"Request entity too large","code":40005}""", Encoding.UTF8, "application/json") };
 
-        if (FailContent is not null && body is not null && JsonDocument.Parse(body).RootElement.TryGetProperty("content", out var refused) && refused.GetString() == FailContent)
+        if (FailContent is not null && body is not null && JsonElement.Parse(body).TryGetProperty("content", out var refused) && refused.GetString() == FailContent)
             return new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StringContent("""{"message":"Invalid Form Body","code":50035}""", Encoding.UTF8, "application/json") };
 
         if (NoContentForAll || request.Method == HttpMethod.Delete)

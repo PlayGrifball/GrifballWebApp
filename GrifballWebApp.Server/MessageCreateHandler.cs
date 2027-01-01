@@ -520,7 +520,7 @@ public class MessageCreateHandler(IDiscordRestClient discordClient, IConfigurati
         using var finished = new CancellationTokenSource();
         var waited = time.GetElapsedTime(started);
         var delay = Task.Delay(waited < StatusDelay ? StatusDelay - waited : TimeSpan.Zero, time, finished.Token);
-        var more = updates.WaitToReadAsync().AsTask();
+        var more = MoreAsync(updates);
         while (true)
         {
             // A piece already written goes first, though the wait ended before its reader was woken
@@ -533,7 +533,7 @@ public class MessageCreateHandler(IDiscordRestClient discordClient, IConfigurati
                 break;
             // The only reader: there is one to take
             updates.TryRead(out var update);
-            more = updates.WaitToReadAsync().AsTask();
+            more = MoreAsync(updates);
             if (update.Status is { } line)
                 status.Set(line);
             else
@@ -544,6 +544,9 @@ public class MessageCreateHandler(IDiscordRestClient discordClient, IConfigurati
         }
         await finished.CancelAsync();
     }
+
+    /// <summary>Whether <paramref name="updates"/> has more to read, as a task that can be waited on with another.</summary>
+    private static Task<bool> MoreAsync(ChannelReader<ReplyUpdate> updates) => updates.WaitToReadAsync().AsTask();
 
     /// <summary>Where a full message of <paramref name="text"/> (over 2000 characters) ends: at 2000, or before a picture address that would be cut in two.</summary>
     private static int CutAt(string text)
