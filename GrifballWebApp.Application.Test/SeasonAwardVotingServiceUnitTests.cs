@@ -265,7 +265,10 @@ internal sealed class SeasonAwardVotingServiceUnitTests : ApplicationDbContextTe
         await _service.ReopenAsync(1, Now.AddDays(1), true);
         var reopened = await _service.GetAsync(1);
         await _service.CastAsync(1, 1, ForPlayer("MVP", 3));
-        await _service.CloseAsync(1);
+        var byHand = await Assert.ThrowsAsync<SeasonRefusedException>(() => _service.CloseAsync(1));
+        Assert.That(byHand!.Message, Is.EqualTo("A reopened vote can't be closed by hand: it ends at its closing time, which must be at least a day away."));
+        _time.Advance(TimeSpan.FromDays(1));
+        await _service.CloseDueAsync();
         var waiting = (await awards.GetAsync(1)).Select(a => (a.Winners.Single().Name, a.IsPublished)).ToList();
         await awards.PublishAsync(1, ["MVP"]);
         var after = (await awards.GetAsync(1)).Select(a => (a.Winners.Single().Name, a.IsPublished)).ToList();

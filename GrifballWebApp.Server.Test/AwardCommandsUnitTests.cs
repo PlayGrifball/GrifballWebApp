@@ -402,6 +402,25 @@ public class AwardCommandsUnitTests : SqliteGrifballContextFixture
     }
 
     [Test]
+    public async Task AReopenedVote_IsNotClosedOrShortenedFromDiscord()
+    {
+        await OpenBothAwards();
+        await Awards().Close(Staff().Context, SeasonName, confirm: true);
+        await Awards().Reopen(Staff().Context, SeasonName, 24);
+
+        var unconfirmed = Staff();
+        await Awards().Close(unconfirmed.Context, SeasonName);
+        await Assert.ThrowsAsync<SeasonRefusedException>(() => Awards().Close(Staff().Context, SeasonName, confirm: true));
+        await Assert.ThrowsAsync<SeasonRefusedException>(() => Awards().Closing(Staff().Context, SeasonName, 2));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(Said(unconfirmed), Does.StartWith("A reopened vote can't be closed by hand").And.Not.Contain("confirm"));
+            Assert.That((await Voting().GetAsync(_season.SeasonID)).Stage, Is.EqualTo(AwardVotingStage.Open));
+        }
+    }
+
+    [Test]
     public async Task Close_WithoutConfirmation_ExplainsAndChangesNothing()
     {
         await OpenBothAwards();

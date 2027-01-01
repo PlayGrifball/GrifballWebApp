@@ -92,6 +92,7 @@ public class AwardToolsUnitTests : SqliteGrifballContextFixture
         var after = await Reading(Commissioner).GetSeasonAwardVoting(id);
         var suggestions = await Reading(Commissioner).SuggestSeasonAwards(id);
         var reopened = await Giving(Commissioner).ReopenAwardVoting(closes, seasonID: id);
+        var byHand = await Assert.CatchAsync(() => Giving(Commissioner).CloseAwardVoting(id));
 
         using (Assert.EnterMultipleScope())
         {
@@ -106,6 +107,7 @@ public class AwardToolsUnitTests : SqliteGrifballContextFixture
             Assert.That(after.Stage, Is.EqualTo(AwardVotingStage.Closed));
             Assert.That(suggestions, Is.Empty);
             Assert.That(reopened, Is.EqualTo("Voting is open again."));
+            Assert.That(byHand!.Message, Does.StartWith("A reopened vote can't be closed by hand"));
         }
     }
 

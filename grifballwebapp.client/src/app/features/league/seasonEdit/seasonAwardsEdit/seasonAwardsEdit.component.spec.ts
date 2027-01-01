@@ -232,6 +232,15 @@ describe('SeasonAwardsEditComponent', () => {
     expect(store.reopenVoting).not.toHaveBeenCalled();
   });
 
+  it('offers no way to close a reopened vote by hand, and says why', () => {
+    votes.set({ ...closed([]), stage: 'Open', closedAt: null, isCounted: false, isReopened: true });
+    fixture.detectChanges();
+
+    expect(text('Close voting now')).toBeUndefined();
+    expect(el().textContent).toContain('can\'t be closed by hand');
+    expect(text('Change the closing time')).toBeDefined();
+  });
+
   it('takes a missed award while reopened voting is open', () => {
     votes.set({ ...closed([]), stage: 'Open', closedAt: null, isCounted: false, isReopened: true });
     fixture.detectChanges();

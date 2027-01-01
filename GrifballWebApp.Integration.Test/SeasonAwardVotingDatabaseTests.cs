@@ -8,6 +8,7 @@ using GrifballWebApp.Domain.Players;
 using GrifballWebApp.Infrastructure;
 using GrifballWebApp.Infrastructure.Teams;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
 using GrifballWebApp.Application.Queries;
 
@@ -118,7 +119,7 @@ public class SeasonAwardVotingDatabaseTests
         await voting.GetAsync(_season.SeasonID);
         await new SeasonAwardService(other, new GrifballWebApp.Application.Stats.SeasonStatsService(other), new ContextDatabaseLocks(other)).PublishAsync(_season.SeasonID, null);
 
-        var refused = await Run(() => voting.ReopenAsync(_season.SeasonID, DateTime.UtcNow.AddDays(1), confirmAnnounced: false));
+        var refused = await Run(() => voting.ReopenAsync(_season.SeasonID, DateTime.UtcNow.AddDays(2), confirmAnnounced: false));
 
         using (Assert.EnterMultipleScope())
         {
@@ -136,10 +137,12 @@ public class SeasonAwardVotingDatabaseTests
         await voting.CloseAsync(_season.SeasonID);
         await awards.PublishAsync(_season.SeasonID, null);
 
-        await voting.ReopenAsync(_season.SeasonID, DateTime.UtcNow.AddDays(1), confirmAnnounced: true);
+        await voting.ReopenAsync(_season.SeasonID, DateTime.UtcNow.AddDays(2), confirmAnnounced: true);
         // Charlie's vote for Delta ties Alpha's for Bravo: Bravo is in both the announced award and the new one
         await voting.CastAsync(_season.SeasonID, _players[2].Id, new CastAwardVoteRequestDto { Award = "MVP", UserID = _players[3].Id });
-        await voting.CloseAsync(_season.SeasonID);
+        // A reopened vote ends at its closing time alone: the job's count, three days on
+        var later = new FakeTimeProvider(DateTimeOffset.UtcNow.AddDays(3));
+        await new SeasonAwardVotingService(staff, new ContextDatabaseLocks(staff), later).CloseDueAsync();
         var waiting = await Winners();
         await awards.PublishAsync(_season.SeasonID, null);
 

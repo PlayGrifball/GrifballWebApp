@@ -180,4 +180,8 @@ public enum AwardVotingResult
     NotClosed,
     /// <summary>Winners of the vote are announced: reopening must be confirmed.</summary>
     AlreadyAnnounced,
+    /// <summary>A reopened vote ends only at its closing time: staff can't close it by hand.</summary>
+    ReopenedRunsItsTime,
+    /// <summary>A reopened vote's closing time must be at least a day away.</summary>
+    ClosingTooSoon,
 }

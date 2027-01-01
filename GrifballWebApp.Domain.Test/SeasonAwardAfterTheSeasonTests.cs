@@ -135,9 +135,46 @@ public class SeasonAwardAfterTheSeasonTests
         Vote(1, 4, Later);
         Vote(2, 4, Later);
 
-        _season.CloseVoting(Later.AddHours(1), _roll);
+        _season.CloseVotingIfDue(Later.AddDays(1), _roll);
 
         Assert.That(Awards(), Is.EqualTo(new[] { ("MVP", "Delta", true) }));
+    }
+
+    [Test]
+    public void AReopenedVote_CannotBeClosedByHand_AndItsClosingTimeStaysAtLeastADayAway()
+    {
+        CountedVote();
+
+        var soon = _season.ReopenVoting(Later.AddHours(23), Later);
+        var reopened = _season.ReopenVoting(Later.AddDays(3), Later);
+        var closed = _season.CloseVoting(Later.AddDays(2), _roll);
+        var shortened = _season.ChangeVotingClose(Later.AddHours(2), Later.AddHours(1));
+        var nearlyOver = _season.ChangeVotingClose(Later.AddDays(2).AddHours(1), Later.AddDays(2));
+        var moved = _season.ChangeVotingClose(Later.AddDays(4), Later.AddDays(2));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((soon, reopened), Is.EqualTo((AwardVotingResult.ClosingTooSoon, AwardVotingResult.Done)));
+            Assert.That(closed, Is.EqualTo(AwardVotingResult.ReopenedRunsItsTime));
+            Assert.That((shortened, nearlyOver), Is.EqualTo((AwardVotingResult.ClosingTooSoon, AwardVotingResult.ClosingTooSoon)));
+            Assert.That(moved, Is.EqualTo(AwardVotingResult.Done));
+            Assert.That(_season.VotingStageAt(Later.AddDays(3)), Is.EqualTo(AwardVotingStage.Open));
+        }
+    }
+
+    [Test]
+    public void AReopenedVote_PastItsClosingTime_IsCounted_AlsoByStaff_AndReopensForAnotherDayAtLeast()
+    {
+        CountedVote();
+        _season.ReopenVoting(Later.AddDays(1), Later);
+
+        var counted = _season.CloseVoting(Later.AddDays(1), _roll);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(counted, Is.EqualTo(AwardVotingResult.Done));
+            Assert.That(_season.ReopenVoting(Later.AddDays(1).AddHours(5), Later.AddDays(1).AddHours(1)), Is.EqualTo(AwardVotingResult.ClosingTooSoon));
+        }
     }
 
     [Test]
@@ -150,7 +187,7 @@ public class SeasonAwardAfterTheSeasonTests
         var kept = _season.VoteOf(1, "MVP");
         Vote(1, 4, Later);
         Vote(2, 4, Later);
-        _season.CloseVoting(Later.AddHours(1), _roll);
+        _season.CloseVotingIfDue(Later.AddDays(1), _roll);
 
         using (Assert.EnterMultipleScope())
         {
@@ -168,7 +205,7 @@ public class SeasonAwardAfterTheSeasonTests
 
         var added = _season.SetUpVoting("Rookie", AwardCandidates.Player);
         Vote(1, 2, Later, "Rookie");
-        _season.CloseVoting(Later.AddHours(1), _roll);
+        _season.CloseVotingIfDue(Later.AddDays(1), _roll);
 
         using (Assert.EnterMultipleScope())
         {
@@ -187,7 +224,7 @@ public class SeasonAwardAfterTheSeasonTests
 
         _season.ReopenVoting(Later.AddDays(1), Later);
         Vote(1, 4, Later);
-        _season.CloseVoting(Later.AddHours(1), _roll);
+        _season.CloseVotingIfDue(Later.AddDays(1), _roll);
 
         Assert.That(Awards(), Is.EqualTo(new[] { ("MVP", "Alpha", true) }));
     }
@@ -204,7 +241,7 @@ public class SeasonAwardAfterTheSeasonTests
         var whileOpen = Awards();
         Vote(1, 4, Later);
         Vote(2, 4, Later);
-        _season.CloseVoting(Later.AddHours(1), _roll);
+        _season.CloseVotingIfDue(Later.AddDays(1), _roll);
         var counted = Awards();
         var published = _season.PublishAwards(Later.AddHours(2));
 
@@ -227,7 +264,7 @@ public class SeasonAwardAfterTheSeasonTests
         _season.PublishAwards(Later);
 
         _season.ReopenVoting(Later.AddDays(1), Later, announcedConfirmed: true);
-        _season.CloseVoting(Later.AddHours(1), _roll);
+        _season.CloseVotingIfDue(Later.AddDays(1), _roll);
 
         Assert.That(Awards(), Is.EqualTo(new[] { ("MVP", "Charlie", false) }));
     }
@@ -240,7 +277,7 @@ public class SeasonAwardAfterTheSeasonTests
         _season.ReopenVoting(Later.AddDays(1), Later, announcedConfirmed: true);
         Vote(1, 4, Later);
         Vote(2, 4, Later);
-        _season.CloseVoting(Later.AddHours(1), _roll);
+        _season.CloseVotingIfDue(Later.AddDays(1), _roll);
 
         var taken = _season.WithdrawAwards(["MVP"]);
         var afterTaking = Awards();
