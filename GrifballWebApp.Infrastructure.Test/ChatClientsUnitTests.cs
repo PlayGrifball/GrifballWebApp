@@ -28,6 +28,7 @@ public class ChatClientsUnitTests
     private static readonly string[] Commissioners = ["Commissioner"];
     private static readonly bool[] EveryToolByDefault = [true, true, true, false];
     private static readonly string[] OllamaModels = ["qwen3:4b", "qwen3:8b"];
+    private static readonly string[] ThinkByModel = ["true", "false"];
 
     private static IConfiguration Configuration(params (string Key, string? Value)[] values)
         => new ConfigurationBuilder().AddInMemoryCollection(values.Select(v => new KeyValuePair<string, string?>(v.Key, v.Value))).Build();
@@ -299,7 +300,7 @@ public class ChatClientsUnitTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(models.Select(m => m.Think), Is.EqualTo(new[] { "true", "false" }));
+            Assert.That(models.Select(m => m.Think), Is.EqualTo(ThinkByModel));
             Assert.That(request.GetProperty("think").GetBoolean(), Is.True);
         }
     }
