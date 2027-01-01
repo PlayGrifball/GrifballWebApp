@@ -51,7 +51,7 @@ describe('AwardVotingComponent', () => {
     expect(store.cast).not.toHaveBeenCalled();
     expect(radios().map(r => r.checked)).toEqual([true, false, false]);
 
-    const save = el().querySelector<HTMLButtonElement>('button[aria-label="Save your vote for MVP"]')!;
+    const save = el().querySelector<HTMLButtonElement>('button[aria-label="Save vote for MVP"]')!;
     save.click();
     expect((store.cast as jasmine.Spy).calls.allArgs()).toEqual([[open(true).awards[0], open(true).awards[0].options[0], jasmine.any(Function)]]);
   });
@@ -64,7 +64,7 @@ describe('AwardVotingComponent', () => {
 
     radios()[0].dispatchEvent(new Event('change'));
     fixture.detectChanges();
-    el().querySelector<HTMLButtonElement>('button[aria-label="Save your vote for MVP"]')!.click();
+    el().querySelector<HTMLButtonElement>('button[aria-label="Save vote for MVP"]')!.click();
     fixture.detectChanges();
 
     expect(radios().map(r => r.checked)).toEqual([false, true, false]);

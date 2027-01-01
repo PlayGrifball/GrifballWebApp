@@ -38,7 +38,7 @@
             }
           </ul>
           @if (v.canVote) {
-            <button type="button" class="hud-btn hud-btn--primary" [attr.aria-label]="'Save your vote for ' + award.name" [disabled]="!canSave(award) || saving() === award.name" (click)="save(award)">Save vote</button>
+            <button type="button" class="hud-btn hud-btn--primary" [attr.aria-label]="'Save vote for ' + award.name" [disabled]="!canSave(award) || saving() === award.name" (click)="save(award)">Save vote</button>
           }
         </fieldset>
       }

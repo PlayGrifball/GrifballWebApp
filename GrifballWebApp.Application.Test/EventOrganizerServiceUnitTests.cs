@@ -373,6 +373,79 @@ internal sealed class EventOrganizerServiceUnitTests : ApplicationDbContextTests
         }
     }
 
+    [Test]
+    public async Task UpsertSeason_CopyTeamsWhileAwardVotingIsOpen_IsRefused_AndTheTradesStay()
+    {
+        var (dto, season, _) = await CopyOverTeamsWithATrade();
+        season.SetUpVoting("MVP", AwardCandidates.Player);
+        season.OpenVoting(DateTime.UtcNow.AddDays(1), DateTime.UtcNow);
+        await Context.SaveChangesAsync();
+
+        var refused = await Assert.ThrowsAsync<SeasonRefusedException>(() => _service.UpsertSeason(dto));
+
+        Context.ChangeTracker.Clear();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(refused!.Message, Does.StartWith("Award voting is open"));
+            Assert.That(await Context.Trades.CountAsync(), Is.EqualTo(1));
+            Assert.That(await Context.Teams.CountAsync(t => t.SeasonID == dto.SeasonID), Is.EqualTo(2));
+        }
+    }
+
+    [Test]
+    public async Task UpsertSeason_CopyTeamsOnceTheVotesAreCounted_TakesTheVotesForTheTeamsWithTheTrades()
+    {
+        var (dto, season, reds) = await CopyOverTeamsWithATrade();
+        var roll = new VotingRoll(new Dictionary<int, VotingPlayer> { [1] = new("user1", reds) }, new Dictionary<int, Team> { [reds.TeamID] = reds });
+        season.SetUpVoting("Best Team", AwardCandidates.Team);
+        season.OpenVoting(DateTime.UtcNow.AddDays(1), DateTime.UtcNow);
+        season.CastVote(1, "Best Team", null, reds.TeamID, roll, DateTime.UtcNow);
+        season.CloseVoting(DateTime.UtcNow, roll);
+        await Context.SaveChangesAsync();
+        // Staff take the winner off, so no award names the team that goes
+        season.RemoveAward("Best Team");
+        await Context.SaveChangesAsync();
+
+        await _service.UpsertSeason(dto);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await Context.Set<SeasonAwardVote>().CountAsync(), Is.Zero);
+            Assert.That(await Context.Trades.AnyAsync(), Is.False);
+        }
+    }
+
+    /// <summary>A season with two teams and an open trade between them, and the edit that copies another season's team over them.</summary>
+    private async Task<(SeasonDto Dto, Season Target, Team Reds)> CopyOverTeamsWithATrade()
+    {
+        var sourceId = await _service.UpsertSeason(NewSeasonDto("Source"));
+        var targetId = await _service.UpsertSeason(NewSeasonDto("Target"));
+        foreach (var user in new[] { 1, 2, 3, 4 })
+            Context.Users.Add(Domain.Players.User.Seed(userName: $"user{user}", id: user));
+        async Task<Team> AddTeam(int seasonId, string name, int captain, int player)
+        {
+            var team = Team.Drafted(seasonId, name, captain, 1);
+            team.Draft(player);
+            Context.Teams.Add(team);
+            await Context.SaveChangesAsync();
+            team.SetCaptain(captain);
+            await Context.SaveChangesAsync();
+            return team;
+        }
+        await AddTeam(sourceId, "Reclaimers", 1, 2);
+        var reds = await AddTeam(targetId, "Reds", 1, 2);
+        var blues = await AddTeam(targetId, "Blues", 3, 4);
+        var target = await Context.Seasons.Include(s => s.Awards).Include(s => s.Ballots).ThenInclude(b => b.Votes).SingleAsync(s => s.SeasonID == targetId);
+        Context.Trades.Add(Trade.Offer(new TradeSeason(target, RostersOpen: true, ReachedPlayoffs: false, target.SeasonStart), reds, 2, blues, 4, 1).Trade!);
+        await Context.SaveChangesAsync();
+
+        var dto = NewSeasonDto("Target");
+        dto.SeasonID = targetId;
+        dto.CopyFromSeasonID = sourceId;
+        dto.CopyTeams = true;
+        return (dto, target, reds);
+    }
+
     private const string RulesText = """{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Test text"}]}]}""";
 
     [Test]

@@ -1,6 +1,7 @@
 using NSubstitute;
 using GrifballWebApp.Application.Database;
 using GrifballWebApp.Application.EventOrganizer;
+using GrifballWebApp.Application.Queries;
 using GrifballWebApp.Application.Seasons;
 using GrifballWebApp.Application.Test.TestDoubles;
 using GrifballWebApp.Domain.League;
@@ -154,6 +155,76 @@ internal sealed class SeasonAwardVotingServiceUnitTests : ApplicationDbContextTe
         {
             Assert.That(awards.Select(a => (a.Name, a.IsPublished, a.Winners.Single().Name)), Is.EqualTo(new[] { ("MVP", false, "Charlie"), ("Best Team", false, "Red") }));
             Assert.That((await _service.GetAsync(1)).Stage, Is.EqualTo(AwardVotingStage.Closed));
+        }
+    }
+
+    [Test]
+    public async Task ATradeWhileVotingIsOpen_KeepsBothPlayersVotes_AndTheWinnerCarriesTheNewTeam()
+    {
+        await OpenAsync();
+        await _service.CastAsync(1, 1, ForPlayer("MVP", 3));
+        await _service.CastAsync(1, 2, ForPlayer("MVP", 3));
+        await _service.CastAsync(1, 3, ForPlayer("MVP", 1));
+
+        // Bravo (Red) for Charlie (Blue), as a trade moves them
+        var teams = await Context.Teams.WithRoster().Where(t => t.SeasonID == 1).OrderBy(t => t.TeamID).ToListAsync();
+        teams[0].Leave(2, RosterLeave.Traded, Now);
+        teams[1].Leave(3, RosterLeave.Traded, Now);
+        teams[0].Join(3, RosterJoin.Traded, Now);
+        teams[1].Join(2, RosterJoin.Traded, Now);
+        await Context.SaveChangesAsync();
+
+        var mine = await _service.GetMineAsync(1, 2);
+        await _service.CloseAsync(1);
+
+        var award = await Context.Seasons.SelectMany(s => s.Awards).SingleAsync();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((mine.CanVote, mine.Awards[0].MyUserID), Is.EqualTo((true, (int?)3)), "The traded player still votes, and keeps their choice");
+            Assert.That(mine.Awards[0].Options.Single(o => o.UserID == 3).TeamName, Is.EqualTo("Red"));
+            Assert.That((award.UserID, award.TeamID), Is.EqualTo(((int?)3, (int?)10)), "Both votes for Charlie count, and the award carries their new team");
+        }
+    }
+
+    [Test]
+    public async Task TheJob_ReportsASeasonItCouldNotCount_AfterCountingTheOthers()
+    {
+        Context.Seasons.Add(Season.Seed(seasonName: "Stuck", seasonID: 2));
+        await Context.SaveChangesAsync();
+        foreach (var season in new[] { 1, 2 })
+        {
+            await _service.SetUpAsync(season, new SetUpAwardVoteRequestDto { Name = "MVP", Candidates = AwardCandidates.Player });
+            await _service.OpenAsync(season, Now.AddDays(1));
+        }
+        _locks.LockSeasonRowAsync(2, Arg.Any<CancellationToken>()).Returns(Task.FromException(new InvalidOperationException("locked out")));
+        _time.Advance(TimeSpan.FromDays(2));
+
+        var failed = await Assert.ThrowsAsync<AggregateException>(() => _service.CloseDueAsync());
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(failed!.InnerExceptions.Single().Message, Is.EqualTo("Season 2's award voting could not be counted"));
+            Assert.That((await _service.GetAsync(1)).IsCounted, Is.True);
+        }
+    }
+
+    [Test]
+    public async Task ARefusedVoteAndSetUp_SayWhy()
+    {
+        async Task<string> Why(Func<Task> act) => (await Assert.ThrowsAsync<SeasonRefusedException>(() => act()))!.Message;
+        Context.Seasons.Add(Season.Imported("src/1", "Archive", League.DefaultLeagueID, 6, "", "https://x", SeasonFormat.LeagueSeason));
+        await Context.SaveChangesAsync();
+        var imported = await Context.Seasons.Where(s => s.SeasonName == "Archive").Select(s => s.SeasonID).SingleAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await Why(() => _service.CastAsync(1, 1, ForPlayer("MVP", 2))), Is.EqualTo("Voting on awards hasn't opened."));
+            Assert.That(await Why(() => _service.SetUpAsync(1, new SetUpAwardVoteRequestDto { Name = " " })), Is.EqualTo("An award needs a name."));
+            Assert.That(await Why(() => _service.OpenAsync(1, Now.AddDays(1))), Is.EqualTo("Set up an award to vote on first."));
+            Assert.That(await Why(() => _service.SetUpAsync(imported, new SetUpAwardVoteRequestDto { Name = "MVP" })), Is.EqualTo("A season imported from the archive has no award voting."));
+            await _service.SetUpAsync(1, new SetUpAwardVoteRequestDto { Name = "MVP" });
+            await _service.OpenAsync(1, Now.AddDays(1));
+            Assert.That(await Why(() => _service.CastAsync(1, 1, ForPlayer("Rookie", 2))), Is.EqualTo("There is no award called Rookie to vote on."));
         }
     }
 

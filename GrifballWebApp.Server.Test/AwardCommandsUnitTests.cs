@@ -278,6 +278,103 @@ public class AwardCommandsUnitTests : SqliteGrifballContextFixture
     }
 
     [Test]
+    public async Task TheCandidateAutocomplete_ListsTheAwardsOwnChoices_ForTheCallersBallot()
+    {
+        await OpenBothAwards();
+        var autocomplete = new AwardCandidateAutocomplete(Voting(), Lookups(), new DiscordCaller(Db));
+
+        var players = await autocomplete.Choices(1, "mvp", SeasonName, null);
+        var typed = await autocomplete.Choices(1, "MVP", SeasonName, " bra ");
+        var teams = await autocomplete.Choices(1, "Best Team", SeasonName, "");
+        var noAward = await autocomplete.Choices(1, null, SeasonName, "");
+        var unknownAward = await autocomplete.Choices(1, "Rookie", SeasonName, "");
+        var unknownSeason = await autocomplete.Choices(1, "MVP", "No such season", "");
+        var stranger = await autocomplete.Choices(999, "MVP", SeasonName, "");
+
+        var bravo = await Db.Users.AsNoTracking().Where(u => u.DiscordUserID == 2).Select(u => u.Id).SingleAsync();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(players.Select(c => c.Name), Is.EqualTo(new List<string> { "Alpha (Red)", "Bravo (Blue)" }));
+            Assert.That(typed.Select(c => c.StringValue), Is.EqualTo(new List<string> { $"user:{bravo}" }));
+            Assert.That(teams.Select(c => (c.Name, c.StringValue)), Is.EqualTo(new List<(string, string?)> { ("Blue", $"team:{_blue.TeamID}"), ("Red", $"team:{_red.TeamID}") }));
+            Assert.That(new[] { noAward.Count, unknownAward.Count, unknownSeason.Count, stranger.Count }, Is.All.Zero);
+        }
+    }
+
+    [Test]
+    public void AChoice_IsThePickedId_OfTheAwardsKind_ElseTheOneNameThatFits()
+    {
+        var players = new MyAwardBallotDto
+        {
+            Name = "MVP",
+            Candidates = AwardCandidates.Player,
+            Options = [new() { UserID = 1, TeamID = 10, Name = "Ann" }, new() { UserID = 2, TeamID = 10, Name = "Annie" }, new() { UserID = 3, TeamID = 11, Name = "Twin" }, new() { UserID = 4, TeamID = 11, Name = "Twin" }],
+        };
+        var teams = new MyAwardBallotDto { Name = "Best Team", Candidates = AwardCandidates.Team, Options = [new() { TeamID = 10, Name = "Red" }] };
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(VoteCommandsHandler.Choice(players, "user:2")!.Name, Is.EqualTo("Annie"));
+            Assert.That(VoteCommandsHandler.Choice(players, "id:1")!.Name, Is.EqualTo("Ann"));
+            Assert.That(VoteCommandsHandler.Choice(players, " ann ")!.UserID, Is.EqualTo(1), "The exact name, though it is part of another");
+            Assert.That(VoteCommandsHandler.Choice(players, "nni")!.UserID, Is.EqualTo(2));
+            Assert.That(VoteCommandsHandler.Choice(players, "An"), Is.Null, "Two have it in their name");
+            Assert.That(VoteCommandsHandler.Choice(players, "Twin"), Is.Null, "Two are called it");
+            Assert.That(VoteCommandsHandler.Choice(players, "team:10"), Is.Null);
+            Assert.That(VoteCommandsHandler.Choice(teams, "team:10")!.Name, Is.EqualTo("Red"));
+            Assert.That(VoteCommandsHandler.Choice(teams, "user:1"), Is.Null);
+            Assert.That(VoteCommandsHandler.Choice(teams, "id:10"), Is.Null);
+        }
+    }
+
+    [Test]
+    public async Task EveryStaffCommand_IsRefusedToAPlayer_AndChangesNothing()
+    {
+        await OpenBothAwards();
+        var commands = new Func<CommandContextRecorder, Task>[]
+        {
+            d => Awards().List(d.Context, SeasonName),
+            d => Awards().Give(d.Context, SeasonName, "Rookie", "Alpha", null),
+            d => Awards().Remove(d.Context, SeasonName, "Rookie"),
+            d => Awards().Publish(d.Context, SeasonName, null),
+            d => Awards().Withdraw(d.Context, SeasonName, null),
+            d => Awards().BallotRemove(d.Context, SeasonName, "MVP"),
+            d => Awards().Open(d.Context, SeasonName, 1),
+            d => Awards().Closing(d.Context, SeasonName, 1),
+            d => Awards().Close(d.Context, SeasonName, confirm: true),
+        };
+
+        foreach (var command in commands)
+            await command(Player(1));
+
+        var state = await Voting().GetAsync(_season.SeasonID);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((state.Stage, state.Awards.Count), Is.EqualTo((AwardVotingStage.Open, 2)));
+            Assert.That(await Db.Seasons.SelectMany(s => s.Awards).CountAsync(), Is.Zero);
+        }
+    }
+
+    [Test]
+    public async Task Give_TakesATeamByPartOfItsName_AndPublishesOneByName()
+    {
+        var give = Staff();
+        await Awards().Give(give.Context, SeasonName, "Best Team", "Blu", null);
+        var publish = Staff();
+        await Awards().Publish(publish.Context, SeasonName, "Best Team");
+        await Voting().SetUpAsync(_season.SeasonID, new SetUpAwardVoteRequestDto { Name = "Fan Team", Candidates = AwardCandidates.Team });
+        var list = Staff();
+        await Awards().List(list.Context, SeasonName);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(Said(give), Does.Contain("Winners: Blue"));
+            Assert.That(Said(publish), Is.EqualTo("Published: Best Team."));
+            Assert.That(list.Embed().Description, Does.Contain("Fan Team (team)"));
+        }
+    }
+
+    [Test]
     public async Task Close_WithoutConfirmation_ExplainsAndChangesNothing()
     {
         await OpenBothAwards();

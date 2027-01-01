@@ -160,6 +160,33 @@ describe('SeasonAwardsEditComponent', () => {
     expect(store.setUpVote).toHaveBeenCalledWith('Best Duo', 'Team', jasmine.any(Function));
   });
 
+  it('puts no nameless award to the vote, takes one off by name, and counts voting nobody has counted', () => {
+    const component = fixture.componentInstance;
+    component.voteName.setValue('');
+    component.setUpVote(new Event('submit'));
+    expect(store.setUpVote).not.toHaveBeenCalled();
+
+    component.removeVote('Rookie');
+    expect(store.removeVote).toHaveBeenCalledWith('Rookie');
+    component.countVoting();
+    expect(store.closeVoting).toHaveBeenCalledTimes(1);
+  });
+
+  it('sets a winner\'s value, offers a team once, and saves nothing without a name', () => {
+    const component = fixture.componentInstance;
+    component.newAward();
+    component.addTeam(3);
+    component.addTeam(3);
+    component.addTeam(99);
+    component.setValue(0, ' 12 ');
+    component.save(new Event('submit'));
+    expect(store.give).not.toHaveBeenCalled();
+
+    component.name.setValue('Best Team');
+    component.save(new Event('submit'));
+    expect(store.give).toHaveBeenCalledWith({ name: 'Best Team', winners: [{ userID: null, teamID: 3, value: '12' }] }, jasmine.any(Function));
+  });
+
   it('swaps two places of a list, and leaves it as it is for one outside it', () => {
     expect(swap([1, 2, 3], 0, 1)).toEqual([2, 1, 3]);
     expect(swap([1, 2, 3], 2, 3)).toEqual([1, 2, 3]);

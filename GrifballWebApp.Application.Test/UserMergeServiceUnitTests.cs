@@ -400,6 +400,31 @@ internal sealed class UserMergeServiceUnitTests : ApplicationDbContextTests
     }
 
     [Test]
+    public async Task Merge_LocksTheBidDraftsAndTheVotingSeasons_InOneOrder()
+    {
+        var (to, from) = await TwoUsers();
+        // The season with the vote comes before the bid draft's, so locking one kind after the other would take them out of order
+        var voting = Season.Seed(seasonName: "Voting").WithDates(seasonStart: DateTime.UtcNow, seasonEnd: DateTime.UtcNow.AddDays(30));
+        Context.Seasons.Add(voting);
+        await Context.SaveChangesAsync();
+        voting.SetUpVoting("MVP", AwardCandidates.Player);
+        await Context.SaveChangesAsync();
+        var (bids, _) = await BidSeason(await Another("rival"));
+        Context.SeasonSignups.Add(SeasonSignup.Seed(bids.SeasonID, from.Id, timestamp: DateTime.UtcNow));
+        await Context.SaveChangesAsync();
+        var locks = Substitute.For<GrifballWebApp.Application.Database.IDatabaseLocks>();
+
+        await new UserMergeService(Context, Substitute.For<ICurrentUserService>(), locks: locks).Merge(to.Id, from.Id);
+
+        Received.InOrder(() =>
+        {
+            locks.LockSeasonRowAsync(voting.SeasonID, Arg.Any<CancellationToken>());
+            locks.LockSeasonRowAsync(bids.SeasonID, Arg.Any<CancellationToken>());
+        });
+        await locks.Received(2).LockSeasonRowAsync(Arg.Any<int>(), Arg.Any<CancellationToken>());
+    }
+
+    [Test]
     public async Task Merge_OfAPlayerWithABidIntoOneBoughtByTheSameTeam_TakesTheBidAway()
     {
         var (to, from) = await TwoUsers();

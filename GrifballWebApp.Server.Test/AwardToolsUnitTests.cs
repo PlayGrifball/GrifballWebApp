@@ -53,6 +53,7 @@ public class AwardToolsUnitTests : SqliteGrifballContextFixture
 
         var given = await Giving(Commissioner).GiveSeasonAward("MVP", [new SeasonAwardWinnerRequestDto { UserID = user.Id }], season.SeasonID);
         var drafts = await Reading(Commissioner).GetSeasonAwards(season.SeasonID);
+        var changed = await Giving(Commissioner).ChangeSeasonAward("MVP", "MVP", [new SeasonAwardWinnerRequestDto { UserID = user.Id, Value = "3" }], season.SeasonID);
         var published = await Giving(Commissioner).PublishSeasonAwards(null, season.SeasonID);
         var nothing = await Giving(Commissioner).PublishSeasonAwards(null, season.SeasonID);
         var back = await Giving(Commissioner).WithdrawSeasonAwards(["MVP"], season.SeasonID);
@@ -62,6 +63,7 @@ public class AwardToolsUnitTests : SqliteGrifballContextFixture
         {
             Assert.That(given, Does.Contain("MVP").And.Contain("draft"));
             Assert.That(drafts.Select(a => (a.Name, a.IsPublished)), Is.EqualTo(new[] { ("MVP", false) }));
+            Assert.That(changed, Is.EqualTo("The award MVP is changed."));
             Assert.That(published, Is.EqualTo("Published: MVP."));
             Assert.That(nothing, Is.EqualTo("No draft was left to publish."));
             Assert.That(back, Is.EqualTo("Back to drafts: MVP."));

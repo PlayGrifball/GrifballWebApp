@@ -119,15 +119,17 @@ public class AwardCandidateAutocomplete(SeasonAwardVotingService voting, Command
 
     public async ValueTask<IEnumerable<ApplicationCommandOptionChoiceProperties>?> GetChoicesAsync(ApplicationCommandInteractionDataOption option,
         AutocompleteInteractionContext context)
+        => await Choices(context.User.Id, Find(context.Interaction.Data.Options, "award")?.Value, Find(context.Interaction.Data.Options, "season")?.Value, option.Value);
+
+    /// <summary>The choices of <paramref name="award"/> on the ballot of the Discord user's season, those with <paramref name="typed"/> in their name; none for no award, account or season.</summary>
+    public async Task<List<ApplicationCommandOptionChoiceProperties>> Choices(ulong discordUserID, string? award, string? season, string? typed)
     {
-        var award = Find(context.Interaction.Data.Options, "award")?.Value;
-        if (award is null || (await caller.AsToolCaller(context.User.Id)).UserID is not int userID
-            || await lookups.Season(Find(context.Interaction.Data.Options, "season")?.Value) is not int seasonID)
+        if (award is null || (await caller.AsToolCaller(discordUserID)).UserID is not int userID || await lookups.Season(season) is not int seasonID)
             return [];
         var ballot = (await voting.GetMineAsync(seasonID, userID)).Awards.Find(a => string.Equals(a.Name, award.Trim(), StringComparison.OrdinalIgnoreCase));
         if (ballot is null)
             return [];
-        var text = (option.Value ?? "").Trim();
+        var text = (typed ?? "").Trim();
         return ballot.Options.Where(o => text.Length == 0 || o.Name.Contains(text, StringComparison.OrdinalIgnoreCase)).Take(MostChoices)
             .Select(o => new ApplicationCommandOptionChoiceProperties(CommandLookups.ChoiceName(o.TeamName is null || ballot.Candidates is AwardCandidates.Team ? o.Name : $"{o.Name} ({o.TeamName})"),
                 ballot.Candidates is AwardCandidates.Player ? $"user:{o.UserID}" : $"team:{o.TeamID}")).ToList();

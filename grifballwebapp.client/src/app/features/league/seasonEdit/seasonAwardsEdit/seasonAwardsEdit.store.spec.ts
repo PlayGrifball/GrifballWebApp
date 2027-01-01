@@ -123,6 +123,25 @@ describe('SeasonAwardsEditStore', () => {
     expect(store.candidates()).toEqual([]);
   });
 
+  it('offers nobody when the search fails', () => {
+    store.find('plasma');
+    http.expectOne(r => r.url.startsWith('/api/search')).flush(null, { status: 500, statusText: 'Error' });
+    expect(store.candidates()).toEqual([]);
+  });
+
+  it('says when there was no draft to publish and nothing to take back', async () => {
+    await load();
+    store.publish([]);
+    http.expectOne({ method: 'POST', url: '/api/seasons/12/awards/publish' }).flush({ names: [] });
+    expect(snackBar.open).toHaveBeenCalledWith('No draft was left to publish');
+    await reloaded();
+
+    store.withdraw([]);
+    http.expectOne({ method: 'POST', url: '/api/seasons/12/awards/withdraw' }).flush({ names: ['MVP'] });
+    expect(snackBar.open).toHaveBeenCalledWith('Back to drafts: MVP');
+    await reloaded();
+  });
+
   it('sets up, opens, moves the closing time of and closes the voting, and says so', async () => {
     await load();
     store.setUpVote('Rookie', 'Team');
