@@ -683,10 +683,31 @@ public partial class Season : AuditableEntity
         foreach (var gone in left)
             _awards.Remove(gone);
         blocks[blocks.IndexOf(block)] = rows;
+        if (renamed)
+            users.AddRange(RenameOnBallot(currentName, name));
         Renumber(blocks);
         // Always said: what changed is written (an unchanged row writes nothing), and a page showing it reads it again
         Raise(new SeasonAwardsChanged(this, [.. users.Concat(PublishedUsersOf(rows)).Distinct()]));
         return SeasonAwardResult.Done;
+    }
+
+    /// <summary>
+    /// An award on the ballot keeps its entry under its new name, so a reopened vote still leaves it off (<see cref="IsLeftOff"/>). The announced
+    /// award a new result waits beside is the same award, and takes the name too, so publishing still replaces it. Returns the players of those.
+    /// </summary>
+    private List<int> RenameOnBallot(string currentName, string name)
+    {
+        var ballot = _ballots.FirstOrDefault(b => b.IsNamed(currentName));
+        if (ballot is null)
+            return [];
+        var announced = _awards.Where(a => a.GivenByStaff && a.IsNamed(currentName)).ToList();
+        foreach (var row in announced)
+        {
+            row.Rename(name);
+            row.CountedBy(false);
+        }
+        ballot.Rename(name);
+        return PublishedUsersOf(announced);
     }
 
     /// <summary>The award of <paramref name="block"/> can't be called <paramref name="name"/>: another award is, or one on the ballot while voting isn't closed.
@@ -695,7 +716,9 @@ public partial class Season : AuditableEntity
     {
         var keepsName = block[0].IsNamed(name);
         var takenByAnother = _awards.Any(a => a.IsNamed(name) && !block.Contains(a) && !(keepsName && a.IsDraft != block[0].IsDraft));
-        return takenByAnother || (AwardVotingClosedAt is null && _ballots.Any(b => b.IsNamed(name) && !IsLeftOff(b)));
+        // Renamed, an award of the ballot takes its entry with it: never onto another entry's name
+        var ontoAnotherEntry = !keepsName && _ballots.Any(b => b.IsNamed(block[0].Name)) && _ballots.Any(b => b.IsNamed(name));
+        return takenByAnother || ontoAnotherEntry || (AwardVotingClosedAt is null && _ballots.Any(b => b.IsNamed(name) && !IsLeftOff(b)));
     }
 
     /// <summary>The same winners as before: every row kept, none added.</summary>

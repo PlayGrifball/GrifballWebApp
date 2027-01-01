@@ -55,6 +55,9 @@ public class SeasonAwardBallot : AuditableEntity
 
     public bool IsNamed(string name) => string.Equals(Name, SeasonAward.Cut(name, SeasonAward.NameMaxLength), StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>Staff renamed the award it gave (<see cref="Season.ChangeAward"/>).</summary>
+    internal void Rename(string name) => Name = SeasonAward.Cut(name, SeasonAward.NameMaxLength);
+
     internal void MoveTo(int position) => Position = position;
 
     /// <summary>The voter's vote, if they cast one.</summary>

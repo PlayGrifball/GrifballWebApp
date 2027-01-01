@@ -52,7 +52,8 @@ The season's players vote on its awards: the main way to decide them. Staff give
   may still be closed early.
 - **Staff's choice stands.** In a reopened vote, an award staff gave or changed by hand (its name, winners or values) is left off the ballot
   (`Season.AwardsLeftOffBallot`): the site's ballot, `/vote` and the tools don't offer it, a vote sent for it anyway is refused with why, and staff see which are
-  left off in the editor, `/admin awards list|reopen` and the tools. Removing the award puts it back. Votes are kept, players add or change them, staff may
+  left off in the editor, `/admin awards list|reopen` and the tools. Removing the award puts it back. Renaming an award on the ballot renames its
+  entry too (never onto another entry's name), so it stays left off; with a new result waiting, the announced award takes the name as well. Votes are kept, players add or change them, staff may
   add a missed award, and closing counts again. The earlier count's unpublished winners go; an award staff gave or changed by hand stays. Winners
   already published stay shown until staff publish the new result, which replaces them; staff are warned and confirm first. A new result with the
   same winners changes nothing.
