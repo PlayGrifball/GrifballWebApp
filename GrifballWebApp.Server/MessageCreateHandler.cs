@@ -27,6 +27,9 @@ public class MessageCreateHandler(IDiscordRestClient discordClient, IConfigurati
 
     private static readonly ActivitySource Tracing = new(ActivitySourceName);
 
+    /// <summary>How long a reply may be silent before its status line shows: a quick answer needs none (nor the calls to Discord it costs).</summary>
+    public static readonly TimeSpan StatusDelay = TimeSpan.FromSeconds(1);
+
     private ulong BotId { get; } = ulong.Parse(configuration["Discord:ClientId"] ?? "0");
 
     /// <summary>The clock the streamed reply is paced by (the system's, unless a test gives one).</summary>
@@ -262,37 +265,53 @@ public class MessageCreateHandler(IDiscordRestClient discordClient, IConfigurati
     }
 
     /// <summary>
-    /// The reply shown as it streams in, then whole, and saved (to <paramref name="saveTo"/>, a channel's; none from a DM). A reply cut
-    /// short (it took too long) is followed by why, which is returned.
+    /// The reply shown as it streams in, what the chat is doing until then (<see cref="DiscordStatusLine"/>), then whole, and saved (to
+    /// <paramref name="saveTo"/>, a channel's; none from a DM). A reply cut short (it took too long) is followed by why, which is
+    /// returned; with nothing written yet, why takes the status line's place.
     /// </summary>
     private async Task<string?> AnswerAsync(NetCord.Rest.RestMessage message, ChatReply reply, GrifballContext? saveTo, long UserId, long BotID, Asking asking)
     {
         // Each chunk with when it arrived: the reply is paced by the stream, not by when the background task gets to it
-        var channel = Channel.CreateUnbounded<(string Text, long ArrivedAt)>();
+        var channel = Channel.CreateUnbounded<ReplyUpdate>();
         var responseBuilder = new StringBuilder();
 
         // Background task for incremental updates
         var started = Time.GetTimestamp();
         var pictures = new List<ChatImage>();
         var baseUrl = configuration["BaseUrl"] ?? "";
-        var updateTask = Task.Run(() => StreamReplyAsync(channel.Reader, responseBuilder, message, saveTo, UserId, BotID, Time, started, pictures, baseUrl));
+        var status = new DiscordStatusLine(message, logger);
+        var updateTask = Task.Run(() => StreamReplyAsync(channel.Reader, responseBuilder, status, message, saveTo, UserId, BotID, Time, started, pictures, baseUrl));
+        // Never waits (the channel is unbounded): told from inside a tool's call too
+        reply.OnStatus = line => channel.Writer.TryWrite(new("", line, Time.GetTimestamp()));
 
         string? cutShort = null;
         try
         {
             await foreach (var text in reply.StreamAsync())
-                await channel.Writer.WriteAsync((text, Time.GetTimestamp()));
+                await channel.Writer.WriteAsync(new(text, null, Time.GetTimestamp()));
         }
         catch (ChatRefusedException refused)
         {
             cutShort = refused.Message;
         }
+        catch
+        {
+            // Failed: the status line goes, there being no answer to take its place
+            channel.Writer.TryComplete();
+            await TakeOffStatusAsync(await updateTask, status, responseBuilder.ToString());
+            throw;
+        }
         finally
         {
             // Always complete the writer so background thread never hangs even if an error occurs
-            channel.Writer.Complete();
+            channel.Writer.TryComplete();
         }
         var restMessage = await updateTask;
+        if (cutShort is not null && status.Showing is not null && restMessage is not null && string.IsNullOrWhiteSpace(responseBuilder.ToString()))
+        {
+            await restMessage.ModifyAsync(x => x.WithContent(cutShort));
+            return cutShort;
+        }
 
         // The pictures it names (get_player_image's addresses, in the earlier messages too) are attached to its last message, and the addresses left out of the text
         var rest = responseBuilder.ToString();
@@ -306,6 +325,30 @@ public class MessageCreateHandler(IDiscordRestClient discordClient, IConfigurati
             await message.ReplyAsync(cutShort);
         return cutShort;
     }
+
+    /// <summary>
+    /// The status line taken off a reply that failed: its message gone when the line was all it held, else back to the text. A
+    /// failure to is logged, so the reply's own failure is the one reported.
+    /// </summary>
+    private async Task TakeOffStatusAsync(NetCord.Rest.RestMessage? restMessage, DiscordStatusLine status, string answer)
+    {
+        if (restMessage is null || status.Showing is null)
+            return;
+        try
+        {
+            if (string.IsNullOrWhiteSpace(answer))
+                await restMessage.DeleteAsync();
+            else
+                await restMessage.ModifyAsync(x => x.WithContent(answer.TrimEnd()));
+        }
+        catch (Exception e)
+        {
+            logger.LogWarning(e, "Could not take the chat's status off Discord message {MessageId}", restMessage.Id);
+        }
+    }
+
+    /// <summary>A piece of a reply for <see cref="StreamReplyAsync"/>: some of its text, or a status line, and when it arrived.</summary>
+    private readonly record struct ReplyUpdate(string Text, string? Status, long ArrivedAt);
 
     /// <summary>The author and the bot, as Discord users in the database (a message is between two of them).</summary>
     private static async Task EnsureDiscordUsersAsync(GrifballContext context, long UserId, string userName, long BotID)
@@ -381,7 +424,14 @@ public class MessageCreateHandler(IDiscordRestClient discordClient, IConfigurati
     /// as the response to the person's submit (<see cref="ChatFormHandler"/>), and they are the person's words.
     /// </summary>
     private List<ChatMessage> AsHistory(List<IDiscordRestMessage> messages)
-        => [.. messages.Select(m => new ChatMessage(m.Author.Id == BotId && !IsFormAnswers(m) ? ChatRole.Assistant : ChatRole.User, m.Content))];
+        => [.. messages.Where(m => !IsStatusOnly(m))
+            .Select(m => m.Author.Id == BotId && !IsFormAnswers(m)
+                ? new ChatMessage(ChatRole.Assistant, DiscordStatusLine.Without(m.Content))
+                : new ChatMessage(ChatRole.User, m.Content))];
+
+    /// <summary>A status line left by a reply that never finished: no part of the conversation.</summary>
+    private bool IsStatusOnly(IDiscordRestMessage message)
+        => message.Author.Id == BotId && message.Content is { Length: > 0 } content && DiscordStatusLine.Without(content).Length == 0;
 
     /// <summary>Discord's interaction type of a modal's submit (5).</summary>
     public const NetCord.InteractionType ModalSubmit = (NetCord.InteractionType)5;
@@ -409,23 +459,32 @@ public class MessageCreateHandler(IDiscordRestClient discordClient, IConfigurati
     }
 
     /// <summary>
-    /// Shows the reply as it streams in (<paramref name="chunks"/>, each with when it arrived): every 25 characters at most once a second, each full
-    /// 2000 characters as a message of its own (saved). Returns the message still being written, if any.
+    /// Shows the reply as it streams in (<paramref name="updates"/>, each with when it arrived): every 25 characters at most once a second, each full
+    /// 2000 characters as a message of its own (saved). Its status line (<paramref name="status"/>) shows once the reply has taken
+    /// <see cref="StatusDelay"/>, and goes with the next text. Returns the message still being written, if any.
     /// </summary>
-    private static async Task<NetCord.Rest.RestMessage?> StreamReplyAsync(ChannelReader<(string Text, long ArrivedAt)> chunks, StringBuilder responseBuilder, NetCord.Rest.RestMessage message,
-        GrifballContext? context, long UserId, long BotID, TimeProvider time, long started, List<ChatImage> pictures, string baseUrl)
+    private static async Task<NetCord.Rest.RestMessage?> StreamReplyAsync(ChannelReader<ReplyUpdate> updates, StringBuilder responseBuilder, DiscordStatusLine status,
+        NetCord.Rest.RestMessage message, GrifballContext? context, long UserId, long BotID, TimeProvider time, long started, List<ChatImage> pictures, string baseUrl)
     {
         NetCord.Rest.RestMessage? restMessage = null;
         var timeThreshold = TimeSpan.FromSeconds(1);
         const int charThreshold = 25;
         int lastLength = 0;
         var lastUpdate = started;
-        await foreach (var (chunk, arrivedAt) in chunks.ReadAllAsync())
+        await foreach (var (chunk, line, arrivedAt) in UpdatesAsync(updates, status, time, started))
         {
+            if (line is not null)
+            {
+                restMessage = await status.ShowAsync(restMessage, responseBuilder.ToString());
+                continue;
+            }
             responseBuilder.Append(chunk);
+            // The answer's text takes the status line's place at once, however little of it there is
+            var replacesStatus = !string.IsNullOrWhiteSpace(chunk) && status.Clear();
             bool timeElapsed = time.GetElapsedTime(lastUpdate, arrivedAt) > timeThreshold;
             bool charsAdded = responseBuilder.Length - lastLength >= charThreshold;
-            if (charsAdded && timeElapsed) // Only update if enough time has passed or enough characters have been added
+            // A line still showing under the text stays until more of the answer comes
+            if (replacesStatus || (status.Showing is null && charsAdded && timeElapsed)) // Only update if enough time has passed or enough characters have been added
             {
                 var currentResponse = responseBuilder.ToString();
                 while (currentResponse.Length > 2000)
@@ -447,6 +506,41 @@ public class MessageCreateHandler(IDiscordRestClient discordClient, IConfigurati
             }
         }
         return restMessage;
+    }
+
+    /// <summary>
+    /// The reply's text as <paramref name="updates"/> brings it, and, with a <see cref="ReplyUpdate.Status"/>, each time
+    /// <paramref name="status"/> is due to be shown: once the reply has taken <see cref="StatusDelay"/>, then as its line changes.
+    /// </summary>
+    private static async IAsyncEnumerable<ReplyUpdate> UpdatesAsync(ChannelReader<ReplyUpdate> updates, DiscordStatusLine status, TimeProvider time, long started)
+    {
+        using var finished = new CancellationTokenSource();
+        var waited = time.GetElapsedTime(started);
+        var delay = Task.Delay(waited < StatusDelay ? StatusDelay - waited : TimeSpan.Zero, time, finished.Token);
+        var more = updates.WaitToReadAsync().AsTask();
+        while (true)
+        {
+            if (!delay.IsCompleted && await Task.WhenAny(more, delay) == delay)
+            {
+                yield return new("", "", 0);
+                continue;
+            }
+            if (!await more)
+                break;
+            // The only reader: there is one to take
+            updates.TryRead(out var update);
+            more = updates.WaitToReadAsync().AsTask();
+            if (update.Status is not { } line)
+            {
+                yield return update;
+                continue;
+            }
+            status.Set(line);
+            // Only the latest of several waiting is worth an edit
+            if (delay.IsCompleted && !updates.TryPeek(out _))
+                yield return update;
+        }
+        await finished.CancelAsync();
     }
 
     /// <summary>Where a full message of <paramref name="text"/> (over 2000 characters) ends: at 2000, or before a picture address that would be cut in two.</summary>
@@ -597,6 +691,12 @@ public class MessageCreateHandler(IDiscordRestClient discordClient, IConfigurati
             if (string.IsNullOrEmpty(text) && files is null && components is null)
                 return null;
             return await message.ReplyAsync(NewReply(text, files, components));
+        }
+        // Nothing to say after all (a status line only, or pictures that failed to load): no empty message, which Discord refuses
+        if (string.IsNullOrWhiteSpace(text) && files is null && components is null)
+        {
+            await restMessage.DeleteAsync();
+            return null;
         }
         // The last streamed update may already show all of it; it is saved either way (only full messages are).
         if (restMessage.Content == text && files is null && components is null)

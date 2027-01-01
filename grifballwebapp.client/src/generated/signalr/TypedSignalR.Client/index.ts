@@ -90,7 +90,7 @@ class IChatHubServer_HubProxy implements IChatHubServer {
     public constructor(private connection: HubConnection) {
     }
 
-    public readonly ask = (request: ChatRequestDto): IStreamResult<string> => {
+    public readonly ask = (request: ChatRequestDto): IStreamResult<ChatChunkDto> => {
         return this.connection.stream("Ask", request);
     }
 
@@ -102,7 +102,7 @@ class IChatHubServer_HubProxy implements IChatHubServer {
         return await this.connection.invoke("Choose", model);
     }
 
-    public readonly confirm = (answer: ChatConfirmDto): IStreamResult<string> => {
+    public readonly confirm = (answer: ChatConfirmDto): IStreamResult<ChatChunkDto> => {
         return this.connection.stream("Confirm", answer);
     }
 

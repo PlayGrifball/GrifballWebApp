@@ -35,6 +35,8 @@ export class FlipyapChatComponent {
     this.failedImages.update(failed => new Set(failed).add(image));
   }
   readonly asking = this.store.asking;
+  /** What the chat is doing until the answer starts, announced politely (a status region, outside the busy log). */
+  readonly status = this.store.status;
   readonly error = this.store.error;
   readonly waiting = this.store.waiting;
   readonly signedIn = inject(AccountService).isLoggedIn;

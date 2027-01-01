@@ -273,13 +273,14 @@ public static class GrifTools
     /// DbContext with the host (which may be saving meanwhile, as the Discord bot saves its streamed reply). A refusal comes back
     /// as the tool's result, so the model can tell the user why; the chat client's function invocation hides other errors' details.
     /// Each call is logged to <paramref name="log"/>; a failure's message, which may quote what the model passed, reaches the function
-    /// invocation's log and span only with <paramref name="sensitiveData"/> (Chat:Telemetry:SensitiveData).
+    /// invocation's log and span only with <paramref name="sensitiveData"/> (Chat:Telemetry:SensitiveData). <paramref name="starting"/>
+    /// is told each tool's name as its call starts.
     /// </summary>
     public static List<AITool> AIFunctions(IServiceScopeFactory scopes, ToolCaller caller, IReadOnlyCollection<string> names, ILogger? log = null,
-        bool sensitiveData = false, bool approveChanges = true)
+        bool sensitiveData = false, bool approveChanges = true, Action<string>? starting = null)
         => Functions
             .Where(t => names.Contains(t.Function.Name) && Allows(t.Method, caller))
-            .Select(t => WaitingForApproval(new InAScopeOfItsOwn(t.Function, scopes, caller, log ?? NullLogger.Instance, sensitiveData),
+            .Select(t => WaitingForApproval(new InAScopeOfItsOwn(t.Function, scopes, caller, log ?? NullLogger.Instance, sensitiveData, starting),
                 approveChanges && t.Effect == ToolEffect.ChangesData))
             .ToList();
 
@@ -316,7 +317,8 @@ public static class GrifTools
     /// people asked for) and its outcome tagged on its span. A failure's exception is the function invocation's own log: without
     /// <paramref name="sensitiveData"/>, as a <see cref="ToolFailedException"/>, its type and stack without its message.
     /// </summary>
-    private sealed class InAScopeOfItsOwn(AIFunction inner, IServiceScopeFactory scopes, ToolCaller caller, ILogger log, bool sensitiveData)
+    private sealed class InAScopeOfItsOwn(AIFunction inner, IServiceScopeFactory scopes, ToolCaller caller, ILogger log, bool sensitiveData,
+        Action<string>? starting)
         : DelegatingAIFunction(inner)
     {
         private const string Ok = "ok";
@@ -326,6 +328,7 @@ public static class GrifTools
 
         protected override async ValueTask<object?> InvokeCoreAsync(AIFunctionArguments arguments, CancellationToken cancellationToken)
         {
+            starting?.Invoke(Name);
             await using var scope = scopes.CreateAsyncScope();
             arguments.Services = scope.ServiceProvider;
             arguments.Context ??= new Dictionary<object, object?>();

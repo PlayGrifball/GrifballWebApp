@@ -2,7 +2,7 @@ import { isPlatformBrowser } from '@angular/common';
 import { DestroyRef, Injectable, PLATFORM_ID, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HubConnectionState, type HubConnection, type IStreamResult, type ISubscription } from '@microsoft/signalr';
-import type { ChatActionDto, ChatModelsDto, ChatTurnDto } from '@api/models';
+import type { ChatActionDto, ChatChunkDto, ChatModelsDto, ChatTurnDto } from '@api/models';
 import { AuthSession } from '@core/auth/authSession.service';
 import { hubLifecycle } from '@core/signalr/hubLifecycle';
 import { AppLog } from '@core/telemetry/appLog';
@@ -124,6 +124,13 @@ export class ChatStore {
   /** An answer is on its way. */
   readonly asking = this.askingState.asReadonly();
 
+  private readonly statusState = signal<string | null>(null);
+  /**
+   * What the chat is doing until the answer's text comes (thinking, looking something up), in the server's words; null
+   * otherwise. Only shown: no part of the conversation.
+   */
+  readonly status = this.statusState.asReadonly();
+
   private readonly errorState = signal<string | null>(null);
   /** Why the last question got no (whole) answer. */
   readonly error = this.errorState.asReadonly();
@@ -135,7 +142,7 @@ export class ChatStore {
    */
   readonly waiting = this.waitingState.asReadonly();
 
-  private answer: ISubscription<string> | null = null;
+  private answer: ISubscription<ChatChunkDto> | null = null;
   /** Counts the answers started and conversations cleared: a waiting change loaded before the latest is out of date. */
   private generation = 0;
   /** The spend's reload after a stop, waiting for the server to save the stopped answer's cost. */
@@ -192,14 +199,14 @@ export class ChatStore {
   }
 
   /** `said` added to the conversation, then the answer `start` streams in; then what waits for the user, if anything does. */
-  private stream(connection: HubConnection, said: string, start: (hub: IChatHubServer) => IStreamResult<string>): void {
+  private stream(connection: HubConnection, said: string, start: (hub: IChatHubServer) => IStreamResult<ChatChunkDto>): void {
     this.generation++;
     this.errorState.set(null);
     this.waitingState.set(null);
     this.askingState.set(true);
     this.change(turns => [...turns, { fromBot: false, text: said }, { fromBot: true, text: '' }]);
     this.answer = start(getHubProxyFactory('IChatHubServer').createHubProxy(connection)).subscribe({
-      next: chunk => this.change(turns => [...turns.slice(0, -1), { fromBot: true, text: turns.at(-1)!.text + chunk }]),
+      next: chunk => this.receive(chunk),
       error: (error: unknown) => {
         const text = chatErrorText(error);
         // A refusal with the server's reason is the server's to log
@@ -218,6 +225,17 @@ export class ChatStore {
         void this.loadWaiting(connection);
       },
     });
+  }
+
+  /** A piece of the answer added to it (its words take the status line's place), or what the chat is doing now. */
+  private receive({ text, status }: ChatChunkDto): void {
+    if (status)
+      this.statusState.set(status);
+    if (!text)
+      return;
+    if (text.trim())
+      this.statusState.set(null);
+    this.change(turns => [...turns.slice(0, -1), { fromBot: true, text: turns.at(-1)!.text + text }]);
   }
 
   /**
@@ -326,6 +344,7 @@ export class ChatStore {
   private done(): void {
     this.answer = null;
     this.askingState.set(false);
+    this.statusState.set(null);
     // An answer that never began (refused, failed or stopped at once) leaves no empty message
     this.change(turns => {
       const last = turns.at(-1);

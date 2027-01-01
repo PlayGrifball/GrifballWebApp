@@ -22,6 +22,8 @@
     }
   </div>
 
+  <p class="flipyap-chat__status" role="status">{{ status() }}</p>
+
   @if (waiting(); as action) {
     <div class="flipyap-chat__confirm" role="group" aria-label="A change waiting for you">
       <p class="flipyap-chat__text">Flipyap wait for you: {{ action.description }}</p>

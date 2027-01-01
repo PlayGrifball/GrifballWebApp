@@ -269,7 +269,7 @@ server's clients get every tool.
   - The bot's instructions have it write times in UTC, as the tools give them. A small model can't reliably turn ISO times into
     Discord's epoch timestamps.
 - **The site's chat** (`ChatHub` at `hub/ChatHub`, the `/chat` page, `ChatHost.Site`): the reply streams to the browser over
-  SignalR.
+  SignalR, as `ChatChunkDto`s: the answer's text, and what the chat is doing meanwhile ([Status line](#status-line)).
   - The caller is the signed-in user with their roles. Signed out, it is `ToolCaller.Anonymous`, as for a Discord author with
     no linked account.
   - The reply is the user's alone, so it isn't `InPublic`: staff see seasons not announced yet, as the site shows them. It gets
@@ -281,6 +281,15 @@ server's clients get every tool.
     a role lost is a tool lost at once.
   - The hub takes a message of up to `ChatHub.MaximumReceiveMessageSize`: a question and the history the server reads, every
     character at its costliest in JSON (6 bytes). The page sends no more, so a long conversation is answered, never dropped.
+
+### Status line
+
+A reply can take most of a minute, so the text chats say what they are doing until the answer comes (`ChatStatus`, told
+through `ChatReply.OnStatus`): `Hmm, thinking…`, then a fixed line for each tool called (`Looking up seasons…`,
+`Checking the standings…`; `Working on it…` for one with none). Never a tool's arguments or result, nor the model's
+thinking, and never part of the conversation. The site shows it below the messages. The Discord bot puts it in its reply, in
+small text, once the reply has taken a second (`MessageCreateHandler.StatusDelay`), and edits it only when the line changes.
+Voice replies say nothing of it.
 
 ## Adding a tool
 

@@ -102,3 +102,11 @@
 .chat__spend {
   opacity: 0.8;
 }
+
+// What the chat is doing. Always in the page, so a screen reader hears it change; empty, it takes no room
+.chat__status {
+  margin: 0;
+  color: var(--hud-muted);
+
+  &:empty { position: absolute; }
+}

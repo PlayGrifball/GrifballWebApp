@@ -620,6 +620,18 @@ public sealed class ChatReply : IDisposable
     /// </summary>
     public ChatForm? OfferedForm { get; private set; }
 
+    /// <summary>
+    /// Told each <see cref="ChatStatus"/> line while <see cref="StreamAsync"/> runs: thinking as it starts, then each tool's as it is
+    /// called (from the tool's own run, so while the stream waits for it). The host shows it until the next text; null: no one to tell.
+    /// </summary>
+    public Action<string>? OnStatus { get; set; }
+
+    private void ToolStarted(string tool)
+    {
+        if (ChatStatus.For(tool) is { } line)
+            OnStatus?.Invoke(line);
+    }
+
     /// <summary>What the reply's offer calls gave: each call's tool by its ID, and the buttons and the form their results named.</summary>
     private sealed class Offers
     {
@@ -694,12 +706,13 @@ public sealed class ChatReply : IDisposable
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(_host.Timeout);
+            OnStatus?.Invoke(ChatStatus.Thinking);
             // The tool calls are ours, not the provider's (ChatModel's function invocation): any model the factory gives gets them. The
             // model is shared: not disposed. Its spans are in the trace current where the reply streams (the hub call's, flowing into
             // its task; the Discord message's)
             var client = _pipelines.Create(Model);
             var tools = GrifTools.AIFunctions(_scopes, _caller, _host.ToolsFor(Model), _pipelines.ToolLog, _pipelines.SensitiveData,
-                approveChanges: _host.AutoApprove != true);
+                approveChanges: _host.AutoApprove != true, starting: ToolStarted);
             spent.Sent(tools);
             var host = await PersonAsync(timeout.Token);
             var options = new ChatOptions { Instructions = GrifChat.Instructions(host), Tools = tools, MaxOutputTokens = Model.MaxOutputTokens };

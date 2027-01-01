@@ -15,9 +15,9 @@ export type IChatHubServer = {
     * many this minute, or the model asked for isn't theirs, or a paid model's monthly limit is reached.
     * @param request Transpiled from GrifballWebApp.Application.Chat.ChatRequestDto
     * @param cancellationToken Transpiled from System.Threading.CancellationToken
-    * @returns Transpiled from System.Threading.Tasks.Task<System.Threading.Channels.ChannelReader<string>>
+    * @returns Transpiled from System.Threading.Tasks.Task<System.Threading.Channels.ChannelReader<GrifballWebApp.Application.Chat.ChatChunkDto>>
     */
-    ask(request: ChatRequestDto): IStreamResult<string>;
+    ask(request: ChatRequestDto): IStreamResult<ChatChunkDto>;
     /**
     * The models the user may use, the one their questions go to, and their spend on paid ones this month.
     * @returns Transpiled from System.Threading.Tasks.Task<GrifballWebApp.Application.Chat.ChatModelsDto>
@@ -33,9 +33,9 @@ export type IChatHubServer = {
     * The user's answer to the change waiting for it, then the chat's reply, streamed as 's.
     * @param answer Transpiled from GrifballWebApp.Application.Chat.ChatConfirmDto
     * @param cancellationToken Transpiled from System.Threading.CancellationToken
-    * @returns Transpiled from System.Threading.Tasks.Task<System.Threading.Channels.ChannelReader<string>>
+    * @returns Transpiled from System.Threading.Tasks.Task<System.Threading.Channels.ChannelReader<GrifballWebApp.Application.Chat.ChatChunkDto>>
     */
-    confirm(answer: ChatConfirmDto): IStreamResult<string>;
+    confirm(answer: ChatConfirmDto): IStreamResult<ChatChunkDto>;
     /**
     * The change waiting for the user's answer, or null.
     * @returns Transpiled from System.Threading.Tasks.Task<GrifballWebApp.Application.Chat.ChatActionDto?>
