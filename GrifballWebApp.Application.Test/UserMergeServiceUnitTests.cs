@@ -418,8 +418,8 @@ internal sealed class UserMergeServiceUnitTests : ApplicationDbContextTests
 
         Received.InOrder(() =>
         {
-            locks.LockSeasonRowAsync(voting.SeasonID, Arg.Any<CancellationToken>());
-            locks.LockSeasonRowAsync(bids.SeasonID, Arg.Any<CancellationToken>());
+            _ = locks.LockSeasonRowAsync(voting.SeasonID, Arg.Any<CancellationToken>());
+            _ = locks.LockSeasonRowAsync(bids.SeasonID, Arg.Any<CancellationToken>());
         });
         await locks.Received(2).LockSeasonRowAsync(Arg.Any<int>(), Arg.Any<CancellationToken>());
     }
