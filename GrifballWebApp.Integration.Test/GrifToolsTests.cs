@@ -174,6 +174,25 @@ public class GrifToolsTests
     }
 
     [Test]
+    public async Task ListSeasons_GivesTenToAPage_WithoutTeamNamesOrRosters()
+    {
+        for (var i = 1; i <= 10; i++)
+            await _context.AddSeason($"Season {i}");
+
+        var first = await SeasonTools().ListSeasons();
+        var second = await SeasonTools().ListSeasons(page: 2);
+        var sent = System.Text.Json.JsonSerializer.Serialize(first);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(first.TotalCount, Is.EqualTo(11));
+            Assert.That(first.Results, Has.Length.EqualTo(10));
+            Assert.That(second.Results, Has.Length.EqualTo(1));
+            Assert.That(sent, Does.Not.Contain("TeamNames").And.Not.Contain("Roster").And.Not.Contain("Alpha"));
+        }
+    }
+
+    [Test]
     public async Task TeamTools_ShowATeam_AndRefuseAnUnknownOne()
     {
         var tools = new TeamTools(ToolCaller.Anonymous, new GrifballWebApp.Application.Seasons.SeasonVisibility(_context, _time), new TeamPageService(_context, _time), new TeamHistoryService(_context, new GrifballWebApp.Application.Seasons.SeasonVisibility(_context, _time), _time), Vods());
