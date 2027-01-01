@@ -11800,13 +11800,13 @@
         ]
       }
     },
-    "/seasons/{seasonID}/awards/voting/reopen": {
+    "/seasons/{seasonID}/awards/voting/closes": {
       "post": {
         "tags": [
           "SeasonAwardVoting"
         ],
-        "summary": "Opens closed voting again until a closing time (UTC), keeping the votes. Announced winners must be confirmed: they stay shown until\nthe new result is published. Commissioners and sysadmins only.",
-        "operationId": "ReopenSeasonAwardVoting",
+        "summary": "Changes when open voting closes. Commissioners and sysadmins only.",
+        "operationId": "ChangeSeasonAwardVotingClose",
         "parameters": [
           {
             "name": "seasonID",
@@ -11822,7 +11822,12 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ReopenAwardVotingRequestDto"
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/AwardVotingCloseRequestDto"
+                  }
+                ],
+                "description": "When voting closes, in UTC."
               }
             }
           }
@@ -11879,13 +11884,13 @@
         ]
       }
     },
-    "/seasons/{seasonID}/awards/voting/closes": {
+    "/seasons/{seasonID}/awards/voting/reopen": {
       "post": {
         "tags": [
           "SeasonAwardVoting"
         ],
-        "summary": "Changes when open voting closes. Commissioners and sysadmins only.",
-        "operationId": "ChangeSeasonAwardVotingClose",
+        "summary": "Opens closed voting again until a closing time (UTC), keeping the votes. Announced winners must be confirmed: they stay shown until\nthe new result is published. Commissioners and sysadmins only.",
+        "operationId": "ReopenSeasonAwardVoting",
         "parameters": [
           {
             "name": "seasonID",
@@ -11903,10 +11908,10 @@
               "schema": {
                 "allOf": [
                   {
-                    "$ref": "#/components/schemas/AwardVotingCloseRequestDto"
+                    "$ref": "#/components/schemas/ReopenAwardVotingRequestDto"
                   }
                 ],
-                "description": "When voting closes, in UTC."
+                "description": "Reopening closed voting."
               }
             }
           }

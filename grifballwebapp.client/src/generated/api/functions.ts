@@ -453,10 +453,10 @@ export type { RemoveSeasonAwardVote$Params as RemoveSeasonAwardVote$Params } fro
 export { removeSeasonAwardVote as removeSeasonAwardVote } from './fn/season-award-voting/remove-season-award-vote';
 export type { OpenSeasonAwardVoting$Params as OpenSeasonAwardVoting$Params } from './fn/season-award-voting/open-season-award-voting';
 export { openSeasonAwardVoting as openSeasonAwardVoting } from './fn/season-award-voting/open-season-award-voting';
-export type { ReopenSeasonAwardVoting$Params as ReopenSeasonAwardVoting$Params } from './fn/season-award-voting/reopen-season-award-voting';
-export { reopenSeasonAwardVoting as reopenSeasonAwardVoting } from './fn/season-award-voting/reopen-season-award-voting';
 export type { ChangeSeasonAwardVotingClose$Params as ChangeSeasonAwardVotingClose$Params } from './fn/season-award-voting/change-season-award-voting-close';
 export { changeSeasonAwardVotingClose as changeSeasonAwardVotingClose } from './fn/season-award-voting/change-season-award-voting-close';
+export type { ReopenSeasonAwardVoting$Params as ReopenSeasonAwardVoting$Params } from './fn/season-award-voting/reopen-season-award-voting';
+export { reopenSeasonAwardVoting as reopenSeasonAwardVoting } from './fn/season-award-voting/reopen-season-award-voting';
 export type { CloseSeasonAwardVoting$Params as CloseSeasonAwardVoting$Params } from './fn/season-award-voting/close-season-award-voting';
 export { closeSeasonAwardVoting as closeSeasonAwardVoting } from './fn/season-award-voting/close-season-award-voting';
 export type { GetMyAwardVoting$Params as GetMyAwardVoting$Params } from './fn/season-award-voting/get-my-award-voting';

@@ -177,6 +177,41 @@ export class SeasonAwardVotingService extends BaseService {
     );
   }
 
+  /** Path part for operation `changeSeasonAwardVotingClose()` */
+  static readonly ChangeSeasonAwardVotingClosePath = '/seasons/{seasonID}/awards/voting/closes';
+
+  /**
+   * Changes when open voting closes. Commissioners and sysadmins only.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `changeSeasonAwardVotingClose()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  changeSeasonAwardVotingClose$Response(params: ChangeSeasonAwardVotingClose$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+    const obs = changeSeasonAwardVotingClose(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Changes when open voting closes. Commissioners and sysadmins only.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `changeSeasonAwardVotingClose$Response()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  changeSeasonAwardVotingClose(params: ChangeSeasonAwardVotingClose$Params, context?: HttpContext): Observable<void> {
+    const resp = this.changeSeasonAwardVotingClose$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<void>): void => r.body)
+    );
+  }
+
   /** Path part for operation `reopenSeasonAwardVoting()` */
   static readonly ReopenSeasonAwardVotingPath = '/seasons/{seasonID}/awards/voting/reopen';
 
@@ -209,41 +244,6 @@ export class SeasonAwardVotingService extends BaseService {
    */
   reopenSeasonAwardVoting(params: ReopenSeasonAwardVoting$Params, context?: HttpContext): Observable<void> {
     const resp = this.reopenSeasonAwardVoting$Response(params, context);
-    return resp.pipe(
-      map((r: StrictHttpResponse<void>): void => r.body)
-    );
-  }
-
-  /** Path part for operation `changeSeasonAwardVotingClose()` */
-  static readonly ChangeSeasonAwardVotingClosePath = '/seasons/{seasonID}/awards/voting/closes';
-
-  /**
-   * Changes when open voting closes. Commissioners and sysadmins only.
-   *
-   *
-   *
-   * This method provides access to the full `HttpResponse`, allowing access to response headers.
-   * To access only the response body, use `changeSeasonAwardVotingClose()` instead.
-   *
-   * This method sends `application/json` and handles request body of type `application/json`.
-   */
-  changeSeasonAwardVotingClose$Response(params: ChangeSeasonAwardVotingClose$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
-    const obs = changeSeasonAwardVotingClose(this.http, this.rootUrl, params, context);
-    return obs;
-  }
-
-  /**
-   * Changes when open voting closes. Commissioners and sysadmins only.
-   *
-   *
-   *
-   * This method provides access only to the response body.
-   * To access the full response (for headers, for example), `changeSeasonAwardVotingClose$Response()` instead.
-   *
-   * This method sends `application/json` and handles request body of type `application/json`.
-   */
-  changeSeasonAwardVotingClose(params: ChangeSeasonAwardVotingClose$Params, context?: HttpContext): Observable<void> {
-    const resp = this.changeSeasonAwardVotingClose$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<void>): void => r.body)
     );
