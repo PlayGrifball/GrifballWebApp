@@ -18,6 +18,9 @@ internal sealed class DiscordStatusLine(NetCord.Rest.RestMessage question, ILogg
     /// <summary>The line to show; null once the answer's text has come.</summary>
     private string? _line;
 
+    /// <summary>The line last sent, shown or refused: each is tried once.</summary>
+    private string? _sent;
+
     /// <summary>The line the reply's message shows now; null: none.</summary>
     public string? Showing { get; private set; }
 
@@ -28,6 +31,7 @@ internal sealed class DiscordStatusLine(NetCord.Rest.RestMessage question, ILogg
     {
         var shown = Showing is not null;
         _line = null;
+        _sent = null;
         Showing = null;
         return shown;
     }
@@ -38,11 +42,12 @@ internal sealed class DiscordStatusLine(NetCord.Rest.RestMessage question, ILogg
     /// </summary>
     public async Task<NetCord.Rest.RestMessage?> ShowAsync(NetCord.Rest.RestMessage? reply, string answer)
     {
-        if (_line is not { } line || line == Showing)
+        if (_line is not { } line || line == _sent)
             return reply;
         var content = string.IsNullOrWhiteSpace(answer) ? Small + line : $"{answer.TrimEnd()}\n{Small}{line}";
         if (content.Length > MaxMessageLength)
             return reply;
+        _sent = line;
         try
         {
             var sent = reply is null ? await question.ReplyAsync(content) : await reply.ModifyAsync(x => x.WithContent(content));

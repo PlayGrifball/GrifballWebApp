@@ -13,6 +13,9 @@ public partial class MessageCreateHandlerConversationUnitTests
     private static readonly string[] ThinkingThenGone = ["POST " + ThinkingLine, "DELETE"];
     private static readonly string[] ThinkingThenWhy = ["POST " + ThinkingLine, "PATCH " + GrifChat.TookTooLong];
     private static readonly string[] PreambleThenTimeThenAnswer = ["POST Let me look.\n" + TimeLine, "PATCH Let me look. Noon."];
+    private static readonly string[] PreambleThenTimeThenText = ["POST Let me look.\n" + TimeLine, "PATCH Let me look."];
+    private static readonly LogLevel[] OneError = [LogLevel.Error];
+    private static readonly LogLevel[] WarningThenError = [LogLevel.Warning, LogLevel.Error];
     private static readonly string[] NoonAnswer = ["It is noon."];
     private static readonly string[] HelloThenTheQuestion = ["Earlier answer", "hello"];
 
@@ -106,6 +109,50 @@ public partial class MessageCreateHandlerConversationUnitTests
             Assert.That(Sent(), Is.EqualTo(ThinkingThenGone));
             Assert.That(_logger.Entries.Single().Exception, Is.TypeOf<HttpRequestException>());
             Assert.That(await SavedReplies(), Is.Empty);
+        }
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task HandleAsync_AReplyThatFailsUnderSomeText_LeavesTheTextWithoutTheStatus(bool discordRefuses)
+    {
+        var calls = 0;
+        _discord.FailContent = discordRefuses ? "Let me look." : null;
+        var model = new ScriptedChatClient
+        {
+            Preamble = "Let me look.",
+            Call = new FunctionCallContent("1", "get_current_time"),
+            BeforeReply = async _ =>
+            {
+                if (++calls == 2)
+                {
+                    await Shown("Let me look.\n" + TimeLine);
+                    throw new HttpRequestException("Ollama is down");
+                }
+            },
+        };
+
+        await Handler(model).HandleAsync(MessageToTheBot());
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(Sent(), Is.EqualTo(PreambleThenTimeThenText));
+            Assert.That(_logger.Entries.Select(x => x.Level), Is.EqualTo(discordRefuses ? WarningThenError : OneError));
+        }
+    }
+
+    [Test]
+    public async Task ShowAsync_UnderTextWithNoRoomForTheLine_LeavesTheMessageAsItIs()
+    {
+        var status = new DiscordStatusLine(MessageToTheBot(), _logger);
+        status.Set(ChatStatus.Thinking);
+
+        var reply = await status.ShowAsync(null, new string('a', 2000));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(reply, Is.Null);
+            Assert.That(_discord.Requests, Is.Empty);
         }
     }
 

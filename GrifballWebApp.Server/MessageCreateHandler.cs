@@ -508,9 +508,12 @@ public class MessageCreateHandler(IDiscordRestClient discordClient, IConfigurati
         return restMessage;
     }
 
+    /// <summary>What <see cref="UpdatesAsync"/> gives when the status line is due (<see cref="DiscordStatusLine.ShowAsync"/>).</summary>
+    private static readonly ReplyUpdate ShowStatus = new("", "", 0);
+
     /// <summary>
-    /// The reply's text as <paramref name="updates"/> brings it, and, with a <see cref="ReplyUpdate.Status"/>, each time
-    /// <paramref name="status"/> is due to be shown: once the reply has taken <see cref="StatusDelay"/>, then as its line changes.
+    /// The reply's text as <paramref name="updates"/> brings it, and <see cref="ShowStatus"/> whenever <paramref name="status"/> may
+    /// be due: once the reply has taken <see cref="StatusDelay"/>, then after what has arrived is read.
     /// </summary>
     private static async IAsyncEnumerable<ReplyUpdate> UpdatesAsync(ChannelReader<ReplyUpdate> updates, DiscordStatusLine status, TimeProvider time, long started)
     {
@@ -520,9 +523,10 @@ public class MessageCreateHandler(IDiscordRestClient discordClient, IConfigurati
         var more = updates.WaitToReadAsync().AsTask();
         while (true)
         {
-            if (!delay.IsCompleted && await Task.WhenAny(more, delay) == delay)
+            // A piece already written goes first, though the wait ended before its reader was woken
+            if (!delay.IsCompleted && await Task.WhenAny(more, delay) == delay && !updates.TryPeek(out _))
             {
-                yield return new("", "", 0);
+                yield return ShowStatus;
                 continue;
             }
             if (!await more)
@@ -530,15 +534,13 @@ public class MessageCreateHandler(IDiscordRestClient discordClient, IConfigurati
             // The only reader: there is one to take
             updates.TryRead(out var update);
             more = updates.WaitToReadAsync().AsTask();
-            if (update.Status is not { } line)
-            {
+            if (update.Status is { } line)
+                status.Set(line);
+            else
                 yield return update;
-                continue;
-            }
-            status.Set(line);
-            // Only the latest of several waiting is worth an edit
+            // Once all that has come is read, whatever line is the latest is due (a model thinking sends empty pieces after it)
             if (delay.IsCompleted && !updates.TryPeek(out _))
-                yield return update;
+                yield return ShowStatus;
         }
         await finished.CancelAsync();
     }
