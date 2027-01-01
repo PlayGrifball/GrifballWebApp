@@ -92,6 +92,41 @@ public class SeasonAwardVotingDatabaseTests
         }
     }
 
+    // A command reads first and changes second on one context (/vote cast, /admin awards reopen): what it read must not outlive the lock
+
+    [Test]
+    public async Task AVoterWhoReadTheBallotBeforeStaffClosedIt_IsRefused()
+    {
+        await using var voter = _context.NewContextLike();
+        await using var staff = _context.NewContextLike();
+        var voting = Voting(voter);
+        await voting.GetMineAsync(_season.SeasonID, _players[2].Id);
+        await Voting(staff).CloseAsync(_season.SeasonID);
+
+        var refused = await Run(() => voting.CastAsync(_season.SeasonID, _players[2].Id, new CastAwardVoteRequestDto { Award = "MVP", UserID = _players[3].Id }));
+
+        Assert.That(refused, Is.EqualTo("Voting on awards is closed."));
+    }
+
+    [Test]
+    public async Task ReopeningWhatWasReadBeforeItWasPublished_StillNeedsTheConfirmation()
+    {
+        await using var one = _context.NewContextLike();
+        await using var other = _context.NewContextLike();
+        var voting = Voting(one);
+        await voting.CloseAsync(_season.SeasonID);
+        await voting.GetAsync(_season.SeasonID);
+        await new SeasonAwardService(other, new GrifballWebApp.Application.Stats.SeasonStatsService(other), new ContextDatabaseLocks(other)).PublishAsync(_season.SeasonID, null);
+
+        var refused = await Run(() => voting.ReopenAsync(_season.SeasonID, DateTime.UtcNow.AddDays(1), confirmAnnounced: false));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(refused, Does.StartWith("The winners of MVP are announced already."));
+            Assert.That(await Winners(), Is.EqualTo(new List<string> { "Bravo" }));
+        }
+    }
+
     [Test]
     public async Task AReopenedVote_WaitsBesideTheAnnouncedWinnersOnTheDatabase_AndPublishingReplacesThem()
     {

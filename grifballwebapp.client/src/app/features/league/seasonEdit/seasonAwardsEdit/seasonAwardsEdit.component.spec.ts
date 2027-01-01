@@ -139,14 +139,14 @@ describe('SeasonAwardsEditComponent', () => {
     expect(store.closeVoting).toHaveBeenCalled();
   });
 
-  it('asks before ending the vote, which can not be opened again', () => {
+  it('asks before closing the vote, and says it can be reopened', () => {
     votes.set({ stage: 'Open', openedAt: '2026-12-20T00:00:00Z', closesAt: '2026-12-31T20:00:00Z', closedAt: null, isCounted: false, isSeasonOver: true, seasonEndsAt: '2026-12-01T00:00:00Z', isReopened: false, announcedWinners: [], awards: [{ name: 'Rookie', candidates: 'Team' }] });
     fixture.detectChanges();
     const confirm = spyOn(window, 'confirm').and.returnValue(false);
 
     text('Close voting now').click();
     expect(store.closeVoting).not.toHaveBeenCalled();
-    expect(confirm).toHaveBeenCalledWith(jasmine.stringContaining('can\'t be opened again'));
+    expect(confirm).toHaveBeenCalledWith(jasmine.stringContaining('You can reopen the vote later'));
 
     confirm.and.returnValue(true);
     text('Close voting now').click();

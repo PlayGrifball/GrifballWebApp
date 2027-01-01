@@ -412,7 +412,7 @@ public class AwardCommandsUnitTests : SqliteGrifballContextFixture
         using (Assert.EnterMultipleScope())
         {
             Assert.That((await Voting().GetAsync(_season.SeasonID)).Stage, Is.EqualTo(AwardVotingStage.Open));
-            Assert.That(Said(discord), Does.Contain("for good").And.Contain("confirm"));
+            Assert.That(Said(discord), Does.Contain("reopen the vote later").And.Contain("confirm").And.Not.Contain("for good"));
         }
     }
 }

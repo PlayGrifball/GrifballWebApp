@@ -147,7 +147,7 @@ public class DiscordModuleRegistrationTests
         {
             "/admin awards close \"Close open voting now and count it: the winners become drafts\" permissions: default, preconditions: 0"
                 + " [season: String = null \"The season (default: the current one)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]"
-                + " [confirm: Boolean = False \"True to confirm: the vote ends for good and is counted now\" autocomplete: none, preconditions: 0]",
+                + " [confirm: Boolean = False \"True to confirm: the votes are counted now (the vote can be reopened later)\" autocomplete: none, preconditions: 0]",
             "/admin awards closing \"Change when open voting closes\" permissions: default, preconditions: 0"
                 + " [hours: Int32 \"Hours from now until voting closes\" autocomplete: none, preconditions: 0]"
                 + " [season: String = null \"The season (default: the current one)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
