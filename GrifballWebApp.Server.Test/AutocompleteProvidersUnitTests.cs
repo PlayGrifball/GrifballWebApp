@@ -223,6 +223,23 @@ public class AutocompleteProvidersUnitTests : SqliteGrifballContextFixture
     }
 
     [Test]
+    public void DraftPlayerAutocomplete_ReadsTheSeasonPicked_InItsSubcommand()
+    {
+        // /admin draft value: a group, its subcommand, and its options
+        var options = JsonSerializer.Deserialize<NetCord.JsonModels.JsonApplicationCommandInteractionDataOption[]>(JsonSerializer.Serialize(new object[]
+        {
+            new { name = "draft", type = 2, options = new object[] { new { name = "value", type = 1, options = new object[]
+                { new { name = "player", type = 3, value = "", focused = true }, new { name = "season", type = 3, value = "id:14" } } } } },
+        }))!.Select(o => new NetCord.ApplicationCommandInteractionDataOption(o));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(DraftPlayerAutocomplete.SeasonPicked(options), Is.EqualTo("id:14"));
+            Assert.That(DraftPlayerAutocomplete.SeasonPicked([Typed("x")]), Is.Null, "None picked yet");
+        }
+    }
+
+    [Test]
     public void ATimeSetsWarnings_AreItsLastLines_AndNothingWithoutAny()
     {
         using (Assert.EnterMultipleScope())

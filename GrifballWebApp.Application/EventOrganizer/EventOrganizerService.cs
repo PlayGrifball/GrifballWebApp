@@ -1,6 +1,7 @@
 ﻿using GrifballWebApp.Domain.League;
 using Microsoft.EntityFrameworkCore;
 using GrifballWebApp.Application.Database;
+using GrifballWebApp.Application.Queries;
 
 namespace GrifballWebApp.Application.EventOrganizer;
 
@@ -14,8 +15,12 @@ public class EventOrganizerService
 
     private readonly IApplicationDbContext _context;
     private readonly TimeProvider _time;
-    public EventOrganizerService(IApplicationDbContext context, TimeProvider? time = null)
+    private readonly IDatabaseLocks? _locks;
+
+    /// <summary><paramref name="locks"/> are the seasons' draft locks, which a copy of teams over a season's holds: always there in the app; none, no lock.</summary>
+    public EventOrganizerService(IApplicationDbContext context, TimeProvider? time = null, IDatabaseLocks? locks = null)
     {
+        _locks = locks;
         _context = context;
         _time = time ?? TimeProvider.System;
     }
@@ -86,6 +91,9 @@ public class EventOrganizerService
 
         if (dto.SeasonID is not 0)
         {
+            // The teams it has go, and their bids: no pick or bid meanwhile
+            if (dto is { CopyFromSeasonID: not null, CopyTeams: true } && _locks is not null)
+                await _context.LockSeasonDraftAsync(_locks, dto.SeasonID, ct);
             season = await WithEverythingCopied(dto.SeasonID, ct)
                 ?? throw new SeasonRefusedException("There is no such season", StatusCodes.Status404NotFound);
         }
@@ -189,6 +197,13 @@ public class EventOrganizerService
             if (await GrifballWebApp.Application.Teams.TeamRemoval.WhyNotAsync(_context, season.SeasonID, null, "a team of this season", ct) is { } why)
                 throw new SeasonRefusedException(why, StatusCodes.Status409Conflict);
             await GrifballWebApp.Application.Teams.TeamRemoval.DropVotesAsync(_context, season.SeasonID, null, ct);
+            // The teams it had go: their trades and their open bids with them (a bid draft starts over), and their captains first (a team
+            // and its captain's row each point at the other)
+            await Trades.TradeEnds.RemoveAsync(_context, t => t.SeasonID == season.SeasonID, ct);
+            (await _context.BidDrafts.Include(d => d.Players).FirstOrDefaultAsync(d => d.SeasonID == season.SeasonID, ct))?.StartOver();
+            foreach (var team in season.Teams)
+                team.ClearCaptain();
+            await _context.SaveChangesAsync(ct);
             var captains = season.CopyTeamsFrom(copyFrom);
             await _context.SaveChangesAsync(ct);
             foreach (var (team, captainUserID) in captains)
@@ -200,6 +215,7 @@ public class EventOrganizerService
     private static string? ScheduleRefusal(SeasonScheduleResult result) => result switch
     {
         SeasonScheduleResult.SignupsCloseBeforeTheyOpen => "Signups can't close before they open.",
+        SeasonScheduleResult.SignupsCloseAfterDraftStart => "Signups must close before the draft starts, or as it starts.",
         SeasonScheduleResult.DraftAfterSeasonStart => "The draft can't start after the season does.",
         SeasonScheduleResult.EndsBeforeItStarts => "The season can't end before it starts.",
         // An imported season is rewritten from its spreadsheets on every import, so an edit made here would be reverted by the

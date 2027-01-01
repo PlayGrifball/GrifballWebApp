@@ -112,6 +112,41 @@ internal sealed class MergeManifestUnitTests : ApplicationDbContextTests
     }
 
     [Test]
+    public async Task Undo_AMergesWithdrawals_ComeBackToTheUsersTheyWereOf_WithTheirReasons()
+    {
+        var to = User.Seed(userName: "mergeto", displayName: "Merge To");
+        var from = User.Seed(userName: "mergefrom", displayName: "Merge From");
+        var onlySource = Season.Seed(seasonName: "Only source").WithDates(seasonStart: DateTime.UtcNow, seasonEnd: DateTime.UtcNow.AddDays(30));
+        var both = Season.Seed(seasonName: "Both").WithDates(seasonStart: DateTime.UtcNow, seasonEnd: DateTime.UtcNow.AddDays(30));
+        Context.Users.AddRange(to, from);
+        Context.Seasons.AddRange(onlySource, both);
+        await Context.SaveChangesAsync();
+        var at = new DateTime(2026, 6, 1, 12, 0, 0, DateTimeKind.Utc);
+        Context.SignupWithdrawals.AddRange(
+            SignupWithdrawal.Record(onlySource, from.Id, at, "Source only")!, SignupWithdrawal.Record(both, from.Id, at, "Source both")!,
+            SignupWithdrawal.Record(both, to.Id, at, "Target both")!);
+        await Context.SaveChangesAsync();
+        await new UserMergeService(Context, Substitute.For<ICurrentUserService>()).Merge(to.Id, from.Id, new MergeOptions { TransferSignups = true }, CancellationToken.None);
+        Context.ChangeTracker.Clear();
+        var manifest = MergeManifest.Parse((await Context.UserMerges.AsNoTracking().SingleAsync()).Manifest);
+        var merged = await Context.SignupWithdrawals.AsNoTracking().Select(w => new { w.SeasonID, w.UserID, w.Reason }).ToListAsync();
+        Assert.That(merged.Select(w => w.UserID).Distinct(), Is.EqualTo(new[] { to.Id }), "all are the target's after the merge");
+        Context.ChangeTracker.Clear();
+
+        await new MergeManifestPlayer(Context).UndoAsync(manifest, CancellationToken.None);
+        await Context.SaveChangesAsync();
+
+        Context.ChangeTracker.Clear();
+        var undone = await Context.SignupWithdrawals.AsNoTracking().Select(w => new { w.SeasonID, w.UserID, w.Reason }).ToListAsync();
+        Assert.That(undone.Select(w => (w.SeasonID, w.UserID, w.Reason)).OrderBy(w => w.SeasonID).ThenBy(w => w.UserID), Is.EqualTo(new[]
+        {
+            (onlySource.SeasonID, from.Id, (string?)"Source only"),
+            (both.SeasonID, from.Id, (string?)"Source both"),
+            (both.SeasonID, to.Id, (string?)"Target both"),
+        }.OrderBy(w => w.Item1).ThenBy(w => w.Item2)));
+    }
+
+    [Test]
     public async Task Undo_AMovedRow_SetsItsOldValueBack()
     {
         var xbox = XboxUser.FromXbox(999, "Gamer");

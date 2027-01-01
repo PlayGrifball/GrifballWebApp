@@ -34,6 +34,9 @@
     }
 
     <div class="team-layout">
+        @if (isCaptain() && !archived()) {
+            <app-team-trades [teamID]="teamID()" [seasonID]="seasonID()" />
+        }
         <aside class="hud-section team-side">
             @if (teamFirstLoad()) {
             <app-skeleton label="the roster" [count]="8" />
@@ -70,6 +73,9 @@
                         <span class="hud-label">R{{player.draftRound}}</span>
                     } @else if (player.joinedAt && player.joinedBy) {
                         <span class="hud-label">{{player.joinedBy === 'Traded' ? 'Traded' : 'Joined'}} {{player.joinedAt | date: 'MMM d'}}</span>
+                    }
+                    @if (player.winningBid != null) {
+                        <span class="hud-label hud-label--accent">Bought for {{player.winningBid}}</span>
                     }
                 </div>
             }
@@ -168,6 +174,10 @@
             </div>
             }
         </section>
+
+        @if (team() && !isCaptain() && !archived()) {
+            <app-team-trades [teamID]="teamID()" [seasonID]="seasonID()" />
+        }
 
         <!-- A row of its own: a month needs the page's whole width -->
         @if (calendarMatches().length > 0) {

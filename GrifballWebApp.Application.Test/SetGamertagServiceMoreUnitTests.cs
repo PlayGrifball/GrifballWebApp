@@ -3,7 +3,9 @@ using GrifballWebApp.Application.Historical;
 using GrifballWebApp.Application.Profile;
 using GrifballWebApp.Application.Test.TestDoubles;
 using GrifballWebApp.Domain.Archive;
+using GrifballWebApp.Domain.League;
 using GrifballWebApp.Domain.Players;
+using GrifballWebApp.Domain.Shared;
 using Microsoft.EntityFrameworkCore;
 using NSubstitute;
 
@@ -98,6 +100,42 @@ internal sealed class SetGamertagServiceMoreUnitTests : ApplicationDbContextTest
         }
     }
 
+    [Test]
+    public async Task SetGamertag_APlaceholderSoldToAnotherTeamWhileTheMergeWaitsForTheLock_FailsWithWhyAndLeavesTheRollbackToIt()
+    {
+        var alice = User.Seed(userName: "alice", id: 1);
+        var rival = User.Seed(userName: "rival", id: 3);
+        var xbox = XboxUser.FromXbox(Xuid, "GamerOne");
+        var placeholder = User.Seed(userName: "historical:GamerOne", displayName: "GamerOne", xboxUser: xbox, isDummyUser: true, id: 2);
+        var season = Season.Seed(seasonName: "Bids").WithDates(seasonStart: DateTime.UtcNow, seasonEnd: DateTime.UtcNow.AddDays(30));
+        Context.AddRange(alice, rival, xbox, placeholder, season);
+        await Context.SaveChangesAsync();
+        var teams = new[] { Team.Drafted(season.SeasonID, "Reds", alice.Id, 1), Team.Drafted(season.SeasonID, "Blues", rival.Id, 2) };
+        Context.Teams.AddRange(teams);
+        Context.BidDrafts.Add(BidDraft.Of(season.SeasonID));
+        Context.SeasonSignups.Add(SeasonSignup.Seed(season.SeasonID, placeholder.Id, timestamp: DateTime.UtcNow));
+        await Context.SaveChangesAsync();
+        teams[0].SetCaptain(alice.Id);
+        teams[1].SetCaptain(rival.Id);
+        await Context.SaveChangesAsync();
+        _xboxService.GetsertXboxUserByGamertag("GamerOne", Arg.Any<CancellationToken>()).Returns(((XboxUser?)xbox, (string?)null));
+        var locks = Substitute.For<GrifballWebApp.Application.Database.IDatabaseLocks>();
+        // The sale that held the lock finishes as the merge waits for it
+        locks.LockSeasonRowAsync(season.SeasonID, Arg.Any<CancellationToken>()).Returns(async _ =>
+        {
+            teams[1].Draft(placeholder.Id, 100);
+            await Context.SaveChangesAsync();
+        });
+        var service = new SetGamertagService(Context, _xboxService, new UserMergeService(Context, Substitute.For<ICurrentUserService>(), locks: locks), new GamertagMatching(Context));
+
+        var failed = await Assert.ThrowsAsync<MergeRacedException>(() => service.SetGamertag(1, "GamerOne", CancellationToken.None));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(failed!.Message, Does.StartWith("Both users are on different teams in season Bids"));
+            Assert.That(Context.Database.CurrentTransaction, Is.Not.Null, "It is the request's context that rolls it back");
+        }
+    }
     [Test]
     public async Task SetGamertag_APastGamertagsPlaceholderFitsTheHistory_IsMerged()
     {

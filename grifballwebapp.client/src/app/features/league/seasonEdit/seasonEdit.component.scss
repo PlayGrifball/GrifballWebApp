@@ -11,3 +11,8 @@
 .copy-rules-note {
   margin: 4px 0 0;
 }
+
+// A field beside one with a longer hint keeps its own height. Here, not in the global styles: those are in the initial bundle
+.hud-field-grid {
+  align-items: start;
+}

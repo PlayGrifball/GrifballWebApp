@@ -31,17 +31,18 @@ public class SeasonSchedulingRulesMigrationTests
         var index = migrations.IndexOf(migrations.Single(m => m.EndsWith("_SeasonSchedulingRules")));
         await migrator.MigrateAsync(migrations[index - 1]);
 
-        // The tables these are in are the same before the migration as after it
+        // The season and its teams as that model had them
+        Team home, away;
         var season = Season.Seed(seasonName: "Before");
         await using (var before = BeforeSeasonSourceLinksContext.On(_context))
         {
             before.Seasons.Add(season);
             await before.SaveChangesAsync();
+            home = Team.Seed(seasonID: season.SeasonID, teamName: "Home");
+            away = Team.Seed(seasonID: season.SeasonID, teamName: "Away");
+            before.Teams.AddRange(home, away);
+            await before.SaveChangesAsync();
         }
-        var home = Team.Seed(seasonID: season.SeasonID, teamName: "Home");
-        var away = Team.Seed(seasonID: season.SeasonID, teamName: "Away");
-        _context.Teams.AddRange(home, away);
-        await _context.SaveChangesAsync();
         var match = SeasonMatch.Seed(season.SeasonID, home.TeamID, away.TeamID);
         _context.SeasonMatches.Add(match);
         await _context.SaveChangesAsync();

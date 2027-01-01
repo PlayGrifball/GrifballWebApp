@@ -37,7 +37,7 @@ public class AdminCommandsHandlerUnitTests : SqliteGrifballContextFixture
 
     private AdminCommandsHandler Handler() => new(
         new DiscordCaller(Db), new CommandLookups(Db, null!, new GrifballWebApp.Application.XboxAccounts.XboxAccountService(Db), new GrifballWebApp.Application.Seasons.SeasonVisibility(Db)),
-        null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, Urls());
+        null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, Urls(), null!);
 
     /// <summary>The deeper services real too (IApplicationDbContext-backed ones), where an action goes past the gate
     /// without needing Quartz (OnDemandJobs, JobsService) or a draft channel/locks' real behavior.</summary>
@@ -45,16 +45,17 @@ public class AdminCommandsHandlerUnitTests : SqliteGrifballContextFixture
         new DiscordCaller(Db), new CommandLookups(Db, null!, new GrifballWebApp.Application.XboxAccounts.XboxAccountService(Db), new GrifballWebApp.Application.Seasons.SeasonVisibility(Db)),
         new RescheduleService(Db, Substitute.For<IOutbox>()),
         new GrifballWebApp.Application.Commissioner.CommissionerDashboardService(new RescheduleService(Db, Substitute.For<IOutbox>()), new GrifballWebApp.Application.EventOrganizer.EventOrganizerService(Db),
-            new StaffStatFlagService(Db), new GrifballWebApp.Application.Commissioner.SeasonDashboardService(Db), new GrifballWebApp.Application.Audit.StaffActionService(Db)),
+            new StaffStatFlagService(Db), new GrifballWebApp.Application.Commissioner.SeasonDashboardService(Db), new GrifballWebApp.Application.Audit.StaffActionService(Db), new GrifballWebApp.Application.Trades.TradeService(Db, Substitute.For<GrifballWebApp.Application.Database.IDatabaseLocks>())),
         new SeasonMatchService(Db, Substitute.For<IDataPullService>(), Substitute.For<IBracketService>(), new ChampionshipService(Db)),
         new MatchPlannerService(Db),
         _bracketService,
-        new TeamService(Db, null!),
+        new TeamService(Db, new GrifballWebApp.Infrastructure.ContextDatabaseLocks(Db)),
         new ScheduleRecommendations(Db, TimeProvider.System),
         null!, null!,
         new GamertagClaimService(Db, Substitute.For<IUserMergeService>()),
         _dataPullService,
-        Urls());
+        Urls(),
+        new GrifballWebApp.Application.Signups.SignupsService(Db));
 
     private async Task AssertRefusesUnknownCaller(Func<AdminCommandsHandler, CommandContextRecorder, Task> call)
     {
@@ -341,6 +342,24 @@ public class AdminCommandsHandlerUnitTests : SqliteGrifballContextFixture
         {
             Assert.That(discord.Content(), Is.EqualTo("The captains are locked."));
             Assert.That(locked, Is.True);
+        }
+    }
+
+    [Test]
+    public async Task LockCaptains_OfABidDraftWithNoCaptains_SaysSo_AndLocksAllTheSame()
+    {
+        var season = await AddSeason("Winter");
+        (await Db.Seasons.SingleAsync(s => s.SeasonID == season.SeasonID)).ChooseDraftType(GrifballWebApp.Domain.League.DraftType.Bid, hasPicks: false);
+        Db.BidDrafts.Add(GrifballWebApp.Domain.League.BidDraft.Of(season.SeasonID));
+        await Db.SaveChangesAsync();
+        var discord = await AuthorizedCaller(DiscordCaller.Roles.Commissioner);
+
+        await DeepHandler().LockCaptains(discord.Context, "Winter", @lock: true);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(discord.Content(), Is.EqualTo("The captains are locked. Check: There are no captains yet."));
+            Assert.That(await Db.Seasons.Where(s => s.SeasonID == season.SeasonID).Select(s => s.CaptainsLocked).FirstAsync(), Is.True);
         }
     }
 

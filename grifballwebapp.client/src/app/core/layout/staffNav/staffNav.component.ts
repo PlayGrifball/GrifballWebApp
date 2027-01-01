@@ -16,6 +16,7 @@ const AREAS: Record<StaffArea, { title: string; links: readonly StaffLink[] }> =
     links: [
       { title: 'Dashboard', path: '/commissioner-dashboard' },
       { title: 'Seasons', path: '/seasonManager' },
+      { title: 'Trades', path: '/trades' },
       { title: 'Stat Flags', path: '/stat-flags' },
       { title: 'VOD Review', path: '/vod-review' },
       { title: 'Audit Log', path: '/audit-log' },

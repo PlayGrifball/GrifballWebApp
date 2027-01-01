@@ -17,7 +17,7 @@ public class LiveTopicAccess(SeasonVisibility visibility, IApplicationDbContext 
     private static readonly HashSet<string> Public = [LiveTopics.Seasons, LiveTopics.LateLeague, LiveTopics.LateLeagueEvents, LiveTopics.Queue];
 
     /// <summary>The users' too: the commissioners' Late League low priority list is of users.</summary>
-    private static readonly HashSet<string> Staff = [LiveTopics.StaffUsers, LiveTopics.StaffVods, LiveTopics.StaffReschedules, LiveTopics.StaffStatFlags, LiveTopics.StaffAwards];
+    private static readonly HashSet<string> Staff = [LiveTopics.StaffUsers, LiveTopics.StaffVods, LiveTopics.StaffReschedules, LiveTopics.StaffTrades, LiveTopics.StaffStatFlags, LiveTopics.StaffAwards];
 
     /// <summary>What only the sysadmins' pages show.</summary>
     private static readonly HashSet<string> Sysadmins = [LiveTopics.StaffClaims, LiveTopics.StaffMerges, LiveTopics.StaffImports];
@@ -38,7 +38,8 @@ public class LiveTopicAccess(SeasonVisibility visibility, IApplicationDbContext 
         var (kind, key) = LiveTopics.Split(topic);
         switch (kind)
         {
-            case LiveTopics.SeasonKind or LiveTopics.BracketKind or LiveTopics.TeamsKind or LiveTopics.DraftKind or LiveTopics.SignupsKind:
+            case LiveTopics.SeasonKind or LiveTopics.BracketKind or LiveTopics.TeamsKind or LiveTopics.DraftKind or LiveTopics.SignupsKind
+                or LiveTopics.TradesKind:
                 return IntKey(key) is int seasonID && topic == Keyed(kind, seasonID) && await visibility.CanSeeSeason(seasonID, viewer, ct);
             case LiveTopics.SeasonMatchKind:
                 return IntKey(key) is int seasonMatchID && topic == LiveTopics.SeasonMatch(seasonMatchID)
@@ -70,6 +71,7 @@ public class LiveTopicAccess(SeasonVisibility visibility, IApplicationDbContext 
         LiveTopics.BracketKind => LiveTopics.Bracket(seasonID),
         LiveTopics.TeamsKind => LiveTopics.Teams(seasonID),
         LiveTopics.DraftKind => LiveTopics.Draft(seasonID),
+        LiveTopics.TradesKind => LiveTopics.Trades(seasonID),
         _ => LiveTopics.Signups(seasonID),
     };
 }

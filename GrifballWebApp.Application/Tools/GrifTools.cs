@@ -78,7 +78,7 @@ public enum ToolEffect
     /// <summary>Queues a pull from Halo, a background job that saves the games it finds: adds data, never changes or deletes any.</summary>
     QueuesHaloPull,
     /// <summary>
-    /// Changes the league's data as staff's pages do (a result, a schedule, a bracket, a claim, a job): commissioners' and sysadmins'
+    /// Changes the league's data as staff's pages do (a result, a schedule, a bracket, a claim, a job), or a captain's own (a trade): commissioners', sysadmins' and captains'
     /// actions, which an MCP client asks the user about before it calls them.
     /// </summary>
     ChangesData,
@@ -112,19 +112,22 @@ public static class GrifTools
 {
     /// <summary>The classes of the tools that only read: open to anyone on the site, but staff's (<see cref="StaffTools"/>), each for its roles.</summary>
     public static readonly Type[] ReadOnly =
-        [typeof(SeasonTools), typeof(SeasonRulesTools), typeof(TeamTools), typeof(PlayerTools), typeof(MatchTools), typeof(BrowseTools), typeof(LinkTools), typeof(ImageTools), typeof(ClockTools), typeof(HaloTools), typeof(SlashCommandTools), typeof(ButtonTools), typeof(FormTools), typeof(PersonalTools), typeof(StaffTools), typeof(StaffAwardTools), typeof(AwardVotingReadTools)];
+        [typeof(SeasonTools), typeof(SeasonRulesTools), typeof(TeamTools), typeof(PlayerTools), typeof(MatchTools), typeof(BrowseTools), typeof(LinkTools), typeof(ImageTools), typeof(ClockTools), typeof(HaloTools), typeof(SlashCommandTools), typeof(ButtonTools), typeof(FormTools), typeof(PersonalTools), typeof(TradeTools), typeof(StaffTools), typeof(StaffAwardTools), typeof(AwardVotingReadTools), typeof(BidDraftTools)];
 
     /// <summary>The classes of the tools that queue a pull from Halo (<see cref="ToolEffect.QueuesHaloPull"/>).</summary>
     public static readonly Type[] QueuingHaloPulls = [typeof(HaloPullTools)];
 
-    /// <summary>The classes of staff's tools that change the league's data (<see cref="ToolEffect.ChangesData"/>), each tool for its roles.</summary>
-    public static readonly Type[] ChangingData = [typeof(CommissionerTools), typeof(CommissionerAwardTools), typeof(RosterTools), typeof(SysadminTools)];
+    /// <summary>The classes of the tools that change the league's data (<see cref="ToolEffect.ChangesData"/>), each tool for its roles: staff's, and a captain's own.</summary>
+    public static readonly Type[] ChangingData = [typeof(CommissionerTools), typeof(CommissionerAwardTools), typeof(RosterTools), typeof(SysadminTools), typeof(CaptainTools), typeof(BidDraftActionTools)];
+
+    /// <summary>The classes of a captain's tools that change data and are the MCP server's alone: a bid is against the clock, so no chat holds one for approval.</summary>
+    public static readonly Type[] Captains = [typeof(BidTools)];
 
     /// <summary>Every tool class, with what its tools do.</summary>
     public static IEnumerable<(Type Type, ToolEffect Effect)> All
         => ReadOnly.Select(t => (t, ToolEffect.ReadsOnly))
             .Concat(QueuingHaloPulls.Select(t => (t, ToolEffect.QueuesHaloPull)))
-            .Concat(ChangingData.Select(t => (t, ToolEffect.ChangesData)));
+            .Concat(ChangingData.Concat(Captains).Select(t => (t, ToolEffect.ChangesData)));
 
     /// <summary>The name of the tool that lists the bot's slash commands, offered only to hosts that have them (<c>ChatHost.HasSlashCommands</c>).</summary>
     public const string ListSlashCommands = "list_slash_commands";
@@ -147,6 +150,9 @@ public static class GrifTools
     /// <summary>The name of the tool that reads the caller's own choices on the awards they vote on: theirs alone.</summary>
     public const string GetAwardVoting = "get_award_voting";
 
+    /// <summary>The name of the tool that lists a team's trades and who its captain can trade: what a captain's tools (<see cref="CaptainTools"/>) need the IDs of.</summary>
+    public const string GetTeamTrades = "get_team_trades";
+
     /// <summary>The tools whose answers are the caller's alone: only in private (<see cref="PrivateChat"/>, <see cref="Every"/>), never in a public list.</summary>
     public static readonly string[] PrivateOnly = [GetMyAccount, GetAwardVoting];
 
@@ -163,22 +169,22 @@ public static class GrifTools
     ];
 
     /// <summary>
-    /// The classes of staff's tools, each tool for its roles: the ones that read a dashboard, a claim or a job, and every class of the ones
+    /// The classes of the tools kept out of a public chat, each tool for its roles: the ones that read a dashboard, a claim or a job, and every class of the ones
     /// that change data (<see cref="ChangingData"/>), so a new one is never left out of <see cref="PrivateChat"/>.
     /// </summary>
     public static readonly Type[] Staff = [typeof(StaffTools), typeof(StaffAwardTools), .. ChangingData];
 
     /// <summary>
     /// The tools a chat gets in private (the site's, a Discord DM): <see cref="Chat"/>'s, <see cref="PrivateOnly"/>'s, and staff's (<see cref="Staff"/>). Its replies are
-    /// the caller's alone, so staff get their own tools there, as the MCP server gives them, each for its roles: a player gets none of them.
+    /// the caller's alone, so staff get their own tools there, as the MCP server gives them, each for its roles: a player gets only a captain's (<see cref="CaptainTools"/>).
     /// </summary>
-    public static readonly string[] PrivateChat = [.. Chat, .. PrivateOnly, .. Staff.SelectMany(Methods).Select(Name)];
+    public static readonly string[] PrivateChat = [.. Chat, .. PrivateOnly, GetTeamTrades, .. Staff.SelectMany(Methods).Select(Name)];
 
     /// <summary>
-    /// Every tool, as the MCP server gives them (<see cref="All"/>), each for its roles: for a chat in private (in public, <see cref="EveryPublic"/>) with a model that picks well from
+    /// Every tool, as the MCP server gives them (<see cref="All"/>) but <see cref="Captains"/>', each for its roles: for a chat in private (in public, <see cref="EveryPublic"/>) with a model that picks well from
     /// a long list (the chat model option EveryTool), so it can answer what the short list can't (every season, a Late League season).
     /// </summary>
-    public static readonly string[] Every = [.. All.SelectMany(set => Methods(set.Type)).Select(Name)];
+    public static readonly string[] Every = [.. All.Where(set => !Captains.Contains(set.Type)).SelectMany(set => Methods(set.Type)).Select(Name)];
 
     /// <summary>
     /// Every tool but staff's (<see cref="Staff"/>) and <see cref="PrivateOnly"/>'s: for a chat in public (a Discord channel) with a model that picks well from a long list
@@ -284,11 +290,12 @@ public static class GrifTools
     /// </summary>
     private static AITool WaitingForApproval(AIFunction function, bool waits) => waits ? new ApprovalRequiredAIFunction(function) : function;
 
-    /// <summary>Whether <paramref name="caller"/>'s roles allow any tool that changes data: a change to approve, so a choice of how.</summary>
-    public static bool MayChangeData(ToolCaller caller) => ChangingDataTools.Any(m => Allows(m, caller));
+    /// <summary>Whether <paramref name="caller"/>'s roles allow any of staff's tools that change data: changes to approve, so a choice of
+    /// how. Not a captain's (<see cref="CaptainTools"/>): those few always wait for their approval.</summary>
+    public static bool MayChangeData(ToolCaller caller) => StaffsChangingDataTools.Any(m => Allows(m, caller));
 
-    /// <summary>The tools that change data, found once.</summary>
-    private static readonly MethodInfo[] ChangingDataTools = ChangingData.SelectMany(Methods).ToArray();
+    /// <summary>Staff's tools that change data, found once.</summary>
+    private static readonly MethodInfo[] StaffsChangingDataTools = ChangingData.Except([typeof(CaptainTools)]).SelectMany(Methods).ToArray();
 
     /// <summary>
     /// The tag on a chat tool call's <c>execute_tool</c> span that says how it went: <c>ok</c>, <c>refused</c> (a

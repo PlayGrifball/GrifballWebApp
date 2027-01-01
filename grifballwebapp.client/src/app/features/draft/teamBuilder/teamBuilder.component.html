@@ -13,16 +13,32 @@
 <button mat-flat-button color="primary" (click)="lockCaptainsButtonClicked()">
   {{captainLocked() ? 'Unlock Captains' : 'Lock Captains'}}
 </button>
+@if (bidDraft(); as bids) {
+@if (bids.stage === 'Bidding') {
+<button mat-stroked-button (click)="endBidding(true)">End Bidding</button>
+} @else if (bids.biddingEnded && bids.stage !== 'Over') {
+<button mat-stroked-button (click)="endBidding(false)">Reopen Bidding</button>
+}
+}
 }
 
 <p class="hud-label hud-label--accent" role="status">{{statusText()}}</p>
 
 @if (draftOver()) {
 <p class="hud-muted draft-over">
-  The draft is over, so this board no longer changes any team. A commissioner changes a roster on its team's page (Change roster) from the
+  The draft is over, so this board no longer changes any team.
+  @if (ending() === 'Archive') {
+  This season is from the archive: its rosters are those of its sheets.
+  } @else {
+  A commissioner changes a roster on its team's page (Change roster) from the
   <a class="hud-text-link" [routerLink]="['/season', shownSeasonID(), 'teams']">Teams &amp; Rosters</a> page.
   @if (accountService.isEventOrganizer()) {
+  @if (ending() === 'Reopenable') {
   To fix a pick instead, unlock the captains: that works until a game is reported or a roster is changed there.
+  } @else if (ending() === 'ForGood') {
+  This board is closed for good: a game was reported or a roster was changed.
+  }
+  }
   }
 </p>
 }
@@ -45,6 +61,10 @@
   <li><strong>{{ drag.name }}</strong> is dragging <strong>{{ drag.what }}</strong>@if (drag.over) { over <strong>{{ drag.over }}</strong>}</li>
   }
 </ul>
+
+@if (playersFirst() && bidDraft(); as bids) {
+<app-bid-draft [board]="bids" />
+}
 
 <h2 class="hud-h2">Teams</h2>
 
@@ -84,6 +104,10 @@
       <mat-card-subtitle>Captain: <a [routerLink]="['/profile', item.captain.personID]" draggable="false">{{ item.captain.name }}</a>@if (item.captain.region) {<span class="player-region"> · {{ item.captain.region }}</span>}</mat-card-subtitle>
     </mat-card-header>
 
+    @if (money(item.teamID); as money) {
+    <p class="money"><span><strong>{{ money.left }}</strong> left of {{ money.budget }}</span>&ngsp;@if (money.placesLeft > 0) {<span>{{ money.placesLeft }} {{ money.placesLeft === 1 ? 'place' : 'places' }}</span>}</p>
+    }
+
     <mat-card-content class="players-area" (dndDrop)="onDropPickInTeam($event, item)"
                       [dndDropzone]="['availablePlayer', 'player']"
                       [dndDisableIf]="DisableDraggingPlayerToTeam(item)"
@@ -98,7 +122,7 @@
            [dndType]="'player'"
            (dndStart)="onDragStart(player, $event, GrabbedThing.Player)"
             (dndEnd)="onDragEnd()">
-        {{ player.round }} {{ player.name }}@if (player.region) {<span class="player-region"> · {{ player.region }}</span>}
+        {{ player.round }} {{ player.name }}@if (player.region) {<span class="player-region"> · {{ player.region }}</span>}@if (player.winningBid != null) {<strong class="price"> · {{ player.winningBid }}</strong>}
       </div>
       }
     </mat-card-content>
@@ -106,6 +130,11 @@
   }
 
 </div>
+
+@if (!bidding()) {
+@if (!playersFirst() && bidDraft(); as bids) {
+<app-bid-draft [board]="bids" />
+}
 
 @if (!draftOver()) {
 <h2 class="hud-h2">Draft Pool</h2>
@@ -142,6 +171,7 @@
 
 @if (shownSeasonID() > 0 && draftLoaded()) {
 <app-draft-helper [seasonID]="shownSeasonID()" [draftKey]="draftKey()" />
+}
 }
 }
 

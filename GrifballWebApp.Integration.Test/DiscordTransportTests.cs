@@ -501,6 +501,13 @@ public class DiscordTransportTests
         new object[] { "reschedule suggest", new[] { ("match", "Missing") } },
         new object[] { "reschedule pending", Array.Empty<(string, string)>() },
         new object[] { "reschedule decide", new[] { ("request", "1"), ("approve", "true") } },
+        new object[] { "trade offer", new[] { ("player", "Nobody"), ("for", "Nobody") } },
+        new object[] { "trade mine", Array.Empty<(string, string)>() },
+        new object[] { "trade list", Array.Empty<(string, string)>() },
+        new object[] { "trade pending", Array.Empty<(string, string)>() },
+        new object[] { "trade answer", new[] { ("trade", "1"), ("accept", "true") } },
+        new object[] { "trade withdraw", new[] { ("trade", "1") } },
+        new object[] { "trade decide", new[] { ("trade", "1"), ("approve", "true") } },
         new object[] { "admin dashboard", Array.Empty<(string, string)>() },
         new object[] { "admin overdue", Array.Empty<(string, string)>() },
         new object[] { "admin medals", Array.Empty<(string, string)>() },
@@ -516,6 +523,15 @@ public class DiscordTransportTests
         new object[] { "admin bracket seed", Array.Empty<(string, string)>() },
         new object[] { "admin draft lock", Array.Empty<(string, string)>() },
         new object[] { "admin draft unlock", Array.Empty<(string, string)>() },
+        new object[] { "admin draft settings", Array.Empty<(string, string)>() },
+        new object[] { "admin draft fill-values", Array.Empty<(string, string)>() },
+        new object[] { "admin draft money", new[] { ("captain", "Nobody") } },
+        new object[] { "admin draft value", new[] { ("player", "Nobody") } },
+        new object[] { "admin draft remove-bid", new[] { ("player", "Nobody") } },
+        new object[] { "admin draft end-bidding", Array.Empty<(string, string)>() },
+        new object[] { "admin draft reopen-bidding", Array.Empty<(string, string)>() },
+        new object[] { "draft board", Array.Empty<(string, string)>() },
+        new object[] { "draft bid", new[] { ("player", "Nobody"), ("amount", "10") } },
         new object[] { "admin roster add", new[] { ("team", "Missing"), ("player", "Nobody") } },
         new object[] { "admin roster remove", new[] { ("team", "Missing"), ("player", "Nobody"), ("reason", "0") } },
         new object[] { "admin roster captain", new[] { ("team", "Missing"), ("player", "Nobody") } },
@@ -555,10 +571,33 @@ public class DiscordTransportTests
         new object[] { "admin awards close", new[] { ("confirm", "true") } },
         new object[] { "vote show", Array.Empty<(string, string)>() },
         new object[] { "vote cast", new[] { ("award", "MVP"), ("candidate", "Nobody") } },
+        new object[] { "admin signup withdraw", new[] { ("player", "Nobody") } },
+        new object[] { "admin signup allow", new[] { ("player", "Nobody") } },
         new object[] { "matches", Array.Empty<(string, string)>() },
         new object[] { "verify", Array.Empty<(string, string)>() },
     ];
 
+
+    [TestCase("player")]
+    [TestCase("for")]
+    public async Task TradeAutocomplete_ReachesItsProvider_WithNobodyForSomeoneWhoCaptainsNoTeam(string option)
+    {
+        var requests = await _host.SendAsync(DiscordInteractionJson.SubCommandAutocomplete("trade offer", option, "a", 6601));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(Routes(requests), Is.EqualTo(new[] { Callback }));
+            Assert.That(requests[0].Data.GetProperty("choices").GetArrayLength(), Is.Zero);
+        }
+    }
+
+    [Test]
+    public async Task TradeRejectionModal_ReachesItsHandler_WhichChecksTheCaller()
+    {
+        var requests = await _host.SendAsync(DiscordInteractionJson.ModalWith("trade_reject:424242", TextInputs(("notes", "Too late")), 6602));
+
+        Assert.That(requests[^1].Content, Is.EqualTo(DiscordCaller.NoGamertag));
+    }
 
     [TestCaseSource(nameof(Commands))]
     public async Task SlashCommand_ReachesItsHandler_AndDefersFirst(string path, (string Name, string Value)[] options)
@@ -575,6 +614,22 @@ public class DiscordTransportTests
         }
     }
 
+    /// <summary>The commands whose first answer is a form (a modal), so they never defer: each has its own test.</summary>
+    private static readonly string[] OpenAFormFirst = ["admin signup add", "admin signup edit"];
+
+    [TestCaseSource(nameof(OpenAFormFirst))]
+    public async Task TheSignupFormCommands_ReachTheirHandler_AndAnswerAMessageToAnUnknownCaller(string path)
+    {
+        var requests = await _host.SendAsync(DiscordInteractionJson.SubCommand(path, 6002, ("player", "Nobody")));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(requests, Is.Not.Empty);
+            Assert.That(requests[0].CallbackType, Is.EqualTo(DiscordRequest.ChannelMessage), $"{path}: {requests[0].Body}");
+            Assert.That(requests.Select(r => r.Content), Has.None.EqualTo(DiscordInteractionPipeline.GenericErrorMessage), path);
+        }
+    }
+
     [Test]
     public void EveryRegisteredCommand_IsSentByTheDeferTest()
     {
@@ -582,7 +637,7 @@ public class DiscordTransportTests
         var registered = scope.ServiceProvider.GetRequiredService<HelpCommandsHandler>().Commands().Select(x => x.Path.TrimStart('/'));
         var sent = Commands.Cast<object[]>().Select(x => (string)x[0]);
 
-        Assert.That(registered.Except(sent), Is.Empty, "add each to Commands with its required options");
+        Assert.That(registered.Except(sent).Except(OpenAFormFirst), Is.Empty, "add each to Commands with its required options");
     }
 
     [Test]
@@ -677,6 +732,38 @@ public class DiscordTransportTests
             Assert.That(requests[0].CallbackType, Is.EqualTo(DiscordRequest.AutocompleteResult));
             Assert.That(requests[0].Data.GetProperty("choices").GetArrayLength(), Is.Positive, path);
         }
+    }
+
+    [TestCase("draft bid", "player", "Transport Bidder")]
+    [TestCase("draft bid", "captain", "Transport Bid Captain")]
+    [TestCase("admin draft value", "player", "Transport Bidder")]
+    public async Task Autocomplete_OnABidDraft_OffersTheSeasonPicked(string path, string option, string expected)
+    {
+        // Not the next season to start (it has started), so only the option filled in leads to it
+        var seasonID = await _host.WithContextAsync(async context =>
+        {
+            if (await context.Seasons.Where(s => s.SeasonName == "Transport Bids").Select(s => (int?)s.SeasonID).FirstOrDefaultAsync() is int seeded)
+                return seeded;
+            var season = Season.Seed(seasonName: "Transport Bids").WithDates(seasonStart: new DateTime(2025, 1, 1), seasonEnd: new DateTime(2025, 3, 1));
+            var captain = User.Seed(userName: "TransportBidCaptain", displayName: "Transport Bid Captain");
+            var bidder = User.Seed(userName: "TransportBidder", displayName: "Transport Bidder");
+            context.Seasons.Add(season);
+            context.Users.AddRange(captain, bidder);
+            await context.SaveChangesAsync();
+            context.SeasonSignups.AddRange(SeasonSignup.Seed(season.SeasonID, captain.Id, timestamp: new DateTime(2024, 12, 1)),
+                SeasonSignup.Seed(season.SeasonID, bidder.Id, timestamp: new DateTime(2024, 12, 1)));
+            season.ChooseDraftType(DraftType.Bid, hasPicks: false);
+            var team = Team.Drafted(season.SeasonID, "Transport Bid Team", captain.Id, 1);
+            context.Teams.Add(team);
+            await context.SaveChangesAsync();
+            team.SetCaptain(captain.Id);
+            await context.SaveChangesAsync();
+            return season.SeasonID;
+        });
+
+        var requests = await _host.SendAsync(DiscordInteractionJson.SubCommandAutocomplete(path, option, "Transport Bid", 6202, ("season", $"id:{seasonID}")));
+
+        Assert.That(requests[0].Data.GetProperty("choices").EnumerateArray().Select(c => c.GetProperty("name").GetString()), Does.Contain(expected));
     }
 
     [Test]

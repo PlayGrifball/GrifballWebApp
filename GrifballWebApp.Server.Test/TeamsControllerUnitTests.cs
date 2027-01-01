@@ -41,7 +41,7 @@ public class TeamsControllerUnitTests
 [Parallelizable(ParallelScope.All)]
 public class TeamsControllerDatabaseUnitTests : SqliteGrifballContextFixture
 {
-    private TeamsController Controller() => new(new TeamService(Db, null!));
+    private TeamsController Controller() => new(new TeamService(Db, new GrifballWebApp.Infrastructure.ContextDatabaseLocks(Db)));
 
     [Test]
     public async Task GetTeams_ReturnsNone_ForASeasonWithNoTeams()
@@ -80,5 +80,14 @@ public class TeamsControllerDatabaseUnitTests : SqliteGrifballContextFixture
         await controller.UnlockCaptains(season.SeasonID, CancellationToken.None);
 
         Assert.That(await controller.AreCaptainsLocked(season.SeasonID, CancellationToken.None), Is.False);
+    }
+
+    [Test]
+    public async Task IsDraftOver_AndGetDraftEnding_SayItIsOn_ForASeasonWhoseDraftIsOn()
+    {
+        var season = await AddSeason("Winter");
+        var controller = Controller();
+
+        Assert.That((await controller.IsDraftOver(season.SeasonID, CancellationToken.None), await controller.GetDraftEnding(season.SeasonID, CancellationToken.None)), Is.EqualTo((false, DraftEnd.Running)));
     }
 }

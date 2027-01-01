@@ -17,6 +17,7 @@ const LABELS: readonly (readonly [RegExp, Label])[] = [
   [/^\/seasons$/, ['Seasons']],
   [/^\/season\/\d+\/draft$/i, ['A draft', season => `${season} draft`]],
   [/^\/season\/\d+\/teams$/i, ['A season’s teams', season => `${season} teams`]],
+  [/^\/season\/\d+\/trades$/i, ['A season’s trades', season => `${season} trades`]],
   [/^\/season\/\d+\/team\/\d+$/i, ['A team', team => team]],
   // The ballot is shown as the season's page: the list is public, and who is on the ballot page is not for it to say
   [/^\/season\/\d+\/vote$/i, ['A season', season => season]],

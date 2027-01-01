@@ -14,6 +14,7 @@ import { SeasonPlayerStatsComponent } from '../seasonPlayerStats/seasonPlayerSta
 import { VodListComponent } from '@shared/vodList/vodList.component';
 import { StubVodListComponent } from '@shared/vodList/vodList.stub';
 import { AccountService } from '@core/auth/account.service';
+import { TeamTradesComponent } from './teamTrades/teamTrades.component';
 import { TeamAvailabilityComponent } from './teamAvailability/teamAvailability.component';
 import { CalendarSubscribeComponent } from '@shared/calendarSubscribe/calendarSubscribe.component';
 import { MatchCalendarComponent } from '../matchCalendar/matchCalendar.component';
@@ -40,11 +41,18 @@ class StubTeamAvailability {
   readonly teamID = input<number>();
 }
 
+/** The team's trades (tested on their own): here only whether, and where, the page shows them. */
+@Component({ selector: 'app-team-trades', template: '' })
+class StubTeamTrades {
+  readonly teamID = input<number>();
+  readonly seasonID = input<number>();
+}
+
 describe('TeamComponent', () => {
   let fixture: ComponentFixture<TeamComponent>;
   let component: TeamComponent;
   let http: HttpTestingController;
-  const account = { isLoggedIn: signal(false), isEventOrganizer: signal(false) };
+  const account = { isLoggedIn: signal(false), isEventOrganizer: signal(false), personID: signal<number | null>(null) };
   let summary: Observable<unknown>;
 
   const team: TeamDto = {
@@ -76,6 +84,7 @@ describe('TeamComponent', () => {
 
   beforeEach(async () => {
     account.isLoggedIn.set(false);
+    account.personID.set(null);
     account.isEventOrganizer.set(false);
     summary = of({ playerStatCount: 12 });
     stubSourceButton(TeamComponent);
@@ -91,7 +100,7 @@ describe('TeamComponent', () => {
         { provide: SeasonSummaryService, useValue: { get: () => summary } },
       ]
     })
-      .overrideComponent(TeamComponent, { remove: { imports: [SeasonPlayerStatsComponent, VodListComponent, TeamAvailabilityComponent] }, add: { imports: [StubPlayerStats, StubVodListComponent, StubTeamAvailability] } })
+      .overrideComponent(TeamComponent, { remove: { imports: [SeasonPlayerStatsComponent, VodListComponent, TeamAvailabilityComponent, TeamTradesComponent] }, add: { imports: [StubPlayerStats, StubVodListComponent, StubTeamAvailability, StubTeamTrades] } })
       .compileComponents();
 
     http = TestBed.inject(HttpTestingController);
@@ -112,6 +121,18 @@ describe('TeamComponent', () => {
   }
 
   const el = () => fixture.nativeElement as HTMLElement;
+
+  it("shows the team's trades first to its captain, after its matches to anyone else, and none for an archived season", async () => {
+    const captained = { ...team, players: team.players.map(p => ({ ...p, isCaptain: p.userID === 10 })) };
+    await load(captained, []);
+    const sections = () => Array.from(el().querySelector('.team-layout')!.children).map(e => e.localName);
+    expect(sections().indexOf('app-team-trades')).toBeGreaterThan(sections().indexOf('section'));
+
+    account.personID.set(10);
+    fixture.detectChanges();
+    expect(sections()[0]).toBe('app-team-trades');
+    expect(sections().filter(s => s === 'app-team-trades')).toHaveSize(1);
+  });
   const stats = () => fixture.debugElement.query(By.directive(StubPlayerStats)).componentInstance as StubPlayerStats;
   const rows = () => Array.from(el().querySelectorAll('tr.mat-mdc-row'))
     .map(r => Array.from(r.querySelectorAll('td')).map(td => td.textContent!.trim()));

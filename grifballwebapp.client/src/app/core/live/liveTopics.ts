@@ -17,6 +17,8 @@ export const LiveTopics = {
   draft: (seasonID: number) => `draft:${seasonID}`,
   /** A season's signups (the staff's signups and grades pages). */
   signups: (seasonID: number) => `signups:${seasonID}`,
+  /** A season's trades: those made, and the offers its captains and staff see. */
+  trades: (seasonID: number) => `trades:${seasonID}`,
   /** A season match's page. */
   seasonMatch: (seasonMatchID: number) => `seasonmatch:${seasonMatchID}`,
   /** A Halo Infinite match's page (its ID as a GUID, as the server writes it: lower case, with hyphens). */
@@ -39,6 +41,7 @@ export const LiveTopics = {
   staffImports: 'staff:imports',
   staffVods: 'staff:vods',
   staffReschedules: 'staff:reschedules',
+  staffTrades: 'staff:trades',
   staffStatFlags: 'staff:statflags',
   /** The awards of every season, the drafts staff prepare too. */
   staffAwards: 'staff:awards',

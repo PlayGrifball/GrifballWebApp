@@ -120,6 +120,7 @@ public class SeasonService
         public int? DraftCaptainOrder { get; init; }
         public int? DraftRound { get; init; }
         public int? DraftPick { get; init; }
+        public int? WinningBid { get; init; }
         public bool IsCaptain { get; init; }
         public string? Region { get; init; }
     }
@@ -135,6 +136,7 @@ public class SeasonService
         DraftCaptainOrder = tp.DraftCaptainOrder,
         DraftRound = tp.DraftRound,
         DraftPick = tp.DraftPick,
+        WinningBid = tp.WinningBid,
         IsCaptain = tp.CaptainTeam != null || tp.DraftCaptainOrder != null || (tp.Team.CaptainID != null && tp.Team.CaptainID == tp.TeamPlayerID),
         Region = tp.User.Region != null ? tp.User.Region.RegionName : null,
     };
@@ -194,6 +196,7 @@ public class SeasonService
                 DraftCaptainOrder = p.DraftCaptainOrder,
                 DraftRound = p.DraftRound,
                 DraftPick = p.DraftPick,
+                WinningBid = p.WinningBid,
                 Region = p.Region,
             })
             .OrderBy(p => p.IsCaptain ? 0 : 1)

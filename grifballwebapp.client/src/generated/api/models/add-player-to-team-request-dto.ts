@@ -3,6 +3,11 @@
 
 export interface AddPlayerToTeamRequestDto {
   captainID: number;
+
+  /**
+   * The pick is for the captain's turn (the board's Pick button): refused, a commissioner's too, once they aren't on deck. Left out: no.
+   */
+  onDeckOnly?: boolean | null;
   personID: number;
   seasonID: number;
 }

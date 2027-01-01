@@ -23,6 +23,8 @@ public class CommissionerDashboardDto
 public class DashboardSummaryDto
 {
     public int PendingRescheduleCount { get; set; }
+    /// <summary>Trades both captains agreed to, to approve or reject.</summary>
+    public int WaitingTradeCount { get; set; }
     public int OverdueMatchCount { get; set; }
     public int CriticalOverdueCount { get; set; }
     public int SeasonsNotPublicBySignupsCount { get; set; }

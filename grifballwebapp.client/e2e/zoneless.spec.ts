@@ -1,5 +1,5 @@
-import { expect, test, type Page, type Route, type WebSocketRoute } from '@playwright/test';
-import { RS, liveHubReplies, negotiateResponse } from './hubMock.mts';
+import { expect, test, type Page, type Route } from '@playwright/test';
+import { routeLiveHub } from './liveHubRoute.mts';
 import type {
   BracketsMatch, DraftLiveDto, ParticpantResult, Participant, PossibleTeamDto, RescheduleDto, SeasonInfoDto, SeasonMatchGameParticipantDto, SeasonMatchPageDto,
   SignupsTimeslotDto, StageSettings, Status, TeamDto, UserResponseDto, ViewerDataDto,
@@ -247,7 +247,7 @@ test('processing a reschedule in the dialog refreshes the commissioner dashboard
           attention: processed ? [] : [{ severity: 'Normal', title: '1 reschedule to decide', link: '/commissioner-dashboard?list=reschedules' }],
           pendingReschedules: processed ? [] : [reschedule],
           overdueMatches: [], seasonsNotPublicBySignups: [],
-          summary: { pendingRescheduleCount: processed ? 0 : 1, overdueMatchCount: 0, criticalOverdueCount: 0, seasonsNotPublicBySignupsCount: 0, openStatFlagCount: 0 },
+          summary: { pendingRescheduleCount: processed ? 0 : 1, waitingTradeCount: 0, overdueMatchCount: 0, criticalOverdueCount: 0, seasonsNotPublicBySignupsCount: 0, openStatFlagCount: 0 },
         })),
     '/api/reschedules/8/decision': route => {
       processed = true;
@@ -300,53 +300,6 @@ test('the user search box debounces typing and the table shows the filtered user
   expect(terms().at(-1)).toBe('grif');
   expect(terms().length).toBeLessThan('grif'.length);
 });
-
-/**
- * A minimal live hub (hub/LiveHub): a negotiate offering WebSockets, then the JSON hub protocol over one, answering the
- * invocations the client waits on (Watch, Unwatch, Viewing). RS, negotiateResponse and liveHubReplies are shared with
- * e2e/hubMock.mts, which answers the same hub for Lighthouse and the layout test (over a real socket there, so it can't
- * share the rest of this route-based code). `changed(topic)` sends a Changed (a notice: the page reads it again) down the
- * newest open socket, `snapshot(topic, data)` a Snapshot (the topic's data with it, as JSON: the page shows it as it is).
- */
-async function routeLiveHub(page: Page) {
-  let negotiated = false;
-  const watched = new Set<string>();
-  await page.route('**/hub/LiveHub/negotiate**', route => {
-    negotiated = true;
-    return route.fulfill({ body: negotiateResponse(), contentType: 'application/json' });
-  });
-  const sockets: WebSocketRoute[] = [];
-  await page.routeWebSocket(/\/hub\/LiveHub/, ws => {
-    // The page may restart the connection once the session is known, so only the newest open socket is used.
-    ws.onClose(() => sockets.splice(sockets.indexOf(ws), 1));
-    ws.onMessage(message => {
-      const text = String(message);
-      // The first message is the handshake request; answer it, then the connection is open.
-      if (text.includes('"protocol"')) {
-        ws.send(`{}${RS}`);
-        sockets.push(ws);
-        return;
-      }
-      for (const raw of text.split(RS).filter(m => m.trim())) {
-        const invocation = JSON.parse(raw) as { target?: string, arguments?: unknown[] };
-        if (invocation.target === 'Watch')
-          for (const topic of invocation.arguments?.[0] as string[])
-            watched.add(topic);
-      }
-      for (const reply of liveHubReplies(text))
-        ws.send(reply);
-    });
-  });
-  return {
-    negotiated: () => negotiated,
-    /** The topics the page has watched on the hub. */
-    watched: () => [...watched],
-    open: () => sockets.length,
-    changed: (topic: string) => sockets[sockets.length - 1].send(JSON.stringify({ type: 1, target: 'Changed', arguments: [topic] }) + RS),
-    snapshot: (topic: string, data: unknown) =>
-      sockets[sockets.length - 1].send(JSON.stringify({ type: 1, target: 'Snapshot', arguments: [topic, JSON.stringify(data)] }) + RS),
-  };
-}
 
 test('the team builder loads a captain added by another user again when the live hub says the draft changed', async ({ page }) => {
   const SEASON_ID = 7;
@@ -406,6 +359,7 @@ test('the team builder shows a draft the live hub pushes with a change, without 
     pool: [alex],
     captainsLocked: true,
     draftOver: false,
+    ending: 'Running',
   };
   hub.snapshot(`draft:${SEASON_ID}`, draft);
 
@@ -420,10 +374,10 @@ test('the signup form ticks single slots and whole days, and submits the chosen 
   // Exactly what GET /api/seasons/{seasonID}/signups/mine/timeslots sends (GrifballWebApp.Server.Signups.TimeslotDto):
   // optionID, the day as the enum name, the time as "HH:mm:ss", isChecked.
   const timeslots: SignupsTimeslotDto[] = [
-    { optionID: 41, dayOfWeek: 'Monday', time: '19:00:00', isChecked: false },
-    { optionID: 42, dayOfWeek: 'Monday', time: '20:00:00', isChecked: true },
-    { optionID: 57, dayOfWeek: 'Tuesday', time: '19:00:00', isChecked: false },
-    { optionID: 58, dayOfWeek: 'Tuesday', time: '20:00:00', isChecked: false },
+    { optionID: 41, dayOfWeek: 'Monday', time: '19:00:00', isChecked: false, noLongerOffered: null },
+    { optionID: 42, dayOfWeek: 'Monday', time: '20:00:00', isChecked: true, noLongerOffered: null },
+    { optionID: 57, dayOfWeek: 'Tuesday', time: '19:00:00', isChecked: false, noLongerOffered: null },
+    { optionID: 58, dayOfWeek: 'Tuesday', time: '20:00:00', isChecked: false, noLongerOffered: null },
   ];
   const posted: Record<string, unknown>[] = [];
   await mockBackend(page, {
@@ -464,10 +418,10 @@ test('the signup form ticks single slots and whole days, and submits the chosen 
 
   await expect.poll(() => posted.length).toBe(1);
   expect(posted[0].timeslots).toEqual([
-    { optionID: 41, dayOfWeek: 'Monday', time: '19:00:00', isChecked: true },
-    { optionID: 42, dayOfWeek: 'Monday', time: '20:00:00', isChecked: true },
-    { optionID: 57, dayOfWeek: 'Tuesday', time: '19:00:00', isChecked: false },
-    { optionID: 58, dayOfWeek: 'Tuesday', time: '20:00:00', isChecked: true },
+    { optionID: 41, dayOfWeek: 'Monday', time: '19:00:00', isChecked: true, noLongerOffered: null },
+    { optionID: 42, dayOfWeek: 'Monday', time: '20:00:00', isChecked: true, noLongerOffered: null },
+    { optionID: 57, dayOfWeek: 'Tuesday', time: '19:00:00', isChecked: false, noLongerOffered: null },
+    { optionID: 58, dayOfWeek: 'Tuesday', time: '20:00:00', isChecked: true, noLongerOffered: null },
   ]);
   // Posted to season 5's signups (the only route answered); whose and which season are the server's
   expect(posted[0].seasonID).toBeUndefined();

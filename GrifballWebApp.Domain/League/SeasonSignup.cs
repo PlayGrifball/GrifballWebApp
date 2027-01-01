@@ -8,7 +8,9 @@ namespace GrifballWebApp.Domain.League;
 /// A player's signup for a season: what they chose (a team name, whether they'll captain, whether they need help drafting)
 /// and the season's timeslots they can play in (<see cref="SignupAvailability"/>, its parts: made and removed only through
 /// its methods). It begins when the player signs up (<see cref="SignUp"/>) and changes when they change it
-/// (<see cref="Change"/>), both only while the season's signups are open (<see cref="Season.SignupsAreOpenAt"/>). The
+/// (<see cref="Change"/>), both only while the season's signups are open (<see cref="Season.SignupsAreOpenAt"/>). Staff add
+/// (<see cref="AddByStaff"/>), correct (<see cref="ChangeByStaff"/>) and withdraw (<see cref="WithdrawByStaff"/>) a player's
+/// signup at any time, but never an imported season's, and never withdraw one of a player on a team. The
 /// organizer copies a season's signups to another (<see cref="Copy"/>), and a merge of accounts moves it to the account
 /// kept (<see cref="MoveToUser"/>). The draft reads it: who is signed up (<see cref="Of"/>) and a captain's team name
 /// (<see cref="TeamNameAtDraft"/>).
@@ -30,7 +32,7 @@ public class SeasonSignup : AuditableEntity
     /// signups aren't open, and for a timeslot the season doesn't offer (the season is loaded with its
     /// <see cref="Season.SeasonAvailability"/> when any is chosen). The signup is the outcome's when signed up.
     /// </summary>
-    public static SignupOutcome SignUp(Season season, int userID, DateTime now, SignupChoices choices)
+    public static SignupOutcome SignUp(Season season, int userID, DateTime now, SignupChoices choices, bool cannotSignUpAgain = false)
     {
         ArgumentNullException.ThrowIfNull(season);
         ArgumentNullException.ThrowIfNull(choices);
@@ -38,6 +40,8 @@ public class SeasonSignup : AuditableEntity
             return new(SignupResult.TeamNameTooLong);
         if (!season.SignupsAreOpenAt(now))
             return new(SignupResult.SignupsClosed);
+        if (cannotSignUpAgain)
+            return new(SignupResult.WithdrawnByStaff);
         var refused = NotOffered(season, choices.Timeslots);
         if (refused.Count > 0)
             return new(SignupResult.TimeslotsNotOffered, RefusedTimeslots: refused);
@@ -45,6 +49,30 @@ public class SeasonSignup : AuditableEntity
         var signup = new SeasonSignup { SeasonID = season.SeasonID, UserID = userID };
         signup.Choose(choices, now);
         signup.Raise(new PlayerSignedUp(signup));
+        return new(SignupResult.SignedUp, signup);
+    }
+
+    /// <summary>
+    /// Staff add a signup for <paramref name="userID"/> at <paramref name="now"/>, choosing <paramref name="choices"/> for them: a
+    /// late player's, so allowed whether or not the season's signups are open, but never for an imported season
+    /// (<see cref="SignupResult.SeasonImported"/>). Refused for a captain's team name too long and for a timeslot the season
+    /// doesn't offer, as the player's own is. The caller has found the player has a gamertag and no signup yet.
+    /// </summary>
+    public static SignupOutcome AddByStaff(Season season, int userID, DateTime now, SignupChoices choices)
+    {
+        ArgumentNullException.ThrowIfNull(season);
+        ArgumentNullException.ThrowIfNull(choices);
+        if (season.IsImported)
+            return new(SignupResult.SeasonImported);
+        if (CaptainsTeamNameIsTooLong(choices))
+            return new(SignupResult.TeamNameTooLong);
+        var refused = NotOffered(season, choices.Timeslots);
+        if (refused.Count > 0)
+            return new(SignupResult.TimeslotsNotOffered, RefusedTimeslots: refused);
+
+        var signup = new SeasonSignup { SeasonID = season.SeasonID, UserID = userID, Season = season };
+        signup.Choose(choices, now);
+        signup.Raise(new PlayerSignedUp(signup, ByStaff: true));
         return new(SignupResult.SignedUp, signup);
     }
 
@@ -94,6 +122,14 @@ public class SeasonSignup : AuditableEntity
     public IReadOnlyCollection<SignupAvailability> SignupAvailability => _signupAvailability;
     private readonly HashSet<SignupAvailability> _signupAvailability = [];
 
+    /// <summary>
+    /// The signups whose player is in their season's draft, for queries: every one, but in a bid draft not those made once the draft was found
+    /// over (<c>Season.DraftEndedAt</c>). Such a player is never up for bids nor picked there, also when staff reopen the draft
+    /// (the owner's decision): staff add them with Change roster. A draft drafted in turns reads as before.
+    /// </summary>
+    public static readonly Expression<Func<SeasonSignup, bool>> InTheDraft =
+        s => s.Season.DraftType != DraftType.Bid || s.Season.DraftEndedAt == null || s.CreatedAt < s.Season.DraftEndedAt;
+
     /// <summary>The signup of <paramref name="userID"/> for <paramref name="seasonID"/>, for queries: whether they're signed up.</summary>
     public static Expression<Func<SeasonSignup, bool>> Of(int seasonID, int userID) => s => s.SeasonID == seasonID && s.UserID == userID;
 
@@ -120,6 +156,52 @@ public class SeasonSignup : AuditableEntity
         Choose(choices, now);
         Raise(new SignupChanged(this));
         return new(SignupResult.Changed, this);
+    }
+
+    /// <summary>
+    /// Staff correct the player's signup: their choices become <paramref name="choices"/> and their timeslots its, as
+    /// <see cref="Change"/> does, but whether or not the season's signups are open, and never for an imported season
+    /// (<see cref="SignupResult.SeasonImported"/>). The time the player signed up stays: it is theirs.
+    /// </summary>
+    public SignupOutcome ChangeByStaff(Season season, SignupChoices choices)
+    {
+        ArgumentNullException.ThrowIfNull(season);
+        ArgumentNullException.ThrowIfNull(choices);
+        if (season.SeasonID != SeasonID)
+            throw new ArgumentException($"Signup {SeasonSignupID} is for season {SeasonID}, not {season.SeasonID}", nameof(season));
+        if (season.IsImported)
+            return new(SignupResult.SeasonImported, this);
+        if (CaptainsTeamNameIsTooLong(choices))
+            return new(SignupResult.TeamNameTooLong, this);
+        var refused = NotOffered(season, choices.Timeslots.Where(o => _signupAvailability.All(a => a.AvailabilityOptionID != o)));
+        if (refused.Count > 0)
+            return new(SignupResult.TimeslotsNotOffered, this, refused);
+
+        Choose(choices, Timestamp);
+        Raise(new SignupChanged(this, ByStaff: true));
+        return new(SignupResult.Changed, this);
+    }
+
+    /// <summary>
+    /// Staff withdraw the signup. Refused for an imported season (<see cref="SignupResult.SeasonImported"/>) and for a player
+    /// already on one of the season's teams (<see cref="SignupResult.OnATeam"/>): the roster change comes first. The caller
+    /// says whether the player is on a team (a team is its own aggregate) and removes the signup when the answer is
+    /// <see cref="SignupResult.Withdrawn"/>.
+    /// </summary>
+    public SignupResult WithdrawByStaff(Season season, bool isOnATeam, bool canSignUpAgain, string? reason = null)
+    {
+        ArgumentNullException.ThrowIfNull(season);
+        if (season.SeasonID != SeasonID)
+            throw new ArgumentException($"Signup {SeasonSignupID} is for season {SeasonID}, not {season.SeasonID}", nameof(season));
+        if (season.IsImported)
+            return SignupResult.SeasonImported;
+        var kept = SignupWithdrawal.CleanReason(reason);
+        if (kept?.Length > SignupWithdrawal.MaxReasonLength)
+            return SignupResult.ReasonTooLong;
+        if (isOnATeam)
+            return SignupResult.OnATeam;
+        Raise(new SignupWithdrawn(this, ByStaff: true, CannotSignUpAgain: !canSignUpAgain, Reason: kept));
+        return SignupResult.Withdrawn;
     }
 
     /// <summary>
@@ -204,4 +286,14 @@ public enum SignupResult
     TimeslotsNotOffered,
     /// <summary>A captain's team name is longer, trimmed, than a team's can be (<see cref="Team.TeamNameMaxLength"/>).</summary>
     TeamNameTooLong,
+    /// <summary>The season is the historical archive's: only the import changes its signups.</summary>
+    SeasonImported,
+    /// <summary>Staff withdrew a signup (<see cref="SeasonSignup.WithdrawByStaff"/>).</summary>
+    Withdrawn,
+    /// <summary>The player is on one of the season's teams: their roster change comes before their signup's withdrawal.</summary>
+    OnATeam,
+    /// <summary>Staff withdrew the player's signup and chose that they can't sign up again this season (<see cref="SignupWithdrawal"/>): ask a commissioner.</summary>
+    WithdrawnByStaff,
+    /// <summary>The reason staff gave for a withdrawal is longer than <see cref="SignupWithdrawal.MaxReasonLength"/> characters.</summary>
+    ReasonTooLong,
 }

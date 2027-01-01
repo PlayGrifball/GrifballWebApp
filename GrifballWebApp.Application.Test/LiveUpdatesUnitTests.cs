@@ -29,7 +29,7 @@ internal sealed class LiveUpdatesUnitTests : ApplicationDbContextTests
     private static readonly string[] NoRoles = [];
     private static readonly string[] Commissioner = [SiteRoles.Commissioner];
     private static readonly string[] PlayerRole = [SiteRoles.Player];
-    private static readonly string[] ADraftPick = ["season:5", "teams:5", "team:3", "bracket:5", "draft:5", "player:7"];
+    private static readonly string[] ADraftPick = ["season:5", "teams:5", "team:3", "bracket:5", "draft:5", "player:7", "staff:trades"];
     private static readonly string[] AResult = ["seasons", "season:5", "bracket:5", "teams:5", "seasonmatch:11", "team:1", "team:2"];
     private static readonly string[] ASpot = ["queue", "queue:me@7"];
     private static readonly string[] HandlersInOrder = ["failing", "own", "every", "failing", "own", "every"];
@@ -128,7 +128,7 @@ internal sealed class LiveUpdatesUnitTests : ApplicationDbContextTests
 
         using (Assert.EnterMultipleScope())
         {
-            foreach (var topic in new[] { LiveTopics.Season(1), LiveTopics.Bracket(1), LiveTopics.Teams(1), LiveTopics.Draft(1), LiveTopics.Signups(1),
+            foreach (var topic in new[] { LiveTopics.Season(1), LiveTopics.Bracket(1), LiveTopics.Teams(1), LiveTopics.Draft(1), LiveTopics.Signups(1), LiveTopics.Trades(1),
                 LiveTopics.SeasonMatch(match.SeasonMatchID), LiveTopics.Team(team.TeamID) })
             {
                 Assert.That(await access.MayWatch(topic, NoRoles), Is.False, topic);
@@ -385,11 +385,11 @@ internal sealed class LiveUpdatesUnitTests : ApplicationDbContextTests
         yield return Case(new TeamFormed(team), "season:5 teams:5 team:3 bracket:5 draft:5");
         yield return Case(new TeamDisbanded(team, [7, 8]), "season:5 teams:5 team:3 bracket:5 draft:5 player:7 player:8");
         yield return Case(new TeamRenamed(team), "season:5 teams:5 team:3 bracket:5 draft:5");
-        yield return Case(new TeamCaptainChanged(team), "season:5 teams:5 team:3 bracket:5 draft:5");
-        yield return Case(new TeamRosterChanged(team, [7, 7]), "season:5 teams:5 team:3 bracket:5 draft:5 player:7");
+        yield return Case(new TeamCaptainChanged(team), "season:5 teams:5 team:3 bracket:5 draft:5 staff:trades");
+        yield return Case(new TeamRosterChanged(team, [7, 7]), "season:5 teams:5 team:3 bracket:5 draft:5 player:7 staff:trades");
         yield return Case(new PlayerDrafted(team, 7, 1, 2), "season:5 teams:5 team:3 bracket:5 draft:5 player:7");
-        yield return Case(new PlayerJoinedTeam(team, 7, RosterJoin.AddedByStaff), "season:5 teams:5 team:3 bracket:5 draft:5 player:7");
-        yield return Case(new PlayerLeftTeam(team, 7, RosterLeave.Banned), "season:5 teams:5 team:3 bracket:5 draft:5 player:7");
+        yield return Case(new PlayerJoinedTeam(team, 7, RosterJoin.AddedByStaff), "season:5 teams:5 team:3 bracket:5 draft:5 player:7 staff:trades");
+        yield return Case(new PlayerLeftTeam(team, 7, RosterLeave.Banned), "season:5 teams:5 team:3 bracket:5 draft:5 player:7 staff:trades");
         yield return Case(new PlayerUndrafted(team, 7, 2), "season:5 teams:5 team:3 bracket:5 draft:5 player:7");
         yield return Case(new PickMoved(team, other, 7, 1, 2, 3), "season:5 teams:5 team:3 bracket:5 draft:5 player:7 team:4");
         yield return Case(new TeamTimeslotsChanged(team), "season:5 team:3");
@@ -410,13 +410,28 @@ internal sealed class LiveUpdatesUnitTests : ApplicationDbContextTests
         yield return Case(new PlayerSignedUp(signup), "signups:5 draft:5 season:5 player:7");
         yield return Case(new SignupChanged(signup), "signups:5 draft:5 season:5 player:7");
         yield return Case(new SignupWithdrawn(signup), "signups:5 draft:5 season:5 player:7");
+        yield return Case(new PlayerSignedUp(signup, ByStaff: true), "signups:5 draft:5 season:5 player:7", "PlayerSignedUp by staff");
+        yield return Case(new SignupChanged(signup, ByStaff: true), "signups:5 draft:5 season:5 player:7", "SignupChanged by staff");
+        yield return Case(new SignupWithdrawn(signup, ByStaff: true), "signups:5 draft:5 season:5 player:7", "SignupWithdrawn by staff");
+        yield return Case(new SignupWithdrawalRecorded(SignupWithdrawal.Seed(5, 7)), "signups:5 draft:5 season:5 player:7", "SignupWithdrawalRecorded");
+        yield return Case(new SignupWithdrawalLifted(SignupWithdrawal.Seed(5, 7)), "signups:5 draft:5 season:5 player:7", "SignupWithdrawalLifted");
         yield return Case(new RescheduleRequested(reschedule), "seasonmatch:11 staff:reschedules");
         yield return Case(new RescheduleChanged(reschedule), "seasonmatch:11 staff:reschedules");
+        yield return Case(new TradeOffered(ATrade()), "trades:5 staff:trades");
+        yield return Case(new TradeChanged(ATrade()), "trades:5 staff:trades");
+        yield return Case(new TradeRemoved(ATrade()), "trades:5 staff:trades");
         yield return Case(new VodChanged(Vod.Seed("v1", "Reds v Blues", Now, VodMatchStatus.Confirmed, seasonID: 5, seasonMatchID: 11)), "staff:vods season:5 seasonmatch:11", "VodChanged of a match");
         yield return Case(new VodChanged(Vod.Seed("v2", "Something else", Now, VodMatchStatus.NeedsReview)), "staff:vods", "VodChanged of no match");
         yield return Case(new PlayerSeasonStatsChanged(PlayerSeasonStat.Seed(totals, seasonID: 5, userID: 7)), "season:5 player:7");
         yield return Case(new PlayerSeasonStatsChanged(PlayerSeasonStat.Seed(totals, seasonID: 5, userID: 7, teamID: 3)), "season:5 player:7 team:3", "PlayerSeasonStatsChanged of a team");
         yield return Case(new SchedulingRulesChanged(SeasonSchedulingRules.Defaults(5)), "season:5");
+        yield return Case(new BidDraftRulesChanged(BidDraft.Of(5)), "draft:5");
+        yield return Case(new PlayerValueChanged(BidDraft.Of(5), 7, 50), "draft:5");
+        yield return Case(new BidPlaced(BidDraft.Of(5), Team.Seed("Reds", 5, 3), 7, 50, 1), "draft:5");
+        yield return Case(new BidRemoved(BidDraft.Of(5), 7), "draft:5");
+        yield return Case(new TeamMoneyChanged(BidDraft.Of(5), Team.Seed("Reds", 5, 3), 380), "draft:5");
+        yield return Case(new BiddingEndedChanged(BidDraft.Of(5)), "draft:5");
+        yield return Case(new DraftBidsClosed(BidDraft.Of(5)), "draft:5");
         yield return Case(new SeasonRulesChanged(SeasonRules.Draft(5, "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Hi\"}]}]}"), SeasonRulesChange.Published), "season:5");
         yield return Case(new ScheduleRecommendationChanged(ScheduleRecommendation.Propose(5, null, 0.5, 1, [])), "season:5");
 
@@ -465,6 +480,21 @@ internal sealed class LiveUpdatesUnitTests : ApplicationDbContextTests
         yield return Case(new StatFlagDismissed(StatFlag.Found(StatFlagRule.NegativeStat, null, 41, null, null, "reason", Now)), "staff:statflags");
         yield return Case(new StatFlagReopened(StatFlag.Found(StatFlagRule.NegativeStat, null, 41, null, null, "reason", Now)), "staff:statflags");
         yield return Case(new StatFlagCleared(StatFlag.Found(StatFlagRule.NegativeStat, null, 41, null, null, "reason", Now)), "staff:statflags");
+    }
+
+    /// <summary>A trade offered between two teams of season 5.</summary>
+    private static Trade ATrade()
+    {
+        static Team TeamOf(int teamID, int captain, int player)
+        {
+            var team = Team.Drafted(5, $"Team {teamID}", captain, 1);
+            team.TeamID = teamID;
+            team.SetCaptain(captain);
+            team.Draft(player);
+            return team;
+        }
+        var season = Season.Seed(seasonName: "S", seasonID: 5).WithDates(Now.AddDays(-30), Now.AddDays(-20), Now.AddDays(-10), Now.AddDays(-5), Now.AddDays(30));
+        return Trade.Offer(new TradeSeason(season, RostersOpen: true, ReachedPlayoffs: false, Now), TeamOf(3, 1, 2), 2, TeamOf(4, 7, 8), 8, 1).Trade!;
     }
 
     [TestCaseSource(nameof(EveryEvent))]

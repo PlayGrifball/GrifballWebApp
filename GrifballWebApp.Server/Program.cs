@@ -339,6 +339,7 @@ public class Program
         services.AddTransient<ChatConfirmButtonHandler>();
         services.AddTransient<ChatFormHandler>();
         services.AddTransient<DraftStringMenuHandler>();
+        services.AddTransient<BidDraftCommandsHandler>();
         services.AddTransient<DiscordCommandsHandler>();
         services.AddTransient<DiscordCaller>();
         services.AddTransient<CommandLookups>();
@@ -355,6 +356,7 @@ public class Program
         services.AddTransient<PersonalCommandsHandler>();
         services.AddTransient<RescheduleSuggestions>();
         services.AddTransient<AdminCommandsHandler>();
+        services.AddTransient<TradeCommandsHandler>();
         services.AddTransient<LowPriorityCommandsHandler>();
         services.AddTransient<AwardCommandsHandler>();
         services.AddTransient<VoteCommandsHandler>();

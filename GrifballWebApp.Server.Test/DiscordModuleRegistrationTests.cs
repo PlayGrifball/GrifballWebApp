@@ -22,6 +22,7 @@ public class DiscordModuleRegistrationTests
         "chatform(String formId) preconditions: 0",
         "claimapprove(Int32 claim) preconditions: 0",
         "claimreject(Int32 claim) preconditions: 0",
+        "draftbid(Int32 seasonId, Int32 playerId) preconditions: 0",
         "join_queue() preconditions: 0",
         "leave_queue() preconditions: 0",
         "page(String view, String key, Int32 page) preconditions: 0",
@@ -30,11 +31,17 @@ public class DiscordModuleRegistrationTests
         "set_gamertag() preconditions: 0",
         "signup(Int32 seasonId) preconditions: 0",
         "signupdetails(Int32 seasonId) preconditions: 0",
+        "tradeaccept(Int32 trade) preconditions: 0",
+        "tradeapprove(Int32 trade) preconditions: 0",
+        "tradedecline(Int32 trade) preconditions: 0",
+        "tradereject(Int32 trade) preconditions: 0",
+        "tradewithdraw(Int32 trade) preconditions: 0",
         "voteforwinner(Int32 matchId, String winner) preconditions: 0",
     ];
 
     private static readonly string[] StringMenus =
     [
+        "draftbid(Int32 seasonId, Int32 _) preconditions: 0",
         "draftpick(Int32 seasonId, Int32 captainId, Int32 _) preconditions: 0",
         "playerview(Int32 userId) preconditions: 0",
         "seasonstat(Int32 seasonId) preconditions: 0",
@@ -49,6 +56,7 @@ public class DiscordModuleRegistrationTests
         "bracket_create(Int32 seasonId, Int32 participants, Int32 bestOf) preconditions: 0",
         "chatform_answers(String formId) preconditions: 0",
         "claim_reject(Int32 claim) preconditions: 0",
+        "draftbid(Int32 seasonId, Int32 playerId) preconditions: 0",
         "job_pause(String job) preconditions: 0",
         "match_pull(Int32 matchId) preconditions: 0",
         "match_report(Int32 matchId) preconditions: 0",
@@ -58,6 +66,9 @@ public class DiscordModuleRegistrationTests
         "set_gamertag_for(UInt64 targetDiscordUserId, String targetUsername) preconditions: 0",
         "set_region() preconditions: 0",
         "signup(Int32 seasonId) preconditions: 0",
+        "staff_signup_add(Int32 seasonId, Int32 userId) preconditions: 0",
+        "staff_signup_edit(Int32 seasonId, Int32 userId) preconditions: 0",
+        "trade_reject(Int32 trade) preconditions: 0",
     ];
 
     private static List<string> ComponentInteractions<TContext>() where TContext : IComponentInteractionContext
@@ -181,9 +192,35 @@ public class DiscordModuleRegistrationTests
                 + " [reason: String = null \"Why, for the claimant (default: asked in a form)\" autocomplete: none, preconditions: 0]",
             "/admin dashboard \"Where a season is, what it still needs, and what waits for staff\" permissions: default, preconditions: 0"
                 + " [season: String = null \"The season (default: the current one)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
+            "/admin draft end-bidding \"End the bidding: the captains pick the players left in turn\" permissions: default, preconditions: 0"
+                + " [season: String = null \"The season (default: the next to start)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
+            "/admin draft fill-values \"Give players with no value half of what was paid for them in the league's last bid draft\" permissions: default, preconditions: 0"
+                + " [save: Boolean = False \"Save them (default: only show them)\" autocomplete: none, preconditions: 0]"
+                + " [season: String = null \"The season (default: the next to start)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
             "/admin draft lock \"Lock the captains\" permissions: default, preconditions: 0"
                 + " [season: String = null \"The season (default: the next to start)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
+            "/admin draft money \"Set a team's money in a bid draft\" permissions: default, preconditions: 0"
+                + " [captain: String \"The team's captain\" autocomplete: DraftCaptainAutocomplete, preconditions: 0]"
+                + " [money: Nullable`1 = null \"The team's money (default: the season's amount)\" autocomplete: none, preconditions: 0]"
+                + " [season: String = null \"The season (default: the next to start)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
+            "/admin draft remove-bid \"Take the highest bid on a player away\" permissions: default, preconditions: 0"
+                + " [player: String \"The player\" autocomplete: DraftPlayerAutocomplete, preconditions: 0]"
+                + " [season: String = null \"The season (default: the next to start)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
+            "/admin draft reopen-bidding \"Open the bidding again\" permissions: default, preconditions: 0"
+                + " [season: String = null \"The season (default: the next to start)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
+            "/admin draft settings \"How the season is drafted: in turns or by bids, and a bid draft's rules\" permissions: default, preconditions: 0"
+                + " [type: Nullable`1 = null \"In turns (snake) or by bids (default: as it is)\" autocomplete: none, preconditions: 0]"
+                + " [money: Nullable`1 = null \"Each team's money, unless you set another for it\" autocomplete: none, preconditions: 0]"
+                + " [team_size: Nullable`1 = null \"Players a team buys up to, its captain counted\" autocomplete: none, preconditions: 0]"
+                + " [lowest_bid: Nullable`1 = null \"The lowest bid on a player\" autocomplete: none, preconditions: 0]"
+                + " [lowest_raise: Nullable`1 = null \"The least a bid must add to the last\" autocomplete: none, preconditions: 0]"
+                + " [bid_minutes: Nullable`1 = null \"How many minutes the highest bid must stand to win\" autocomplete: none, preconditions: 0]"
+                + " [season: String = null \"The season (default: the next to start)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
             "/admin draft unlock \"Unlock the captains\" permissions: default, preconditions: 0"
+                + " [season: String = null \"The season (default: the next to start)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
+            "/admin draft value \"Set what a player is worth in a bid draft\" permissions: default, preconditions: 0"
+                + " [player: String \"The player\" autocomplete: DraftPlayerAutocomplete, preconditions: 0]"
+                + " [value: Nullable`1 = null \"Their value: the lowest bid on them (default: none)\" autocomplete: none, preconditions: 0]"
                 + " [season: String = null \"The season (default: the next to start)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
             "/admin halo pull \"Pull a Halo game's stats\" permissions: default, preconditions: 0"
                 + " [match_id: String \"The game's Halo match ID\" autocomplete: none, preconditions: 0]",
@@ -230,14 +267,14 @@ public class DiscordModuleRegistrationTests
                 + " [player: String \"The player\" autocomplete: PlayerAutocomplete, preconditions: 0]"
                 + " [change: Int32 \"MMR to add (negative takes away)\" autocomplete: none, preconditions: 0]"
                 + " [reason: String \"Why (kept in their history)\" autocomplete: none, preconditions: 0]",
-            "/admin roster add \"Add a player to a team (not a free agent or a substitute)\" permissions: default, preconditions: 0"
+            "/admin roster add \"Add a player (not a sub) to a team. While the draft is on, this closes the draft board for good\" permissions: default, preconditions: 0"
                 + " [team: String \"The team\" autocomplete: TeamAutocomplete, preconditions: 0]"
                 + " [player: String \"The player\" autocomplete: PlayerAutocomplete, preconditions: 0]"
                 + " [joined: String = null \"When they joined in UTC, like 2026-11-20 20:00, if they played already (default: now)\" autocomplete: none, preconditions: 0]",
             "/admin roster captain \"Make another of a team's players its captain\" permissions: default, preconditions: 0"
                 + " [team: String \"The team\" autocomplete: TeamAutocomplete, preconditions: 0]"
                 + " [player: String \"The new captain\" autocomplete: PlayerAutocomplete, preconditions: 0]",
-            "/admin roster remove \"Take a player off a team (their games for it still count for it)\" permissions: default, preconditions: 0"
+            "/admin roster remove \"Take a player off a team. While the draft is on, this closes the draft board for good\" permissions: default, preconditions: 0"
                 + " [team: String \"The team\" autocomplete: TeamAutocomplete, preconditions: 0]"
                 + " [player: String \"The player\" autocomplete: PlayerAutocomplete, preconditions: 0]"
                 + " [reason: RosterRemoveReason \"Why they leave\" autocomplete: none, preconditions: 0]"
@@ -256,6 +293,20 @@ public class DiscordModuleRegistrationTests
                 + " [season: String \"The season (its matches not played yet are replaced)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]"
                 + " [home_matches: Int32 \"Home matches per team\" autocomplete: none, preconditions: 0]"
                 + " [best_of: Int32 \"Games per match\" autocomplete: none, preconditions: 0]",
+            "/admin signup add \"Sign a player up (a form asks for their choices)\" permissions: default, preconditions: 0"
+                + " [player: String \"The player\" autocomplete: PlayerAutocomplete, preconditions: 0]"
+                + " [season: String = null \"The season (default: the next to start)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
+            "/admin signup allow \"Let a player sign up again (lifts a withdrawal that said they can't)\" permissions: default, preconditions: 0"
+                + " [player: String \"The player\" autocomplete: PlayerAutocomplete, preconditions: 0]"
+                + " [season: String = null \"The season (default: the next to start)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
+            "/admin signup edit \"Correct a player's signup (a form shows their choices)\" permissions: default, preconditions: 0"
+                + " [player: String \"The player\" autocomplete: PlayerAutocomplete, preconditions: 0]"
+                + " [season: String = null \"The season (default: the next to start)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
+            "/admin signup withdraw \"Withdraw a player's signup (refused for a player already on a team)\" permissions: default, preconditions: 0"
+                + " [player: String \"The player\" autocomplete: PlayerAutocomplete, preconditions: 0]"
+                + " [season: String = null \"The season (default: the next to start)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]"
+                + " [signup_again: Boolean = False \"They can sign up again (default: no, not this season)\" autocomplete: none, preconditions: 0]"
+                + " [reason: String = null \"Why, shown to the player (optional, up to 300 characters)\" autocomplete: none, preconditions: 0]",
             "/admin strike give \"Give a player a strike, with a ban from the queue or without\" permissions: default, preconditions: 0"
                 + " [player: String \"The player\" autocomplete: PlayerAutocomplete, preconditions: 0]"
                 + " [reason: String \"Why (they see it when they try to queue)\" autocomplete: none, preconditions: 0]"
@@ -267,6 +318,13 @@ public class DiscordModuleRegistrationTests
             "/admin strike list \"A player's strikes\" permissions: default, preconditions: 0"
                 + " [player: String \"The player\" autocomplete: PlayerAutocomplete, preconditions: 0]",
             "/availability show \"A season's match times\" permissions: default, preconditions: 0"
+                + " [season: String = null \"The season (default: the next to start)\" autocomplete: SeasonAutocomplete, preconditions: 0]",
+            "/draft bid \"Bid on a player\" permissions: default, preconditions: 0"
+                + " [player: String \"The player\" autocomplete: DraftPlayerAutocomplete, preconditions: 0]"
+                + " [amount: Int32 \"Your bid\" autocomplete: none, preconditions: 0]"
+                + " [captain: String = null \"Staff only: the captain the bid is for (default: you)\" autocomplete: DraftCaptainAutocomplete, preconditions: 0]"
+                + " [season: String = null \"The season (default: the next to start)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
+            "/draft board \"The captains' money and the open bids\" permissions: default, preconditions: 0"
                 + " [season: String = null \"The season (default: the next to start)\" autocomplete: SeasonAutocomplete, preconditions: 0]",
             "/events \"Upcoming signups, drafts and seasons\" permissions: default, preconditions: 0",
             "/help \"The bot's commands\" permissions: default, preconditions: 0"
@@ -360,6 +418,22 @@ public class DiscordModuleRegistrationTests
                 + " [team: String \"The team\" autocomplete: TeamAutocomplete, preconditions: 0]",
             "/team vods \"A team's VODs\" permissions: default, preconditions: 0"
                 + " [team: String \"The team\" autocomplete: TeamAutocomplete, preconditions: 0]",
+            "/trade answer \"Accept or decline a trade offered to your team (captains)\" permissions: default, preconditions: 0"
+                + " [trade: Int32 \"The trade's number, from /trade mine\" autocomplete: none, preconditions: 0]"
+                + " [accept: Boolean \"Accept it (false declines it)\" autocomplete: none, preconditions: 0]",
+            "/trade decide \"Approve or reject a trade (staff)\" permissions: default, preconditions: 0"
+                + " [trade: Int32 \"The trade's number, from /trade pending\" autocomplete: none, preconditions: 0]"
+                + " [approve: Boolean \"Approve it (false rejects it)\" autocomplete: none, preconditions: 0]"
+                + " [notes: String = null \"Notes for the captains\" autocomplete: none, preconditions: 0]",
+            "/trade list \"A season's trades\" permissions: default, preconditions: 0"
+                + " [season: String = null \"The season (default: the current one)\" autocomplete: SeasonAutocomplete, preconditions: 0]",
+            "/trade mine \"Your team's open trades, to accept, decline or withdraw (captains)\" permissions: default, preconditions: 0",
+            "/trade offer \"Offer one of your players for another team's (captains)\" permissions: default, preconditions: 0"
+                + " [player: String \"Your player\" autocomplete: OwnTradePlayerAutocomplete, preconditions: 0]"
+                + " [for: String \"The player you want\" autocomplete: OtherTradePlayerAutocomplete, preconditions: 0]",
+            "/trade pending \"Trades waiting for a decision (staff)\" permissions: default, preconditions: 0",
+            "/trade withdraw \"Take back a trade your team offered, until it is decided (captains)\" permissions: default, preconditions: 0"
+                + " [trade: Int32 \"The trade's number, from /trade mine\" autocomplete: none, preconditions: 0]",
             "/verify \"Prove your gamertag is yours (a link to the site)\" permissions: default, preconditions: 0",
             "/voice join \"The bot joins your voice channel and answers when called by name\" permissions: default, preconditions: 0",
             "/voice leave \"The bot leaves its voice channel\" permissions: default, preconditions: 0",

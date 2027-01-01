@@ -163,4 +163,48 @@ public class MatchmakingAndSignupButtonsActionsUnitTests : SqliteGrifballContext
         await AssertSent(context, "Signups for this season are closed.");
         Assert.That(await Db.SeasonSignups.AnyAsync(), Is.False);
     }
+    private async Task<Season> SeasonWhereStaffBarred(string reason)
+    {
+        var season = await SeasonWithSignups(Now.AddDays(-1), Now.AddDays(5));
+        var player = await AddUser(1, "Alpha");
+        Db.SignupWithdrawals.Add(SignupWithdrawal.Record(season, player.Id, Now, reason)!);
+        await Db.SaveChangesAsync();
+        return season;
+    }
+
+    [Test]
+    public async Task SignupButton_ForAPlayerStaffBarred_SaysToAskACommissioner_WithTheReason()
+    {
+        var season = await SeasonWhereStaffBarred("No show to two games");
+        var context = ButtonContext(1);
+
+        await Signups().Signup(context, season.SeasonID);
+
+        await AssertSent(context, new SignupWithdrawnByStaffException("No show to two games").ForDiscord());
+        Assert.That(await Db.SeasonSignups.AnyAsync(), Is.False);
+    }
+
+    [Test]
+    public async Task TheSignupForm_ForAPlayerStaffBarred_IsNotOpened_ButTheirReasonIsSaid()
+    {
+        var season = await SeasonWhereStaffBarred("No show to two games");
+        var context = ButtonContext(1);
+
+        await Signups().OpenSignupDetails(context, season.SeasonID);
+
+        await AssertSent(context, new SignupWithdrawnByStaffException("No show to two games").ForDiscord());
+    }
+    [Test]
+    public async Task APlayerWithASignupAndABlock_StillOpensTheirForm()
+    {
+        var season = await SeasonWhereStaffBarred("No show");
+        var player = await Db.Users.SingleAsync();
+        Db.SeasonSignups.Add(SeasonSignup.Seed(season.SeasonID, player.Id, Now, teamName: "Mine"));
+        await Db.SaveChangesAsync();
+        var form = ButtonContext(1);
+
+        await Signups().OpenSignupDetails(form, season.SeasonID);
+
+        await form.Interaction.Received(1).SendResponseAsync(Arg.Is<NetCord.Rest.InteractionCallbackProperties>(p => p.Type == NetCord.Rest.InteractionCallbackType.Modal));
+    }
 }

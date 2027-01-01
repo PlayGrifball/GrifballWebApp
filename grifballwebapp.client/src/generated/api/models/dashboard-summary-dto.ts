@@ -11,4 +11,9 @@ export interface DashboardSummaryDto {
   overdueMatchCount: number;
   pendingRescheduleCount: number;
   seasonsNotPublicBySignupsCount: number;
+
+  /**
+   * Trades both captains agreed to, to approve or reject.
+   */
+  waitingTradeCount: number;
 }

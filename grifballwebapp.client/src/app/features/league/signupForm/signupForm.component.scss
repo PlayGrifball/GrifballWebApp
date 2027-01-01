@@ -27,19 +27,6 @@
 .enlist-who__text { display: flex; flex-direction: column; min-width: 0; }
 .enlist-who__name { font-weight: 700; font-size: 20px; color: var(--hud-heading); overflow-wrap: anywhere; }
 
-.enlist-captain { display: flex; flex-direction: column; }
-.enlist-option { font-weight: 700; font-size: 19px; color: var(--hud-heading); }
-.enlist-hint { padding-left: 40px; font-size: 15px; color: var(--hud-muted); }
-
-.enlist-sub {
-  margin-left: 20px;
-  padding-left: 18px;
-  border-left: 2px solid var(--hud-border);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
 .enlist-timeline {
   flex: 1 1 260px;
 }

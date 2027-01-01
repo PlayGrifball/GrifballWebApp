@@ -76,26 +76,33 @@ public class RemoveTotalsDummyUsersMigrationTests
 
         var season = Season.Seed(seasonName: "S1", historicalSourceID: "test/s1", gameVersionID: 1);
         var mmSeason = MatchmakingSeason.Seed("MM1", gameVersionID: 1);
-        _context.Seasons.Add(season);
         _context.MatchmakingSeasons.Add(mmSeason);
         await _context.SaveChangesAsync();
+        // The season as that model had it (no remembered end of its draft), then followed here for the awards added to it
+        await using (var before = BeforeSeasonSourceLinksContext.On(_context))
+        {
+            before.Seasons.Add(season);
+            await before.SaveChangesAsync();
+        }
+        _context.Seasons.Attach(season);
 
         ((IAuditStamp)modifiedByStaff).ModifiedByID = nonDummy.Id;
         _context.UserLogins.Add(new UserLogin { UserId = signedInto.Id, LoginProvider = "Discord", ProviderKey = "7" });
         _context.UserRoles.Add(new UserRole { UserId = withRole.Id, RoleId = 3 });
         _context.UserClaims.Add(new UserClaim { UserId = withClaim.Id, ClaimType = "note", ClaimValue = "keep" });
 
-        // Its team as that model had it: not when its player joined
+        // The team as that model had it: not when its player joined, nor what was paid for them
+        Team team;
         await using (var old = BeforeSeasonSourceLinksContext.On(_context))
         {
-            var captained = Team.Seed(seasonID: season.SeasonID, teamName: "A");
-            captained.SeedPlayer(total.Id);
-            old.Teams.Add(captained);
+            team = Team.Seed(seasonID: season.SeasonID, teamName: "A");
+            team.SeedPlayer(total.Id);
+            old.Teams.Add(team);
             await old.SaveChangesAsync();
-            captained.SetCaptain(total.Id);
+            team.SetCaptain(total.Id);
             await old.SaveChangesAsync();
         }
-        var team = await _context.Teams.SingleAsync(t => t.SeasonID == season.SeasonID);
+        _context.Attach(season);
         _context.PlayerSeasonStats.Add(PlayerSeasonStat.Seed(new StatSheetTotals { Gamertag = "Total", GamesPlayed = 1 },
             seasonID: season.SeasonID, userID: total.Id, gameVersionID: 1, teamID: team.TeamID));
         _context.Set<PlayerChampionship>().Add(PlayerChampionship.Seed(seasonID: season.SeasonID, teamID: team.TeamID,

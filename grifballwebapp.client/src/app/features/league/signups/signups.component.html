@@ -13,7 +13,34 @@
 } @else if (failed()) {
 <p class="hud-empty hud-empty--error" role="alert">The signups couldn't be loaded. Refresh the page to try again.</p>
 } @else {
-<span class="hud-label">{{signUps().length}} signed up</span>
+<div class="signup-head">
+  <span class="hud-label">{{signUps().length}} signed up</span>
+  @if (canEdit()) {
+  <button type="button" class="hud-btn" (click)="openForm(null)">Add a signup</button>
+  }
+</div>
+
+@if (withdrawError(); as message) {
+<p class="hud-empty hud-empty--error" role="alert">{{message}}</p>
+}
+
+@if (notice()) {
+<p class="hud-label" role="status">{{notice()}}</p>
+}
+
+@if (canEdit() && withdrawals().length > 0) {
+<section class="signup-withdrawn hud-panel hud-panel--soft" aria-labelledby="signup-withdrawn">
+  <h2 id="signup-withdrawn" class="signup-chart__title">Can't sign up again</h2>
+  <ul class="signup-withdrawn__list">
+    @for (withdrawal of withdrawals(); track withdrawal.userID) {
+    <li class="signup-withdrawn__row">
+      <span class="signup-withdrawn__who"><a class="hud-text-link" [routerLink]="['/profile', withdrawal.userID]">{{withdrawal.personName}}</a>@if (withdrawal.reason) {<span class="hud-muted signup-withdrawn__reason">{{withdrawal.reason}}</span>}</span>
+      <button type="button" class="signup-action" (click)="allow(withdrawal.userID)" [attr.aria-label]="'Allow ' + withdrawal.personName + ' to sign up again'">Allow</button>
+    </li>
+    }
+  </ul>
+</section>
+}
 
 @if (signUps().length > 0) {
 <div class="signup-charts">
@@ -32,6 +59,14 @@
 
 <!-- Scrolls sideways on phones: focusable, so it scrolls with the keyboard too -->
 <div class="hud-table-wrap" tabindex="0" role="region" aria-labelledby="tableLabel"> <!-- //NOSONAR(S6845): a scrollable region, focusable so a keyboard can scroll it -->
+<!-- A row's staff actions: in the Staff column, and on screens up to 1100px under the player's name (that column may be off screen there) -->
+<ng-template #rowActions let-row>
+  <div class="signup-actions">
+  <button type="button" class="signup-action" (click)="openForm(row)" [attr.aria-label]="'Correct the signup of ' + row.personName">Correct</button>
+  <button type="button" class="signup-action" (click)="withdraw(row)" [attr.aria-label]="'Withdraw the signup of ' + row.personName">Withdraw</button>
+  </div>
+</ng-template>
+
 <table mat-table [dataSource]="signUps()" aria-labelledby="tableLabel">
 
   <!--- Note that these columns can be defined in any order.
@@ -39,7 +74,7 @@
   <!-- personName Column -->
   <ng-container matColumnDef="personName">
     <th mat-header-cell *matHeaderCellDef>Player</th>
-    <td mat-cell *matCellDef="let row"> <a class="hud-text-link" [routerLink]="['/profile', row.userID]">{{row.personName}}</a>@if (row.region) {<span class="signup-region hud-muted"> · {{row.region}}</span>} </td>
+    <td mat-cell *matCellDef="let row"> <a class="hud-text-link" [routerLink]="['/profile', row.userID]">{{row.personName}}</a>@if (row.region) {<span class="signup-region hud-muted"> · {{row.region}}</span>} @if (canEdit()) {<div class="signup-under-name"><ng-container *ngTemplateOutlet="rowActions; context: { $implicit: row }" /></div>}</td>
   </ng-container>
 
   <!-- timestamp Column -->
@@ -66,8 +101,14 @@
     <td mat-cell *matCellDef="let row"> {{row.requiresAssistanceDrafting}} </td>
   </ng-container>
 
-  <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
-  <tr mat-row *matRowDef="let row; columns: displayedColumns;"></tr>
+  <!-- actions Column: staff only -->
+  <ng-container matColumnDef="actions">
+    <th mat-header-cell *matHeaderCellDef class="signup-col-staff">Staff</th>
+    <td mat-cell *matCellDef="let row" class="signup-col-staff"><ng-container *ngTemplateOutlet="rowActions; context: { $implicit: row }" /></td>
+  </ng-container>
+
+  <tr mat-header-row *matHeaderRowDef="displayedColumns()"></tr>
+  <tr mat-row *matRowDef="let row; columns: displayedColumns();"></tr>
 </table>
 </div>
 

@@ -25,7 +25,10 @@ const SIZES = [
   ['phone-portrait', 360, 640],
 ] as const;
 
-const PHONES: readonly string[] = ['phone-landscape', 'phone-portrait'];
+/** The widths a new page is reviewed at, a laptop's window and today's usual phone, tall enough for all of it: the app scrolls inside the window. */
+const REVIEW_SIZES = [['laptop-window', 1440, 2400], ['phone-tall', 390, 3200]] as const;
+
+const PHONES: readonly string[] = ['phone-landscape', 'phone-portrait', 'phone-tall'];
 
 // The header's parts, on every page: they must fit side by side. "?" marks a part that may be
 // left out (the menu button when every link fits, the links when none do).
@@ -40,6 +43,8 @@ interface PageCase {
   /** The parts that must each be on screen (horizontally) and must not overlap one another.
    * "text:" measures an element's text rather than its box, e.g. a heading in a wide box. */
   parts: string[];
+  /** Also at the sizes a new page is reviewed at (REVIEW_SIZES). */
+  review?: boolean;
   /** The contact sheet it goes on, as a section, when not its own: another variant of a page (signed out, as a
    * commissioner), or a page reached from it (a user management page). */
   sheet?: string;
@@ -90,12 +95,19 @@ const PAGES: PageCase[] = [
   // A season's rosters, played in the app and backfilled from the archive
   { name: 'season-teams', path: '/season/12/teams', role: 'player', ready: '.team-card',
     parts: ['text:app-season-teams h1', '.teams-toolbar', '.team-card'] },
+  // Its trades, as staff see them (with those to decide) and as anyone does; and staff's own page of them
+  { name: 'season-trades', review: true, sheet: 'season-teams', path: '/season/12/trades', role: 'admin', ready: '.tl-trade',
+    parts: ['text:app-season-trades h1', ...TABS, '.tl-trade'] },
+  { name: 'season-trades-anyone', review: true, sheet: 'season-teams', path: '/season/12/trades', role: 'anon', ready: '.tl-trade',
+    parts: ['text:app-season-trades h1', ...TABS, '.tl-trade'] },
+  { name: 'trades', review: true, sheet: 'commissioner-dashboard', path: '/trades', role: 'admin', ready: '.tl-trade',
+    parts: ['text:app-waiting-trades h1', '.tl-trade'] },
   { name: 'season-teams-archive', path: '/season/5/teams', role: 'player', ready: '.team-card',
     parts: ['text:app-season-teams h1', '.teams-toolbar', '.team-card'] },
   { name: 'draft-board', path: '/season/13/draft', role: 'player', ready: 'app-team-builder .player-pool-item',
     parts: ['text:app-team-builder h1'] },
-  { name: 'team', path: '/season/12/team/1', role: 'player', ready: ['.team-player', '.cal-match'],
-    parts: ['text:app-team h1', 'text:.team-history-link', '.team-record', '.team-player', 'app-match-calendar'] },
+  { name: 'team', review: true, path: '/season/12/team/1', role: 'player', ready: ['.team-player', '.cal-match', '.tl-trade'],
+    parts: ['text:app-team h1', '.tt-offer', '.tl-trade', 'text:.team-history-link', '.team-record', '.team-player', 'app-match-calendar'] },
   { name: 'team-history', path: '/history/team/1', role: 'player', ready: '.history-season',
     parts: ['text:app-team-history h1', '.history-total', '.history-season'] },
   { name: 'match-details', path: '/match/0f8fad5b-d9cb-469f-a165-70867728950e', role: 'player', ready: '.md-player',
@@ -126,6 +138,18 @@ const PAGES: PageCase[] = [
     parts: ['text:app-team-builder h1', 'app-team-builder .draft-over'] },
   { name: 'draft-board-commissioner', sheet: 'draft-board', path: '/season/13/draft', role: 'admin', ready: 'app-team-builder .player-pool-item',
     parts: ['text:app-team-builder h1'] },
+  // Drafted by bids: under way, as one of its captains sees it, and paused, as a commissioner does
+  { name: 'draft-board-bids', sheet: 'draft-board', path: '/season/14/draft', role: 'player', ready: 'app-bid-draft .player input',
+    parts: ['text:app-team-builder h1', 'app-bid-draft .player'] },
+  { name: 'draft-board-bids-paused', sheet: 'draft-board', path: '/season/15/draft', role: 'admin', ready: 'app-bid-setup .box',
+    parts: ['text:app-team-builder h1', 'app-bid-setup .box'] },
+  // Its players left picked in turn, as the captain on deck sees it and as a commissioner does, one team's captain new
+  { name: 'draft-board-players-left', sheet: 'draft-board', path: '/season/16/draft', role: 'player', ready: 'app-team-builder .player-pool-item',
+    parts: ['text:app-team-builder h1'] },
+  { name: 'draft-board-players-left-commissioner', sheet: 'draft-board', path: '/season/16/draft', role: 'admin', ready: 'app-bid-setup .notice',
+    parts: ['text:app-team-builder h1', 'app-bid-setup .notice'] },
+  { name: 'draft-board-bids-commissioner', sheet: 'draft-board', path: '/season/14/draft', role: 'admin', ready: 'app-bid-draft .player',
+    parts: ['text:app-team-builder h1', 'app-bid-draft .player'] },
   { name: 'season-archive', path: '/season/5', role: 'player', ready: 'app-season-player-stats tbody tr',
     parts: ['text:.season-head h1', ...TABS, 'app-season-player-stats .hud-table-wrap'] },
   { name: 'season-archive-leaderboards', sheet: 'season-archive', path: '/season/5/leaderboards', role: 'player', ready: 'app-season-leaderboards .lb-card .lb-row',
@@ -296,12 +320,12 @@ async function menuProblems(page: Page): Promise<string[]> {
   return offScreen > 0 ? [`${offScreen} menu links are off screen`] : [];
 }
 
-for (const { name, path, role, ready, parts, sheet } of PAGES) {
+for (const { name, path, role, ready, parts, sheet, review } of PAGES) {
   test(`the ${name} page fits every screen size`, async ({ page }) => {
     test.setTimeout(90_000);
     await mockBackend(page, role);
     const problems: string[] = [];
-    for (const [index, [device, width, height]] of SIZES.entries()) {
+    for (const [index, [device, width, height]] of [...SIZES, ...(review ? REVIEW_SIZES : [])].entries()) {
       await page.setViewportSize({ width, height });
       await page.goto(SITE + path, { waitUntil: 'networkidle' });
       for (const selector of [ready].flat())

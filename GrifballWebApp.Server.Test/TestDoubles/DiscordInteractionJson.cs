@@ -69,12 +69,13 @@ internal static class DiscordInteractionJson
 
     /// <summary>
     /// Autocomplete for string option <paramref name="option"/> of subcommand <paramref name="path"/> ("season standings",
-    /// "admin match report"), with <paramref name="typed"/> typed so far.
+    /// "admin match report"), with <paramref name="typed"/> typed so far and <paramref name="filled"/> filled in already.
     /// </summary>
-    public static JsonInteraction SubCommandAutocomplete(string path, string option, string typed, ulong userId)
+    public static JsonInteraction SubCommandAutocomplete(string path, string option, string typed, ulong userId, params (string Name, string Value)[] filled)
     {
         var parts = path.Split(' ');
-        object node = new { name = parts[^1], type = 1, options = new[] { new { name = option, type = 3, value = typed, focused = true } } };
+        object node = new { name = parts[^1], type = 1, options = filled.Select(o => (object)new { name = o.Name, type = 3, value = o.Value })
+            .Append(new { name = option, type = 3, value = typed, focused = true }) };
         for (var i = parts.Length - 2; i >= 1; i--)
             node = new { name = parts[i], type = 2, options = new[] { node } };
         return Parse(Envelope(4, $$"""{"id":"9","name":"{{parts[0]}}","type":1,"options":{{JsonSerializer.Serialize(new[] { node })}}}""", userId, "u"));

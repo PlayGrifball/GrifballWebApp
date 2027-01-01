@@ -57,11 +57,13 @@ public interface IApplicationDbContext
     DbSet<ChatMonth> ChatMonths { get; }
     DbSet<ChatChoice> ChatChoices { get; }
     DbSet<SeasonSchedulingRules> SeasonSchedulingRules { get; }
+    DbSet<BidDraft> BidDrafts { get; }
     DbSet<SeasonRules> SeasonRules { get; }
     DbSet<VoiceConsent> VoiceConsents { get; }
     DbSet<Vod> Vods { get; }
     DbSet<SeasonMatch> SeasonMatches { get; }
     DbSet<SeasonSignup> SeasonSignups { get; }
+    DbSet<SignupWithdrawal> SignupWithdrawals { get; }
     DbSet<Team> Teams { get; }
     DbSet<XboxUser> XboxUsers { get; }
     DbSet<Rank> Ranks { get; }
@@ -75,6 +77,7 @@ public interface IApplicationDbContext
     DbSet<MatchmakingPlayerStat> MatchmakingPlayerStats { get; }
     DbSet<MatchmakingLadderRank> MatchmakingLadderRanks { get; }
     DbSet<MatchReschedule> MatchReschedules { get; }
+    DbSet<Trade> Trades { get; }
     DbSet<PasswordResetLink> PasswordResetLinks { get; }
     DbSet<ScheduleRecommendation> ScheduleRecommendations { get; }
     DbSet<OutboxMessage> Outbox { get; }

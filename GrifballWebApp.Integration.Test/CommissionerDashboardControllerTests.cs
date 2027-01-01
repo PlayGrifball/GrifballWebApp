@@ -24,7 +24,7 @@ public class CommissionerDashboardControllerTests
         var service = new RescheduleService(_context, new ContextOutbox(_context));
         _controller = new CommissionerDashboardController(
             new CommissionerDashboardService(service, new GrifballWebApp.Application.EventOrganizer.EventOrganizerService(_context),
-                new GrifballWebApp.Application.StatFlags.StaffStatFlagService(_context), new GrifballWebApp.Application.Commissioner.SeasonDashboardService(_context), new GrifballWebApp.Application.Audit.StaffActionService(_context)),
+                new GrifballWebApp.Application.StatFlags.StaffStatFlagService(_context), new GrifballWebApp.Application.Commissioner.SeasonDashboardService(_context), new GrifballWebApp.Application.Audit.StaffActionService(_context), new GrifballWebApp.Application.Trades.TradeService(_context, new ContextDatabaseLocks(_context))),
             service);
     }
 

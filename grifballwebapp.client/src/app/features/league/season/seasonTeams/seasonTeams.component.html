@@ -42,11 +42,16 @@
       }
     </div>
 
-    @if (canAccessDraft()) {
+    @if (hasTrades() || canAccessDraft()) {
       <div class="teams-toolbar__actions">
+        @if (hasTrades()) {
+        <a [routerLink]="['/season', seasonID(), 'trades']" class="hud-btn trades-link">Trades</a>
+        }
+        @if (canAccessDraft()) {
         <a [routerLink]="['/season', seasonID(), 'draft']" class="hud-btn hud-btn--accent draft-board-link">
           Open Draft Board →
         </a>
+        }
       </div>
     }
   </div>
@@ -117,6 +122,9 @@
                         <span class="hud-label hud-label--gold player-badge-captain">Captain</span>
                       } @else if (player.draftRound != null) {
                         <span class="hud-label player-badge-draft">R{{ player.draftRound }}</span>
+                      }
+                      @if (player.winningBid != null) {
+                        <span class="hud-label hud-label--accent">for {{ player.winningBid }}</span>
                       }
                     </div>
                   </li>

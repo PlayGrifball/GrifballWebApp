@@ -69,6 +69,70 @@ public class StaffActionLogTests : SqliteContextFixture
 
     private Task<List<StaffAction>> Logged() => Context.StaffActions.AsNoTracking().OrderBy(a => a.StaffActionID).ToListAsync();
 
+    [Test]
+    public async Task ABidDraftsStaffChanges_AreLogged_ACaptainsOwnBidIsNot()
+    {
+        var staff = await AddUser("Staff", "Commissioner");
+        var player = await AddUser("Ace");
+        var season = await AddSeason("Winter");
+        foreach (var user in new[] { staff, player })
+            Context.SeasonSignups.Add(SeasonSignup.Seed(season.SeasonID, user.Id));
+        await Context.SaveChangesAsync();
+        var locks = new ContextDatabaseLocks(Context);
+        var bids = new GrifballWebApp.Application.Draft.BidDraftService(Context, locks);
+        var teams = new GrifballWebApp.Application.Teams.TeamService(Context, locks);
+        var id = season.SeasonID;
+        _who.Id = staff.Id;
+        await bids.SetSettingsAsync(id, new GrifballWebApp.Application.Draft.DraftSettingsDto { DraftType = DraftType.Bid, Budget = 500 });
+        await teams.AddCaptain(new GrifballWebApp.Application.Teams.CaptainPlacementDto { SeasonID = id, PersonID = staff.Id, OrderNumber = 1 }, resortOnly: false);
+        await bids.SetValuesAsync(id, [new GrifballWebApp.Application.Draft.PlayerValueDto { PersonID = player.Id, Value = 50 }]);
+        await bids.SetMoneyAsync(id, [new GrifballWebApp.Application.Draft.TeamMoneyDto { TeamID = (await Context.Teams.SingleAsync()).TeamID, Money = 380 }]);
+        await teams.LockCaptains(id, @lock: true);
+        // Their own team's: a captain's bid, not a staff action
+        await bids.BidAsync(id, new GrifballWebApp.Application.Draft.PlaceBidDto { PersonID = player.Id, Amount = 60 }, staff.Id);
+        await bids.RemoveBidAsync(id, player.Id);
+        await bids.EndBiddingAsync(id, ended: true);
+
+        var actions = (await Logged()).Select(a => a.Action).ToList();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(actions, Is.SupersetOf(new List<string> { "Bid draft changed", "Player value changed", "Team money changed", "Bid taken away", "Bidding ended or opened" }));
+            Assert.That(actions, Has.None.EqualTo("Bid placed for a captain"));
+        }
+    }
+
+    [Test]
+    public async Task ASale_IsNoOnesStaffAction_WhoeverItWaitedFor()
+    {
+        var staff = await AddUser("Staff", "Commissioner");
+        var captain = await AddUser("Cap");
+        var player = await AddUser("Ace");
+        var id = (await AddSeason("Winter")).SeasonID;
+        foreach (var user in new[] { captain, player })
+            Context.SeasonSignups.Add(SeasonSignup.Seed(id, user.Id));
+        await Context.SaveChangesAsync();
+        var locks = new ContextDatabaseLocks(Context);
+        var bids = new GrifballWebApp.Application.Draft.BidDraftService(Context, locks, _time);
+        var teams = new GrifballWebApp.Application.Teams.TeamService(Context, locks, _time);
+        await bids.SetSettingsAsync(id, new GrifballWebApp.Application.Draft.DraftSettingsDto { DraftType = DraftType.Bid });
+        await teams.AddCaptain(new GrifballWebApp.Application.Teams.CaptainPlacementDto { SeasonID = id, PersonID = captain.Id, OrderNumber = 1 }, resortOnly: false);
+        await teams.LockCaptains(id, @lock: true);
+        await bids.BidAsync(id, new GrifballWebApp.Application.Draft.PlaceBidDto { PersonID = player.Id, Amount = 60 }, captain.Id);
+        _time.Advance(TimeSpan.FromMinutes(5));
+        _who.Id = staff.Id;
+
+        // Sells the last player first, which ends the bidding: neither is the staff member's doing
+        await teams.LockCaptains(id, @lock: false);
+
+        var actions = (await Logged()).ConvertAll(a => a.Action);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await Context.Teams.SelectMany(t => t.TeamPlayers).CountAsync(p => p.WinningBid == 60), Is.EqualTo(1));
+            Assert.That(actions, Has.Count.EqualTo(1));
+            Assert.That(actions, Has.None.EqualTo("Player drafted").And.None.EqualTo("Bidding ended or opened"));
+        }
+    }
+
     [TestCase("Commissioner")]
     [TestCase("Sysadmin")]
     public async Task AStaffMembersChange_IsLogged_WithWhoWhenWhatAndWhere(string role)
@@ -271,6 +335,41 @@ public class StaffActionLogTests : SqliteContextFixture
     }
 
     [Test]
+    public async Task ATrade_IsLoggedOnceStaffDecideIt_NotAStaffCaptainsOwnAnswer()
+    {
+        var staff = await AddUser("staffer", "Commissioner");
+        var season = Season.Seed(seasonName: "Winter", seasonID: 12);
+        season.ScheduleSeeded(Now.AddDays(-30), Now.AddDays(-20), Now.AddDays(-15), Now.AddDays(-10), Now.AddDays(30));
+        Team NewTeam(string name, int teamID, int captain, int player)
+        {
+            var team = Team.Drafted(12, name, captain, 1);
+            team.TeamID = teamID;
+            team.SetCaptain(captain);
+            team.Draft(player);
+            return team;
+        }
+        var when = new TradeSeason(season, RostersOpen: true, ReachedPlayoffs: false, Now);
+        var trade = Trade.Offer(when, NewTeam("Reds", 10, 1001, 1002), 1002, NewTeam("Blues", 20, staff.Id, 1004), 1004, 1001).Trade!;
+        var teams = new TeamStaffActions(Log(staff.Id));
+
+        trade.Answer(true, staff.Id, when);
+        await teams.Handle(new TradeChanged(trade), [], CancellationToken.None);
+        await Context.SaveChangesAsync();
+        var afterAnswer = (await Logged()).Count;
+        // Decided by someone who is no part of it, as it must be; the log asks who is signed in
+        trade.Decide(false, 1005, null, when);
+        await teams.Handle(new TradeChanged(trade), [], CancellationToken.None);
+        await Context.SaveChangesAsync();
+
+        var entry = (await Logged()).Single();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(afterAnswer, Is.Zero, "a captain's answer, though they are staff");
+            Assert.That((entry.Action, entry.Summary, entry.Link), Is.EqualTo(("Trade rejected", "User #1002 of Reds for User #1004 of Blues", "/season/12/trades")));
+        }
+    }
+
+    [Test]
     public async Task TheWriters_WriteWhatTheirEventsDescribe_ForAStaffMember()
     {
         var staff = await AddUser("staffer", "Commissioner");
@@ -338,6 +437,50 @@ public class StaffActionLogTests : SqliteContextFixture
             Assert.That(entries.Select(a => a.Action).Distinct().Count(), Is.GreaterThanOrEqualTo(25), "Each event its own action name");
             Assert.That(entries.Select(a => a.Link), Is.All.Not.Null.And.Matches<string>(link => link!.StartsWith('/')));
         }
+    }
+
+    [Test]
+    public async Task ASignupStaffChange_IsLogged_ButAPlayersOwnCopyOrMergeIsNot()
+    {
+        var staff = await AddUser("staffer", "Commissioner");
+        var log = Log(staff.Id);
+        var signup = SeasonSignup.Seed(12, 9);
+        var signups = new SignupStaffActions(log);
+        IDomainEvent[] commit = [];
+        var ct = CancellationToken.None;
+
+        await signups.Handle(new PlayerSignedUp(signup), commit, ct);
+        await signups.Handle(new SignupChanged(signup), commit, ct);
+        await signups.Handle(new SignupWithdrawn(signup), commit, ct);
+        await Context.SaveChangesAsync();
+        var none = await Logged();
+        await signups.Handle(new PlayerSignedUp(signup, ByStaff: true), commit, ct);
+        await signups.Handle(new SignupChanged(signup, ByStaff: true), commit, ct);
+        await signups.Handle(new SignupWithdrawn(signup, ByStaff: true), commit, ct);
+        await Context.SaveChangesAsync();
+
+        var entries = await Logged();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(none, Is.Empty);
+            Assert.That(entries.Select(a => a.Action), Is.EqualTo(new List<string> { "Signup added", "Signup changed", "Signup withdrawn" }));
+            Assert.That(entries.Select(a => a.ActorUserID), Is.All.EqualTo(staff.Id));
+        }
+    }
+
+    [Test]
+    public async Task LiftingAWithdrawal_IsLogged_ForAStaffMember_AndRecordingOneIsNot_ItsWithdrawalSaysIt()
+    {
+        var staff = await AddUser("staffer", "Commissioner");
+        var log = Log(staff.Id);
+        var signups = new SignupStaffActions(log);
+        var withdrawal = SignupWithdrawal.Seed(12, 9);
+        IDomainEvent[] commit = [];
+
+        await signups.Handle(new SignupWithdrawalLifted(withdrawal), commit, CancellationToken.None);
+        await Context.SaveChangesAsync();
+
+        Assert.That((await Logged()).Select(a => a.Action), Is.EqualTo(new List<string> { "Signup allowed again" }));
     }
 
     [Test]

@@ -60,10 +60,10 @@ public class AdminCommandsTests
         var teams = new TeamService(_context, new ContextDatabaseLocks(_context));
         _handler = new AdminCommandsHandler(new DiscordCaller(_context), new CommandLookups(_context, seasons, new GrifballWebApp.Application.XboxAccounts.XboxAccountService(_context), new GrifballWebApp.Application.Seasons.SeasonVisibility(_context)), new RescheduleService(_context, new ContextOutbox(_context)),
             new GrifballWebApp.Application.Commissioner.CommissionerDashboardService(new RescheduleService(_context, new ContextOutbox(_context)), new GrifballWebApp.Application.EventOrganizer.EventOrganizerService(_context),
-                new GrifballWebApp.Application.StatFlags.StaffStatFlagService(_context), new GrifballWebApp.Application.Commissioner.SeasonDashboardService(_context), new GrifballWebApp.Application.Audit.StaffActionService(_context)),
+                new GrifballWebApp.Application.StatFlags.StaffStatFlagService(_context), new GrifballWebApp.Application.Commissioner.SeasonDashboardService(_context), new GrifballWebApp.Application.Audit.StaffActionService(_context), new GrifballWebApp.Application.Trades.TradeService(_context, new ContextDatabaseLocks(_context))),
             new SeasonMatchService(_context, _dataPull, brackets, new ChampionshipService(_context)), new MatchPlannerService(_context), brackets, teams,
             new ScheduleRecommendations(_context, TimeProvider.System), runs: null!, jobs: null!, new GamertagClaimService(_context, new UserMergeService(_context, Substitute.For<ICurrentUserService>())),
-            _dataPull, urls);
+            _dataPull, urls, new GrifballWebApp.Application.Signups.SignupsService(_context));
         _commissioner = await _context.AddUser("commish", gamertag: "CommishGT", discordName: "commish", commissioner: true);
     }
 

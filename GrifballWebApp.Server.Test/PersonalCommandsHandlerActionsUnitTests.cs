@@ -206,6 +206,23 @@ public class PersonalCommandsHandlerActionsUnitTests : SqliteGrifballContextFixt
     }
 
     [Test]
+    public async Task Signup_ForAPlayerStaffBarred_SaysToAskACommissioner_WithTheReasonAsPlainText()
+    {
+        var season = await SignupsOpenSeason();
+        var (discord, caller) = await Caller(DiscordCaller.Roles.Player);
+        Db.SignupWithdrawals.Add(SignupWithdrawal.Record(season, caller.Id, Now.UtcDateTime, "**No** show @everyone")!);
+        await Db.SaveChangesAsync();
+
+        await Handler().Signup(discord.Context, "Winter", "Grifs", willCaptain: null, needsDraftHelp: null);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(discord.Content(), Does.Contain("ask a commissioner").And.Contain(@"\*\*No\*\* show"));
+            Assert.That(await Db.SeasonSignups.AnyAsync(), Is.False);
+        }
+    }
+
+    [Test]
     public async Task AvailabilityShow_ListsTheSeasonsTimes_ByDay()
     {
         var season = await SignupsOpenSeason();
@@ -227,7 +244,7 @@ public class PersonalCommandsHandlerActionsUnitTests : SqliteGrifballContextFixt
         using (Assert.EnterMultipleScope())
         {
             Assert.That(embed.Title, Is.EqualTo("Winter availability"));
-            Assert.That(embed.Description, Does.StartWith("**Monday**: 20:00, 21:00\n**Friday**: 19:30\n\nTimes are UTC."));
+            Assert.That(embed.Description, Does.StartWith("**Monday**: 20:00, 21:00\n**Friday**: 19:30\n\nTimes are league time (US Eastern)."));
         }
     }
 

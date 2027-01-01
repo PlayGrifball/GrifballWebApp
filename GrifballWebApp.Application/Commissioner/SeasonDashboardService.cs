@@ -60,7 +60,8 @@ public class SeasonDashboardService
             .ToListAsync(ct);
 
         var hasRules = await _context.SeasonRules.AsNoTracking().AnyAsync(r => r.SeasonID == season.SeasonID && r.PublishedAt != null, ct);
-        var stage = StageOf(season, matches, now);
+        var reachedPlayoffs = await _context.Seasons.Where(Season.ReachedPlayoffs).AnyAsync(s => s.SeasonID == season.SeasonID, ct);
+        var stage = StageOf(season, reachedPlayoffs, now);
         var (nextLabel, nextAt) = Next(season, now);
         var shortTeams = stage is SeasonStage.RegularSeason or SeasonStage.Playoffs && !season.IsImported ? await ShortTeams(season.SeasonID, ct) : [];
         return new SeasonDashboardDto
@@ -107,14 +108,14 @@ public class SeasonDashboardService
             ?? await AppSeasons().Where(Season.NotStartedAt(now)).OrderBy(s => s.SeasonStart).ThenBy(s => s.SeasonID).FirstOrDefaultAsync(ct)
             ?? await AppSeasons().OrderByDescending(s => s.SeasonEnd).ThenByDescending(s => s.SeasonID).FirstOrDefaultAsync(ct);
 
-    /// <summary>A running season is in its playoffs once it has a bracket and no regular match is left to play.</summary>
-    private static SeasonStage StageOf(Season season, List<MatchState> matches, DateTime now) => season.PhaseAt(now) switch
+    /// <summary>A running season is in its playoffs once its matches have come to them (<see cref="Season.ReachedPlayoffs"/>).</summary>
+    private static SeasonStage StageOf(Season season, bool reachedPlayoffs, DateTime now) => season.PhaseAt(now) switch
     {
         SeasonPhase.Upcoming => SeasonStage.Upcoming,
         SeasonPhase.SignupsOpen => SeasonStage.SignupsOpen,
         SeasonPhase.Drafting => SeasonStage.Drafting,
         SeasonPhase.Ended => SeasonStage.Ended,
-        _ => matches.Exists(m => m.InBracket) && matches.TrueForAll(m => m.InBracket || m.Decided) ? SeasonStage.Playoffs : SeasonStage.RegularSeason,
+        _ => reachedPlayoffs ? SeasonStage.Playoffs : SeasonStage.RegularSeason,
     };
 
     /// <summary>The season's next date to come, by time: late signups may close after the draft starts.</summary>

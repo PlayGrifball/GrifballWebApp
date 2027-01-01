@@ -221,6 +221,7 @@ public static class InfrastructureServiceCollectionExtensions
             jobs.Add<SpartanClipsJob>(SpartanClipsJob.Definition);
             jobs.Add<PasswordResetLinkCleanupJob>(PasswordResetLinkCleanupJob.Definition);
             jobs.Add<GrifballWebApp.Infrastructure.Blog.BlogImageCleanupJob>(GrifballWebApp.Infrastructure.Blog.BlogImageCleanupJob.Definition);
+            jobs.Add<GrifballWebApp.Infrastructure.Teams.DraftBidsJob>(GrifballWebApp.Infrastructure.Teams.DraftBidsJob.Definition);
             // Discord's: off while Discord is (a preview without a bot)
             jobs.Add<MatchmakingQueueJob>(MatchmakingQueueJob.Definition(enabled: !discordOff));
             jobs.Add<SeasonEventsJob>(SeasonEventsJob.Definition(enabled: !discordOff));

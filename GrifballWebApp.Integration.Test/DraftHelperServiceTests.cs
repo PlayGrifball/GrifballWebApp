@@ -1,4 +1,5 @@
 using GrifballWebApp.Application.Draft;
+using GrifballWebApp.Application.Queries;
 using GrifballWebApp.Application.LateLeague;
 using GrifballWebApp.Application.Leaderboards;
 using GrifballWebApp.Application.Stats;
@@ -157,6 +158,31 @@ public class DraftHelperServiceTests
             Assert.That(picks[_bench.Id].Reasons, Has.Some.Contains(", a title"));
             Assert.That(picks[_mid.Id].Reasons, Has.Some.Contains("Can play 2 of the team's 2 timeslots"));
             Assert.That(picks[_rookie.Id].Reasons, Has.Some.EqualTo("Only 3 recorded games: an unknown"));
+        }
+    }
+
+    [Test]
+    public async Task Suggest_InABidDraft_IsForNoOneWhileThePlayersAreUp_ThenForTheTeamOnDeckForThePlayersLeft()
+    {
+        await Seed();
+        var season = await _context.Seasons.SingleAsync(s => s.SeasonID == _season.SeasonID);
+        season.LockCaptains(false);
+        season.ChooseDraftType(DraftType.Bid, hasPicks: false);
+        season.LockCaptains(true);
+        var draft = BidDraft.Of(season.SeasonID);
+        _context.BidDrafts.Add(draft);
+        await _context.SaveChangesAsync();
+
+        var bidding = await Service().SuggestAsync(season.SeasonID);
+        draft.EndBidding();
+        await _context.SaveChangesAsync();
+        var left = await Service().SuggestAsync(season.SeasonID);
+
+        var onDeck = (await _context.ReadBidDraftBoardAsync(season.SeasonID))!.OnDeck!;
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(bidding, Is.Null);
+            Assert.That(left!.TeamID, Is.EqualTo(onDeck.TeamID));
         }
     }
 

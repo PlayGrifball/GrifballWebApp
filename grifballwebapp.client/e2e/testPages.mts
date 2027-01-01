@@ -4,7 +4,8 @@
 // overlay" steps in one place means both specs check the same pages in the same states.
 import { expect, type Locator, type Page } from '@playwright/test';
 import type { QueueStatusDto, SeasonListItemDto } from '../src/generated/api/models';
-import { MOCK_NOW, mockResponse, signIn, typed, type Role } from './mockApi.mts';
+import { routeLiveHub } from './liveHubRoute.mts';
+import { MOCK_NOW, mockResponse, outbidLive, signIn, typed, type Role } from './mockApi.mts';
 
 export const SITE = `http://localhost:${process.env.E2E_PORT ?? 4300}`;
 
@@ -12,7 +13,7 @@ export const SITE = `http://localhost:${process.env.E2E_PORT ?? 4300}`;
 // for signing in, which a signed-in user has no use for.
 export const PUBLIC = [
   '/', '/season/12', '/season/12?tab=schedule', '/season/12?tab=bracket', '/season/12/signups',
-  '/season/12/vote', '/season/13/draft', '/season/12/draft', '/season/12/teams', '/season/12/team/1', '/season/12/playergrades', '/season/12/rules', '/season/13/rules', '/seasonmatch/31',
+  '/season/12/vote', '/season/13/draft', '/season/14/draft', '/season/16/draft', '/season/12/draft', '/season/12/teams', '/season/12/trades', '/season/12/team/1', '/season/12/playergrades', '/season/12/rules', '/season/13/rules', '/seasonmatch/31',
   '/match/0f8fad5b-d9cb-469f-a165-70867728950e',
   // A Waypoint match the site has no record of (a link to it from elsewhere): its "not found"
   '/match/00000000-0000-0000-0000-000000000000',
@@ -28,7 +29,7 @@ export const VISITOR = ['/profile/117', '/login', '/login?method=password', '/re
 export const SIGNED_IN = [
   // For someone signed in (a visitor is sent to Login and back): filling in a season's signup, asking to reschedule a match
   '/season/13/signupForm', '/reschedule-request/31',
-  '/profile/999', '/seasonManager', '/seasonEdit/0', '/seasonEdit/12', '/seasonAvailability/12', '/seasonRulesEdit/12', '/seasonRulesEdit/13', '/seasonAwardsEdit/12', '/commissioner-dashboard', '/audit-log', '/stat-flags', '/court-models', '/vod-review',
+  '/profile/999', '/seasonManager', '/seasonEdit/0', '/seasonEdit/12', '/seasonAvailability/12', '/season/15/draft', '/seasonRulesEdit/12', '/seasonRulesEdit/13', '/seasonAwardsEdit/12', '/commissioner-dashboard', '/audit-log', '/stat-flags', '/trades', '/court-models', '/vod-review',
   '/excel', '/excel/1xGrifballAutumnBrawl2026/Week%203', '/sysadmin', '/infiniteclient', '/usermanagement', '/usermanagement/createuser',
   '/usermanagement/edituser/2', '/usermanagement/mergeuser', '/usermanagement/mergeuser/2', '/usermanagement/mergeuser/2/3',
   '/usermanagement/claims', '/usermanagement/merges', '/usermanagement/pastgamertags', '/usermanagement/pastgamertags?xboxUserID=2535400000000117',
@@ -288,6 +289,100 @@ async function search(box: Locator, query: string, shown: Locator): Promise<Loca
 }
 
 export const OVERLAYS: Overlay[] = [
+  {
+    // A bid draft in progress, staff bidding for a team: the question before the bid goes, with what is left afterwards
+    name: 'draft board, the question before a bid', role: 'admin', path: '/season/14/draft', sheet: 'draft-board',
+    parts: [HEADING, 'app-bid-draft .question'],
+    setup: async page => {
+      await page.getByLabel('Bid for').click();
+      await page.getByRole('option', { name: 'Gravity Wells' }).click();
+      await page.getByLabel('Your bid on Warthog Wes').fill('120');
+      await page.getByRole('button', { name: 'Bid on Warthog Wes' }).click();
+      const question = page.locator('app-bid-draft .question');
+      await expect(question).toContainText('Bid 120 on Warthog Wes? 480 left afterwards.');
+      await expect(question.getByRole('button', { name: 'Confirm bid on Warthog Wes' })).toBeFocused();
+      return question;
+    },
+    close: null,
+  },
+  {
+    // A captain's team loses the lead while they look at the board: the live hub pushes it
+    name: 'draft board, outbid', role: 'player', path: '/season/14/draft', sheet: 'draft-board',
+    parts: [HEADING, 'app-bid-draft .outbid'],
+    setup: async page => {
+      // No one else on the site: the footer is not what this is about
+      const hub = await routeLiveHub(page, { online: 0, members: 0, guests: 0, pages: [] });
+      await page.reload();
+      await expect(page.locator('app-bid-draft .player').first()).toBeVisible();
+      await expect.poll(() => hub.open()).toBeGreaterThan(0);
+      await expect.poll(() => hub.watched()).toContain('draft:14');
+      hub.snapshot('draft:14', outbidLive);
+      const notice = page.locator('app-bid-draft .outbid');
+      await expect(notice).toContainText('Outbid on Needler Nan: 70 by Gravity Wells');
+      await expect(notice).toContainText('4:58 left');
+      return notice;
+    },
+    close: null,
+  },
+  {
+    // Before the captains are locked: the numbers that don't fit, and that locking is still allowed
+    name: 'draft board, check before locking', role: 'admin', path: '/season/15/draft', sheet: 'draft-board',
+    parts: [HEADING, 'app-bid-setup .notice'],
+    setup: async page => {
+      const warning = page.locator('app-bid-setup .notice');
+      await expect(warning).toContainText('3 players for 4 places.');
+      return warning;
+    },
+    close: null,
+  },
+  {
+    // The season editor's draft section, a bid draft's rules in it
+    name: 'season editor, bid draft', role: 'admin', path: '/seasonEdit/12', sheet: 'season-editor',
+    parts: [HEADING, 'app-draft-settings mat-form-field'],
+    setup: async page => {
+      const draft = page.locator('app-draft-settings section');
+      await expect(draft.getByLabel('Money')).toHaveValue('600');
+      await draft.evaluate(section => section.scrollIntoView({ block: 'center' }));
+      return draft;
+    },
+    close: null,
+  },
+  {
+    // The bidding is over: the captain on deck is asked before their pick is made
+    name: 'draft board, picking a player left', role: 'player', path: '/season/16/draft', sheet: 'draft-board',
+    parts: [HEADING, 'app-bid-draft .question'],
+    setup: async page => {
+      await page.getByRole('button', { name: 'Pick Spartan Sam' }).click();
+      const question = page.locator('app-bid-draft .question');
+      await expect(question).toContainText("Pick Spartan Sam for MasterChief117's Crew?");
+      return question;
+    },
+    close: null,
+  },
+  {
+    // The empty values filled in with half of the league's last bid prices, before they are saved
+    name: 'draft board, values filled in', role: 'admin', path: '/season/15/draft', sheet: 'draft-board',
+    parts: [HEADING, 'app-bid-setup .box'],
+    setup: async page => {
+      await page.getByRole('button', { name: /^Fill Empty Values from/ }).click();
+      const setup = page.locator('app-bid-setup');
+      await expect(setup).toContainText('2 filled in with half of what was paid');
+      await expect(page.getByLabel('Value of Spartan Sam')).toHaveValue('100');
+      return setup;
+    },
+    close: null,
+  },
+  {
+    // A bid draft paused: the bids still open, below the teams
+    name: 'draft board, open bids', role: 'admin', path: '/season/15/draft', sheet: 'draft-board',
+    parts: [HEADING, 'app-bid-draft .player'],
+    setup: async page => {
+      const bids = page.locator('app-bid-draft .players').first();
+      await expect(bids.getByText('Paused')).toHaveCount(2);
+      return bids;
+    },
+    close: null,
+  },
   // The header's: the user's menu, the navigation drawer and the quick search
   {
     name: 'user menu', role: 'admin', path: '/', sheet: 'home',
@@ -992,6 +1087,99 @@ export const OVERLAYS: Overlay[] = [
       return dialog;
     },
   },
+  // The season's Signups page as staff see it: adding, correcting and withdrawing a signup (and a withdrawal the server refuses)
+  {
+    name: 'signups, staff controls', role: 'admin', path: '/season/12/signups', sheet: 'signups',
+    parts: [HEADING, TABS],
+    setup: async page => {
+      await expect(page.getByRole('button', { name: 'Add a signup' })).toBeVisible();
+      const table = page.locator('.hud-table-wrap');
+      // One set of a row's links shows at any size (up to 1100px they are under the player's name, above it in the Staff column): a second would be a strict-mode error here
+      const correct = table.getByRole('button', { name: 'Correct the signup of Plasma Pete' });
+      await expect(correct).toBeVisible();
+      // and it is reachable without scrolling the table sideways
+      const box = (await correct.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width, 'a row link is off the right of the screen').toBeLessThanOrEqual(page.viewportSize()!.width);
+      return table;
+    },
+    close: null,
+  },
+  {
+    name: 'signups, add a signup dialog', role: 'admin', path: '/season/12/signups', sheet: 'signups',
+    setup: async page => {
+      await page.getByRole('button', { name: 'Add a signup' }).click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByRole('textbox', { name: 'Player' }).fill('Master');
+      await dialog.getByRole('button', { name: /MasterChief117/ }).first().click();
+      await expect(dialog).toContainText('Willing to captain');
+      return dialog;
+    },
+  },
+  {
+    name: 'signups, correct a signup dialog', role: 'admin', path: '/season/12/signups', sheet: 'signups',
+    setup: async page => {
+      await page.getByRole('button', { name: 'Correct the signup of MasterChief117' }).click();
+      const dialog = page.getByRole('dialog');
+      await expect(dialog).toContainText('Willing to captain');
+      return dialog;
+    },
+  },
+  {
+    name: 'signups, withdraw choice', role: 'admin', path: '/season/12/signups', sheet: 'signups',
+    setup: async page => {
+      await page.getByRole('button', { name: 'Withdraw the signup of Plasma Pete' }).click();
+      const dialog = page.getByRole('dialog');
+      await expect(dialog).toContainText("Can't sign up again this season");
+      await dialog.getByRole('textbox', { name: /Reason/ }).fill('No show to the first two games');
+      return dialog;
+    },
+  },
+  {
+    name: 'signups, who cannot sign up again', role: 'admin', path: '/season/12/signups', sheet: 'signups',
+    parts: [HEADING, TABS],
+    setup: async page => {
+      const list = page.getByRole('region', { name: "Can't sign up again" }).or(page.locator('section[aria-labelledby="signup-withdrawn"]'));
+      await expect(list).toContainText('Needler Nan');
+      await expect(list.getByRole('button', { name: 'Allow Needler Nan to sign up again' })).toBeVisible();
+      return list;
+    },
+    close: null,
+  },
+  {
+    name: 'signup form, withdrawn by staff', role: 'player', path: '/season/13/signupForm', sheet: 'signup',
+    parts: [HEADING],
+    setup: async page => {
+      await page.route('**/api/seasons/13/signups/mine/status', route => route.fulfill({ status: 200, contentType: 'application/json',
+        body: JSON.stringify({ cannotSignUpAgain: true, reason: 'No show to the first two games' }) }));
+      // The page was drawn by the server, which asked the mock API itself; its calls are not the browser's. Leaving it and coming
+      // back in the browser asks again, through the route above.
+      await page.getByRole('link', { name: 'See who signed up' }).click();
+      await expect(page).toHaveURL(/\/season\/13\/signups$/);
+      await page.goBack();
+      const note = page.getByText("can't sign up again this season");
+      await expect(note).toBeVisible();
+      await expect(page.getByText('No show to the first two games')).toBeVisible();
+      return note;
+    },
+    close: null,
+  },
+  {
+    name: 'signups, withdrawal refused', role: 'admin', path: '/season/12/signups', sheet: 'signups',
+    parts: [HEADING, TABS],
+    setup: async page => {
+      await page.route('**/api/seasons/12/signups/1/withdraw', route => route.request().method() === 'POST'
+        ? route.fulfill({ status: 409, contentType: 'application/problem+json', body: JSON.stringify({ title: 'Conflict', status: 409,
+          detail: "That player is on one of the season's teams: take them off the roster first, then withdraw their signup." }) })
+        : route.fallback());
+      await page.getByRole('button', { name: 'Withdraw the signup of Plasma Pete' }).click();
+      await page.getByRole('dialog').getByRole('button', { name: 'Withdraw', exact: true }).click();
+      const refusal = page.getByRole('alert').filter({ hasText: 'take them off the roster first' });
+      await expect(refusal).toBeVisible();
+      return refusal;
+    },
+    close: null,
+  },
   {
     name: 'seeds dialog', role: 'admin', path: '/season/12?tab=bracket', sheet: 'season-bracket',
     setup: async page => {
@@ -999,6 +1187,17 @@ export const OVERLAYS: Overlay[] = [
       const dialog = page.getByRole('dialog');
       await expect(dialog).toContainText('Red Rampage');
       return dialog;
+    },
+  },
+  // A captain offers a trade from their team's page: the other teams' players to ask for
+  {
+    name: 'trade offer, the player to ask for', role: 'player', path: '/season/12/team/1', sheet: 'team',
+    setup: async page => {
+      await page.getByRole('combobox', { name: 'For', exact: true }).click();
+      const options = page.getByRole('listbox');
+      await expect(options).toContainText('Blue Bombers');
+      await expect(options).not.toContainText('Red Rampage');
+      return options;
     },
   },
   // The commissioner dashboard: its Overdue Matches tab (it opens on Pending Reschedules), processing a reschedule,

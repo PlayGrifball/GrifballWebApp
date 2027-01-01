@@ -50,8 +50,8 @@ describe('AvailabilityTableComponent', () => {
 
     it('should create time columns from timeslots', () => {
       const timeslots: SignupsTimeslotDto[] = [
-        { optionID: 1, dayOfWeek: 'Monday', time: '19:00:00', isChecked: false },
-        { optionID: 2, dayOfWeek: 'Monday', time: '20:00:00', isChecked: false }
+        { optionID: 1, dayOfWeek: 'Monday', time: '19:00:00', isChecked: false, noLongerOffered: null },
+        { optionID: 2, dayOfWeek: 'Monday', time: '20:00:00', isChecked: false, noLongerOffered: null }
       ];
 
       fixture.componentRef.setInput('timeslots', timeslots);
@@ -62,8 +62,8 @@ describe('AvailabilityTableComponent', () => {
 
     it('should create rows for each unique day of week', () => {
       const timeslots: SignupsTimeslotDto[] = [
-        { optionID: 1, dayOfWeek: 'Monday', time: '19:00:00', isChecked: false },
-        { optionID: 2, dayOfWeek: 'Tuesday', time: '19:00:00', isChecked: false }
+        { optionID: 1, dayOfWeek: 'Monday', time: '19:00:00', isChecked: false, noLongerOffered: null },
+        { optionID: 2, dayOfWeek: 'Tuesday', time: '19:00:00', isChecked: false, noLongerOffered: null }
       ];
 
       fixture.componentRef.setInput('timeslots', timeslots);
@@ -73,7 +73,7 @@ describe('AvailabilityTableComponent', () => {
 
     it('should create header for each day of week', () => {
       const timeslots: SignupsTimeslotDto[] = [
-        { optionID: 1, dayOfWeek: 'Monday', time: '19:00:00', isChecked: false }
+        { optionID: 1, dayOfWeek: 'Monday', time: '19:00:00', isChecked: false, noLongerOffered: null }
       ];
 
       fixture.componentRef.setInput('timeslots', timeslots);
@@ -85,9 +85,9 @@ describe('AvailabilityTableComponent', () => {
 
     it('should create disabled cells for missing timeslots', () => {
       const timeslots: SignupsTimeslotDto[] = [
-        { optionID: 1, dayOfWeek: 'Monday', time: '19:00:00', isChecked: false },
-        { optionID: 2, dayOfWeek: 'Monday', time: '20:00:00', isChecked: false },
-        { optionID: 3, dayOfWeek: 'Tuesday', time: '19:00:00', isChecked: false }
+        { optionID: 1, dayOfWeek: 'Monday', time: '19:00:00', isChecked: false, noLongerOffered: null },
+        { optionID: 2, dayOfWeek: 'Monday', time: '20:00:00', isChecked: false, noLongerOffered: null },
+        { optionID: 3, dayOfWeek: 'Tuesday', time: '19:00:00', isChecked: false, noLongerOffered: null }
       ];
 
       fixture.componentRef.setInput('timeslots', timeslots);
@@ -100,7 +100,7 @@ describe('AvailabilityTableComponent', () => {
 
     it('should set isDisabled to false for valid timeslots', () => {
       const timeslots: SignupsTimeslotDto[] = [
-        { optionID: 1, dayOfWeek: 'Monday', time: '19:00:00', isChecked: false }
+        { optionID: 1, dayOfWeek: 'Monday', time: '19:00:00', isChecked: false, noLongerOffered: null }
       ];
 
       fixture.componentRef.setInput('timeslots', timeslots);
@@ -111,7 +111,7 @@ describe('AvailabilityTableComponent', () => {
 
     it('should parse time for all timeslots', () => {
       const timeslots: SignupsTimeslotDto[] = [
-        { optionID: 1, dayOfWeek: 'Monday', time: '19:00:00', isChecked: false }
+        { optionID: 1, dayOfWeek: 'Monday', time: '19:00:00', isChecked: false, noLongerOffered: null }
       ];
 
       fixture.componentRef.setInput('timeslots', timeslots);
@@ -122,10 +122,10 @@ describe('AvailabilityTableComponent', () => {
 
     it('should handle multiple days with multiple times', () => {
       const timeslots: SignupsTimeslotDto[] = [
-        { optionID: 1, dayOfWeek: 'Monday', time: '19:00:00', isChecked: false },
-        { optionID: 2, dayOfWeek: 'Monday', time: '20:00:00', isChecked: false },
-        { optionID: 3, dayOfWeek: 'Tuesday', time: '19:00:00', isChecked: false },
-        { optionID: 4, dayOfWeek: 'Tuesday', time: '20:00:00', isChecked: false }
+        { optionID: 1, dayOfWeek: 'Monday', time: '19:00:00', isChecked: false, noLongerOffered: null },
+        { optionID: 2, dayOfWeek: 'Monday', time: '20:00:00', isChecked: false, noLongerOffered: null },
+        { optionID: 3, dayOfWeek: 'Tuesday', time: '19:00:00', isChecked: false, noLongerOffered: null },
+        { optionID: 4, dayOfWeek: 'Tuesday', time: '20:00:00', isChecked: false, noLongerOffered: null }
       ];
 
       fixture.componentRef.setInput('timeslots', timeslots);
@@ -139,7 +139,7 @@ describe('AvailabilityTableComponent', () => {
     it('converts each distinct time once per build, however many days share it', () => {
       const days: DayOfWeek[] = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
       const timeslots: SignupsTimeslotDto[] = days.flatMap((dayOfWeek, d) => ['19:00:00', '20:00:00', '21:00:00']
-        .map((time, t) => ({ optionID: d * 10 + t + 1, dayOfWeek, time, isChecked: false })));
+        .map((time, t) => ({ optionID: d * 10 + t + 1, dayOfWeek, time, isChecked: false, noLongerOffered: null })));
       mockAvailabilityService.parseTime.calls.reset();
 
       fixture.componentRef.setInput('timeslots', timeslots);
@@ -153,8 +153,8 @@ describe('AvailabilityTableComponent', () => {
   describe('purity', () => {
     it('builds the same table again from the same timeslot objects, without changing them', () => {
       const timeslots: SignupsTimeslotDto[] = [
-        { optionID: 1, dayOfWeek: 'Monday', time: '19:00:00', isChecked: true },
-        { optionID: 2, dayOfWeek: 'Tuesday', time: '20:00:00', isChecked: false },
+        { optionID: 1, dayOfWeek: 'Monday', time: '19:00:00', isChecked: true, noLongerOffered: null },
+        { optionID: 2, dayOfWeek: 'Tuesday', time: '20:00:00', isChecked: false, noLongerOffered: null },
       ];
       const snapshot = structuredClone(timeslots);
 
@@ -172,7 +172,7 @@ describe('AvailabilityTableComponent', () => {
   describe('getCell', () => {
     beforeEach(() => {
       const timeslots: SignupsTimeslotDto[] = [
-        { optionID: 1, dayOfWeek: 'Monday', time: '19:00:00', isChecked: false }
+        { optionID: 1, dayOfWeek: 'Monday', time: '19:00:00', isChecked: false, noLongerOffered: null }
       ];
       fixture.componentRef.setInput('timeslots', timeslots);
     });
@@ -211,9 +211,9 @@ describe('AvailabilityTableComponent', () => {
     let timeslots: SignupsTimeslotDto[];
     beforeEach(() => {
       timeslots = [
-        { optionID: 1, dayOfWeek: 'Monday', time: '19:00:00', isChecked: false },
-        { optionID: 2, dayOfWeek: 'Monday', time: '20:00:00', isChecked: false },
-        { optionID: 3, dayOfWeek: 'Tuesday', time: '20:00:00', isChecked: false }
+        { optionID: 1, dayOfWeek: 'Monday', time: '19:00:00', isChecked: false, noLongerOffered: null },
+        { optionID: 2, dayOfWeek: 'Monday', time: '20:00:00', isChecked: false, noLongerOffered: null },
+        { optionID: 3, dayOfWeek: 'Tuesday', time: '20:00:00', isChecked: false, noLongerOffered: null }
       ];
       fixture.componentRef.setInput('timeslots', timeslots);
     });
@@ -252,9 +252,9 @@ describe('AvailabilityTableComponent', () => {
   describe('timeClicked', () => {
     beforeEach(() => {
       const timeslots: SignupsTimeslotDto[] = [
-        { optionID: 1, dayOfWeek: 'Monday', time: '19:00:00', isChecked: false },
-        { optionID: 2, dayOfWeek: 'Tuesday', time: '19:00:00', isChecked: false },
-        { optionID: 3, dayOfWeek: 'Tuesday', time: '20:00:00', isChecked: false }
+        { optionID: 1, dayOfWeek: 'Monday', time: '19:00:00', isChecked: false, noLongerOffered: null },
+        { optionID: 2, dayOfWeek: 'Tuesday', time: '19:00:00', isChecked: false, noLongerOffered: null },
+        { optionID: 3, dayOfWeek: 'Tuesday', time: '20:00:00', isChecked: false, noLongerOffered: null }
       ];
       fixture.componentRef.setInput('timeslots', timeslots);
     });
@@ -291,12 +291,12 @@ describe('AvailabilityTableComponent', () => {
   describe('integration tests', () => {
     it('should handle complex schedule with multiple days and times', () => {
       const timeslots: SignupsTimeslotDto[] = [
-        { optionID: 1, dayOfWeek: 'Monday', time: '18:00:00', isChecked: false },
-        { optionID: 2, dayOfWeek: 'Monday', time: '19:00:00', isChecked: false },
-        { optionID: 3, dayOfWeek: 'Monday', time: '20:00:00', isChecked: false },
-        { optionID: 4, dayOfWeek: 'Tuesday', time: '18:00:00', isChecked: false },
-        { optionID: 5, dayOfWeek: 'Tuesday', time: '19:00:00', isChecked: false },
-        { optionID: 6, dayOfWeek: 'Wednesday', time: '19:00:00', isChecked: false }
+        { optionID: 1, dayOfWeek: 'Monday', time: '18:00:00', isChecked: false, noLongerOffered: null },
+        { optionID: 2, dayOfWeek: 'Monday', time: '19:00:00', isChecked: false, noLongerOffered: null },
+        { optionID: 3, dayOfWeek: 'Monday', time: '20:00:00', isChecked: false, noLongerOffered: null },
+        { optionID: 4, dayOfWeek: 'Tuesday', time: '18:00:00', isChecked: false, noLongerOffered: null },
+        { optionID: 5, dayOfWeek: 'Tuesday', time: '19:00:00', isChecked: false, noLongerOffered: null },
+        { optionID: 6, dayOfWeek: 'Wednesday', time: '19:00:00', isChecked: false, noLongerOffered: null }
       ];
 
       fixture.componentRef.setInput('timeslots', timeslots);
@@ -307,7 +307,7 @@ describe('AvailabilityTableComponent', () => {
 
     it('should maintain checked state after re-setting timeslots', () => {
       const timeslots: SignupsTimeslotDto[] = [
-        { optionID: 1, dayOfWeek: 'Monday', time: '19:00:00', isChecked: true }
+        { optionID: 1, dayOfWeek: 'Monday', time: '19:00:00', isChecked: true, noLongerOffered: null }
       ];
 
       fixture.componentRef.setInput('timeslots', timeslots);
@@ -318,7 +318,7 @@ describe('AvailabilityTableComponent', () => {
     it('should handle empty day of week correctly', () => {
       const timeslots: SignupsTimeslotDto[] = [
         // Not a day the API sends: the table copes with it all the same
-        { optionID: 1, dayOfWeek: '' as DayOfWeek, time: '19:00:00', isChecked: false }
+        { optionID: 1, dayOfWeek: '' as DayOfWeek, time: '19:00:00', isChecked: false, noLongerOffered: null }
       ];
 
       expect(() => fixture.componentRef.setInput('timeslots', timeslots)).not.toThrow();
@@ -328,9 +328,9 @@ describe('AvailabilityTableComponent', () => {
   describe('template rendering (@if ... as)', () => {
     beforeEach(() => {
       fixture.componentRef.setInput('timeslots', [
-        { optionID: 1, dayOfWeek: 'Monday', time: '19:00:00', isChecked: true },
-        { optionID: 2, dayOfWeek: 'Monday', time: '20:00:00', isChecked: false },
-        { optionID: 3, dayOfWeek: 'Tuesday', time: '20:00:00', isChecked: false }
+        { optionID: 1, dayOfWeek: 'Monday', time: '19:00:00', isChecked: true, noLongerOffered: null },
+        { optionID: 2, dayOfWeek: 'Monday', time: '20:00:00', isChecked: false, noLongerOffered: null },
+        { optionID: 3, dayOfWeek: 'Tuesday', time: '20:00:00', isChecked: false, noLongerOffered: null }
       ]);
       fixture.detectChanges();
     });
@@ -410,5 +410,18 @@ describe('AvailabilityTableComponent', () => {
       expect(() => fixture.detectChanges()).not.toThrow();
       expect(fixture.nativeElement.querySelector('table')).toBeNull();
     });
+  });
+
+  it('marks a time the season no longer offers, with a note for the checkbox', () => {
+    fixture.componentRef.setInput('timeslots', [
+      { optionID: 1, dayOfWeek: 'Monday', time: '19:00:00', isChecked: true, noLongerOffered: null },
+      { optionID: 2, dayOfWeek: 'Monday', time: '20:00:00', isChecked: true, noLongerOffered: true },
+    ] satisfies SignupsTimeslotDto[]);
+    fixture.detectChanges();
+
+    const boxes = Array.from(fixture.nativeElement.querySelectorAll('mat-checkbox')) as HTMLElement[];
+    expect(boxes.map(b => b.classList.contains('no-longer-offered'))).toEqual([false, true]);
+    expect(boxes[1].getAttribute('title')).toContain('no longer offers');
+    expect(boxes[1].querySelector('input')!.getAttribute('aria-label')).toContain('(no longer offered)');
   });
 });

@@ -1,6 +1,7 @@
 using DiscordInterfaces;
 using NetCord.Services.ComponentInteractions;
 using GrifballWebApp.Infrastructure.Discord;
+using GrifballWebApp.Server.Commands;
 
 namespace GrifballWebApp.Server.Teams;
 
@@ -11,11 +12,17 @@ namespace GrifballWebApp.Server.Teams;
 public class StringMenuInteractions : ComponentInteractionModule<StringMenuInteractionContext>
 {
     private readonly DraftStringMenuHandler _handler;
+    private readonly BidDraftCommandsHandler _bids;
 
-    public StringMenuInteractions(DraftStringMenuHandler handler)
+    public StringMenuInteractions(DraftStringMenuHandler handler, BidDraftCommandsHandler bids)
     {
         _handler = handler;
+        _bids = bids;
     }
+
+    [ComponentInteraction(DiscordStringMenuContants.DraftBid)]
+    public Task DraftBid(int seasonId, int _)
+        => _bids.OpenBidForm(Context.ToDiscordContext(), seasonId, int.Parse(Context.SelectedValues[0], System.Globalization.CultureInfo.InvariantCulture));
 
     // The last segment of the custom ID (the menu's index) only keeps the IDs unique; the pick doesn't need it
     [ComponentInteraction(DiscordStringMenuContants.DraftPick)]

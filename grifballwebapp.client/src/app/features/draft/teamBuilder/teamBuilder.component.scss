@@ -60,6 +60,13 @@
   > div { padding: 4px 0; }
 }
 
+.money {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  margin: 8px 0 0;
+}
+
 .viewers {
   display: flex;
   flex-wrap: wrap;

@@ -43,6 +43,9 @@ public class PlayerDto
     public required string Gamertag { get; set; }
     public required int? DraftCaptainOrder { get; set; }
     public required int? DraftRound { get; set; }
+    /// <summary>What the team paid for the player in a bid draft; null: not bought.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? WinningBid { get; set; }
     /// <summary>The team's captain: its drafted captain, or the one its title names.</summary>
     public bool IsCaptain { get; set; }
     /// <summary>Where the player plays from.</summary>

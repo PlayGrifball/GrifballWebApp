@@ -10,4 +10,9 @@ export interface SeasonTeamMemberDto {
   region: string | null;
   teamPlayerID: number;
   userID: number;
+
+  /**
+   * What the team paid for the player in a bid draft; null: not bought.
+   */
+  winningBid?: number | null;
 }

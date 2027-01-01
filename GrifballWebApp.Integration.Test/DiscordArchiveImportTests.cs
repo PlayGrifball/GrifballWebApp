@@ -1,6 +1,7 @@
 using GrifballWebApp.Infrastructure;
 using GrifballWebApp.Server.Historical;
 using GrifballWebApp.Domain.Archive;
+using GrifballWebApp.Domain.League;
 using GrifballWebApp.Domain.Players;
 using GrifballWebApp.Domain.Shared;
 using Microsoft.AspNetCore.Http;
@@ -197,6 +198,46 @@ public class DiscordArchiveImportTests
             Assert.That(report.DiscordMerged, Is.EqualTo(1));
             Assert.That(await _context.Users.AnyAsync(u => u.Id == placeholder.Id), Is.False);
             Assert.That((merge.Trigger, merge.Reason, merge.TargetUserID), Is.EqualTo((MergeTrigger.DiscordMatch, "Discord ID match", real.Id)));
+        }
+    }
+
+    [Test]
+    public async Task APlaceholderSoldToAnotherTeamWhileTheMergeWaitsForTheLock_FailsTheListsImportWithWhy_AndMergesNothing()
+    {
+        var placeholder = Placeholder("Active Hate");
+        _context.DiscordUsers.Add(DiscordUser.FromDiscord(Discord, "ActiveHate"));
+        var real = User.Seed(userName: "real", discordUserID: Discord, xboxUser: XboxUser.FromXbox(1, "ActiveHate"));
+        var rival = User.Seed(userName: "rival");
+        var season = Season.Seed(seasonName: "Bids").WithDates(seasonStart: DateTime.UtcNow, seasonEnd: DateTime.UtcNow.AddDays(30));
+        _context.Users.AddRange(real, rival);
+        _context.Seasons.Add(season);
+        await _context.SaveChangesAsync();
+        var teams = new[] { Team.Drafted(season.SeasonID, "Reds", real.Id, 1), Team.Drafted(season.SeasonID, "Blues", rival.Id, 2) };
+        _context.Teams.AddRange(teams);
+        _context.BidDrafts.Add(BidDraft.Of(season.SeasonID));
+        _context.SeasonSignups.Add(SeasonSignup.Seed(season.SeasonID, placeholder.Id, timestamp: DateTime.UtcNow));
+        await _context.SaveChangesAsync();
+        teams[0].SetCaptain(real.Id);
+        teams[1].SetCaptain(rival.Id);
+        await _context.SaveChangesAsync();
+        var locks = Substitute.For<GrifballWebApp.Application.Database.IDatabaseLocks>();
+        // The sale that held the lock finishes as the merge waits for it
+        locks.LockSeasonRowAsync(season.SeasonID, Arg.Any<CancellationToken>()).Returns(async _ =>
+        {
+            teams[1].Draft(placeholder.Id, 100);
+            await _context.SaveChangesAsync();
+        });
+        var import = new HistoricalImportService(_context, Substitute.For<IDataPullService>(), Options.Create(new HistoricalImportOptions()), NullLogger<HistoricalImportService>.Instance,
+            new GamertagMatching(_context), TimeProvider.System, new UserMergeService(_context, Substitute.For<ICurrentUserService>(), locks: locks));
+
+        var report = await import.Import(new HistoricalArchiveInput { Seasons = new UnifiedArchive(), Players = [Player("Active Hate")] });
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(report.Errors.Single(), Does.StartWith("Players lists: Both users are on different teams in season Bids"));
+            Assert.That(_context.Database.CurrentTransaction, Is.Null);
+            Assert.That(await _context.Users.AsNoTracking().AnyAsync(u => u.Id == placeholder.Id), Is.True);
+            Assert.That(await _context.UserMerges.AnyAsync(), Is.False);
         }
     }
 

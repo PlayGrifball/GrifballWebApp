@@ -13,7 +13,7 @@ import { noMaterialAnimations } from '@shared/testing/noMaterialAnimations';
 /** A dashboard with nothing on it: no season, nothing waiting. */
 const emptyDashboard: CommissionerDashboardDto = {
   seasons: [], season: null, attention: [], pendingReschedules: [], overdueMatches: [], seasonsNotPublicBySignups: [], recentActions: [],
-  summary: { pendingRescheduleCount: 0, overdueMatchCount: 0, criticalOverdueCount: 0, seasonsNotPublicBySignupsCount: 0, openStatFlagCount: 0 },
+  summary: { pendingRescheduleCount: 0, waitingTradeCount: 0, overdueMatchCount: 0, criticalOverdueCount: 0, seasonsNotPublicBySignupsCount: 0, openStatFlagCount: 0 },
 };
 
 const season: SeasonDashboardDto = {
@@ -92,7 +92,7 @@ describe('CommissionerDashboardComponent', () => {
     const mockDashboardData: CommissionerDashboardDto = {
       ...emptyDashboard,
       summary: {
-        pendingRescheduleCount: 2,
+        pendingRescheduleCount: 2, waitingTradeCount: 0,
         overdueMatchCount: 1,
         criticalOverdueCount: 0,
         seasonsNotPublicBySignupsCount: 0,
