@@ -6,11 +6,16 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace GrifballWebApp.Migrations.SqlServer.Migrations;
 
 /// <inheritdoc />
-public partial class _20261230171206_AddStaffSeasonAwards : Migration
+public partial class _20270101003404_AddStaffSeasonAwards : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
     {
+        migrationBuilder.DropIndex(
+            name: "IX_SeasonAwards_SeasonID_Name_WinnerName",
+            schema: "Event",
+            table: "SeasonAwards");
+
         migrationBuilder.AddColumn<DateTime>(
             name: "AwardVotingClosedAt",
             schema: "Event",
@@ -31,6 +36,21 @@ public partial class _20261230171206_AddStaffSeasonAwards : Migration
             table: "Seasons",
             type: "datetime2",
             nullable: true);
+
+        migrationBuilder.AddColumn<DateTime>(
+            name: "AwardVotingReopenedAt",
+            schema: "Event",
+            table: "Seasons",
+            type: "datetime2",
+            nullable: true);
+
+        migrationBuilder.AddColumn<bool>(
+            name: "FromVote",
+            schema: "Event",
+            table: "SeasonAwards",
+            type: "bit",
+            nullable: false,
+            defaultValue: false);
 
         migrationBuilder.AddColumn<bool>(
             name: "GivenByStaff",
@@ -144,6 +164,13 @@ public partial class _20261230171206_AddStaffSeasonAwards : Migration
             .Annotation("SqlServer:TemporalPeriodStartColumnName", "PeriodStart");
 
         migrationBuilder.CreateIndex(
+            name: "IX_SeasonAwards_SeasonID_Name_WinnerName_IsDraft",
+            schema: "Event",
+            table: "SeasonAwards",
+            columns: new[] { "SeasonID", "Name", "WinnerName", "IsDraft" },
+            unique: true);
+
+        migrationBuilder.CreateIndex(
             name: "IX_SeasonAwardBallots_SeasonID_Name",
             schema: "Event",
             table: "SeasonAwardBallots",
@@ -197,6 +224,11 @@ public partial class _20261230171206_AddStaffSeasonAwards : Migration
             .Annotation("SqlServer:TemporalPeriodEndColumnName", "PeriodEnd")
             .Annotation("SqlServer:TemporalPeriodStartColumnName", "PeriodStart");
 
+        migrationBuilder.DropIndex(
+            name: "IX_SeasonAwards_SeasonID_Name_WinnerName_IsDraft",
+            schema: "Event",
+            table: "SeasonAwards");
+
         migrationBuilder.DropColumn(
             name: "AwardVotingClosedAt",
             schema: "Event",
@@ -213,6 +245,16 @@ public partial class _20261230171206_AddStaffSeasonAwards : Migration
             table: "Seasons");
 
         migrationBuilder.DropColumn(
+            name: "AwardVotingReopenedAt",
+            schema: "Event",
+            table: "Seasons");
+
+        migrationBuilder.DropColumn(
+            name: "FromVote",
+            schema: "Event",
+            table: "SeasonAwards");
+
+        migrationBuilder.DropColumn(
             name: "GivenByStaff",
             schema: "Event",
             table: "SeasonAwards");
@@ -221,5 +263,12 @@ public partial class _20261230171206_AddStaffSeasonAwards : Migration
             name: "IsDraft",
             schema: "Event",
             table: "SeasonAwards");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_SeasonAwards_SeasonID_Name_WinnerName",
+            schema: "Event",
+            table: "SeasonAwards",
+            columns: new[] { "SeasonID", "Name", "WinnerName" },
+            unique: true);
     }
 }

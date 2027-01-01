@@ -7,11 +7,16 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace GrifballWebApp.Migrations.Postgres.Migrations;
 
 /// <inheritdoc />
-public partial class _20261230171232_AddStaffSeasonAwards : Migration
+public partial class _20270101003452_AddStaffSeasonAwards : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
     {
+        migrationBuilder.DropIndex(
+            name: "IX_SeasonAwards_SeasonID_Name_WinnerName",
+            schema: "Event",
+            table: "SeasonAwards");
+
         migrationBuilder.AddColumn<DateTime>(
             name: "AwardVotingClosedAt",
             schema: "Event",
@@ -34,6 +39,13 @@ public partial class _20261230171232_AddStaffSeasonAwards : Migration
             nullable: true);
 
         migrationBuilder.AddColumn<DateTime>(
+            name: "AwardVotingReopenedAt",
+            schema: "Event",
+            table: "SeasonsHistory",
+            type: "timestamp with time zone",
+            nullable: true);
+
+        migrationBuilder.AddColumn<DateTime>(
             name: "AwardVotingClosedAt",
             schema: "Event",
             table: "Seasons",
@@ -49,12 +61,26 @@ public partial class _20261230171232_AddStaffSeasonAwards : Migration
 
         migrationBuilder.AddColumn<DateTime>(
             name: "AwardVotingOpenedAt",
+            schema: "Event",
+            table: "Seasons",
+            type: "timestamp with time zone",
+            nullable: true);
+
+        migrationBuilder.AddColumn<DateTime>(
+            name: "AwardVotingReopenedAt",
             schema: "Event",
             table: "Seasons",
             type: "timestamp with time zone",
             nullable: true);
 
         migrationBuilder.Sql("CALL public.grif_refresh_versioning('\"Event\".\"Seasons\"');");
+
+        migrationBuilder.AddColumn<bool>(
+            name: "FromVote",
+            schema: "Event",
+            table: "SeasonAwardsHistory",
+            type: "boolean",
+            nullable: true);
 
         migrationBuilder.AddColumn<bool>(
             name: "GivenByStaff",
@@ -69,6 +95,14 @@ public partial class _20261230171232_AddStaffSeasonAwards : Migration
             table: "SeasonAwardsHistory",
             type: "boolean",
             nullable: true);
+
+        migrationBuilder.AddColumn<bool>(
+            name: "FromVote",
+            schema: "Event",
+            table: "SeasonAwards",
+            type: "boolean",
+            nullable: false,
+            defaultValue: false);
 
         migrationBuilder.AddColumn<bool>(
             name: "GivenByStaff",
@@ -212,6 +246,13 @@ public partial class _20261230171232_AddStaffSeasonAwards : Migration
             });
 
         migrationBuilder.CreateIndex(
+            name: "IX_SeasonAwards_SeasonID_Name_WinnerName_IsDraft",
+            schema: "Event",
+            table: "SeasonAwards",
+            columns: new[] { "SeasonID", "Name", "WinnerName", "IsDraft" },
+            unique: true);
+
+        migrationBuilder.CreateIndex(
             name: "IX_SeasonAwardBallots_SeasonID_Name",
             schema: "Event",
             table: "SeasonAwardBallots",
@@ -313,6 +354,11 @@ public partial class _20261230171232_AddStaffSeasonAwards : Migration
             name: "SeasonAwardBallots",
             schema: "Event");
 
+        migrationBuilder.DropIndex(
+            name: "IX_SeasonAwards_SeasonID_Name_WinnerName_IsDraft",
+            schema: "Event",
+            table: "SeasonAwards");
+
         migrationBuilder.DropColumn(
             name: "AwardVotingClosedAt",
             schema: "Event",
@@ -329,6 +375,11 @@ public partial class _20261230171232_AddStaffSeasonAwards : Migration
             table: "SeasonsHistory");
 
         migrationBuilder.DropColumn(
+            name: "AwardVotingReopenedAt",
+            schema: "Event",
+            table: "SeasonsHistory");
+
+        migrationBuilder.DropColumn(
             name: "AwardVotingClosedAt",
             schema: "Event",
             table: "Seasons");
@@ -340,10 +391,20 @@ public partial class _20261230171232_AddStaffSeasonAwards : Migration
 
         migrationBuilder.DropColumn(
             name: "AwardVotingOpenedAt",
+            schema: "Event",
+            table: "Seasons");
+
+        migrationBuilder.DropColumn(
+            name: "AwardVotingReopenedAt",
             schema: "Event",
             table: "Seasons");
 
         migrationBuilder.Sql("CALL public.grif_refresh_versioning('\"Event\".\"Seasons\"');");
+
+        migrationBuilder.DropColumn(
+            name: "FromVote",
+            schema: "Event",
+            table: "SeasonAwardsHistory");
 
         migrationBuilder.DropColumn(
             name: "GivenByStaff",
@@ -354,6 +415,11 @@ public partial class _20261230171232_AddStaffSeasonAwards : Migration
             name: "IsDraft",
             schema: "Event",
             table: "SeasonAwardsHistory");
+
+        migrationBuilder.DropColumn(
+            name: "FromVote",
+            schema: "Event",
+            table: "SeasonAwards");
 
         migrationBuilder.DropColumn(
             name: "GivenByStaff",
@@ -366,5 +432,12 @@ public partial class _20261230171232_AddStaffSeasonAwards : Migration
             table: "SeasonAwards");
 
         migrationBuilder.Sql("CALL public.grif_refresh_versioning('\"Event\".\"SeasonAwards\"');");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_SeasonAwards_SeasonID_Name_WinnerName",
+            schema: "Event",
+            table: "SeasonAwards",
+            columns: new[] { "SeasonID", "Name", "WinnerName" },
+            unique: true);
     }
 }

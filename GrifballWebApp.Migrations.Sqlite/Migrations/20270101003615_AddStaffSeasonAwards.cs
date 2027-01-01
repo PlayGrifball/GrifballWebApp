@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace GrifballWebApp.Migrations.Sqlite.Migrations;
 
 /// <inheritdoc />
-public partial class _20261230171318_AddStaffSeasonAwards : Migration
+public partial class _20270101003615_AddStaffSeasonAwards : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -21,6 +21,11 @@ public partial class _20261230171318_AddStaffSeasonAwards : Migration
             DROP TRIGGER IF EXISTS "Seasons_History_Delete";
             """);
 
+        migrationBuilder.DropIndex(
+            name: "IX_SeasonAwards_SeasonID_Name_WinnerName",
+            schema: "Event",
+            table: "SeasonAwards");
+
         migrationBuilder.AddColumn<DateTime>(
             name: "AwardVotingClosedAt",
             schema: "Event",
@@ -43,6 +48,13 @@ public partial class _20261230171318_AddStaffSeasonAwards : Migration
             nullable: true);
 
         migrationBuilder.AddColumn<DateTime>(
+            name: "AwardVotingReopenedAt",
+            schema: "Event",
+            table: "SeasonsHistory",
+            type: "TEXT",
+            nullable: true);
+
+        migrationBuilder.AddColumn<DateTime>(
             name: "AwardVotingClosedAt",
             schema: "Event",
             table: "Seasons",
@@ -61,6 +73,20 @@ public partial class _20261230171318_AddStaffSeasonAwards : Migration
             schema: "Event",
             table: "Seasons",
             type: "TEXT",
+            nullable: true);
+
+        migrationBuilder.AddColumn<DateTime>(
+            name: "AwardVotingReopenedAt",
+            schema: "Event",
+            table: "Seasons",
+            type: "TEXT",
+            nullable: true);
+
+        migrationBuilder.AddColumn<bool>(
+            name: "FromVote",
+            schema: "Event",
+            table: "SeasonAwardsHistory",
+            type: "INTEGER",
             nullable: true);
 
         migrationBuilder.AddColumn<bool>(
@@ -76,6 +102,14 @@ public partial class _20261230171318_AddStaffSeasonAwards : Migration
             table: "SeasonAwardsHistory",
             type: "INTEGER",
             nullable: true);
+
+        migrationBuilder.AddColumn<bool>(
+            name: "FromVote",
+            schema: "Event",
+            table: "SeasonAwards",
+            type: "INTEGER",
+            nullable: false,
+            defaultValue: false);
 
         migrationBuilder.AddColumn<bool>(
             name: "GivenByStaff",
@@ -217,6 +251,13 @@ public partial class _20261230171318_AddStaffSeasonAwards : Migration
             });
 
         migrationBuilder.CreateIndex(
+            name: "IX_SeasonAwards_SeasonID_Name_WinnerName_IsDraft",
+            schema: "Event",
+            table: "SeasonAwards",
+            columns: new[] { "SeasonID", "Name", "WinnerName", "IsDraft" },
+            unique: true);
+
+        migrationBuilder.CreateIndex(
             name: "IX_SeasonAwardBallots_SeasonID_Name",
             schema: "Event",
             table: "SeasonAwardBallots",
@@ -312,21 +353,21 @@ public partial class _20261230171318_AddStaffSeasonAwards : Migration
 
         migrationBuilder.Sql("""
             CREATE TRIGGER "SeasonAwards_History_Update" AFTER UPDATE ON "SeasonAwards" FOR EACH ROW BEGIN
-                INSERT INTO "SeasonAwardsHistory" ("CreatedAt", "CreatedByID", "GivenByStaff", "IsDraft", "ModifiedAt", "ModifiedByID", "Name", "PeriodStart", "Position", "SeasonAwardID", "SeasonID", "TeamID", "UserID", "Value", "WinnerName", "PeriodEnd") VALUES (OLD."CreatedAt", OLD."CreatedByID", OLD."GivenByStaff", OLD."IsDraft", OLD."ModifiedAt", OLD."ModifiedByID", OLD."Name", OLD."PeriodStart", OLD."Position", OLD."SeasonAwardID", OLD."SeasonID", OLD."TeamID", OLD."UserID", OLD."Value", OLD."WinnerName", rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.'));
+                INSERT INTO "SeasonAwardsHistory" ("CreatedAt", "CreatedByID", "FromVote", "GivenByStaff", "IsDraft", "ModifiedAt", "ModifiedByID", "Name", "PeriodStart", "Position", "SeasonAwardID", "SeasonID", "TeamID", "UserID", "Value", "WinnerName", "PeriodEnd") VALUES (OLD."CreatedAt", OLD."CreatedByID", OLD."FromVote", OLD."GivenByStaff", OLD."IsDraft", OLD."ModifiedAt", OLD."ModifiedByID", OLD."Name", OLD."PeriodStart", OLD."Position", OLD."SeasonAwardID", OLD."SeasonID", OLD."TeamID", OLD."UserID", OLD."Value", OLD."WinnerName", rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.'));
                 UPDATE "SeasonAwards" SET "PeriodStart" = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.') WHERE rowid = NEW.rowid;
             END;
             CREATE TRIGGER "SeasonAwards_History_Delete" AFTER DELETE ON "SeasonAwards" FOR EACH ROW BEGIN
-                INSERT INTO "SeasonAwardsHistory" ("CreatedAt", "CreatedByID", "GivenByStaff", "IsDraft", "ModifiedAt", "ModifiedByID", "Name", "PeriodStart", "Position", "SeasonAwardID", "SeasonID", "TeamID", "UserID", "Value", "WinnerName", "PeriodEnd") VALUES (OLD."CreatedAt", OLD."CreatedByID", OLD."GivenByStaff", OLD."IsDraft", OLD."ModifiedAt", OLD."ModifiedByID", OLD."Name", OLD."PeriodStart", OLD."Position", OLD."SeasonAwardID", OLD."SeasonID", OLD."TeamID", OLD."UserID", OLD."Value", OLD."WinnerName", rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.'));
+                INSERT INTO "SeasonAwardsHistory" ("CreatedAt", "CreatedByID", "FromVote", "GivenByStaff", "IsDraft", "ModifiedAt", "ModifiedByID", "Name", "PeriodStart", "Position", "SeasonAwardID", "SeasonID", "TeamID", "UserID", "Value", "WinnerName", "PeriodEnd") VALUES (OLD."CreatedAt", OLD."CreatedByID", OLD."FromVote", OLD."GivenByStaff", OLD."IsDraft", OLD."ModifiedAt", OLD."ModifiedByID", OLD."Name", OLD."PeriodStart", OLD."Position", OLD."SeasonAwardID", OLD."SeasonID", OLD."TeamID", OLD."UserID", OLD."Value", OLD."WinnerName", rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.'));
             END;
             """);
 
         migrationBuilder.Sql("""
             CREATE TRIGGER "Seasons_History_Update" AFTER UPDATE ON "Seasons" FOR EACH ROW BEGIN
-                INSERT INTO "SeasonsHistory" ("AwardVotingClosedAt", "AwardVotingClosesAt", "AwardVotingOpenedAt", "CaptainsLocked", "CreatedAt", "CreatedByID", "Division", "DraftStart", "Format", "GameVersionID", "HistoricalSourceID", "HistoricalSourceLinks", "HistoricalSourceUrl", "LeagueID", "ModifiedAt", "ModifiedByID", "PeriodStart", "PublicAt", "SeasonEnd", "SeasonID", "SeasonName", "SeasonStart", "SignupsClose", "SignupsOpen", "PeriodEnd") VALUES (OLD."AwardVotingClosedAt", OLD."AwardVotingClosesAt", OLD."AwardVotingOpenedAt", OLD."CaptainsLocked", OLD."CreatedAt", OLD."CreatedByID", OLD."Division", OLD."DraftStart", OLD."Format", OLD."GameVersionID", OLD."HistoricalSourceID", OLD."HistoricalSourceLinks", OLD."HistoricalSourceUrl", OLD."LeagueID", OLD."ModifiedAt", OLD."ModifiedByID", OLD."PeriodStart", OLD."PublicAt", OLD."SeasonEnd", OLD."SeasonID", OLD."SeasonName", OLD."SeasonStart", OLD."SignupsClose", OLD."SignupsOpen", rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.'));
+                INSERT INTO "SeasonsHistory" ("AwardVotingClosedAt", "AwardVotingClosesAt", "AwardVotingOpenedAt", "AwardVotingReopenedAt", "CaptainsLocked", "CreatedAt", "CreatedByID", "Division", "DraftEndedAt", "DraftStart", "DraftType", "Format", "GameVersionID", "HistoricalSourceID", "HistoricalSourceLinks", "HistoricalSourceUrl", "LeagueID", "ModifiedAt", "ModifiedByID", "PeriodStart", "PublicAt", "SeasonEnd", "SeasonID", "SeasonName", "SeasonStart", "SignupsClose", "SignupsOpen", "PeriodEnd") VALUES (OLD."AwardVotingClosedAt", OLD."AwardVotingClosesAt", OLD."AwardVotingOpenedAt", OLD."AwardVotingReopenedAt", OLD."CaptainsLocked", OLD."CreatedAt", OLD."CreatedByID", OLD."Division", OLD."DraftEndedAt", OLD."DraftStart", OLD."DraftType", OLD."Format", OLD."GameVersionID", OLD."HistoricalSourceID", OLD."HistoricalSourceLinks", OLD."HistoricalSourceUrl", OLD."LeagueID", OLD."ModifiedAt", OLD."ModifiedByID", OLD."PeriodStart", OLD."PublicAt", OLD."SeasonEnd", OLD."SeasonID", OLD."SeasonName", OLD."SeasonStart", OLD."SignupsClose", OLD."SignupsOpen", rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.'));
                 UPDATE "Seasons" SET "PeriodStart" = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.') WHERE rowid = NEW.rowid;
             END;
             CREATE TRIGGER "Seasons_History_Delete" AFTER DELETE ON "Seasons" FOR EACH ROW BEGIN
-                INSERT INTO "SeasonsHistory" ("AwardVotingClosedAt", "AwardVotingClosesAt", "AwardVotingOpenedAt", "CaptainsLocked", "CreatedAt", "CreatedByID", "Division", "DraftStart", "Format", "GameVersionID", "HistoricalSourceID", "HistoricalSourceLinks", "HistoricalSourceUrl", "LeagueID", "ModifiedAt", "ModifiedByID", "PeriodStart", "PublicAt", "SeasonEnd", "SeasonID", "SeasonName", "SeasonStart", "SignupsClose", "SignupsOpen", "PeriodEnd") VALUES (OLD."AwardVotingClosedAt", OLD."AwardVotingClosesAt", OLD."AwardVotingOpenedAt", OLD."CaptainsLocked", OLD."CreatedAt", OLD."CreatedByID", OLD."Division", OLD."DraftStart", OLD."Format", OLD."GameVersionID", OLD."HistoricalSourceID", OLD."HistoricalSourceLinks", OLD."HistoricalSourceUrl", OLD."LeagueID", OLD."ModifiedAt", OLD."ModifiedByID", OLD."PeriodStart", OLD."PublicAt", OLD."SeasonEnd", OLD."SeasonID", OLD."SeasonName", OLD."SeasonStart", OLD."SignupsClose", OLD."SignupsOpen", rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.'));
+                INSERT INTO "SeasonsHistory" ("AwardVotingClosedAt", "AwardVotingClosesAt", "AwardVotingOpenedAt", "AwardVotingReopenedAt", "CaptainsLocked", "CreatedAt", "CreatedByID", "Division", "DraftEndedAt", "DraftStart", "DraftType", "Format", "GameVersionID", "HistoricalSourceID", "HistoricalSourceLinks", "HistoricalSourceUrl", "LeagueID", "ModifiedAt", "ModifiedByID", "PeriodStart", "PublicAt", "SeasonEnd", "SeasonID", "SeasonName", "SeasonStart", "SignupsClose", "SignupsOpen", "PeriodEnd") VALUES (OLD."AwardVotingClosedAt", OLD."AwardVotingClosesAt", OLD."AwardVotingOpenedAt", OLD."AwardVotingReopenedAt", OLD."CaptainsLocked", OLD."CreatedAt", OLD."CreatedByID", OLD."Division", OLD."DraftEndedAt", OLD."DraftStart", OLD."DraftType", OLD."Format", OLD."GameVersionID", OLD."HistoricalSourceID", OLD."HistoricalSourceLinks", OLD."HistoricalSourceUrl", OLD."LeagueID", OLD."ModifiedAt", OLD."ModifiedByID", OLD."PeriodStart", OLD."PublicAt", OLD."SeasonEnd", OLD."SeasonID", OLD."SeasonName", OLD."SeasonStart", OLD."SignupsClose", OLD."SignupsOpen", rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.'));
             END;
             """);
     }
@@ -370,6 +411,11 @@ public partial class _20261230171318_AddStaffSeasonAwards : Migration
             name: "SeasonAwardBallots",
             schema: "Event");
 
+        migrationBuilder.DropIndex(
+            name: "IX_SeasonAwards_SeasonID_Name_WinnerName_IsDraft",
+            schema: "Event",
+            table: "SeasonAwards");
+
         migrationBuilder.DropColumn(
             name: "AwardVotingClosedAt",
             schema: "Event",
@@ -386,6 +432,11 @@ public partial class _20261230171318_AddStaffSeasonAwards : Migration
             table: "SeasonsHistory");
 
         migrationBuilder.DropColumn(
+            name: "AwardVotingReopenedAt",
+            schema: "Event",
+            table: "SeasonsHistory");
+
+        migrationBuilder.DropColumn(
             name: "AwardVotingClosedAt",
             schema: "Event",
             table: "Seasons");
@@ -401,6 +452,16 @@ public partial class _20261230171318_AddStaffSeasonAwards : Migration
             table: "Seasons");
 
         migrationBuilder.DropColumn(
+            name: "AwardVotingReopenedAt",
+            schema: "Event",
+            table: "Seasons");
+
+        migrationBuilder.DropColumn(
+            name: "FromVote",
+            schema: "Event",
+            table: "SeasonAwardsHistory");
+
+        migrationBuilder.DropColumn(
             name: "GivenByStaff",
             schema: "Event",
             table: "SeasonAwardsHistory");
@@ -411,6 +472,11 @@ public partial class _20261230171318_AddStaffSeasonAwards : Migration
             table: "SeasonAwardsHistory");
 
         migrationBuilder.DropColumn(
+            name: "FromVote",
+            schema: "Event",
+            table: "SeasonAwards");
+
+        migrationBuilder.DropColumn(
             name: "GivenByStaff",
             schema: "Event",
             table: "SeasonAwards");
@@ -419,6 +485,13 @@ public partial class _20261230171318_AddStaffSeasonAwards : Migration
             name: "IsDraft",
             schema: "Event",
             table: "SeasonAwards");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_SeasonAwards_SeasonID_Name_WinnerName",
+            schema: "Event",
+            table: "SeasonAwards",
+            columns: new[] { "SeasonID", "Name", "WinnerName" },
+            unique: true);
 
         migrationBuilder.Sql("""
             CREATE TRIGGER "SeasonAwards_History_Update" AFTER UPDATE ON "SeasonAwards" FOR EACH ROW BEGIN
@@ -432,11 +505,11 @@ public partial class _20261230171318_AddStaffSeasonAwards : Migration
 
         migrationBuilder.Sql("""
             CREATE TRIGGER "Seasons_History_Update" AFTER UPDATE ON "Seasons" FOR EACH ROW BEGIN
-                INSERT INTO "SeasonsHistory" ("CaptainsLocked", "CreatedAt", "CreatedByID", "Division", "DraftStart", "Format", "GameVersionID", "HistoricalSourceID", "HistoricalSourceLinks", "HistoricalSourceUrl", "LeagueID", "ModifiedAt", "ModifiedByID", "PeriodStart", "PublicAt", "SeasonEnd", "SeasonID", "SeasonName", "SeasonStart", "SignupsClose", "SignupsOpen", "PeriodEnd") VALUES (OLD."CaptainsLocked", OLD."CreatedAt", OLD."CreatedByID", OLD."Division", OLD."DraftStart", OLD."Format", OLD."GameVersionID", OLD."HistoricalSourceID", OLD."HistoricalSourceLinks", OLD."HistoricalSourceUrl", OLD."LeagueID", OLD."ModifiedAt", OLD."ModifiedByID", OLD."PeriodStart", OLD."PublicAt", OLD."SeasonEnd", OLD."SeasonID", OLD."SeasonName", OLD."SeasonStart", OLD."SignupsClose", OLD."SignupsOpen", rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.'));
+                INSERT INTO "SeasonsHistory" ("CaptainsLocked", "CreatedAt", "CreatedByID", "Division", "DraftEndedAt", "DraftStart", "DraftType", "Format", "GameVersionID", "HistoricalSourceID", "HistoricalSourceLinks", "HistoricalSourceUrl", "LeagueID", "ModifiedAt", "ModifiedByID", "PeriodStart", "PublicAt", "SeasonEnd", "SeasonID", "SeasonName", "SeasonStart", "SignupsClose", "SignupsOpen", "PeriodEnd") VALUES (OLD."CaptainsLocked", OLD."CreatedAt", OLD."CreatedByID", OLD."Division", OLD."DraftEndedAt", OLD."DraftStart", OLD."DraftType", OLD."Format", OLD."GameVersionID", OLD."HistoricalSourceID", OLD."HistoricalSourceLinks", OLD."HistoricalSourceUrl", OLD."LeagueID", OLD."ModifiedAt", OLD."ModifiedByID", OLD."PeriodStart", OLD."PublicAt", OLD."SeasonEnd", OLD."SeasonID", OLD."SeasonName", OLD."SeasonStart", OLD."SignupsClose", OLD."SignupsOpen", rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.'));
                 UPDATE "Seasons" SET "PeriodStart" = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.') WHERE rowid = NEW.rowid;
             END;
             CREATE TRIGGER "Seasons_History_Delete" AFTER DELETE ON "Seasons" FOR EACH ROW BEGIN
-                INSERT INTO "SeasonsHistory" ("CaptainsLocked", "CreatedAt", "CreatedByID", "Division", "DraftStart", "Format", "GameVersionID", "HistoricalSourceID", "HistoricalSourceLinks", "HistoricalSourceUrl", "LeagueID", "ModifiedAt", "ModifiedByID", "PeriodStart", "PublicAt", "SeasonEnd", "SeasonID", "SeasonName", "SeasonStart", "SignupsClose", "SignupsOpen", "PeriodEnd") VALUES (OLD."CaptainsLocked", OLD."CreatedAt", OLD."CreatedByID", OLD."Division", OLD."DraftStart", OLD."Format", OLD."GameVersionID", OLD."HistoricalSourceID", OLD."HistoricalSourceLinks", OLD."HistoricalSourceUrl", OLD."LeagueID", OLD."ModifiedAt", OLD."ModifiedByID", OLD."PeriodStart", OLD."PublicAt", OLD."SeasonEnd", OLD."SeasonID", OLD."SeasonName", OLD."SeasonStart", OLD."SignupsClose", OLD."SignupsOpen", rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.'));
+                INSERT INTO "SeasonsHistory" ("CaptainsLocked", "CreatedAt", "CreatedByID", "Division", "DraftEndedAt", "DraftStart", "DraftType", "Format", "GameVersionID", "HistoricalSourceID", "HistoricalSourceLinks", "HistoricalSourceUrl", "LeagueID", "ModifiedAt", "ModifiedByID", "PeriodStart", "PublicAt", "SeasonEnd", "SeasonID", "SeasonName", "SeasonStart", "SignupsClose", "SignupsOpen", "PeriodEnd") VALUES (OLD."CaptainsLocked", OLD."CreatedAt", OLD."CreatedByID", OLD."Division", OLD."DraftEndedAt", OLD."DraftStart", OLD."DraftType", OLD."Format", OLD."GameVersionID", OLD."HistoricalSourceID", OLD."HistoricalSourceLinks", OLD."HistoricalSourceUrl", OLD."LeagueID", OLD."ModifiedAt", OLD."ModifiedByID", OLD."PeriodStart", OLD."PublicAt", OLD."SeasonEnd", OLD."SeasonID", OLD."SeasonName", OLD."SeasonStart", OLD."SignupsClose", OLD."SignupsOpen", rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.'));
             END;
             """);
     }
