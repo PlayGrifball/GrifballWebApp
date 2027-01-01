@@ -1,0 +1,9 @@
+# The images deployed to staging with this chart (env-deploy.sh), by digest.
+backend:
+  image:
+    repository: ghcr.io/playgrifball/grifballwebappserver
+    tag: staging@sha256:1d64ef0916b5bff4775f19c6d8ebada814b1026da0d144884c5503d3a1519bb8
+frontend:
+  image:
+    repository: ghcr.io/playgrifball/grifballwebappclient
+    tag: staging@sha256:54e9e806341dafa91f09d3bfefce09fcf3ab8737f88caaec823575f0f30a55de
