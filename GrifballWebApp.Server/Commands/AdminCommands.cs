@@ -243,14 +243,14 @@ public class AdminCommands : ApplicationCommandModule<ApplicationCommandContext>
             _handler = handler;
         }
 
-        [SubSlashCommand("add", "Add a player, not a sub (mid-draft: closes the board)")]
+        [SubSlashCommand("add", "Add a player, not a sub (closes a running draft board for good)")]
         public Task Add(
             [SlashCommandParameter(Description = TeamDescription, AutocompleteProviderType = typeof(TeamAutocomplete))] string team,
             [SlashCommandParameter(Description = "The player", AutocompleteProviderType = typeof(PlayerAutocomplete))] string player,
             [SlashCommandParameter(Description = "Join time, UTC like 2026-11-20 20:00")] string? joined = null)
             => _handler.Add(Context.ToDiscordContext(), team, player, joined);
 
-        [SubSlashCommand("remove", "Remove a player (mid-draft: closes the board)")]
+        [SubSlashCommand("remove", "Remove a player (closes a running draft board for good)")]
         public Task Remove(
             [SlashCommandParameter(Description = TeamDescription, AutocompleteProviderType = typeof(TeamAutocomplete))] string team,
             [SlashCommandParameter(Description = "The player", AutocompleteProviderType = typeof(PlayerAutocomplete))] string player,
