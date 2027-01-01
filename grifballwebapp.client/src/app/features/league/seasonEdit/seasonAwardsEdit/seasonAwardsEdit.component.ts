@@ -132,9 +132,9 @@ export class SeasonAwardsEditComponent {
       this.store.changeVotingClose(new Date(this.closes.value).toISOString());
   }
 
-  /** Ends the vote for good, so it asks first. */
+  /** Closes the vote and counts it now, so it asks first. */
   closeVoting(): void {
-    if (window.confirm('Close voting now? The votes are counted now, and voting can\'t be opened again.'))
+    if (window.confirm('Close voting now? The votes are counted now and the winners become drafts. You can reopen the vote later.'))
       this.store.closeVoting();
   }
 

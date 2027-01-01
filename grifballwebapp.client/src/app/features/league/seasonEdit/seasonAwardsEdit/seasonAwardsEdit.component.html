@@ -49,6 +49,9 @@
         @case ('NotOpened') {}
         @case ('Open') {
           <p role="status">Voting is open until {{v.closesAt | date: 'MMM d, y, h:mm a'}}.</p>
+          @if (v.isReopened) {
+            <p class="hud-muted">A reopened vote can't be closed by hand: it ends at its closing time, which must be at least a day away.</p>
+          }
         }
         @default {
           @if (v.isCounted) {
@@ -73,14 +76,16 @@
               <button type="button" class="hud-btn hud-btn--primary" [disabled]="busy() || closes.invalid || !v.awards.length || !v.isSeasonOver" (click)="openVoting()">Open voting</button>
             } @else {
               <button type="button" class="hud-btn" [disabled]="busy() || closes.invalid" (click)="changeVotingClose()">Change the closing time</button>
-              <button type="button" class="hud-btn" [disabled]="busy()" (click)="closeVoting()">Close voting now</button>
+              @if (!v.isReopened) {
+                <button type="button" class="hud-btn" [disabled]="busy()" (click)="closeVoting()">Close voting now</button>
+              }
             }
           </div>
         </div>
       }
 
       @if (v.stage === 'Closed' && v.isSeasonOver) {
-        <p class="hud-muted">Reopening keeps the votes cast: players add or change theirs, you can add a missed award, and the winners are counted again.</p>
+        <p class="hud-muted">Reopening keeps the votes cast: players add or change theirs, you can add a missed award, and the winners are counted again. The reopened vote ends only at its closing time, at least a day from now.</p>
         <div class="awards-vote-form">
           <mat-form-field appearance="outline" class="awards-field">
             <mat-label>Reopen until</mat-label>

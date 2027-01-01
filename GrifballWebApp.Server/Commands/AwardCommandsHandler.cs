@@ -165,6 +165,9 @@ public class AwardCommandsHandler
         await context.Reply($"The award {name.Trim()} is off the ballot.");
     }
 
+    /// <summary><paramref name="hours"/> from now, and a minute: a reopened vote asked to run exactly a day still has a whole day when the season checks.</summary>
+    private DateTime ClosingIn(int hours) => _time.GetUtcNow().UtcDateTime.AddHours(hours).AddMinutes(1);
+
     /// <summary>Opens the voting until <paramref name="hours"/> from now (the events channel hears of it).</summary>
     public async Task Open(IDiscordInteractionContext context, string? season, int hours)
     {
@@ -179,7 +182,7 @@ public class AwardCommandsHandler
     {
         if (await Season(context, season) is not int id)
             return;
-        await _voting.ChangeCloseAsync(id, _time.GetUtcNow().UtcDateTime.AddHours(hours));
+        await _voting.ChangeCloseAsync(id, ClosingIn(hours));
         await context.Reply($"Voting now closes in {hours} hours.");
     }
 
@@ -194,7 +197,7 @@ public class AwardCommandsHandler
             await context.Reply($"{SeasonAwardVotingService.AnnouncedWarning(announced)} Run the command again with confirm set to True to reopen the vote.");
             return;
         }
-        await _voting.ReopenAsync(id, _time.GetUtcNow().UtcDateTime.AddHours(hours), confirm);
+        await _voting.ReopenAsync(id, ClosingIn(hours), confirm);
         await context.Reply($"Voting is open again for {hours} hours. The votes cast are kept.");
     }
 
@@ -205,7 +208,10 @@ public class AwardCommandsHandler
             return;
         if (!confirm)
         {
-            await context.Reply("This ends the season's vote for good: it can't be opened again, and the votes are counted now. Run the command again with confirm set to True to close it.");
+            var state = await _voting.GetAsync(id);
+            await context.Reply(state is { IsReopened: true, Stage: AwardVotingStage.Open }
+                ? SeasonAwardVotingService.ReopenedRunsItsTime
+                : "The votes are counted now and the winners become drafts. You can reopen the vote later. Run the command again with confirm set to True to close it.");
             return;
         }
         await _voting.CloseAsync(id);

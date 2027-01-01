@@ -17,6 +17,9 @@ public partial class Season
     /// <summary>When voting closed, early or at its closing time; null while it is open or before.</summary>
     public DateTime? AwardVotingClosedAt { get; private set; }
 
+    /// <summary>How far away, at least, a reopened vote's closing time is set: it ends then and not before, so nobody times a count to one voter.</summary>
+    public static readonly TimeSpan ReopenedVoteRunsAtLeast = TimeSpan.FromDays(1);
+
     /// <summary>When staff last opened closed voting again; null when they never did.</summary>
     public DateTime? AwardVotingReopenedAt { get; private set; }
 
@@ -80,19 +83,22 @@ public partial class Season
         return AwardVotingResult.Done;
     }
 
-    /// <summary>Staff change when open voting closes (after <paramref name="now"/>).</summary>
+    /// <summary>Staff change when open voting closes (after <paramref name="now"/>; a reopened vote's, at least <see cref="ReopenedVoteRunsAtLeast"/> after it).</summary>
     public AwardVotingResult ChangeVotingClose(DateTime closesAt, DateTime now)
     {
         if (VotingStageAt(now) is not AwardVotingStage.Open)
             return AwardVotingResult.NotOpen;
         if (closesAt <= now)
             return AwardVotingResult.ClosingInThePast;
+        if (AwardVotingReopenedAt is not null && closesAt < now + ReopenedVoteRunsAtLeast)
+            return AwardVotingResult.ClosingTooSoon;
         AwardVotingClosesAt = closesAt;
         Raise(new AwardVotingChanged(this, AwardVotingChange.ClosingChanged));
         return AwardVotingResult.Done;
     }
 
-    /// <summary>Staff close open voting now, and its votes are counted (<see cref="Count"/>). Voting past its closing time that the job has not counted is counted too.</summary>
+    /// <summary>Staff close open voting now, and its votes are counted (<see cref="Count"/>). Voting past its closing time that the job has not counted is
+    /// counted too. A reopened vote can't be closed before its closing time.</summary>
     public AwardVotingResult CloseVoting(DateTime now, VotingRoll roll)
     {
         // Past its closing time and not counted yet (the job is paused, or failed): staff count it, closed at its closing time as the job does
@@ -100,6 +106,8 @@ public partial class Season
             return AwardVotingResult.Done;
         if (VotingStageAt(now) is not AwardVotingStage.Open)
             return AwardVotingResult.NotOpen;
+        if (AwardVotingReopenedAt is not null)
+            return AwardVotingResult.ReopenedRunsItsTime;
         AwardVotingClosedAt = now;
         Count(roll);
         return AwardVotingResult.Done;
@@ -119,7 +127,7 @@ public partial class Season
     public IReadOnlyList<string> AnnouncedVoteWinners() => [.. HandBlocks().Where(b => !b[0].IsDraft && FromTheVote(b)).Select(b => b[0].Name)];
 
     /// <summary>
-    /// Staff open closed voting again until <paramref name="closesAt"/>. The votes are kept, players add and change them, staff may add a missed
+    /// Staff open closed voting again until <paramref name="closesAt"/>, at least <see cref="ReopenedVoteRunsAtLeast"/> away: it ends only then. The votes are kept, players add and change them, staff may add a missed
     /// award (<see cref="SetUpVoting"/>), and closing counts again. The earlier count's unpublished winners go. Announced winners stay shown until
     /// staff publish the new result, which replaces them (<see cref="PublishAwards"/>), and reopening then must be confirmed
     /// (<paramref name="announcedConfirmed"/>).
@@ -134,6 +142,8 @@ public partial class Season
             return AwardVotingResult.SeasonNotOver;
         if (closesAt <= now)
             return AwardVotingResult.ClosingInThePast;
+        if (closesAt < now + ReopenedVoteRunsAtLeast)
+            return AwardVotingResult.ClosingTooSoon;
         // The one rule for a vote whose winners are announced: staff may reopen it, having been told
         if (!announcedConfirmed && AnnouncedVoteWinners().Count > 0)
             return AwardVotingResult.AlreadyAnnounced;

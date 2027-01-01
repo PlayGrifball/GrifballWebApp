@@ -42,12 +42,14 @@ no past award names has no suggestion. Staff decide: a suggestion only starts th
 The season's players vote on its awards: the main way to decide them. Staff give by hand what a vote can't decide (a stat record) and for corrections.
 
 - **Set up.** Staff put awards to the vote (`SeasonAwardBallot`: a name, and whether a player or a team can win it), then open voting with a closing time
-  they may change while it is open (`Season.SetUpVoting`, `OpenVoting`, `ChangeVotingClose`). They may close it early (`CloseVoting`); otherwise the
+  they may change while it is open (`Season.SetUpVoting`, `OpenVoting`, `ChangeVotingClose`). They may close a first vote early (`CloseVoting`); otherwise the
   `award-voting` job closes it at the closing time (`CloseVotingIfDue`).
 - **Only after the season.** Voting opens, and any award (voted or given by hand) is published, only once the season is over: its final is decided
   (it has champions) or its end date has passed (`Season.IsOverAt`). Drafts may be prepared any time. If a final is undone while voting is
   open, voting runs on and its winners wait as drafts until the season is over again.
-- **Reopening.** Staff may reopen closed voting with a new closing time (`Season.ReopenVoting`). Votes are kept, players add or change them, staff may
+- **Reopening.** Staff may reopen closed voting with a new closing time (`Season.ReopenVoting`) at least a day away. A reopened vote ends only at
+  its closing time: staff can't close it by hand, nor move its closing time to less than a day away, so nobody can time a count to one voter. A first vote
+  may still be closed early. Votes are kept, players add or change them, staff may
   add a missed award, and closing counts again. The earlier count's unpublished winners go; an award staff gave or changed by hand stays. Winners
   already published stay shown until staff publish the new result, which replaces them; staff are warned and confirm first. A new result with the
   same winners changes nothing.
@@ -61,9 +63,11 @@ The season's players vote on its awards: the main way to decide them. Staff give
   `open_award_voting`, `change_award_voting_close`, `close_award_voting`, `reopen_award_voting` and `get_season_award_voting`. Players: `/season/{id}/vote` (linked from the
   season page while voting is open), `/vote show|cast`, and the tools `get_award_voting`. Opening voting posts in the events channel
   with a button that opens the ballot.
-- **Audit log.** "Award voting set up / opened / closing time changed / closed" by staff.
+- **Audit log.** "Award voting set up / opened / closing time changed / closed / reopened" by staff.
 - **Dashboard.** A season that is over is asked for "Awards set up for voting, or given"; open voting shows when it closes; drafts waiting show "Awards published".
 
-Defaults taken where the owner has not decided: voting for yourself or a teammate is allowed; a tie gives the award to every tied candidate; a vote
-counts only while its voter and its candidate are still on a roster at the count (a player who left a team neither votes nor wins); a user merge
-moves a voter's vote (the kept user's stays when both voted) and the votes for the merged user.
+Decided by the owner: voting for yourself or a teammate is allowed; a tie gives the award to every tied candidate; there is no minimum number of
+votes; a player taken off a roster neither votes nor can win; votes are kept and stay secret.
+
+A user merge moves a voter's vote (the kept user's stays when both voted) and the votes for the merged user. **Undoing a merge leaves the votes with
+the account that was kept**: the merge's record holds none, so that it never says who voted for whom.

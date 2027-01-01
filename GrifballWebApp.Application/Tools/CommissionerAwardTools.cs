@@ -128,7 +128,7 @@ public class CommissionerAwardTools
         return "Voting is open.";
     }
 
-    [Description("Changes when open voting closes, in UTC. Commissioners and sysadmins.")]
+    [Description("Changes when open voting closes, in UTC; a reopened vote's closing time must stay at least a day away. Commissioners and sysadmins.")]
     public async Task<string> ChangeAwardVotingClose(
         [Description("When voting closes, in UTC (2026-12-20T20:00:00Z).")] DateTime closesAt,
         [Description("The season's ID; left out, the running season, else the one that ended last.")] int? seasonID = null,
@@ -139,7 +139,7 @@ public class CommissionerAwardTools
         return "The closing time is changed.";
     }
 
-    [Description("Opens closed voting again until a closing time in UTC: the votes cast are kept, players add or change theirs, a missed award can be "
+    [Description("Opens closed voting again until a closing time in UTC, at least a day away; it ends only then (no closing by hand): the votes cast are kept, players add or change theirs, a missed award can be "
         + "set up meanwhile, and closing counts again. Winners already published stay shown until the new result is published, which replaces them: "
         + "then confirmAnnounced must be true, after telling the user so. Commissioners and sysadmins.")]
     public async Task<string> ReopenAwardVoting(
@@ -153,7 +153,7 @@ public class CommissionerAwardTools
         return "Voting is open again.";
     }
 
-    [Description("Closes open voting now and counts it: whoever has the most votes wins each award, and the winners become drafts for publish_season_awards. No count is shown. Commissioners and sysadmins.")]
+    [Description("Closes open voting now and counts it: whoever has the most votes wins each award, and the winners become drafts for publish_season_awards. No count is shown. Not a reopened vote: that one ends only at its closing time. Commissioners and sysadmins.")]
     public async Task<string> CloseAwardVoting(
         [Description("The season's ID; left out, the running season, else the one that ended last.")] int? seasonID = null,
         CancellationToken ct = default)

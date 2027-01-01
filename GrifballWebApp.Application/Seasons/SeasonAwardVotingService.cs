@@ -33,7 +33,7 @@ public class SeasonAwardVotingService
     /// <summary>The season's voting as staff set it up.</summary>
     public async Task<AwardVotingDto> GetAsync(int seasonID, CancellationToken ct = default)
     {
-        var season = await LoadAsync(seasonID, ct);
+        var season = await ReadAsync(seasonID, ct);
         return new AwardVotingDto
         {
             Stage = season.VotingStageAt(Now),
@@ -98,6 +98,9 @@ public class SeasonAwardVotingService
         await transaction.CommitAsync(ct);
     }
 
+    /// <summary>What staff are told when they close a reopened vote by hand, or set it to end too soon.</summary>
+    public const string ReopenedRunsItsTime = "A reopened vote can't be closed by hand: it ends at its closing time, which must be at least a day away.";
+
     /// <summary>What reopening a vote whose winners are announced means, for staff to confirm.</summary>
     public static string AnnouncedWarning(IEnumerable<string> awards)
         => $"The winners of {string.Join(", ", awards)} are announced already. They stay shown until you publish the new result, which then replaces them.";
@@ -147,18 +150,22 @@ public class SeasonAwardVotingService
         return closed;
     }
 
-    /// <summary>A transaction holding the season's row, so staff's changes, votes and the count of one season run one after the other.</summary>
+    /// <summary>
+    /// A transaction holding the season's row, so staff's changes, votes and the count of one season run one after the other. The context forgets
+    /// what it read before: EF gives a tracked row back as it was, and another change may have been saved until now (a command reads, then changes).
+    /// </summary>
     private async Task<IDbContextTransaction> LockAsync(int seasonID, CancellationToken ct)
     {
         var transaction = await _context.Database.BeginTransactionAsync(ct);
         await _locks.LockSeasonRowAsync(seasonID, ct);
+        _context.ChangeTracker.Clear();
         return transaction;
     }
 
     /// <summary>The voting as <paramref name="userID"/> sees it: whether it is open, whether they may vote, and while it is open its awards, who they may choose and their own choices.</summary>
     public async Task<MyAwardVotingDto> GetMineAsync(int seasonID, int userID, CancellationToken ct = default)
     {
-        var season = await LoadAsync(seasonID, ct);
+        var season = await ReadAsync(seasonID, ct);
         var stage = season.VotingStageAt(Now);
         var mine = new MyAwardVotingDto { Stage = stage, ClosesAt = season.AwardVotingClosesAt };
         if (stage is not AwardVotingStage.Open)
@@ -207,8 +214,14 @@ public class SeasonAwardVotingService
 
     private static DateTime Utc(DateTime time) => time.Kind is DateTimeKind.Local ? time.ToUniversalTime() : DateTime.SpecifyKind(time, DateTimeKind.Utc);
 
-    private async Task<Season> LoadAsync(int seasonID, CancellationToken ct)
-        => await _context.Seasons.WithVoting().Include(s => s.PlayerChampionships).FirstOrDefaultAsync(s => s.SeasonID == seasonID, ct)
+    /// <summary>The season for a change, under its lock.</summary>
+    private Task<Season> LoadAsync(int seasonID, CancellationToken ct) => FindAsync(_context.Seasons, seasonID, ct);
+
+    /// <summary>The season to read only: nothing of it is tracked.</summary>
+    private Task<Season> ReadAsync(int seasonID, CancellationToken ct) => FindAsync(_context.Seasons.AsNoTrackingWithIdentityResolution(), seasonID, ct);
+
+    private static async Task<Season> FindAsync(IQueryable<Season> seasons, int seasonID, CancellationToken ct)
+        => await seasons.WithVoting().Include(s => s.PlayerChampionships).FirstOrDefaultAsync(s => s.SeasonID == seasonID, ct)
             ?? throw new SeasonRefusedException(SeasonAwardService.NoSuchSeason, StatusCodes.Status404NotFound);
 
     /// <summary>The season's players, those on a team's roster (captains included), by the names they are shown by, and its teams.</summary>
@@ -239,6 +252,7 @@ public class SeasonAwardVotingService
             AwardVotingResult.Imported => "A season imported from the archive has no award voting.",
             AwardVotingResult.SeasonNotOver => SeasonAwardService.NotOverYet(season),
             AwardVotingResult.NotClosed => "Only voting that has closed can be reopened.",
+            AwardVotingResult.ReopenedRunsItsTime or AwardVotingResult.ClosingTooSoon => ReopenedRunsItsTime,
             AwardVotingResult.AlreadyAnnounced => AnnouncedWarning(season.AnnouncedVoteWinners()) + " Confirm to reopen the vote.",
             _ => "Voting isn't open.",
         };

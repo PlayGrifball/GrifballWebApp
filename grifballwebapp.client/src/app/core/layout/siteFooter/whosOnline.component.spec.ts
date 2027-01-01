@@ -62,8 +62,6 @@ describe('presenceLabel', () => {
     expect(presenceLabel('/season')).toBe('A season');
     expect(presenceLabel('/season/4')).toBe('A season');
     expect(presenceLabel('/season/4/team/9')).toBe('A team');
-    expect(presenceLabel('/season/4/vote')).toBe('A season');
-    expect(presenceLabel('/season/4/vote', 'Winter')).toBe('Winter');
     expect(presenceLabel('/seasonAwardsEdit/4', 'Winter')).toBe('Winter awards');
     expect(presenceLabel('/seasonmatch/12')).toBe('A match');
     expect(presenceLabel('/match/0f8fad5b-d9cb-469f-a165-70867728950e')).toBe('A game');

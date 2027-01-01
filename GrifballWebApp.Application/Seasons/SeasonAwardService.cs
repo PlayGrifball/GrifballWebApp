@@ -133,6 +133,8 @@ public class SeasonAwardService
     {
         var transaction = await _context.Database.BeginTransactionAsync(ct);
         await _locks.LockSeasonRowAsync(seasonID, ct);
+        // What was read before the lock may have changed until now, and EF gives a tracked row back as it was
+        _context.ChangeTracker.Clear();
         return transaction;
     }
 
