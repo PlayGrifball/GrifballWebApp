@@ -233,6 +233,58 @@ public class SeasonAwardAfterTheSeasonTests
     }
 
     [Test]
+    public void AnAwardStaffRenamed_TakesItsBallotEntryWithIt_AndIsLeftOff()
+    {
+        ThreeAwardsCounted();
+
+        _season.ChangeAward("MVP", "Most Valuable", [new SeasonAwardWinner("Most Valuable", "Charlie", 3, null)]);
+        _season.ReopenVoting(Later.AddDays(1), Later);
+        _season.CloseVotingIfDue(Later.AddDays(1), _roll);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(_season.Ballots.OrderBy(b => b.Position).Select(b => b.Name), Is.EqualTo(new List<string> { "Most Valuable", "Rookie", "Runner" }));
+            Assert.That(_season.AwardsLeftOffBallot(), Is.EqualTo(new List<string> { "Most Valuable" }));
+            Assert.That(Awards(), Is.EqualTo(new[] { ("Most Valuable", "Charlie", true), ("Runner", "Delta", true) }));
+        }
+    }
+
+    [Test]
+    public void AnAwardOfTheBallot_IsNotRenamedToAnotherEntrysName()
+    {
+        ThreeAwardsCounted();
+
+        var result = _season.ChangeAward("MVP", "rookie", [new SeasonAwardWinner("rookie", "Charlie", 3, null)]);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result, Is.EqualTo(SeasonAwardResult.NameTaken));
+            Assert.That(Awards(), Is.EqualTo(new[] { ("MVP", "Charlie", true), ("Runner", "Delta", true) }));
+        }
+    }
+
+    [Test]
+    public void RenamingWithANewResultWaiting_RenamesTheAnnouncedAwardToo_SoPublishingStillReplacesIt()
+    {
+        CountedVote();
+        _season.PublishAwards(Later);
+        _season.ReopenVoting(Later.AddDays(1), Later, announcedConfirmed: true);
+        Vote(1, 4, Later);
+        Vote(2, 4, Later);
+        _season.CloseVotingIfDue(Later.AddDays(1), _roll);
+
+        _season.ChangeAward("MVP", "Most Valuable", [new SeasonAwardWinner("Most Valuable", "Delta", 4, null)]);
+        var renamed = Awards();
+        _season.PublishAwards(Later.AddDays(2));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(renamed, Is.EqualTo(new[] { ("Most Valuable", "Charlie", false), ("Most Valuable", "Delta", true) }));
+            Assert.That(Awards(), Is.EqualTo(new[] { ("Most Valuable", "Delta", false) }));
+        }
+    }
+
+    [Test]
     public void Reopening_KeepsTheVotes_TakesChanges_AndCountsAgain_ReplacingTheUnpublishedWinners()
     {
         CountedVote();
