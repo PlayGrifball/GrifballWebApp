@@ -722,6 +722,8 @@ public partial class Season : AuditableEntity
     /// or empty). They show on the season's page and on their players' profiles from now on. Returns the names it published,
     /// none for awards already published; an unknown name is skipped.
     /// </summary>
+    public IReadOnlyList<string> PublishAwards(DateTime now, IReadOnlyCollection<string> names = null) => PublishAwards(names);
+
     public IReadOnlyList<string> PublishAwards(IReadOnlyCollection<string> names = null)
     {
         var drafts = HandBlocks().Where(b => b[0].IsDraft && Named(b, names)).ToList();
@@ -907,6 +909,9 @@ public partial class Season : AuditableEntity
 
     /// <summary>Over at <paramref name="now"/> (<see cref="EndedAt"/> for queries).</summary>
     public bool HasEndedAt(DateTime now) => PhaseAt(now) is SeasonPhase.Ended;
+
+    /// <summary>Not built yet.</summary>
+    public bool IsOverAt(DateTime now) => true;
 
     /// <summary>Anyone may see it at <paramref name="now"/> (<see cref="PublicAsOf"/> for queries).</summary>
     public bool IsPublicAsOf(DateTime now) => SeasonStart <= now || PublicAt <= now;

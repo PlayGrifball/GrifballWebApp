@@ -109,6 +109,13 @@ public partial class Season
         return true;
     }
 
+    /// <summary>The awards of the vote that are published.</summary>
+    public IReadOnlyList<string> AnnouncedVoteWinners => [];
+
+    /// <summary>Not built yet.</summary>
+    public AwardVotingResult ReopenVoting(DateTime closesAt, DateTime now, bool announcedConfirmed = false)
+        => AwardVotingResult.NotClosed;
+
     /// <summary>
     /// A season's player votes, or changes their vote, on an award. Refused, nothing changed, when voting is not open, the award is not
     /// on the ballot, the voter is not on a team's roster of the season (<paramref name="roll"/>: captains are; free agents, substitutes and

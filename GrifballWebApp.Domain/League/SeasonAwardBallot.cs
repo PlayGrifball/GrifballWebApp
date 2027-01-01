@@ -174,4 +174,10 @@ public enum AwardVotingResult
     NotOpen,
     /// <summary>The season is the historical archive's: its awards are the import's, and it has no season to vote on.</summary>
     Imported,
+    /// <summary>Awards come after the season: its final isn't decided and its end date hasn't passed.</summary>
+    SeasonNotOver,
+    /// <summary>Only voting that has closed is reopened.</summary>
+    NotClosed,
+    /// <summary>Winners of the vote are announced: reopening must be confirmed.</summary>
+    AlreadyAnnounced,
 }
