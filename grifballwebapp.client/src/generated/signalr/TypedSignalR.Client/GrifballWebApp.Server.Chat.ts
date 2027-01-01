@@ -3,7 +3,7 @@
 /* tslint:disable */
 // @ts-nocheck
 import type { IStreamResult, Subject } from '@microsoft/signalr';
-import type { ChatRequestDto, ChatModelsDto, ChatConfirmDto, ChatActionDto } from '../GrifballWebApp.Application.Chat';
+import type { ChatRequestDto, ChatChunkDto, ChatModelsDto, ChatConfirmDto, ChatActionDto } from '../GrifballWebApp.Application.Chat';
 
 /**
 * What the browser calls on  (the typed client's hub proxy).

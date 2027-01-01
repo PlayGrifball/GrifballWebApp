@@ -5,7 +5,7 @@
 import type { HubConnection, IStreamResult, Subject } from '@microsoft/signalr';
 import type { IChatHubServer, IChatHubClient } from './GrifballWebApp.Server.Chat';
 import type { ILiveHubServer, ILiveHubClient } from './GrifballWebApp.Server.Live';
-import type { ChatRequestDto, ChatModelsDto, ChatConfirmDto, ChatActionDto } from '../GrifballWebApp.Application.Chat';
+import type { ChatRequestDto, ChatChunkDto, ChatModelsDto, ChatConfirmDto, ChatActionDto } from '../GrifballWebApp.Application.Chat';
 import type { PresenceSnapshot, DraftDrag, DraftDragSeen } from '../GrifballWebApp.Application.Live';
 
 

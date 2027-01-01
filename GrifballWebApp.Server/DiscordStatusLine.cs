@@ -9,7 +9,7 @@ namespace GrifballWebApp.Server;
 /// </summary>
 internal sealed class DiscordStatusLine(NetCord.Rest.RestMessage question, ILogger log)
 {
-    /// <summary>Discord's small grey text, which sets the line apart from an answer.</summary>
+    /// <summary>Discord's small gray text, which sets the line apart from an answer.</summary>
     private const string Small = "-# ";
 
     /// <summary>The longest Discord message.</summary>
