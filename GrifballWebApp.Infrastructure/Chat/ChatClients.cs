@@ -136,7 +136,7 @@ public static class ChatModels
     }
 
     /// <summary>The Ollama model for anyone, named as it is (Ollama:Model, else <see cref="ChatClients.DefaultOllamaModel"/>).</summary>
-    private static string? Think(string? configured, string key)
+    private static string? ParseThink(string? configured, string key)
     {
         if (string.IsNullOrEmpty(configured))
             return null;
@@ -149,7 +149,7 @@ public static class ChatModels
     private static ChatModelOption OllamaModel(IConfiguration configuration)
     {
         var model = configuration[OllamaModelKey] is { Length: > 0 } configured ? configured : ChatClients.DefaultOllamaModel;
-        return new ChatModelOption("ollama", model, ChatProvider.Ollama, model) { Think = Think(configuration[OllamaThinkKey], OllamaThinkKey) };
+        return new ChatModelOption("ollama", model, ChatProvider.Ollama, model) { Think = ParseThink(configuration[OllamaThinkKey], OllamaThinkKey) };
     }
 
     /// <summary>One of Chat:Models, as configuration binds it.</summary>
@@ -184,7 +184,7 @@ public static class ChatModels
                 MaxOutputTokens = MaxOutputTokens,
                 EveryTool = EveryTool,
                 Think = provider == ChatProvider.Ollama
-                    ? ChatModels.Think(string.IsNullOrEmpty(Think) ? ollamaThink : Think, ModelsKey)
+                    ? ChatModels.ParseThink(string.IsNullOrEmpty(Think) ? ollamaThink : Think, ModelsKey)
                     : string.IsNullOrEmpty(Think) ? null : throw new InvalidOperationException($"{ModelsKey}: {Id} is on {provider}, and Think is Ollama's alone"),
                 Price = Price is null ? null : new(Price.Input, Price.Output, Price.CacheWrite, Price.CacheRead),
             };

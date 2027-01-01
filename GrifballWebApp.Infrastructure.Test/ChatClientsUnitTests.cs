@@ -254,7 +254,7 @@ public class ChatClientsUnitTests
         else
             await client.GetResponseAsync("hi");
 
-        return JsonDocument.Parse(server.Sent!).RootElement.Clone();
+        return JsonElement.Parse(server.Sent!);
     }
 
     private sealed class FakeOllama : HttpMessageHandler
