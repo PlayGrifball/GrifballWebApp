@@ -76,10 +76,10 @@ public sealed class SeasonAwardsAnnouncementHandler(IDiscordRestClient discord, 
 }
 
 /// <summary>Award voting that opened, as the events channel posts it: the awards and when voting closes.</summary>
-public sealed record AwardVotingAnnouncement(int SeasonId, string SeasonName, List<string> Awards, DateTime ClosesAt);
+public sealed record AwardVotingAnnouncement(int SeasonId, string SeasonName, List<string> Awards, DateTime ClosesAt, bool Reopened = false);
 
 /// <summary>
-/// The events channel hears when voting on awards opens (#885): queued on the outbox before the change commits, so it is sent once it has and
+/// The events channel hears when voting on awards opens, or opens again (#885): queued on the outbox before the change commits, so it is sent once it has and
 /// never for one rolled back. A season not announced yet posts nothing.
 /// </summary>
 public sealed class AwardVotingDiscordPosts(GrifballContext context, IOutbox outbox, TimeProvider? time = null) : IBeforeCommitHandler<AwardVotingChanged>
@@ -89,11 +89,11 @@ public sealed class AwardVotingDiscordPosts(GrifballContext context, IOutbox out
     public async Task Handle(AwardVotingChanged domainEvent, IReadOnlyList<IDomainEvent> commit, CancellationToken cancellationToken)
     {
         var season = domainEvent.Season;
-        if (domainEvent.Change is not AwardVotingChange.Opened || season.AwardVotingClosesAt is not { } closesAt
+        if (domainEvent.Change is not (AwardVotingChange.Opened or AwardVotingChange.Reopened) || season.AwardVotingClosesAt is not { } closesAt
             || !await context.Seasons.Where(Season.PublicAsOf(_time.GetUtcNow().UtcDateTime)).AnyAsync(s => s.SeasonID == season.SeasonID, cancellationToken))
             return;
         var awards = season.Ballots.OrderBy(b => b.Position).Select(b => b.Name).ToList();
-        await outbox.EnqueueAsync(EventsOutbox.AwardVoting, new AwardVotingAnnouncement(season.SeasonID, season.SeasonName, awards, closesAt), EventsOutbox.AwardsGroup(season.SeasonID), cancellationToken);
+        await outbox.EnqueueAsync(EventsOutbox.AwardVoting, new AwardVotingAnnouncement(season.SeasonID, season.SeasonName, awards, closesAt, domainEvent.Change is AwardVotingChange.Reopened), EventsOutbox.AwardsGroup(season.SeasonID), cancellationToken);
     }
 }
 
@@ -109,7 +109,7 @@ public sealed class AwardVotingAnnouncementHandler(IDiscordRestClient discord, I
             return OutboxOutcome.Done;
         var urls = new UrlService((configuration["BaseUrl"] ?? throw new InvalidOperationException("Missing BaseUrl from configuration")).TrimEnd('/'));
         var ballot = urls.Page($"season/{payload.SeasonId}/vote");
-        var content = $"Voting on {payload.SeasonName}'s awards is open: {ballot}";
+        var content = $"Voting on {payload.SeasonName}'s awards is open{(payload.Reopened ? " again" : "")}: {ballot}";
         var description = $"Players of the season: choose the winners of {string.Join(", ", payload.Awards)}.\nVoting closes {payload.ClosesAt.DiscordTimeEmbed()}.";
         // A retry finds the message an earlier try sent: the same words and the same description (another post about the season has neither)
         if (message.Attempts > 1)

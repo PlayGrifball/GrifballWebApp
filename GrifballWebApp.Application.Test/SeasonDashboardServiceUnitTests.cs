@@ -359,7 +359,7 @@ internal sealed class SeasonDashboardServiceUnitTests : ApplicationDbContextTest
         loaded.GiveAward("Best Duo", [new SeasonAwardWinner("Best Duo", "Seven", user.Id, null)]);
         await Context.SaveChangesAsync();
         var drafts = Checks((await Get())!).TakeLast(2).ToArray();
-        loaded.PublishAwards();
+        loaded.PublishAwards(Now.AddYears(1));
         await Context.SaveChangesAsync();
         var published = Checks((await Get())!).TakeLast(1).ToArray();
 
@@ -368,6 +368,28 @@ internal sealed class SeasonDashboardServiceUnitTests : ApplicationDbContextTest
             Assert.That(drafts, Is.EqualTo(new[] { ("Awards set up for voting, or given", true, (string?)null), ("Awards published", false, "2 not published") }));
             Assert.That(published, Is.EqualTo(new[] { ("Awards set up for voting, or given", true, (string?)null) }));
             Assert.That((await Get())!.Checklist.Last().Link, Is.EqualTo($"/seasonAwardsEdit/{added.SeasonID}"));
+        }
+    }
+
+    [Test]
+    public async Task ARunningSeason_AsksForNoAwards_NorForDraftsToBePublished_UntilItsFinalIsDecided()
+    {
+        var added = await AddSeason(-20);
+        var user = await SignUp(added, "Seven");
+        var team = await AddTeam(added, "Champs");
+        var loaded = await Context.Seasons.WithAwards().Include(s => s.PlayerChampionships).SingleAsync(s => s.SeasonID == added.SeasonID);
+        loaded.GiveAward("MVP", [new SeasonAwardWinner("MVP", "Seven", user.Id, null)]);
+        await Context.SaveChangesAsync();
+        var during = Checks((await Get())!).Select(c => c.Item1).ToList();
+
+        loaded.RecordChampions(team, [new ChampionMember(user.Id, "Seven", false)]);
+        await Context.SaveChangesAsync();
+        var decided = Checks((await Get())!).TakeLast(2).ToArray();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(during, Does.Not.Contain("Awards published").And.Not.Contain("Awards set up for voting, or given"));
+            Assert.That(decided, Is.EqualTo(new[] { ("Awards set up for voting, or given", true, (string?)null), ("Awards published", false, "1 not published") }));
         }
     }
 

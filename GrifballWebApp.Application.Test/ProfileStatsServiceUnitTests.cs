@@ -137,9 +137,9 @@ internal sealed class ProfileStatsServiceUnitTests : ApplicationDbContextTests
         await Context.SaveChangesAsync();
         shown.GiveAward("MVP", [new SeasonAwardWinner("MVP", "Alice", 1, team, "12")]);
         shown.GiveAward("Rookie", [new SeasonAwardWinner("Rookie", "Alice", 1, null)]);
-        shown.PublishAwards(["MVP"]);
+        shown.PublishAwards(DateTime.UtcNow.AddYears(20), ["MVP"]);
         hidden.GiveAward("MVP", [new SeasonAwardWinner("MVP", "Alice", 1, null)]);
-        hidden.PublishAwards();
+        hidden.PublishAwards(DateTime.UtcNow.AddYears(20));
         await Context.SaveChangesAsync();
 
         var profile = await _service.GetAsync(1);

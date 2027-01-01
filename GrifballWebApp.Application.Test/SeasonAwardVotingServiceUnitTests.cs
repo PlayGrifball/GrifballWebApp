@@ -229,6 +229,56 @@ internal sealed class SeasonAwardVotingServiceUnitTests : ApplicationDbContextTe
     }
 
     [Test]
+    public async Task BeforeTheSeasonIsOver_VotingDoesNotOpen_NorIsAnAwardPublished_AndBothSayWhenTheyUnlock()
+    {
+        var season = await Context.Seasons.SingleAsync(s => s.SeasonID == 1);
+        season.WithDates(seasonStart: Now.AddDays(-5), seasonEnd: new DateTime(2026, 7, 1, 0, 0, 0, DateTimeKind.Utc));
+        await Context.SaveChangesAsync();
+        var awards = new SeasonAwardService(Context, new GrifballWebApp.Application.Stats.SeasonStatsService(Context, _time), _locks, _time);
+        await _service.SetUpAsync(1, new SetUpAwardVoteRequestDto { Name = "MVP" });
+        await awards.GiveAsync(1, new SeasonAwardRequestDto { Name = "Rookie", Winners = [new SeasonAwardWinnerRequestDto { UserID = 1 }] });
+        const string when = "Awards come after the season: this unlocks once its final is decided, or on its end date (Jul 1, 2026).";
+
+        var open = await Assert.ThrowsAsync<SeasonRefusedException>(() => _service.OpenAsync(1, Now.AddDays(1)));
+        var publish = await Assert.ThrowsAsync<SeasonRefusedException>(() => awards.PublishAsync(1, null));
+        var state = await _service.GetAsync(1);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((open!.Message, publish!.Message), Is.EqualTo((when, when)));
+            Assert.That((state.IsSeasonOver, state.SeasonEndsAt), Is.EqualTo((false, new DateTime(2026, 7, 1, 0, 0, 0, DateTimeKind.Utc))));
+        }
+    }
+
+    [Test]
+    public async Task ReopeningAfterTheWinnersAreAnnounced_SaysSo_AndOnceConfirmed_TheNewResultReplacesThemWhenPublished()
+    {
+        var awards = new SeasonAwardService(Context, new GrifballWebApp.Application.Stats.SeasonStatsService(Context, _time), _locks, _time);
+        await OpenAsync();
+        await _service.CastAsync(1, 1, ForPlayer("MVP", 2));
+        await _service.CloseAsync(1);
+        await awards.PublishAsync(1, null);
+
+        var refused = await Assert.ThrowsAsync<SeasonRefusedException>(() => _service.ReopenAsync(1, Now.AddDays(1), false));
+        await _service.ReopenAsync(1, Now.AddDays(1), true);
+        var reopened = await _service.GetAsync(1);
+        await _service.CastAsync(1, 1, ForPlayer("MVP", 3));
+        await _service.CloseAsync(1);
+        var waiting = (await awards.GetAsync(1)).Select(a => (a.Winners.Single().Name, a.IsPublished)).ToList();
+        await awards.PublishAsync(1, ["MVP"]);
+        var after = (await awards.GetAsync(1)).Select(a => (a.Winners.Single().Name, a.IsPublished)).ToList();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(refused!.Message, Does.StartWith("The winners of MVP are announced already."));
+            Assert.That((reopened.Stage, reopened.IsReopened), Is.EqualTo((AwardVotingStage.Open, true)));
+            Assert.That(reopened.AnnouncedWinners, Is.EqualTo(new List<string> { "MVP" }));
+            Assert.That(waiting, Is.EqualTo(new List<(string, bool)> { ("Bravo", true), ("Charlie", false) }));
+            Assert.That(after, Is.EqualTo(new List<(string, bool)> { ("Charlie", true) }));
+        }
+    }
+
+    [Test]
     public async Task TheClosingTime_ClosesVotingByItself_ForTheJob()
     {
         await OpenAsync(Now.AddHours(2));

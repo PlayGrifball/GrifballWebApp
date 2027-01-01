@@ -37,8 +37,9 @@ internal static class StaffActionDescriptions
         AwardVotingChange.SetUp => "Award voting set up",
         AwardVotingChange.Opened => "Award voting opened",
         AwardVotingChange.ClosingChanged => "Award voting closing time changed",
+        AwardVotingChange.Reopened => "Award voting reopened",
         _ => "Award voting closed",
-    }, e.Season, e.Change is AwardVotingChange.Opened or AwardVotingChange.ClosingChanged && e.Season.AwardVotingClosesAt is { } closes
+    }, e.Season, e.Change is AwardVotingChange.Opened or AwardVotingChange.ClosingChanged or AwardVotingChange.Reopened && e.Season.AwardVotingClosesAt is { } closes
         ? $"{SeasonName(e.Season)}: closes {Time(closes)}" : SeasonName(e.Season));
     public static StaffActionEntry Of(SeasonChampionsChanged e) => ForSeason("Season champions changed", e.Season, SeasonName(e.Season));
     public static StaffActionEntry Of(SeasonTimeslotsChanged e) => ForSeason("Season timeslots changed", e.Season, SeasonName(e.Season));

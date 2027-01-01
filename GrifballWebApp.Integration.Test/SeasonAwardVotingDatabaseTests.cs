@@ -32,6 +32,9 @@ public class SeasonAwardVotingDatabaseTests
     {
         _context = await TestDatabase.NewGrifballContext();
         _season = await _context.AddDraftSeason("Voting");
+        // Awards come after the season: it ended yesterday
+        _season.WithDates(seasonStart: DateTime.UtcNow.AddDays(-30), seasonEnd: DateTime.UtcNow.AddDays(-1));
+        await _context.SaveChangesAsync();
         _players = [await _context.AddUser("a", "Alpha"), await _context.AddUser("b", "Bravo"), await _context.AddUser("c", "Charlie"), await _context.AddUser("d", "Delta")];
         await _context.AddTeam(_season, "Red", _players[0], 1, _players[1]);
         await _context.AddTeam(_season, "Blue", _players[2], 2, _players[3]);
@@ -86,6 +89,29 @@ public class SeasonAwardVotingDatabaseTests
             Assert.That(results.Count(r => r is null), Is.EqualTo(1));
             Assert.That(results.Single(r => r is not null), Is.EqualTo("Voting isn't open."));
             Assert.That(await Winners(), Is.EqualTo(new List<string> { "Bravo" }));
+        }
+    }
+
+    [Test]
+    public async Task AReopenedVote_WaitsBesideTheAnnouncedWinnersOnTheDatabase_AndPublishingReplacesThem()
+    {
+        await using var staff = _context.NewContextLike();
+        var voting = Voting(staff);
+        var awards = new SeasonAwardService(staff, new GrifballWebApp.Application.Stats.SeasonStatsService(staff), new ContextDatabaseLocks(staff));
+        await voting.CloseAsync(_season.SeasonID);
+        await awards.PublishAsync(_season.SeasonID, null);
+
+        await voting.ReopenAsync(_season.SeasonID, DateTime.UtcNow.AddDays(1), confirmAnnounced: true);
+        // Charlie's vote for Delta ties Alpha's for Bravo: Bravo is in both the announced award and the new one
+        await voting.CastAsync(_season.SeasonID, _players[2].Id, new CastAwardVoteRequestDto { Award = "MVP", UserID = _players[3].Id });
+        await voting.CloseAsync(_season.SeasonID);
+        var waiting = await Winners();
+        await awards.PublishAsync(_season.SeasonID, null);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(waiting, Is.EqualTo(new List<string> { "Bravo", "Bravo", "Delta" }));
+            Assert.That(await Winners(), Is.EqualTo(new List<string> { "Bravo", "Delta" }));
         }
     }
 

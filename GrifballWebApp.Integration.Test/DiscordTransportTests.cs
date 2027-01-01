@@ -569,6 +569,7 @@ public class DiscordTransportTests
         new object[] { "admin awards open", new[] { ("hours", "48") } },
         new object[] { "admin awards closing", new[] { ("hours", "24") } },
         new object[] { "admin awards close", new[] { ("confirm", "true") } },
+        new object[] { "admin awards reopen", new[] { ("hours", "24") } },
         new object[] { "vote show", Array.Empty<(string, string)>() },
         new object[] { "vote cast", new[] { ("award", "MVP"), ("candidate", "Nobody") } },
         new object[] { "admin signup withdraw", new[] { ("player", "Nobody") } },

@@ -70,7 +70,7 @@ public class CommissionerAwardTools
     }
 
     [Description("Publishes the drafts among the awards staff gave: they show on the season's page and the winners' profiles, and Discord's "
-        + "events channel hears of them. Commissioners and sysadmins.")]
+        + "events channel hears of them. Only once the season is over (its final decided, or its end date passed). Commissioners and sysadmins.")]
     public async Task<string> PublishSeasonAwards(
         [Description("The awards' names; left out, every draft.")] List<string>? names = null,
         [Description("The season's ID; left out, the running season, else the one that ended last.")] int? seasonID = null,
@@ -117,7 +117,7 @@ public class CommissionerAwardTools
         return $"The award {name.Trim()} is off the ballot.";
     }
 
-    [Description("Opens the players' voting on the awards put to the vote, until a closing time in UTC, and tells Discord's events channel. Commissioners and sysadmins.")]
+    [Description("Opens the players' voting on the awards put to the vote, until a closing time in UTC, and tells Discord's events channel. Only once the season is over (its final decided, or its end date passed). Commissioners and sysadmins.")]
     public async Task<string> OpenAwardVoting(
         [Description("When voting closes, in UTC (2026-12-20T20:00:00Z).")] DateTime closesAt,
         [Description("The season's ID; left out, the running season, else the one that ended last.")] int? seasonID = null,
@@ -137,6 +137,20 @@ public class CommissionerAwardTools
         _caller.RequireRolesOf();
         await _voting.ChangeCloseAsync(await Season(seasonID, ct), closesAt, ct);
         return "The closing time is changed.";
+    }
+
+    [Description("Opens closed voting again until a closing time in UTC: the votes cast are kept, players add or change theirs, a missed award can be "
+        + "set up meanwhile, and closing counts again. Winners already published stay shown until the new result is published, which replaces them: "
+        + "then confirmAnnounced must be true, after telling the user so. Commissioners and sysadmins.")]
+    public async Task<string> ReopenAwardVoting(
+        [Description("When voting closes, in UTC (2026-12-20T20:00:00Z).")] DateTime closesAt,
+        [Description("True once the user knows the winners are announced already and wants the vote reopened.")] bool confirmAnnounced = false,
+        [Description("The season's ID; left out, the running season, else the one that ended last.")] int? seasonID = null,
+        CancellationToken ct = default)
+    {
+        _caller.RequireRolesOf();
+        await _voting.ReopenAsync(await Season(seasonID, ct), closesAt, confirmAnnounced, ct);
+        return "Voting is open again.";
     }
 
     [Description("Closes open voting now and counts it: whoever has the most votes wins each award, and the winners become drafts for publish_season_awards. No count is shown. Commissioners and sysadmins.")]

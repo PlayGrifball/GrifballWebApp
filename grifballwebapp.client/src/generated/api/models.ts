@@ -245,6 +245,7 @@ export type { RemoveBidDto } from './models/remove-bid-dto';
 export type { RemoveCaptainDto } from './models/remove-captain-dto';
 export type { RemovePlayerFromTeamRequestDto } from './models/remove-player-from-team-request-dto';
 export type { RemoveRosterPlayerRequestDto } from './models/remove-roster-player-request-dto';
+export type { ReopenAwardVotingRequestDto } from './models/reopen-award-voting-request-dto';
 export type { ReportedGameDto } from './models/reported-game-dto';
 export type { RescheduleDto } from './models/reschedule-dto';
 export type { RescheduleRequestDto } from './models/reschedule-request-dto';

@@ -60,6 +60,7 @@ public class SeasonDashboardService
             .ToListAsync(ct);
 
         var hasRules = await _context.SeasonRules.AsNoTracking().AnyAsync(r => r.SeasonID == season.SeasonID && r.PublishedAt != null, ct);
+        var isOver = await _context.Seasons.Where(Season.OverAt(now)).AnyAsync(s => s.SeasonID == season.SeasonID, ct);
         var reachedPlayoffs = await _context.Seasons.Where(Season.ReachedPlayoffs).AnyAsync(s => s.SeasonID == season.SeasonID, ct);
         var stage = StageOf(season, reachedPlayoffs, now);
         var (nextLabel, nextAt) = Next(season, now);
@@ -76,7 +77,7 @@ public class SeasonDashboardService
             TeamCount = counts.Teams,
             MatchCount = matches.Count,
             DecidedMatchCount = matches.Count(m => m.Decided),
-            Checklist = season.IsImported ? [] : [.. await Checklist(season, stage, counts, matches, hasRules, now, ct), .. ShortTeamsCheck(season.SeasonID, shortTeams)],
+            Checklist = season.IsImported ? [] : [.. await Checklist(season, stage, counts with { IsOver = isOver }, matches, hasRules, now, ct), .. ShortTeamsCheck(season.SeasonID, shortTeams)],
             RosterChanges = await RosterChanges.OfSeasonAsync(_context, season.SeasonID, RecentRosterChangeCount, ct),
             ShortTeams = shortTeams,
         };
@@ -97,7 +98,7 @@ public class SeasonDashboardService
                 s.AwardVotingOpenedAt != null))
             .FirstAsync(ct);
 
-    private sealed record Counts(int Signups, int WillCaptain, int Teams, bool HasTimeslots, bool HasChampions, bool HasAwards, int DraftAwards, bool HasBallots, DateTime? VotingClosesAt, bool VotingOpened);
+    private sealed record Counts(int Signups, int WillCaptain, int Teams, bool HasTimeslots, bool HasChampions, bool HasAwards, int DraftAwards, bool HasBallots, DateTime? VotingClosesAt, bool VotingOpened, bool IsOver = false);
 
     private sealed record MatchState(bool InBracket, bool Decided, bool HasBothTeams, bool HasTime, bool AwaitsSeed);
 
@@ -136,14 +137,20 @@ public class SeasonDashboardService
     private async Task<List<SeasonCheckDto>> Checklist(Season season, SeasonStage stage, Counts counts, List<MatchState> matches, bool hasRules, DateTime now, CancellationToken ct)
         => [.. await StageChecklist(season, stage, counts, matches, hasRules, now, ct), .. AwardChecks(season.SeasonID, counts)];
 
-    /// <summary>What the awards ask of staff at any stage: voting that is open (and when it closes), and awards waiting to be published (a vote's winners are drafts too).</summary>
+    /// <summary>
+    /// What the awards ask of staff: once the season is over (<see cref="Season.IsOverAt"/>), awards set up or given, and those waiting to be
+    /// published (a vote's winners are drafts too); at any stage, voting that is open (and when it closes).
+    /// </summary>
     private static SeasonCheckDto[] AwardChecks(int id, Counts counts)
     {
         var link = $"/seasonAwardsEdit/{id}";
         List<SeasonCheckDto> checks = [];
+        // Done with an award given or drafted, or voting open: awards put to the vote and never opened, or a vote that gave none, leave a season without
+        if (counts.IsOver)
+            checks.Add(Check("Awards set up for voting, or given", counts.HasAwards || counts.VotingClosesAt is not null, link, AwardsMissing(counts)));
         if (counts.VotingClosesAt is { } closes)
             checks.Add(Check("Award voting is open", false, link, $"closes {closes:yyyy-MM-dd HH:mm} UTC"));
-        if (counts.DraftAwards > 0)
+        if (counts.IsOver && counts.DraftAwards > 0)
             checks.Add(Check("Awards published", false, link, $"{counts.DraftAwards} not published"));
         return [.. checks];
     }
@@ -199,8 +206,6 @@ public class SeasonDashboardService
             [
                 None("Every match has a result", matches.Count(m => m.HasBothTeams && !m.Decided), "without a result", $"/season/{id}?tab=schedule"),
                 Check("Champions recorded", counts.HasChampions, $"/season/{id}?tab=bracket"),
-                // Done with an award given or drafted, or voting open: awards put to the vote and never opened, or a vote that gave none, leave a season without
-                Check("Awards set up for voting, or given", counts.HasAwards || counts.VotingClosesAt is not null, $"/seasonAwardsEdit/{id}", AwardsMissing(counts)),
             ],
         };
     }

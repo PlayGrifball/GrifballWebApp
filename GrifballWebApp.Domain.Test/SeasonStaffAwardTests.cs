@@ -104,7 +104,7 @@ public class SeasonStaffAwardTests
         season.GiveAward("Best Duo", [Player("B", 2), Player("C", 3)]);
         season.GiveAward("Rookie", [Player("D", 4)]);
         var duoB = season.Awards.Single(a => a.WinnerName == "B");
-        season.PublishAwards(["Best Duo"]);
+        season.PublishAwards(DateTime.UtcNow.AddYears(20), ["Best Duo"]);
         Clear(season);
 
         var result = season.ChangeAward("best duo", "Best Pair", [Player("E", 5), Player("b", 2, value: "#1")]);
@@ -209,11 +209,11 @@ public class SeasonStaffAwardTests
         season.GiveAward("Rookie", [Player("D", 4)]);
         Clear(season);
 
-        var some = season.PublishAwards(["best duo", "Nothing"]);
+        var some = season.PublishAwards(DateTime.UtcNow.AddYears(20), ["best duo", "Nothing"]);
         var drafts = season.Awards.Where(a => a.IsDraft).Select(a => a.Name).Distinct().Order().ToList();
         var published = Events(season).OfType<SeasonAwardsPublished>().Single();
-        var none = season.PublishAwards(["Best Duo"]);
-        var rest = season.PublishAwards();
+        var none = season.PublishAwards(DateTime.UtcNow.AddYears(20), ["Best Duo"]);
+        var rest = season.PublishAwards(DateTime.UtcNow.AddYears(20));
 
         using (Assert.EnterMultipleScope())
         {
@@ -234,7 +234,7 @@ public class SeasonStaffAwardTests
         var season = Organized();
         season.GiveAward("MVP", [Player("A", 1)]);
         season.GiveAward("Rookie", [Player("D", 4)]);
-        season.PublishAwards();
+        season.PublishAwards(DateTime.UtcNow.AddYears(20));
         Clear(season);
 
         var taken = season.WithdrawAwards(["MVP"]);
@@ -312,7 +312,7 @@ public class SeasonStaffAwardTests
         var season = Season.Seed("Spring", seasonID: 7);
         season.GiveAward("MVP", [new SeasonAwardWinner("MVP", "Alpha", 1, null)]);
         season.ChangeAward("MVP", "MVP", [new SeasonAwardWinner("MVP", "Bravo", 2, null)]);
-        season.PublishAwards();
+        season.PublishAwards(DateTime.UtcNow.AddYears(20));
         season.ChangeAward("MVP", "MVP", [new SeasonAwardWinner("MVP", "Charlie", 3, null)]);
 
         var changes = Events(season).OfType<SeasonAwardsChanged>().ToList();

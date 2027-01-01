@@ -183,6 +183,21 @@ public class AwardCommandsHandler
         await context.Reply($"Voting now closes in {hours} hours.");
     }
 
+    /// <summary>Opens closed voting again until <paramref name="hours"/> from now, keeping the votes. Announced winners are warned of first, unless <paramref name="confirm"/>.</summary>
+    public async Task Reopen(IDiscordInteractionContext context, string? season, int hours, bool confirm = false)
+    {
+        if (await Season(context, season) is not int id)
+            return;
+        var announced = (await _voting.GetAsync(id)).AnnouncedWinners;
+        if (!confirm && announced.Count > 0)
+        {
+            await context.Reply($"{SeasonAwardVotingService.AnnouncedWarning(announced)} Run the command again with confirm set to True to reopen the vote.");
+            return;
+        }
+        await _voting.ReopenAsync(id, _time.GetUtcNow().UtcDateTime.AddHours(hours), confirm);
+        await context.Reply($"Voting is open again for {hours} hours. The votes cast are kept.");
+    }
+
     /// <summary>Closes open voting now and counts it: the winners are drafts for /admin awards publish. No count is shown.</summary>
     public async Task Close(IDiscordInteractionContext context, string? season, bool confirm = false)
     {

@@ -24,7 +24,7 @@ neither a player nor a team or is listed twice, a team of another season, and a 
 | Where | What |
 | --- | --- |
 | Site | `/seasonAwardsEdit/:seasonID` in the Commissioner area, linked from the season editor and the dashboard; published awards on the season page and the winners' profiles; staff see drafts on the season page |
-| Discord | `/admin awards list\|give\|remove\|publish\|withdraw\|vote-add\|vote-remove\|open\|closing\|close`; publishing posts the awards in the events channel (once, for a public season) |
+| Discord | `/admin awards list\|give\|remove\|publish\|withdraw\|vote-add\|vote-remove\|open\|closing\|close\|reopen`; publishing posts the awards in the events channel (once, for a public season) |
 | Agents | `get_season_awards`, `suggest_season_awards`, `give_season_award`, `change_season_award`, `remove_season_award`, `publish_season_awards`, `withdraw_season_awards` |
 | Audit log | "Season awards changed" for every change, "Season awards published" when staff publish |
 | Live | `staff:awards` (the editor), and the season's and the winners' topics |
@@ -44,6 +44,13 @@ The season's players vote on its awards: the main way to decide them. Staff give
 - **Set up.** Staff put awards to the vote (`SeasonAwardBallot`: a name, and whether a player or a team can win it), then open voting with a closing time
   they may change while it is open (`Season.SetUpVoting`, `OpenVoting`, `ChangeVotingClose`). They may close it early (`CloseVoting`); otherwise the
   `award-voting` job closes it at the closing time (`CloseVotingIfDue`).
+- **Only after the season.** Voting opens, and any award (voted or given by hand) is published, only once the season is over: its final is decided
+  (it has champions) or its end date has passed (`Season.IsOverAt`). Drafts may be prepared any time. If a final is undone while voting is
+  open, voting runs on and its winners wait as drafts until the season is over again.
+- **Reopening.** Staff may reopen closed voting with a new closing time (`Season.ReopenVoting`). Votes are kept, players add or change them, staff may
+  add a missed award, and closing counts again. The earlier count's unpublished winners go; an award staff gave or changed by hand stays. Winners
+  already published stay shown until staff publish the new result, which replaces them; staff are warned and confirm first. A new result with the
+  same winners changes nothing.
 - **Who votes.** A player on a team's roster of the season, captains included; free agents, substitutes and those who only signed up don't. One vote an
   award (`SeasonAwardVote`, unique per ballot and voter), changeable until voting closes. The season checks it (`Season.CastVote`, against the roll the service
   reads: `VotingRoll`), and the unique index backs it. Candidates are the season's rostered players, or its teams.
@@ -51,11 +58,11 @@ The season's players vote on its awards: the main way to decide them. Staff give
 - **What nobody sees.** No count while voting is open, to staff either, and never who voted for whom: no API, Discord reply, tool or audit entry
   carries a vote or a count, and casting a vote raises no domain event. A player sees only their own choices.
 - **Where.** Staff: the voting section of the awards editor, `/api/seasons/{id}/awards/voting`, the agents' `set_up_award_voting`, `remove_award_from_voting`,
-  `open_award_voting`, `change_award_voting_close`, `close_award_voting` and `get_season_award_voting`. Players: `/season/{id}/vote` (linked from the
+  `open_award_voting`, `change_award_voting_close`, `close_award_voting`, `reopen_award_voting` and `get_season_award_voting`. Players: `/season/{id}/vote` (linked from the
   season page while voting is open), `/vote show|cast`, and the tools `get_award_voting`. Opening voting posts in the events channel
   with a button that opens the ballot.
 - **Audit log.** "Award voting set up / opened / closing time changed / closed" by staff.
-- **Dashboard.** An ended season is asked for "Awards set up for voting, or given"; open voting shows when it closes; drafts waiting show "Awards published".
+- **Dashboard.** A season that is over is asked for "Awards set up for voting, or given"; open voting shows when it closes; drafts waiting show "Awards published".
 
 Defaults taken where the owner has not decided: voting for yourself or a teammate is allowed; a tie gives the award to every tied candidate; a vote
 counts only while its voter and its candidate are still on a roster at the count (a player who left a team neither votes nor wins); a user merge

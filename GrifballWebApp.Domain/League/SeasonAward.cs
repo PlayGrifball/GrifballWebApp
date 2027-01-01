@@ -9,7 +9,8 @@ namespace GrifballWebApp.Domain.League;
 /// player of a team. An award with several winners (a Best Duo, a top 5) is a row per winner. Part of its
 /// <see cref="Season"/>, which records them from the historical archive (<see cref="Season.RecordArchivedAwards"/>) and
 /// gives them as staff do (<see cref="Season.GiveAward"/>: <see cref="GivenByStaff"/>, a draft until published). The import
-/// never changes or removes those given by staff. Unique per (SeasonID, Name, WinnerName).
+/// never changes or removes those given by staff. Unique per (SeasonID, Name, WinnerName, IsDraft): a new result waits
+/// beside the announced award.
 /// </summary>
 [AggregatePart(typeof(Season))]
 public class SeasonAward : AuditableEntity
@@ -63,6 +64,8 @@ public class SeasonAward : AuditableEntity
     public bool GivenByStaff { get; private set; }
     /// <summary>Prepared, not published yet: only staff see it. An archive's award is never a draft.</summary>
     public bool IsDraft { get; private set; }
+    /// <summary>The players' vote gave it (and staff haven't changed who won): counting a reopened vote replaces it.</summary>
+    public bool FromVote { get; private set; }
 
     public Season Season { get; private set; }
     public User User { get; private set; }
@@ -109,6 +112,8 @@ public class SeasonAward : AuditableEntity
         IsDraft = !published;
         return true;
     }
+
+    internal void CountedBy(bool vote) => FromVote = vote;
 
     /// <summary>The team the player's award names is gone (<see cref="Season.RemoveArchivedAwardsOf"/>).</summary>
     internal void ClearTeam() => TeamID = null;

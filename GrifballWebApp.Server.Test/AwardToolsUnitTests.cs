@@ -39,6 +39,7 @@ public class AwardToolsUnitTests : SqliteGrifballContextFixture
             await Assert.ThrowsAsync<ToolException>(() => Giving(Player).ChangeSeasonAward("MVP", "MVP", [])),
             await Assert.ThrowsAsync<ToolException>(() => Giving(Player).RemoveSeasonAward("MVP")),
             await Assert.ThrowsAsync<ToolException>(() => Giving(Player).PublishSeasonAwards()),
+            await Assert.ThrowsAsync<ToolException>(() => Giving(Player).ReopenAwardVoting(DateTime.UtcNow.AddDays(1))),
             await Assert.ThrowsAsync<ToolException>(() => Giving(Player).WithdrawSeasonAwards()),
         };
 
@@ -90,6 +91,7 @@ public class AwardToolsUnitTests : SqliteGrifballContextFixture
         var closed = await Giving(Commissioner).CloseAwardVoting(id);
         var after = await Reading(Commissioner).GetSeasonAwardVoting(id);
         var suggestions = await Reading(Commissioner).SuggestSeasonAwards(id);
+        var reopened = await Giving(Commissioner).ReopenAwardVoting(closes, seasonID: id);
 
         using (Assert.EnterMultipleScope())
         {
@@ -103,6 +105,7 @@ public class AwardToolsUnitTests : SqliteGrifballContextFixture
             Assert.That(closed, Does.StartWith("Voting is closed and counted"));
             Assert.That(after.Stage, Is.EqualTo(AwardVotingStage.Closed));
             Assert.That(suggestions, Is.Empty);
+            Assert.That(reopened, Is.EqualTo("Voting is open again."));
         }
     }
 

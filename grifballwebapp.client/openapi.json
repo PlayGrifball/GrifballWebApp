@@ -11800,6 +11800,85 @@
         ]
       }
     },
+    "/seasons/{seasonID}/awards/voting/reopen": {
+      "post": {
+        "tags": [
+          "SeasonAwardVoting"
+        ],
+        "summary": "Opens closed voting again until a closing time (UTC), keeping the votes. Announced winners must be confirmed: they stay shown until\nthe new result is published. Commissioners and sysadmins only.",
+        "operationId": "ReopenSeasonAwardVoting",
+        "parameters": [
+          {
+            "name": "seasonID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReopenAwardVotingRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
     "/seasons/{seasonID}/awards/voting/closes": {
       "post": {
         "tags": [
@@ -18505,11 +18584,15 @@
       },
       "AwardVotingDto": {
         "required": [
+          "announcedWinners",
           "awards",
           "closedAt",
           "closesAt",
           "isCounted",
+          "isReopened",
+          "isSeasonOver",
           "openedAt",
+          "seasonEndsAt",
           "stage"
         ],
         "type": "object",
@@ -18548,6 +18631,26 @@
             "items": {
               "$ref": "#/components/schemas/AwardBallotDto"
             }
+          },
+          "isSeasonOver": {
+            "type": "boolean",
+            "description": "The season's final is decided or its end date has passed: voting can be opened and awards published."
+          },
+          "seasonEndsAt": {
+            "type": "string",
+            "description": "The season's end date: voting and publishing unlock then, if the final isn't decided before.",
+            "format": "date-time"
+          },
+          "isReopened": {
+            "type": "boolean",
+            "description": "Staff opened closed voting again: a missed award may be added while it is open."
+          },
+          "announcedWinners": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The awards of the vote whose winners are published: reopening asks staff to confirm."
           }
         },
         "additionalProperties": false,
@@ -27066,6 +27169,25 @@
         },
         "additionalProperties": false,
         "description": "A player to take off a team's roster."
+      },
+      "ReopenAwardVotingRequestDto": {
+        "required": [
+          "closesAt",
+          "confirmAnnounced"
+        ],
+        "type": "object",
+        "properties": {
+          "closesAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "confirmAnnounced": {
+            "type": "boolean",
+            "description": "Staff know the winners are announced already."
+          }
+        },
+        "additionalProperties": false,
+        "description": "Reopening closed voting."
       },
       "ReportedGameDto": {
         "required": [

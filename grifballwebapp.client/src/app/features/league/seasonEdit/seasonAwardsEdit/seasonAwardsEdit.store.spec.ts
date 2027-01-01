@@ -161,6 +161,12 @@ describe('SeasonAwardsEditStore', () => {
     http.expectOne({ method: 'POST', url: '/api/seasons/12/awards/voting/closes' }).flush(null, { status: 204, statusText: 'No Content' });
     await reloaded();
 
+    store.reopenVoting('2027-01-03T20:00:00.000Z', true);
+    const reopen = http.expectOne({ method: 'POST', url: '/api/seasons/12/awards/voting/reopen' });
+    expect(reopen.request.body).toEqual({ closesAt: '2027-01-03T20:00:00.000Z', confirmAnnounced: true });
+    reopen.flush(null, { status: 204, statusText: 'No Content' });
+    await reloaded();
+
     store.closeVoting();
     http.expectOne({ method: 'POST', url: '/api/seasons/12/awards/voting/close' }).flush(null, { status: 204, statusText: 'No Content' });
     expect(snackBar.open).toHaveBeenCalledWith('Voting is closed: the winners are drafts');

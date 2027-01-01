@@ -31,6 +31,8 @@ public class AwardCommandsUnitTests : SqliteGrifballContextFixture
     public async Task SetUpSeason()
     {
         _season = await AddDraftSeason(SeasonName);
+        // Awards come after the season: it ended yesterday
+        _season.WithDates(seasonStart: DateTime.UtcNow.AddDays(-30), seasonEnd: DateTime.UtcNow.AddDays(-1));
         _red = await AddTeam(_season, "Red");
         _blue = await AddTeam(_season, "Blue");
         var alpha = await AddUser(1, "Alpha");
@@ -371,6 +373,31 @@ public class AwardCommandsUnitTests : SqliteGrifballContextFixture
             Assert.That(Said(give), Does.Contain("Winners: Blue"));
             Assert.That(Said(publish), Is.EqualTo("Published: Best Team."));
             Assert.That(list.Embed().Description, Does.Contain("Fan Team (team)"));
+        }
+    }
+
+    [Test]
+    public async Task Reopen_WarnsOfAnnouncedWinners_UntilConfirmed()
+    {
+        await OpenBothAwards();
+        await Votes().Cast(Player(1).Context, SeasonName, "MVP", "Bravo");
+        await Awards().Close(Staff().Context, SeasonName, confirm: true);
+        await Awards().Publish(Staff().Context, SeasonName, null);
+
+        var warned = Staff();
+        await Awards().Reopen(warned.Context, SeasonName, 24);
+        var stage = (await Voting().GetAsync(_season.SeasonID)).Stage;
+        var confirmed = Staff();
+        await Awards().Reopen(confirmed.Context, SeasonName, 24, confirm: true);
+        var refused = Player(1);
+        await Awards().Reopen(refused.Context, SeasonName, 24, confirm: true);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(Said(warned), Does.Contain("MVP are announced already").And.Contain("confirm set to True"));
+            Assert.That(stage, Is.EqualTo(AwardVotingStage.Closed));
+            Assert.That(Said(confirmed), Is.EqualTo("Voting is open again for 24 hours. The votes cast are kept."));
+            Assert.That((await Voting().GetAsync(_season.SeasonID)).Stage, Is.EqualTo(AwardVotingStage.Open));
         }
     }
 

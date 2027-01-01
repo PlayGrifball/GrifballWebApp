@@ -17,6 +17,9 @@ public partial class Season
     /// <summary>When voting closed, early or at its closing time; null while it is open or before.</summary>
     public DateTime? AwardVotingClosedAt { get; private set; }
 
+    /// <summary>When staff last opened closed voting again; null when they never did.</summary>
+    public DateTime? AwardVotingReopenedAt { get; private set; }
+
     /// <summary>Where the season's award voting is at <paramref name="now"/>: past its closing time is closed, counted yet or not.</summary>
     public AwardVotingStage VotingStageAt(DateTime now)
         => AwardVotingOpenedAt is null ? AwardVotingStage.NotOpened
@@ -26,13 +29,14 @@ public partial class Season
     /// <summary>Voting is open and its closing time has passed, so it is to be counted (<see cref="CloseVotingIfDue"/>).</summary>
     public bool VotingIsDue(DateTime now) => AwardVotingOpenedAt is not null && AwardVotingClosedAt is null && now >= AwardVotingClosesAt;
 
-    /// <summary>Staff set up an award the players vote on, whether a player or a team can win it. Before voting opens only; refused, nothing changed,
-    /// for no name, a name the season has already (given, the archive's or set up) and voting that has started.</summary>
+    /// <summary>Staff set up an award the players vote on, whether a player or a team can win it. Before voting opens, and while reopened voting
+    /// is open (a missed award); refused, nothing changed, for no name, a name the season has already (given, the archive's or set up) and
+    /// voting that has started.</summary>
     public AwardVotingResult SetUpVoting(string name, AwardCandidates candidates)
     {
         if (IsImported)
             return AwardVotingResult.Imported;
-        if (AwardVotingOpenedAt is not null)
+        if (AwardVotingOpenedAt is not null && (AwardVotingReopenedAt is null || AwardVotingClosedAt is not null))
             return AwardVotingResult.VotingStarted;
         if (string.IsNullOrWhiteSpace(name))
             return AwardVotingResult.NameNeeded;
@@ -66,6 +70,8 @@ public partial class Season
             return AwardVotingResult.AlreadyOpened;
         if (_ballots.Count == 0)
             return AwardVotingResult.NothingToVoteOn;
+        if (!IsOverAt(now))
+            return AwardVotingResult.SeasonNotOver;
         if (closesAt <= now)
             return AwardVotingResult.ClosingInThePast;
         AwardVotingOpenedAt = now;
@@ -109,12 +115,49 @@ public partial class Season
         return true;
     }
 
-    /// <summary>The awards of the vote that are published.</summary>
-    public IReadOnlyList<string> AnnouncedVoteWinners => [];
+    /// <summary>The awards the vote gave whose winners are published (announced), in the order they are listed.</summary>
+    public IReadOnlyList<string> AnnouncedVoteWinners => [.. HandBlocks().Where(b => !b[0].IsDraft && FromTheVote(b)).Select(b => b[0].Name)];
 
-    /// <summary>Not built yet.</summary>
+    /// <summary>
+    /// Staff open closed voting again until <paramref name="closesAt"/>. The votes are kept, players add and change them, staff may add a missed
+    /// award (<see cref="SetUpVoting"/>), and closing counts again. The earlier count's unpublished winners go. Announced winners stay shown until
+    /// staff publish the new result, which replaces them (<see cref="PublishAwards"/>), and reopening then must be confirmed
+    /// (<paramref name="announcedConfirmed"/>).
+    /// </summary>
     public AwardVotingResult ReopenVoting(DateTime closesAt, DateTime now, bool announcedConfirmed = false)
-        => AwardVotingResult.NotClosed;
+    {
+        if (IsImported)
+            return AwardVotingResult.Imported;
+        if (VotingStageAt(now) is not AwardVotingStage.Closed)
+            return AwardVotingResult.NotClosed;
+        if (!IsOverAt(now))
+            return AwardVotingResult.SeasonNotOver;
+        if (closesAt <= now)
+            return AwardVotingResult.ClosingInThePast;
+        // The one rule for a vote whose winners are announced: staff may reopen it, having been told
+        if (!announcedConfirmed && AnnouncedVoteWinners.Count > 0)
+            return AwardVotingResult.AlreadyAnnounced;
+        var waiting = HandBlocks().Where(b => b[0].IsDraft && FromTheVote(b) && _ballots.Any(x => x.IsNamed(b[0].Name))).ToList();
+        if (waiting.Count > 0)
+        {
+            foreach (var row in waiting.SelectMany(b => b))
+                _awards.Remove(row);
+            Renumber(HandBlocks());
+            Raise(new SeasonAwardsChanged(this));
+        }
+        AwardVotingClosedAt = null;
+        AwardVotingClosesAt = closesAt;
+        AwardVotingReopenedAt = now;
+        Raise(new AwardVotingChanged(this, AwardVotingChange.Reopened));
+        return AwardVotingResult.Done;
+    }
+
+    private static bool FromTheVote(List<SeasonAward> block) => block.TrueForAll(a => a.FromVote);
+
+    /// <summary>The same players, or teams for a team's award, whatever team a player is on now.</summary>
+    private static bool SameWinners(List<SeasonAward> block, List<SeasonAwardWinner> winners)
+        => block.Select(a => (a.UserID, TeamID: a.UserID is null ? a.TeamID : null)).ToHashSet()
+            .SetEquals(winners.Select(w => (w.UserID, TeamID: w.UserID is null ? w.Team?.TeamID : null)));
 
     /// <summary>
     /// A season's player votes, or changes their vote, on an award. Refused, nothing changed, when voting is not open, the award is not
@@ -158,11 +201,16 @@ public partial class Season
     {
         foreach (var ballot in _ballots.OrderBy(b => b.Position))
         {
-            if (_awards.Any(a => a.IsNamed(ballot.Name)))
+            // One staff gave by hand, or the archive's, stays as it is
+            if (_awards.Any(a => a.IsNamed(ballot.Name) && !a.FromVote))
                 continue;
+            // A draft of an earlier count (an announced award taken back during a reopened vote) is counted again
+            foreach (var row in _awards.Where(a => a.IsNamed(ballot.Name) && a.IsDraft).ToList())
+                _awards.Remove(row);
             var winners = ballot.Candidates is AwardCandidates.Player ? PlayerWinners(ballot, roll) : TeamWinners(ballot, roll);
-            if (winners.Count > 0)
-                GiveAwardAsDraft(ballot.Name, winners);
+            var announced = _awards.Where(a => a.IsNamed(ballot.Name)).ToList();
+            if (winners.Count > 0 && !(announced.Count > 0 && SameWinners(announced, winners)))
+                GiveAwardAsDraft(ballot.Name, winners, fromVote: true);
         }
         Raise(new AwardVotingChanged(this, AwardVotingChange.Closed));
     }
@@ -219,4 +267,5 @@ public enum AwardVotingChange
     Opened,
     ClosingChanged,
     Closed,
+    Reopened,
 }

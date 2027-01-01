@@ -167,6 +167,10 @@ public class DiscordModuleRegistrationTests
             "/admin awards remove \"Take an award staff gave away\" permissions: default, preconditions: 0"
                 + " [name: String \"The award's name\" autocomplete: none, preconditions: 0]"
                 + " [season: String = null \"The season (default: the current one)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
+            "/admin awards reopen \"Open closed voting again: the votes are kept and counted again\" permissions: default, preconditions: 0"
+                + " [hours: Int32 \"Hours from now until voting closes\" autocomplete: none, preconditions: 0]"
+                + " [season: String = null \"The season (default: the current one)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]"
+                + " [confirm: Boolean = False \"True to confirm, when winners of the vote are announced already\" autocomplete: none, preconditions: 0]",
             "/admin awards vote-add \"Put an award to the players' vote, before voting opens\" permissions: default, preconditions: 0"
                 + " [name: String \"The award's name\" autocomplete: none, preconditions: 0]"
                 + " [winner: String \"Who can win it: Player or Team\" autocomplete: none, preconditions: 0]"

@@ -22,6 +22,22 @@ public class AwardVotingDto
     /// <summary>Voting is closed and its votes are counted: the winners are drafts. False while the closing time has passed but nobody has counted yet (staff may).</summary>
     public bool IsCounted { get; set; }
     public List<AwardBallotDto> Awards { get; set; } = [];
+    /// <summary>The season's final is decided or its end date has passed: voting can be opened and awards published.</summary>
+    public bool IsSeasonOver { get; set; }
+    /// <summary>The season's end date: voting and publishing unlock then, if the final isn't decided before.</summary>
+    public DateTime SeasonEndsAt { get; set; }
+    /// <summary>Staff opened closed voting again: a missed award may be added while it is open.</summary>
+    public bool IsReopened { get; set; }
+    /// <summary>The awards of the vote whose winners are published: reopening asks staff to confirm.</summary>
+    public List<string> AnnouncedWinners { get; set; } = [];
+}
+
+/// <summary>Reopening closed voting.</summary>
+public class ReopenAwardVotingRequestDto
+{
+    public DateTime ClosesAt { get; set; }
+    /// <summary>Staff know the winners are announced already.</summary>
+    public bool ConfirmAnnounced { get; set; }
 }
 
 /// <summary>An award to put to the vote.</summary>

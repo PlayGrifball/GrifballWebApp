@@ -42,6 +42,10 @@ public class SeasonAwardVotingService
             ClosedAt = season.AwardVotingClosedAt ?? (season.VotingIsDue(Now) ? season.AwardVotingClosesAt : null),
             IsCounted = season.AwardVotingClosedAt is not null,
             Awards = [.. season.Ballots.OrderBy(b => b.Position).Select(b => new AwardBallotDto { Name = b.Name, Candidates = b.Candidates })],
+            IsSeasonOver = season.IsOverAt(Now),
+            SeasonEndsAt = season.SeasonEnd,
+            IsReopened = season.AwardVotingReopenedAt is not null,
+            AnnouncedWinners = [.. season.AnnouncedVoteWinners],
         };
     }
 
@@ -49,7 +53,7 @@ public class SeasonAwardVotingService
     {
         await using var transaction = await LockAsync(seasonID, ct);
         var season = await LoadAsync(seasonID, ct);
-        Require(season.SetUpVoting(request.Name, request.Candidates), request.Name);
+        Require(season, season.SetUpVoting(request.Name, request.Candidates), request.Name);
         await _context.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
     }
@@ -58,7 +62,7 @@ public class SeasonAwardVotingService
     {
         await using var transaction = await LockAsync(seasonID, ct);
         var season = await LoadAsync(seasonID, ct);
-        Require(season.RemoveFromVoting(name), name);
+        Require(season, season.RemoveFromVoting(name), name);
         await _context.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
     }
@@ -67,7 +71,7 @@ public class SeasonAwardVotingService
     {
         await using var transaction = await LockAsync(seasonID, ct);
         var season = await LoadAsync(seasonID, ct);
-        Require(season.OpenVoting(Utc(closesAt), Now), "");
+        Require(season, season.OpenVoting(Utc(closesAt), Now), "");
         await _context.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
     }
@@ -76,17 +80,34 @@ public class SeasonAwardVotingService
     {
         await using var transaction = await LockAsync(seasonID, ct);
         var season = await LoadAsync(seasonID, ct);
-        Require(season.ChangeVotingClose(Utc(closesAt), Now), "");
+        Require(season, season.ChangeVotingClose(Utc(closesAt), Now), "");
         await _context.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
     }
+
+    /// <summary>
+    /// Opens closed voting again until <paramref name="closesAt"/> (<see cref="Season.ReopenVoting"/>): the votes are kept and the winners counted
+    /// again. Refused without <paramref name="confirmAnnounced"/> when winners of the vote are announced already.
+    /// </summary>
+    public async Task ReopenAsync(int seasonID, DateTime closesAt, bool confirmAnnounced, CancellationToken ct = default)
+    {
+        await using var transaction = await LockAsync(seasonID, ct);
+        var season = await LoadAsync(seasonID, ct);
+        Require(season, season.ReopenVoting(Utc(closesAt), Now, confirmAnnounced), "");
+        await _context.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+    }
+
+    /// <summary>What reopening a vote whose winners are announced means, for staff to confirm.</summary>
+    public static string AnnouncedWarning(IEnumerable<string> awards)
+        => $"The winners of {string.Join(", ", awards)} are announced already. They stay shown until you publish the new result, which then replaces them.";
 
     /// <summary>Closes open voting now and counts it: the winners are drafts. Under the season's lock, so a vote at that moment is counted or refused, never lost, and closing twice counts once.</summary>
     public async Task CloseAsync(int seasonID, CancellationToken ct = default)
     {
         await using var transaction = await LockAsync(seasonID, ct);
         var season = await LoadAsync(seasonID, ct);
-        Require(season.CloseVoting(Now, await RollAsync(seasonID, ct)), "");
+        Require(season, season.CloseVoting(Now, await RollAsync(seasonID, ct)), "");
         await _context.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
     }
@@ -187,7 +208,7 @@ public class SeasonAwardVotingService
     private static DateTime Utc(DateTime time) => time.Kind is DateTimeKind.Local ? time.ToUniversalTime() : DateTime.SpecifyKind(time, DateTimeKind.Utc);
 
     private async Task<Season> LoadAsync(int seasonID, CancellationToken ct)
-        => await _context.Seasons.WithVoting().FirstOrDefaultAsync(s => s.SeasonID == seasonID, ct)
+        => await _context.Seasons.WithVoting().Include(s => s.PlayerChampionships).FirstOrDefaultAsync(s => s.SeasonID == seasonID, ct)
             ?? throw new SeasonRefusedException(SeasonAwardService.NoSuchSeason, StatusCodes.Status404NotFound);
 
     /// <summary>The season's players, those on a team's roster (captains included), by the names they are shown by, and its teams.</summary>
@@ -203,7 +224,7 @@ public class SeasonAwardVotingService
         return new VotingRoll(players, teams.ToDictionary(t => t.TeamID));
     }
 
-    private static void Require(AwardVotingResult result, string name)
+    private static void Require(Season season, AwardVotingResult result, string name)
     {
         var refusal = result switch
         {
@@ -216,6 +237,9 @@ public class SeasonAwardVotingService
             AwardVotingResult.NothingToVoteOn => "Set up an award to vote on first.",
             AwardVotingResult.ClosingInThePast => "Voting must close later than now.",
             AwardVotingResult.Imported => "A season imported from the archive has no award voting.",
+            AwardVotingResult.SeasonNotOver => SeasonAwardService.NotOverYet(season),
+            AwardVotingResult.NotClosed => "Only voting that has closed can be reopened.",
+            AwardVotingResult.AlreadyAnnounced => AnnouncedWarning(season.AnnouncedVoteWinners) + " Confirm to reopen the vote.",
             _ => "Voting isn't open.",
         };
         if (refusal is not null)

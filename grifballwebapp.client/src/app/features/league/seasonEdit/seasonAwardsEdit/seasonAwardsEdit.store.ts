@@ -147,6 +147,11 @@ export class SeasonAwardsEditStore {
     this.run(this.voting.openSeasonAwardVoting({ seasonID: this.seasonID.value()!, body: { closesAt } }), 'Voting is open');
   }
 
+  /** Opens closed voting again; the votes are kept. <confirmAnnounced>: staff know the winners are announced already. */
+  reopenVoting(closesAt: string, confirmAnnounced: boolean): void {
+    this.run(this.voting.reopenSeasonAwardVoting({ seasonID: this.seasonID.value()!, body: { closesAt, confirmAnnounced } }), 'Voting is open again');
+  }
+
   changeVotingClose(closesAt: string): void {
     this.run(this.voting.changeSeasonAwardVotingClose({ seasonID: this.seasonID.value()!, body: { closesAt } }), 'The closing time is changed');
   }

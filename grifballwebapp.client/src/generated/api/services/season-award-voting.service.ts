@@ -26,6 +26,8 @@ import { openSeasonAwardVoting } from '../fn/season-award-voting/open-season-awa
 import { OpenSeasonAwardVoting$Params } from '../fn/season-award-voting/open-season-award-voting';
 import { removeSeasonAwardVote } from '../fn/season-award-voting/remove-season-award-vote';
 import { RemoveSeasonAwardVote$Params } from '../fn/season-award-voting/remove-season-award-vote';
+import { reopenSeasonAwardVoting } from '../fn/season-award-voting/reopen-season-award-voting';
+import { ReopenSeasonAwardVoting$Params } from '../fn/season-award-voting/reopen-season-award-voting';
 import { setUpSeasonAwardVote } from '../fn/season-award-voting/set-up-season-award-vote';
 import { SetUpSeasonAwardVote$Params } from '../fn/season-award-voting/set-up-season-award-vote';
 
@@ -170,6 +172,43 @@ export class SeasonAwardVotingService extends BaseService {
    */
   openSeasonAwardVoting(params: OpenSeasonAwardVoting$Params, context?: HttpContext): Observable<void> {
     const resp = this.openSeasonAwardVoting$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<void>): void => r.body)
+    );
+  }
+
+  /** Path part for operation `reopenSeasonAwardVoting()` */
+  static readonly ReopenSeasonAwardVotingPath = '/seasons/{seasonID}/awards/voting/reopen';
+
+  /**
+   * Opens closed voting again until a closing time (UTC), keeping the votes. Announced winners must be confirmed: they stay shown until
+   * the new result is published. Commissioners and sysadmins only.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `reopenSeasonAwardVoting()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  reopenSeasonAwardVoting$Response(params: ReopenSeasonAwardVoting$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+    const obs = reopenSeasonAwardVoting(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Opens closed voting again until a closing time (UTC), keeping the votes. Announced winners must be confirmed: they stay shown until
+   * the new result is published. Commissioners and sysadmins only.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `reopenSeasonAwardVoting$Response()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  reopenSeasonAwardVoting(params: ReopenSeasonAwardVoting$Params, context?: HttpContext): Observable<void> {
+    const resp = this.reopenSeasonAwardVoting$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<void>): void => r.body)
     );

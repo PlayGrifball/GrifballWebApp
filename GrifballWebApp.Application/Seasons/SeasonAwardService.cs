@@ -27,8 +27,11 @@ public class SeasonAwardService
     private readonly SeasonStatsService _stats;
     private readonly IDatabaseLocks _locks;
 
-    public SeasonAwardService(IApplicationDbContext context, SeasonStatsService stats, IDatabaseLocks locks)
+    private readonly TimeProvider _time;
+
+    public SeasonAwardService(IApplicationDbContext context, SeasonStatsService stats, IDatabaseLocks locks, TimeProvider? time = null)
     {
+        _time = time ?? TimeProvider.System;
         _context = context;
         _stats = stats;
         _locks = locks;
@@ -49,7 +52,8 @@ public class SeasonAwardService
                 Winner = new SeasonAwardWinnerDto { UserID = a.UserID, TeamID = a.TeamID, Name = a.WinnerName, TeamName = a.Team != null ? a.Team.TeamName : null, Value = a.Value },
             })
             .ToListAsync(ct);
-        return [.. rows.GroupBy(r => (Name: r.Name.ToUpperInvariant(), r.GivenByStaff))
+        // A reopened vote's new result waits as a draft beside the announced award of the same name
+        return [.. rows.GroupBy(r => (Name: r.Name.ToUpperInvariant(), r.GivenByStaff, r.IsDraft))
             .Select(g => new StaffSeasonAwardDto
             {
                 Name = g.First().Name,
@@ -106,7 +110,8 @@ public class SeasonAwardService
     {
         await using var transaction = await LockAsync(seasonID, ct);
         var season = await LoadSeason(seasonID, ct);
-        var published = season.PublishAwards(names);
+        var published = season.PublishAwards(_time.GetUtcNow().UtcDateTime, names)
+            ?? throw new SeasonRefusedException(NotOverYet(season));
         await _context.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return [.. published];
@@ -138,10 +143,14 @@ public class SeasonAwardService
     }
 
     private async Task<Season> LoadSeason(int seasonID, CancellationToken ct)
-        => await _context.Seasons.WithVoting().FirstOrDefaultAsync(s => s.SeasonID == seasonID, ct)
+        => await _context.Seasons.WithVoting().Include(s => s.PlayerChampionships).FirstOrDefaultAsync(s => s.SeasonID == seasonID, ct)
             ?? throw new SeasonRefusedException(NoSuchSeason, StatusCodes.Status404NotFound);
 
     public const string NoSuchSeason = "There is no such season";
+
+    /// <summary>What staff are told when they open the vote, or publish an award, before the season is over (<see cref="Season.IsOverAt"/>).</summary>
+    internal static string NotOverYet(Season season)
+        => string.Create(CultureInfo.InvariantCulture, $"Awards come after the season: this unlocks once its final is decided, or on its end date ({season.SeasonEnd:MMM d, yyyy}).");
 
     /// <summary>The winners a request names, each with the name they are listed by: a player's gamertag, a team's name.</summary>
     private async Task<List<SeasonAwardWinner>> WinnersAsync(Season season, SeasonAwardRequestDto request, CancellationToken ct)

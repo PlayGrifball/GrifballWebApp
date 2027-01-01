@@ -92,7 +92,7 @@ public class SeasonAwardsPostsTests : SqliteContextFixture
     {
         var season = await AddSeason(isPublic: true);
         season.GiveAward("MVP", [new SeasonAwardWinner("MVP", "Alpha", 1, null, "12"), new SeasonAwardWinner("MVP", "Bravo", 2, null)]);
-        season.PublishAwards();
+        season.PublishAwards(Now.AddDays(100));
         await new SeasonAwardsDiscordPosts(Context, _outbox, _time).Handle(new SeasonAwardsPublished(season, ["MVP"], [1, 2]), [], CancellationToken.None);
 
         await _outbox.Received(1).EnqueueAsync(EventsOutbox.SeasonAwards,
@@ -105,7 +105,7 @@ public class SeasonAwardsPostsTests : SqliteContextFixture
     {
         var season = await AddSeason(isPublic: false);
         season.GiveAward("MVP", [new SeasonAwardWinner("MVP", "Alpha", 1, null)]);
-        season.PublishAwards();
+        season.PublishAwards(Now.AddDays(100));
 
         await new SeasonAwardsDiscordPosts(Context, _outbox, _time).Handle(new SeasonAwardsPublished(season, ["MVP"], [1]), [], CancellationToken.None);
 
@@ -118,7 +118,7 @@ public class SeasonAwardsPostsTests : SqliteContextFixture
         var season = await AddSeason(isPublic: true);
         season.SetUpVoting("MVP", AwardCandidates.Player);
         season.SetUpVoting("Best Team", AwardCandidates.Team);
-        season.OpenVoting(Now.AddDays(2), Now);
+        season.OpenVoting(Now.AddDays(102), Now.AddDays(100));
         var posts = new AwardVotingDiscordPosts(Context, _outbox, _time);
 
         await posts.Handle(new AwardVotingChanged(season, AwardVotingChange.SetUp), [], CancellationToken.None);
@@ -126,9 +126,21 @@ public class SeasonAwardsPostsTests : SqliteContextFixture
         await posts.Handle(new AwardVotingChanged(season, AwardVotingChange.Opened), [], CancellationToken.None);
 
         await _outbox.Received(1).EnqueueAsync(EventsOutbox.AwardVoting,
-            Arg.Is<AwardVotingAnnouncement>(p => p.SeasonId == 12 && p.Awards.SequenceEqual(BothAwards) && p.ClosesAt == Now.AddDays(2)),
+            Arg.Is<AwardVotingAnnouncement>(p => p.SeasonId == 12 && p.Awards.SequenceEqual(BothAwards) && p.ClosesAt == Now.AddDays(102)),
             EventsOutbox.AwardsGroup(12), Arg.Any<CancellationToken>());
         await _outbox.ReceivedWithAnyArgs(1).EnqueueAsync<AwardVotingAnnouncement>(default!, default!, default, default);
+    }
+
+    [Test]
+    public async Task ReopenedVoting_IsQueuedAsOpenAgain()
+    {
+        var season = await AddSeason(isPublic: true);
+        season.SetUpVoting("MVP", AwardCandidates.Player);
+        season.OpenVoting(Now.AddDays(102), Now.AddDays(100));
+
+        await new AwardVotingDiscordPosts(Context, _outbox, _time).Handle(new AwardVotingChanged(season, AwardVotingChange.Reopened), [], CancellationToken.None);
+
+        await _outbox.Received(1).EnqueueAsync(EventsOutbox.AwardVoting, Arg.Is<AwardVotingAnnouncement>(p => p.Reopened), EventsOutbox.AwardsGroup(12), Arg.Any<CancellationToken>());
     }
 
     [Test]
@@ -136,7 +148,7 @@ public class SeasonAwardsPostsTests : SqliteContextFixture
     {
         var season = await AddSeason(isPublic: false);
         season.SetUpVoting("MVP", AwardCandidates.Player);
-        season.OpenVoting(Now.AddDays(2), Now);
+        season.OpenVoting(Now.AddDays(102), Now.AddDays(100));
 
         await new AwardVotingDiscordPosts(Context, _outbox, _time).Handle(new AwardVotingChanged(season, AwardVotingChange.Opened), [], CancellationToken.None);
 

@@ -20,6 +20,8 @@ internal sealed class BeforeStaffSeasonAwardsContext(DbContextOptions<GrifballCo
         modelBuilder.Entity<Season>().Ignore(s => s.AwardVotingOpenedAt);
         modelBuilder.Entity<Season>().Ignore(s => s.AwardVotingClosesAt);
         modelBuilder.Entity<Season>().Ignore(s => s.AwardVotingClosedAt);
+        modelBuilder.Entity<Season>().Ignore(s => s.AwardVotingReopenedAt);
+        modelBuilder.Entity<SeasonAward>().Ignore(a => a.FromVote);
         modelBuilder.Entity<Season>().Ignore(s => s.Ballots);
         modelBuilder.Entity<SeasonAward>().Ignore(a => a.GivenByStaff);
         modelBuilder.Entity<SeasonAward>().Ignore(a => a.IsDraft);

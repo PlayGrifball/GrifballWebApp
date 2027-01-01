@@ -78,6 +78,21 @@ public class SeasonAwardVotingController : ControllerBase
         return NoContent();
     }
 
+    /// <summary>
+    /// Opens closed voting again until a closing time (UTC), keeping the votes. Announced winners must be confirmed: they stay shown until
+    /// the new result is published. Commissioners and sysadmins only.
+    /// </summary>
+    [Authorize(Roles = "Commissioner,Sysadmin")]
+    [AllowAccessToken]
+    [HttpPost("seasons/{seasonID:int}/awards/voting/reopen", Name = "ReopenSeasonAwardVoting")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    public async Task<IActionResult> ReopenSeasonAwardVoting([FromRoute] int seasonID, [FromBody] ReopenAwardVotingRequestDto reopen, CancellationToken ct)
+    {
+        await _voting.ReopenAsync(seasonID, reopen.ClosesAt, reopen.ConfirmAnnounced, ct);
+        return NoContent();
+    }
+
     /// <summary>Closes open voting now and counts it: the winners are drafts, for staff to publish. Commissioners and sysadmins only.</summary>
     [Authorize(Roles = "Commissioner,Sysadmin")]
     [AllowAccessToken]

@@ -75,6 +75,13 @@ export class SeasonAwardsEditComponent {
   readonly archived = computed(() => this.awards().filter(a => !a.givenByStaff));
   /** How many of staff's awards are still drafts. */
   readonly drafts = computed(() => this.given().filter(a => !a.isPublished).length);
+  /** Awards can be published and voted on: the season is over (the API holds the rule; true until the voting has loaded). */
+  readonly seasonOver = computed(() => this.voting()?.isSeasonOver !== false);
+  /** The names with both an announced award and a new result waiting to replace it (a reopened vote). */
+  readonly replacing = computed(() => {
+    const published = new Set(this.given().filter(a => a.isPublished).map(a => a.name.toLowerCase()));
+    return new Set(this.given().filter(a => !a.isPublished && published.has(a.name.toLowerCase())).map(a => a.name.toLowerCase()));
+  });
 
   /** The award being edited by its name (null: a new one), and whether the form is open. */
   readonly editing = signal<string | null>(null);
@@ -89,7 +96,7 @@ export class SeasonAwardsEditComponent {
     effect(() => this.store.find(this.query()));
     // Open voting shows the closing time it has, for staff to move
     effect(() => {
-      const closes = this.voting()?.closesAt;
+      const closes = this.voting()?.stage === 'Open' ? this.voting()?.closesAt : null;
       if (closes && this.closes.pristine)
         this.closes.setValue(fromRequiredApiDate(closes).toFormat("yyyy-LL-dd'T'HH:mm"), { emitEvent: false });
     });
@@ -129,6 +136,16 @@ export class SeasonAwardsEditComponent {
   closeVoting(): void {
     if (window.confirm('Close voting now? The votes are counted now, and voting can\'t be opened again.'))
       this.store.closeVoting();
+  }
+
+  /** Opens the closed vote again until the time given; announced winners are warned of first. */
+  reopenVoting(): void {
+    if (!this.closes.valid)
+      return;
+    const announced = this.voting()?.announcedWinners ?? [];
+    if (announced.length && !window.confirm(`The winners of ${announced.join(', ')} are announced already. They stay shown until you publish the new result, which then replaces them. Reopen the vote?`))
+      return;
+    this.store.reopenVoting(new Date(this.closes.value).toISOString(), announced.length > 0);
   }
 
   /** Counts voting whose time has passed and nobody has counted (the job is paused or failing). */
@@ -209,7 +226,8 @@ export class SeasonAwardsEditComponent {
 
   /** Moves one of staff's awards up or down the list. */
   move(award: StaffSeasonAwardDto, by: -1 | 1): void {
-    const names = this.given().map(a => a.name);
+    // A name once: an announced award and its new result move together
+    const names = [...new Set(this.given().map(a => a.name))];
     this.store.arrange(swap(names, names.indexOf(award.name), names.indexOf(award.name) + by));
   }
 

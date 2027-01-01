@@ -11,6 +11,10 @@
       and the winners become drafts below for you to publish. Nobody sees a count while voting is open, nor who voted for whom.</p>
 
     @if (voting(); as v) {
+      @if (!v.isSeasonOver) {
+        <p role="status">Opening the vote and publishing unlock when the season is over: once its final is decided, or on {{v.seasonEndsAt | date: 'MMM d, y'}}.</p>
+      }
+
       @if (v.awards.length) {
         <ul class="awards-list">
           @for (a of v.awards; track a.name) {
@@ -27,20 +31,22 @@
         <p class="hud-empty">No award is put to the vote yet.</p>
       }
 
+      @if (v.stage === 'NotOpened' || (v.stage === 'Open' && v.isReopened)) {
+        <form class="awards-vote-form" (submit)="setUpVote($event)">
+          <mat-form-field appearance="outline" class="awards-field">
+            <mat-label>Award to vote on</mat-label>
+            <input matInput type="text" [formControl]="voteName" [maxlength]="nameMax" />
+          </mat-form-field>
+          <mat-radio-group class="awards-field" aria-label="Who can win the award" [value]="voteKind()" (change)="setVoteKind($event.value)">
+            <mat-radio-button value="Player">A player wins it</mat-radio-button>
+            <mat-radio-button value="Team">A team wins it</mat-radio-button>
+          </mat-radio-group>
+          <button type="submit" class="hud-btn" [disabled]="busy() || voteName.invalid">Put to the vote</button>
+        </form>
+      }
+
       @switch (v.stage) {
-        @case ('NotOpened') {
-          <form class="awards-vote-form" (submit)="setUpVote($event)">
-            <mat-form-field appearance="outline" class="awards-field">
-              <mat-label>Award to vote on</mat-label>
-              <input matInput type="text" [formControl]="voteName" [maxlength]="nameMax" />
-            </mat-form-field>
-            <mat-radio-group class="awards-field" aria-label="Who can win the award" [value]="voteKind()" (change)="setVoteKind($event.value)">
-              <mat-radio-button value="Player">A player wins it</mat-radio-button>
-              <mat-radio-button value="Team">A team wins it</mat-radio-button>
-            </mat-radio-group>
-            <button type="submit" class="hud-btn" [disabled]="busy() || voteName.invalid">Put to the vote</button>
-          </form>
-        }
+        @case ('NotOpened') {}
         @case ('Open') {
           <p role="status">Voting is open until {{v.closesAt | date: 'MMM d, y, h:mm a'}}.</p>
         }
@@ -64,11 +70,24 @@
           </mat-form-field>
           <div class="hud-actions">
             @if (v.stage === 'NotOpened') {
-              <button type="button" class="hud-btn hud-btn--primary" [disabled]="busy() || closes.invalid || !v.awards.length" (click)="openVoting()">Open voting</button>
+              <button type="button" class="hud-btn hud-btn--primary" [disabled]="busy() || closes.invalid || !v.awards.length || !v.isSeasonOver" (click)="openVoting()">Open voting</button>
             } @else {
               <button type="button" class="hud-btn" [disabled]="busy() || closes.invalid" (click)="changeVotingClose()">Change the closing time</button>
               <button type="button" class="hud-btn" [disabled]="busy()" (click)="closeVoting()">Close voting now</button>
             }
+          </div>
+        </div>
+      }
+
+      @if (v.stage === 'Closed' && v.isSeasonOver) {
+        <p class="hud-muted">Reopening keeps the votes cast: players add or change theirs, you can add a missed award, and the winners are counted again.</p>
+        <div class="awards-vote-form">
+          <mat-form-field appearance="outline" class="awards-field">
+            <mat-label>Reopen until</mat-label>
+            <input matInput type="datetime-local" [formControl]="closes" />
+          </mat-form-field>
+          <div class="hud-actions">
+            <button type="button" class="hud-btn" [disabled]="busy() || closes.invalid" (click)="reopenVoting()">Reopen voting</button>
           </div>
         </div>
       }
@@ -80,7 +99,7 @@
       <h2 id="awards-given" class="hud-kicker">Awards · {{given().length}}</h2>
       <div class="hud-actions">
         <button type="button" class="hud-btn" (click)="newAward()">Add an award</button>
-        <button type="button" class="hud-btn hud-btn--primary" [disabled]="busy() || drafts() === 0" (click)="publish()">Publish {{drafts() === 1 ? 'the draft' : 'all drafts'}}</button>
+        <button type="button" class="hud-btn hud-btn--primary" [disabled]="busy() || drafts() === 0 || !seasonOver()" (click)="publish()">Publish {{drafts() === 1 ? 'the draft' : 'all drafts'}}</button>
       </div>
     </div>
 
@@ -92,11 +111,14 @@
       <p class="hud-empty">No awards given yet. Add one, or start from a suggestion below.</p>
     } @else {
       <ol class="awards-list">
-        @for (award of given(); track award.name; let first = $first; let last = $last) {
+        @for (award of given(); track award.name + award.isPublished; let first = $first; let last = $last) {
           <li class="awards-item">
             <div class="awards-item__head">
               <strong class="awards-item__name">{{award.name}}</strong>
               <span class="awards-pill" [class.awards-pill--draft]="!award.isPublished">{{award.isPublished ? 'Published' : 'Draft'}}</span>
+              @if (replacing().has(award.name.toLowerCase())) {
+                <span class="hud-muted">{{award.isPublished ? 'Shown until the new result is published' : 'New result: replaces the announced one'}}</span>
+              }
             </div>
             <ul class="awards-winners">
               @for (winner of award.winners; track $index) {
@@ -104,15 +126,19 @@
               }
             </ul>
             <div class="hud-actions awards-item__actions">
-              <button type="button" class="hud-btn" [disabled]="busy()" (click)="edit(award)" [attr.aria-label]="'Edit ' + award.name">Edit</button>
-              <button type="button" class="hud-btn" [disabled]="busy() || first" (click)="move(award, -1)" [attr.aria-label]="'Move ' + award.name + ' up'">Up</button>
-              <button type="button" class="hud-btn" [disabled]="busy() || last" (click)="move(award, 1)" [attr.aria-label]="'Move ' + award.name + ' down'">Down</button>
+              @if (!award.isPublished || !replacing().has(award.name.toLowerCase())) {
+                <button type="button" class="hud-btn" [disabled]="busy()" (click)="edit(award)" [attr.aria-label]="'Edit ' + award.name">Edit</button>
+                <button type="button" class="hud-btn" [disabled]="busy() || first" (click)="move(award, -1)" [attr.aria-label]="'Move ' + award.name + ' up'">Up</button>
+                <button type="button" class="hud-btn" [disabled]="busy() || last" (click)="move(award, 1)" [attr.aria-label]="'Move ' + award.name + ' down'">Down</button>
+              }
               @if (award.isPublished) {
                 <button type="button" class="hud-btn" [disabled]="busy()" (click)="withdraw(award)" [attr.aria-label]="'Take ' + award.name + ' back to a draft'">Take back</button>
               } @else {
-                <button type="button" class="hud-btn" [disabled]="busy()" (click)="publish(award)" [attr.aria-label]="'Publish ' + award.name">Publish</button>
+                <button type="button" class="hud-btn" [disabled]="busy() || !seasonOver()" (click)="publish(award)" [attr.aria-label]="'Publish ' + award.name">Publish</button>
               }
-              <button type="button" class="hud-btn" [disabled]="busy()" (click)="remove(award)" [attr.aria-label]="'Remove ' + award.name">Remove</button>
+              @if (!award.isPublished || !replacing().has(award.name.toLowerCase())) {
+                <button type="button" class="hud-btn" [disabled]="busy()" (click)="remove(award)" [attr.aria-label]="'Remove ' + award.name">Remove</button>
+              }
             </div>
           </li>
         }

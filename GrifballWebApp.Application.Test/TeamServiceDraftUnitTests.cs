@@ -129,7 +129,7 @@ internal sealed class TeamServiceDraftUnitTests : ApplicationDbContextTests
         await _service.AddCaptain(new CaptainPlacementDto { SeasonID = SeasonID, PersonID = 1, OrderNumber = 1 }, resortOnly: false);
         var season = await Context.Seasons.Include(s => s.Awards).Include(s => s.Ballots).FirstAsync(s => s.SeasonID == SeasonID);
         season.SetUpVoting("MVP", AwardCandidates.Player);
-        season.OpenVoting(DateTime.UtcNow.AddDays(1), DateTime.UtcNow);
+        season.OpenVoting(DateTime.UtcNow.AddYears(20).AddDays(1), DateTime.UtcNow.AddYears(20));
         await Context.SaveChangesAsync();
 
         var ex = await Assert.ThrowsAsync<TeamServiceException>(() => _service.RemoveCaptain(new RemoveCaptainDto { SeasonID = SeasonID, PersonID = 1 }));
@@ -158,7 +158,7 @@ internal sealed class TeamServiceDraftUnitTests : ApplicationDbContextTests
         var roll = new VotingRoll(new Dictionary<int, VotingPlayer> { [1] = new("alice", team) }, new Dictionary<int, Team> { [team.TeamID] = team });
         var now = DateTime.UtcNow;
         season.SetUpVoting("Best Team", AwardCandidates.Team);
-        season.OpenVoting(now.AddDays(1), now);
+        season.OpenVoting(now.AddYears(20).AddDays(1), now.AddYears(20));
         season.CastVote(1, "Best Team", null, team.TeamID, roll, now);
         // Counted with nobody on the roll: no winner, so no award names the team, but the vote for it stays
         season.CloseVoting(now, new VotingRoll(new Dictionary<int, VotingPlayer>(), roll.Teams));

@@ -126,12 +126,12 @@ public class StaffActionDescriptionsTests
     public void AwardVoting_IsToldByWhatChanged_AndNeverByAVote()
     {
         var season = Winter();
-        var entries = new[] { AwardVotingChange.SetUp, AwardVotingChange.Opened, AwardVotingChange.ClosingChanged, AwardVotingChange.Closed }
+        var entries = new[] { AwardVotingChange.SetUp, AwardVotingChange.Opened, AwardVotingChange.ClosingChanged, AwardVotingChange.Closed, AwardVotingChange.Reopened }
             .Select(change => StaffActionDescriptions.Of(new AwardVotingChanged(season, change))).ToList();
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(entries.Select(e => e.Action), Is.EqualTo(new List<string> { "Award voting set up", "Award voting opened", "Award voting closing time changed", "Award voting closed" }));
+            Assert.That(entries.Select(e => e.Action), Is.EqualTo(new List<string> { "Award voting set up", "Award voting opened", "Award voting closing time changed", "Award voting closed", "Award voting reopened" }));
             Assert.That(entries.Select(e => e.Subject), Is.All.EqualTo("season:12"));
             Assert.That(entries.Select(e => e.Link), Is.All.EqualTo("/season/12"));
         }

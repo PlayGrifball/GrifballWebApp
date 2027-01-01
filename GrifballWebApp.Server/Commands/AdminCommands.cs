@@ -508,6 +508,13 @@ public class AdminCommands : ApplicationCommandModule<ApplicationCommandContext>
             [SlashCommandParameter(Description = SeasonDescription, AutocompleteProviderType = typeof(StaffSeasonAutocomplete))] string? season = null)
             => _handler.Closing(Context.ToDiscordContext(), season, hours);
 
+        [SubSlashCommand("reopen", "Open closed voting again: the votes are kept and counted again")]
+        public Task Reopen(
+            [SlashCommandParameter(Description = "Hours from now until voting closes", MinValue = 1, MaxValue = 24 * 60)] int hours,
+            [SlashCommandParameter(Description = SeasonDescription, AutocompleteProviderType = typeof(StaffSeasonAutocomplete))] string? season = null,
+            [SlashCommandParameter(Description = "True to confirm, when winners of the vote are announced already")] bool confirm = false)
+            => _handler.Reopen(Context.ToDiscordContext(), season, hours, confirm);
+
         [SubSlashCommand("close", "Close open voting now and count it: the winners become drafts")]
         public Task Close(
             [SlashCommandParameter(Description = SeasonDescription, AutocompleteProviderType = typeof(StaffSeasonAutocomplete))] string? season = null,

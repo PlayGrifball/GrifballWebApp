@@ -8,6 +8,11 @@ import { AwardVotingStage } from '../models/award-voting-stage';
  * A season's award voting as staff set it up: its awards, where it is and when it closes. Never a count: nobody sees one while voting is open.
  */
 export interface AwardVotingDto {
+
+  /**
+   * The awards of the vote whose winners are published: reopening asks staff to confirm.
+   */
+  announcedWinners: Array<string>;
   awards: Array<AwardBallotDto>;
 
   /**
@@ -24,7 +29,22 @@ export interface AwardVotingDto {
    * Voting is closed and its votes are counted: the winners are drafts. False while the closing time has passed but nobody has counted yet (staff may).
    */
   isCounted: boolean;
+
+  /**
+   * Staff opened closed voting again: a missed award may be added while it is open.
+   */
+  isReopened: boolean;
+
+  /**
+   * The season's final is decided or its end date has passed: voting can be opened and awards published.
+   */
+  isSeasonOver: boolean;
   openedAt: string | null;
+
+  /**
+   * The season's end date: voting and publishing unlock then, if the final isn't decided before.
+   */
+  seasonEndsAt: string;
 
   /**
    * Where a season's award voting is: not opened, open until staff or the closing time end it, or closed (its results are drafts).
