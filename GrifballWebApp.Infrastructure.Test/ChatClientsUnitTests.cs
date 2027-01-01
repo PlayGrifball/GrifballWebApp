@@ -29,6 +29,7 @@ public class ChatClientsUnitTests
     private static readonly bool[] EveryToolByDefault = [true, true, true, false];
     private static readonly string[] OllamaModels = ["qwen3:4b", "qwen3:8b"];
     private static readonly string[] ThinkByModel = ["true", "false"];
+    private static readonly bool[] ShortByModel = [false, true];
 
     private static IConfiguration Configuration(params (string Key, string? Value)[] values)
         => new ConfigurationBuilder().AddInMemoryCollection(values.Select(v => new KeyValuePair<string, string?>(v.Key, v.Value))).Build();
@@ -317,6 +318,30 @@ public class ChatClientsUnitTests
             Assert.That(models.Select(m => m.Think), Is.EqualTo(ThinkByModel));
             Assert.That(request.GetProperty("think").GetBoolean(), Is.True);
         }
+    }
+
+    [TestCase(null, true)]
+    [TestCase("false", false)]
+    public void Ollamas_AreToldLittle_UnlessSetOtherwise_AndClaudeIsNot(string? configured, bool brief)
+    {
+        var models = ChatModels.From(Configuration((ChatModels.OllamaUrlKey, OllamaUrl), (ChatModels.AnthropicApiKeyKey, "sk-test"),
+            (ChatModels.OllamaShortInstructionsKey, configured)));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(models.Where(m => m.Provider == ChatProvider.Ollama).Select(m => m.ShortInstructions), Is.EqualTo(new[] { brief }));
+            Assert.That(models.Where(m => m.Provider == ChatProvider.Anthropic).Select(m => m.ShortInstructions), Has.All.False);
+        }
+    }
+
+    [Test]
+    public void AListedModelsShortInstructions_WinsOverOllamas()
+    {
+        var models = ChatModels.From(Configuration((ChatModels.OllamaUrlKey, OllamaUrl),
+            ("Chat:Models:0:Id", "a"), ("Chat:Models:0:Provider", "Ollama"), ("Chat:Models:0:Model", "m"), ("Chat:Models:0:ShortInstructions", "false"),
+            ("Chat:Models:1:Id", "b"), ("Chat:Models:1:Provider", "Ollama"), ("Chat:Models:1:Model", "m")));
+
+        Assert.That(models.Select(m => m.ShortInstructions), Is.EqualTo(ShortByModel));
     }
 
     [Test]

@@ -92,6 +92,9 @@ public static class ChatModels
     /// <summary>Whether an Ollama model thinks before it answers: true, false, low, medium or high; unset: the model's own default.</summary>
     public const string OllamaThinkKey = "Ollama:Think";
 
+    /// <summary>False to give Ollama's models the full instructions; unset, they are told little (<see cref="ChatModelOption.ShortInstructions"/>).</summary>
+    public const string OllamaShortInstructionsKey = "Ollama:ShortInstructions";
+
     private static readonly string[] ThinkValues = ["true", "false", "low", "medium", "high"];
     public const string AnthropicApiKeyKey = "Anthropic:ApiKey";
 
@@ -120,7 +123,7 @@ public static class ChatModels
         var anthropic = configuration[AnthropicApiKeyKey] is { Length: > 0 };
         var listed = configuration.GetSection(ModelsKey).Get<List<ChatModelSettings>>() ?? [];
         List<ChatModelOption> models = listed.Count > 0
-            ? listed.Select(s => s.ToModel(configuration[OllamaThinkKey])).ToList()
+            ? listed.Select(s => s.ToModel(configuration[OllamaThinkKey], ShortByDefault(configuration))).ToList()
             : [.. anthropic ? Claude : [], .. ollama ? [OllamaModel(configuration)] : Array.Empty<ChatModelOption>()];
 
         foreach (var model in models)
@@ -149,8 +152,11 @@ public static class ChatModels
     private static ChatModelOption OllamaModel(IConfiguration configuration)
     {
         var model = configuration[OllamaModelKey] is { Length: > 0 } configured ? configured : ChatClients.DefaultOllamaModel;
-        return new ChatModelOption("ollama", model, ChatProvider.Ollama, model) { Think = ParseThink(configuration[OllamaThinkKey], OllamaThinkKey) };
+        return new ChatModelOption("ollama", model, ChatProvider.Ollama, model) { Think = ParseThink(configuration[OllamaThinkKey], OllamaThinkKey), ShortInstructions = ShortByDefault(configuration) };
     }
+
+    /// <summary>Whether an Ollama model is told little unless its own setting says: yes, unless Ollama:ShortInstructions is false.</summary>
+    private static bool ShortByDefault(IConfiguration configuration) => configuration.GetValue<bool?>(OllamaShortInstructionsKey) ?? true;
 
     /// <summary>One of Chat:Models, as configuration binds it.</summary>
     private sealed class ChatModelSettings
@@ -166,8 +172,9 @@ public static class ChatModels
         public bool EveryTool { get; set; }
 
         public string? Think { get; set; }
+        public bool? ShortInstructions { get; set; }
 
-        public ChatModelOption ToModel(string? ollamaThink)
+        public ChatModelOption ToModel(string? ollamaThink, bool ollamaShort)
         {
             if (string.IsNullOrWhiteSpace(Id) || string.IsNullOrWhiteSpace(Model))
                 throw new InvalidOperationException($"Each of {ModelsKey} needs an Id and a Model");
@@ -183,6 +190,7 @@ public static class ChatModels
                 SignedIn = SignedIn,
                 MaxOutputTokens = MaxOutputTokens,
                 EveryTool = EveryTool,
+                ShortInstructions = ShortInstructions ?? (provider == ChatProvider.Ollama && ollamaShort),
                 Think = provider == ChatProvider.Ollama
                     ? ChatModels.ParseThink(string.IsNullOrEmpty(Think) ? ollamaThink : Think, ModelsKey)
                     : string.IsNullOrEmpty(Think) ? null : throw new InvalidOperationException($"{ModelsKey}: {Id} is on {provider}, and Think is Ollama's alone"),
