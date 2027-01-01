@@ -278,7 +278,7 @@ public class SeasonAwardAfterTheSeasonTests
         _season.GiveAward("MVP", [new SeasonAwardWinner("MVP", "Alpha", 1, null)]);
 
         _season.ReopenVoting(Later.AddDays(1), Later);
-        Vote(1, 4, Later);
+        Assert.That(_season.CastVote(1, "MVP", 4, null, _roll, Later), Is.EqualTo(AwardVoteResult.LeftOff));
         _season.CloseVotingIfDue(Later.AddDays(1), _roll);
 
         Assert.That(Awards(), Is.EqualTo(new[] { ("MVP", "Alpha", true) }));
