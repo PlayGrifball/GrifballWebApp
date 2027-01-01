@@ -1,3 +1,5 @@
+using System.Net;
+using System.Text.Json;
 using Anthropic;
 using GrifballWebApp.Application.Chat;
 using GrifballWebApp.Application.Identity;
@@ -5,6 +7,7 @@ using GrifballWebApp.Infrastructure.Chat;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using OllamaSharp;
 
@@ -231,5 +234,86 @@ public class ChatClientsUnitTests
         var clients = services.GetRequiredService<IChatClientFactory>();
 
         Assert.That(clients.Create(clients.Models[0]).GetService<AnthropicSpendLimit>(), Is.Not.Null);
+    }
+
+    /// <summary>What an Ollama client sends for one question, its server faked.</summary>
+    private static async Task<JsonElement> SentToOllama(params (string Key, string? Value)[] settings)
+    {
+        var configuration = Configuration([(ChatModels.OllamaUrlKey, OllamaUrl), .. settings]);
+        var server = new FakeOllama();
+        var httpClients = Substitute.For<IHttpClientFactory>();
+        httpClients.CreateClient(ChatClients.OllamaHttpClient).Returns(_ => new HttpClient(server));
+        var clients = new ChatClients(ChatModels.From(configuration), configuration, httpClients, NullLoggerFactory.Instance);
+
+        await clients.Create(clients.Models[0]).GetResponseAsync("hi");
+
+        return JsonDocument.Parse(server.Sent!).RootElement.Clone();
+    }
+
+    private sealed class FakeOllama : HttpMessageHandler
+    {
+        public string? Sent { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Sent = await request.Content!.ReadAsStringAsync(cancellationToken);
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"model":"m","created_at":"2027-01-01T00:00:00Z","message":{"role":"assistant","content":"hi"},"done":true,"done_reason":"stop"}"""),
+            };
+        }
+    }
+
+    [TestCase("false", "false")]
+    [TestCase("False", "false")]
+    [TestCase("true", "true")]
+    [TestCase("low", "\"low\"")]
+    [TestCase("High", "\"high\"")]
+    public async Task Ollama_IsToldToThinkAsConfigured(string configured, string sent)
+    {
+        var request = await SentToOllama((ChatModels.OllamaThinkKey, configured));
+
+        Assert.That(request.GetProperty("think").GetRawText(), Is.EqualTo(sent));
+    }
+
+    [TestCase(null)]
+    [TestCase("")]
+    public async Task Ollama_WithNoThinkSetting_IsLeftToTheModel(string? configured)
+    {
+        var request = await SentToOllama((ChatModels.OllamaThinkKey, configured));
+
+        Assert.That(request.TryGetProperty("think", out _), Is.False);
+    }
+
+    [Test]
+    public async Task AListedModelsThink_WinsOverOllamas_WhichTheOthersTake()
+    {
+        (string, string?)[] settings =
+        [
+            (ChatModels.OllamaThinkKey, "false"),
+            ("Chat:Models:0:Id", "a"), ("Chat:Models:0:Provider", "Ollama"), ("Chat:Models:0:Model", "m"), ("Chat:Models:0:Think", "true"),
+            ("Chat:Models:1:Id", "b"), ("Chat:Models:1:Provider", "Ollama"), ("Chat:Models:1:Model", "m"),
+        ];
+        var models = ChatModels.From(Configuration([(ChatModels.OllamaUrlKey, OllamaUrl), .. settings]));
+        var request = await SentToOllama(settings);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(models.Select(m => m.Think), Is.EqualTo(new[] { "true", "false" }));
+            Assert.That(request.GetProperty("think").GetBoolean(), Is.True);
+        }
+    }
+
+    [Test]
+    public void ChatModels_RefusesAThinkItDoesntKnow_OrOneOnClaude()
+    {
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(() => ChatModels.From(Configuration((ChatModels.OllamaUrlKey, OllamaUrl), (ChatModels.OllamaThinkKey, "off"))),
+                Throws.InvalidOperationException.With.Message.Contains("Think"));
+            Assert.That(() => ChatModels.From(Configuration((ChatModels.AnthropicApiKeyKey, "sk-test"),
+                    ("Chat:Models:0:Id", "h"), ("Chat:Models:0:Provider", "Anthropic"), ("Chat:Models:0:Model", "m"), ("Chat:Models:0:Think", "true"))),
+                Throws.InvalidOperationException.With.Message.Contains("Think"));
+        }
     }
 }
