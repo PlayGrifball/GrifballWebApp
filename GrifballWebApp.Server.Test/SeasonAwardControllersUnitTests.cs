@@ -53,7 +53,7 @@ public class SeasonAwardControllersUnitTests : SqliteGrifballContextFixture
 
         await Voting().ReopenSeasonAwardVoting(id, new ReopenAwardVotingRequestDto { ClosesAt = DateTime.UtcNow.AddDays(2) }, CancellationToken.None);
 
-        var state = (await Voting().GetSeasonAwardVoting(id, CancellationToken.None)).Value!;
+        var state = await Voting().GetSeasonAwardVoting(id, CancellationToken.None);
         Assert.That((state.Stage, state.IsReopened), Is.EqualTo((AwardVotingStage.Open, true)));
     }
 

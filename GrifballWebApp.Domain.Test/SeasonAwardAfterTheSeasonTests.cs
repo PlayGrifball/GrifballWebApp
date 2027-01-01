@@ -109,6 +109,38 @@ public class SeasonAwardAfterTheSeasonTests
     }
 
     [Test]
+    public void Reopening_IsRefused_ForAFinalUndoneSince_AndForAnImportedSeason()
+    {
+        DecideTheFinal();
+        _season.SetUpVoting("MVP", AwardCandidates.Player);
+        _season.OpenVoting(Now.AddDays(3), Now);
+        _season.CloseVoting(Now.AddDays(1), _roll);
+        _season.RecordChampions(null!, []);
+        var imported = Season.Imported("wb:sheet", "Old", Shared.League.DefaultLeagueID, null, null!, null!, SeasonFormat.LeagueSeason);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(_season.ReopenVoting(Now.AddDays(5), Now.AddDays(2)), Is.EqualTo(AwardVotingResult.SeasonNotOver));
+            Assert.That(imported.ReopenVoting(Now.AddDays(5), Now), Is.EqualTo(AwardVotingResult.Imported));
+        }
+    }
+
+    [Test]
+    public void AnAnnouncedAwardTakenBack_WhileTheVoteIsReopened_IsCountedAgain()
+    {
+        CountedVote();
+        _season.PublishAwards(Later);
+        _season.ReopenVoting(Later.AddDays(1), Later, announcedConfirmed: true);
+        _season.WithdrawAwards(["MVP"]);
+        Vote(1, 4, Later);
+        Vote(2, 4, Later);
+
+        _season.CloseVoting(Later.AddHours(1), _roll);
+
+        Assert.That(Awards(), Is.EqualTo(new[] { ("MVP", "Delta", true) }));
+    }
+
+    [Test]
     public void Reopening_KeepsTheVotes_TakesChanges_AndCountsAgain_ReplacingTheUnpublishedWinners()
     {
         CountedVote();
