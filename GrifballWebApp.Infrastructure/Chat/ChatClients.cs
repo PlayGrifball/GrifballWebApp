@@ -66,7 +66,13 @@ public sealed class ChatClients : IChatClientFactory
             throw new ArgumentException($"{model.Id} is not one of the configured chat models", nameof(model));
         return model.Provider == ChatProvider.Anthropic
             ? new AnthropicSpendLimit(new AnthropicPromptCache(_anthropic.Value.AsIChatClient(model.Model), model.Model), _spendLimitLog)
-            : new OllamaApiClient(_ollama.Value, model.Model);
+            : Ollama(model);
+    }
+
+    private IChatClient Ollama(ChatModelOption model)
+    {
+        var client = new OllamaApiClient(_ollama.Value, model.Model);
+        return model.Think is { } think ? new OllamaThink(client, think) : client;
     }
 }
 
@@ -82,6 +88,11 @@ public static class ChatModels
     public const string ModelsKey = "Chat:Models";
     public const string OllamaUrlKey = "Ollama:Url";
     public const string OllamaModelKey = "Ollama:Model";
+
+    /// <summary>Whether an Ollama model thinks before it answers: true, false, low, medium or high; unset: the model's own default.</summary>
+    public const string OllamaThinkKey = "Ollama:Think";
+
+    private static readonly string[] ThinkValues = ["true", "false", "low", "medium", "high"];
     public const string AnthropicApiKeyKey = "Anthropic:ApiKey";
 
     /// <summary>The most a call to Claude may write, its thinking included: room for a long answer after thinking, at most a few cents.</summary>
@@ -109,7 +120,7 @@ public static class ChatModels
         var anthropic = configuration[AnthropicApiKeyKey] is { Length: > 0 };
         var listed = configuration.GetSection(ModelsKey).Get<List<ChatModelSettings>>() ?? [];
         List<ChatModelOption> models = listed.Count > 0
-            ? listed.Select(s => s.ToModel()).ToList()
+            ? listed.Select(s => s.ToModel(configuration[OllamaThinkKey])).ToList()
             : [.. anthropic ? Claude : [], .. ollama ? [OllamaModel(configuration)] : Array.Empty<ChatModelOption>()];
 
         foreach (var model in models)
@@ -125,10 +136,20 @@ public static class ChatModels
     }
 
     /// <summary>The Ollama model for anyone, named as it is (Ollama:Model, else <see cref="ChatClients.DefaultOllamaModel"/>).</summary>
+    private static string? ParseThink(string? configured, string key)
+    {
+        if (string.IsNullOrEmpty(configured))
+            return null;
+        var think = configured.ToLowerInvariant();
+        return ThinkValues.Contains(think)
+            ? think
+            : throw new InvalidOperationException($"{key}: Think is {string.Join(", ", ThinkValues)}, not {configured}");
+    }
+
     private static ChatModelOption OllamaModel(IConfiguration configuration)
     {
         var model = configuration[OllamaModelKey] is { Length: > 0 } configured ? configured : ChatClients.DefaultOllamaModel;
-        return new ChatModelOption("ollama", model, ChatProvider.Ollama, model);
+        return new ChatModelOption("ollama", model, ChatProvider.Ollama, model) { Think = ParseThink(configuration[OllamaThinkKey], OllamaThinkKey) };
     }
 
     /// <summary>One of Chat:Models, as configuration binds it.</summary>
@@ -144,7 +165,9 @@ public static class ChatModels
         public int? MaxOutputTokens { get; set; }
         public bool EveryTool { get; set; }
 
-        public ChatModelOption ToModel()
+        public string? Think { get; set; }
+
+        public ChatModelOption ToModel(string? ollamaThink)
         {
             if (string.IsNullOrWhiteSpace(Id) || string.IsNullOrWhiteSpace(Model))
                 throw new InvalidOperationException($"Each of {ModelsKey} needs an Id and a Model");
@@ -160,6 +183,9 @@ public static class ChatModels
                 SignedIn = SignedIn,
                 MaxOutputTokens = MaxOutputTokens,
                 EveryTool = EveryTool,
+                Think = provider == ChatProvider.Ollama
+                    ? ChatModels.ParseThink(string.IsNullOrEmpty(Think) ? ollamaThink : Think, ModelsKey)
+                    : string.IsNullOrEmpty(Think) ? null : throw new InvalidOperationException($"{ModelsKey}: {Id} is on {provider}, and Think is Ollama's alone"),
                 Price = Price is null ? null : new(Price.Input, Price.Output, Price.CacheWrite, Price.CacheRead),
             };
         }

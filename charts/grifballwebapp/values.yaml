@@ -550,6 +550,9 @@ ollama:
   # The model both chats use (Ollama:Model), pulled by the chart's server on its first start. llama3.1 (8B,
   # about 5 GB) calls tools well enough for the chat's.
   model: llama3.1:latest
+  # Whether the model thinks before it answers (Ollama:Think): true, false, low, medium or high. Thinking models
+  # (qwen3.5) do by default, which takes far longer to reply. "": not sent, the model's own default.
+  think: ""
   image:
     repository: docker.io/ollama/ollama
     # Pinned by digest; Renovate updates it.

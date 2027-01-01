@@ -50,6 +50,9 @@ public sealed record ChatModelOption(string Id, string Name, ChatProvider Provid
     /// </summary>
     public bool EveryTool { get; init; }
 
+    /// <summary>Whether an Ollama model thinks before it answers ("true", "false", "low", "medium" or "high"); null: its own default.</summary>
+    public string? Think { get; init; }
+
     /// <summary>Anyone with the right roles may use it, whether signed in or not: no roles, or <see cref="SignedIn"/> alone, names.</summary>
     public bool IsOpen => Roles.Count == 0;
 
