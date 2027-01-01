@@ -142,6 +142,32 @@
       }
     </section>
 
+    <!-- Season awards: the archive's, and the ones staff gave once published -->
+    @if (profileStats()?.awards?.length) {
+      <section class="hud-section hud-panel hud-panel--soft" aria-labelledby="awards-heading">
+        <div class="section-header">
+          <span class="hud-kicker">&gt; Season awards</span>
+          <h2 id="awards-heading" class="hud-h2">Awards</h2>
+        </div>
+        <ul class="awards-list">
+          @for (award of profileStats()!.awards; track award.seasonAwardID) {
+            <li class="awards-list__item">
+              <strong class="awards-list__name">{{award.name}}</strong>
+              @if (award.value) {
+                <span class="hud-muted"> · {{award.value}}</span>
+              }
+              <span class="hud-muted"> · </span>
+              <a [routerLink]="['/season', award.season.seasonID]" class="hud-text-link">{{award.season.seasonName}}</a>
+              @if (award.teamID != null && award.teamName) {
+                <span class="hud-muted"> with </span>
+                <a [routerLink]="['/season', award.season.seasonID, 'team', award.teamID]" class="hud-text-link">{{award.teamName}}</a>
+              }
+            </li>
+          }
+        </ul>
+      </section>
+    }
+
     <!-- Multi-Game Career Record -->
     <section class="hud-section hud-panel hud-panel--soft" aria-labelledby="career-heading">
       <div class="section-header">

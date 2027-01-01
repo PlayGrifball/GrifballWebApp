@@ -1,0 +1,248 @@
+<div class="hud-page hud-page--narrow">
+  <div class="hud-page-head">
+    <a class="hud-kicker" [routerLink]="['/seasonEdit', seasonID()]">&gt; Edit season</a>
+    <h1 class="hud-title hud-title--md">Season awards</h1>
+  </div>
+  <p class="hud-lede">Prepare a season's awards as drafts only staff see, then publish them to the season's page and the winners' profiles.</p>
+
+  <section class="hud-panel hud-form-group" aria-labelledby="awards-voting">
+    <h2 id="awards-voting" class="hud-kicker">Voting by the season's players</h2>
+    <p class="hud-muted">The players on the season's rosters, captains too, vote once an award until voting closes. The most votes win, those tied all win,
+      and the winners become drafts below for you to publish. Nobody sees a count while voting is open, nor who voted for whom.</p>
+
+    @if (voting(); as v) {
+      @if (!v.isSeasonOver) {
+        <p role="status">Opening the vote and publishing unlock when the season is over: once its final is decided, or on {{v.seasonEndsAt | date: 'MMM d, y'}}.</p>
+      }
+
+      @if (v.awards.length) {
+        <ul class="awards-list">
+          @for (a of v.awards; track a.name) {
+            <li class="awards-item">
+              <strong class="awards-item__name">{{a.name}}</strong>
+              <span class="hud-muted"> · {{a.candidates === 'Player' ? 'a player wins it' : 'a team wins it'}}</span>
+              @if (v.stage === 'NotOpened') {
+                <button type="button" class="hud-btn" [disabled]="busy()" (click)="removeVote(a.name)" [attr.aria-label]="'Remove ' + a.name + ' from the ballot'">Remove</button>
+              }
+            </li>
+          }
+        </ul>
+      } @else {
+        <p class="hud-empty">No award is put to the vote yet.</p>
+      }
+
+      @if (v.stage === 'NotOpened' || (v.stage === 'Open' && v.isReopened)) {
+        <form class="awards-vote-form" (submit)="setUpVote($event)">
+          <mat-form-field appearance="outline" class="awards-field">
+            <mat-label>Award to vote on</mat-label>
+            <input matInput type="text" [formControl]="voteName" [maxlength]="nameMax" />
+          </mat-form-field>
+          <mat-radio-group class="awards-field" aria-label="Who can win the award" [value]="voteKind()" (change)="setVoteKind($event.value)">
+            <mat-radio-button value="Player">A player wins it</mat-radio-button>
+            <mat-radio-button value="Team">A team wins it</mat-radio-button>
+          </mat-radio-group>
+          <button type="submit" class="hud-btn" [disabled]="busy() || voteName.invalid">Put to the vote</button>
+        </form>
+      }
+
+      @switch (v.stage) {
+        @case ('NotOpened') {}
+        @case ('Open') {
+          <p role="status">Voting is open until {{v.closesAt | date: 'MMM d, y, h:mm a'}}.</p>
+          @if (v.isReopened) {
+            <p class="hud-muted">A reopened vote can't be closed by hand: it ends at its closing time, which must be at least a day away.</p>
+          }
+          @if (v.leftOff.length) {
+            <p class="hud-muted">Left off the ballot: {{v.leftOff.join(', ')}}. Staff gave or changed these by hand, and that choice stands. Remove such an award to put it back on the ballot.</p>
+          }
+        }
+        @default {
+          @if (v.isCounted) {
+            <p role="status">Voting closed {{v.closedAt | date: 'MMM d, y, h:mm a'}}. The winners are below as drafts, for you to publish; an award nobody voted for has none (give it by hand).</p>
+          } @else {
+            <p role="status">Voting's time was up {{v.closedAt | date: 'MMM d, y, h:mm a'}} and its votes are not counted yet.</p>
+            <div class="hud-actions">
+              <button type="button" class="hud-btn hud-btn--primary" [disabled]="busy()" (click)="countVoting()">Count the votes</button>
+            </div>
+          }
+        }
+      }
+
+      @if (v.stage !== 'Closed' && (v.awards.length || v.stage === 'Open')) {
+        <div class="awards-vote-form">
+          <mat-form-field appearance="outline" class="awards-field">
+            <mat-label>{{v.stage === 'Open' ? 'Closes at' : 'Voting closes at'}}</mat-label>
+            <input matInput type="datetime-local" [formControl]="closes" />
+          </mat-form-field>
+          <div class="hud-actions">
+            @if (v.stage === 'NotOpened') {
+              <button type="button" class="hud-btn hud-btn--primary" [disabled]="busy() || closes.invalid || !v.awards.length || !v.isSeasonOver" (click)="openVoting()">Open voting</button>
+            } @else {
+              <button type="button" class="hud-btn" [disabled]="busy() || closes.invalid" (click)="changeVotingClose()">Change the closing time</button>
+              @if (!v.isReopened) {
+                <button type="button" class="hud-btn" [disabled]="busy()" (click)="closeVoting()">Close voting now</button>
+              }
+            }
+          </div>
+        </div>
+      }
+
+      @if (v.stage === 'Closed' && v.isSeasonOver) {
+        <p class="hud-muted">Reopening keeps the votes cast: players add or change theirs, you can add a missed award, and the winners are counted again. The reopened vote ends only at its closing time, at least a day from now.</p>
+        <div class="awards-vote-form">
+          <mat-form-field appearance="outline" class="awards-field">
+            <mat-label>Reopen until</mat-label>
+            <input matInput type="datetime-local" [formControl]="closes" />
+          </mat-form-field>
+          <div class="hud-actions">
+            <button type="button" class="hud-btn" [disabled]="busy() || closes.invalid" (click)="reopenVoting()">Reopen voting</button>
+          </div>
+        </div>
+      }
+    }
+  </section>
+
+  <section class="hud-panel hud-form-group" aria-labelledby="awards-given">
+    <div class="awards-head">
+      <h2 id="awards-given" class="hud-kicker">Awards · {{given().length}}</h2>
+      <div class="hud-actions">
+        <button type="button" class="hud-btn" (click)="newAward()">Add an award</button>
+        <button type="button" class="hud-btn hud-btn--primary" [disabled]="busy() || drafts() === 0 || !seasonOver()" (click)="publish()">Publish {{drafts() === 1 ? 'the draft' : 'all drafts'}}</button>
+      </div>
+    </div>
+
+    @if (firstLoad()) {
+      <app-skeleton label="awards" [count]="3" />
+    } @else if (failed()) {
+      <p class="hud-empty hud-empty--error">The awards could not be loaded.</p>
+    } @else if (given().length === 0) {
+      <p class="hud-empty">No awards given yet. Add one, or start from a suggestion below.</p>
+    } @else {
+      <ol class="awards-list">
+        @for (award of given(); track award.name + award.isPublished; let first = $first; let last = $last) {
+          <li class="awards-item">
+            <div class="awards-item__head">
+              <strong class="awards-item__name">{{award.name}}</strong>
+              <span class="awards-pill" [class.awards-pill--draft]="!award.isPublished">{{award.isPublished ? 'Published' : 'Draft'}}</span>
+              @if (replacing().has(award.name.toLowerCase())) {
+                <span class="hud-muted">{{award.isPublished ? 'Shown until the new result is published' : 'New result: replaces the announced one'}}</span>
+              }
+            </div>
+            <ul class="awards-winners">
+              @for (winner of award.winners; track $index) {
+                <li>{{winner.name}}@if (winner.userID != null && winner.teamName) { <span class="hud-muted">({{winner.teamName}})</span>}@if (winner.value) { <span class="hud-muted"> · {{winner.value}}</span>}</li>
+              }
+            </ul>
+            <div class="hud-actions awards-item__actions">
+              @if (!award.isPublished || !replacing().has(award.name.toLowerCase())) {
+                <button type="button" class="hud-btn" [disabled]="busy()" (click)="edit(award)" [attr.aria-label]="'Edit ' + award.name">Edit</button>
+                <button type="button" class="hud-btn" [disabled]="busy() || first" (click)="move(award, -1)" [attr.aria-label]="'Move ' + award.name + ' up'">Up</button>
+                <button type="button" class="hud-btn" [disabled]="busy() || last" (click)="move(award, 1)" [attr.aria-label]="'Move ' + award.name + ' down'">Down</button>
+              }
+              @if (award.isPublished) {
+                <button type="button" class="hud-btn" [disabled]="busy()" (click)="withdraw(award)" [attr.aria-label]="'Take back ' + award.name + ' to a draft'">Take back</button>
+              } @else {
+                <button type="button" class="hud-btn" [disabled]="busy() || !seasonOver()" (click)="publish(award)" [attr.aria-label]="'Publish ' + award.name">Publish</button>
+              }
+              @if (!award.isPublished || !replacing().has(award.name.toLowerCase())) {
+                <button type="button" class="hud-btn" [disabled]="busy()" (click)="remove(award)" [attr.aria-label]="'Remove ' + award.name">Remove</button>
+              }
+            </div>
+          </li>
+        }
+      </ol>
+    }
+  </section>
+
+  @if (formOpen()) {
+    <form class="hud-panel hud-form-group" (submit)="save($event)" aria-labelledby="award-form-title">
+      <h2 id="award-form-title" class="hud-kicker">{{editing() === null ? 'New award' : 'Change ' + editing()}}</h2>
+      <mat-form-field appearance="outline" class="awards-field">
+        <mat-label>Name</mat-label>
+        <input matInput type="text" [formControl]="name" [maxlength]="nameMax" required />
+      </mat-form-field>
+
+      <h3 class="hud-label">Winners</h3>
+      @if (winners().length === 0) {
+        <p class="hud-muted">Add a player or a team.</p>
+      }
+      <ol class="awards-winner-rows">
+        @for (row of winners(); track $index; let first = $first; let last = $last) {
+          <li class="awards-winner-row">
+            <span class="awards-winner-row__name">{{row.label}}</span>
+            <mat-form-field appearance="outline" class="awards-winner-row__value"><input matInput #valueInput type="text" [value]="row.value" [attr.maxlength]="valueMax" (input)="setValue($index, valueInput.value)" [attr.aria-label]="'Value for ' + row.label" placeholder="Value (optional)" /></mat-form-field>
+            <button type="button" class="hud-btn" [disabled]="first" (click)="moveWinner($index, -1)" [attr.aria-label]="'Move ' + row.label + ' up'">Up</button>
+            <button type="button" class="hud-btn" [disabled]="last" (click)="moveWinner($index, 1)" [attr.aria-label]="'Move ' + row.label + ' down'">Down</button>
+            <button type="button" class="hud-btn" (click)="removeWinner($index)" [attr.aria-label]="'Remove ' + row.label">Remove</button>
+          </li>
+        }
+      </ol>
+
+      <div class="awards-add">
+        <app-search-box [(value)]="query" label="Find a player" />
+        @if (candidates().length) {
+          <ul class="awards-candidates" aria-label="Players found">
+            @for (c of candidates(); track c.userID) {
+              <li><button type="button" class="hud-btn" (click)="addPlayer(c)">{{c.name}}@if (c.years) {<span class="hud-muted"> ({{c.years}})</span>}</button></li>
+            }
+          </ul>
+        }
+        @if (teams().length) {
+          <mat-form-field appearance="outline">
+            <mat-label>Or add a team</mat-label>
+            <mat-select [value]="null" (selectionChange)="addTeam($event.value)" aria-label="Add a team as a winner">
+              @for (t of teams(); track t.teamID) {
+                <mat-option [value]="t.teamID">{{t.teamName}}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+        }
+      </div>
+
+      <div class="hud-actions">
+        <button type="submit" class="hud-btn hud-btn--primary" [disabled]="name.invalid || !canSave()">{{editing() === null ? 'Add award' : 'Save changes'}}</button>
+        <button type="button" class="hud-btn" (click)="cancel()">Cancel</button>
+      </div>
+    </form>
+  }
+
+  @if (suggestions().length) {
+    <section class="hud-panel hud-form-group" aria-labelledby="awards-suggested">
+      <h2 id="awards-suggested" class="hud-kicker">Suggested from the stats</h2>
+      <p class="hud-muted">The season's leaders, under the names past seasons gave these awards. You decide what is given.</p>
+      <ul class="awards-list">
+        @for (s of suggestions(); track s.name) {
+          <li class="awards-item">
+            <strong class="awards-item__name">{{s.name}}</strong>
+            <span class="hud-muted"> {{s.basis}}</span>
+            <ul class="awards-winners">
+              @for (w of s.winners; track $index) {
+                <li>{{w.name}}@if (w.teamName) { <span class="hud-muted">({{w.teamName}})</span>}</li>
+              }
+            </ul>
+            <button type="button" class="hud-btn" (click)="use(s)" [attr.aria-label]="'Start the award ' + s.name + ' from this'">Use</button>
+          </li>
+        }
+      </ul>
+    </section>
+  }
+
+  @if (archived().length) {
+    <section class="hud-panel hud-form-group" aria-labelledby="awards-archive">
+      <h2 id="awards-archive" class="hud-kicker">From the archive · {{archived().length}}</h2>
+      <p class="hud-muted">Only the historical import changes these.</p>
+      <ul class="awards-list">
+        @for (award of archived(); track award.name) {
+          <li class="awards-item">
+            <strong class="awards-item__name">{{award.name}}</strong>
+            <ul class="awards-winners">
+              @for (winner of award.winners; track $index) {
+                <li>{{winner.name}}@if (winner.value) { <span class="hud-muted"> · {{winner.value}}</span>}</li>
+              }
+            </ul>
+          </li>
+        }
+      </ul>
+    </section>
+  }
+</div>

@@ -39,7 +39,9 @@ public static class LiveChanges
         CaptainsLockChanged e => All(T.Draft(e.Season.SeasonID)),
         SeasonCopiedFrom e => All(T.Season(e.Season.SeasonID), T.Teams(e.Season.SeasonID), T.Draft(e.Season.SeasonID), T.Signups(e.Season.SeasonID)),
         SeasonChampionsChanged e => All(T.Seasons, T.Season(e.Season.SeasonID), T.Teams(e.Season.SeasonID)),
-        SeasonAwardsChanged e => All(T.Season(e.Season.SeasonID), T.Teams(e.Season.SeasonID)),
+        SeasonAwardsChanged e => All(T.Season(e.Season.SeasonID), T.Teams(e.Season.SeasonID), T.StaffAwards).Concat(PlayersOf(e.UserIDs)),
+        SeasonAwardsPublished e => All(T.Season(e.Season.SeasonID), T.Teams(e.Season.SeasonID), T.StaffAwards).Concat(PlayersOf(e.UserIDs)),
+        AwardVotingChanged e => All(T.Season(e.Season.SeasonID), T.Teams(e.Season.SeasonID), T.StaffAwards),
         // Its rules: the season's tabs (the rules tab is there once they are published) and the page that shows them
         SeasonRulesChanged e => All(T.Season(e.Rules.SeasonID)),
 
@@ -141,6 +143,10 @@ public static class LiveChanges
     };
 
     private static IEnumerable<LiveChange> All(params string[] topics) => topics.Select(t => new LiveChange(t));
+
+    /// <summary>The profiles of the players whose awards changed.</summary>
+    private static IEnumerable<LiveChange> PlayersOf(IReadOnlyCollection<int>? userIDs)
+        => (userIDs ?? []).Distinct().Select(u => new LiveChange(T.Player(u)));
 
     private static IEnumerable<LiveChange> OfTeam(Team team, IEnumerable<int> userIDs)
         => All(T.Season(team.SeasonID), T.Teams(team.SeasonID), T.Team(team.TeamID), T.Bracket(team.SeasonID), T.Draft(team.SeasonID)).Concat(userIDs.Distinct().Select(u => new LiveChange(T.Player(u))));

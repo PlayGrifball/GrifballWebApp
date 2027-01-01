@@ -176,6 +176,11 @@ public class TeamService
         if (team is null)
             throw new TeamServiceException("Player is not a captain");
 
+        // Voting that is open, or an award that names the team, keeps it; votes already counted go with it
+        if (await TeamRemoval.WhyNotAsync(_context, dto.SeasonID, [team.TeamID], "this team", ct) is { } why)
+            throw new TeamServiceException(why);
+        await TeamRemoval.DropVotesAsync(_context, dto.SeasonID, [team.TeamID], ct);
+
         captainedTeams.Remove(team);
 
         // A bid draft paused with a bid of the team's open: the bid goes with the team

@@ -23,6 +23,7 @@ const LABELS: readonly (readonly [RegExp, Label])[] = [
   [/^\/season\/\d+\/rules$/i, ['A season’s rules', season => `${season} rules`]],
   [/^\/season(\/\d+)?$/i, ['A season', season => season]],
   [/^\/seasonAvailability\/\d+$/i, ['Availability', season => `${season} availability`]],
+  [/^\/seasonAwardsEdit\/\d+$/i, ['Awards', season => `${season} awards`]],
   [/^\/seasonmatch\/\d+$/i, ['A match', match => match]],
   [/^\/reschedule-request\/\d+$/i, ['A reschedule', match => `Rescheduling ${match}`]],
   [/^\/match\/[\w-]+$/i, ['A game', match => `A game of ${match}`]],

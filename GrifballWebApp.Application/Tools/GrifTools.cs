@@ -112,13 +112,13 @@ public static class GrifTools
 {
     /// <summary>The classes of the tools that only read: open to anyone on the site, but staff's (<see cref="StaffTools"/>), each for its roles.</summary>
     public static readonly Type[] ReadOnly =
-        [typeof(SeasonTools), typeof(SeasonRulesTools), typeof(TeamTools), typeof(PlayerTools), typeof(MatchTools), typeof(BrowseTools), typeof(LinkTools), typeof(ImageTools), typeof(ClockTools), typeof(HaloTools), typeof(SlashCommandTools), typeof(ButtonTools), typeof(FormTools), typeof(PersonalTools), typeof(TradeTools), typeof(StaffTools), typeof(BidDraftTools)];
+        [typeof(SeasonTools), typeof(SeasonRulesTools), typeof(TeamTools), typeof(PlayerTools), typeof(MatchTools), typeof(BrowseTools), typeof(LinkTools), typeof(ImageTools), typeof(ClockTools), typeof(HaloTools), typeof(SlashCommandTools), typeof(ButtonTools), typeof(FormTools), typeof(PersonalTools), typeof(TradeTools), typeof(StaffTools), typeof(StaffAwardTools), typeof(AwardVotingReadTools), typeof(BidDraftTools)];
 
     /// <summary>The classes of the tools that queue a pull from Halo (<see cref="ToolEffect.QueuesHaloPull"/>).</summary>
     public static readonly Type[] QueuingHaloPulls = [typeof(HaloPullTools)];
 
     /// <summary>The classes of the tools that change the league's data (<see cref="ToolEffect.ChangesData"/>), each tool for its roles: staff's, and a captain's own.</summary>
-    public static readonly Type[] ChangingData = [typeof(CommissionerTools), typeof(RosterTools), typeof(SysadminTools), typeof(CaptainTools), typeof(BidDraftActionTools)];
+    public static readonly Type[] ChangingData = [typeof(CommissionerTools), typeof(CommissionerAwardTools), typeof(RosterTools), typeof(SysadminTools), typeof(CaptainTools), typeof(BidDraftActionTools)];
 
     /// <summary>The classes of a captain's tools that change data and are the MCP server's alone: a bid is against the clock, so no chat holds one for approval.</summary>
     public static readonly Type[] Captains = [typeof(BidTools)];
@@ -147,11 +147,14 @@ public static class GrifTools
     /// <summary>The name of the tool that reads the caller's own account (their claims, their sign-ins): theirs alone.</summary>
     public const string GetMyAccount = "get_my_account";
 
+    /// <summary>The name of the tool that reads the caller's own choices on the awards they vote on: theirs alone.</summary>
+    public const string GetAwardVoting = "get_award_voting";
+
     /// <summary>The name of the tool that lists a team's trades and who its captain can trade: what a captain's tools (<see cref="CaptainTools"/>) need the IDs of.</summary>
     public const string GetTeamTrades = "get_team_trades";
 
     /// <summary>The tools whose answers are the caller's alone: only in private (<see cref="PrivateChat"/>, <see cref="Every"/>), never in a public list.</summary>
-    public static readonly string[] PrivateOnly = [GetMyAccount];
+    public static readonly string[] PrivateOnly = [GetMyAccount, GetAwardVoting];
 
     /// <summary>
     /// The tools a chat with a small model gets in public (the Discord bot in a channel): the questions people ask most. A model picks
@@ -169,7 +172,7 @@ public static class GrifTools
     /// The classes of the tools kept out of a public chat, each tool for its roles: the ones that read a dashboard, a claim or a job, and every class of the ones
     /// that change data (<see cref="ChangingData"/>), so a new one is never left out of <see cref="PrivateChat"/>.
     /// </summary>
-    public static readonly Type[] Staff = [typeof(StaffTools), .. ChangingData];
+    public static readonly Type[] Staff = [typeof(StaffTools), typeof(StaffAwardTools), .. ChangingData];
 
     /// <summary>
     /// The tools a chat gets in private (the site's, a Discord DM): <see cref="Chat"/>'s, <see cref="PrivateOnly"/>'s, and staff's (<see cref="Staff"/>). Its replies are

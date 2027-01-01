@@ -83,7 +83,10 @@ public partial class PresencePages(SeasonVisibility visibility, IApplicationDbCo
     {
         if (StaffSeasonPages.Contains(season.Groups[2].Value, StringComparer.OrdinalIgnoreCase))
             return PresenceSnapshot.StaffArea;
-        return await Public(Id(season), ct) ? route : PresenceSnapshot.StaffArea;
+        if (!await Public(Id(season), ct))
+            return PresenceSnapshot.StaffArea;
+        // Who is on a ballot isn't for the list to say: they show on the season's page, as everyone else on it
+        return season.Groups[2].Value.Equals("vote", StringComparison.OrdinalIgnoreCase) ? route[..route.LastIndexOf('/')] : route;
     }
 
     /// <summary>No season match for this game at all (a free game): everyone's own route, same as any other page not about a

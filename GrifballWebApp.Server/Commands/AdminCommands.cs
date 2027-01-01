@@ -442,6 +442,86 @@ public class AdminCommands : ApplicationCommandModule<ApplicationCommandContext>
             => _handler.AdjustRating(Context.ToDiscordContext(), player, change, reason);
     }
 
+    [SubSlashCommand("awards", "The awards of a season")]
+    public class Awards : ApplicationCommandModule<ApplicationCommandContext>
+    {
+        private const string AwardDescription = "The award's name";
+        private readonly AwardCommandsHandler _handler;
+
+        public Awards(AwardCommandsHandler handler)
+        {
+            _handler = handler;
+        }
+
+        [SubSlashCommand("list", "The season's awards, drafts too, and what its leaders could be given")]
+        public Task List([SlashCommandParameter(Description = SeasonDescription, AutocompleteProviderType = typeof(StaffSeasonAutocomplete))] string? season = null)
+            => _handler.List(Context.ToDiscordContext(), season);
+
+        [SubSlashCommand("give", "Give an award as a draft only staff see")]
+        public Task Give(
+            [SlashCommandParameter(Description = AwardDescription)] string name,
+            [SlashCommandParameter(Description = "The winners: players' gamertags or teams' names, separated by commas")] string winners,
+            [SlashCommandParameter(Description = SeasonDescription, AutocompleteProviderType = typeof(StaffSeasonAutocomplete))] string? season = null,
+            [SlashCommandParameter(Description = "What it is worth, if anything (a record's value, a place)")] string? value = null)
+            => _handler.Give(Context.ToDiscordContext(), season, name, winners, value);
+
+        [SubSlashCommand("remove", "Take an award staff gave away")]
+        public Task Remove(
+            [SlashCommandParameter(Description = AwardDescription)] string name,
+            [SlashCommandParameter(Description = SeasonDescription, AutocompleteProviderType = typeof(StaffSeasonAutocomplete))] string? season = null)
+            => _handler.Remove(Context.ToDiscordContext(), season, name);
+
+        [SubSlashCommand("publish", "Show drafts on the season's page and the winners' profiles")]
+        public Task Publish(
+            [SlashCommandParameter(Description = "The award (default: every draft)")] string? name = null,
+            [SlashCommandParameter(Description = SeasonDescription, AutocompleteProviderType = typeof(StaffSeasonAutocomplete))] string? season = null)
+            => _handler.Publish(Context.ToDiscordContext(), season, name);
+
+        [SubSlashCommand("withdraw", "Take published awards back to drafts")]
+        public Task Withdraw(
+            [SlashCommandParameter(Description = "The award (default: all of staff's)")] string? name = null,
+            [SlashCommandParameter(Description = SeasonDescription, AutocompleteProviderType = typeof(StaffSeasonAutocomplete))] string? season = null)
+            => _handler.Withdraw(Context.ToDiscordContext(), season, name);
+
+        [SubSlashCommand("vote-add", "Put an award to the players' vote, before voting opens")]
+        public Task VoteAdd(
+            [SlashCommandParameter(Description = AwardDescription)] string name,
+            [SlashCommandParameter(Description = "Who can win it: Player or Team")] string winner,
+            [SlashCommandParameter(Description = SeasonDescription, AutocompleteProviderType = typeof(StaffSeasonAutocomplete))] string? season = null)
+            => _handler.BallotAdd(Context.ToDiscordContext(), season, name, winner);
+
+        [SubSlashCommand("vote-remove", "Take an award off the ballot, before voting opens")]
+        public Task VoteRemove(
+            [SlashCommandParameter(Description = AwardDescription)] string name,
+            [SlashCommandParameter(Description = SeasonDescription, AutocompleteProviderType = typeof(StaffSeasonAutocomplete))] string? season = null)
+            => _handler.BallotRemove(Context.ToDiscordContext(), season, name);
+
+        [SubSlashCommand("open", "Open the players' voting on the awards put to the vote")]
+        public Task Open(
+            [SlashCommandParameter(Description = "Hours until voting closes", MinValue = 1, MaxValue = 24 * 60)] int hours,
+            [SlashCommandParameter(Description = SeasonDescription, AutocompleteProviderType = typeof(StaffSeasonAutocomplete))] string? season = null)
+            => _handler.Open(Context.ToDiscordContext(), season, hours);
+
+        [SubSlashCommand("closing", "Change when open voting closes")]
+        public Task Closing(
+            [SlashCommandParameter(Description = "Hours from now until voting closes", MinValue = 1, MaxValue = 24 * 60)] int hours,
+            [SlashCommandParameter(Description = SeasonDescription, AutocompleteProviderType = typeof(StaffSeasonAutocomplete))] string? season = null)
+            => _handler.Closing(Context.ToDiscordContext(), season, hours);
+
+        [SubSlashCommand("reopen", "Open closed voting again: the votes are kept and counted again")]
+        public Task Reopen(
+            [SlashCommandParameter(Description = "Hours from now until voting closes", MinValue = 24, MaxValue = 24 * 60)] int hours,
+            [SlashCommandParameter(Description = SeasonDescription, AutocompleteProviderType = typeof(StaffSeasonAutocomplete))] string? season = null,
+            [SlashCommandParameter(Description = "True to confirm, when winners of the vote are announced already")] bool confirm = false)
+            => _handler.Reopen(Context.ToDiscordContext(), season, hours, confirm);
+
+        [SubSlashCommand("close", "Close open voting now and count it: the winners become drafts")]
+        public Task Close(
+            [SlashCommandParameter(Description = SeasonDescription, AutocompleteProviderType = typeof(StaffSeasonAutocomplete))] string? season = null,
+            [SlashCommandParameter(Description = "True to confirm: the votes are counted now (the vote can be reopened later)")] bool confirm = false)
+            => _handler.Close(Context.ToDiscordContext(), season, confirm);
+    }
+
     [SubSlashCommand("lowpriority", "Late League low priority")]
     public class LowPriority : ApplicationCommandModule<ApplicationCommandContext>
     {

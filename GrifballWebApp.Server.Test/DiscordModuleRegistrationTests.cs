@@ -145,6 +145,42 @@ public class DiscordModuleRegistrationTests
 
         Assert.That(commands, Is.EqualTo(new[]
         {
+            "/admin awards close \"Close open voting now and count it: the winners become drafts\" permissions: default, preconditions: 0"
+                + " [season: String = null \"The season (default: the current one)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]"
+                + " [confirm: Boolean = False \"True to confirm: the votes are counted now (the vote can be reopened later)\" autocomplete: none, preconditions: 0]",
+            "/admin awards closing \"Change when open voting closes\" permissions: default, preconditions: 0"
+                + " [hours: Int32 \"Hours from now until voting closes\" autocomplete: none, preconditions: 0]"
+                + " [season: String = null \"The season (default: the current one)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
+            "/admin awards give \"Give an award as a draft only staff see\" permissions: default, preconditions: 0"
+                + " [name: String \"The award's name\" autocomplete: none, preconditions: 0]"
+                + " [winners: String \"The winners: players' gamertags or teams' names, separated by commas\" autocomplete: none, preconditions: 0]"
+                + " [season: String = null \"The season (default: the current one)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]"
+                + " [value: String = null \"What it is worth, if anything (a record's value, a place)\" autocomplete: none, preconditions: 0]",
+            "/admin awards list \"The season's awards, drafts too, and what its leaders could be given\" permissions: default, preconditions: 0"
+                + " [season: String = null \"The season (default: the current one)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
+            "/admin awards open \"Open the players' voting on the awards put to the vote\" permissions: default, preconditions: 0"
+                + " [hours: Int32 \"Hours until voting closes\" autocomplete: none, preconditions: 0]"
+                + " [season: String = null \"The season (default: the current one)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
+            "/admin awards publish \"Show drafts on the season's page and the winners' profiles\" permissions: default, preconditions: 0"
+                + " [name: String = null \"The award (default: every draft)\" autocomplete: none, preconditions: 0]"
+                + " [season: String = null \"The season (default: the current one)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
+            "/admin awards remove \"Take an award staff gave away\" permissions: default, preconditions: 0"
+                + " [name: String \"The award's name\" autocomplete: none, preconditions: 0]"
+                + " [season: String = null \"The season (default: the current one)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
+            "/admin awards reopen \"Open closed voting again: the votes are kept and counted again\" permissions: default, preconditions: 0"
+                + " [hours: Int32 \"Hours from now until voting closes\" autocomplete: none, preconditions: 0]"
+                + " [season: String = null \"The season (default: the current one)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]"
+                + " [confirm: Boolean = False \"True to confirm, when winners of the vote are announced already\" autocomplete: none, preconditions: 0]",
+            "/admin awards vote-add \"Put an award to the players' vote, before voting opens\" permissions: default, preconditions: 0"
+                + " [name: String \"The award's name\" autocomplete: none, preconditions: 0]"
+                + " [winner: String \"Who can win it: Player or Team\" autocomplete: none, preconditions: 0]"
+                + " [season: String = null \"The season (default: the current one)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
+            "/admin awards vote-remove \"Take an award off the ballot, before voting opens\" permissions: default, preconditions: 0"
+                + " [name: String \"The award's name\" autocomplete: none, preconditions: 0]"
+                + " [season: String = null \"The season (default: the current one)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
+            "/admin awards withdraw \"Take published awards back to drafts\" permissions: default, preconditions: 0"
+                + " [name: String = null \"The award (default: all of staff's)\" autocomplete: none, preconditions: 0]"
+                + " [season: String = null \"The season (default: the current one)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
             "/admin bracket create \"Make the season's bracket (refused once any of it is played)\" permissions: default, preconditions: 0"
                 + " [season: String \"The season (its matches not played yet are replaced)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]"
                 + " [participants: Int32 \"Teams in the bracket\" autocomplete: none, preconditions: 0]"
@@ -407,6 +443,12 @@ public class DiscordModuleRegistrationTests
             "/voice leave \"The bot leaves its voice channel\" permissions: default, preconditions: 0",
             "/voice optin \"Let the bot hear you in voice channels\" permissions: default, preconditions: 0",
             "/voice optout \"Stop the bot hearing you in voice channels\" permissions: default, preconditions: 0",
+            "/vote cast \"Vote on an award, or change your vote (one vote an award, until voting closes)\" permissions: default, preconditions: 0"
+                + " [award: String \"The award, as /vote show lists it\" autocomplete: none, preconditions: 0]"
+                + " [candidate: String \"The player (a gamertag) or the team you choose\" autocomplete: AwardCandidateAutocomplete, preconditions: 0]"
+                + " [season: String = null \"The season (default: the current one)\" autocomplete: SeasonAutocomplete, preconditions: 0]",
+            "/vote show \"The awards open to your vote, and who you chose\" permissions: default, preconditions: 0"
+                + " [season: String = null \"The season (default: the current one)\" autocomplete: SeasonAutocomplete, preconditions: 0]",
         }));
     }
 }

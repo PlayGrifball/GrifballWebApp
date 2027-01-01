@@ -96,6 +96,7 @@ public class StaffActionDescriptionsTests
             StaffActionDescriptions.Of(new SeasonAnnounced(announced)),
             StaffActionDescriptions.Of(new SeasonScheduled(scheduled)),
             StaffActionDescriptions.Of(new SeasonAwardsChanged(season)),
+            StaffActionDescriptions.Of(new SeasonAwardsPublished(season, ["MVP", "Best Duo"], [])),
             StaffActionDescriptions.Of(new SeasonChampionsChanged(season)),
             StaffActionDescriptions.Of(new SeasonTimeslotsChanged(season)),
             StaffActionDescriptions.Of(new CaptainsLockChanged(locked)),
@@ -107,7 +108,7 @@ public class StaffActionDescriptionsTests
         {
             Assert.That(entries.Select(e => e.Action), Is.EqualTo(new List<string>
             {
-                "Season created", "Season edited", "Season announced", "Season announced", "Season scheduled", "Season awards changed",
+                "Season created", "Season edited", "Season announced", "Season announced", "Season scheduled", "Season awards changed", "Season awards published",
                 "Season champions changed", "Season timeslots changed", "Captains lock changed", "Captains lock changed", "Season copied from",
             }));
             Assert.That(entries.Select(e => e.Link), Is.All.EqualTo("/season/12"));
@@ -116,8 +117,23 @@ public class StaffActionDescriptionsTests
             Assert.That(entries[2].Summary, Is.EqualTo("Winter: not public"));
             Assert.That(entries[3].Summary, Is.EqualTo("Winter: public from 2026-12-02 18:30 UTC"));
             Assert.That(entries[4].Summary, Does.StartWith("Winter: ").And.Contain("2026-12-02 18:30 UTC to 2027-01-01 18:30 UTC"));
-            Assert.That(entries[8].Summary, Is.EqualTo("Winter: captains locked"));
-            Assert.That(entries[9].Summary, Is.EqualTo("Winter: captains unlocked"));
+            Assert.That(entries[9].Summary, Is.EqualTo("Winter: captains locked"));
+            Assert.That(entries[10].Summary, Is.EqualTo("Winter: captains unlocked"));
+        }
+    }
+
+    [Test]
+    public void AwardVoting_IsToldByWhatChanged_AndNeverByAVote()
+    {
+        var season = Winter();
+        var entries = new[] { AwardVotingChange.SetUp, AwardVotingChange.Opened, AwardVotingChange.ClosingChanged, AwardVotingChange.Closed, AwardVotingChange.Reopened }
+            .Select(change => StaffActionDescriptions.Of(new AwardVotingChanged(season, change))).ToList();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(entries.Select(e => e.Action), Is.EqualTo(new List<string> { "Award voting set up", "Award voting opened", "Award voting closing time changed", "Award voting closed", "Award voting reopened" }));
+            Assert.That(entries.Select(e => e.Subject), Is.All.EqualTo("season:12"));
+            Assert.That(entries.Select(e => e.Link), Is.All.EqualTo("/season/12"));
         }
     }
 

@@ -133,9 +133,16 @@
       </div>
       <app-standings-race [seasonID]="shownSeasonID()" />
       }
+      @if (summary()?.awardVotingOpen) {
+        <p class="hud-panel season-voting" role="status">
+          Voting on this season's awards is open until {{votingCloses()}}.
+          <a class="hud-text-link" [routerLink]="['/season', shownSeasonID(), 'vote']">Vote on the awards</a>
+        </p>
+      }
       @if (summary()?.awards?.length) {
         <app-season-awards [awards]="summary()!.awards" [seasonID]="shownSeasonID()" />
       }
+      <app-season-draft-awards [seasonID]="shownSeasonID()" />
       @if (summary()?.playerStatCount) {
         <section #seasonPlayersSection class="hud-section" aria-labelledby="season-players">
           <h2 id="season-players" class="hud-h2">Player stats</h2>

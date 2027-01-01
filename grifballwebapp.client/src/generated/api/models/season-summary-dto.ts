@@ -14,6 +14,16 @@ import { SeasonSourceLink } from '../models/season-source-link';
 export interface SeasonSummaryDto {
 
   /**
+   * When open voting closes; null when it isn't open.
+   */
+  awardVotingClosesAt: string | null;
+
+  /**
+   * The season's players are voting on awards now (#885): the page links to the ballot.
+   */
+  awardVotingOpen: boolean;
+
+  /**
    * The season's awards (its MVP, named awards, records), in its source's order.
    */
   awards: Array<SeasonAwardDto>;

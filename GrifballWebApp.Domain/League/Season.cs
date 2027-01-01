@@ -13,7 +13,7 @@ namespace GrifballWebApp.Domain.League;
 /// fields: only its own methods, and EF (which uses the private setters).
 /// </summary>
 [AggregateRoot]
-public class Season : AuditableEntity
+public partial class Season : AuditableEntity
 {
     /// <summary>The tier of a season's title when the season has no division: the app's seasons are one open tier.</summary>
     public const string DefaultChampionTier = "Open";
@@ -535,26 +535,23 @@ public class Season : AuditableEntity
     /// winner listed twice for one award counts once), what each is worth, who won it (a player, a team, or a player of a
     /// team) and its place in the list. The awards it no longer gives go; only what changed is written. Refused (thrown)
     /// for a season of the app's, an award without a name or a winner, a winner who is neither a player nor a team, and a
-    /// team of another season.
+    /// team of another season. The awards staff gave by hand (<see cref="GiveAward"/>) are left as they are: never changed or
+    /// removed, and an archive's winner of the same award as one of theirs is left out.
     /// </summary>
     public AwardChanges RecordArchivedAwards(IReadOnlyList<SeasonAwardWinner> winners)
     {
         RequireImported();
         foreach (var winner in winners)
-        {
-            ArgumentException.ThrowIfNullOrWhiteSpace(winner.Name, nameof(winners));
-            ArgumentException.ThrowIfNullOrWhiteSpace(winner.WinnerName, nameof(winners));
-            if (winner.UserID is null && winner.Team is null)
-                throw new ArgumentException($"The award {winner.Name} of {winner.WinnerName} has neither a player nor a team", nameof(winners));
-            if (winner.Team is not null && winner.Team.SeasonID != SeasonID)
-                throw new ArgumentException($"Team {winner.Team.TeamID} is not a team of season {SeasonID}", nameof(winners));
-        }
+            RequireArchivedWinner(winner);
 
         int inserted = 0, updated = 0, position = 0;
         var kept = new HashSet<SeasonAward>(ReferenceEqualityComparer.Instance);
         foreach (var winner in winners)
         {
             var award = _awards.FirstOrDefault(a => a.IsFor(winner.Name, winner.WinnerName));
+            // One staff gave by hand is staff's: the import neither changes nor lists it again
+            if (award is { GivenByStaff: true })
+                continue;
             if (award is not null && kept.Contains(award))
                 continue;
             position++;
@@ -572,15 +569,26 @@ public class Season : AuditableEntity
             }
             kept.Add(award);
         }
-        var removed = _awards.RemoveWhere(a => !kept.Contains(a));
+        var removed = _awards.RemoveWhere(a => !a.GivenByStaff && !kept.Contains(a));
         if (inserted + updated + removed > 0)
             Raise(new SeasonAwardsChanged(this));
         return new AwardChanges(inserted, updated, removed);
     }
 
+    private void RequireArchivedWinner(SeasonAwardWinner winner)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(winner.Name, nameof(winner));
+        ArgumentException.ThrowIfNullOrWhiteSpace(winner.WinnerName, nameof(winner));
+        if (winner.UserID is null && winner.Team is null)
+            throw new ArgumentException($"The award {winner.Name} of {winner.WinnerName} has neither a player nor a team", nameof(winner));
+        if (winner.Team is not null && winner.Team.SeasonID != SeasonID)
+            throw new ArgumentException($"Team {winner.Team.TeamID} is not a team of season {SeasonID}", nameof(winner));
+    }
+
     /// <summary>The import removes the imported season's teams <paramref name="teamIDs"/>: a team's own award goes with it (as a
     /// title does), and a player's award that names it keeps its player, without the team (as a stat row does). Returns how
-    /// many went. Only an imported season (throws otherwise).</summary>
+    /// many went. Only an imported season (throws otherwise). An award staff gave keeps its player the same way; one that is only a
+    /// team's can't outlive it.</summary>
     public int RemoveArchivedAwardsOf(IReadOnlyCollection<int> teamIDs)
     {
         RequireImported();
@@ -599,8 +607,273 @@ public class Season : AuditableEntity
         foreach (var award in awards)
             award.ReassignUser(toUserID);
         if (awards.Count > 0)
-            Raise(new SeasonAwardsChanged(this));
+            Raise(new SeasonAwardsChanged(this, [fromUserID, toUserID]));
         return awards.Count;
+    }
+
+    // What staff give by hand: a name, its winners (a player, a team, or a player of a team), an optional value each, in the
+    // order staff set. Prepared as drafts, which staff alone see, and published when staff say so.
+
+    /// <summary>Staff give the season an award <paramref name="name"/> for <paramref name="winners"/> (each with the name to list
+    /// them by, a player, a team or both, and a value): last in the list, a draft until <see cref="PublishAwards"/>. Refused, nothing
+    /// changed, for a name the season has already (the archive's too), no name or winner, a winner that is neither a player nor
+    /// a team or listed twice, and a team of another season.</summary>
+    public SeasonAwardResult GiveAward(string name, IReadOnlyList<SeasonAwardWinner> winners)
+    {
+        if (CheckAward(name, winners) is var refused and not SeasonAwardResult.Done)
+            return refused;
+        // An award the players vote on is given by the count, until voting is over
+        if (_awards.Any(a => a.IsNamed(name)) || (AwardVotingClosedAt is null && _ballots.Any(b => b.IsNamed(name))))
+            return SeasonAwardResult.NameTaken;
+
+        GiveAwardAsDraft(name, winners);
+        return SeasonAwardResult.Done;
+    }
+
+    /// <summary>A draft of an award, last in the list (checked by the caller).</summary>
+    private void GiveAwardAsDraft(string name, IReadOnlyList<SeasonAwardWinner> winners, bool fromVote = false)
+    {
+        var blocks = HandBlocks();
+        var rows = winners.Select(w => NewRow(name, w, isDraft: true)).ToList();
+        foreach (var row in rows)
+            row.CountedBy(fromVote);
+        blocks.Add(rows);
+        Renumber(blocks);
+        Raise(new SeasonAwardsChanged(this));
+    }
+
+    /// <summary>Staff change the award <paramref name="currentName"/> they gave: its name and its winners as listed (a winner kept
+    /// keeps its row, one left out goes, a new one is added), in their order; it stays as published as it was. Refused, nothing
+    /// changed, as <see cref="GiveAward"/> is, for another name the season has already, and for an award staff didn't give.</summary>
+    public SeasonAwardResult ChangeAward(string currentName, string name, IReadOnlyList<SeasonAwardWinner> winners)
+    {
+        var blocks = HandBlocks();
+        var block = Block(blocks, currentName);
+        if (block is null)
+            return SeasonAwardResult.NoSuchAward;
+        if (CheckAward(name, winners) is var refused and not SeasonAwardResult.Done)
+            return refused;
+        if (NameTakenFor(block, name))
+            return SeasonAwardResult.NameTaken;
+
+        var published = !block[0].IsDraft;
+        var renamed = !block[0].IsNamed(name);
+        var users = PublishedUsersOf(block).ToList();
+        var left = block.ToList();
+        var rows = new List<SeasonAward>();
+        var edited = false;
+        foreach (var winner in winners)
+        {
+            var row = left.Find(r => r.IsFor(r.Name, winner.WinnerName));
+            if (row is null)
+            {
+                row = NewRow(name, winner, isDraft: !published);
+            }
+            else
+            {
+                left.Remove(row);
+                row.Rename(name);
+                edited |= row.WonBy(winner.UserID, winner.Team?.TeamID, winner.Value, row.Position);
+            }
+            rows.Add(row);
+        }
+        // An award staff changed (its name, its winners or their values) is theirs: a reopened vote leaves it off
+        if (renamed || edited || !SameRows(block, rows))
+            rows.ForEach(r => r.CountedBy(false));
+        foreach (var gone in left)
+            _awards.Remove(gone);
+        blocks[blocks.IndexOf(block)] = rows;
+        if (renamed)
+            users.AddRange(RenameOnBallot(currentName, name));
+        Renumber(blocks);
+        // Always said: what changed is written (an unchanged row writes nothing), and a page showing it reads it again
+        Raise(new SeasonAwardsChanged(this, [.. users.Concat(PublishedUsersOf(rows)).Distinct()]));
+        return SeasonAwardResult.Done;
+    }
+
+    /// <summary>
+    /// An award on the ballot keeps its entry under its new name, so a reopened vote still leaves it off (<see cref="IsLeftOff"/>). The announced
+    /// award a new result waits beside is the same award, and takes the name too, so publishing still replaces it. Returns the players of those.
+    /// </summary>
+    private List<int> RenameOnBallot(string currentName, string name)
+    {
+        var ballot = _ballots.FirstOrDefault(b => b.IsNamed(currentName));
+        if (ballot is null)
+            return [];
+        var announced = _awards.Where(a => a.GivenByStaff && a.IsNamed(currentName)).ToList();
+        foreach (var row in announced)
+        {
+            row.Rename(name);
+            row.CountedBy(false);
+        }
+        ballot.Rename(name);
+        return PublishedUsersOf(announced);
+    }
+
+    /// <summary>The award of <paramref name="block"/> can't be called <paramref name="name"/>: another award is, or one on the ballot while voting isn't closed.
+    /// The announced award and the new result waiting to replace it share a name, and don't clash.</summary>
+    private bool NameTakenFor(List<SeasonAward> block, string name)
+    {
+        var keepsName = block[0].IsNamed(name);
+        var takenByAnother = _awards.Any(a => a.IsNamed(name) && !block.Contains(a) && !(keepsName && a.IsDraft != block[0].IsDraft));
+        // Renamed, an award of the ballot takes its entry with it: never onto another entry's name
+        var ontoAnotherEntry = !keepsName && _ballots.Any(b => b.IsNamed(block[0].Name)) && _ballots.Any(b => b.IsNamed(name));
+        return takenByAnother || ontoAnotherEntry || (AwardVotingClosedAt is null && _ballots.Any(b => b.IsNamed(name) && !IsLeftOff(b)));
+    }
+
+    /// <summary>The same winners as before: every row kept, none added.</summary>
+    private static bool SameRows(List<SeasonAward> before, List<SeasonAward> after) => before.Count == after.Count && after.TrueForAll(before.Contains);
+
+    /// <summary>Staff take the award <paramref name="name"/> they gave away, with all its winners; the others close up.</summary>
+    public SeasonAwardResult RemoveAward(string name)
+    {
+        var blocks = HandBlocks();
+        var block = Block(blocks, name);
+        if (block is null)
+            return SeasonAwardResult.NoSuchAward;
+        foreach (var row in block)
+            _awards.Remove(row);
+        blocks.Remove(block);
+        Renumber(blocks);
+        Raise(new SeasonAwardsChanged(this, PublishedUsersOf(block)));
+        return SeasonAwardResult.Done;
+    }
+
+    /// <summary>Staff set the order of the awards they gave: those named first, in that order, the rest after them as they were.
+    /// An award staff didn't give is refused (nothing changes). Raises nothing when the order is the same.</summary>
+    public SeasonAwardResult ArrangeAwards(IReadOnlyList<string> names)
+    {
+        var blocks = HandBlocks();
+        var ordered = new List<List<SeasonAward>>();
+        foreach (var name in names)
+        {
+            var named = blocks.Where(b => b[0].IsNamed(name)).ToList();
+            if (named.Count == 0)
+                return SeasonAwardResult.NoSuchAward;
+            ordered.AddRange(named.Where(b => !ordered.Contains(b)));
+        }
+        ordered.AddRange(blocks.Where(b => !ordered.Contains(b)));
+        if (Renumber(ordered))
+            Raise(new SeasonAwardsChanged(this, PublishedUsersOf(ordered.SelectMany(b => b))));
+        return SeasonAwardResult.Done;
+    }
+
+    /// <summary>
+    /// Staff publish the drafts among the awards they gave: those named, or all of them when none are (<paramref name="names"/> null
+    /// or empty). They show on the season's page and on their players' profiles from now on; a new result of a reopened vote takes the place
+    /// of the one announced. Returns the names it published, none for awards already published (an unknown name is skipped), or null,
+    /// nothing changed, while the season is not over at <paramref name="now"/> (<see cref="IsOverAt"/>).
+    /// </summary>
+    public IReadOnlyList<string> PublishAwards(DateTime now, IReadOnlyCollection<string> names = null)
+    {
+        if (!IsOverAt(now))
+            return null;
+        var blocks = HandBlocks();
+        var drafts = blocks.Where(b => b[0].IsDraft && Named(b, names)).ToList();
+        if (drafts.Count == 0)
+            return [];
+        var users = UsersOf(drafts.SelectMany(b => b));
+        foreach (var draft in drafts)
+        {
+            var replaced = blocks.Find(b => !b[0].IsDraft && b[0].IsNamed(draft[0].Name));
+            if (replaced is not null)
+            {
+                users.AddRange(UsersOf(replaced));
+                foreach (var row in replaced)
+                    _awards.Remove(row);
+                // It takes the announced award's place in the list
+                blocks.Remove(draft);
+                blocks[blocks.IndexOf(replaced)] = draft;
+            }
+            foreach (var row in draft)
+                row.Publish(true);
+        }
+        Renumber(blocks);
+        var published = drafts.Select(b => b[0].Name).ToList();
+        Raise(new SeasonAwardsPublished(this, published, [.. users.Distinct()]));
+        return published;
+    }
+
+    /// <summary>Staff take published awards of those they gave back to drafts, those named (all when none are): staff alone see them
+    /// again. One a new result waits to replace goes, leaving the new one. Returns the names it took back.</summary>
+    public IReadOnlyList<string> WithdrawAwards(IReadOnlyCollection<string> names = null)
+    {
+        var blocks = HandBlocks();
+        var shown = blocks.Where(b => !b[0].IsDraft && Named(b, names)).ToList();
+        var users = UsersOf(shown.SelectMany(b => b));
+        foreach (var block in shown)
+        {
+            if (blocks.Exists(b => b[0].IsDraft && b[0].IsNamed(block[0].Name)))
+            {
+                foreach (var row in block)
+                    _awards.Remove(row);
+            }
+            else
+            {
+                foreach (var row in block)
+                    row.Publish(false);
+            }
+        }
+        if (shown.Count > 0)
+            Raise(new SeasonAwardsChanged(this, users));
+        return [.. shown.Select(b => b[0].Name)];
+    }
+
+    private static bool Named(List<SeasonAward> block, IReadOnlyCollection<string> names)
+        => names is null or { Count: 0 } || names.Any(block[0].IsNamed);
+
+    private static List<int> UsersOf(IEnumerable<SeasonAward> rows) => [.. rows.Where(r => r.UserID is not null).Select(r => r.UserID!.Value).Distinct()];
+
+    /// <summary>The players of the published rows: only a published award is on a profile, so only theirs are told to the live topics (a draft is staff's, and the topics of players are public).</summary>
+    private static List<int> PublishedUsersOf(IEnumerable<SeasonAward> rows) => UsersOf(rows.Where(r => !r.IsDraft));
+
+    /// <summary>The awards staff gave, an award each (its winners in their order), in the order they are listed.</summary>
+    private List<List<SeasonAward>> HandBlocks()
+        => [.. _awards.Where(a => a.GivenByStaff)
+            // A reopened vote's new result waits as a draft beside the announced award of the same name
+            .GroupBy(a => (Name: a.Name.ToUpperInvariant(), a.IsDraft))
+            .Select(g => g.OrderBy(a => a.Position).ThenBy(a => a.SeasonAwardID).ToList())
+            .OrderBy(b => b[0].Position).ThenBy(b => b[0].SeasonAwardID)];
+
+    /// <summary>The award of that name: its waiting new result when it has one.</summary>
+    private static List<SeasonAward> Block(List<List<SeasonAward>> blocks, string name)
+        => blocks.Find(b => b[0].IsDraft && b[0].IsNamed(name)) ?? blocks.Find(b => b[0].IsNamed(name));
+
+    private SeasonAward NewRow(string name, SeasonAwardWinner winner, bool isDraft)
+    {
+        var row = SeasonAward.GivenByStaffOf(this, name, winner.WinnerName);
+        row.Publish(!isDraft);
+        _awards.Add(row);
+        row.WonBy(winner.UserID, winner.Team?.TeamID, winner.Value, 0);
+        return row;
+    }
+
+    /// <summary>Lists the awards' rows from 1 in the order given; true when a row's place changed.</summary>
+    private static bool Renumber(IEnumerable<IReadOnlyList<SeasonAward>> blocks)
+    {
+        var changed = false;
+        var position = 0;
+        foreach (var row in blocks.SelectMany(b => b))
+            changed |= row.MoveTo(++position);
+        return changed;
+    }
+
+    private SeasonAwardResult CheckAward(string name, IReadOnlyList<SeasonAwardWinner> winners)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+            return SeasonAwardResult.NameNeeded;
+        if (winners is null || winners.Count == 0)
+            return SeasonAwardResult.WinnersNeeded;
+        foreach (var winner in winners)
+        {
+            if (string.IsNullOrWhiteSpace(winner.WinnerName) || (winner.UserID is null && winner.Team is null))
+                return SeasonAwardResult.WinnerUnknown;
+            if (winner.Team is not null && winner.Team.SeasonID != SeasonID)
+                return SeasonAwardResult.TeamOfAnotherSeason;
+        }
+        return winners.Select(w => SeasonAward.Cut(w.WinnerName, SeasonAward.WinnerNameMaxLength)).Distinct(StringComparer.OrdinalIgnoreCase).Count() == winners.Count
+            ? SeasonAwardResult.Done
+            : SeasonAwardResult.DuplicateWinner;
     }
 
     /// <summary>
@@ -711,6 +984,15 @@ public class Season : AuditableEntity
 
     /// <summary>Over at <paramref name="now"/> (<see cref="EndedAt"/> for queries).</summary>
     public bool HasEndedAt(DateTime now) => PhaseAt(now) is SeasonPhase.Ended;
+
+    /// <summary>
+    /// The whole season is over at <paramref name="now"/>: its final is decided (it has champions) or its end date has passed. Awards come after
+    /// it: voting opens, and an award is published, only then. The season's titles must be loaded (SeasonQueries.WithChampionships).
+    /// </summary>
+    public bool IsOverAt(DateTime now) => HasEndedAt(now) || _playerChampionships.Count > 0;
+
+    /// <summary>The seasons over at <paramref name="now"/> (<see cref="IsOverAt"/> for queries).</summary>
+    public static Expression<Func<Season, bool>> OverAt(DateTime now) => s => s.SeasonEnd <= now || s.PlayerChampionships.Any();
 
     /// <summary>Anyone may see it at <paramref name="now"/> (<see cref="PublicAsOf"/> for queries).</summary>
     public bool IsPublicAsOf(DateTime now) => SeasonStart <= now || PublicAt <= now;

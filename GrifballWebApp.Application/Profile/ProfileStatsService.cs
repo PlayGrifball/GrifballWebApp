@@ -5,6 +5,7 @@ using GrifballWebApp.Application.LateLeague;
 using GrifballWebApp.Application.Queries;
 using GrifballWebApp.Application.Seasons;
 using GrifballWebApp.Application.Stats;
+using GrifballWebApp.Domain.League;
 
 namespace GrifballWebApp.Application.Profile;
 
@@ -71,7 +72,14 @@ public class ProfileStatsService
                 c.GamertagUsed,
             })
             .ToListAsync(ct);
-        var seasons = await SeasonInfoDto.LoadAsync(_context, titles.Select(c => c.SeasonID), _time.GetUtcNow().UtcDateTime, ct);
+        // The awards staff and the archive gave them, published ones of seasons anyone may see
+        var now = _time.GetUtcNow().UtcDateTime;
+        var awards = await _context.Seasons.Where(Season.PublicAsOf(now)).Awards()
+            .Where(a => a.UserID == userID && !a.IsDraft)
+            .OrderByDescending(a => a.Season.SeasonStart).ThenBy(a => a.GivenByStaff).ThenBy(a => a.Position).ThenBy(a => a.SeasonAwardID)
+            .Select(a => new { a.SeasonAwardID, a.SeasonID, a.Name, a.Value, a.TeamID, TeamName = a.Team != null ? a.Team.TeamName : null })
+            .ToListAsync(ct);
+        var seasons = await SeasonInfoDto.LoadAsync(_context, titles.Select(c => c.SeasonID).Concat(awards.Select(a => a.SeasonID)), now, ct);
 
         // Season stats: from the season's games where it has them, otherwise the season totals stored for it
         var lines = await _stats.GetAsync(userID: userID, ct: ct);
@@ -103,6 +111,15 @@ public class ProfileStatsService
                 TeamName = c.TeamName,
                 IsCaptain = c.IsCaptain,
                 GamertagUsed = c.GamertagUsed,
+            }).ToList(),
+            Awards = awards.Select(a => new PlayerAwardDto
+            {
+                SeasonAwardID = a.SeasonAwardID,
+                Season = seasons[a.SeasonID],
+                Name = a.Name,
+                Value = a.Value,
+                TeamID = a.TeamID,
+                TeamName = a.TeamName,
             }).ToList(),
             CareerByGame = CareerTotals.ByGame(career),
             OverallCareer = career.Count > 0 ? CareerTotals.AcrossGames(career) : null,

@@ -3,11 +3,17 @@
 
 import { GameCareerSummaryDto } from '../models/game-career-summary-dto';
 import { MatchmakingPlayerStatDto } from '../models/matchmaking-player-stat-dto';
+import { PlayerAwardDto } from '../models/player-award-dto';
 import { PlayerChampionshipDto } from '../models/player-championship-dto';
 import { PlayerSeasonStatDetailDto } from '../models/player-season-stat-detail-dto';
 import { ProfilePictureChoice } from '../models/profile-picture-choice';
 import { ServiceRecordDto } from '../models/service-record-dto';
 export interface ProfileStatsDto {
+
+  /**
+   * The season awards they won (the archive's, and the ones staff gave once published), latest season first.
+   */
+  awards: Array<PlayerAwardDto>;
   careerByGame: Array<GameCareerSummaryDto>;
   championships: Array<PlayerChampionshipDto>;
   displayName: string | null;

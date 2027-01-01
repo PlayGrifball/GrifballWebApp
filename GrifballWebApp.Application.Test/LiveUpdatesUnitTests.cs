@@ -103,6 +103,7 @@ internal sealed class LiveUpdatesUnitTests : ApplicationDbContextTests
 
     [TestCase("staff:users")]
     [TestCase("staff:reschedules")]
+    [TestCase("staff:awards")]
     public async Task AStaffTopic_IsStaffsAlone(string topic)
     {
         using (Assert.EnterMultipleScope())
@@ -288,6 +289,7 @@ internal sealed class LiveUpdatesUnitTests : ApplicationDbContextTests
     [TestCase("player:5", ExpectedResult = false)]
     [TestCase("seasonmatch:5", ExpectedResult = false)]
     [TestCase("staff:users", ExpectedResult = false)]
+    [TestCase("staff:awards", ExpectedResult = false)]
     public bool TheTopicsManyWatch_ComeWithTheirData(string topic) => LiveSnapshots.Pushes(topic);
 
     [Test]
@@ -374,7 +376,10 @@ internal sealed class LiveUpdatesUnitTests : ApplicationDbContextTests
         yield return Case(new CaptainsLockChanged(season), "draft:5");
         yield return Case(new SeasonCopiedFrom(season), "season:5 teams:5 draft:5 signups:5");
         yield return Case(new SeasonChampionsChanged(season), "seasons season:5 teams:5");
-        yield return Case(new SeasonAwardsChanged(season), "season:5 teams:5");
+        yield return Case(new SeasonAwardsChanged(season), "season:5 teams:5 staff:awards");
+        yield return Case(new SeasonAwardsChanged(season, [7, 7, 8]), "season:5 teams:5 staff:awards player:7 player:8", "SeasonAwardsChanged (players)");
+        yield return Case(new SeasonAwardsPublished(season, ["MVP"], [7]), "season:5 teams:5 staff:awards player:7");
+        yield return Case(new AwardVotingChanged(season, AwardVotingChange.Opened), "season:5 teams:5 staff:awards");
 
         // Its teams
         yield return Case(new TeamFormed(team), "season:5 teams:5 team:3 bracket:5 draft:5");

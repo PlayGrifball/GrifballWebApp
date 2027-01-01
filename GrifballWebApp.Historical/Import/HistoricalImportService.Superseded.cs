@@ -109,7 +109,7 @@ public partial class HistoricalImportService
         var season = await _context.Seasons.WithChampionships().WithAwards().SingleAsync(s => s.SeasonID == seasonID, ct);
         removal.TeamsBefore = await _context.Teams.CountAsync(t => t.SeasonID == seasonID, ct);
         removal.TitlesBefore = season.PlayerChampionships.Count;
-        removal.AwardsBefore = await _context.Seasons.Awards().CountAsync(a => a.SeasonID == seasonID, ct);
+        removal.AwardsBefore = await _context.Seasons.Awards().CountAsync(a => a.SeasonID == seasonID && !a.GivenByStaff, ct);
         removal.MatchesBefore = await _context.SeasonMatches.CountAsync(m => m.SeasonID == seasonID, ct);
         await RemoveTeamsNoLongerThere(season, new SeasonTeams(), counts, ct);
         counts.SeasonMatchesRemoved = removal.MatchesBefore;

@@ -123,6 +123,31 @@ internal sealed class ProfileStatsServiceUnitTests : ApplicationDbContextTests
     }
 
     [Test]
+    public async Task GetAsync_PublishedAwards_AreOnTheProfile_DraftsAndAwardsOfSeasonsNotAnnouncedYetAreNot()
+    {
+        Context.Users.Add(User.Seed(userName: "alice", displayName: "Alice", id: 1));
+        var shown = Season.Seed(seasonName: "S1", seasonID: 1);
+        var announcedLater = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        var hidden = Season.Seed(seasonName: "S2", seasonID: 2).WithDates(signupsOpen: announcedLater.AddDays(10), signupsClose: announcedLater.AddDays(20),
+            draftStart: announcedLater.AddDays(25), seasonStart: announcedLater.AddDays(30), seasonEnd: announcedLater.AddDays(90), publicAt: announcedLater);
+        Context.Seasons.AddRange(shown, hidden);
+        await Context.SaveChangesAsync();
+        var team = Team.Seed(teamName: "Red", seasonID: 1, teamID: 10);
+        Context.Teams.Add(team);
+        await Context.SaveChangesAsync();
+        shown.GiveAward("MVP", [new SeasonAwardWinner("MVP", "Alice", 1, team, "12")]);
+        shown.GiveAward("Rookie", [new SeasonAwardWinner("Rookie", "Alice", 1, null)]);
+        shown.PublishAwards(DateTime.UtcNow.AddYears(20), ["MVP"]);
+        hidden.GiveAward("MVP", [new SeasonAwardWinner("MVP", "Alice", 1, null)]);
+        hidden.PublishAwards(DateTime.UtcNow.AddYears(20));
+        await Context.SaveChangesAsync();
+
+        var profile = await _service.GetAsync(1);
+
+        Assert.That(profile!.Awards.Select(a => (a.Name, a.Season.SeasonID, a.Value, a.TeamName)), Is.EqualTo(new List<(string, int, string?, string?)> { ("MVP", 1, "12", "Red") }));
+    }
+
+    [Test]
     public async Task GetAsync_APlayerWithNothing_HasAnEmptyProfile()
     {
         Context.Users.Add(User.Seed(userName: "newbie", displayName: "Newbie", id: 1));

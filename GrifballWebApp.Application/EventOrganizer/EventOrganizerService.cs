@@ -193,6 +193,10 @@ public class EventOrganizerService
 
         if (dto.CopyTeams)
         {
+            // The teams it has now go: voting open, or an award that names one, keeps them (votes counted already go with them)
+            if (await GrifballWebApp.Application.Teams.TeamRemoval.WhyNotAsync(_context, season.SeasonID, null, "a team of this season", ct) is { } why)
+                throw new SeasonRefusedException(why, StatusCodes.Status409Conflict);
+            await GrifballWebApp.Application.Teams.TeamRemoval.DropVotesAsync(_context, season.SeasonID, null, ct);
             // The teams it had go: their trades and their open bids with them (a bid draft starts over), and their captains first (a team
             // and its captain's row each point at the other)
             await Trades.TradeEnds.RemoveAsync(_context, t => t.SeasonID == season.SeasonID, ct);
