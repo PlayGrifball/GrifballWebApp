@@ -101,6 +101,7 @@ internal sealed class SeasonAwardServiceUnitTests : ApplicationDbContextTests
     public async Task ARefusal_SaysWhy_AndSavesNothing()
     {
         Context.Seasons.Add(Season.Seed(seasonName: "Other", seasonID: 2));
+        await Context.SaveChangesAsync();
         await _service.GiveAsync(1, Request("MVP", Player(1)));
         var otherSeasonsTeam = Team.Seed(teamName: "Other", seasonID: 2, teamID: 20);
         Context.Teams.Add(otherSeasonsTeam);
