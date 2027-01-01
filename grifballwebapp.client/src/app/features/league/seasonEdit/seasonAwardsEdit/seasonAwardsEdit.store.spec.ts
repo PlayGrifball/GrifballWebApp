@@ -144,6 +144,7 @@ describe('SeasonAwardsEditStore', () => {
 
   it('reads the awards again when they change for another', async () => {
     jasmine.clock().install();
+    spyOn(Math, 'random').and.returnValue(0);
     try {
       await load();
       live.send({ topic: 'staff:awards', data: null });
