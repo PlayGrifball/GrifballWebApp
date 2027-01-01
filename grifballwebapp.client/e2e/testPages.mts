@@ -66,13 +66,18 @@ export async function open(page: Page, path: string): Promise<void> {
   await settled(page);
 }
 
-/** Answers the awards editor's voting with <changes> over an open vote, and loads the page again with it. */
+/**
+ * Answers the awards editor's voting with <changes> over an open vote, and opens the editor again in the app (left and gone back to: a reload
+ * would be rendered on the server, with its own answers).
+ */
 async function answerVoting(page: Page, changes: Record<string, unknown>): Promise<void> {
   await page.route('**/api/seasons/12/awards/voting', route => route.fulfill({ json: {
     stage: 'Open', openedAt: '2026-12-20T00:00:00Z', closesAt: '2026-12-31T20:00:00Z', closedAt: null, isCounted: false, isSeasonOver: true,
     seasonEndsAt: '2026-12-15T00:00:00Z', isReopened: false, announcedWinners: [], awards: [{ name: 'MVP', candidates: 'Player' }], ...changes,
   } }));
-  await page.reload({ waitUntil: 'networkidle' });
+  await page.locator('a.hud-kicker').click();
+  await expect(page).toHaveURL(/\/seasonEdit\/12$/);
+  await page.goBack({ waitUntil: 'networkidle' });
   await settled(page);
 }
 

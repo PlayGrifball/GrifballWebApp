@@ -43,6 +43,20 @@ public class SeasonAwardControllersUnitTests : SqliteGrifballContextFixture
     private SeasonAwardVotingController Voting(int? voterID = null)
         => new SeasonAwardVotingController(new SeasonAwardVotingService(Db, _locks)).WithUser(voterID?.ToString());
 
+    [Test]
+    public async Task StaffReopenClosedVoting_ThroughTheVotingApi()
+    {
+        var id = _season.SeasonID;
+        await Voting().SetUpSeasonAwardVote(id, new SetUpAwardVoteRequestDto { Name = "MVP" }, CancellationToken.None);
+        await Voting().OpenSeasonAwardVoting(id, new AwardVotingCloseRequestDto { ClosesAt = DateTime.UtcNow.AddDays(1) }, CancellationToken.None);
+        await Voting().CloseSeasonAwardVoting(id, CancellationToken.None);
+
+        await Voting().ReopenSeasonAwardVoting(id, new ReopenAwardVotingRequestDto { ClosesAt = DateTime.UtcNow.AddDays(2) }, CancellationToken.None);
+
+        var state = (await Voting().GetSeasonAwardVoting(id, CancellationToken.None)).Value!;
+        Assert.That((state.Stage, state.IsReopened), Is.EqualTo((AwardVotingStage.Open, true)));
+    }
+
     private static SeasonAwardRequestDto Request(string name, params int[] userIDs)
         => new() { Name = name, Winners = [.. userIDs.Select(id => new SeasonAwardWinnerRequestDto { UserID = id })] };
 

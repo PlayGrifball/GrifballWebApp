@@ -70,6 +70,15 @@ describe('AwardVotingComponent', () => {
     expect(radios().map(r => r.checked)).toEqual([false, true, false]);
   });
 
+  it('casts nothing when nothing is picked', () => {
+    voting.set(open(true));
+    fixture.detectChanges();
+
+    fixture.componentInstance.save(open(true).awards[1]);
+
+    expect(store.cast).not.toHaveBeenCalled();
+  });
+
   it('finds a player by what is typed', () => {
     voting.set(open(true));
     fixture.detectChanges();

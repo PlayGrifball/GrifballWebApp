@@ -3,17 +3,36 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ApplicationRef, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MatSnackBar } from '@angular/material/snack-bar';
+import { LiveService, type LiveMessage } from '@core/live/live.service';
+import { LIVE_RELOAD_MS } from '@core/live/liveReload';
 import { SeasonAwardsEditStore } from './seasonAwardsEdit.store';
 
+/** The live service as the store sees it: who watches what, and a message to send them. */
+class FakeLive {
+  private readonly watching: { topics: readonly string[], listener: (message: LiveMessage) => void }[] = [];
+
+  watch(topics: readonly string[], listener: (message: LiveMessage) => void): () => void {
+    this.watching.push({ topics, listener });
+    return () => undefined;
+  }
+
+  send(message: LiveMessage): void {
+    for (const watch of this.watching.filter(w => message.topic !== null && w.topics.includes(message.topic)))
+      watch.listener(message);
+  }
+}
+
 describe('SeasonAwardsEditStore', () => {
+  let live: FakeLive;
   let store: SeasonAwardsEditStore;
   let http: HttpTestingController;
   let snackBar: jasmine.SpyObj<MatSnackBar>;
 
   beforeEach(() => {
     snackBar = jasmine.createSpyObj('MatSnackBar', ['open']);
+    live = new FakeLive();
     TestBed.configureTestingModule({
-      providers: [SeasonAwardsEditStore, provideHttpClient(withXhr()), provideHttpClientTesting(), { provide: MatSnackBar, useValue: snackBar }],
+      providers: [SeasonAwardsEditStore, provideHttpClient(withXhr()), provideHttpClientTesting(), { provide: MatSnackBar, useValue: snackBar }, { provide: LiveService, useValue: live }],
     });
     store = TestBed.inject(SeasonAwardsEditStore);
     http = TestBed.inject(HttpTestingController);
@@ -121,6 +140,19 @@ describe('SeasonAwardsEditStore', () => {
     expect(store.candidates().map(c => c.userID)).toEqual([1]);
     store.clearCandidates();
     expect(store.candidates()).toEqual([]);
+  });
+
+  it('reads the awards again when they change for another', async () => {
+    jasmine.clock().install();
+    try {
+      await load();
+      live.send({ topic: 'staff:awards', data: null });
+      jasmine.clock().tick(LIVE_RELOAD_MS);
+    } finally {
+      jasmine.clock().uninstall();
+    }
+    await reloaded();
+    expect(store.awards()).toEqual([]);
   });
 
   it('offers nobody when the search fails', () => {

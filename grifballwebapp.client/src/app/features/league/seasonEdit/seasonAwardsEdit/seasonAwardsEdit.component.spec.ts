@@ -223,6 +223,15 @@ describe('SeasonAwardsEditComponent', () => {
     expect(store.reopenVoting).toHaveBeenCalledWith(jasmine.any(String), true);
   });
 
+  it('does not reopen without a closing time', () => {
+    votes.set(closed([]));
+    fixture.detectChanges();
+
+    fixture.componentInstance.reopenVoting();
+
+    expect(store.reopenVoting).not.toHaveBeenCalled();
+  });
+
   it('takes a missed award while reopened voting is open', () => {
     votes.set({ ...closed([]), stage: 'Open', closedAt: null, isCounted: false, isReopened: true });
     fixture.detectChanges();

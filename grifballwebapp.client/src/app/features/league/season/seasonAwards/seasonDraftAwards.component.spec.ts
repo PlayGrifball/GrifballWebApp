@@ -34,6 +34,15 @@ describe('SeasonDraftAwardsComponent', () => {
     expect((fixture.nativeElement as HTMLElement).textContent!.trim()).toBe('');
   });
 
+  it('shows nothing when the drafts could not be read', async () => {
+    staff.set(true);
+    const fixture = create();
+    http.expectOne('/api/seasons/12/awards/staff').flush(null, { status: 500, statusText: 'Error' });
+    await TestBed.inject(ApplicationRef).whenStable();
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent!.trim()).toBe('');
+  });
+
   it("shows staff the awards not published yet, and only those", async () => {
     staff.set(true);
     const fixture = create();
