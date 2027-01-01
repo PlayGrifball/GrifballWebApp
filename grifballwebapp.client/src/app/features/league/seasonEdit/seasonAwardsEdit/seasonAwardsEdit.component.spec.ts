@@ -52,7 +52,7 @@ describe('SeasonAwardsEditComponent', () => {
     expect(store.publish).toHaveBeenCalledWith(['Best Duo']);
     text('Publish the draft').click();
     expect(store.publish).toHaveBeenCalledWith([]);
-    button('Take MVP back to a draft').click();
+    button('Take back MVP to a draft').click();
     expect(store.withdraw).toHaveBeenCalledWith(['MVP']);
     button('Remove MVP').click();
     expect(store.remove).toHaveBeenCalledWith('MVP');
@@ -115,7 +115,7 @@ describe('SeasonAwardsEditComponent', () => {
   it('lists the awards put to the vote first, and takes one off before voting opens', () => {
     expect(el().querySelector('.awards-item__name')!.textContent).toBe('Rookie');
     expect(el().textContent).toContain('a team wins it');
-    button('Take Rookie off the ballot').click();
+    button('Remove Rookie from the ballot').click();
     expect(store.removeVote).toHaveBeenCalledWith('Rookie');
   });
 
@@ -131,7 +131,7 @@ describe('SeasonAwardsEditComponent', () => {
     votes.set({ stage: 'Open', openedAt: '2026-12-20T00:00:00Z', closesAt: '2026-12-31T20:00:00Z', closedAt: null, isCounted: false, isSeasonOver: true, seasonEndsAt: '2026-12-01T00:00:00Z', isReopened: false, announcedWinners: [], awards: [{ name: 'Rookie', candidates: 'Team' }] });
     fixture.detectChanges();
     expect(el().textContent).toContain('Voting is open until');
-    expect(el().querySelector('button[aria-label="Take Rookie off the ballot"]')).toBeNull();
+    expect(el().querySelector('button[aria-label="Remove Rookie from the ballot"]')).toBeNull();
     text('Change the closing time').click();
     expect(store.changeVotingClose).toHaveBeenCalled();
     spyOn(window, 'confirm').and.returnValue(true);

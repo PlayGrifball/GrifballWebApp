@@ -22,7 +22,7 @@
               <strong class="awards-item__name">{{a.name}}</strong>
               <span class="hud-muted"> · {{a.candidates === 'Player' ? 'a player wins it' : 'a team wins it'}}</span>
               @if (v.stage === 'NotOpened') {
-                <button type="button" class="hud-btn" [disabled]="busy()" (click)="removeVote(a.name)" [attr.aria-label]="'Take ' + a.name + ' off the ballot'">Remove</button>
+                <button type="button" class="hud-btn" [disabled]="busy()" (click)="removeVote(a.name)" [attr.aria-label]="'Remove ' + a.name + ' from the ballot'">Remove</button>
               }
             </li>
           }
@@ -132,7 +132,7 @@
                 <button type="button" class="hud-btn" [disabled]="busy() || last" (click)="move(award, 1)" [attr.aria-label]="'Move ' + award.name + ' down'">Down</button>
               }
               @if (award.isPublished) {
-                <button type="button" class="hud-btn" [disabled]="busy()" (click)="withdraw(award)" [attr.aria-label]="'Take ' + award.name + ' back to a draft'">Take back</button>
+                <button type="button" class="hud-btn" [disabled]="busy()" (click)="withdraw(award)" [attr.aria-label]="'Take back ' + award.name + ' to a draft'">Take back</button>
               } @else {
                 <button type="button" class="hud-btn" [disabled]="busy() || !seasonOver()" (click)="publish(award)" [attr.aria-label]="'Publish ' + award.name">Publish</button>
               }
