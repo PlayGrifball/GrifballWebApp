@@ -1209,13 +1209,13 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
     ...Object.fromEntries(Object.keys(seasonNames).map(id => [`/api/seasons/${id}/availability`, answer('getSeasonAvailability', (['Monday', 'Wednesday', 'Thursday'] as DayOfWeek[]).flatMap(dayOfWeek => ['19:00:00', '20:00:00'].map(time => ({ dayOfWeek, time }))))])),
     // The voting page (/season/12/vote) and the editor's voting section: voting open, a player's own choices on two awards
     '/api/seasons/12/voting/mine': answer('getMyAwardVoting', {
-      stage: 'Open', closesAt: '2026-12-31T20:00:00Z', canVote: true, awards: [
+      stage: 'Open', closesAt: '2026-12-31T20:00:00Z', canVote: true, leftOff: [], awards: [
         { name: 'MVP', candidates: 'Player', myUserID: 8, myTeamID: null, options: [
           { userID: 7, teamID: 1, name: 'Plasma Pete', teamName: 'Red Rampage' }, { userID: 8, teamID: 1, name: 'Banshee Bri', teamName: 'Red Rampage' }, { userID: 9, teamID: 1, name: 'Warthog Wes', teamName: 'Red Rampage' }] },
         { name: 'Best Team', candidates: 'Team', myUserID: null, myTeamID: null, options: [{ userID: null, teamID: 1, name: 'Red Rampage', teamName: null }] },
       ],
     }),
-    '/api/seasons/12/awards/voting': answer('getSeasonAwardVoting', { stage: 'Open', openedAt: '2026-12-20T00:00:00Z', closesAt: '2026-12-31T20:00:00Z', closedAt: null, isCounted: false, isSeasonOver: true, seasonEndsAt: '2026-12-15T00:00:00Z', isReopened: false, announcedWinners: [], awards: [{ name: 'MVP', candidates: 'Player' }, { name: 'Best Team', candidates: 'Team' }] }),
+    '/api/seasons/12/awards/voting': answer('getSeasonAwardVoting', { stage: 'Open', openedAt: '2026-12-20T00:00:00Z', closesAt: '2026-12-31T20:00:00Z', closedAt: null, isCounted: false, isSeasonOver: true, seasonEndsAt: '2026-12-15T00:00:00Z', isReopened: false, announcedWinners: [], leftOff: [], awards: [{ name: 'MVP', candidates: 'Player' }, { name: 'Best Team', candidates: 'Team' }] }),
     // The awards editor (/seasonAwardsEdit/12): a published and a draft award staff gave, the archive's, and a suggestion
     '/api/seasons/12/awards/staff': answer('getStaffSeasonAwards', [
       { name: 'MVP', isPublished: true, givenByStaff: true, winners: [{ userID: 7, teamID: 1, name: 'Plasma Pete', teamName: 'Red Rampage', value: null }] },

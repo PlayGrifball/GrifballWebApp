@@ -21,6 +21,11 @@ export interface MyAwardVotingDto {
   closesAt: string | null;
 
   /**
+   * The awards a reopened vote leaves off the ballot, as staff gave or changed them by hand.
+   */
+  leftOff: Array<string>;
+
+  /**
    * Where a season's award voting is: not opened, open until staff or the closing time end it, or closed (its results are drafts).
    */
   stage: AwardVotingStage;

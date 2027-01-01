@@ -157,6 +157,8 @@ public enum AwardVoteResult
     NotAVoter,
     /// <summary>The choice is not a player of the season (or a team of it) of the kind the award takes.</summary>
     UnknownCandidate,
+    /// <summary>Staff gave or changed the award by hand: a reopened vote leaves it off.</summary>
+    LeftOff,
 }
 
 /// <summary>What setting up, opening, changing or closing a season's award voting did.</summary>

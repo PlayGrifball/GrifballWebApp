@@ -39,6 +39,11 @@ export interface AwardVotingDto {
    * The season's final is decided or its end date has passed: voting can be opened and awards published.
    */
   isSeasonOver: boolean;
+
+  /**
+   * The awards a reopened vote leaves off its ballot: staff gave or changed them by hand, and their choice stands.
+   */
+  leftOff: Array<string>;
   openedAt: string | null;
 
   /**

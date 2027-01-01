@@ -30,7 +30,7 @@ describe('AwardVotingStore', () => {
     store.seasonID.use(signal(12));
     TestBed.tick();
     expect(store.firstLoad()).toBeTrue();
-    http.expectOne('/api/seasons/12/voting/mine').flush({ stage: 'Open', closesAt: '2026-12-31T20:00:00Z', canVote: true, awards: [ballot('MVP', 'Player')] });
+    http.expectOne('/api/seasons/12/voting/mine').flush({ stage: 'Open', closesAt: '2026-12-31T20:00:00Z', canVote: true, leftOff: [], awards: [ballot('MVP', 'Player')] });
     await settle();
     expect(store.voting()!.awards.map(a => a.name)).toEqual(['MVP']);
     expect(store.signedOut()).toBeFalse();
@@ -48,7 +48,7 @@ describe('AwardVotingStore', () => {
   it('votes for a player, or a team, says so and reads the ballot again', async () => {
     store.seasonID.use(signal(12));
     TestBed.tick();
-    http.expectOne('/api/seasons/12/voting/mine').flush({ stage: 'Open', closesAt: null, canVote: true, awards: [] });
+    http.expectOne('/api/seasons/12/voting/mine').flush({ stage: 'Open', closesAt: null, canVote: true, leftOff: [], awards: [] });
     await settle();
 
     store.cast(ballot('MVP', 'Player'), { userID: 7, teamID: 3, name: 'Pete', teamName: 'Red' });
@@ -58,7 +58,7 @@ describe('AwardVotingStore', () => {
     expect(snackBar.open).toHaveBeenCalledWith('Your vote for MVP is in');
     expect(store.saving()).toBeNull();
     TestBed.tick();
-    http.expectOne('/api/seasons/12/voting/mine').flush({ stage: 'Open', closesAt: null, canVote: true, awards: [] });
+    http.expectOne('/api/seasons/12/voting/mine').flush({ stage: 'Open', closesAt: null, canVote: true, leftOff: [], awards: [] });
 
     store.cast(ballot('Best Team', 'Team'), { userID: null, teamID: 3, name: 'Red', teamName: null });
     const team = http.expectOne({ method: 'POST', url: '/api/seasons/12/voting/mine' });

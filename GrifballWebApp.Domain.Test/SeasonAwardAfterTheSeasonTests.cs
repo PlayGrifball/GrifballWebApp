@@ -177,6 +177,61 @@ public class SeasonAwardAfterTheSeasonTests
         }
     }
 
+    /// <summary>An ended season's counted vote: MVP went to Charlie, Rookie to no one, Runner to Delta.</summary>
+    private void ThreeAwardsCounted()
+    {
+        _season.SetUpVoting("MVP", AwardCandidates.Player);
+        _season.SetUpVoting("Rookie", AwardCandidates.Player);
+        _season.SetUpVoting("Runner", AwardCandidates.Player);
+        _season.OpenVoting(AfterTheSeason.AddDays(3), AfterTheSeason);
+        Vote(1, 3, AfterTheSeason);
+        Vote(1, 4, AfterTheSeason, "Runner");
+        _season.CloseVoting(AfterTheSeason.AddDays(1), _roll);
+    }
+
+    [Test]
+    public void AReopenedVote_LeavesOffTheAwardsStaffGaveOrChanged_AndRefusesVotesForThem()
+    {
+        ThreeAwardsCounted();
+        var firstVote = _season.AwardsLeftOffBallot();
+        _season.ChangeAward("MVP", "MVP", [new SeasonAwardWinner("MVP", "Charlie", 3, null, "12")]);
+        _season.GiveAward("Rookie", [new SeasonAwardWinner("Rookie", "Alpha", 1, null)]);
+
+        _season.ReopenVoting(Later.AddDays(1), Later);
+        var leftOff = _season.AwardsLeftOffBallot();
+        var changed = _season.CastVote(2, "MVP", 4, null, _roll, Later);
+        var given = _season.CastVote(2, "Rookie", 4, null, _roll, Later);
+        Vote(2, 2, Later, "Runner");
+        Vote(3, 2, Later, "Runner");
+        _season.CloseVotingIfDue(Later.AddDays(1), _roll);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(firstVote, Is.Empty);
+            Assert.That(leftOff, Is.EqualTo(new List<string> { "MVP", "Rookie" }));
+            Assert.That((changed, given), Is.EqualTo((AwardVoteResult.LeftOff, AwardVoteResult.LeftOff)));
+            Assert.That(Awards(), Is.EqualTo(new[] { ("MVP", "Charlie", true), ("Rookie", "Alpha", true), ("Runner", "Bravo", true) }));
+        }
+    }
+
+    [Test]
+    public void StaffMayStillChangeAnAwardLeftOff_AndRemovingItPutsItBackOnTheBallot()
+    {
+        ThreeAwardsCounted();
+        _season.GiveAward("Rookie", [new SeasonAwardWinner("Rookie", "Alpha", 1, null)]);
+        _season.ReopenVoting(Later.AddDays(1), Later);
+
+        var changed = _season.ChangeAward("Rookie", "Rookie", [new SeasonAwardWinner("Rookie", "Bravo", 2, null)]);
+        _season.RemoveAward("Rookie");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(changed, Is.EqualTo(SeasonAwardResult.Done));
+            Assert.That(_season.AwardsLeftOffBallot(), Is.Empty);
+            Assert.That(_season.CastVote(2, "Rookie", 4, null, _roll, Later), Is.EqualTo(AwardVoteResult.Done));
+        }
+    }
+
     [Test]
     public void Reopening_KeepsTheVotes_TakesChanges_AndCountsAgain_ReplacingTheUnpublishedWinners()
     {

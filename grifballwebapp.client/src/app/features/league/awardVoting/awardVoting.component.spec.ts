@@ -12,7 +12,7 @@ describe('AwardVotingComponent', () => {
   const signedOut = signal(false);
 
   const open = (canVote: boolean): MyAwardVotingDto => ({
-    stage: 'Open', closesAt: '2026-12-31T20:00:00Z', canVote, awards: [
+    stage: 'Open', closesAt: '2026-12-31T20:00:00Z', canVote, leftOff: [], awards: [
       { name: 'MVP', candidates: 'Player', myUserID: 8, myTeamID: null, options: [
         { userID: 7, teamID: 3, name: 'Pete', teamName: 'Red' }, { userID: 8, teamID: 4, name: 'Bri', teamName: 'Blue' }] },
       { name: 'Best Team', candidates: 'Team', myUserID: null, myTeamID: null, options: [{ userID: null, teamID: 3, name: 'Red', teamName: null }] },
@@ -79,6 +79,13 @@ describe('AwardVotingComponent', () => {
     expect(store.cast).not.toHaveBeenCalled();
   });
 
+  it('says which awards staff decided, so are not on this ballot', () => {
+    voting.set({ ...open(true), leftOff: ['Rookie'] });
+    fixture.detectChanges();
+
+    expect(el().textContent).toContain('Rookie was decided by staff');
+  });
+
   it('finds a player by what is typed', () => {
     voting.set(open(true));
     fixture.detectChanges();
@@ -97,10 +104,10 @@ describe('AwardVotingComponent', () => {
   });
 
   it('says so when voting is closed, not opened, or the visitor is signed out', () => {
-    voting.set({ stage: 'Closed', closesAt: null, canVote: false, awards: [] });
+    voting.set({ stage: 'Closed', closesAt: null, canVote: false, leftOff: [], awards: [] });
     fixture.detectChanges();
     expect(el().textContent).toContain('is closed');
-    voting.set({ stage: 'NotOpened', closesAt: null, canVote: false, awards: [] });
+    voting.set({ stage: 'NotOpened', closesAt: null, canVote: false, leftOff: [], awards: [] });
     fixture.detectChanges();
     expect(el().textContent).toContain('has not opened');
     signedOut.set(true);

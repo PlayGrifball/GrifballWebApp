@@ -30,6 +30,8 @@ public class AwardVotingDto
     public bool IsReopened { get; set; }
     /// <summary>The awards of the vote whose winners are published: reopening asks staff to confirm.</summary>
     public List<string> AnnouncedWinners { get; set; } = [];
+    /// <summary>The awards a reopened vote leaves off its ballot: staff gave or changed them by hand, and their choice stands.</summary>
+    public List<string> LeftOff { get; set; } = [];
 }
 
 /// <summary>Reopening closed voting.</summary>
@@ -83,6 +85,8 @@ public class MyAwardVotingDto
     public bool CanVote { get; set; }
     /// <summary>Empty unless voting is open.</summary>
     public List<MyAwardBallotDto> Awards { get; set; } = [];
+    /// <summary>The awards a reopened vote leaves off the ballot, as staff gave or changed them by hand.</summary>
+    public List<string> LeftOff { get; set; } = [];
 }
 
 /// <summary>A vote: the award, and the player or the team chosen.</summary>

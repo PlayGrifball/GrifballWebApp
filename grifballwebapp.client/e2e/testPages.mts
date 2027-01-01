@@ -73,7 +73,7 @@ export async function open(page: Page, path: string): Promise<void> {
 async function answerVoting(page: Page, changes: Record<string, unknown>): Promise<void> {
   await page.route('**/api/seasons/12/awards/voting', route => route.fulfill({ json: {
     stage: 'Open', openedAt: '2026-12-20T00:00:00Z', closesAt: '2026-12-31T20:00:00Z', closedAt: null, isCounted: false, isSeasonOver: true,
-    seasonEndsAt: '2026-12-15T00:00:00Z', isReopened: false, announcedWinners: [], awards: [{ name: 'MVP', candidates: 'Player' }], ...changes,
+    seasonEndsAt: '2026-12-15T00:00:00Z', isReopened: false, announcedWinners: [], leftOff: [], awards: [{ name: 'MVP', candidates: 'Player' }], ...changes,
   } }));
   await page.locator('a.hud-kicker').click();
   await expect(page).toHaveURL(/\/seasonEdit\/12$/);

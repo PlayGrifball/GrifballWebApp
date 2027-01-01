@@ -18596,6 +18596,7 @@
           "isCounted",
           "isReopened",
           "isSeasonOver",
+          "leftOff",
           "openedAt",
           "seasonEndsAt",
           "stage"
@@ -18656,6 +18657,13 @@
               "type": "string"
             },
             "description": "The awards of the vote whose winners are published: reopening asks staff to confirm."
+          },
+          "leftOff": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The awards a reopened vote leaves off its ballot: staff gave or changed them by hand, and their choice stands."
           }
         },
         "additionalProperties": false,
@@ -25232,6 +25240,7 @@
           "awards",
           "canVote",
           "closesAt",
+          "leftOff",
           "stage"
         ],
         "type": "object",
@@ -25259,6 +25268,13 @@
               "$ref": "#/components/schemas/MyAwardBallotDto"
             },
             "description": "Empty unless voting is open."
+          },
+          "leftOff": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The awards a reopened vote leaves off the ballot, as staff gave or changed them by hand."
           }
         },
         "additionalProperties": false,

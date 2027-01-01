@@ -123,6 +123,9 @@ public partial class Season
         return true;
     }
 
+    /// <summary>Not built yet.</summary>
+    public IReadOnlyList<string> AwardsLeftOffBallot() => [.. _ballots.Where(_ => false).Select(b => b.Name)];
+
     /// <summary>The awards the vote gave whose winners are published (announced), in the order they are listed.</summary>
     public IReadOnlyList<string> AnnouncedVoteWinners() => [.. HandBlocks().Where(b => !b[0].IsDraft && FromTheVote(b)).Select(b => b[0].Name)];
 

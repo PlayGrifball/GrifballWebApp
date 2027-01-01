@@ -284,6 +284,28 @@ internal sealed class SeasonAwardVotingServiceUnitTests : ApplicationDbContextTe
     }
 
     [Test]
+    public async Task AnAwardStaffGaveByHand_IsLeftOffTheReopenedBallot_AndAVoteForItIsRefused()
+    {
+        var awards = new SeasonAwardService(Context, new GrifballWebApp.Application.Stats.SeasonStatsService(Context, _time), _locks, _time);
+        await OpenAsync();
+        await _service.CloseAsync(1);
+        await awards.GiveAsync(1, new SeasonAwardRequestDto { Name = "MVP", Winners = [new SeasonAwardWinnerRequestDto { UserID = 1 }] });
+        await _service.ReopenAsync(1, Now.AddDays(2), false);
+
+        var staff = await _service.GetAsync(1);
+        var voter = await _service.GetMineAsync(1, 1);
+        var refused = await Assert.ThrowsAsync<SeasonRefusedException>(() => _service.CastAsync(1, 1, ForPlayer("MVP", 2)));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(staff.LeftOff, Is.EqualTo(new List<string> { "MVP" }));
+            Assert.That(voter.Awards.Select(a => a.Name), Is.EqualTo(new List<string> { "Best Team" }));
+            Assert.That(voter.LeftOff, Is.EqualTo(new List<string> { "MVP" }));
+            Assert.That(refused!.Message, Is.EqualTo("MVP isn't on the ballot: staff gave or changed that award by hand, and their choice stands."));
+        }
+    }
+
+    [Test]
     public async Task TheClosingTime_ClosesVotingByItself_ForTheJob()
     {
         await OpenAsync(Now.AddHours(2));

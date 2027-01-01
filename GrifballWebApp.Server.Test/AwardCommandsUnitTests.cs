@@ -421,6 +421,31 @@ public class AwardCommandsUnitTests : SqliteGrifballContextFixture
     }
 
     [Test]
+    public async Task AReopenedVote_LeavesAHandGivenAwardOff_SaysSoToStaff_AndToAVoterWhoStillTries()
+    {
+        await OpenBothAwards();
+        await Awards().Close(Staff().Context, SeasonName, confirm: true);
+        await Awards().Give(Staff().Context, SeasonName, "MVP", "Alpha", null);
+        var reopen = Staff();
+        await Awards().Reopen(reopen.Context, SeasonName, 24);
+
+        var list = Staff();
+        await Awards().List(list.Context, SeasonName);
+        var show = Player(1);
+        await Votes().Show(show.Context, SeasonName);
+        var cast = Player(1);
+        await Votes().Cast(cast.Context, SeasonName, "MVP", "Bravo");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(Said(reopen), Does.Contain("Left off the ballot").And.Contain("MVP"));
+            Assert.That(list.Embed().Description, Does.Contain("Left off the ballot, as staff gave or changed them by hand: MVP."));
+            Assert.That(show.Embed().Description, Does.Contain("Best Team").And.Not.Contain("**MVP**"));
+            Assert.That(Said(cast), Is.EqualTo("MVP isn't on the ballot: staff gave or changed that award by hand, and their choice stands."));
+        }
+    }
+
+    [Test]
     public async Task Close_WithoutConfirmation_ExplainsAndChangesNothing()
     {
         await OpenBothAwards();
