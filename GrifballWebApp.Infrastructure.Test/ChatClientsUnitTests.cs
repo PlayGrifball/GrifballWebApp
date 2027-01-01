@@ -238,7 +238,9 @@ public class ChatClientsUnitTests
     }
 
     /// <summary>What an Ollama client sends for one question, its server faked.</summary>
-    private static async Task<JsonElement> SentToOllama(params (string Key, string? Value)[] settings)
+    private static Task<JsonElement> SentToOllama(params (string Key, string? Value)[] settings) => SentToOllama(streaming: false, settings);
+
+    private static async Task<JsonElement> SentToOllama(bool streaming, params (string Key, string? Value)[] settings)
     {
         var configuration = Configuration([(ChatModels.OllamaUrlKey, OllamaUrl), .. settings]);
         var server = new FakeOllama();
@@ -246,7 +248,11 @@ public class ChatClientsUnitTests
         httpClients.CreateClient(ChatClients.OllamaHttpClient).Returns(_ => new HttpClient(server));
         var clients = new ChatClients(ChatModels.From(configuration), configuration, httpClients, NullLoggerFactory.Instance);
 
-        await clients.Create(clients.Models[0]).GetResponseAsync("hi");
+        var client = clients.Create(clients.Models[0]);
+        if (streaming)
+            await client.GetStreamingResponseAsync("hi").ToChatResponseAsync();
+        else
+            await client.GetResponseAsync("hi");
 
         return JsonDocument.Parse(server.Sent!).RootElement.Clone();
     }
@@ -276,6 +282,14 @@ public class ChatClientsUnitTests
 
         Assert.That(request.GetProperty("think").GetRawText(), Is.EqualTo(sent));
     }
+    [Test]
+    public async Task Ollama_IsToldToThink_WhenTheReplyStreams()
+    {
+        var request = await SentToOllama(streaming: true, (ChatModels.OllamaThinkKey, "false"));
+
+        Assert.That((request.GetProperty("stream").GetBoolean(), request.GetProperty("think").GetBoolean()), Is.EqualTo((true, false)));
+    }
+
 
     [TestCase(null)]
     [TestCase("")]
