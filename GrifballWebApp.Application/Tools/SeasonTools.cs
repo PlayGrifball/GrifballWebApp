@@ -7,11 +7,27 @@ using GrifballWebApp.Application.MatchPlanner;
 using GrifballWebApp.Application.Seasons;
 using GrifballWebApp.Application.Signups;
 using GrifballWebApp.Application.TeamStandings;
+using GrifballWebApp.Domain.League;
 
 namespace GrifballWebApp.Application.Tools;
 
 /// <summary>A season's schedule: the matches with a time, and those still waiting for one.</summary>
 public sealed record SeasonScheduleDto(List<ScheduledMatchDto> Scheduled, List<UnscheduledMatchDto> Unscheduled);
+
+/// <summary>A winning team in <see cref="SeasonTools.ListSeasons"/>: <c>get_team</c> has its players.</summary>
+public sealed record SeasonWinner(string Tier, int TeamID, string TeamName);
+
+/// <summary>
+/// A season in <see cref="SeasonTools.ListSeasons"/>: enough to pick one and say who won it. The season list page's rows carry every team's name and
+/// each champion's roster too, which filled a small chat model's context with one page.
+/// </summary>
+public sealed record SeasonRow(int SeasonID, string SeasonName, string LeagueName, string? GameVersionName, string? Division, SeasonFormat Format,
+    DateTime Start, DateTime End, bool HasEnded, int TeamCount, int PlayerCount, List<SeasonWinner> Champions)
+{
+    public static SeasonRow Of(SeasonListItemDto season) => new(season.SeasonID, season.SeasonName, season.LeagueName, season.GameVersionName,
+        season.Division, season.Format, season.Start, season.End, season.HasEnded, season.TeamCount, season.PlayerCount,
+        [.. season.Champions.Select(c => new SeasonWinner(c.Tier, c.TeamID, c.TeamName))]);
+}
 
 /// <summary>
 /// Seasons: what the season pages show, open to everyone on the site, as the caller sees them: a season not announced yet
@@ -20,7 +36,7 @@ public sealed record SeasonScheduleDto(List<ScheduledMatchDto> Scheduled, List<U
 /// </summary>
 public class SeasonTools
 {
-    private const int PageSize = 25;
+    private const int PageSize = 10;
 
     private readonly ToolCaller _caller;
     private readonly SeasonService _seasons;
@@ -64,9 +80,12 @@ public class SeasonTools
         return season != 0 ? season : throw new ToolException(NoSeasonYet);
     }
 
-    [Description("Lists the league's seasons, 25 to a page: each one's ID, name, league, game, dates and whether it has ended.")]
-    public Task<PaginationResult<SeasonListItemDto>> ListSeasons([Description("The page, from 1.")] int page = 1, CancellationToken ct = default)
-        => _seasons.GetSeasons(new SeasonListFilter { PageNumber = page, PageSize = PageSize }, _caller.Viewer, ct);
+    [Description("Lists the league's seasons, latest end date first, 10 to a page: each one's ID, name, league, game, dates, whether it has ended and the teams that won it.")]
+    public async Task<PaginationResult<SeasonRow>> ListSeasons([Description("The page, from 1.")] int page = 1, CancellationToken ct = default)
+    {
+        var seasons = await _seasons.GetSeasons(new SeasonListFilter { PageNumber = page, PageSize = PageSize }, _caller.Viewer, ct);
+        return new PaginationResult<SeasonRow> { TotalCount = seasons.TotalCount, Results = [.. seasons.Results.Select(SeasonRow.Of)] };
+    }
 
     [Description("A season's summary: its league, format, dates, how many teams, signups and matches it has, and its champions.")]
     public async Task<SeasonSummaryDto> GetSeason([Description("The season's ID; left out, the running season, else the one that ended last.")] int? seasonID = null, CancellationToken ct = default)

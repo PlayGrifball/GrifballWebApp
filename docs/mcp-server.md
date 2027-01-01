@@ -59,7 +59,7 @@ the channel, so it uses the public view whoever asks (`ToolCaller.InPublic`, #43
 | --- | --- |
 | `who_am_i` | Your user ID, gamertag and roles |
 | `search` | Players, teams and seasons matching a name or year |
-| `list_seasons` | The seasons, 25 to a page |
+| `list_seasons` | The seasons and who won them, 10 to a page |
 | `get_season` | A season's summary and champions |
 | `get_season_standings` | Each team's record |
 | `get_season_schedule` | Scheduled and unscheduled matches |
