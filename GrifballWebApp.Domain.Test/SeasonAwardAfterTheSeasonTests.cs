@@ -167,7 +167,7 @@ public class SeasonAwardAfterTheSeasonTests
         _season.PublishAwards(Later);
 
         var unconfirmed = _season.ReopenVoting(Later.AddDays(1), Later);
-        var announced = _season.AnnouncedVoteWinners;
+        var announced = _season.AnnouncedVoteWinners();
         var confirmed = _season.ReopenVoting(Later.AddDays(1), Later, announcedConfirmed: true);
         var whileOpen = Awards();
         Vote(1, 4, Later);

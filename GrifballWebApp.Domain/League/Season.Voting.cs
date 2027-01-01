@@ -116,7 +116,7 @@ public partial class Season
     }
 
     /// <summary>The awards the vote gave whose winners are published (announced), in the order they are listed.</summary>
-    public IReadOnlyList<string> AnnouncedVoteWinners => [.. HandBlocks().Where(b => !b[0].IsDraft && FromTheVote(b)).Select(b => b[0].Name)];
+    public IReadOnlyList<string> AnnouncedVoteWinners() => [.. HandBlocks().Where(b => !b[0].IsDraft && FromTheVote(b)).Select(b => b[0].Name)];
 
     /// <summary>
     /// Staff open closed voting again until <paramref name="closesAt"/>. The votes are kept, players add and change them, staff may add a missed
@@ -135,7 +135,7 @@ public partial class Season
         if (closesAt <= now)
             return AwardVotingResult.ClosingInThePast;
         // The one rule for a vote whose winners are announced: staff may reopen it, having been told
-        if (!announcedConfirmed && AnnouncedVoteWinners.Count > 0)
+        if (!announcedConfirmed && AnnouncedVoteWinners().Count > 0)
             return AwardVotingResult.AlreadyAnnounced;
         var waiting = HandBlocks().Where(b => b[0].IsDraft && FromTheVote(b) && _ballots.Any(x => x.IsNamed(b[0].Name))).ToList();
         if (waiting.Count > 0)

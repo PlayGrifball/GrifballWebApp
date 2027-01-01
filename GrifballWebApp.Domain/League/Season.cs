@@ -653,10 +653,11 @@ public partial class Season : AuditableEntity
             return SeasonAwardResult.NoSuchAward;
         if (CheckAward(name, winners) is var refused and not SeasonAwardResult.Done)
             return refused;
-        if (_awards.Any(a => a.IsNamed(name) && !block.Contains(a) && !(block[0].IsNamed(name) && a.IsDraft != block[0].IsDraft)) || (AwardVotingClosedAt is null && _ballots.Any(b => b.IsNamed(name))))
+        if (NameTakenFor(block, name))
             return SeasonAwardResult.NameTaken;
 
         var published = !block[0].IsDraft;
+        var renamed = !block[0].IsNamed(name);
         var users = PublishedUsersOf(block).ToList();
         var left = block.ToList();
         var rows = new List<SeasonAward>();
@@ -676,11 +677,8 @@ public partial class Season : AuditableEntity
             rows.Add(row);
         }
         // An award whose name or winners staff changed is theirs: counting a vote again leaves it
-        if (left.Count > 0 || rows.Count != block.Count || rows.Exists(r => !block.Contains(r)) || !block[0].IsNamed(currentName) || !block[0].IsNamed(name))
-        {
-            foreach (var row in rows)
-                row.CountedBy(false);
-        }
+        if (renamed || !SameRows(block, rows))
+            rows.ForEach(r => r.CountedBy(false));
         foreach (var gone in left)
             _awards.Remove(gone);
         blocks[blocks.IndexOf(block)] = rows;
@@ -689,6 +687,18 @@ public partial class Season : AuditableEntity
         Raise(new SeasonAwardsChanged(this, [.. users.Concat(PublishedUsersOf(rows)).Distinct()]));
         return SeasonAwardResult.Done;
     }
+
+    /// <summary>The award of <paramref name="block"/> can't be called <paramref name="name"/>: another award is, or one on the ballot while voting isn't closed.
+    /// The announced award and the new result waiting to replace it share a name, and don't clash.</summary>
+    private bool NameTakenFor(List<SeasonAward> block, string name)
+    {
+        var keepsName = block[0].IsNamed(name);
+        var takenByAnother = _awards.Any(a => a.IsNamed(name) && !block.Contains(a) && !(keepsName && a.IsDraft != block[0].IsDraft));
+        return takenByAnother || (AwardVotingClosedAt is null && _ballots.Any(b => b.IsNamed(name)));
+    }
+
+    /// <summary>The same winners as before: every row kept, none added.</summary>
+    private static bool SameRows(List<SeasonAward> before, List<SeasonAward> after) => before.Count == after.Count && after.TrueForAll(before.Contains);
 
     /// <summary>Staff take the award <paramref name="name"/> they gave away, with all its winners; the others close up.</summary>
     public SeasonAwardResult RemoveAward(string name)

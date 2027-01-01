@@ -45,7 +45,7 @@ public class SeasonAwardVotingService
             IsSeasonOver = season.IsOverAt(Now),
             SeasonEndsAt = season.SeasonEnd,
             IsReopened = season.AwardVotingReopenedAt is not null,
-            AnnouncedWinners = [.. season.AnnouncedVoteWinners],
+            AnnouncedWinners = [.. season.AnnouncedVoteWinners()],
         };
     }
 
@@ -239,7 +239,7 @@ public class SeasonAwardVotingService
             AwardVotingResult.Imported => "A season imported from the archive has no award voting.",
             AwardVotingResult.SeasonNotOver => SeasonAwardService.NotOverYet(season),
             AwardVotingResult.NotClosed => "Only voting that has closed can be reopened.",
-            AwardVotingResult.AlreadyAnnounced => AnnouncedWarning(season.AnnouncedVoteWinners) + " Confirm to reopen the vote.",
+            AwardVotingResult.AlreadyAnnounced => AnnouncedWarning(season.AnnouncedVoteWinners()) + " Confirm to reopen the vote.",
             _ => "Voting isn't open.",
         };
         if (refusal is not null)
