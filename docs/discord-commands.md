@@ -42,6 +42,10 @@ search lists a player by a past gamertag. A gamertag typed without picking finds
 only: an old name finds nothing unless it is picked from the list (`CommandLookups.XboxAccount`).
 Discord has no date option, so times are typed in UTC, like `2026-11-20 20:00`.
 
+Discord allows one command 8000 characters (names, descriptions and choice values of everything under it), and refuses the
+whole registration, so startup fails, when one is over. `/admin` is by far the largest: keep its descriptions short.
+`DiscordCommandLimitsTests` holds every command to Discord's limits.
+
 Every command answers Discord at once (deferred), then looks things up: Discord gives an interaction 3 seconds. A transport
 test sends every registered command and fails one whose first answer isn't a deferral (`DiscordTransportTests`).
 
