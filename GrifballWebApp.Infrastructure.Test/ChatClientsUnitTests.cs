@@ -29,6 +29,7 @@ public class ChatClientsUnitTests
     private static readonly bool[] EveryToolByDefault = [true, true, true, false];
     private static readonly string[] OllamaModels = ["qwen3:4b", "qwen3:8b"];
     private static readonly string[] ThinkByModel = ["true", "false"];
+    private static readonly bool[] ShortByModel = [false, true];
 
     private static IConfiguration Configuration(params (string Key, string? Value)[] values)
         => new ConfigurationBuilder().AddInMemoryCollection(values.Select(v => new KeyValuePair<string, string?>(v.Key, v.Value))).Build();
@@ -340,7 +341,7 @@ public class ChatClientsUnitTests
             ("Chat:Models:0:Id", "a"), ("Chat:Models:0:Provider", "Ollama"), ("Chat:Models:0:Model", "m"), ("Chat:Models:0:ShortInstructions", "false"),
             ("Chat:Models:1:Id", "b"), ("Chat:Models:1:Provider", "Ollama"), ("Chat:Models:1:Model", "m")));
 
-        Assert.That(models.Select(m => m.ShortInstructions), Is.EqualTo(new[] { false, true }));
+        Assert.That(models.Select(m => m.ShortInstructions), Is.EqualTo(ShortByModel));
     }
 
     [Test]
