@@ -145,87 +145,87 @@ public class DiscordModuleRegistrationTests
 
         Assert.That(commands, Is.EqualTo(new[]
         {
-            "/admin awards close \"Close open voting now and count it: the winners become drafts\" permissions: default, preconditions: 0"
-                + " [season: String = null \"The season (default: the current one)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]"
-                + " [confirm: Boolean = False \"True to confirm: the votes are counted now (the vote can be reopened later)\" autocomplete: none, preconditions: 0]",
+            "/admin awards close \"Close voting; winners become drafts\" permissions: default, preconditions: 0"
+                + " [season: String = null \"Default: the current one\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]"
+                + " [confirm: Boolean = False \"Confirm counting the votes now\" autocomplete: none, preconditions: 0]",
             "/admin awards closing \"Change when open voting closes\" permissions: default, preconditions: 0"
-                + " [hours: Int32 \"Hours from now until voting closes\" autocomplete: none, preconditions: 0]"
-                + " [season: String = null \"The season (default: the current one)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
+                + " [hours: Int32 \"Hours from now\" autocomplete: none, preconditions: 0]"
+                + " [season: String = null \"Default: the current one\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
             "/admin awards give \"Give an award as a draft only staff see\" permissions: default, preconditions: 0"
                 + " [name: String \"The award's name\" autocomplete: none, preconditions: 0]"
-                + " [winners: String \"The winners: players' gamertags or teams' names, separated by commas\" autocomplete: none, preconditions: 0]"
-                + " [season: String = null \"The season (default: the current one)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]"
-                + " [value: String = null \"What it is worth, if anything (a record's value, a place)\" autocomplete: none, preconditions: 0]",
-            "/admin awards list \"The season's awards, drafts too, and what its leaders could be given\" permissions: default, preconditions: 0"
-                + " [season: String = null \"The season (default: the current one)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
-            "/admin awards open \"Open the players' voting on the awards put to the vote\" permissions: default, preconditions: 0"
+                + " [winners: String \"Gamertags or team names, comma-separated\" autocomplete: none, preconditions: 0]"
+                + " [season: String = null \"Default: the current one\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]"
+                + " [value: String = null \"A record's value or a place\" autocomplete: none, preconditions: 0]",
+            "/admin awards list \"Awards, drafts and suggestions\" permissions: default, preconditions: 0"
+                + " [season: String = null \"Default: the current one\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
+            "/admin awards open \"Open the players' voting\" permissions: default, preconditions: 0"
                 + " [hours: Int32 \"Hours until voting closes\" autocomplete: none, preconditions: 0]"
-                + " [season: String = null \"The season (default: the current one)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
-            "/admin awards publish \"Show drafts on the season's page and the winners' profiles\" permissions: default, preconditions: 0"
-                + " [name: String = null \"The award (default: every draft)\" autocomplete: none, preconditions: 0]"
-                + " [season: String = null \"The season (default: the current one)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
+                + " [season: String = null \"Default: the current one\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
+            "/admin awards publish \"Make draft awards public\" permissions: default, preconditions: 0"
+                + " [name: String = null \"Default: every draft\" autocomplete: none, preconditions: 0]"
+                + " [season: String = null \"Default: the current one\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
             "/admin awards remove \"Take an award staff gave away\" permissions: default, preconditions: 0"
                 + " [name: String \"The award's name\" autocomplete: none, preconditions: 0]"
-                + " [season: String = null \"The season (default: the current one)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
-            "/admin awards reopen \"Open closed voting again: the votes are kept and counted again\" permissions: default, preconditions: 0"
-                + " [hours: Int32 \"Hours from now until voting closes\" autocomplete: none, preconditions: 0]"
-                + " [season: String = null \"The season (default: the current one)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]"
-                + " [confirm: Boolean = False \"True to confirm, when winners of the vote are announced already\" autocomplete: none, preconditions: 0]",
-            "/admin awards vote-add \"Put an award to the players' vote, before voting opens\" permissions: default, preconditions: 0"
+                + " [season: String = null \"Default: the current one\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
+            "/admin awards reopen \"Reopen voting; votes are kept\" permissions: default, preconditions: 0"
+                + " [hours: Int32 \"Hours from now\" autocomplete: none, preconditions: 0]"
+                + " [season: String = null \"Default: the current one\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]"
+                + " [confirm: Boolean = False \"Confirm, if winners are announced\" autocomplete: none, preconditions: 0]",
+            "/admin awards vote-add \"Add to the ballot, before voting opens\" permissions: default, preconditions: 0"
                 + " [name: String \"The award's name\" autocomplete: none, preconditions: 0]"
                 + " [winner: String \"Who can win it: Player or Team\" autocomplete: none, preconditions: 0]"
-                + " [season: String = null \"The season (default: the current one)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
-            "/admin awards vote-remove \"Take an award off the ballot, before voting opens\" permissions: default, preconditions: 0"
+                + " [season: String = null \"Default: the current one\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
+            "/admin awards vote-remove \"Take off the ballot, before voting opens\" permissions: default, preconditions: 0"
                 + " [name: String \"The award's name\" autocomplete: none, preconditions: 0]"
-                + " [season: String = null \"The season (default: the current one)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
+                + " [season: String = null \"Default: the current one\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
             "/admin awards withdraw \"Take published awards back to drafts\" permissions: default, preconditions: 0"
-                + " [name: String = null \"The award (default: all of staff's)\" autocomplete: none, preconditions: 0]"
-                + " [season: String = null \"The season (default: the current one)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
-            "/admin bracket create \"Make the season's bracket (refused once any of it is played)\" permissions: default, preconditions: 0"
-                + " [season: String \"The season (its matches not played yet are replaced)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]"
+                + " [name: String = null \"Default: all of staff's\" autocomplete: none, preconditions: 0]"
+                + " [season: String = null \"Default: the current one\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
+            "/admin bracket create \"Make the bracket (not once played)\" permissions: default, preconditions: 0"
+                + " [season: String \"Its unplayed matches are replaced\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]"
                 + " [participants: Int32 \"Teams in the bracket\" autocomplete: none, preconditions: 0]"
                 + " [best_of: Int32 \"Games per match\" autocomplete: none, preconditions: 0]"
-                + " [double_elimination: Nullable`1 = null \"Double elimination (default: asked in a form)\" autocomplete: none, preconditions: 0]",
+                + " [double_elimination: Nullable`1 = null \"Default: asked in a form\" autocomplete: none, preconditions: 0]",
             "/admin bracket seed \"Seed the bracket by the standings\" permissions: default, preconditions: 0"
-                + " [season: String = null \"The season (default: the current one)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
+                + " [season: String = null \"Default: the current one\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
             "/admin claims approve \"Approve a claim\" permissions: default, preconditions: 0"
                 + " [claim: Int32 \"The claim's number\" autocomplete: none, preconditions: 0]",
             "/admin claims list \"Pending claims\" permissions: default, preconditions: 0",
             "/admin claims reject \"Reject a claim\" permissions: default, preconditions: 0"
                 + " [claim: Int32 \"The claim's number\" autocomplete: none, preconditions: 0]"
                 + " [reason: String = null \"Why, for the claimant (default: asked in a form)\" autocomplete: none, preconditions: 0]",
-            "/admin dashboard \"Where a season is, what it still needs, and what waits for staff\" permissions: default, preconditions: 0"
-                + " [season: String = null \"The season (default: the current one)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
-            "/admin draft end-bidding \"End the bidding: the captains pick the players left in turn\" permissions: default, preconditions: 0"
-                + " [season: String = null \"The season (default: the next to start)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
-            "/admin draft fill-values \"Give players with no value half of what was paid for them in the league's last bid draft\" permissions: default, preconditions: 0"
-                + " [save: Boolean = False \"Save them (default: only show them)\" autocomplete: none, preconditions: 0]"
-                + " [season: String = null \"The season (default: the next to start)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
+            "/admin dashboard \"A season's state, needs and staff to-dos\" permissions: default, preconditions: 0"
+                + " [season: String = null \"Default: the current one\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
+            "/admin draft end-bidding \"End bidding: captains pick the rest\" permissions: default, preconditions: 0"
+                + " [season: String = null \"Default: the next to start\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
+            "/admin draft fill-values \"Value players with none at half their last bid draft price\" permissions: default, preconditions: 0"
+                + " [save: Boolean = False \"Save, not just show\" autocomplete: none, preconditions: 0]"
+                + " [season: String = null \"Default: the next to start\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
             "/admin draft lock \"Lock the captains\" permissions: default, preconditions: 0"
-                + " [season: String = null \"The season (default: the next to start)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
+                + " [season: String = null \"Default: the next to start\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
             "/admin draft money \"Set a team's money in a bid draft\" permissions: default, preconditions: 0"
                 + " [captain: String \"The team's captain\" autocomplete: DraftCaptainAutocomplete, preconditions: 0]"
-                + " [money: Nullable`1 = null \"The team's money (default: the season's amount)\" autocomplete: none, preconditions: 0]"
-                + " [season: String = null \"The season (default: the next to start)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
+                + " [money: Nullable`1 = null \"Default: the season's amount\" autocomplete: none, preconditions: 0]"
+                + " [season: String = null \"Default: the next to start\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
             "/admin draft remove-bid \"Take the highest bid on a player away\" permissions: default, preconditions: 0"
                 + " [player: String \"The player\" autocomplete: DraftPlayerAutocomplete, preconditions: 0]"
-                + " [season: String = null \"The season (default: the next to start)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
+                + " [season: String = null \"Default: the next to start\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
             "/admin draft reopen-bidding \"Open the bidding again\" permissions: default, preconditions: 0"
-                + " [season: String = null \"The season (default: the next to start)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
-            "/admin draft settings \"How the season is drafted: in turns or by bids, and a bid draft's rules\" permissions: default, preconditions: 0"
-                + " [type: Nullable`1 = null \"In turns (snake) or by bids (default: as it is)\" autocomplete: none, preconditions: 0]"
-                + " [money: Nullable`1 = null \"Each team's money, unless you set another for it\" autocomplete: none, preconditions: 0]"
-                + " [team_size: Nullable`1 = null \"Players a team buys up to, its captain counted\" autocomplete: none, preconditions: 0]"
+                + " [season: String = null \"Default: the next to start\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
+            "/admin draft settings \"Turns or bids, and a bid draft's rules\" permissions: default, preconditions: 0"
+                + " [type: Nullable`1 = null \"In turns (snake) or by bids\" autocomplete: none, preconditions: 0]"
+                + " [money: Nullable`1 = null \"Money for each team\" autocomplete: none, preconditions: 0]"
+                + " [team_size: Nullable`1 = null \"Team size, captain included\" autocomplete: none, preconditions: 0]"
                 + " [lowest_bid: Nullable`1 = null \"The lowest bid on a player\" autocomplete: none, preconditions: 0]"
-                + " [lowest_raise: Nullable`1 = null \"The least a bid must add to the last\" autocomplete: none, preconditions: 0]"
-                + " [bid_minutes: Nullable`1 = null \"How many minutes the highest bid must stand to win\" autocomplete: none, preconditions: 0]"
-                + " [season: String = null \"The season (default: the next to start)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
+                + " [lowest_raise: Nullable`1 = null \"Smallest raise on a bid\" autocomplete: none, preconditions: 0]"
+                + " [bid_minutes: Nullable`1 = null \"Minutes a top bid stands to win\" autocomplete: none, preconditions: 0]"
+                + " [season: String = null \"Default: the next to start\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
             "/admin draft unlock \"Unlock the captains\" permissions: default, preconditions: 0"
-                + " [season: String = null \"The season (default: the next to start)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
+                + " [season: String = null \"Default: the next to start\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
             "/admin draft value \"Set what a player is worth in a bid draft\" permissions: default, preconditions: 0"
                 + " [player: String \"The player\" autocomplete: DraftPlayerAutocomplete, preconditions: 0]"
-                + " [value: Nullable`1 = null \"Their value: the lowest bid on them (default: none)\" autocomplete: none, preconditions: 0]"
-                + " [season: String = null \"The season (default: the next to start)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
+                + " [value: Nullable`1 = null \"The lowest bid on them\" autocomplete: none, preconditions: 0]"
+                + " [season: String = null \"Default: the next to start\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
             "/admin halo pull \"Pull a Halo game's stats\" permissions: default, preconditions: 0"
                 + " [match_id: String \"The game's Halo match ID\" autocomplete: none, preconditions: 0]",
             "/admin jobs list \"The jobs and their state\" permissions: default, preconditions: 0",
@@ -236,11 +236,11 @@ public class DiscordModuleRegistrationTests
                 + " [job: String \"The job, as group/name\" autocomplete: none, preconditions: 0]",
             "/admin lateleague cancel \"Call an active match off (nobody wins)\" permissions: default, preconditions: 0"
                 + " [match: String \"The active match (search by player)\" autocomplete: StaffLateLeagueMatchAutocomplete, preconditions: 0]"
-                + " [requeue: Boolean = False \"Put its players back at the front of the queue (default: no)\" autocomplete: none, preconditions: 0]",
-            "/admin lateleague end \"End an active match with a winner (counts as a game played, with no box score)\" permissions: default, preconditions: 0"
+                + " [requeue: Boolean = False \"Requeue its players at the front\" autocomplete: none, preconditions: 0]",
+            "/admin lateleague end \"End a match with a winner (no box score)\" permissions: default, preconditions: 0"
                 + " [match: String \"The active match (search by player)\" autocomplete: StaffLateLeagueMatchAutocomplete, preconditions: 0]"
                 + " [winner: MatchedSide \"The side that won\" autocomplete: none, preconditions: 0]",
-            "/admin lateleague queue-add \"Add a player to the queue (as joining: a gamertag, no match, not banned)\" permissions: default, preconditions: 0"
+            "/admin lateleague queue-add \"Add a player to the queue\" permissions: default, preconditions: 0"
                 + " [player: String \"The player\" autocomplete: PlayerAutocomplete, preconditions: 0]",
             "/admin lateleague queue-clear \"Take everyone off the queue\" permissions: default, preconditions: 0",
             "/admin lateleague queue-remove \"Take a player off the queue\" permissions: default, preconditions: 0"
@@ -250,73 +250,73 @@ public class DiscordModuleRegistrationTests
                 + " [player: String \"A player of the match\" autocomplete: PlayerAutocomplete, preconditions: 0]"
                 + " [other: String \"A player on the other side\" autocomplete: PlayerAutocomplete, preconditions: 0]",
             "/admin lowpriority list \"Who is on low priority\" permissions: default, preconditions: 0",
-            "/admin lowpriority set \"Put a player on low priority for some games (going on it forfeits a game), or take them off it\" permissions: default, preconditions: 0"
+            "/admin lowpriority set \"Set low priority games (going on forfeits a game)\" permissions: default, preconditions: 0"
                 + " [player: String \"The player\" autocomplete: PlayerAutocomplete, preconditions: 0]"
-                + " [games: Int32 \"Games to play on it (0 takes them off)\" autocomplete: none, preconditions: 0]",
+                + " [games: Int32 \"Games to play (0 takes them off)\" autocomplete: none, preconditions: 0]",
             "/admin match forfeit \"Forfeit the match\" permissions: default, preconditions: 0"
                 + " [match: String \"The match (search by team)\" autocomplete: StaffSeasonMatchAutocomplete, preconditions: 0]"
                 + " [side: ForfeitSide \"Who forfeits\" autocomplete: none, preconditions: 0]",
             "/admin match report \"Report a Halo game as one of the match's\" permissions: default, preconditions: 0"
                 + " [match: String \"The match (search by team)\" autocomplete: StaffSeasonMatchAutocomplete, preconditions: 0]"
-                + " [match_id: String = null \"The game's Halo match ID (default: asked in a form)\" autocomplete: none, preconditions: 0]"
-                + " [replaces: Int32 = 0 \"The series game it replaces (default: none)\" autocomplete: none, preconditions: 0]",
+                + " [match_id: String = null \"Halo match ID (default: a form)\" autocomplete: none, preconditions: 0]"
+                + " [replaces: Int32 = 0 \"Series game it replaces\" autocomplete: none, preconditions: 0]",
             "/admin match time \"Schedule the match\" permissions: default, preconditions: 0"
                 + " [match: String \"The match (search by team)\" autocomplete: StaffSeasonMatchAutocomplete, preconditions: 0]"
-                + " [time: String = null \"The time in UTC, like 2026-11-20 20:00 (default: asked in a form)\" autocomplete: none, preconditions: 0]",
+                + " [time: String = null \"UTC, like 2026-11-20 20:00 (or a form)\" autocomplete: none, preconditions: 0]",
             "/admin match undo \"Undo the match's result\" permissions: default, preconditions: 0"
                 + " [match: String \"The match (search by team)\" autocomplete: StaffSeasonMatchAutocomplete, preconditions: 0]",
             "/admin medals \"Refresh the Halo medals\" permissions: default, preconditions: 0",
             "/admin overdue \"Matches overdue to be played\" permissions: default, preconditions: 0",
-            "/admin rating adjust \"Move a player's MMR up or down (wins, losses and streaks stay)\" permissions: default, preconditions: 0"
+            "/admin rating adjust \"Change a player's MMR, not their record\" permissions: default, preconditions: 0"
                 + " [player: String \"The player\" autocomplete: PlayerAutocomplete, preconditions: 0]"
                 + " [change: Int32 \"MMR to add (negative takes away)\" autocomplete: none, preconditions: 0]"
                 + " [reason: String \"Why (kept in their history)\" autocomplete: none, preconditions: 0]",
-            "/admin roster add \"Add a player (not a sub) to a team. While the draft is on, this closes the draft board for good\" permissions: default, preconditions: 0"
+            "/admin roster add \"Add a player, not a sub (mid-draft: closes the board)\" permissions: default, preconditions: 0"
                 + " [team: String \"The team\" autocomplete: TeamAutocomplete, preconditions: 0]"
                 + " [player: String \"The player\" autocomplete: PlayerAutocomplete, preconditions: 0]"
-                + " [joined: String = null \"When they joined in UTC, like 2026-11-20 20:00, if they played already (default: now)\" autocomplete: none, preconditions: 0]",
-            "/admin roster captain \"Make another of a team's players its captain\" permissions: default, preconditions: 0"
+                + " [joined: String = null \"Join time, UTC like 2026-11-20 20:00\" autocomplete: none, preconditions: 0]",
+            "/admin roster captain \"Change a team's captain\" permissions: default, preconditions: 0"
                 + " [team: String \"The team\" autocomplete: TeamAutocomplete, preconditions: 0]"
                 + " [player: String \"The new captain\" autocomplete: PlayerAutocomplete, preconditions: 0]",
-            "/admin roster remove \"Take a player off a team. While the draft is on, this closes the draft board for good\" permissions: default, preconditions: 0"
+            "/admin roster remove \"Remove a player (mid-draft: closes the board)\" permissions: default, preconditions: 0"
                 + " [team: String \"The team\" autocomplete: TeamAutocomplete, preconditions: 0]"
                 + " [player: String \"The player\" autocomplete: PlayerAutocomplete, preconditions: 0]"
                 + " [reason: RosterRemoveReason \"Why they leave\" autocomplete: none, preconditions: 0]"
-                + " [left: String = null \"When they left in UTC, like 2026-11-20 20:00, if earlier (default: now)\" autocomplete: none, preconditions: 0]",
-            "/admin rules publish \"Show the season's rules to everyone\" permissions: default, preconditions: 0"
-                + " [season: String = null \"The season (default: the next to start)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
-            "/admin rules unpublish \"Take the season's rules back to a draft only staff see\" permissions: default, preconditions: 0"
-                + " [season: String = null \"The season (default: the next to start)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
+                + " [left: String = null \"Leave time, UTC like 2026-11-20 20:00\" autocomplete: none, preconditions: 0]",
+            "/admin rules publish \"Show the rules to everyone\" permissions: default, preconditions: 0"
+                + " [season: String = null \"Default: the next to start\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
+            "/admin rules unpublish \"Make the rules a staff-only draft\" permissions: default, preconditions: 0"
+                + " [season: String = null \"Default: the next to start\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
             "/admin schedule apply \"Schedule the matches as recommended\" permissions: default, preconditions: 0"
                 + " [recommendation: Int32 \"The recommendation's number\" autocomplete: none, preconditions: 0]",
             "/admin schedule run \"Work out a new recommendation\" permissions: default, preconditions: 0"
-                + " [season: String = null \"The season (default: the current one)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
+                + " [season: String = null \"Default: the current one\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
             "/admin schedule show \"The latest recommendation\" permissions: default, preconditions: 0"
-                + " [season: String = null \"The season (default: the current one)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
-            "/admin season generate \"Make the season's matches (refused once any is played)\" permissions: default, preconditions: 0"
-                + " [season: String \"The season (its matches not played yet are replaced)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]"
+                + " [season: String = null \"Default: the current one\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
+            "/admin season generate \"Make matches (not once any is played)\" permissions: default, preconditions: 0"
+                + " [season: String \"Its unplayed matches are replaced\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]"
                 + " [home_matches: Int32 \"Home matches per team\" autocomplete: none, preconditions: 0]"
                 + " [best_of: Int32 \"Games per match\" autocomplete: none, preconditions: 0]",
-            "/admin signup add \"Sign a player up (a form asks for their choices)\" permissions: default, preconditions: 0"
+            "/admin signup add \"Sign a player up (opens a form)\" permissions: default, preconditions: 0"
                 + " [player: String \"The player\" autocomplete: PlayerAutocomplete, preconditions: 0]"
-                + " [season: String = null \"The season (default: the next to start)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
-            "/admin signup allow \"Let a player sign up again (lifts a withdrawal that said they can't)\" permissions: default, preconditions: 0"
+                + " [season: String = null \"Default: the next to start\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
+            "/admin signup allow \"Let a withdrawn player sign up again\" permissions: default, preconditions: 0"
                 + " [player: String \"The player\" autocomplete: PlayerAutocomplete, preconditions: 0]"
-                + " [season: String = null \"The season (default: the next to start)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
-            "/admin signup edit \"Correct a player's signup (a form shows their choices)\" permissions: default, preconditions: 0"
+                + " [season: String = null \"Default: the next to start\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
+            "/admin signup edit \"Correct a signup (opens a form)\" permissions: default, preconditions: 0"
                 + " [player: String \"The player\" autocomplete: PlayerAutocomplete, preconditions: 0]"
-                + " [season: String = null \"The season (default: the next to start)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
-            "/admin signup withdraw \"Withdraw a player's signup (refused for a player already on a team)\" permissions: default, preconditions: 0"
+                + " [season: String = null \"Default: the next to start\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]",
+            "/admin signup withdraw \"Withdraw a signup (not once on a team)\" permissions: default, preconditions: 0"
                 + " [player: String \"The player\" autocomplete: PlayerAutocomplete, preconditions: 0]"
-                + " [season: String = null \"The season (default: the next to start)\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]"
-                + " [signup_again: Boolean = False \"They can sign up again (default: no, not this season)\" autocomplete: none, preconditions: 0]"
-                + " [reason: String = null \"Why, shown to the player (optional, up to 300 characters)\" autocomplete: none, preconditions: 0]",
-            "/admin strike give \"Give a player a strike, with a ban from the queue or without\" permissions: default, preconditions: 0"
+                + " [season: String = null \"Default: the next to start\" autocomplete: StaffSeasonAutocomplete, preconditions: 0]"
+                + " [signup_again: Boolean = False \"Let them sign up again\" autocomplete: none, preconditions: 0]"
+                + " [reason: String = null \"Why, shown to the player\" autocomplete: none, preconditions: 0]",
+            "/admin strike give \"Give a strike, with or without a ban\" permissions: default, preconditions: 0"
                 + " [player: String \"The player\" autocomplete: PlayerAutocomplete, preconditions: 0]"
-                + " [reason: String \"Why (they see it when they try to queue)\" autocomplete: none, preconditions: 0]"
-                + " [hours: Int32 = 0 \"Ban from the queue for this many hours (default: none)\" autocomplete: none, preconditions: 0]"
-                + " [days: Int32 = 0 \"Ban from the queue for this many days (default: none)\" autocomplete: none, preconditions: 0]"
-                + " [until_lifted: Boolean = False \"Ban from the queue until staff lift it (default: no)\" autocomplete: none, preconditions: 0]",
+                + " [reason: String \"Why (the player sees it)\" autocomplete: none, preconditions: 0]"
+                + " [hours: Int32 = 0 \"Hours banned from the queue\" autocomplete: none, preconditions: 0]"
+                + " [days: Int32 = 0 \"Days banned from the queue\" autocomplete: none, preconditions: 0]"
+                + " [until_lifted: Boolean = False \"Ban until staff lift it\" autocomplete: none, preconditions: 0]",
             "/admin strike lift \"Lift the bans in force on a player\" permissions: default, preconditions: 0"
                 + " [player: String \"The player\" autocomplete: PlayerAutocomplete, preconditions: 0]",
             "/admin strike list \"A player's strikes\" permissions: default, preconditions: 0"
