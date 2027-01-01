@@ -66,6 +66,16 @@ export async function open(page: Page, path: string): Promise<void> {
   await settled(page);
 }
 
+/** Answers the awards editor's voting with <changes> over an open vote, and loads the page again with it. */
+async function answerVoting(page: Page, changes: Record<string, unknown>): Promise<void> {
+  await page.route('**/api/seasons/12/awards/voting', route => route.fulfill({ json: {
+    stage: 'Open', openedAt: '2026-12-20T00:00:00Z', closesAt: '2026-12-31T20:00:00Z', closedAt: null, isCounted: false, isSeasonOver: true,
+    seasonEndsAt: '2026-12-15T00:00:00Z', isReopened: false, announcedWinners: [], awards: [{ name: 'MVP', candidates: 'Player' }], ...changes,
+  } }));
+  await page.reload({ waitUntil: 'networkidle' });
+  await settled(page);
+}
+
 /** Opens the match page's replay on the whole screen, at the only goal of its film, and gives what fills it. */
 async function openReplay(page: Page): Promise<Locator> {
   await page.getByRole('heading', { name: 'Replay', exact: true }).scrollIntoViewIfNeeded();
@@ -575,6 +585,32 @@ export const OVERLAYS: Overlay[] = [
       await expect(awards).toBeVisible();
       await awards.scrollIntoViewIfNeeded();
       return awards;
+    },
+    close: null,
+  },
+  // The awards editor's other states: before the season is over, and a closed vote with a new result waiting beside the announced one
+  {
+    name: 'awards editor, season not over', role: 'admin', path: '/seasonAwardsEdit/12', sheet: 'seasonAwardsEdit',
+    setup: async page => {
+      await answerVoting(page, { stage: 'NotOpened', openedAt: null, closesAt: null, closedAt: null, isSeasonOver: false, seasonEndsAt: '2027-03-01T00:00:00Z' });
+      const voting = page.locator('section[aria-labelledby=awards-voting]');
+      await expect(voting).toContainText('unlock when the season is over');
+      return voting;
+    },
+    close: null,
+  },
+  {
+    name: 'awards editor, closed vote', role: 'admin', path: '/seasonAwardsEdit/12', sheet: 'seasonAwardsEdit',
+    setup: async page => {
+      const winner = (userID: number, name: string) => ({ userID, teamID: 1, name, teamName: 'Red Rampage', value: null });
+      await page.route('**/api/seasons/12/awards/staff', route => route.fulfill({ json: [
+        { name: 'MVP', isPublished: true, givenByStaff: true, winners: [winner(7, 'Plasma Pete')] },
+        { name: 'MVP', isPublished: false, givenByStaff: true, winners: [winner(8, 'Banshee Bri')] },
+      ] }));
+      await answerVoting(page, { stage: 'Closed', closedAt: '2026-12-31T20:00:00Z', isCounted: true, announcedWinners: ['MVP'] });
+      const given = page.locator('section[aria-labelledby=awards-given]');
+      await expect(given).toContainText('replaces the announced one');
+      return page.locator('section[aria-labelledby=awards-voting]');
     },
     close: null,
   },
