@@ -70,11 +70,12 @@ public class AwardCommandsHandler
     {
         if (voting.Awards.Count == 0)
             return null;
-        var names = string.Join(", ", voting.Awards.Select(a => $"{a.Name} ({(a.Candidates is AwardCandidates.Player ? "player" : "team")})"));
+        var names = string.Join(", ", voting.Awards.Where(a => !voting.LeftOff.Contains(a.Name)).Select(a => $"{a.Name} ({(a.Candidates is AwardCandidates.Player ? "player" : "team")})"));
+        var leftOff = voting.LeftOff.Count == 0 ? "" : " " + SeasonAwardVotingService.LeftOffNote(voting.LeftOff);
         return voting.Stage switch
         {
             AwardVotingStage.NotOpened => $"**Voting** not open yet: {names}.",
-            AwardVotingStage.Open => $"**Voting** is open until {voting.ClosesAt!.Value.DiscordTimeEmbed()}: {names}.",
+            AwardVotingStage.Open => $"**Voting** is open until {voting.ClosesAt!.Value.DiscordTimeEmbed()}: {names}.{leftOff}",
             _ => $"**Voting** is closed: {names}.",
         };
     }
@@ -198,7 +199,8 @@ public class AwardCommandsHandler
             return;
         }
         await _voting.ReopenAsync(id, ClosingIn(hours), confirm);
-        await context.Reply($"Voting is open again for {hours} hours. The votes cast are kept.");
+        var leftOff = SeasonAwardVotingService.LeftOffNote((await _voting.GetAsync(id)).LeftOff);
+        await context.Reply($"Voting is open again for {hours} hours. The votes cast are kept. {leftOff}".TrimEnd());
     }
 
     /// <summary>Closes open voting now and counts it: the winners are drafts for /admin awards publish. No count is shown.</summary>

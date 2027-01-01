@@ -46,6 +46,7 @@ public class SeasonAwardVotingService
             SeasonEndsAt = season.SeasonEnd,
             IsReopened = season.AwardVotingReopenedAt is not null,
             AnnouncedWinners = [.. season.AnnouncedVoteWinners()],
+            LeftOff = season.VotingStageAt(Now) is AwardVotingStage.Open ? [.. season.AwardsLeftOffBallot()] : [],
         };
     }
 
@@ -97,6 +98,13 @@ public class SeasonAwardVotingService
         await _context.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
     }
+
+    /// <summary>What a voter is told who tries an award a reopened vote leaves off (an old ballot, a Discord command).</summary>
+    public static string LeftOffBallot(string award) => $"{award.Trim()} isn't on the ballot: staff gave or changed that award by hand, and their choice stands.";
+
+    /// <summary>What staff are told of the awards a reopened vote leaves off; empty when none are.</summary>
+    public static string LeftOffNote(IReadOnlyCollection<string> awards)
+        => awards.Count == 0 ? "" : $"Left off the ballot, as staff gave or changed them by hand: {string.Join(", ", awards)}.";
 
     /// <summary>What staff are told when they close a reopened vote by hand, or set it to end too soon.</summary>
     public const string ReopenedRunsItsTime = "A reopened vote can't be closed by hand: it ends at its closing time, which must be at least a day away.";
@@ -176,7 +184,8 @@ public class SeasonAwardVotingService
             .Select(p => new AwardCandidateDto { UserID = p.Key, TeamID = p.Value.Team.TeamID, Name = p.Value.Name, TeamName = p.Value.Team.TeamName }).ToList();
         var teams = roll.Teams.Values.OrderBy(t => t.TeamName, StringComparer.OrdinalIgnoreCase)
             .Select(t => new AwardCandidateDto { TeamID = t.TeamID, Name = t.TeamName }).ToList();
-        mine.Awards = [.. season.Ballots.OrderBy(b => b.Position).Select(b =>
+        mine.LeftOff = [.. season.AwardsLeftOffBallot()];
+        mine.Awards = [.. season.Ballots.Where(b => !mine.LeftOff.Contains(b.Name)).OrderBy(b => b.Position).Select(b =>
         {
             var choice = season.VoteOf(userID, b.Name);
             return new MyAwardBallotDto
@@ -202,6 +211,7 @@ public class SeasonAwardVotingService
             AwardVoteResult.Done => null,
             AwardVoteResult.NotOpen => "Voting on awards hasn't opened.",
             AwardVoteResult.Closed => "Voting on awards is closed.",
+            AwardVoteResult.LeftOff => LeftOffBallot(request.Award),
             AwardVoteResult.NoSuchAward => $"There is no award called {request.Award.Trim()} to vote on.",
             AwardVoteResult.NotAVoter => "Only the season's players, those on a team's roster, vote on its awards.",
             _ => "Choose a player or team of the season, the kind this award takes.",

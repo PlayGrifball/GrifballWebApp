@@ -139,7 +139,7 @@ public class CommissionerAwardTools
         return "The closing time is changed.";
     }
 
-    [Description("Opens closed voting again until a closing time in UTC, at least a day away; it ends only then (no closing by hand): the votes cast are kept, players add or change theirs, a missed award can be "
+    [Description("Opens closed voting again until a closing time in UTC, at least a day away; it ends only then (no closing by hand). Awards staff gave or changed by hand are left off it: the votes cast are kept, players add or change theirs, a missed award can be "
         + "set up meanwhile, and closing counts again. Winners already published stay shown until the new result is published, which replaces them: "
         + "then confirmAnnounced must be true, after telling the user so. Commissioners and sysadmins.")]
     public async Task<string> ReopenAwardVoting(
@@ -149,8 +149,10 @@ public class CommissionerAwardTools
         CancellationToken ct = default)
     {
         _caller.RequireRolesOf();
-        await _voting.ReopenAsync(await Season(seasonID, ct), closesAt, confirmAnnounced, ct);
-        return "Voting is open again.";
+        var season = await Season(seasonID, ct);
+        await _voting.ReopenAsync(season, closesAt, confirmAnnounced, ct);
+        var leftOff = SeasonAwardVotingService.LeftOffNote((await _voting.GetAsync(season, ct)).LeftOff);
+        return $"Voting is open again. {leftOff}".TrimEnd();
     }
 
     [Description("Closes open voting now and counts it: whoever has the most votes wins each award, and the winners become drafts for publish_season_awards. No count is shown. Not a reopened vote: that one ends only at its closing time. Commissioners and sysadmins.")]

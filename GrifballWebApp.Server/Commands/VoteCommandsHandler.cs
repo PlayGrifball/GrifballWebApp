@@ -74,10 +74,12 @@ public class VoteCommandsHandler
     {
         if (await Start(context, season) is not var (user, seasonID))
             return;
-        var open = (await _voting.GetMineAsync(seasonID, user.UserID)).Awards.Find(a => string.Equals(a.Name, award.Trim(), StringComparison.OrdinalIgnoreCase));
+        var mine = await _voting.GetMineAsync(seasonID, user.UserID);
+        var open = mine.Awards.Find(a => string.Equals(a.Name, award.Trim(), StringComparison.OrdinalIgnoreCase));
         if (open is null)
         {
-            await context.Reply($"There is no award called {award.Trim()} open to vote on: /vote show lists them.");
+            var leftOff = mine.LeftOff.Find(a => string.Equals(a, award.Trim(), StringComparison.OrdinalIgnoreCase));
+            await context.Reply(leftOff is not null ? SeasonAwardVotingService.LeftOffBallot(leftOff) : $"There is no award called {award.Trim()} open to vote on: /vote show lists them.");
             return;
         }
         if (Choice(open, candidate) is not { } option)

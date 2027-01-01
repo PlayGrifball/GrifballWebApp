@@ -49,7 +49,10 @@ The season's players vote on its awards: the main way to decide them. Staff give
   open, voting runs on and its winners wait as drafts until the season is over again.
 - **Reopening.** Staff may reopen closed voting with a new closing time (`Season.ReopenVoting`) at least a day away. A reopened vote ends only at
   its closing time: staff can't close it by hand, nor move its closing time to less than a day away, so nobody can time a count to one voter. A first vote
-  may still be closed early. Votes are kept, players add or change them, staff may
+  may still be closed early.
+- **Staff's choice stands.** In a reopened vote, an award staff gave or changed by hand (its name, winners or values) is left off the ballot
+  (`Season.AwardsLeftOffBallot`): the site's ballot, `/vote` and the tools don't offer it, a vote sent for it anyway is refused with why, and staff see which are
+  left off in the editor, `/admin awards list|reopen` and the tools. Removing the award puts it back. Votes are kept, players add or change them, staff may
   add a missed award, and closing counts again. The earlier count's unpublished winners go; an award staff gave or changed by hand stays. Winners
   already published stay shown until staff publish the new result, which replaces them; staff are warned and confirm first. A new result with the
   same winners changes nothing.

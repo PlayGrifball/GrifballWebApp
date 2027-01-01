@@ -52,6 +52,9 @@
           @if (v.isReopened) {
             <p class="hud-muted">A reopened vote can't be closed by hand: it ends at its closing time, which must be at least a day away.</p>
           }
+          @if (v.leftOff.length) {
+            <p class="hud-muted">Left off the ballot: {{v.leftOff.join(', ')}}. Staff gave or changed these by hand, and that choice stands. Remove such an award to put it back on the ballot.</p>
+          }
         }
         @default {
           @if (v.isCounted) {

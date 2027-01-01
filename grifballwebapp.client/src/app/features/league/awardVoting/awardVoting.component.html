@@ -25,6 +25,10 @@
         <input matInput type="text" [value]="filter()" (input)="setFilter($event)" />
       </mat-form-field>
 
+      @for (name of v.leftOff; track name) {
+        <p class="hud-muted">{{name}} was decided by staff, so it isn't on this ballot.</p>
+      }
+
       @for (award of v.awards; track award.name) {
         <fieldset class="hud-panel vote-award" [disabled]="!v.canVote">
           <legend class="hud-kicker">{{award.name}} · {{award.candidates === 'Player' ? 'a player' : 'a team'}}</legend>

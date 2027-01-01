@@ -661,6 +661,7 @@ public partial class Season : AuditableEntity
         var users = PublishedUsersOf(block).ToList();
         var left = block.ToList();
         var rows = new List<SeasonAward>();
+        var edited = false;
         foreach (var winner in winners)
         {
             var row = left.Find(r => r.IsFor(r.Name, winner.WinnerName));
@@ -672,12 +673,12 @@ public partial class Season : AuditableEntity
             {
                 left.Remove(row);
                 row.Rename(name);
-                row.WonBy(winner.UserID, winner.Team?.TeamID, winner.Value, row.Position);
+                edited |= row.WonBy(winner.UserID, winner.Team?.TeamID, winner.Value, row.Position);
             }
             rows.Add(row);
         }
-        // An award whose name or winners staff changed is theirs: counting a vote again leaves it
-        if (renamed || !SameRows(block, rows))
+        // An award staff changed (its name, its winners or their values) is theirs: a reopened vote leaves it off
+        if (renamed || edited || !SameRows(block, rows))
             rows.ForEach(r => r.CountedBy(false));
         foreach (var gone in left)
             _awards.Remove(gone);
@@ -694,7 +695,7 @@ public partial class Season : AuditableEntity
     {
         var keepsName = block[0].IsNamed(name);
         var takenByAnother = _awards.Any(a => a.IsNamed(name) && !block.Contains(a) && !(keepsName && a.IsDraft != block[0].IsDraft));
-        return takenByAnother || (AwardVotingClosedAt is null && _ballots.Any(b => b.IsNamed(name)));
+        return takenByAnother || (AwardVotingClosedAt is null && _ballots.Any(b => b.IsNamed(name) && !IsLeftOff(b)));
     }
 
     /// <summary>The same winners as before: every row kept, none added.</summary>

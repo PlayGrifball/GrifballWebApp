@@ -92,7 +92,11 @@ public sealed class AwardVotingDiscordPosts(GrifballContext context, IOutbox out
         if (domainEvent.Change is not (AwardVotingChange.Opened or AwardVotingChange.Reopened) || season.AwardVotingClosesAt is not { } closesAt
             || !await context.Seasons.Where(Season.PublicAsOf(_time.GetUtcNow().UtcDateTime)).AnyAsync(s => s.SeasonID == season.SeasonID, cancellationToken))
             return;
-        var awards = season.Ballots.OrderBy(b => b.Position).Select(b => b.Name).ToList();
+        var leftOff = season.AwardsLeftOffBallot();
+        var awards = season.Ballots.OrderBy(b => b.Position).Select(b => b.Name).Where(name => !leftOff.Contains(name)).ToList();
+        // Every award decided by staff: nothing to vote on until they add one
+        if (awards.Count == 0)
+            return;
         await outbox.EnqueueAsync(EventsOutbox.AwardVoting, new AwardVotingAnnouncement(season.SeasonID, season.SeasonName, awards, closesAt, domainEvent.Change is AwardVotingChange.Reopened), EventsOutbox.AwardsGroup(season.SeasonID), cancellationToken);
     }
 }

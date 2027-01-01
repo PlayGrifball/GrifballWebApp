@@ -64,7 +64,7 @@ public class SeasonAward : AuditableEntity
     public bool GivenByStaff { get; private set; }
     /// <summary>Prepared, not published yet: only staff see it. An archive's award is never a draft.</summary>
     public bool IsDraft { get; private set; }
-    /// <summary>The players' vote gave it (and staff haven't changed who won): counting a reopened vote replaces it.</summary>
+    /// <summary>The players' vote gave it (and staff haven't changed it): counting a reopened vote replaces it.</summary>
     public bool FromVote { get; private set; }
 
     public Season Season { get; private set; }

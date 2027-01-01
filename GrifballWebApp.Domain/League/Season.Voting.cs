@@ -123,8 +123,11 @@ public partial class Season
         return true;
     }
 
-    /// <summary>Not built yet.</summary>
-    public IReadOnlyList<string> AwardsLeftOffBallot() => [.. _ballots.Where(_ => false).Select(b => b.Name)];
+    /// <summary>The awards a reopened vote leaves off its ballot (<see cref="IsLeftOff"/>), in the ballot's order.</summary>
+    public IReadOnlyList<string> AwardsLeftOffBallot() => [.. _ballots.Where(IsLeftOff).OrderBy(b => b.Position).Select(b => b.Name)];
+
+    /// <summary>In a reopened vote, an award staff gave or changed by hand is no longer voted on: their choice stands. Removing it puts it back.</summary>
+    private bool IsLeftOff(SeasonAwardBallot ballot) => AwardVotingReopenedAt is not null && _awards.Any(a => a.IsNamed(ballot.Name) && !a.FromVote);
 
     /// <summary>The awards the vote gave whose winners are published (announced), in the order they are listed.</summary>
     public IReadOnlyList<string> AnnouncedVoteWinners() => [.. HandBlocks().Where(b => !b[0].IsDraft && FromTheVote(b)).Select(b => b[0].Name)];
@@ -190,6 +193,8 @@ public partial class Season
         var ballot = _ballots.FirstOrDefault(b => b.IsNamed(award ?? ""));
         if (ballot is null)
             return AwardVoteResult.NoSuchAward;
+        if (IsLeftOff(ballot))
+            return AwardVoteResult.LeftOff;
         if (!roll.Players.ContainsKey(voterUserID))
             return AwardVoteResult.NotAVoter;
         var validCandidate = ballot.Candidates is AwardCandidates.Player
