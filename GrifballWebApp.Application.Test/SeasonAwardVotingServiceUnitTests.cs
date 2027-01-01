@@ -121,7 +121,7 @@ internal sealed class SeasonAwardVotingServiceUnitTests : ApplicationDbContextTe
         {
             Assert.That(voter.Awards.Select(a => (a.Name, a.MyUserID, a.MyTeamID)), Is.EqualTo(new (string, int?, int?)[] { ("MVP", 2, null), ("Best Team", null, 11) }));
             Assert.That(other.Awards.Select(a => (a.MyUserID, a.MyTeamID)), Is.EqualTo(new (int?, int?)[] { (1, null), (null, null) }), "Their own, never the other's");
-            Assert.That(Context.Seasons.SelectMany(s => s.Ballots).SelectMany(b => b.Votes).Count(), Is.EqualTo(3));
+            Assert.That(await Context.Seasons.SelectMany(s => s.Ballots).SelectMany(b => b.Votes).CountAsync(), Is.EqualTo(3));
         }
     }
 
@@ -294,7 +294,7 @@ internal sealed class SeasonAwardVotingServiceUnitTests : ApplicationDbContextTe
         using (Assert.EnterMultipleScope())
         {
             Assert.That((early, due, again), Is.EqualTo((0, 1, 0)));
-            Assert.That(Context.Seasons.SelectMany(s => s.Awards).Single().WinnerName, Is.EqualTo("Bravo"));
+            Assert.That((await Context.Seasons.SelectMany(s => s.Awards).SingleAsync()).WinnerName, Is.EqualTo("Bravo"));
         }
     }
 
