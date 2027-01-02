@@ -28,5 +28,7 @@ internal sealed class BeforeBidDraftsContext(DbContextOptions<GrifballContext> o
     {
         base.OnModelCreating(modelBuilder);
         IgnoreBidDrafts(modelBuilder);
+        // And than the staff's season awards and their voting (AddStaffSeasonAwards)
+        BeforeStaffSeasonAwardsContext.IgnoreStaffSeasonAwards(modelBuilder);
     }
 }

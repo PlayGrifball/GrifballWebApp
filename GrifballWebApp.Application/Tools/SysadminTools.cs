@@ -135,7 +135,7 @@ public class SysadminTools
     }
 
     [Description("Merges one user into another, as the merge page does: the source's data moves onto the target and the source is deleted (unless told to keep it). "
-        + "Audited, and undo_user_merge puts it back. Refused when the two can't be merged as they are (different teams in one season). Every transfer is on unless turned off. Sysadmins.")]
+        + "Audited, and undo_user_merge puts it back (but for award votes, which stay with the target). Refused when the two can't be merged as they are (different teams in one season). Every transfer is on unless turned off. Sysadmins.")]
     public async Task<string> MergeUsers(
         [Description("The user ID that keeps everything: the target.")] int mergeToUserID,
         [Description("The user ID merged away: the source.")] int mergeFromUserID,

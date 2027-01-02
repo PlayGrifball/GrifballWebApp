@@ -189,6 +189,8 @@ public class GrifballContext :
         builder.ApplyConfiguration(new PlayerSeasonStatConfiguration());
         builder.ApplyConfiguration(new PlayerChampionshipConfiguration());
         builder.ApplyConfiguration(new SeasonAwardConfiguration());
+        builder.ApplyConfiguration(new SeasonAwardBallotConfiguration());
+        builder.ApplyConfiguration(new SeasonAwardVoteConfiguration());
         builder.ApplyConfiguration(new XboxGamertagHistoryConfiguration());
         builder.ApplyConfiguration(new GamertagClaimConfiguration());
         // Claims about an Xbox account are one per kind, account and gamertag; claims about a user (a user's own, a Discord

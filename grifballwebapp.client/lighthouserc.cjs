@@ -101,6 +101,7 @@ const signedInPages = [
   '/seasonEdit/12',
   '/seasonAvailability/12',
   '/seasonRulesEdit/12',
+  '/seasonAwardsEdit/12',
   '/commissioner-dashboard',
   '/trades',
   '/vod-review',

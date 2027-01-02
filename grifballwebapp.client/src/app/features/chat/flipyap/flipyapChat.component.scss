@@ -72,6 +72,9 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   color: var(--hud-heading);
+
+  // No answer yet: the status line is the bubble's only text
+  &:empty { display: none; }
 }
 
 // A player's picture the reply shows, on a line of its own
@@ -126,3 +129,12 @@
   flex-wrap: wrap;
   gap: 8px;
 }
+
+// What the chat is doing, in the bubble its answer will fill
+.flipyap-chat__status {
+  margin: 0;
+  color: var(--hud-muted);
+}
+
+// A page's link the answer marks bold
+.flipyap-chat__bold { font-weight: bold; }

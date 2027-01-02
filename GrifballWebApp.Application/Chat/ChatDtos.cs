@@ -65,3 +65,14 @@ public sealed record ChatActionDto
     public required string Id { get; init; }
     public required string Description { get; init; }
 }
+
+/// <summary>A piece of a reply as the site's chat streams it: some of the answer's text, or what the chat is doing meanwhile.</summary>
+[TranspilationSource]
+public sealed record ChatChunkDto
+{
+    /// <summary>More of the answer, to add to what came before; null for a status.</summary>
+    public string? Text { get; init; }
+
+    /// <summary>What the chat is doing (<see cref="ChatStatus"/>), shown until the next text and no part of the answer; null for text.</summary>
+    public string? Status { get; init; }
+}

@@ -950,7 +950,10 @@ grif-discord (they do unless `networkPolicy.discord` sets its own).
 
 The site's chat (`/chat`) and the Discord bot's answer with an [Ollama](https://ollama.com) model. The backend, the
 workers and grif-discord get its server (`Ollama:Url`) and model (`Ollama:Model`, `ollama.model`, default
-`llama3.1:latest`) from one of:
+`llama3.1:latest`) from one of the two below. `ollama.think` (`Ollama:Think`) says whether the model thinks before it
+answers (`true`, `false`, `low`, `medium`, `high`; empty, the default: the model's own, which for a thinking model is
+yes). A model listed in `Chat:Models` may set its own `Think`.
+
 
 - **The chart's own** (`ollama.enabled`): a Deployment (`grif-ollama`, Recreate) and its Service, the image pinned by
   digest (Renovate updates it), running as user 1000 with a read-only root filesystem. Its models are on a

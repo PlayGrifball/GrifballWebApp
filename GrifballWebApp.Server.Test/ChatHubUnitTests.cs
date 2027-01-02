@@ -73,14 +73,17 @@ public class ChatHubUnitTests
     private static ChatRequestDto Question(string question = "Who won?", params ChatTurnDto[] history)
         => new() { Question = question, History = [.. history], AutoApprove = false };
 
-    /// <summary>Everything the reply streamed, then how it ended: null, or the error the browser is shown.</summary>
-    private static async Task<(List<string> Texts, string? Error)> Read(ChannelReader<string> reply)
+    /// <summary>The text the reply streamed, then how it ended: null, or the error the browser is shown.</summary>
+    private static async Task<(List<string> Texts, string? Error)> Read(ChannelReader<ChatChunkDto> reply)
     {
         var texts = new List<string>();
         try
         {
-            await foreach (var text in reply.ReadAllAsync())
-                texts.Add(text);
+            await foreach (var chunk in reply.ReadAllAsync())
+            {
+                if (chunk.Text is { } text)
+                    texts.Add(text);
+            }
             return (texts, null);
         }
         catch (HubException e)
@@ -155,7 +158,7 @@ public class ChatHubUnitTests
         Activity? modelCall = null;
         var model = new ScriptedChatClient((TimeSpan.Zero, "Hi")) { BeforeReply = _ => { modelCall = Activity.Current; return Task.CompletedTask; } };
         var hub = Hub(model);
-        ChannelReader<string> reply;
+        ChannelReader<ChatChunkDto> reply;
         Activity hubCall;
 
         // SignalR's span for the hub call ends when Ask returns; the reply streams on after it
@@ -170,6 +173,21 @@ public class ChatHubUnitTests
             Assert.That(modelCall?.TraceId, Is.EqualTo(hubCall.TraceId));
             Assert.That(ChatSpans.Ancestors(modelCall!), Does.Contain(hubCall));
         }
+    }
+
+    [Test]
+    public async Task Ask_StreamsWhatTheChatIsDoing_ApartFromTheAnswersText()
+    {
+        var model = new ScriptedChatClient((TimeSpan.Zero, "It is noon.")) { Call = new FunctionCallContent("1", "get_current_time") };
+
+        var chunks = await (await Hub(model).Ask(Question(), CancellationToken.None)).ReadAllAsync().ToListAsync();
+
+        Assert.That(chunks, Is.EqualTo(new[]
+        {
+            new ChatChunkDto { Status = ChatStatus.Thinking },
+            new ChatChunkDto { Status = "Checking the time…" },
+            new ChatChunkDto { Text = "It is noon." },
+        }));
     }
 
     [Test]

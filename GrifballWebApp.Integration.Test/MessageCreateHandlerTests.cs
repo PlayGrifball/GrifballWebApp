@@ -57,7 +57,17 @@ public class MessageCreateHandlerTests : MessageCreateHandlerFixture
         var model = new ServiceCollection().AddLogging().AddSingleton<IConfiguration>(config).AddChatModels(config).BuildServiceProvider().GetRequiredService<IChatClientFactory>();
         return new MessageCreateHandler(_discordClient, config, services.GetRequiredService<IServiceScopeFactory>(), _ambient, _logger,
             new GrifChat(new ChatModel(model, NullLoggerFactory.Instance), services.GetRequiredService<IServiceScopeFactory>(), new ChatLimits(),
-                new ChatAccounts(services.GetRequiredService<IServiceScopeFactory>(), TimeProvider.System, NullLogger<ChatAccounts>.Instance)));
+                new ChatAccounts(services.GetRequiredService<IServiceScopeFactory>(), TimeProvider.System, NullLogger<ChatAccounts>.Instance)), new NoTimers());
+    }
+
+    /// <summary>
+    /// The system's clock, whose timers never fire: the reply's status line (MessageCreateHandler.StatusDelay) never shows, however
+    /// slow the machine, so the requests these tests count are the reply's alone. MessageCreateHandler's unit tests cover the line.
+    /// </summary>
+    private sealed class NoTimers : TimeProvider
+    {
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+            => System.CreateTimer(callback, state, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
     }
 
     [Test]

@@ -20,6 +20,8 @@ import { SeasonEditComponent } from './features/league/seasonEdit/seasonEdit.com
 import { SeasonRulesComponent } from './features/league/seasonRules/seasonRules.component';
 import { SeasonRulesEditComponent } from './features/league/seasonRulesEdit/seasonRulesEdit.component';
 import { SeasonAvailabilityComponent } from './features/league/seasonEdit/seasonAvailability/seasonAvailability.component';
+import { AwardVotingComponent } from './features/league/awardVoting/awardVoting.component';
+import { SeasonAwardsEditComponent } from './features/league/seasonEdit/seasonAwardsEdit/seasonAwardsEdit.component';
 import { SYSADMIN_TOOLS, SysAdminComponent } from './features/admin/sysAdmin/sysAdmin.component';
 import { InfiniteClientComponent } from './features/admin/sysAdmin/infiniteClient/infiniteClient.component';
 import { DatabaseBackupComponent } from './features/admin/sysAdmin/databaseBackup/databaseBackup.component';
@@ -250,6 +252,7 @@ describe('APP_ROUTES lazy loading', () => {
     '': HomeComponent,
     'season/:seasonID': SeasonComponent,
     'season/:seasonID/signups': SignupsComponent,
+    'season/:seasonID/vote': AwardVotingComponent,
     'season/:seasonID/signupForm': SignupFormComponent,
     'season/:seasonID/teams': SeasonTeamsComponent,
     'season/:seasonID/draft': DraftBoardComponent,
@@ -266,6 +269,7 @@ describe('APP_ROUTES lazy loading', () => {
     'seasonManager': SeasonManagerComponent,
     'seasonEdit/:seasonID': SeasonEditComponent,
     'seasonAvailability/:seasonID': SeasonAvailabilityComponent,
+    'seasonAwardsEdit/:seasonID': SeasonAwardsEditComponent,
     'seasonRulesEdit/:seasonID': SeasonRulesEditComponent,
     'sysadmin': SysAdminComponent,
     'sysadmin/historicalimport': HistoricalImportComponent,
@@ -340,7 +344,7 @@ describe('APP_ROUTES lazy loading', () => {
   it('guards every admin and organizer page, and those of use only to someone signed in', () => {
     const guarded = APP_ROUTES.filter(r => r.canActivate?.length).map(r => r.path);
     expect(guarded).toEqual(jasmine.arrayWithExactContents([
-      'seasonManager', 'seasonEdit/:seasonID', 'seasonAvailability/:seasonID', 'seasonRulesEdit/:seasonID',
+      'seasonManager', 'seasonEdit/:seasonID', 'seasonAvailability/:seasonID', 'seasonRulesEdit/:seasonID', 'seasonAwardsEdit/:seasonID',
       'sysadmin', 'sysadmin/historicalimport', 'sysadmin/jobs', 'sysadmin/telemetry', 'infiniteclient', 'sysadmin/databasebackup',
       'usermanagement', 'usermanagement/createuser',
       'usermanagement/edituser/:userID', 'usermanagement/mergeuser',

@@ -508,6 +508,9 @@ public class LiveHubUnitTests : SqliteGrifballContextFixture
             Assert.That(await pages.Shown($"/match/{shownGame.MatchID}"), Is.EqualTo($"/match/{shownGame.MatchID}"));
             Assert.That(await pages.Shown($"/match/{freeGame.MatchID}"), Is.EqualTo($"/match/{freeGame.MatchID}"), "a game of no season match");
             Assert.That(await pages.Shown("/leaderboards"), Is.EqualTo("/leaderboards"));
+            // Who is on a ballot isn't for the list to say: they are on the season's page to everyone else
+            Assert.That(await pages.Shown($"/season/{shown.SeasonID}/vote"), Is.EqualTo($"/season/{shown.SeasonID}"));
+            Assert.That(await pages.Shown($"/season/{hidden.SeasonID}/vote"), Is.EqualTo(PresenceSnapshot.StaffArea));
         }
     }
 

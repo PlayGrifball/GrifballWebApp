@@ -381,6 +381,7 @@
       "properties": {
         "enabled": { "type": "boolean" },
         "model": { "type": "string" },
+        "think": { "enum": ["", true, false, "true", "false", "low", "medium", "high"] },
         "image": { "$ref": "#/definitions/image" },
         "port": { "$ref": "#/definitions/port" },
         "external": {

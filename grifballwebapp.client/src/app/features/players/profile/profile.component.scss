@@ -203,3 +203,23 @@ a.season-name, a.team-name, a.trophy-team {
 .profile-chart {
   margin: 8px 0 20px;
 }
+
+.awards-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.awards-list__item { overflow-wrap: anywhere; }
+
+.awards-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.awards-list__item { overflow-wrap: anywhere; }

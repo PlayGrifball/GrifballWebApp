@@ -1,4 +1,5 @@
 using GrifballWebApp.Application.Commissioner;
+using GrifballWebApp.Application.Queries;
 using GrifballWebApp.Application.Test.TestDoubles;
 using GrifballWebApp.Domain.League;
 using GrifballWebApp.Domain.Players;
@@ -342,7 +343,66 @@ internal sealed class SeasonDashboardServiceUnitTests : ApplicationDbContextTest
         {
             Assert.That(season!.Stage, Is.EqualTo(SeasonStage.Ended));
             Assert.That(season.NextLabel, Is.Null);
-            Assert.That(Checks(season), Is.EqualTo(new[] { ("Every match has a result", false, (string?)"1 without a result"), ("Champions recorded", false, null) }));
+            Assert.That(Checks(season), Is.EqualTo(new[] { ("Every match has a result", false, (string?)"1 without a result"), ("Champions recorded", false, null), ("Awards set up for voting, or given", false, "no award set up or given") }));
         }
+    }
+
+    [Test]
+    public async Task Ended_AsksForAwards_UntilGiven_ThenForThemToBePublished()
+    {
+        var added = await AddSeason(-200);
+        var user = await SignUp(added, "Seven");
+        Assert.That(Checks((await Get())!).Last(), Is.EqualTo(("Awards set up for voting, or given", false, (string?)"no award set up or given")));
+
+        var loaded = await Context.Seasons.WithAwards().SingleAsync(s => s.SeasonID == added.SeasonID);
+        loaded.GiveAward("MVP", [new SeasonAwardWinner("MVP", "Seven", user.Id, null)]);
+        loaded.GiveAward("Best Duo", [new SeasonAwardWinner("Best Duo", "Seven", user.Id, null)]);
+        await Context.SaveChangesAsync();
+        var drafts = Checks((await Get())!).TakeLast(2).ToArray();
+        loaded.PublishAwards(Now.AddYears(1));
+        await Context.SaveChangesAsync();
+        var published = Checks((await Get())!).TakeLast(1).ToArray();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(drafts, Is.EqualTo(new[] { ("Awards set up for voting, or given", true, (string?)null), ("Awards published", false, "2 not published") }));
+            Assert.That(published, Is.EqualTo(new[] { ("Awards set up for voting, or given", true, (string?)null) }));
+            Assert.That((await Get())!.Checklist.Last().Link, Is.EqualTo($"/seasonAwardsEdit/{added.SeasonID}"));
+        }
+    }
+
+    [Test]
+    public async Task ARunningSeason_AsksForNoAwards_NorForDraftsToBePublished_UntilItsFinalIsDecided()
+    {
+        var added = await AddSeason(-20);
+        var user = await SignUp(added, "Seven");
+        var team = await AddTeam(added, "Champs");
+        var loaded = await Context.Seasons.WithAwards().Include(s => s.PlayerChampionships).SingleAsync(s => s.SeasonID == added.SeasonID);
+        loaded.GiveAward("MVP", [new SeasonAwardWinner("MVP", "Seven", user.Id, null)]);
+        await Context.SaveChangesAsync();
+        var during = Checks((await Get())!).Select(c => c.Item1).ToList();
+
+        loaded.RecordChampions(team, [new ChampionMember(user.Id, "Seven", false)]);
+        await Context.SaveChangesAsync();
+        var decided = Checks((await Get())!).TakeLast(2).ToArray();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(during, Does.Not.Contain("Awards published").And.Not.Contain("Awards set up for voting, or given"));
+            Assert.That(decided, Is.EqualTo(new[] { ("Awards set up for voting, or given", true, (string?)null), ("Awards published", false, "1 not published") }));
+        }
+    }
+
+    [Test]
+    public async Task Ended_WithAwardsPutToTheVoteButNeverOpened_StillAsksForThem_AndSaysWhichStepIsMissing()
+    {
+        var added = await AddSeason(-200);
+        var loaded = await Context.Seasons.WithVoting().SingleAsync(s => s.SeasonID == added.SeasonID);
+        loaded.SetUpVoting("MVP", AwardCandidates.Player);
+        await Context.SaveChangesAsync();
+
+        var last = Checks((await Get())!).Last();
+
+        Assert.That((last.Item2, last.Item3), Is.EqualTo((false, (string?)"voting not opened")));
     }
 }

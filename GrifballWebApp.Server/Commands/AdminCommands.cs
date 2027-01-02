@@ -8,14 +8,14 @@ namespace GrifballWebApp.Server.Commands;
 /// NetCord entry point for /admin: wraps the context and hands off to <see cref="AdminCommandsHandler"/>, which holds each
 /// command to its endpoint's role. Keep logic out of here, it is only tested end to end (DiscordTransportTests).
 /// </summary>
-[SlashCommand("admin", "Commissioner and sysadmin actions (only you see the replies)")]
+[SlashCommand("admin", "Staff actions (only you see the replies)")]
 public class AdminCommands : ApplicationCommandModule<ApplicationCommandContext>
 {
     private const string MatchDescription = "The match (search by team)";
-    private const string SeasonDescription = "The season (default: the current one)";
+    private const string SeasonDescription = "Default: the current one";
     /// <summary>Making matches or a bracket replaces the ones there: never a season by default.</summary>
-    private const string RebuiltSeasonDescription = "The season (its matches not played yet are replaced)";
-    private const string UpcomingSeasonDescription = "The season (default: the next to start)";
+    private const string RebuiltSeasonDescription = "Its unplayed matches are replaced";
+    private const string UpcomingSeasonDescription = "Default: the next to start";
     private readonly AdminCommandsHandler _handler;
 
     public AdminCommands(AdminCommandsHandler handler)
@@ -23,7 +23,7 @@ public class AdminCommands : ApplicationCommandModule<ApplicationCommandContext>
         _handler = handler;
     }
 
-    [SubSlashCommand("dashboard", "Where a season is, what it still needs, and what waits for staff")]
+    [SubSlashCommand("dashboard", "A season's state, needs and staff to-dos")]
     public Task Dashboard([SlashCommandParameter(Description = SeasonDescription, AutocompleteProviderType = typeof(StaffSeasonAutocomplete))] string? season = null)
         => _handler.Dashboard(Context.ToDiscordContext(), season);
 
@@ -46,8 +46,8 @@ public class AdminCommands : ApplicationCommandModule<ApplicationCommandContext>
         [SubSlashCommand("report", "Report a Halo game as one of the match's")]
         public Task Report(
             [SlashCommandParameter(Description = MatchDescription, AutocompleteProviderType = typeof(StaffSeasonMatchAutocomplete))] string match,
-            [SlashCommandParameter(Name = "match_id", Description = "The game's Halo match ID (default: asked in a form)")] string? gameID = null,
-            [SlashCommandParameter(Description = "The series game it replaces (default: none)")] int replaces = 0)
+            [SlashCommandParameter(Name = "match_id", Description = "Halo match ID (default: a form)")] string? gameID = null,
+            [SlashCommandParameter(Description = "Series game it replaces")] int replaces = 0)
             => _handler.ReportGame(Context.ToDiscordContext(), match, gameID, replaces > 0 ? replaces : null);
 
         [SubSlashCommand("forfeit", "Forfeit the match")]
@@ -63,7 +63,7 @@ public class AdminCommands : ApplicationCommandModule<ApplicationCommandContext>
         [SubSlashCommand("time", "Schedule the match")]
         public Task Time(
             [SlashCommandParameter(Description = MatchDescription, AutocompleteProviderType = typeof(StaffSeasonMatchAutocomplete))] string match,
-            [SlashCommandParameter(Description = "The time in UTC, like 2026-11-20 20:00 (default: asked in a form)")] string? time = null)
+            [SlashCommandParameter(Description = "UTC, like 2026-11-20 20:00 (or a form)")] string? time = null)
             => _handler.SetTime(Context.ToDiscordContext(), match, time);
     }
 
@@ -77,7 +77,7 @@ public class AdminCommands : ApplicationCommandModule<ApplicationCommandContext>
             _handler = handler;
         }
 
-        [SubSlashCommand("generate", "Make the season's matches (refused once any is played)")]
+        [SubSlashCommand("generate", "Make matches (not once any is played)")]
         public Task Generate(
             [SlashCommandParameter(Description = RebuiltSeasonDescription, AutocompleteProviderType = typeof(StaffSeasonAutocomplete))] string season,
             [SlashCommandParameter(Name = "home_matches", Description = "Home matches per team")] int homeMatchesPerTeam,
@@ -95,11 +95,11 @@ public class AdminCommands : ApplicationCommandModule<ApplicationCommandContext>
             _handler = handler;
         }
 
-        [SubSlashCommand("publish", "Show the season's rules to everyone")]
+        [SubSlashCommand("publish", "Show the rules to everyone")]
         public Task Publish([SlashCommandParameter(Description = UpcomingSeasonDescription, AutocompleteProviderType = typeof(StaffSeasonAutocomplete))] string? season = null)
             => _handler.Publish(Context.ToDiscordContext(), season, publish: true);
 
-        [SubSlashCommand("unpublish", "Take the season's rules back to a draft only staff see")]
+        [SubSlashCommand("unpublish", "Make the rules a staff-only draft")]
         public Task Unpublish([SlashCommandParameter(Description = UpcomingSeasonDescription, AutocompleteProviderType = typeof(StaffSeasonAutocomplete))] string? season = null)
             => _handler.Publish(Context.ToDiscordContext(), season, publish: false);
     }
@@ -114,12 +114,12 @@ public class AdminCommands : ApplicationCommandModule<ApplicationCommandContext>
             _handler = handler;
         }
 
-        [SubSlashCommand("create", "Make the season's bracket (refused once any of it is played)")]
+        [SubSlashCommand("create", "Make the bracket (not once played)")]
         public Task Create(
             [SlashCommandParameter(Description = RebuiltSeasonDescription, AutocompleteProviderType = typeof(StaffSeasonAutocomplete))] string season,
             [SlashCommandParameter(Description = "Teams in the bracket")] int participants,
             [SlashCommandParameter(Name = "best_of", Description = "Games per match")] int bestOf,
-            [SlashCommandParameter(Name = "double_elimination", Description = "Double elimination (default: asked in a form)")] bool? doubleElimination = null)
+            [SlashCommandParameter(Name = "double_elimination", Description = "Default: asked in a form")] bool? doubleElimination = null)
             => _handler.CreateBracket(Context.ToDiscordContext(), season, participants, doubleElimination, bestOf);
 
         [SubSlashCommand("seed", "Seed the bracket by the standings")]
@@ -127,7 +127,7 @@ public class AdminCommands : ApplicationCommandModule<ApplicationCommandContext>
             => _handler.SeedBracket(Context.ToDiscordContext(), season);
     }
 
-    [SubSlashCommand("draft", "The draft: its captains, and a bid draft's rules and bids")]
+    [SubSlashCommand("draft", "Draft captains, rules and bids")]
     public class Draft : ApplicationCommandModule<ApplicationCommandContext>
     {
         private readonly AdminCommandsHandler _handler;
@@ -140,34 +140,34 @@ public class AdminCommands : ApplicationCommandModule<ApplicationCommandContext>
             _bids = bids;
         }
 
-        [SubSlashCommand("settings", "How the season is drafted: in turns or by bids, and a bid draft's rules")]
+        [SubSlashCommand("settings", "Turns or bids, and a bid draft's rules")]
         public Task Settings(
-            [SlashCommandParameter(Description = "In turns (snake) or by bids (default: as it is)")] DraftType? type = null,
-            [SlashCommandParameter(Description = "Each team's money, unless you set another for it")] int? money = null,
-            [SlashCommandParameter(Name = "team_size", Description = "Players a team buys up to, its captain counted")] int? teamSize = null,
+            [SlashCommandParameter(Description = "In turns (snake) or by bids")] DraftType? type = null,
+            [SlashCommandParameter(Description = "Money for each team")] int? money = null,
+            [SlashCommandParameter(Name = "team_size", Description = "Team size, captain included")] int? teamSize = null,
             [SlashCommandParameter(Name = "lowest_bid", Description = "The lowest bid on a player")] int? lowestBid = null,
-            [SlashCommandParameter(Name = "lowest_raise", Description = "The least a bid must add to the last")] int? lowestRaise = null,
-            [SlashCommandParameter(Name = "bid_minutes", Description = "How many minutes the highest bid must stand to win")] double? bidMinutes = null,
+            [SlashCommandParameter(Name = "lowest_raise", Description = "Smallest raise on a bid")] int? lowestRaise = null,
+            [SlashCommandParameter(Name = "bid_minutes", Description = "Minutes a top bid stands to win")] double? bidMinutes = null,
             [SlashCommandParameter(Description = UpcomingSeasonDescription, AutocompleteProviderType = typeof(StaffSeasonAutocomplete))] string? season = null)
             => _bids.Settings(Context.ToDiscordContext(), season, new DraftSettingsChange(type, money, teamSize, lowestBid, lowestRaise, bidMinutes));
 
         [SubSlashCommand("money", "Set a team's money in a bid draft")]
         public Task Money(
             [SlashCommandParameter(Description = "The team's captain", AutocompleteProviderType = typeof(DraftCaptainAutocomplete))] string captain,
-            [SlashCommandParameter(Description = "The team's money (default: the season's amount)")] int? money = null,
+            [SlashCommandParameter(Description = "Default: the season's amount")] int? money = null,
             [SlashCommandParameter(Description = UpcomingSeasonDescription, AutocompleteProviderType = typeof(StaffSeasonAutocomplete))] string? season = null)
             => _bids.SetMoney(Context.ToDiscordContext(), season, captain, money);
 
         [SubSlashCommand("value", "Set what a player is worth in a bid draft")]
         public Task Value(
             [SlashCommandParameter(Description = "The player", AutocompleteProviderType = typeof(DraftPlayerAutocomplete))] string player,
-            [SlashCommandParameter(Description = "Their value: the lowest bid on them (default: none)")] int? value = null,
+            [SlashCommandParameter(Description = "The lowest bid on them")] int? value = null,
             [SlashCommandParameter(Description = UpcomingSeasonDescription, AutocompleteProviderType = typeof(StaffSeasonAutocomplete))] string? season = null)
             => _bids.SetValue(Context.ToDiscordContext(), season, player, value);
 
-        [SubSlashCommand("fill-values", "Give players with no value half of what was paid for them in the league's last bid draft")]
+        [SubSlashCommand("fill-values", "Value players with none at half their last bid draft price")]
         public Task FillValues(
-            [SlashCommandParameter(Description = "Save them (default: only show them)")] bool save = false,
+            [SlashCommandParameter(Description = "Save, not just show")] bool save = false,
             [SlashCommandParameter(Description = UpcomingSeasonDescription, AutocompleteProviderType = typeof(StaffSeasonAutocomplete))] string? season = null)
             => _bids.FillValues(Context.ToDiscordContext(), season, save);
 
@@ -177,7 +177,7 @@ public class AdminCommands : ApplicationCommandModule<ApplicationCommandContext>
             [SlashCommandParameter(Description = UpcomingSeasonDescription, AutocompleteProviderType = typeof(StaffSeasonAutocomplete))] string? season = null)
             => _bids.RemoveBid(Context.ToDiscordContext(), season, player);
 
-        [SubSlashCommand("end-bidding", "End the bidding: the captains pick the players left in turn")]
+        [SubSlashCommand("end-bidding", "End bidding: captains pick the rest")]
         public Task EndBidding([SlashCommandParameter(Description = UpcomingSeasonDescription, AutocompleteProviderType = typeof(StaffSeasonAutocomplete))] string? season = null)
             => _bids.EndBidding(Context.ToDiscordContext(), season, ended: true);
 
@@ -194,7 +194,7 @@ public class AdminCommands : ApplicationCommandModule<ApplicationCommandContext>
             => _handler.LockCaptains(Context.ToDiscordContext(), season, @lock: false);
     }
 
-    [SubSlashCommand("signup", "A player's season signup, also after signups close")]
+    [SubSlashCommand("signup", "Players' signups, even after close")]
     public class Signup : ApplicationCommandModule<ApplicationCommandContext>
     {
         private const string PlayerDescription = "The player";
@@ -205,34 +205,34 @@ public class AdminCommands : ApplicationCommandModule<ApplicationCommandContext>
             _handler = handler;
         }
 
-        [SubSlashCommand("add", "Sign a player up (a form asks for their choices)")]
+        [SubSlashCommand("add", "Sign a player up (opens a form)")]
         public Task Add(
             [SlashCommandParameter(Description = PlayerDescription, AutocompleteProviderType = typeof(PlayerAutocomplete))] string player,
             [SlashCommandParameter(Description = UpcomingSeasonDescription, AutocompleteProviderType = typeof(StaffSeasonAutocomplete))] string? season = null)
             => _handler.SignupAdd(Context.ToDiscordContext(), season, player);
 
-        [SubSlashCommand("edit", "Correct a player's signup (a form shows their choices)")]
+        [SubSlashCommand("edit", "Correct a signup (opens a form)")]
         public Task Edit(
             [SlashCommandParameter(Description = PlayerDescription, AutocompleteProviderType = typeof(PlayerAutocomplete))] string player,
             [SlashCommandParameter(Description = UpcomingSeasonDescription, AutocompleteProviderType = typeof(StaffSeasonAutocomplete))] string? season = null)
             => _handler.SignupEdit(Context.ToDiscordContext(), season, player);
 
-        [SubSlashCommand("allow", "Let a player sign up again (lifts a withdrawal that said they can't)")]
+        [SubSlashCommand("allow", "Let a withdrawn player sign up again")]
         public Task Allow(
             [SlashCommandParameter(Description = PlayerDescription, AutocompleteProviderType = typeof(PlayerAutocomplete))] string player,
             [SlashCommandParameter(Description = UpcomingSeasonDescription, AutocompleteProviderType = typeof(StaffSeasonAutocomplete))] string? season = null)
             => _handler.SignupAllow(Context.ToDiscordContext(), season, player);
 
-        [SubSlashCommand("withdraw", "Withdraw a player's signup (refused for a player already on a team)")]
+        [SubSlashCommand("withdraw", "Withdraw a signup (not once on a team)")]
         public Task Withdraw(
             [SlashCommandParameter(Description = PlayerDescription, AutocompleteProviderType = typeof(PlayerAutocomplete))] string player,
             [SlashCommandParameter(Description = UpcomingSeasonDescription, AutocompleteProviderType = typeof(StaffSeasonAutocomplete))] string? season = null,
-            [SlashCommandParameter(Name = "signup_again", Description = "They can sign up again (default: no, not this season)")] bool signupAgain = false,
-            [SlashCommandParameter(Description = "Why, shown to the player (optional, up to 300 characters)", MaxLength = Domain.League.SignupWithdrawal.MaxReasonLength)] string? reason = null)
+            [SlashCommandParameter(Name = "signup_again", Description = "Let them sign up again")] bool signupAgain = false,
+            [SlashCommandParameter(Description = "Why, shown to the player", MaxLength = Domain.League.SignupWithdrawal.MaxReasonLength)] string? reason = null)
             => _handler.SignupWithdraw(Context.ToDiscordContext(), season, player, signupAgain, reason);
     }
 
-    [SubSlashCommand("roster", "A team's roster, once its draft is over or its season has started")]
+    [SubSlashCommand("roster", "Team rosters, after the draft")]
     public class Roster : ApplicationCommandModule<ApplicationCommandContext>
     {
         private const string TeamDescription = "The team";
@@ -243,22 +243,22 @@ public class AdminCommands : ApplicationCommandModule<ApplicationCommandContext>
             _handler = handler;
         }
 
-        [SubSlashCommand("add", "Add a player (not a sub) to a team. While the draft is on, this closes the draft board for good")]
+        [SubSlashCommand("add", "Add a player, not a sub (closes a running draft board for good)")]
         public Task Add(
             [SlashCommandParameter(Description = TeamDescription, AutocompleteProviderType = typeof(TeamAutocomplete))] string team,
             [SlashCommandParameter(Description = "The player", AutocompleteProviderType = typeof(PlayerAutocomplete))] string player,
-            [SlashCommandParameter(Description = "When they joined in UTC, like 2026-11-20 20:00, if they played already (default: now)")] string? joined = null)
+            [SlashCommandParameter(Description = "Join time, UTC like 2026-11-20 20:00")] string? joined = null)
             => _handler.Add(Context.ToDiscordContext(), team, player, joined);
 
-        [SubSlashCommand("remove", "Take a player off a team. While the draft is on, this closes the draft board for good")]
+        [SubSlashCommand("remove", "Remove a player (closes a running draft board for good)")]
         public Task Remove(
             [SlashCommandParameter(Description = TeamDescription, AutocompleteProviderType = typeof(TeamAutocomplete))] string team,
             [SlashCommandParameter(Description = "The player", AutocompleteProviderType = typeof(PlayerAutocomplete))] string player,
             [SlashCommandParameter(Description = "Why they leave")] RosterRemoveReason reason,
-            [SlashCommandParameter(Description = "When they left in UTC, like 2026-11-20 20:00, if earlier (default: now)")] string? left = null)
+            [SlashCommandParameter(Description = "Leave time, UTC like 2026-11-20 20:00")] string? left = null)
             => _handler.Remove(Context.ToDiscordContext(), team, player, reason, left);
 
-        [SubSlashCommand("captain", "Make another of a team's players its captain")]
+        [SubSlashCommand("captain", "Change a team's captain")]
         public Task Captain(
             [SlashCommandParameter(Description = TeamDescription, AutocompleteProviderType = typeof(TeamAutocomplete))] string team,
             [SlashCommandParameter(Description = "The new captain", AutocompleteProviderType = typeof(PlayerAutocomplete))] string player)
@@ -364,7 +364,7 @@ public class AdminCommands : ApplicationCommandModule<ApplicationCommandContext>
             _handler = handler;
         }
 
-        [SubSlashCommand("end", "End an active match with a winner (counts as a game played, with no box score)")]
+        [SubSlashCommand("end", "End a match with a winner (no box score)")]
         public Task End(
             [SlashCommandParameter(Description = ActiveMatch, AutocompleteProviderType = typeof(StaffLateLeagueMatchAutocomplete))] string match,
             [SlashCommandParameter(Description = "The side that won")] Domain.LateLeague.MatchedSide winner)
@@ -373,7 +373,7 @@ public class AdminCommands : ApplicationCommandModule<ApplicationCommandContext>
         [SubSlashCommand("cancel", "Call an active match off (nobody wins)")]
         public Task Cancel(
             [SlashCommandParameter(Description = ActiveMatch, AutocompleteProviderType = typeof(StaffLateLeagueMatchAutocomplete))] string match,
-            [SlashCommandParameter(Description = "Put its players back at the front of the queue (default: no)")] bool requeue = false)
+            [SlashCommandParameter(Description = "Requeue its players at the front")] bool requeue = false)
             => _handler.CancelMatch(Context.ToDiscordContext(), match, requeue);
 
         [SubSlashCommand("swap", "Swap two players of an active match between its sides")]
@@ -383,7 +383,7 @@ public class AdminCommands : ApplicationCommandModule<ApplicationCommandContext>
             [SlashCommandParameter(Description = "A player on the other side", AutocompleteProviderType = typeof(PlayerAutocomplete))] string other)
             => _handler.SwapPlayers(Context.ToDiscordContext(), match, player, other);
 
-        [SubSlashCommand("queue-add", "Add a player to the queue (as joining: a gamertag, no match, not banned)")]
+        [SubSlashCommand("queue-add", "Add a player to the queue")]
         public Task QueueAdd([SlashCommandParameter(Description = "The player", AutocompleteProviderType = typeof(PlayerAutocomplete))] string player)
             => _handler.QueueAdd(Context.ToDiscordContext(), player);
 
@@ -406,13 +406,13 @@ public class AdminCommands : ApplicationCommandModule<ApplicationCommandContext>
             _handler = handler;
         }
 
-        [SubSlashCommand("give", "Give a player a strike, with a ban from the queue or without")]
+        [SubSlashCommand("give", "Give a strike, with or without a ban")]
         public Task Give(
             [SlashCommandParameter(Description = PlayerDescription, AutocompleteProviderType = typeof(PlayerAutocomplete))] string player,
-            [SlashCommandParameter(Description = "Why (they see it when they try to queue)")] string reason,
-            [SlashCommandParameter(Description = "Ban from the queue for this many hours (default: none)", MinValue = 0, MaxValue = Domain.LateLeague.PlayerStrike.MaxBanHours)] int hours = 0,
-            [SlashCommandParameter(Description = "Ban from the queue for this many days (default: none)", MinValue = 0, MaxValue = Domain.LateLeague.PlayerStrike.MaxBanDays)] int days = 0,
-            [SlashCommandParameter(Name = "until_lifted", Description = "Ban from the queue until staff lift it (default: no)")] bool untilLifted = false)
+            [SlashCommandParameter(Description = "Why (the player sees it)")] string reason,
+            [SlashCommandParameter(Description = "Hours banned from the queue", MinValue = 0, MaxValue = Domain.LateLeague.PlayerStrike.MaxBanHours)] int hours = 0,
+            [SlashCommandParameter(Description = "Days banned from the queue", MinValue = 0, MaxValue = Domain.LateLeague.PlayerStrike.MaxBanDays)] int days = 0,
+            [SlashCommandParameter(Name = "until_lifted", Description = "Ban until staff lift it")] bool untilLifted = false)
             => _handler.GiveStrike(Context.ToDiscordContext(), player, reason, hours, days, untilLifted);
 
         [SubSlashCommand("lift", "Lift the bans in force on a player")]
@@ -434,12 +434,92 @@ public class AdminCommands : ApplicationCommandModule<ApplicationCommandContext>
             _handler = handler;
         }
 
-        [SubSlashCommand("adjust", "Move a player's MMR up or down (wins, losses and streaks stay)")]
+        [SubSlashCommand("adjust", "Change a player's MMR, not their record")]
         public Task Adjust(
             [SlashCommandParameter(Description = "The player", AutocompleteProviderType = typeof(PlayerAutocomplete))] string player,
             [SlashCommandParameter(Description = "MMR to add (negative takes away)", MinValue = -Domain.Players.User.MaxMmrAdjustment, MaxValue = Domain.Players.User.MaxMmrAdjustment)] int change,
             [SlashCommandParameter(Description = "Why (kept in their history)")] string reason)
             => _handler.AdjustRating(Context.ToDiscordContext(), player, change, reason);
+    }
+
+    [SubSlashCommand("awards", "The awards of a season")]
+    public class Awards : ApplicationCommandModule<ApplicationCommandContext>
+    {
+        private const string AwardDescription = "The award's name";
+        private readonly AwardCommandsHandler _handler;
+
+        public Awards(AwardCommandsHandler handler)
+        {
+            _handler = handler;
+        }
+
+        [SubSlashCommand("list", "Awards, drafts and suggestions")]
+        public Task List([SlashCommandParameter(Description = SeasonDescription, AutocompleteProviderType = typeof(StaffSeasonAutocomplete))] string? season = null)
+            => _handler.List(Context.ToDiscordContext(), season);
+
+        [SubSlashCommand("give", "Give an award as a draft only staff see")]
+        public Task Give(
+            [SlashCommandParameter(Description = AwardDescription)] string name,
+            [SlashCommandParameter(Description = "Gamertags or team names, comma-separated")] string winners,
+            [SlashCommandParameter(Description = SeasonDescription, AutocompleteProviderType = typeof(StaffSeasonAutocomplete))] string? season = null,
+            [SlashCommandParameter(Description = "A record's value or a place")] string? value = null)
+            => _handler.Give(Context.ToDiscordContext(), season, name, winners, value);
+
+        [SubSlashCommand("remove", "Take an award staff gave away")]
+        public Task Remove(
+            [SlashCommandParameter(Description = AwardDescription)] string name,
+            [SlashCommandParameter(Description = SeasonDescription, AutocompleteProviderType = typeof(StaffSeasonAutocomplete))] string? season = null)
+            => _handler.Remove(Context.ToDiscordContext(), season, name);
+
+        [SubSlashCommand("publish", "Make draft awards public")]
+        public Task Publish(
+            [SlashCommandParameter(Description = "Default: every draft")] string? name = null,
+            [SlashCommandParameter(Description = SeasonDescription, AutocompleteProviderType = typeof(StaffSeasonAutocomplete))] string? season = null)
+            => _handler.Publish(Context.ToDiscordContext(), season, name);
+
+        [SubSlashCommand("withdraw", "Take published awards back to drafts")]
+        public Task Withdraw(
+            [SlashCommandParameter(Description = "Default: all of staff's")] string? name = null,
+            [SlashCommandParameter(Description = SeasonDescription, AutocompleteProviderType = typeof(StaffSeasonAutocomplete))] string? season = null)
+            => _handler.Withdraw(Context.ToDiscordContext(), season, name);
+
+        [SubSlashCommand("vote-add", "Add to the ballot, before voting opens")]
+        public Task VoteAdd(
+            [SlashCommandParameter(Description = AwardDescription)] string name,
+            [SlashCommandParameter(Description = "Who can win it: Player or Team")] string winner,
+            [SlashCommandParameter(Description = SeasonDescription, AutocompleteProviderType = typeof(StaffSeasonAutocomplete))] string? season = null)
+            => _handler.BallotAdd(Context.ToDiscordContext(), season, name, winner);
+
+        [SubSlashCommand("vote-remove", "Take off the ballot, before voting opens")]
+        public Task VoteRemove(
+            [SlashCommandParameter(Description = AwardDescription)] string name,
+            [SlashCommandParameter(Description = SeasonDescription, AutocompleteProviderType = typeof(StaffSeasonAutocomplete))] string? season = null)
+            => _handler.BallotRemove(Context.ToDiscordContext(), season, name);
+
+        [SubSlashCommand("open", "Open the players' voting")]
+        public Task Open(
+            [SlashCommandParameter(Description = "Hours until voting closes", MinValue = 1, MaxValue = 24 * 60)] int hours,
+            [SlashCommandParameter(Description = SeasonDescription, AutocompleteProviderType = typeof(StaffSeasonAutocomplete))] string? season = null)
+            => _handler.Open(Context.ToDiscordContext(), season, hours);
+
+        [SubSlashCommand("closing", "Change when open voting closes")]
+        public Task Closing(
+            [SlashCommandParameter(Description = "Hours from now", MinValue = 1, MaxValue = 24 * 60)] int hours,
+            [SlashCommandParameter(Description = SeasonDescription, AutocompleteProviderType = typeof(StaffSeasonAutocomplete))] string? season = null)
+            => _handler.Closing(Context.ToDiscordContext(), season, hours);
+
+        [SubSlashCommand("reopen", "Reopen voting; votes are kept")]
+        public Task Reopen(
+            [SlashCommandParameter(Description = "Hours from now", MinValue = 24, MaxValue = 24 * 60)] int hours,
+            [SlashCommandParameter(Description = SeasonDescription, AutocompleteProviderType = typeof(StaffSeasonAutocomplete))] string? season = null,
+            [SlashCommandParameter(Description = "Confirm, if winners are announced")] bool confirm = false)
+            => _handler.Reopen(Context.ToDiscordContext(), season, hours, confirm);
+
+        [SubSlashCommand("close", "Close voting; winners become drafts")]
+        public Task Close(
+            [SlashCommandParameter(Description = SeasonDescription, AutocompleteProviderType = typeof(StaffSeasonAutocomplete))] string? season = null,
+            [SlashCommandParameter(Description = "Confirm counting the votes now")] bool confirm = false)
+            => _handler.Close(Context.ToDiscordContext(), season, confirm);
     }
 
     [SubSlashCommand("lowpriority", "Late League low priority")]
@@ -452,10 +532,10 @@ public class AdminCommands : ApplicationCommandModule<ApplicationCommandContext>
             _handler = handler;
         }
 
-        [SubSlashCommand("set", "Put a player on low priority for some games (going on it forfeits a game), or take them off it")]
+        [SubSlashCommand("set", "Set low priority games (going on forfeits a game)")]
         public Task Set(
             [SlashCommandParameter(Description = "The player", AutocompleteProviderType = typeof(PlayerAutocomplete))] string player,
-            [SlashCommandParameter(Description = "Games to play on it (0 takes them off)", MinValue = 0, MaxValue = Domain.Players.User.MaxLowPriorityGames)] int games)
+            [SlashCommandParameter(Description = "Games to play (0 takes them off)", MinValue = 0, MaxValue = Domain.Players.User.MaxLowPriorityGames)] int games)
             => _handler.Set(Context.ToDiscordContext(), player, games);
 
         [SubSlashCommand("list", "Who is on low priority")]

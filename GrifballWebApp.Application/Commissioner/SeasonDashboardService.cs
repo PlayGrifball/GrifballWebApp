@@ -46,14 +46,7 @@ public class SeasonDashboardService
         if (season is null)
             return null;
 
-        var counts = await _context.Seasons.AsNoTracking().Where(s => s.SeasonID == season.SeasonID)
-            .Select(s => new Counts(
-                s.SeasonSignups.Count,
-                s.SeasonSignups.Count(x => x.WillCaptain),
-                s.Teams.Count,
-                s.SeasonAvailability.Any(),
-                s.PlayerChampionships.Any()))
-            .FirstAsync(ct);
+        var counts = await CountsOf(season.SeasonID, now, ct);
         var matches = await _context.SeasonMatches.AsNoTracking().Where(m => m.SeasonID == season.SeasonID)
             .Where(m => m.HomeTeamResult != SeasonMatchResult.Bye && m.AwayTeamResult != SeasonMatchResult.Bye)
             .Select(m => new MatchState(
@@ -67,6 +60,7 @@ public class SeasonDashboardService
             .ToListAsync(ct);
 
         var hasRules = await _context.SeasonRules.AsNoTracking().AnyAsync(r => r.SeasonID == season.SeasonID && r.PublishedAt != null, ct);
+        var isOver = await _context.Seasons.Where(Season.OverAt(now)).AnyAsync(s => s.SeasonID == season.SeasonID, ct);
         var reachedPlayoffs = await _context.Seasons.Where(Season.ReachedPlayoffs).AnyAsync(s => s.SeasonID == season.SeasonID, ct);
         var stage = StageOf(season, reachedPlayoffs, now);
         var (nextLabel, nextAt) = Next(season, now);
@@ -83,13 +77,28 @@ public class SeasonDashboardService
             TeamCount = counts.Teams,
             MatchCount = matches.Count,
             DecidedMatchCount = matches.Count(m => m.Decided),
-            Checklist = season.IsImported ? [] : [.. await Checklist(season, stage, counts, matches, hasRules, now, ct), .. ShortTeamsCheck(season.SeasonID, shortTeams)],
+            Checklist = season.IsImported ? [] : [.. await Checklist(season, stage, counts with { IsOver = isOver }, matches, hasRules, now, ct), .. ShortTeamsCheck(season.SeasonID, shortTeams)],
             RosterChanges = await RosterChanges.OfSeasonAsync(_context, season.SeasonID, RecentRosterChangeCount, ct),
             ShortTeams = shortTeams,
         };
     }
 
-    private sealed record Counts(int Signups, int WillCaptain, int Teams, bool HasTimeslots, bool HasChampions);
+    private async Task<Counts> CountsOf(int seasonID, DateTime now, CancellationToken ct)
+        => await _context.Seasons.AsNoTracking().Where(s => s.SeasonID == seasonID)
+            .Select(s => new Counts(
+                s.SeasonSignups.Count,
+                s.SeasonSignups.Count(x => x.WillCaptain),
+                s.Teams.Count,
+                s.SeasonAvailability.Any(),
+                s.PlayerChampionships.Any(),
+                s.Awards.Any(),
+                s.Awards.Where(a => a.IsDraft).Select(a => a.Name).Distinct().Count(),
+                s.Ballots.Any(),
+                s.AwardVotingOpenedAt != null && s.AwardVotingClosedAt == null && s.AwardVotingClosesAt > now ? s.AwardVotingClosesAt : null,
+                s.AwardVotingOpenedAt != null))
+            .FirstAsync(ct);
+
+    private sealed record Counts(int Signups, int WillCaptain, int Teams, bool HasTimeslots, bool HasChampions, bool HasAwards, int DraftAwards, bool HasBallots, DateTime? VotingClosesAt, bool VotingOpened, bool IsOver = false);
 
     private sealed record MatchState(bool InBracket, bool Decided, bool HasBothTeams, bool HasTime, bool AwaitsSeed);
 
@@ -126,6 +135,27 @@ public class SeasonDashboardService
     }
 
     private async Task<List<SeasonCheckDto>> Checklist(Season season, SeasonStage stage, Counts counts, List<MatchState> matches, bool hasRules, DateTime now, CancellationToken ct)
+        => [.. await StageChecklist(season, stage, counts, matches, hasRules, now, ct), .. AwardChecks(season.SeasonID, counts)];
+
+    /// <summary>
+    /// What the awards ask of staff: once the season is over (<see cref="Season.IsOverAt"/>), awards set up or given, and those waiting to be
+    /// published (a vote's winners are drafts too); at any stage, voting that is open (and when it closes).
+    /// </summary>
+    private static SeasonCheckDto[] AwardChecks(int id, Counts counts)
+    {
+        var link = $"/seasonAwardsEdit/{id}";
+        List<SeasonCheckDto> checks = [];
+        // Done with an award given or drafted, or voting open: awards put to the vote and never opened, or a vote that gave none, leave a season without
+        if (counts.IsOver)
+            checks.Add(Check("Awards set up for voting, or given", counts.HasAwards || counts.VotingClosesAt is not null, link, AwardsMissing(counts)));
+        if (counts.VotingClosesAt is { } closes)
+            checks.Add(Check("Award voting is open", false, link, $"closes {closes:yyyy-MM-dd HH:mm} UTC"));
+        if (counts.IsOver && counts.DraftAwards > 0)
+            checks.Add(Check("Awards published", false, link, $"{counts.DraftAwards} not published"));
+        return [.. checks];
+    }
+
+    private async Task<List<SeasonCheckDto>> StageChecklist(Season season, SeasonStage stage, Counts counts, List<MatchState> matches, bool hasRules, DateTime now, CancellationToken ct)
     {
         var id = season.SeasonID;
         var isTournament = season.Format is SeasonFormat.Tournament;
@@ -224,6 +254,10 @@ public class SeasonDashboardService
         => matches.Exists(m => m.HasBothTeams)
             ? [None("Every match has a time", matches.Count(m => m.HasBothTeams && !m.Decided && !m.HasTime), "without a time", $"/season/{seasonID}?tab=schedule")]
             : [];
+
+    /// <summary>Which step of the awards is missing.</summary>
+    private static string AwardsMissing(Counts counts)
+        => !counts.HasBallots ? "no award set up or given" : !counts.VotingOpened ? "voting not opened" : "no award given";
 
     private static SeasonCheckDto Check(string title, bool done, string link, string? detail = null)
         => new() { Title = title, Done = done, Detail = done ? null : detail, Link = link };

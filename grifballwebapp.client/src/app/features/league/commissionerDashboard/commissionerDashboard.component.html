@@ -63,6 +63,7 @@
         <a mat-stroked-button [routerLink]="['/season', season.seasonID]">Season page</a>
         <a mat-stroked-button [routerLink]="['/season', season.seasonID]" [queryParams]="{ tab: 'bracket' }">Bracket</a>
         <a mat-stroked-button [routerLink]="['/seasonEdit', season.seasonID]">Edit season</a>
+        <a mat-stroked-button [routerLink]="['/seasonAwardsEdit', season.seasonID]">Awards</a>
         <a mat-stroked-button [routerLink]="['/seasonRulesEdit', season.seasonID]">Rules</a>
       </div>
     </section>

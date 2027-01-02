@@ -59,7 +59,7 @@ the channel, so it uses the public view whoever asks (`ToolCaller.InPublic`, #43
 | --- | --- |
 | `who_am_i` | Your user ID, gamertag and roles |
 | `search` | Players, teams and seasons matching a name or year |
-| `list_seasons` | The seasons, 25 to a page |
+| `list_seasons` | The seasons and who won them, 10 to a page |
 | `get_season` | A season's summary and champions |
 | `get_season_standings` | Each team's record |
 | `get_season_schedule` | Scheduled and unscheduled matches |
@@ -128,6 +128,11 @@ done by someone (a schedule applied, a job paused) is the token's user name (`To
 | `set_season_match_time` | Commissioner, Sysadmin | Schedules a match, in UTC |
 | `generate_season_matches` | Commissioner, Sysadmin | Makes a season's matches (refused once one is played) |
 | `create_season_bracket` | Commissioner, Sysadmin | Makes the playoff bracket (refused once it's played) |
+| `get_season_awards`, `suggest_season_awards` | Commissioner, Sysadmin | A season's awards as staff see them (drafts too), and what its leaders could be given under past award names |
+| `give_season_award`, `change_season_award`, `remove_season_award`, `publish_season_awards`, `withdraw_season_awards` | Commissioner, Sysadmin | Give, change and remove a season's awards (drafts only staff see), and publish them or take them back |
+| `get_season_award_voting` | Commissioner, Sysadmin | A season's award voting as staff set it up (its awards, stage and closing time), never a count |
+| `set_up_award_voting`, `remove_award_from_voting`, `open_award_voting`, `change_award_voting_close`, `close_award_voting`, `reopen_award_voting` | Commissioner, Sysadmin | Put awards to the players' vote, open it with a closing time, change that time, close it and count it (the winners become drafts) |
+| `get_award_voting` | Anyone signed in | The awards open to the caller's vote and their own choices (private chats only: theirs alone) |
 | `seed_season_bracket` | Commissioner, Sysadmin | Seeds the bracket by the standings |
 | `set_captains_locked` | Commissioner, Sysadmin | Locks or unlocks the draft's captains |
 | `set_draft_settings` | Commissioner, Sysadmin | How a season is drafted (in turns or by bids), and a bid draft's rules |
@@ -264,7 +269,7 @@ server's clients get every tool.
   - The bot's instructions have it write times in UTC, as the tools give them. A small model can't reliably turn ISO times into
     Discord's epoch timestamps.
 - **The site's chat** (`ChatHub` at `hub/ChatHub`, the `/chat` page, `ChatHost.Site`): the reply streams to the browser over
-  SignalR.
+  SignalR, as `ChatChunkDto`s: the answer's text, and what the chat is doing meanwhile ([Status line](#status-line)).
   - The caller is the signed-in user with their roles. Signed out, it is `ToolCaller.Anonymous`, as for a Discord author with
     no linked account.
   - The reply is the user's alone, so it isn't `InPublic`: staff see seasons not announced yet, as the site shows them. It gets
@@ -276,6 +281,15 @@ server's clients get every tool.
     a role lost is a tool lost at once.
   - The hub takes a message of up to `ChatHub.MaximumReceiveMessageSize`: a question and the history the server reads, every
     character at its costliest in JSON (6 bytes). The page sends no more, so a long conversation is answered, never dropped.
+
+### Status line
+
+A reply can take most of a minute, so the text chats say what they are doing until the answer comes (`ChatStatus`, told
+through `ChatReply.OnStatus`): `Hmm, thinking…`, then a fixed line for each tool called (`Looking up seasons…`,
+`Checking the standings…`; `Working on it…` for one with none). Never a tool's arguments or result, nor the model's
+thinking, and never part of the conversation. The site shows it in the bubble its answer will fill. The Discord bot puts it in its reply, in
+small text, once the reply has taken a second (`MessageCreateHandler.StatusDelay`), and edits it only when the line changes.
+Voice replies say nothing of it.
 
 ## Adding a tool
 

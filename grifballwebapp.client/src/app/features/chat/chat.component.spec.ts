@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { PLATFORM_ID, signal } from '@angular/core';
 import { provideRouter } from '@angular/router';
 import { HubConnectionBuilder, HubConnectionState, type HubConnection, type IStreamSubscriber } from '@microsoft/signalr';
-import type { ChatActionDto, ChatConfirmDto } from '@api/models';
+import type { ChatActionDto, ChatChunkDto, ChatConfirmDto } from '@api/models';
 import { AccountService } from '@core/auth/account.service';
 import { CHAT_STORAGE_KEY, CONFIRMED, MAX_QUESTION_LENGTH } from './chat.store';
 import { ChatComponent } from './chat.component';
@@ -11,7 +11,7 @@ import { visit } from '@core/auth/signIn.testing';
 describe('ChatComponent', () => {
   let fixture: ComponentFixture<ChatComponent>;
   let stream: jasmine.Spy;
-  let answers: { subscriber: IStreamSubscriber<string>; disposed: boolean }[];
+  let answers: { subscriber: IStreamSubscriber<ChatChunkDto>; disposed: boolean }[];
   let invoke: jasmine.Spy;
   /** What the hub says: the user's models, and the change waiting for their answer. */
   let hubModels: object;
@@ -26,6 +26,11 @@ describe('ChatComponent', () => {
   const button = (label: string) => [...el().querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent!.trim() === label);
   const turns = () => [...el().querySelectorAll('.chat__turn')].map(t => [t.querySelector('.chat__who')!.textContent!.trim(), t.querySelector('.chat__text')!.textContent]);
   const answer = () => answers.at(-1)!;
+
+  /** A piece of the answer's text, as the hub streams it. */
+  const said = (text: string): ChatChunkDto => ({ text, status: null });
+  /** What the hub says the chat is doing. */
+  const doing = (status: string): ChatChunkDto => ({ text: null, status });
 
   function type(question: string): void {
     textarea().value = question;
@@ -48,7 +53,7 @@ describe('ChatComponent', () => {
     hubWaiting = null;
     invoke = jasmine.createSpy('invoke').and.callFake((method: string) => Promise.resolve(method === 'Waiting' ? hubWaiting : hubModels));
     stream = jasmine.createSpy('stream').and.callFake(() => ({
-      subscribe: (subscriber: IStreamSubscriber<string>) => {
+      subscribe: (subscriber: IStreamSubscriber<ChatChunkDto>) => {
         const entry = { subscriber, disposed: false };
         answers.push(entry);
         return { dispose: () => { entry.disposed = true; } };
@@ -101,7 +106,7 @@ describe('ChatComponent', () => {
     expect(button('Ask')!.disabled).toBeTrue();
     expect(el().querySelector('[role="log"]')!.getAttribute('aria-busy')).toBe('true');
 
-    answer().subscriber.next('The Grifs.');
+    answer().subscriber.next(said('The Grifs.'));
     fixture.detectChanges();
     expect(turns()).toEqual([['You', 'Who won?'], ['Flipyap', 'The Grifs.']]);
 
@@ -111,10 +116,82 @@ describe('ChatComponent', () => {
     expect(el().querySelector('[role="log"]')!.getAttribute('aria-busy')).toBe('false');
   });
 
+  it('shows what the chat is doing in the bubble the answer will fill, and announces it', () => {
+    const bubble = () => [...el().querySelectorAll('.chat__turn--bot')].at(-1)!;
+    const shown = () => [...el().querySelectorAll('.chat__status')].map(s => s.textContent);
+    const announced = () => el().querySelector('[role="status"].visually-hidden')!.textContent;
+    expect(announced()).toBe('');
+    type('Who won?');
+    press('Enter');
+
+    // Before the hub says anything: no blank bubble
+    expect(bubble().querySelector('.chat__status')!.textContent).toBe('Hmm, thinking…');
+    expect(announced()).toBe('Hmm, thinking…');
+
+    answer().subscriber.next(doing('Looking up seasons…'));
+    fixture.detectChanges();
+    expect(bubble().querySelector('.chat__status')!.textContent).toBe('Looking up seasons…');
+    expect(shown()).toEqual(['Looking up seasons…']);
+    expect(announced()).toBe('Looking up seasons…');
+
+    answer().subscriber.next(said('The Grifs.'));
+    fixture.detectChanges();
+    expect(shown()).toEqual([]);
+    expect(announced()).toBe('');
+    expect(bubble().querySelector('.chat__text')!.textContent).toBe('The Grifs.');
+
+    // A tool called after some of the answer: under the text, in the same bubble
+    answer().subscriber.next(doing('Checking the standings…'));
+    fixture.detectChanges();
+    const parts = [...bubble().querySelectorAll('.chat__text, .chat__status')].map(p => p.textContent);
+    expect(parts).toEqual(['The Grifs.', 'Checking the standings…']);
+    expect(shown()).toHaveSize(1);
+  });
+
+  it('shows the words the answer marks bold as bold, a link among them too', () => {
+    type('Who won?');
+    press('Enter');
+    answer().subscriber.next(said('**The Grifs** won: **see /season/12**, 2 ** 3 and **open'));
+    fixture.detectChanges();
+
+    const text = [...el().querySelectorAll('.chat__turn--bot .chat__text')].at(-1)!;
+    expect(text.textContent).toBe('The Grifs won: see /season/12, 2 ** 3 and **open');
+    expect([...text.querySelectorAll('strong')].map(s => s.textContent)).toEqual(['The Grifs', 'see ']);
+    expect(text.querySelector('a.chat__bold')!.getAttribute('href')).toBe('/season/12');
+  });
+
+  it('does not mark the emptied question box as an error after asking, or while waiting', () => {
+    const field = () => el().querySelector('.chat__form mat-form-field')!;
+    const blur = () => {
+      textarea().dispatchEvent(new Event('blur'));
+      fixture.detectChanges();
+    };
+    type('Who won?');
+    button('Ask')!.click();
+    fixture.detectChanges();
+    expect(field().classList).not.toContain('mat-form-field-invalid');
+
+    blur();
+    expect(field().classList).not.toContain('mat-form-field-invalid');
+    expect(textarea().getAttribute('aria-invalid')).not.toBe('true');
+
+    answer().subscriber.complete();
+    fixture.detectChanges();
+    expect(field().classList).not.toContain('mat-form-field-invalid');
+
+    // No control, nothing to mark
+    expect(fixture.componentInstance.chat.errorState.isErrorState(null, null)).toBeFalse();
+
+    // A question over the limit (set by script: typing stops at it) still shows as one
+    type('a'.repeat(MAX_QUESTION_LENGTH + 1));
+    blur();
+    expect(field().classList).toContain('mat-form-field-invalid');
+  });
+
   it('shows a site page the answer names as a link to it, and any other path as plain text', () => {
     type('Where?');
     press('Enter');
-    answer().subscriber.next('See /season/12 and /admin/1.');
+    answer().subscriber.next(said('See /season/12 and /admin/1.'));
     fixture.detectChanges();
 
     const link = el().querySelector<HTMLAnchorElement>('[role="log"] a')!;
@@ -127,7 +204,7 @@ describe('ChatComponent', () => {
   it('shows a player\'s picture the answer names, and no other image address', () => {
     type('Show me.');
     press('Enter');
-    answer().subscriber.next('Here: /api/users/12/halo-emblem and /api/users/12/secret and /pictures/x.png');
+    answer().subscriber.next(said('Here: /api/users/12/halo-emblem and /api/users/12/secret and /pictures/x.png'));
     fixture.detectChanges();
 
     const images = el().querySelectorAll<HTMLImageElement>('[role="log"] img');
@@ -139,7 +216,7 @@ describe('ChatComponent', () => {
   it('hides a picture that fails to load', () => {
     type('Show me.');
     press('Enter');
-    answer().subscriber.next('Here: /api/users/12/halo-emblem');
+    answer().subscriber.next(said('Here: /api/users/12/halo-emblem'));
     fixture.detectChanges();
 
     el().querySelector<HTMLImageElement>('[role="log"] img')!.dispatchEvent(new Event('error'));
@@ -190,7 +267,7 @@ describe('ChatComponent', () => {
     expect(button('New conversation')!.disabled).toBeTrue();
     type('Who won?');
     press('Enter');
-    answer().subscriber.next('The ');
+    answer().subscriber.next(said('The '));
     fixture.detectChanges();
     expect(button('New conversation')!.disabled).toBeTrue();
 

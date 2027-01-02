@@ -209,6 +209,8 @@ internal sealed class FakeApplicationDbContext :
         builder.ApplyConfiguration(new PlayerSeasonStatConfiguration());
         builder.ApplyConfiguration(new PlayerChampionshipConfiguration());
         builder.ApplyConfiguration(new SeasonAwardConfiguration());
+        builder.ApplyConfiguration(new SeasonAwardBallotConfiguration());
+        builder.ApplyConfiguration(new SeasonAwardVoteConfiguration());
         builder.ApplyConfiguration(new XboxGamertagHistoryConfiguration());
         builder.ApplyConfiguration(new GamertagClaimConfiguration());
         builder.Entity<GamertagClaim>().HasIndex(e => new { e.Kind, e.XboxUserID, e.NormalizedGamertag }).IsUnique()

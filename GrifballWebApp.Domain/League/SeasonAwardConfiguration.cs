@@ -41,8 +41,8 @@ public class SeasonAwardConfiguration : IEntityTypeConfiguration<SeasonAward>
             .OnDelete(DeleteBehavior.NoAction)
             .IsRequired(false);
 
-        // What the import upserts by: a winner holds an award of a season once.
-        entity.HasIndex(e => new { e.SeasonID, e.Name, e.WinnerName }).IsUnique();
+        // What the import upserts by: a winner holds an award of a season once (and once more as a reopened vote's waiting draft).
+        entity.HasIndex(e => new { e.SeasonID, e.Name, e.WinnerName, e.IsDraft }).IsUnique();
         entity.HasIndex(e => e.UserID);
         entity.HasIndex(e => e.TeamID);
     }

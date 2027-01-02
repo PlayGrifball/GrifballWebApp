@@ -31,7 +31,7 @@ namespace GrifballWebApp.Server.Test;
 [TestFixture]
 [FixtureLifeCycle(LifeCycle.InstancePerTestCase)]
 [Parallelizable(ParallelScope.All)]
-public class MessageCreateHandlerConversationUnitTests : SqliteGrifballContextFixture
+public partial class MessageCreateHandlerConversationUnitTests : SqliteGrifballContextFixture
 {
     private const ulong BotId = 1;
     private const ulong AuthorId = 5;
