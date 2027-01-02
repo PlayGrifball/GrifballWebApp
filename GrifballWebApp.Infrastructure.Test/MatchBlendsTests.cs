@@ -17,6 +17,8 @@ using NSubstitute;
 using NSubstitute.ExceptionExtensions;
 using PlayGrifball.InfiniteSpartanRender.Client;
 using Quartz;
+// The render client has a MatchBlendJob of its own
+using MatchBlendJob = GrifballWebApp.Infrastructure.HaloInfinite.MatchBlendJob;
 
 namespace GrifballWebApp.Infrastructure.Test;
 

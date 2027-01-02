@@ -217,10 +217,12 @@ export function modelBones(bones: PoseBones, model: Object3D): (Object3D | null)
   model.traverse(part => { if (!named.has(part.name)) named.set(part.name, part); });
   const found = bones.names.map(name => named.get(name) ?? null);
   // Three.js works a bone's three angles out again at every turn it is given, which nobody reads
-  for (const bone of found) bone?.quaternion._onChange(unread);
+  // three.js has the method, its types no longer list it
+  for (const bone of found) (bone?.quaternion as unknown as Watched | undefined)?._onChange(unread);
   return found;
 }
 const unread = (): void => undefined;
+interface Watched { _onChange(callback: () => void): void }
 
 /** Puts a model's bones as a pose has them. */
 export function putPose(pose: Pose, bones: readonly (Object3D | null)[]): void {
