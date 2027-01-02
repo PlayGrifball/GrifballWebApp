@@ -17,14 +17,18 @@
     @for (turn of turns(); track $index) {
       <div class="chat__turn" [class.chat__turn--bot]="turn.fromBot">
         <span class="chat__who">{{ turn.fromBot ? 'Flipyap' : 'You' }}</span>
-        <p class="chat__text">@for (part of parts(turn.text); track $index) {@if (part.link) {<a [routerLink]="part.link">{{ part.text }}</a>} @else if (part.image) {@if (!failedImages().has(part.image)) {<img class="chat__image" [src]="part.image" [alt]="part.alt" loading="lazy" (error)="imageFailed(part.image)" />}} @else {{{ part.text }}}}</p>
+        <p class="chat__text">@for (part of parts(turn.text); track $index) {@if (part.link) {<a [routerLink]="part.link" [class.chat__bold]="part.bold">{{ part.text }}</a>} @else if (part.image) {@if (!failedImages().has(part.image)) {<img class="chat__image" [src]="part.image" [alt]="part.alt" loading="lazy" (error)="imageFailed(part.image)" />}} @else if (part.bold) {<strong>{{ part.text }}</strong>} @else {{{ part.text }}}}</p>
+        @if (turn.fromBot && $last && status(); as doing) {
+          <!-- In the bubble the answer fills; said to screen readers by the region below, as the busy log says nothing -->
+          <p class="chat__status" aria-hidden="true">{{ doing }}</p>
+        }
       </div>
     } @empty {
       <p class="chat__empty">Hehe, yeah! No questions yet. Try "Who won the last season?"</p>
     }
   </section>
 
-  <p class="chat__status" role="status">{{ status() }}</p>
+  <p class="visually-hidden" role="status">{{ status() }}</p>
 
   @if (waiting(); as action) {
     <div class="chat__confirm hud-panel" role="group" aria-label="A change waiting for you">
@@ -76,7 +80,7 @@
   <form class="chat__form" [formGroup]="chat.form" (ngSubmit)="chat.ask()">
     <mat-form-field appearance="outline" class="app-full-width">
       <mat-label>Your question</mat-label>
-      <textarea matInput formControlName="question" rows="3" [maxLength]="chat.maxLength" (keydown.enter)="chat.onEnter($event)"></textarea>
+      <textarea matInput formControlName="question" rows="3" [maxLength]="chat.maxLength" (keydown.enter)="chat.onEnter($event)" [errorStateMatcher]="chat.errorState"></textarea>
       <mat-hint align="end">{{ chat.form.controls.question.value.length }} / {{ chat.maxLength }}</mat-hint>
     </mat-form-field>
     <div class="chat__actions">

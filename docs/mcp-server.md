@@ -287,7 +287,7 @@ server's clients get every tool.
 A reply can take most of a minute, so the text chats say what they are doing until the answer comes (`ChatStatus`, told
 through `ChatReply.OnStatus`): `Hmm, thinking…`, then a fixed line for each tool called (`Looking up seasons…`,
 `Checking the standings…`; `Working on it…` for one with none). Never a tool's arguments or result, nor the model's
-thinking, and never part of the conversation. The site shows it below the messages. The Discord bot puts it in its reply, in
+thinking, and never part of the conversation. The site shows it in the bubble its answer will fill. The Discord bot puts it in its reply, in
 small text, once the reply has taken a second (`MessageCreateHandler.StatusDelay`), and edits it only when the line changes.
 Voice replies say nothing of it.
 
