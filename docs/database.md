@@ -837,7 +837,9 @@ A pull request adds at most one migration per project (`.github/scripts/check-on
   when another pull request with a migration was merged: merge master into the branch, then run it with `replace`. The
   workflow refuses a branch that lacks master's latest migrations.
 - If the model has no change since master (an empty `Up` and `Down` in all three projects), nothing is committed and
-  the summary says so.
+  the summary says so. Tick **empty**
+  (`-f empty=true`) to commit that empty migration anyway, for SQL that isn't from the model (Quartz's schema scripts
+  for its job store): then write the SQL into its `Up` and `Down`.
 
 - **Replace throws away hand edits.** The branch's own migrations are deleted and a new one is generated from the model, so
   any hand-written SQL or edited `Up`/`Down` in them is gone: put it back into the new migration afterwards.
