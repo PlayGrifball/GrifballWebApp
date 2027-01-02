@@ -79,8 +79,7 @@ export function sharedPictures(THREE: Three, given: unknown, room = ROOM_BYTES, 
   const letGo = (array: Texture) => {
     array.dispose();
     // Whoever still holds it (the shaders' maker lists a Spartan's pictures) does not bring it back
-    // Its types have it read-only
-    Object.assign(array, { version: 0 });
+    array.version = 0;
   };
 
   /** Copies layers with their smaller copies, on the graphics card. */

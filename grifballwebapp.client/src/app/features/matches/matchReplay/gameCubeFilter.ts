@@ -83,8 +83,7 @@ export interface CubeView {
 
 /** One of the six faces of the scene, as three.js's own CubeCamera draws them, with `beforeFace` before it. */
 function drawFace(renderer: WebGLRenderer, court: InstanceType<Three['CubeCamera']>, scene: Object3D, face: number, beforeFace?: CubeView['beforeFace']) {
-  // The court's camera is always made with WebGL's target, not the node renderer's
-  const renderTarget = court.renderTarget as InstanceType<Three['WebGLCubeRenderTarget']>, before = renderer.getRenderTarget(), automatic = renderTarget.texture.mipmapsAutoUpdate, camera = court.children[face] as InstanceType<Three['PerspectiveCamera']>;
+  const { renderTarget } = court, before = renderer.getRenderTarget(), automatic = renderTarget.texture.mipmapsAutoUpdate, camera = court.children[face] as InstanceType<Three['PerspectiveCamera']>;
   if (court.coordinateSystem !== renderer.coordinateSystem) {
     court.coordinateSystem = renderer.coordinateSystem;
     court.updateCoordinateSystem();
