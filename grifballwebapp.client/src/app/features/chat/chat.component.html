@@ -24,6 +24,8 @@
     }
   </section>
 
+  <p class="chat__status" role="status">{{ status() }}</p>
+
   @if (waiting(); as action) {
     <div class="chat__confirm hud-panel" role="group" aria-label="A change waiting for you">
       <p class="chat__text">Flipyap wait for you: {{ action.description }}</p>

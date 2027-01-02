@@ -19608,6 +19608,27 @@
         "additionalProperties": false,
         "description": "A change waiting for the user's answer: its ID, and what it does as they're shown it."
       },
+      "ChatChunkDto": {
+        "required": [
+          "status",
+          "text"
+        ],
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "More of the answer, to add to what came before; null for a status.",
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "description": "What the chat is doing (GrifballWebApp.Application.Chat.ChatStatus), shown until the next text and no part of the answer; null for text.",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "A piece of a reply as the site's chat streams it: some of the answer's text, or what the chat is doing meanwhile."
+      },
       "ChatConfirmDto": {
         "required": [
           "actionId",

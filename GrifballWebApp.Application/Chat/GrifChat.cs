@@ -32,11 +32,6 @@ public sealed record ChatHost(string About, string More, bool InPublic, TimeSpan
     /// <summary>How Flipyap talks in writing (the site, Discord's channels and DMs).</summary>
     private const string GruntVoice = $"{GruntLead}: short, broken, excitable sentences, {GruntFlavor} Keep answers short.";
 
-    /// <summary><see cref="About"/> in one short line, for a model told little (<see cref="ChatModelOption.ShortInstructions"/>); null: <see cref="About"/> itself.</summary>
-    public string? ShortAbout { get; init; }
-
-    private static string ShortFlipyap(string where) => $"You are Flipyap, a Grunt from Halo, answering {where}.";
-
     /// <summary>
     /// The Discord bot in a channel: others read it there, so it sees seasons as the public does (#435), and gives no staff tools.
     /// A reply that takes over two minutes is given up, as on the site: the one model mustn't be held.
@@ -45,8 +40,7 @@ public sealed record ChatHost(string About, string More, bool InPublic, TimeSpan
         $"{Flipyap("the Grifball league's Discord bot, and every message must stay under the 2000-character limit")} {GruntVoice}",
         "The bot also has slash commands; list_slash_commands lists them, and so does /help. When someone asks how to do something in Discord, look the command up there.",
         InPublic: true,
-        Timeout: TimeSpan.FromMinutes(2))
-    { Name = "discord", HasSlashCommands = true, ShortAbout = $"{ShortFlipyap("as the Grifball league's Discord bot")} Every message must stay under 2000 characters." };
+        Timeout: TimeSpan.FromMinutes(2)) { Name = "discord", HasSlashCommands = true };
 
     /// <summary>
     /// The Discord bot in a voice channel: others hear it, so in public (public tools, seasons as the public sees them), but each
@@ -56,12 +50,7 @@ public sealed record ChatHost(string About, string More, bool InPublic, TimeSpan
         $"{Flipyap("the Grifball league's Discord bot, speaking in a voice channel: your reply is read aloud")} {GruntLead}, {GruntFlavor} These spoken rules win over the voice: reply in at most three short spoken sentences, a catchphrase optional and only if it fits, with no lists, links, Markdown or emoji, and say numbers and dates as people say them.",
         "People can also ask in text, or use the bot's slash commands.",
         InPublic: true,
-        Timeout: TimeSpan.FromMinutes(1))
-    {
-        Name = "voice",
-        OwnModels = true,
-        ShortAbout = $"{ShortFlipyap("in a Discord voice channel")} Your reply is read aloud: at most three short sentences, with no lists, links, Markdown or emoji.",
-    };
+        Timeout: TimeSpan.FromMinutes(1)) { Name = "voice", OwnModels = true };
 
     /// <summary>
     /// Whether each caller gets their own models though the host is public (<see cref="DiscordVoice"/>): their roles' models, their
@@ -80,20 +69,11 @@ public sealed record ChatHost(string About, string More, bool InPublic, TimeSpan
         $"{Flipyap("the chat on the Grifball league's website")} {GruntVoice} Write plain text, not Markdown.",
         "The site's pages show more than your tools do (a season's page, a player's profile, the leaderboards): point the person to them when it helps, with the link get_site_link gives (a path like /season/12, written as it is: the page makes it a link), never one you made up.",
         InPublic: false,
-        Timeout: TimeSpan.FromMinutes(2))
-    {
-        Name = "site",
-        Confirm = GrifChat.ConfirmSite,
-        RelativeLinks = true,
-        ShortAbout = $"{ShortFlipyap("in the chat on the Grifball league's website")} Write plain text, not Markdown.",
-    };
+        Timeout: TimeSpan.FromMinutes(2)) { Name = "site", Confirm = GrifChat.ConfirmSite, RelativeLinks = true };
 
     /// <summary>What a signed-out person on the site gets the small free model told, so it says so to them once.</summary>
     public const string SignedOutLine =
         "The person isn't signed in, so the league's small free model (you) answers them. In your first reply of the conversation, in your Grunt voice, tell them that if they log in (the site's /login page) Flipyap can use the Frontier models, which are much smarter. Don't repeat it in later replies unless they ask about models.";
-
-    /// <summary><see cref="SignedOutLine"/> for a model told little.</summary>
-    public const string ShortSignedOutLine = "The person isn't signed in. In your first reply only, add that logging in at /login gets them a much smarter Flipyap.";
 
     /// <summary><paramref name="host"/> told its person isn't signed in (<see cref="SignedOutLine"/>); <paramref name="host"/> itself for any host but the site's, which has the login.</summary>
     public static ChatHost WithSignedOut(ChatHost host)
@@ -235,19 +215,6 @@ public sealed class GrifChat(ChatModel model, IServiceScopeFactory scopes, ChatL
     ];
 
     /// <summary>
-    /// <see cref="Shared"/> for a model told little: a small one (qwen3.5 4B) given the long instructions wrote that it would call a tool, and
-    /// made the answer up, unless it thought first, which took most of a minute.
-    /// </summary>
-    private static readonly string[] ShortShared =
-    [
-        "For anything about the league, call a tool first and answer only from what it returns: never make up names, numbers or dates. Don't say you will look something up: call the tool.",
-        "Tools take IDs: search finds players, teams and seasons by name. A season tool with no season uses the running one, else the one that ended last.",
-        "Answer in one to three short sentences, with a little Grunt flavor (\"Hehe, yeah!\"). Times are UTC.",
-        "Use the pull tools only when the person asks for games to be pulled.",
-        UntrustedLine,
-    ];
-
-    /// <summary>
     /// What every host tells the model about its tools' results: they hold what people wrote (a team's name, a note, a message), which
     /// may try to steer it. The model is told to read it as data; what guards the league's data is that a change waits for the person
     /// (<see cref="ConfirmAsync"/>), whatever the model was talked into.
@@ -276,16 +243,9 @@ public sealed class GrifChat(ChatModel model, IServiceScopeFactory scopes, ChatL
 
     private static readonly string[] AutoApprovedLines = [AutoApprovedLine];
 
-    /// <summary>
-    /// The model's instructions on <paramref name="host"/>: in private, with <see cref="PrivateLine"/>; <paramref name="brief"/> for a model
-    /// told little (<see cref="ChatModelOption.ShortInstructions"/>).
-    /// </summary>
-    public static string Instructions(ChatHost host, bool brief = false)
-    {
-        var signedOut = brief ? ChatHost.ShortSignedOutLine : ChatHost.SignedOutLine;
-        return string.Join('\n', (brief ? ShortShared : Shared).Prepend((brief ? host.ShortAbout : null) ?? host.About)
-            .Concat(Private(host)).Concat(host.SignedOut ? new[] { signedOut } : Array.Empty<string>()).Append(host.More));
-    }
+    /// <summary>The model's instructions on <paramref name="host"/>: in private, with <see cref="PrivateLine"/>.</summary>
+    public static string Instructions(ChatHost host)
+        => string.Join('\n', Shared.Prepend(host.About).Concat(Private(host)).Concat(host.SignedOut ? new[] { ChatHost.SignedOutLine } : Array.Empty<string>()).Append(host.More));
 
     /// <summary>
     /// <paramref name="host"/> told who it is talking to: the site user ID, gamertag (cleaned: it is a person's words, so given as data, never
@@ -660,6 +620,18 @@ public sealed class ChatReply : IDisposable
     /// </summary>
     public ChatForm? OfferedForm { get; private set; }
 
+    /// <summary>
+    /// Told each <see cref="ChatStatus"/> line while <see cref="StreamAsync"/> runs: thinking as it starts, then each tool's as it is
+    /// called (from the tool's own run, so while the stream waits for it). The host shows it until the next text; null: no one to tell.
+    /// </summary>
+    public Action<string>? OnStatus { get; set; }
+
+    private void ToolStarted(string tool)
+    {
+        if (ChatStatus.For(tool) is { } line)
+            OnStatus?.Invoke(line);
+    }
+
     /// <summary>What the reply's offer calls gave: each call's tool by its ID, and the buttons and the form their results named.</summary>
     private sealed class Offers
     {
@@ -734,15 +706,16 @@ public sealed class ChatReply : IDisposable
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(_host.Timeout);
+            OnStatus?.Invoke(ChatStatus.Thinking);
             // The tool calls are ours, not the provider's (ChatModel's function invocation): any model the factory gives gets them. The
             // model is shared: not disposed. Its spans are in the trace current where the reply streams (the hub call's, flowing into
             // its task; the Discord message's)
             var client = _pipelines.Create(Model);
             var tools = GrifTools.AIFunctions(_scopes, _caller, _host.ToolsFor(Model), _pipelines.ToolLog, _pipelines.SensitiveData,
-                approveChanges: _host.AutoApprove != true);
+                approveChanges: _host.AutoApprove != true, starting: ToolStarted);
             spent.Sent(tools);
             var host = await PersonAsync(timeout.Token);
-            var options = new ChatOptions { Instructions = GrifChat.Instructions(host, Model.ShortInstructions), Tools = tools, MaxOutputTokens = Model.MaxOutputTokens };
+            var options = new ChatOptions { Instructions = GrifChat.Instructions(host), Tools = tools, MaxOutputTokens = Model.MaxOutputTokens };
             await using var updates = client.GetStreamingResponseAsync(_conversation, options, timeout.Token).GetAsyncEnumerator(timeout.Token);
             while (await NextAsync(updates, timeout, cancellationToken))
             {
@@ -852,7 +825,7 @@ public sealed class ChatReply : IDisposable
         {
             if (!_pending)
                 return _usage;
-            var sent = (GrifChat.Instructions(reply._host, reply.Model.ShortInstructions).Length + _tools + reply._conversation.Sum(m => (long)m.Text.Length)) / CharactersPerToken;
+            var sent = (GrifChat.Instructions(reply._host).Length + _tools + reply._conversation.Sum(m => (long)m.Text.Length)) / CharactersPerToken;
             _usage.Add(new UsageDetails { InputTokenCount = Math.Max(sent, _lastInput), OutputTokenCount = _written / CharactersPerToken });
             _pending = false;
             return _usage;

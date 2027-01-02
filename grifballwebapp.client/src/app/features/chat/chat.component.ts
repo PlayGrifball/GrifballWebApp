@@ -37,6 +37,8 @@ export class ChatComponent {
     this.failedImages.update(failed => new Set(failed).add(image));
   }
   readonly asking = this.store.asking;
+  /** What the chat is doing until the answer starts, announced politely (a status region, outside the busy log). */
+  readonly status = this.store.status;
   readonly error = this.store.error;
   /** A change the chat asked for, waiting for the user's yes or no: nothing changes until they answer. */
   readonly waiting = this.store.waiting;

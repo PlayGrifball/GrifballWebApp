@@ -45,6 +45,7 @@ export type { CaptainPlacementDto } from './models/captain-placement-dto';
 export type { CastAwardVoteRequestDto } from './models/cast-award-vote-request-dto';
 export type { ChampionPlayerDto } from './models/champion-player-dto';
 export type { ChatActionDto } from './models/chat-action-dto';
+export type { ChatChunkDto } from './models/chat-chunk-dto';
 export type { ChatConfirmDto } from './models/chat-confirm-dto';
 export type { ChatModelDto } from './models/chat-model-dto';
 export type { ChatModelsDto } from './models/chat-models-dto';

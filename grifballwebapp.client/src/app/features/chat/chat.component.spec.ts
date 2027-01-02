@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { PLATFORM_ID, signal } from '@angular/core';
 import { provideRouter } from '@angular/router';
 import { HubConnectionBuilder, HubConnectionState, type HubConnection, type IStreamSubscriber } from '@microsoft/signalr';
-import type { ChatActionDto, ChatConfirmDto } from '@api/models';
+import type { ChatActionDto, ChatChunkDto, ChatConfirmDto } from '@api/models';
 import { AccountService } from '@core/auth/account.service';
 import { CHAT_STORAGE_KEY, CONFIRMED, MAX_QUESTION_LENGTH } from './chat.store';
 import { ChatComponent } from './chat.component';
@@ -11,7 +11,7 @@ import { visit } from '@core/auth/signIn.testing';
 describe('ChatComponent', () => {
   let fixture: ComponentFixture<ChatComponent>;
   let stream: jasmine.Spy;
-  let answers: { subscriber: IStreamSubscriber<string>; disposed: boolean }[];
+  let answers: { subscriber: IStreamSubscriber<ChatChunkDto>; disposed: boolean }[];
   let invoke: jasmine.Spy;
   /** What the hub says: the user's models, and the change waiting for their answer. */
   let hubModels: object;
@@ -26,6 +26,11 @@ describe('ChatComponent', () => {
   const button = (label: string) => [...el().querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent!.trim() === label);
   const turns = () => [...el().querySelectorAll('.chat__turn')].map(t => [t.querySelector('.chat__who')!.textContent!.trim(), t.querySelector('.chat__text')!.textContent]);
   const answer = () => answers.at(-1)!;
+
+  /** A piece of the answer's text, as the hub streams it. */
+  const said = (text: string): ChatChunkDto => ({ text, status: null });
+  /** What the hub says the chat is doing. */
+  const doing = (status: string): ChatChunkDto => ({ text: null, status });
 
   function type(question: string): void {
     textarea().value = question;
@@ -48,7 +53,7 @@ describe('ChatComponent', () => {
     hubWaiting = null;
     invoke = jasmine.createSpy('invoke').and.callFake((method: string) => Promise.resolve(method === 'Waiting' ? hubWaiting : hubModels));
     stream = jasmine.createSpy('stream').and.callFake(() => ({
-      subscribe: (subscriber: IStreamSubscriber<string>) => {
+      subscribe: (subscriber: IStreamSubscriber<ChatChunkDto>) => {
         const entry = { subscriber, disposed: false };
         answers.push(entry);
         return { dispose: () => { entry.disposed = true; } };
@@ -101,7 +106,7 @@ describe('ChatComponent', () => {
     expect(button('Ask')!.disabled).toBeTrue();
     expect(el().querySelector('[role="log"]')!.getAttribute('aria-busy')).toBe('true');
 
-    answer().subscriber.next('The Grifs.');
+    answer().subscriber.next(said('The Grifs.'));
     fixture.detectChanges();
     expect(turns()).toEqual([['You', 'Who won?'], ['Flipyap', 'The Grifs.']]);
 
@@ -111,10 +116,26 @@ describe('ChatComponent', () => {
     expect(el().querySelector('[role="log"]')!.getAttribute('aria-busy')).toBe('false');
   });
 
+  it('says what the chat is doing in a status region outside the conversation, until the answer comes', () => {
+    const status = () => el().querySelector('[role="status"].chat__status')!;
+    expect(status().textContent).toBe('');
+    type('Who won?');
+    press('Enter');
+
+    answer().subscriber.next(doing('Looking up seasons…'));
+    fixture.detectChanges();
+    expect(status().textContent).toBe('Looking up seasons…');
+    expect(el().querySelector('[role="log"]')!.textContent).not.toContain('Looking up seasons…');
+
+    answer().subscriber.next(said('The Grifs.'));
+    fixture.detectChanges();
+    expect(status().textContent).toBe('');
+  });
+
   it('shows a site page the answer names as a link to it, and any other path as plain text', () => {
     type('Where?');
     press('Enter');
-    answer().subscriber.next('See /season/12 and /admin/1.');
+    answer().subscriber.next(said('See /season/12 and /admin/1.'));
     fixture.detectChanges();
 
     const link = el().querySelector<HTMLAnchorElement>('[role="log"] a')!;
@@ -127,7 +148,7 @@ describe('ChatComponent', () => {
   it('shows a player\'s picture the answer names, and no other image address', () => {
     type('Show me.');
     press('Enter');
-    answer().subscriber.next('Here: /api/users/12/halo-emblem and /api/users/12/secret and /pictures/x.png');
+    answer().subscriber.next(said('Here: /api/users/12/halo-emblem and /api/users/12/secret and /pictures/x.png'));
     fixture.detectChanges();
 
     const images = el().querySelectorAll<HTMLImageElement>('[role="log"] img');
@@ -139,7 +160,7 @@ describe('ChatComponent', () => {
   it('hides a picture that fails to load', () => {
     type('Show me.');
     press('Enter');
-    answer().subscriber.next('Here: /api/users/12/halo-emblem');
+    answer().subscriber.next(said('Here: /api/users/12/halo-emblem'));
     fixture.detectChanges();
 
     el().querySelector<HTMLImageElement>('[role="log"] img')!.dispatchEvent(new Event('error'));
@@ -190,7 +211,7 @@ describe('ChatComponent', () => {
     expect(button('New conversation')!.disabled).toBeTrue();
     type('Who won?');
     press('Enter');
-    answer().subscriber.next('The ');
+    answer().subscriber.next(said('The '));
     fixture.detectChanges();
     expect(button('New conversation')!.disabled).toBeTrue();
 

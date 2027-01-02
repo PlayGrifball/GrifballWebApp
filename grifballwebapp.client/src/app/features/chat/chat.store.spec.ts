@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { PLATFORM_ID } from '@angular/core';
 import { HubConnectionBuilder, HubConnectionState, type HubConnection, type IStreamSubscriber } from '@microsoft/signalr';
-import type { ChatActionDto, ChatConfirmDto, ChatModelsDto, ChatRequestDto, ChatTurnDto } from '@api/models';
+import type { ChatActionDto, ChatChunkDto, ChatConfirmDto, ChatModelsDto, ChatRequestDto, ChatTurnDto } from '@api/models';
 import { AuthSession } from '@core/auth/authSession.service';
 import {
   CANCELED, CHAT_HUB_URL, CHAT_STORAGE_KEY, CONFIRMED, ChatStore, FAILED, HISTORY_LIMIT, MAX_HISTORY_MESSAGE_LENGTH, NOT_CONNECTED, STOP_SPEND_RELOAD_MS, chatErrorText,
@@ -15,7 +15,7 @@ describe('ChatStore', () => {
   };
   let withUrl: jasmine.Spy;
   /** Each answer asked for: who reads it, and whether it was stopped. */
-  let answers: { subscriber: IStreamSubscriber<string>; disposed: boolean }[];
+  let answers: { subscriber: IStreamSubscriber<ChatChunkDto>; disposed: boolean }[];
   /** The change the server says waits for the user's answer: none unless a spec says. */
   let waiting: ChatActionDto | null;
 
@@ -38,6 +38,11 @@ describe('ChatStore', () => {
   const asked = () => connection.stream.calls.mostRecent().args as [string, ChatRequestDto];
   const answer = () => answers.at(-1)!;
 
+  /** A piece of the answer's text, as the hub streams it. */
+  const said = (text: string): ChatChunkDto => ({ text, status: null });
+  /** What the hub says the chat is doing. */
+  const doing = (status: string): ChatChunkDto => ({ text: null, status });
+
   beforeEach(() => {
     sessionStorage.removeItem(CHAT_STORAGE_KEY);
     answers = [];
@@ -49,7 +54,7 @@ describe('ChatStore', () => {
       onreconnected: jasmine.createSpy('onreconnected'),
       onclose: jasmine.createSpy('onclose'),
       stream: jasmine.createSpy('stream').and.callFake(() => ({
-        subscribe: (subscriber: IStreamSubscriber<string>) => {
+        subscribe: (subscriber: IStreamSubscriber<ChatChunkDto>) => {
           const entry = { subscriber, disposed: false };
           answers.push(entry);
           return { dispose: () => { entry.disposed = true; } };
@@ -82,14 +87,56 @@ describe('ChatStore', () => {
     expect(store.asking()).toBeTrue();
     expect(store.turns()).toEqual([turn(false, 'Who won?'), turn(true, '')]);
 
-    answer().subscriber.next('The ');
-    answer().subscriber.next('Grifs.');
+    answer().subscriber.next(said('The '));
+    answer().subscriber.next(said('Grifs.'));
     expect(store.turns()).toEqual([turn(false, 'Who won?'), turn(true, 'The Grifs.')]);
     answer().subscriber.complete();
     expect(store.asking()).toBeFalse();
 
     store.ask('And before?');
     expect(asked()[1]).toEqual({ question: 'And before?', history: [turn(false, 'Who won?'), turn(true, 'The Grifs.')], model: null, autoApprove: null, page: null, pageTitle: null });
+  });
+
+  it("shows what the chat is doing until the answer's text comes, never in the conversation", () => {
+    const store = create();
+    store.ask('Who won?');
+    expect(store.status()).toBeNull();
+
+    answer().subscriber.next(doing('Hmm, thinking…'));
+    expect(store.status()).toBe('Hmm, thinking…');
+    answer().subscriber.next(doing('Looking up seasons…'));
+    expect(store.status()).toBe('Looking up seasons…');
+    // Blank lines ahead of an answer are no answer yet
+    answer().subscriber.next(said('\n\n'));
+    expect(store.status()).toBe('Looking up seasons…');
+
+    answer().subscriber.next(said('The Grifs.'));
+    expect(store.status()).toBeNull();
+    expect(store.turns()).toEqual([turn(false, 'Who won?'), turn(true, '\n\nThe Grifs.')]);
+    expect(sessionStorage.getItem(CHAT_STORAGE_KEY)).not.toContain('Looking up');
+
+    // A tool called after some of the answer
+    answer().subscriber.next(doing('Checking the standings…'));
+    expect(store.status()).toBe('Checking the standings…');
+    answer().subscriber.complete();
+    expect(store.status()).toBeNull();
+  });
+
+  it('takes the status away on an error and on a stop, leaving no empty answer', () => {
+    spyOn(console, 'error');
+    const store = create();
+
+    store.ask('Who won?');
+    answer().subscriber.next(doing('Searching…'));
+    answer().subscriber.error(new Error('lost'));
+    expect(store.status()).toBeNull();
+    expect(store.turns()).toEqual([turn(false, 'Who won?')]);
+
+    store.ask('And now?');
+    answer().subscriber.next(doing('Searching…'));
+    store.stop();
+    expect(store.status()).toBeNull();
+    expect(store.turns()).toEqual([turn(false, 'Who won?'), turn(false, 'And now?')]);
   });
 
   it('sends the page the question is asked from, when there is one', () => {
@@ -120,7 +167,7 @@ describe('ChatStore', () => {
   it("keeps the conversation for the tab's session, and takes it up again", () => {
     const store = create();
     store.ask('Who won?');
-    answer().subscriber.next('The Grifs.');
+    answer().subscriber.next(said('The Grifs.'));
     answer().subscriber.complete();
 
     expect(JSON.parse(sessionStorage.getItem(CHAT_STORAGE_KEY)!)).toEqual([turn(false, 'Who won?'), turn(true, 'The Grifs.')]);
@@ -154,7 +201,7 @@ describe('ChatStore', () => {
     const error = spyOn(console, 'error');
     const store = create();
     store.ask('Who won?');
-    answer().subscriber.next('The ');
+    answer().subscriber.next(said('The '));
 
     answer().subscriber.error(new Error('Connection lost'));
 
@@ -181,7 +228,7 @@ describe('ChatStore', () => {
   it('stops the answer on its way, keeping what came of it', () => {
     const store = create();
     store.ask('Who won?');
-    answer().subscriber.next('The ');
+    answer().subscriber.next(said('The '));
 
     store.stop();
 
@@ -371,7 +418,7 @@ describe('ChatStore', () => {
       const store = create();
       waiting = forfeit;
       store.ask('Forfeit match 12');
-      answer().subscriber.next('This waits for you.');
+      answer().subscriber.next(said('This waits for you.'));
       answer().subscriber.complete();
       await new Promise(resolve => setTimeout(resolve));
       return store;
@@ -395,7 +442,7 @@ describe('ChatStore', () => {
       }]);
       expect(store.waiting()).withContext('answered: no buttons while it runs').toBeNull();
       expect(store.turns().slice(-2)).toEqual([turn(false, CONFIRMED), turn(true, '')]);
-      answer().subscriber.next('Done.');
+      answer().subscriber.next(said('Done.'));
       answer().subscriber.complete();
       await new Promise(resolve => setTimeout(resolve));
       expect(store.turns().at(-1)).toEqual(turn(true, 'Done.'));
