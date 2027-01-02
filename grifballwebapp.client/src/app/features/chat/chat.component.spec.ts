@@ -179,6 +179,9 @@ describe('ChatComponent', () => {
     fixture.detectChanges();
     expect(field().classList).not.toContain('mat-form-field-invalid');
 
+    // No control, nothing to mark
+    expect(fixture.componentInstance.chat.errorState.isErrorState(null, null)).toBeFalse();
+
     // A question over the limit (set by script: typing stops at it) still shows as one
     type('a'.repeat(MAX_QUESTION_LENGTH + 1));
     blur();
