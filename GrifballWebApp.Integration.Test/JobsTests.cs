@@ -15,7 +15,7 @@ using static GrifballWebApp.Infrastructure.Test.JobsTestData;
 namespace GrifballWebApp.Integration.Test;
 
 /// <summary>
-/// Quartz on the app's database, on whichever provider the run uses: the AddQuartz and Quartz49 migrations' tables pass
+/// Quartz on the app's database, on whichever provider the run uses: the AddQuartz, Quartz49 and Quartz411 migrations' tables pass
 /// Quartz's schema check, the worker seeds and runs the recurring jobs, a restart keeps a stored trigger, and an API pod's
 /// scheduler changes the store without firing anything.
 /// </summary>
