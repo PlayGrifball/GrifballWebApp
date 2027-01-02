@@ -1,6 +1,6 @@
 dependencies:
 - name: halo-gateway
   repository: oci://ghcr.io/playgrifball/charts
-  version: 0.3.194
-digest: sha256:3f26edd2bde9f2fc4ce3050d025a6c9b89e3babafe25917ecbad304f60f0fa1a
-generated: "2026-12-10T23:47:38.349381284Z"
+  version: 0.3.213
+digest: sha256:c10f339d4ee1992ee140d4a9d3cc6e803f75974b61858495b7751394a0926322
+generated: "2027-01-02T19:38:52.775920958Z"

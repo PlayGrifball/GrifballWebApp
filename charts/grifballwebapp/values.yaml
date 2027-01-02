@@ -505,7 +505,7 @@ redis:
   enabled: false
   image:
     repository: docker.io/valkey/valkey
-    tag: 9.2.2-alpine@sha256:ae04a5023e8dcdcf6aee74542ca38e1e55769bad888e7b2fb99c232b6a63b21a
+    tag: 9.2.2-alpine@sha256:63acba13b60aa26caba528dd1db935fc635607daf043cd49f76162187059784c
     digest: ""
     pullPolicy: IfNotPresent
   port: 6379
@@ -556,7 +556,7 @@ ollama:
   image:
     repository: docker.io/ollama/ollama
     # Pinned by digest; Renovate updates it.
-    tag: 0.40.22@sha256:d7edb5650ebf7affccf385e66c64dd65c73bb4d49b8d56f9d1250f5873ffcc06
+    tag: 0.40.26@sha256:668c3d617fb5909328accbb74eb435e2fde5573a6b8227636c6d90fa0abf52b5
     digest: ""
     pullPolicy: IfNotPresent
   port: 11434
@@ -1132,7 +1132,7 @@ postgres:
     # A new major can't read an older one's files without pg_upgrade: the image keeps them in a
     # <major>/docker folder and refuses to start beside an older major's rather than begin an empty
     # one. Renovate updates the digest.
-    tag: 18-alpine@sha256:160c9d77c84f677c94b26bd4756374f9e5a482a2d225b727776e4d8ad864bf58
+    tag: 18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
     digest: ""
     pullPolicy: IfNotPresent
   # The superuser's (postgres) password. Set when the data folder is first created: changing it in the
@@ -1162,7 +1162,7 @@ postgres:
     # Makes the self-signed certificate (PostgreSQL's image has no openssl).
     image:
       repository: docker.io/alpine/openssl
-      tag: 3.5.10@sha256:5a8034c63380257ea9aa9b7e3f34a0c3a454103cadc1ac5f401a11ead041736c
+      tag: 3.5.10@sha256:c8bfb794b7054fde06ebe78d0ae996fbaad09f9288e8ee503e35445b735a2f85
       digest: ""
       pullPolicy: IfNotPresent
   # Mounted at /var/lib/postgresql; the data is in its <major>/docker folder (the image's PGDATA), so
@@ -1229,7 +1229,7 @@ sqlExporter:
   enabled: false
   image:
     repository: docker.io/burningalchemist/sql_exporter
-    tag: 0.25.0@sha256:1f97b7fb15e139eeb4e0d2d32b015dce0957e9d4a70868e1646b92051c1054ff
+    tag: 0.25.1@sha256:21cf06c86f50b742ba43e2230d7c7f01c528a730ac8ce144cc0e007c3f43c83c
     pullPolicy: IfNotPresent
   # The login. Empty: the monitoring login (database.logins), else database.user and
   # database.password. It needs VIEW SERVER STATE and VIEW ANY DEFINITION (SQL Server) or pg_monitor
