@@ -4,7 +4,7 @@ import { HubConnectionBuilder, HubConnectionState, type HubConnection, type IStr
 import type { ChatActionDto, ChatChunkDto, ChatConfirmDto, ChatModelsDto, ChatRequestDto, ChatTurnDto } from '@api/models';
 import { AuthSession } from '@core/auth/authSession.service';
 import {
-  CANCELED, CHAT_HUB_URL, CHAT_STORAGE_KEY, CONFIRMED, ChatStore, FAILED, HISTORY_LIMIT, MAX_HISTORY_MESSAGE_LENGTH, NOT_CONNECTED, STOP_SPEND_RELOAD_MS, chatErrorText,
+  CANCELED, CHAT_HUB_URL, CHAT_STORAGE_KEY, CONFIRMED, ChatStore, FAILED, HISTORY_LIMIT, MAX_HISTORY_MESSAGE_LENGTH, NOT_CONNECTED, STOP_SPEND_RELOAD_MS, THINKING, chatErrorText,
 } from './chat.store';
 
 describe('ChatStore', () => {
@@ -100,7 +100,8 @@ describe('ChatStore', () => {
   it("shows what the chat is doing until the answer's text comes, never in the conversation", () => {
     const store = create();
     store.ask('Who won?');
-    expect(store.status()).toBeNull();
+    // Said at once: the answer's bubble is never blank while the hub is still to speak
+    expect(store.status()).toBe(THINKING);
 
     answer().subscriber.next(doing('Hmm, thinking…'));
     expect(store.status()).toBe('Hmm, thinking…');

@@ -116,20 +116,73 @@ describe('ChatComponent', () => {
     expect(el().querySelector('[role="log"]')!.getAttribute('aria-busy')).toBe('false');
   });
 
-  it('says what the chat is doing in a status region outside the conversation, until the answer comes', () => {
-    const status = () => el().querySelector('[role="status"].chat__status')!;
-    expect(status().textContent).toBe('');
+  it('shows what the chat is doing in the bubble the answer will fill, and announces it', () => {
+    const bubble = () => [...el().querySelectorAll('.chat__turn--bot')].at(-1)!;
+    const shown = () => [...el().querySelectorAll('.chat__status')].map(s => s.textContent);
+    const announced = () => el().querySelector('[role="status"].visually-hidden')!.textContent;
+    expect(announced()).toBe('');
     type('Who won?');
     press('Enter');
 
+    // Before the hub says anything: no blank bubble
+    expect(bubble().querySelector('.chat__status')!.textContent).toBe('Hmm, thinking…');
+    expect(announced()).toBe('Hmm, thinking…');
+
     answer().subscriber.next(doing('Looking up seasons…'));
     fixture.detectChanges();
-    expect(status().textContent).toBe('Looking up seasons…');
-    expect(el().querySelector('[role="log"]')!.textContent).not.toContain('Looking up seasons…');
+    expect(bubble().querySelector('.chat__status')!.textContent).toBe('Looking up seasons…');
+    expect(shown()).toEqual(['Looking up seasons…']);
+    expect(announced()).toBe('Looking up seasons…');
 
     answer().subscriber.next(said('The Grifs.'));
     fixture.detectChanges();
-    expect(status().textContent).toBe('');
+    expect(shown()).toEqual([]);
+    expect(announced()).toBe('');
+    expect(bubble().querySelector('.chat__text')!.textContent).toBe('The Grifs.');
+
+    // A tool called after some of the answer: under the text, in the same bubble
+    answer().subscriber.next(doing('Checking the standings…'));
+    fixture.detectChanges();
+    const parts = [...bubble().querySelectorAll('.chat__text, .chat__status')].map(p => p.textContent);
+    expect(parts).toEqual(['The Grifs.', 'Checking the standings…']);
+    expect(shown()).toHaveSize(1);
+  });
+
+  it('shows the words the answer marks bold as bold, a link among them too', () => {
+    type('Who won?');
+    press('Enter');
+    answer().subscriber.next(said('**The Grifs** won: **see /season/12**, 2 ** 3 and **open'));
+    fixture.detectChanges();
+
+    const text = [...el().querySelectorAll('.chat__turn--bot .chat__text')].at(-1)!;
+    expect(text.textContent).toBe('The Grifs won: see /season/12, 2 ** 3 and **open');
+    expect([...text.querySelectorAll('strong')].map(s => s.textContent)).toEqual(['The Grifs', 'see ']);
+    expect(text.querySelector('a.chat__bold')!.getAttribute('href')).toBe('/season/12');
+  });
+
+  it('does not mark the emptied question box as an error after asking, or while waiting', () => {
+    const field = () => el().querySelector('.chat__form mat-form-field')!;
+    const blur = () => {
+      textarea().dispatchEvent(new Event('blur'));
+      fixture.detectChanges();
+    };
+    type('Who won?');
+    button('Ask')!.click();
+    fixture.detectChanges();
+    expect(field().classList).not.toContain('mat-form-field-invalid');
+
+    blur();
+    expect(field().classList).not.toContain('mat-form-field-invalid');
+    expect(textarea().getAttribute('aria-invalid')).not.toBe('true');
+
+    answer().subscriber.complete();
+    fixture.detectChanges();
+    expect(field().classList).not.toContain('mat-form-field-invalid');
+
+    // A question over the limit (set by script: typing stops at it) still shows as one
+    type('a'.repeat(MAX_QUESTION_LENGTH + 1));
+    blur();
+    expect(field().classList).toContain('mat-form-field-invalid');
   });
 
   it('shows a site page the answer names as a link to it, and any other path as plain text', () => {
