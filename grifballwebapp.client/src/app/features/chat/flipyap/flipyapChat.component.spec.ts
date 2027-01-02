@@ -180,20 +180,48 @@ describe('FlipyapChatComponent', () => {
     expect(button('Stop')).toBeUndefined();
   });
 
-  it('says what the chat is doing in a status region outside the conversation, until the answer comes', () => {
-    const status = () => el().querySelector('[role="status"].flipyap-chat__status')!;
-    expect(status().textContent).toBe('');
+  it('shows what the chat is doing in the bubble the answer will fill, and announces it', () => {
+    const bubble = () => [...el().querySelectorAll('.flipyap-chat__turn--bot')].at(-1)!;
+    const shown = () => [...el().querySelectorAll('.flipyap-chat__status')].map(s => s.textContent);
+    const announced = () => el().querySelector('[role="status"].visually-hidden')!.textContent;
+    expect(announced()).toBe('');
     type('Who won?');
     press('Enter');
 
+    // Before the hub says anything: no blank bubble
+    expect(bubble().querySelector('.flipyap-chat__status')!.textContent).toBe('Hmm, thinking…');
+    expect(announced()).toBe('Hmm, thinking…');
+
     answer().subscriber.next(doing('Looking up seasons…'));
     fixture.detectChanges();
-    expect(status().textContent).toBe('Looking up seasons…');
-    expect(el().querySelector('[role="log"]')!.textContent).not.toContain('Looking up seasons…');
+    expect(bubble().querySelector('.flipyap-chat__status')!.textContent).toBe('Looking up seasons…');
+    expect(shown()).toEqual(['Looking up seasons…']);
+    expect(announced()).toBe('Looking up seasons…');
 
     answer().subscriber.next(said('The Grifs.'));
     fixture.detectChanges();
-    expect(status().textContent).toBe('');
+    expect(shown()).toEqual([]);
+    expect(announced()).toBe('');
+    expect(bubble().querySelector('.flipyap-chat__text')!.textContent).toBe('The Grifs.');
+
+    // A tool called after some of the answer: under the text, in the same bubble
+    answer().subscriber.next(doing('Checking the standings…'));
+    fixture.detectChanges();
+    const parts = [...bubble().querySelectorAll('.flipyap-chat__text, .flipyap-chat__status')].map(p => p.textContent);
+    expect(parts).toEqual(['The Grifs.', 'Checking the standings…']);
+    expect(shown()).toHaveSize(1);
+  });
+
+  it('shows the words the answer marks bold as bold, a link among them too', () => {
+    type('Who won?');
+    press('Enter');
+    answer().subscriber.next(said('**The Grifs** won: **see /season/12**, 2 ** 3 and **open'));
+    fixture.detectChanges();
+
+    const text = [...el().querySelectorAll('.flipyap-chat__turn--bot .flipyap-chat__text')].at(-1)!;
+    expect(text.textContent).toBe('The Grifs won: see /season/12, 2 ** 3 and **open');
+    expect([...text.querySelectorAll('strong')].map(s => s.textContent)).toEqual(['The Grifs', 'see ']);
+    expect(text.querySelector('a.flipyap-chat__bold')!.getAttribute('href')).toBe('/season/12');
   });
 
   it('asks on Enter, and starts a new line on Shift+Enter', () => {

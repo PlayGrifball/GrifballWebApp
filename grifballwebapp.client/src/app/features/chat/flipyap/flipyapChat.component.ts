@@ -35,7 +35,7 @@ export class FlipyapChatComponent {
     this.failedImages.update(failed => new Set(failed).add(image));
   }
   readonly asking = this.store.asking;
-  /** What the chat is doing until the answer starts, announced politely (a status region, outside the busy log). */
+  /** What the chat is doing until the answer starts: shown in its bubble, and announced politely. */
   readonly status = this.store.status;
   readonly error = this.store.error;
   readonly waiting = this.store.waiting;
@@ -58,6 +58,7 @@ export class FlipyapChatComponent {
     // The newest message is the one in view, as it streams in
     afterRenderEffect(() => {
       this.turns();
+      this.status();
       const log = this.log()?.nativeElement;
       if (log)
         log.scrollTop = log.scrollHeight;

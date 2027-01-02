@@ -1,4 +1,5 @@
 import { FormControl, FormGroup, Validators } from '@angular/forms';
+import type { ErrorStateMatcher } from '@angular/material/core';
 import { ChatStore, MAX_QUESTION_LENGTH, type AskedFrom } from './chat.store';
 
 /**
@@ -11,6 +12,12 @@ export class ChatQuestionForm {
   readonly form = new FormGroup({
     question: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(MAX_QUESTION_LENGTH)] }),
   });
+
+  /**
+   * When the question box shows as an error: only over the limit. An empty one is how it is after asking (and the Ask button is
+   * off), yet Material would mark it, the form having been submitted.
+   */
+  readonly errorState: ErrorStateMatcher = { isErrorState: control => control?.hasError('maxlength') ?? false };
 
   constructor(private readonly store: ChatStore, private readonly page: () => AskedFrom | null = () => null) {}
 

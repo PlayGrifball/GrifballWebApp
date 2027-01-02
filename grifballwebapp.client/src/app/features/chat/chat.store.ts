@@ -27,6 +27,9 @@ export const CHAT_STORAGE_KEY = 'grif-chat';
  */
 export const STOP_SPEND_RELOAD_MS = 2000;
 
+/** What the answer's bubble says before the server has (ChatStatus.Thinking). */
+export const THINKING = 'Hmm, thinking…';
+
 export const NOT_CONNECTED ='The chat is still connecting: try again in a moment.';
 export const FAILED = "The chat couldn't answer just now: try again later.";
 
@@ -204,6 +207,7 @@ export class ChatStore {
     this.errorState.set(null);
     this.waitingState.set(null);
     this.askingState.set(true);
+    this.statusState.set(THINKING);
     this.change(turns => [...turns, { fromBot: false, text: said }, { fromBot: true, text: '' }]);
     this.answer = start(getHubProxyFactory('IChatHubServer').createHubProxy(connection)).subscribe({
       next: chunk => this.receive(chunk),

@@ -36,4 +36,26 @@ describe('chatParts', () => {
       expect(chatParts(text).some(p => p.link)).withContext(text).toBeFalse();
     }
   });
+
+  it('marks what is between paired ** as bold, and drops the asterisks', () => {
+    expect(chatParts('**Big Grunt** won.')).toEqual([{ text: 'Big Grunt', bold: true }, { text: ' won.' }]);
+    expect(chatParts('a **b** c **d e**')).toEqual([{ text: 'a ' }, { text: 'b', bold: true }, { text: ' c ' }, { text: 'd e', bold: true }]);
+    expect(chatParts('a ** b **c**')).toEqual([{ text: 'a ** b ' }, { text: 'c', bold: true }]);
+    expect(chatParts('***x***')).toEqual([{ text: '*' }, { text: 'x', bold: true }, { text: '*' }]);
+  });
+
+  it('keeps the links and pictures inside bold', () => {
+    expect(chatParts('**/season/12** and **see /api/users/12/halo-emblem**')).toEqual([
+      { text: '/season/12', link: '/season/12', bold: true },
+      { text: ' and ' },
+      { text: 'see ', bold: true },
+      { text: '/api/users/12/halo-emblem', image: '/api/users/12/halo-emblem', alt: 'Player halo emblem', bold: true },
+    ]);
+  });
+
+  it('leaves unpaired or empty asterisks as they are', () => {
+    for (const text of ['**', '****', '**open', 'closed**', '2 * 3', '2 ** 3 ** 4', '** spaced **', '**two\nlines**', '*one*']) {
+      expect(chatParts(text)).withContext(text).toEqual([{ text }]);
+    }
+  });
 });

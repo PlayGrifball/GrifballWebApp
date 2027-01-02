@@ -1,10 +1,15 @@
-/** A run of a chat reply: plain text, the site's page it names (a path the router opens), or a player's picture the site keeps (its address). */
+/**
+ * A run of a chat reply: plain text, the site's page it names (a path the router opens), or a player's picture the site keeps (its
+ * address); any of them in bold.
+ */
 export interface ChatPart {
   text: string;
   link?: string;
   image?: string;
   /** What the picture shows, for a screen reader ("Player halo emblem"). */
   alt?: string;
+  /** The model wrote it between ** and ** (Markdown's bold). */
+  bold?: boolean;
 }
 
 const id = '\\d{1,9}';
@@ -25,8 +30,36 @@ const pictures = 'api/users/\\d{1,9}/(?:spartan-headshot|halo-emblem|gamer-pictu
 // Not part of a longer word, address or path: nothing before it but a space or opening mark, nothing after it that continues it
 const sitePath = new RegExp(`(?<![\\w/:.-])/(?:${pictures}|${pages.join('|')})(?![\\w/-])`, 'g');
 
-/** <paramref name="text"/> split into plain text, the site's pages it names and the pictures it shows, in order. */
+/**
+ * <paramref name="text"/> split into plain text, the site's pages it names and the pictures it shows, in order: what it marks
+ * bold with paired ** flagged so, without the asterisks. No other Markdown is read, and the parts are only ever shown as text.
+ */
 export function chatParts(text: string): ChatPart[] {
+  const parts: ChatPart[] = [];
+  let from = 0;
+  let search = 0;
+  for (let open = text.indexOf('**'); open >= 0; open = text.indexOf('**', search)) {
+    const close = text.indexOf('**', open + 2);
+    if (close < 0) break;
+    const inner = text.slice(open + 2, close);
+    if (!isBold(inner)) {
+      search = open + 1;
+      continue;
+    }
+    parts.push(...pathParts(text.slice(from, open)), ...pathParts(inner).map(part => ({ ...part, bold: true })));
+    from = search = close + 2;
+  }
+  parts.push(...pathParts(text.slice(from)));
+  return parts;
+}
+
+/** Whether what lies between two ** is bold: words on one line, with no space or further asterisk against either mark. */
+function isBold(inner: string): boolean {
+  return inner !== '' && inner === inner.trim() && !inner.includes('\n') && !inner.startsWith('*') && !inner.endsWith('*');
+}
+
+/** <paramref name="text"/> split at the site's pages and pictures it names. */
+function pathParts(text: string): ChatPart[] {
   const parts: ChatPart[] = [];
   let from = 0;
   for (const match of text.matchAll(sitePath)) {
