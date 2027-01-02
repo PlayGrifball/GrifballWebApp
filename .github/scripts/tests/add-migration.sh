@@ -206,6 +206,12 @@ rm -rf "$out"; : > "$work/summary"; : > "$work/gh-output"
 if STALE_FIX=$(sed -n 's/^stale_fix=//p' "$work/prep-output") collect Nothing > "$work/out" 2>&1 && grep -qx 'changed=false' "$work/gh-output" \
   && grep -q '^::warning title=Stale snapshots' "$work/out" && grep -q 'git checkout origin/master -- ' "$work/summary" && grep -q 'snapshots are stale' "$work/summary"; then ok "collect: no change on a branch with stale snapshots says so, with the command"
 else bad "collect: stale snapshots with no change"; cat "$work/out" "$work/summary"; fi
+# ... unless an empty migration was asked for: it is collected, for SQL to be written into it
+rm -rf "$out"; : > "$work/summary"; : > "$work/gh-output"
+if ALLOW_EMPTY=true collect Nothing > "$work/out" 2>&1 && grep -qx 'changed=true' "$work/gh-output" && [[ $(find "$out/files" -type f -name '*_Nothing.cs' | wc -l) == 3 ]] \
+  && grep -q '// (empty)' "$work/summary"; then ok "collect: an empty migration asked for is collected"
+else bad "collect: empty migration asked for"; cat "$work/out" "$work/summary"; fi
+rm -rf "$out"
 reset feature
 
 # Behind master: master gains a migration the branch lacks

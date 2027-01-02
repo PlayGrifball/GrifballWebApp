@@ -8,7 +8,8 @@ name: Add migration
 # at most one per project: .github/scripts/check-one-migration.sh). "replace" first removes the branch's own migrations and puts
 # each GrifballContextModelSnapshot.cs back to master's: also how a branch gets a fresh migration after another pull request
 # with one was merged (merge master into the branch first). Migrations master has are never touched. A model with no change
-# commits nothing. The scripts and what they check: .github/scripts/add-migration*, tested by .github/scripts/tests/add-migration.sh.
+# commits nothing, unless "empty" is ticked: then the empty migration is committed, for the SQL of a library's own tables
+# (Quartz's job store, say) to be put into its Up and Down. The scripts and what they check: .github/scripts/add-migration*, tested by .github/scripts/tests/add-migration.sh.
 #
 # A migration that a branch stacked on this one (or one that merged this one in) also has is refused unless "mine" is ticked:
 # git can't tell whose it is. It covers only that case; one another branch this one contains has stays refused.
@@ -40,6 +41,11 @@ on:
         type: string
       replace:
         description: Remove this branch's own migrations first and make a new one on top of master's
+        required: false
+        default: false
+        type: boolean
+      empty:
+        description: Commit the migration even with no model change, for SQL to be written into its Up and Down
         required: false
         default: false
         type: boolean
@@ -101,6 +107,7 @@ jobs:
         env:
           NAME: ${{ inputs.name }}
           STALE_FIX: ${{ steps.prepare.outputs.stale_fix }}
+          ALLOW_EMPTY: ${{ inputs.empty }}
         run: node .github/scripts/add-migration.mjs collect --name "$NAME" --out "$RUNNER_TEMP/migration"
 
       - name: Upload the migration files

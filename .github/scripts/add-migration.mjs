@@ -2,7 +2,8 @@
 // collect --name <Name> --out <dir>.
 //
 // Stages the three migrations projects' Migrations folders and compares them with HEAD. When every project's new migration
-// has an empty Up and Down, the model has no change: it says so and makes nothing to commit (changed=false). Otherwise it
+// has an empty Up and Down, the model has no change: it says so and makes nothing to commit (changed=false), unless
+// ALLOW_EMPTY is "true" (the migration is wanted for SQL to be written into it). Otherwise it
 // copies the added and modified files to <dir>/files/<path> and lists the deleted ones in <dir>/deleted.txt (for the commit
 // job, which uploads and reads nothing else), and writes the files and each project's Up body to the run's summary.
 // Exit 0 done, 1 a project got no new migration (or an unexpected change), 2 usage.
@@ -92,7 +93,7 @@ function main(argv) {
   });
   const write = (file, text) => { if (process.env[file]) appendFileSync(process.env[file], text); };
 
-  if (ups.every(u => u.empty)) {
+  if (ups.every(u => u.empty) && process.env.ALLOW_EMPTY !== 'true') {
     const fix = process.env.STALE_FIX;
     const stale = fix ? `\n**The branch's snapshots are stale.** They differ from master's although the branch has no migration of its own, so this run only used master's copies and the branch keeps its own. Put them back with:\n\n\`\`\`sh\n${fix}\n\`\`\`\n\nThen commit and push.\n` : '';
     if (fix) console.log(`::warning title=Stale snapshots on the branch::Nothing was committed, but the branch's snapshots are stale: ${escapeAnnotation(fix)}`);
