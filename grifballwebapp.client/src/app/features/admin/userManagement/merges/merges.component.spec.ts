@@ -55,6 +55,13 @@ describe('MergesComponent', () => {
     expect(rows()).toHaveSize(1);
   });
 
+  it('says that undoing leaves award votes with the account that was kept', async () => {
+    listRequest(1).flush({ totalCount: 0, results: [] });
+    await settle();
+
+    expect(el().querySelector('.hud-lede')!.textContent).toContain('Award votes stay with the account that was kept');
+  });
+
   it('lists the merges, newest first, with why and what they changed', async () => {
     listRequest(1).flush({ totalCount: 2, results: [merge(2, { trigger: 'Manual', reason: null, triggeredByUserName: null, triggeredByUserID: null }), merge(1, { trigger: 'Unknown' })] });
     await settle();

@@ -24,6 +24,9 @@ internal sealed class ScriptedChatClient(params (TimeSpan Delay, string Text)[] 
     /// <summary>A tool call the model makes first, alone: the chat runs it and asks again, and the chunks are the reply then.</summary>
     public FunctionCallContent? Call { get; init; }
 
+    /// <summary>What the model writes ahead of <see cref="Call"/>, in the same call.</summary>
+    public string? Preamble { get; init; }
+
     private int _requests;
 
     public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
@@ -38,6 +41,8 @@ internal sealed class ScriptedChatClient(params (TimeSpan Delay, string Text)[] 
             await BeforeReply(options!);
         if (Call is not null && Interlocked.Increment(ref _requests) == 1)
         {
+            if (Preamble is not null)
+                yield return new ChatResponseUpdate(ChatRole.Assistant, Preamble);
             yield return new ChatResponseUpdate(ChatRole.Assistant, [Call]);
             yield break;
         }

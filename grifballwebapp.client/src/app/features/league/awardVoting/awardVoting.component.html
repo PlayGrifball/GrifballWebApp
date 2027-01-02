@@ -1,0 +1,51 @@
+<div class="hud-page hud-page--narrow">
+  <div class="hud-page-head">
+    <a class="hud-kicker" [routerLink]="['/season', seasonID()]">&gt; Season</a>
+    <h1 class="hud-title hud-title--md">Vote on the awards</h1>
+  </div>
+
+  @if (firstLoad()) {
+    <app-skeleton label="the ballot" [count]="3" />
+  } @else if (signedOut()) {
+    <p class="hud-empty">Sign in to vote. <a class="hud-text-link" routerLink="/login">Sign in</a></p>
+  } @else if (failed()) {
+    <p class="hud-empty hud-empty--error">The ballot could not be loaded.</p>
+  } @else if (voting(); as v) {
+    @if (!isOpen()) {
+      <p class="hud-empty">{{v.stage === 'Closed' ? 'Voting on this season\'s awards is closed.' : 'Voting on this season\'s awards has not opened.'}}</p>
+    } @else {
+      <p class="hud-lede">Choose a winner for each award; your vote counts once an award, and you can change it until voting closes
+        {{v.closesAt | date: 'MMM d, h:mm a'}}. Nobody sees who you chose, and no one sees a count before the winners are announced.</p>
+      @if (!v.canVote) {
+        <p class="hud-muted" role="status">Only the season's players, those on a team's roster, vote. You can look at the ballot, not cast a vote.</p>
+      }
+
+      <mat-form-field appearance="outline" class="vote-filter">
+        <mat-label>Find a player</mat-label>
+        <input matInput type="text" [value]="filter()" (input)="setFilter($event)" />
+      </mat-form-field>
+
+      @for (name of v.leftOff; track name) {
+        <p class="hud-muted">{{name}} was decided by staff, so it isn't on this ballot.</p>
+      }
+
+      @for (award of v.awards; track award.name) {
+        <fieldset class="hud-panel vote-award" [disabled]="!v.canVote">
+          <legend class="hud-kicker">{{award.name}} · {{award.candidates === 'Player' ? 'a player' : 'a team'}}</legend>
+          <ul class="vote-options">
+            @for (option of optionsOf(award); track option.userID ?? 'team' + option.teamID) {
+              <li>
+                <mat-radio-button class="vote-option" [name]="award.name" [checked]="shownChoice(award, option)" (change)="pick(award, option)">{{option.name}}@if (option.userID != null && option.teamName) { <span class="hud-muted"> ({{option.teamName}})</span>}</mat-radio-button>
+              </li>
+            } @empty {
+              <li class="hud-muted">Nobody matches.</li>
+            }
+          </ul>
+          @if (v.canVote) {
+            <button type="button" class="hud-btn hud-btn--primary" [attr.aria-label]="'Save vote for ' + award.name" [disabled]="!canSave(award) || saving() === award.name" (click)="save(award)">Save vote</button>
+          }
+        </fieldset>
+      }
+    }
+  }
+</div>

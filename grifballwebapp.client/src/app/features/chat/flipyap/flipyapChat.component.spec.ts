@@ -3,7 +3,7 @@ import { Component, PLATFORM_ID, signal } from '@angular/core';
 import { Title } from '@angular/platform-browser';
 import { Router, provideRouter } from '@angular/router';
 import { HubConnectionBuilder, HubConnectionState, type HubConnection, type IStreamSubscriber } from '@microsoft/signalr';
-import type { ChatActionDto, ChatConfirmDto } from '@api/models';
+import type { ChatActionDto, ChatChunkDto, ChatConfirmDto } from '@api/models';
 import { AccountService } from '@core/auth/account.service';
 import { CHAT_STORAGE_KEY, CONFIRMED } from '../chat.store';
 import { ChatComponent } from '../chat.component';
@@ -16,7 +16,7 @@ class Blank {}
 describe('FlipyapChatComponent', () => {
   let fixture: ComponentFixture<FlipyapChatComponent>;
   let stream: jasmine.Spy;
-  let answers: { subscriber: IStreamSubscriber<string>; disposed: boolean }[];
+  let answers: { subscriber: IStreamSubscriber<ChatChunkDto>; disposed: boolean }[];
   let hubWaiting: ChatActionDto | null;
   let closed: jasmine.Spy;
   let talking: jasmine.Spy;
@@ -28,6 +28,11 @@ describe('FlipyapChatComponent', () => {
   const button = (label: string) => [...el().querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent!.trim() === label);
   const turns = () => [...el().querySelectorAll('.flipyap-chat__turn')].map(t => [t.querySelector('.flipyap-chat__who')!.textContent!.trim(), t.querySelector('.flipyap-chat__text')!.textContent]);
   const answer = () => answers.at(-1)!;
+
+  /** A piece of the answer's text, as the hub streams it. */
+  const said = (text: string): ChatChunkDto => ({ text, status: null });
+  /** What the hub says the chat is doing. */
+  const doing = (status: string): ChatChunkDto => ({ text: null, status });
 
   function type(question: string): void {
     textarea().value = question;
@@ -52,7 +57,7 @@ describe('FlipyapChatComponent', () => {
     const invoke = jasmine.createSpy('invoke').and.callFake((method: string) =>
       Promise.resolve(method === 'Waiting' ? hubWaiting : { models: [{ id: 'ollama', name: 'llama3.2:3b' }], selected: 'ollama' }));
     stream = jasmine.createSpy('stream').and.callFake(() => ({
-      subscribe: (subscriber: IStreamSubscriber<string>) => {
+      subscribe: (subscriber: IStreamSubscriber<ChatChunkDto>) => {
         const entry = { subscriber, disposed: false };
         answers.push(entry);
         return { dispose: () => { entry.disposed = true; } };
@@ -122,7 +127,7 @@ describe('FlipyapChatComponent', () => {
   it('shows a site page the answer names as a link to it, and any other path as plain text', () => {
     type('Where?');
     button('Ask')!.click();
-    answer().subscriber.next('See /season/12 and /admin/1.');
+    answer().subscriber.next(said('See /season/12 and /admin/1.'));
     fixture.detectChanges();
 
     const link = el().querySelector<HTMLAnchorElement>('[role="log"] a')!;
@@ -135,7 +140,7 @@ describe('FlipyapChatComponent', () => {
   it('shows a player\'s picture the answer names, and no other image address', () => {
     type('Show me.');
     button('Ask')!.click();
-    answer().subscriber.next('Here: /api/users/12/halo-emblem and /api/users/12/secret and /pictures/x.png');
+    answer().subscriber.next(said('Here: /api/users/12/halo-emblem and /api/users/12/secret and /pictures/x.png'));
     fixture.detectChanges();
 
     const images = el().querySelectorAll<HTMLImageElement>('[role="log"] img');
@@ -147,7 +152,7 @@ describe('FlipyapChatComponent', () => {
   it('hides a picture that fails to load', () => {
     type('Show me.');
     button('Ask')!.click();
-    answer().subscriber.next('Here: /api/users/12/halo-emblem');
+    answer().subscriber.next(said('Here: /api/users/12/halo-emblem'));
     fixture.detectChanges();
 
     el().querySelector<HTMLImageElement>('[role="log"] img')!.dispatchEvent(new Event('error'));
@@ -165,7 +170,7 @@ describe('FlipyapChatComponent', () => {
     expect(textarea().value).toBe('');
     expect(talking).toHaveBeenCalledWith(true);
 
-    answer().subscriber.next('The Grifs.');
+    answer().subscriber.next(said('The Grifs.'));
     fixture.detectChanges();
     expect(turns()).toEqual([['You', 'Who won?'], ['Flipyap', 'The Grifs.']]);
 
@@ -173,6 +178,50 @@ describe('FlipyapChatComponent', () => {
     fixture.detectChanges();
     expect(talking.calls.mostRecent().args).toEqual([false]);
     expect(button('Stop')).toBeUndefined();
+  });
+
+  it('shows what the chat is doing in the bubble the answer will fill, and announces it', () => {
+    const bubble = () => [...el().querySelectorAll('.flipyap-chat__turn--bot')].at(-1)!;
+    const shown = () => [...el().querySelectorAll('.flipyap-chat__status')].map(s => s.textContent);
+    const announced = () => el().querySelector('[role="status"].visually-hidden')!.textContent;
+    expect(announced()).toBe('');
+    type('Who won?');
+    press('Enter');
+
+    // Before the hub says anything: no blank bubble
+    expect(bubble().querySelector('.flipyap-chat__status')!.textContent).toBe('Hmm, thinking…');
+    expect(announced()).toBe('Hmm, thinking…');
+
+    answer().subscriber.next(doing('Looking up seasons…'));
+    fixture.detectChanges();
+    expect(bubble().querySelector('.flipyap-chat__status')!.textContent).toBe('Looking up seasons…');
+    expect(shown()).toEqual(['Looking up seasons…']);
+    expect(announced()).toBe('Looking up seasons…');
+
+    answer().subscriber.next(said('The Grifs.'));
+    fixture.detectChanges();
+    expect(shown()).toEqual([]);
+    expect(announced()).toBe('');
+    expect(bubble().querySelector('.flipyap-chat__text')!.textContent).toBe('The Grifs.');
+
+    // A tool called after some of the answer: under the text, in the same bubble
+    answer().subscriber.next(doing('Checking the standings…'));
+    fixture.detectChanges();
+    const parts = [...bubble().querySelectorAll('.flipyap-chat__text, .flipyap-chat__status')].map(p => p.textContent);
+    expect(parts).toEqual(['The Grifs.', 'Checking the standings…']);
+    expect(shown()).toHaveSize(1);
+  });
+
+  it('shows the words the answer marks bold as bold, a link among them too', () => {
+    type('Who won?');
+    press('Enter');
+    answer().subscriber.next(said('**The Grifs** won: **see /season/12**, 2 ** 3 and **open'));
+    fixture.detectChanges();
+
+    const text = [...el().querySelectorAll('.flipyap-chat__turn--bot .flipyap-chat__text')].at(-1)!;
+    expect(text.textContent).toBe('The Grifs won: see /season/12, 2 ** 3 and **open');
+    expect([...text.querySelectorAll('strong')].map(s => s.textContent)).toEqual(['The Grifs', 'see ']);
+    expect(text.querySelector('a.flipyap-chat__bold')!.getAttribute('href')).toBe('/season/12');
   });
 
   it('asks on Enter, and starts a new line on Shift+Enter', () => {
@@ -263,7 +312,7 @@ describe('FlipyapChatComponent', () => {
     type('Who won?');
     button('Ask')!.click();
     fixture.detectChanges();
-    answer().subscriber.next('The ');
+    answer().subscriber.next(said('The '));
     fixture.detectChanges();
 
     fixture.destroy();
@@ -276,7 +325,7 @@ describe('FlipyapChatComponent', () => {
     expect(chatPageText).toContain('Who won?');
     expect(chatPageText).toContain('The ');
 
-    answer().subscriber.next('Grifs.');
+    answer().subscriber.next(said('Grifs.'));
     answer().subscriber.complete();
     onChatPage.detectChanges();
     expect((onChatPage.nativeElement as HTMLElement).textContent).toContain('The Grifs.');
@@ -288,7 +337,7 @@ describe('FlipyapChatComponent', () => {
     log.style.overflowY = 'auto';
     type('Who won?');
     press('Enter');
-    answer().subscriber.next('A long answer. '.repeat(40));
+    answer().subscriber.next(said('A long answer. '.repeat(40)));
     fixture.detectChanges();
     await fixture.whenStable();
 

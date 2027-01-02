@@ -159,6 +159,20 @@ public class CommandLookups
         return team is null ? null : (team.SeasonID, team.TeamID);
     }
 
+    /// <summary>
+    /// A team of the season <paramref name="seasonID"/>, named or picked: the exact name (<paramref name="exact"/> only that), else the only one the name is
+    /// part of. Null when there is no single such team. Never another season's team of the same name.
+    /// </summary>
+    public async Task<int?> TeamOfSeason(int seasonID, string input, bool exact = false, CancellationToken ct = default)
+    {
+        var teams = _context.Teams.AsNoTracking().Where(t => t.SeasonID == seasonID);
+        var name = input.Trim();
+        var id = Picked(name)
+            ?? await OnlyOne(teams.Where(t => t.TeamName == name).Select(t => t.TeamID), ct)
+            ?? (exact ? null : await OnlyOne(teams.Where(t => t.TeamName.Contains(name)).Select(t => t.TeamID), ct));
+        return id is null ? null : await teams.Where(t => t.TeamID == id).Select(t => (int?)t.TeamID).FirstOrDefaultAsync(ct);
+    }
+
     /// <summary>The player named (by gamertag) or picked. Null when there is no single such player.</summary>
     public async Task<int?> Player(string input, CancellationToken ct = default)
     {

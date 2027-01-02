@@ -32,6 +32,12 @@ public sealed class FakeRestRequestHandler : IRestRequestHandler
     /// <summary>Refuse (400) a message that carries files, as Discord does for too many or too large ones.</summary>
     public bool FailWhenAttaching { get; set; }
 
+    /// <summary>Refuse (400) a message with this content.</summary>
+    public string? FailContent { get; set; }
+
+    /// <summary>Told each request as it is recorded, before it is answered.</summary>
+    public Action<RecordedRequest>? OnRequest { get; set; }
+
     public IReadOnlyList<RecordedRequest> Requests
     {
         get { lock (_requests) return _requests.ToList(); }
@@ -62,11 +68,16 @@ public sealed class FakeRestRequestHandler : IRestRequestHandler
         {
             body = await request.Content.ReadAsStringAsync(cancellationToken);
         }
+        var recorded = new RecordedRequest(request.Method, request.RequestUri!.AbsolutePath, body);
         lock (_requests)
-            _requests.Add(new RecordedRequest(request.Method, request.RequestUri!.AbsolutePath, body));
+            _requests.Add(recorded);
+        OnRequest?.Invoke(recorded);
 
         if (FailWhenAttaching && body is not null && JsonDocument.Parse(body).RootElement.TryGetProperty("attachments", out var files) && files.GetArrayLength() > 0)
             return new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StringContent("""{"message":"Request entity too large","code":40005}""", Encoding.UTF8, "application/json") };
+
+        if (FailContent is not null && body is not null && JsonElement.Parse(body).TryGetProperty("content", out var refused) && refused.GetString() == FailContent)
+            return new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StringContent("""{"message":"Invalid Form Body","code":50035}""", Encoding.UTF8, "application/json") };
 
         if (NoContentForAll || request.Method == HttpMethod.Delete)
             return new HttpResponseMessage(HttpStatusCode.NoContent);

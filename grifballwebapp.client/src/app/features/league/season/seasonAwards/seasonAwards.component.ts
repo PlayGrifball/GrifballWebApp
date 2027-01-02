@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { SeasonAwardDto } from '@api/models';
 
@@ -7,8 +7,11 @@ import type { SeasonAwardDto } from '@api/models';
   selector: 'app-season-awards',
   imports: [RouterLink],
   template: `
-    <section class="awards hud-panel hud-panel--chamfer" aria-labelledby="season-awards">
-      <h2 id="season-awards" class="hud-h2 awards__title">Awards</h2>
+    <section class="awards hud-panel hud-panel--chamfer" [attr.aria-labelledby]="headingID()">
+      <h2 [id]="headingID()" class="hud-h2 awards__title">{{heading()}}</h2>
+      @if (note(); as text) {
+        <p class="hud-muted">{{text}}</p>
+      }
       <dl class="awards__grid">
         @for (award of awards(); track award.name) {
           <div class="award">
@@ -41,4 +44,10 @@ import type { SeasonAwardDto } from '@api/models';
 export class SeasonAwardsComponent {
   readonly awards = input.required<SeasonAwardDto[]>();
   readonly seasonID = input.required<number>();
+  /** The section's title; the awards staff have not published have one of their own. */
+  readonly heading = input('Awards');
+  /** A line under the title, when the awards need one. */
+  readonly note = input<string | null>(null);
+  /** The title's ID, so the two lists on a page each label their own section. */
+  readonly headingID = computed(() => this.heading() === 'Awards' ? 'season-awards' : 'season-awards-drafts');
 }

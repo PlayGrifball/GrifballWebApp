@@ -10,7 +10,7 @@ namespace GrifballWebApp.Server.Chat;
 
 /// <summary>
 /// The site's chat: the Discord bot's (<see cref="GrifChat"/>, on <see cref="ChatHost.Site"/>), its reply streamed to the browser as
-/// it is written. A signed-in user asks as themselves, with their roles as they are now (<see cref="HubUser"/>, checked for every
+/// it is written, with what it is doing until then (<see cref="ChatChunkDto"/>). A signed-in user asks as themselves, with their roles as they are now (<see cref="HubUser"/>, checked for every
 /// call: a role lost is a staff tool lost); signed out, as a Discord user with no linked account does
 /// (<see cref="ToolCaller.Anonymous"/>). The browser keeps the conversation (its tab's session) and sends it with each question:
 /// the server keeps none. Limits: <see cref="GrifChat"/>'s, for the user, else for their address (<see cref="ChatLimits"/>).
@@ -33,10 +33,10 @@ public class ChatHub(GrifChat chat, HubUser user, IAmbientCurrentUser ambientCur
 
     public const string Failed = "The chat couldn't answer just now: try again later.";
 
-    public Task<ChannelReader<string>> Ask(ChatRequestDto request, CancellationToken cancellationToken)
+    public Task<ChannelReader<ChatChunkDto>> Ask(ChatRequestDto request, CancellationToken cancellationToken)
     {
         if (GrifChat.Refusal(request) is { } refused)
-            return Task.FromResult(Refuse(Channel.CreateUnbounded<string>(), refused));
+            return Task.FromResult(Refuse(Channel.CreateUnbounded<ChatChunkDto>(), refused));
         var caller = user.AsToolCaller();
         // The page's Stop cancels it: the user may ask again at once
         return StreamAsync(caller, () => chat.StartAsync(GrifChat.History(request), request.Question, caller,
@@ -48,10 +48,10 @@ public class ChatHub(GrifChat chat, HubUser user, IAmbientCurrentUser ambientCur
     /// The user's answer to the change waiting for it (<see cref="GrifChat.ConfirmAsync"/>: only its ID and the answer come from the
     /// page, with the page itself as <see cref="Ask"/>'s), then the chat's reply, streamed as <see cref="Ask"/>'s.
     /// </summary>
-    public Task<ChannelReader<string>> Confirm(ChatConfirmDto answer, CancellationToken cancellationToken)
+    public Task<ChannelReader<ChatChunkDto>> Confirm(ChatConfirmDto answer, CancellationToken cancellationToken)
     {
         if (GrifChat.Refusal(answer) is { } refused)
-            return Task.FromResult(Refuse(Channel.CreateUnbounded<string>(), refused));
+            return Task.FromResult(Refuse(Channel.CreateUnbounded<ChatChunkDto>(), refused));
         var caller = user.AsToolCaller();
         return StreamAsync(caller, () => chat.ConfirmAsync(GrifChat.History(answer.History),
             answer.ActionId, answer.Approved, caller, GrifChat.WithPage(ChatHost.Site, answer.Page, answer.PageTitle), Asker(caller), cancellationToken), cancellationToken);
@@ -70,9 +70,9 @@ public class ChatHub(GrifChat chat, HubUser user, IAmbientCurrentUser ambientCur
     private string Asker(ToolCaller caller) => ChatLimits.Asker(caller, ChatLimits.Address(Context.GetHttpContext()?.Connection.RemoteIpAddress));
 
     /// <summary>A reply <paramref name="start"/>ed, streamed to the page; why not, as the stream's error.</summary>
-    private async Task<ChannelReader<string>> StreamAsync(ToolCaller caller, Func<Task<ChatReply>> start, CancellationToken cancellationToken)
+    private async Task<ChannelReader<ChatChunkDto>> StreamAsync(ToolCaller caller, Func<Task<ChatReply>> start, CancellationToken cancellationToken)
     {
-        var reply = Channel.CreateUnbounded<string>();
+        var reply = Channel.CreateUnbounded<ChatChunkDto>();
         ChatReply started;
         try
         {
@@ -138,7 +138,7 @@ public class ChatHub(GrifChat chat, HubUser user, IAmbientCurrentUser ambientCur
     /// A refusal, as the stream's error the browser shows: not thrown, so the hubs' error log (ExceptionLogHubFilter) doesn't take
     /// a question asked too often for a fault.
     /// </summary>
-    private static ChannelReader<string> Refuse(Channel<string> reply, string why)
+    private static ChannelReader<ChatChunkDto> Refuse(Channel<ChatChunkDto> reply, string why)
     {
         reply.Writer.TryComplete(new HubException(why));
         return reply.Reader;
@@ -148,7 +148,7 @@ public class ChatHub(GrifChat chat, HubUser user, IAmbientCurrentUser ambientCur
     /// The model's reply, written to <paramref name="reply"/> as it comes, then completed: with a <see cref="HubException"/> the
     /// browser shows when it took too long or failed (the failure logged), with nothing when the browser stopped reading.
     /// </summary>
-    private async Task ReplyAsync(ChannelWriter<string> reply, ChatReply started, ToolCaller caller, CancellationToken cancellationToken)
+    private async Task ReplyAsync(ChannelWriter<ChatChunkDto> reply, ChatReply started, ToolCaller caller, CancellationToken cancellationToken)
     {
         // The caller is the ambient user, for the tools' own scopes (a queued pull is theirs), as the Discord bot sets the author
         ambientCurrentUser.Begin();
@@ -156,10 +156,12 @@ public class ChatHub(GrifChat chat, HubUser user, IAmbientCurrentUser ambientCur
         try
         {
             ambientCurrentUser.UserId = caller.UserID;
+            // Never waits (the channel is unbounded): told from inside a tool's call too
+            started.OnStatus = line => reply.TryWrite(new ChatChunkDto { Status = line });
             await foreach (var text in started.StreamAsync(cancellationToken))
             {
                 if (text.Length > 0)
-                    await reply.WriteAsync(text, cancellationToken);
+                    await reply.WriteAsync(new ChatChunkDto { Text = text }, cancellationToken);
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -194,7 +196,7 @@ public interface IChatHubServer
     /// question is empty or too long, the conversation can't be read, a reply is already under way for the user, or they have asked too
     /// many this minute, or the model asked for isn't theirs, or a paid model's monthly limit is reached.
     /// </summary>
-    Task<ChannelReader<string>> Ask(ChatRequestDto request, CancellationToken cancellationToken);
+    Task<ChannelReader<ChatChunkDto>> Ask(ChatRequestDto request, CancellationToken cancellationToken);
 
     /// <summary>The models the user may use, the one their questions go to, and their spend on paid ones this month.</summary>
     Task<ChatModelsDto> Models();
@@ -203,7 +205,7 @@ public interface IChatHubServer
     Task<ChatModelsDto> Choose(string model);
 
     /// <summary>The user's answer to the change waiting for it, then the chat's reply, streamed as <see cref="Ask"/>'s.</summary>
-    Task<ChannelReader<string>> Confirm(ChatConfirmDto answer, CancellationToken cancellationToken);
+    Task<ChannelReader<ChatChunkDto>> Confirm(ChatConfirmDto answer, CancellationToken cancellationToken);
 
     /// <summary>The change waiting for the user's answer, or null.</summary>
     Task<ChatActionDto?> Waiting();

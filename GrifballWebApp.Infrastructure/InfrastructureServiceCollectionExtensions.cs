@@ -226,6 +226,7 @@ public static class InfrastructureServiceCollectionExtensions
             jobs.Add<MatchmakingQueueJob>(MatchmakingQueueJob.Definition(enabled: !discordOff));
             jobs.Add<SeasonEventsJob>(SeasonEventsJob.Definition(enabled: !discordOff));
             jobs.Add<LateLeagueEventAnnouncementJob>(LateLeagueEventAnnouncementJob.Definition(enabled: !discordOff));
+            jobs.Add<GrifballWebApp.Infrastructure.Events.AwardVotingJob>(GrifballWebApp.Infrastructure.Events.AwardVotingJob.Definition);
             // Started from a page, with an input (OnDemandJobs)
             jobs.AddOnDemand<SeasonMatchPullJob>("season-match-pull", SeasonMatchPullJob.Description);
             jobs.AddOnDemand<XboxAccountPullJob>("xbox-account-pull", XboxAccountPullJob.Description);

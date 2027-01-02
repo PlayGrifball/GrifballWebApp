@@ -456,6 +456,7 @@ const profileStats = (userID: number, gamertag: string | null): ProfileStatsDto 
   regionName: 'Central North America',
   profilePicture: 'Emblem',
   pastGamertags: [],
+  awards: [{ seasonAwardID: 1, season: seasonInfo(12, { leagueName: 'Grifball League', leagueSlug: 'gl', division: 'Pro' }), name: 'MVP', value: null, teamID: 3, teamName: 'Red Rampage' }],
   championships: [
     {
       playerChampionshipID: 1,
@@ -656,7 +657,7 @@ const manualGame = {
 
 /** A season played in the app, as GetSeasonSummary answers. */
 const summary = (seasonID: number): SeasonSummaryDto => ({
-  ...seasonInfo(seasonID, { hasEnded: seasonID === 11 }), teamCount: 6, signupCount: 10, matchCount: 12, bracketMatchCount: 7, scheduledBracketMatchCount: 1, playerStatCount: 0, hasRules: seasonID === 12, champions: [], awards: [],
+  ...seasonInfo(seasonID, { hasEnded: seasonID === 11 }), teamCount: 6, signupCount: 10, matchCount: 12, bracketMatchCount: 7, scheduledBracketMatchCount: 1, playerStatCount: 0, hasRules: seasonID === 12, champions: [], awards: [], awardVotingOpen: seasonID === 12, awardVotingClosesAt: seasonID === 12 ? '2026-12-31T20:00:00Z' : null,
 });
 
 // Season 5 was backfilled from the historical archive: teams, rosters, stats and a title, but no signups, schedule or matches
@@ -1055,7 +1056,7 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
               matchCount: 0, bracketMatchCount: 0, scheduledBracketMatchCount: 0, playerStatCount: historicalStats.length, hasRules: false,
               champions: [{ tier: 'Pro', teamID: 41, teamName: 'Relentless', roster: [
                 { userID: 501, gamertag: 'Legendary', isCaptain: true }, { userID: 502, gamertag: 'Old Timer', isCaptain: false }] }],
-              awards: [],
+              awards: [], awardVotingOpen: false, awardVotingClosesAt: null,
             }),
     // The season's stats, and on the team page (?teamID=41) its team's: matched on the path alone, so the same rows
     '/api/seasons/5/player-stats': answer('getSeasonPlayerStats', historicalStats),
@@ -1206,6 +1207,23 @@ export function mockRoutes(role: Role): Record<string, MockRoute> {
     '/api/leagues': answer('getLeagues', [{ leagueID: 1, name: 'AGLA' }, { leagueID: 2, name: 'Late League' }]),
     // The times each season offers for signups: weeknights at 7 and 8
     ...Object.fromEntries(Object.keys(seasonNames).map(id => [`/api/seasons/${id}/availability`, answer('getSeasonAvailability', (['Monday', 'Wednesday', 'Thursday'] as DayOfWeek[]).flatMap(dayOfWeek => ['19:00:00', '20:00:00'].map(time => ({ dayOfWeek, time }))))])),
+    // The voting page (/season/12/vote) and the editor's voting section: voting open, a player's own choices on two awards
+    '/api/seasons/12/voting/mine': answer('getMyAwardVoting', {
+      stage: 'Open', closesAt: '2026-12-31T20:00:00Z', canVote: true, leftOff: [], awards: [
+        { name: 'MVP', candidates: 'Player', myUserID: 8, myTeamID: null, options: [
+          { userID: 7, teamID: 1, name: 'Plasma Pete', teamName: 'Red Rampage' }, { userID: 8, teamID: 1, name: 'Banshee Bri', teamName: 'Red Rampage' }, { userID: 9, teamID: 1, name: 'Warthog Wes', teamName: 'Red Rampage' }] },
+        { name: 'Best Team', candidates: 'Team', myUserID: null, myTeamID: null, options: [{ userID: null, teamID: 1, name: 'Red Rampage', teamName: null }] },
+      ],
+    }),
+    '/api/seasons/12/awards/voting': answer('getSeasonAwardVoting', { stage: 'Open', openedAt: '2026-12-20T00:00:00Z', closesAt: '2026-12-31T20:00:00Z', closedAt: null, isCounted: false, isSeasonOver: true, seasonEndsAt: '2026-12-15T00:00:00Z', isReopened: false, announcedWinners: [], leftOff: [], awards: [{ name: 'MVP', candidates: 'Player' }, { name: 'Best Team', candidates: 'Team' }] }),
+    // The awards editor (/seasonAwardsEdit/12): a published and a draft award staff gave, the archive's, and a suggestion
+    '/api/seasons/12/awards/staff': answer('getStaffSeasonAwards', [
+      { name: 'MVP', isPublished: true, givenByStaff: true, winners: [{ userID: 7, teamID: 1, name: 'Plasma Pete', teamName: 'Red Rampage', value: null }] },
+      { name: 'Best Duo', isPublished: false, givenByStaff: true, winners: [{ userID: 8, teamID: null, name: 'Banshee Bri', teamName: null, value: null }, { userID: 9, teamID: null, name: 'Warthog Wes', teamName: null, value: '#1' }] },
+    ]),
+    '/api/seasons/12/awards/suggestions': answer('getSuggestedSeasonAwards', [
+      { name: 'Most Kills', basis: 'Kills in the regular season: 134', winners: [{ userID: 7, teamID: 1, name: 'Plasma Pete', teamName: 'Red Rampage', value: '134' }] },
+    ]),
     '/api/halo/check': answer('checkStatus', { text: 'Signed in to Halo Infinite (token valid for 41 minutes)' }),
     // The Infinite Client page in the default Gateway mode: the gateway's in-cluster address, plain HTTP as the chart's is
     // eslint-disable-next-line sonarjs/no-clear-text-protocols -- the Halo gateway's in-cluster address: plain HTTP inside the cluster

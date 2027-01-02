@@ -14,6 +14,7 @@ export const serverRoutes: ServerRoute[] = [
     'season/:seasonID',
     'season/:seasonID/signups',
     'season/:seasonID/signupForm',
+    'season/:seasonID/vote',
     'season/:seasonID/teams',
     'season/:seasonID/trades',
     'season/:seasonID/draft',
@@ -45,6 +46,7 @@ export const serverRoutes: ServerRoute[] = [
     'seasonManager',
     'seasonEdit/:seasonID',
     'seasonAvailability/:seasonID',
+    'seasonAwardsEdit/:seasonID',
     'seasonRulesEdit/:seasonID',
     'sysadmin',
     'sysadmin/**', // historical import, jobs, telemetry, the Infinite Client, database backup

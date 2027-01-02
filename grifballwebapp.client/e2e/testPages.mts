@@ -13,7 +13,7 @@ export const SITE = `http://localhost:${process.env.E2E_PORT ?? 4300}`;
 // for signing in, which a signed-in user has no use for.
 export const PUBLIC = [
   '/', '/season/12', '/season/12?tab=schedule', '/season/12?tab=bracket', '/season/12/signups',
-  '/season/13/draft', '/season/14/draft', '/season/16/draft', '/season/12/draft', '/season/12/teams', '/season/12/trades', '/season/12/team/1', '/season/12/playergrades', '/season/12/rules', '/season/13/rules', '/seasonmatch/31',
+  '/season/12/vote', '/season/13/draft', '/season/14/draft', '/season/16/draft', '/season/12/draft', '/season/12/teams', '/season/12/trades', '/season/12/team/1', '/season/12/playergrades', '/season/12/rules', '/season/13/rules', '/seasonmatch/31',
   '/match/0f8fad5b-d9cb-469f-a165-70867728950e',
   // A Waypoint match the site has no record of (a link to it from elsewhere): its "not found"
   '/match/00000000-0000-0000-0000-000000000000',
@@ -29,7 +29,7 @@ export const VISITOR = ['/profile/117', '/login', '/login?method=password', '/re
 export const SIGNED_IN = [
   // For someone signed in (a visitor is sent to Login and back): filling in a season's signup, asking to reschedule a match
   '/season/13/signupForm', '/reschedule-request/31',
-  '/profile/999', '/seasonManager', '/seasonEdit/0', '/seasonEdit/12', '/seasonAvailability/12', '/season/15/draft', '/seasonRulesEdit/12', '/seasonRulesEdit/13', '/commissioner-dashboard', '/audit-log', '/stat-flags', '/trades', '/court-models', '/vod-review',
+  '/profile/999', '/seasonManager', '/seasonEdit/0', '/seasonEdit/12', '/seasonAvailability/12', '/season/15/draft', '/seasonRulesEdit/12', '/seasonRulesEdit/13', '/seasonAwardsEdit/12', '/commissioner-dashboard', '/audit-log', '/stat-flags', '/trades', '/court-models', '/vod-review',
   '/excel', '/excel/1xGrifballAutumnBrawl2026/Week%203', '/sysadmin', '/infiniteclient', '/usermanagement', '/usermanagement/createuser',
   '/usermanagement/edituser/2', '/usermanagement/mergeuser', '/usermanagement/mergeuser/2', '/usermanagement/mergeuser/2/3',
   '/usermanagement/claims', '/usermanagement/merges', '/usermanagement/pastgamertags', '/usermanagement/pastgamertags?xboxUserID=2535400000000117',
@@ -63,6 +63,21 @@ export async function mockBackend(page: Page, role: Role): Promise<void> {
 /** Opens a page and waits for it to settle (settled): its data loaded, the web fonts in, rows faded in, the header still. */
 export async function open(page: Page, path: string): Promise<void> {
   await page.goto(SITE + path, { waitUntil: 'networkidle' });
+  await settled(page);
+}
+
+/**
+ * Answers the awards editor's voting with <changes> over an open vote, and opens the editor again in the app (left and gone back to: a reload
+ * would be rendered on the server, with its own answers).
+ */
+async function answerVoting(page: Page, changes: Record<string, unknown>): Promise<void> {
+  await page.route('**/api/seasons/12/awards/voting', route => route.fulfill({ json: {
+    stage: 'Open', openedAt: '2026-12-20T00:00:00Z', closesAt: '2026-12-31T20:00:00Z', closedAt: null, isCounted: false, isSeasonOver: true,
+    seasonEndsAt: '2026-12-15T00:00:00Z', isReopened: false, announcedWinners: [], leftOff: [], awards: [{ name: 'MVP', candidates: 'Player' }], ...changes,
+  } }));
+  await page.locator('a.hud-kicker').click();
+  await expect(page).toHaveURL(/\/seasonEdit\/12$/);
+  await page.goBack({ waitUntil: 'networkidle' });
   await settled(page);
 }
 
@@ -545,6 +560,63 @@ export const OVERLAYS: Overlay[] = [
     name: 'seasons, nothing matches', role: 'player', path: '/seasons', sheet: 'seasons',
     parts: [HEADING],
     setup: page => search(page.locator('.seasons-filter--search input'), 'zzzz', page.getByText('No seasons match.')),
+    close: null,
+  },
+  // The season awards (#885), below the fold of their pages: the banner while the players vote, the drafts staff see, a winner's profile
+  {
+    name: 'awards voting, the banner', role: 'player', path: '/season/12', sheet: 'season',
+    setup: async page => {
+      const banner = page.locator('.season-voting');
+      await expect(banner).toBeVisible();
+      await banner.scrollIntoViewIfNeeded();
+      return banner;
+    },
+    close: null,
+  },
+  {
+    name: 'awards staff prepared, drafts', role: 'admin', path: '/season/12', sheet: 'season',
+    setup: async page => {
+      const drafts = page.locator('app-season-draft-awards .awards');
+      await expect(drafts).toBeVisible();
+      await drafts.scrollIntoViewIfNeeded();
+      return drafts;
+    },
+    close: null,
+  },
+  {
+    name: 'awards on a profile', role: 'player', path: '/profile/117', sheet: 'profile',
+    setup: async page => {
+      const awards = page.locator('section[aria-labelledby=awards-heading]');
+      await expect(awards).toBeVisible();
+      await awards.scrollIntoViewIfNeeded();
+      return awards;
+    },
+    close: null,
+  },
+  // The awards editor's other states: before the season is over, and a closed vote with a new result waiting beside the announced one
+  {
+    name: 'awards editor, season not over', role: 'admin', path: '/seasonAwardsEdit/12', sheet: 'seasonAwardsEdit',
+    setup: async page => {
+      await answerVoting(page, { stage: 'NotOpened', openedAt: null, closesAt: null, closedAt: null, isSeasonOver: false, seasonEndsAt: '2027-03-01T00:00:00Z' });
+      const voting = page.locator('section[aria-labelledby=awards-voting]');
+      await expect(voting).toContainText('unlock when the season is over');
+      return voting;
+    },
+    close: null,
+  },
+  {
+    name: 'awards editor, closed vote', role: 'admin', path: '/seasonAwardsEdit/12', sheet: 'seasonAwardsEdit',
+    setup: async page => {
+      const winner = (userID: number, name: string) => ({ userID, teamID: 1, name, teamName: 'Red Rampage', value: null });
+      await page.route('**/api/seasons/12/awards/staff', route => route.fulfill({ json: [
+        { name: 'MVP', isPublished: true, givenByStaff: true, winners: [winner(7, 'Plasma Pete')] },
+        { name: 'MVP', isPublished: false, givenByStaff: true, winners: [winner(8, 'Banshee Bri')] },
+      ] }));
+      await answerVoting(page, { stage: 'Closed', closedAt: '2026-12-31T20:00:00Z', isCounted: true, announcedWinners: ['MVP'] });
+      const given = page.locator('section[aria-labelledby=awards-given]');
+      await expect(given).toContainText('replaces the announced one');
+      return page.locator('section[aria-labelledby=awards-voting]');
+    },
     close: null,
   },
   // A season's player stats (the archive's season 5, on Overview): a phase, sorted by goals, and none matching

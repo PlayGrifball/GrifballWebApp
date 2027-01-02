@@ -31,6 +31,16 @@ internal static class StaffActionDescriptions
     public static StaffActionEntry Of(SeasonScheduled e) => ForSeason("Season scheduled", e.Season,
         $"{SeasonName(e.Season)}: {Time(e.Season.SeasonStart)} to {Time(e.Season.SeasonEnd)}");
     public static StaffActionEntry Of(SeasonAwardsChanged e) => ForSeason("Season awards changed", e.Season, SeasonName(e.Season));
+    public static StaffActionEntry Of(SeasonAwardsPublished e) => ForSeason("Season awards published", e.Season, $"{SeasonName(e.Season)}: {string.Join(", ", e.Names)}");
+    public static StaffActionEntry Of(AwardVotingChanged e) => ForSeason(e.Change switch
+    {
+        AwardVotingChange.SetUp => "Award voting set up",
+        AwardVotingChange.Opened => "Award voting opened",
+        AwardVotingChange.ClosingChanged => "Award voting closing time changed",
+        AwardVotingChange.Reopened => "Award voting reopened",
+        _ => "Award voting closed",
+    }, e.Season, e.Change is AwardVotingChange.Opened or AwardVotingChange.ClosingChanged or AwardVotingChange.Reopened && e.Season.AwardVotingClosesAt is { } closes
+        ? $"{SeasonName(e.Season)}: closes {Time(closes)}" : SeasonName(e.Season));
     public static StaffActionEntry Of(SeasonChampionsChanged e) => ForSeason("Season champions changed", e.Season, SeasonName(e.Season));
     public static StaffActionEntry Of(SeasonTimeslotsChanged e) => ForSeason("Season timeslots changed", e.Season, SeasonName(e.Season));
     public static StaffActionEntry Of(CaptainsLockChanged e) => ForSeason("Captains lock changed", e.Season,

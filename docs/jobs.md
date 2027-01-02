@@ -22,6 +22,7 @@ pauses and run history are shared by every pod and outlive restarts and deploys.
 | `matchmaking-queue` | Every 10 seconds | Makes matches from the matchmaking queue and announces them (Discord only) |
 | `season-events` | Every 10 seconds | Updates the season announcements in the Discord events channel (Discord only) |
 | `late-league-event-announcements` | Every minute | Announces each Late League event that has started and not ended, and is not announced yet, in the events channel (`Discord:EventsChannel`: name, what it ranks by, window, minimum games, link), once: the post is queued on the outbox in the commit that marks the event announced. With no events channel it only marks them (Discord only) |
+| `award-voting` | Every minute | Closes the award voting whose closing time has passed and counts it: the winners become drafts for staff to publish (`Season.CloseVotingIfDue`) |
 
 Each runs one at a time, on every pod together. A tick missed while no worker was up is skipped for the 10-second
 jobs, and run once when a worker is back for the others.

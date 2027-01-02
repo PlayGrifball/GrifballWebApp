@@ -29,8 +29,14 @@ public sealed record SeasonCopiedFrom(Season Season) : IDomainEvent;
 /// <summary>The season's champions' titles changed: recorded, taken away, or moved by a user merge.</summary>
 public sealed record SeasonChampionsChanged(Season Season) : IDomainEvent;
 
-/// <summary>The season's awards changed: recorded from the archive, removed with a team, or moved by a user merge.</summary>
-public sealed record SeasonAwardsChanged(Season Season) : IDomainEvent;
+/// <summary>The season's awards changed: recorded from the archive, given, changed, arranged or removed by staff, taken back to a
+/// draft, removed with a team, or moved by a user merge. <paramref name="UserIDs"/> are the players whose awards it touched, when it
+/// says (their profiles show them).</summary>
+public sealed record SeasonAwardsChanged(Season Season, IReadOnlyCollection<int>? UserIDs = null) : IDomainEvent;
+
+/// <summary>Staff published awards of the season (<see cref="Season.PublishAwards"/>): they show on its page and their winners'
+/// profiles now. <paramref name="Names"/> are the awards, <paramref name="UserIDs"/> their players.</summary>
+public sealed record SeasonAwardsPublished(Season Season, IReadOnlyCollection<string> Names, IReadOnlyCollection<int> UserIDs) : IDomainEvent;
 
 /// <summary>A team began: a captain's of the draft, the archive's, or a copy of another season's.</summary>
 public sealed record TeamFormed(Team Team) : IDomainEvent;
@@ -184,3 +190,7 @@ public enum SeasonRulesChange
 /// <param name="Change">What happened to them.</param>
 /// <param name="FromSeasonID">The season they were copied from, for <see cref="SeasonRulesChange.CopiedFrom"/>.</param>
 public sealed record SeasonRulesChanged(SeasonRules Rules, SeasonRulesChange Change, int? FromSeasonID = null) : IDomainEvent;
+
+/// <summary>The season's award voting changed (#885): awards set up or taken off, voting opened, its closing time changed, or closed and counted.
+/// Says nothing of any vote: who voted for whom is never told.</summary>
+public sealed record AwardVotingChanged(Season Season, AwardVotingChange Change) : IDomainEvent;

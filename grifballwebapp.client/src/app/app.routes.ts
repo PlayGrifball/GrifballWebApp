@@ -32,6 +32,11 @@ export const APP_ROUTES: Routes = [
     canActivate: [isSignedInGuard]
   },
   {
+    path: 'season/:seasonID/vote',
+    loadComponent: () => import('./features/league/awardVoting/awardVoting.component').then(m => m.AwardVotingComponent),
+    title: 'Vote on the Awards'
+  },
+  {
     path: 'season/:seasonID/teams',
     loadComponent: () => import('./features/league/season/seasonTeams/seasonTeams.component').then(m => m.SeasonTeamsComponent),
     title: 'Teams'
@@ -114,6 +119,13 @@ export const APP_ROUTES: Routes = [
     path: 'seasonAvailability/:seasonID',
     loadComponent: () => import('./features/league/seasonEdit/seasonAvailability/seasonAvailability.component').then(m => m.SeasonAvailabilityComponent),
     title: 'Season Availability',
+    canActivate: [isStaffGuard],
+    data: COMMISSIONER_AREA
+  },
+  {
+    path: 'seasonAwardsEdit/:seasonID',
+    loadComponent: () => import('./features/league/seasonEdit/seasonAwardsEdit/seasonAwardsEdit.component').then(m => m.SeasonAwardsEditComponent),
+    title: 'Season Awards',
     canActivate: [isStaffGuard],
     data: COMMISSIONER_AREA
   },

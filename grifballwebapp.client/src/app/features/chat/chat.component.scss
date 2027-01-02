@@ -42,6 +42,9 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   color: var(--hud-heading);
+
+  // No answer yet: the status line is the bubble's only text
+  &:empty { display: none; }
 }
 
 // A player's picture the reply shows, on a line of its own
@@ -102,3 +105,12 @@
 .chat__spend {
   opacity: 0.8;
 }
+
+// What the chat is doing, in the bubble its answer will fill
+.chat__status {
+  margin: 0;
+  color: var(--hud-muted);
+}
+
+// A page's link the answer marks bold
+.chat__bold { font-weight: bold; }

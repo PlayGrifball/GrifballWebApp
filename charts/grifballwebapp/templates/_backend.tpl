@@ -178,6 +178,10 @@ spec:
           value: {{ . | quote }}
         - name: Ollama__Model
           value: {{ $root.Values.ollama.model | quote }}
+        {{- if ne (toString $root.Values.ollama.think) "" }}
+        - name: Ollama__Think
+          value: {{ $root.Values.ollama.think | toString | quote }}
+        {{- end }}
         {{- end }}
         {{- with include "grif.speechUrl" $root }}
         # The voice chat's speech (speech): the Discord bot's /voice. None: it says voice is unavailable.

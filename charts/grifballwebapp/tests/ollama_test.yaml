@@ -121,6 +121,23 @@ tests:
       - contains: { path: "spec.template.spec.containers[0].env", content: { name: Ollama__Url, value: "http://grif-ollama:11434/" } }
         template: templates/worker.yaml
 
+  - it: tells the backend whether the model thinks, false too, and sends nothing when unset
+    set:
+      ollama.external.url: http://ollama.ai-tools.svc:11434/
+      ollama.think: false
+    asserts:
+      - contains: { path: "spec.template.spec.containers[0].env", content: { name: Ollama__Think, value: "false" } }
+        template: templates/backend.yaml
+        documentIndex: 1
+
+  - it: leaves thinking to the model by default
+    set:
+      ollama.external.url: http://ollama.ai-tools.svc:11434/
+    asserts:
+      - notContains: { path: "spec.template.spec.containers[0].env", content: { name: Ollama__Think }, any: true }
+        template: templates/backend.yaml
+        documentIndex: 1
+
   - it: gives the backend an external Ollama's URL
     set:
       ollama.external.url: http://ollama.ai-tools.svc:11434/

@@ -17,6 +17,7 @@ import { seasonFormatLabel } from '@shared/seasonFormats';
 import { fromRequiredApiDate } from '@shared/apiDates';
 import { SeasonChampionsComponent } from './seasonChampions/seasonChampions.component';
 import { SeasonAwardsComponent } from './seasonAwards/seasonAwards.component';
+import { SeasonDraftAwardsComponent } from './seasonAwards/seasonDraftAwards.component';
 import { SeasonPlayerStatsComponent } from './seasonPlayerStats/seasonPlayerStats.component';
 import { type LeaderboardMetric, METRIC_MAP, type StatPhase } from './seasonPlayerStats/seasonLeaderboard';
 import { VodListComponent } from '@shared/vodList/vodList.component';
@@ -79,6 +80,7 @@ function describeChampions(champions: SeasonSummaryDto['champions']): string | n
         SeasonPhaseBarComponent,
         SeasonChampionsComponent,
         SeasonAwardsComponent,
+        SeasonDraftAwardsComponent,
         SeasonPlayerStatsComponent,
         VodListComponent,
         SkeletonComponent,
@@ -122,6 +124,11 @@ export class SeasonComponent implements OnInit {
   readonly seasonName = this.store.seasonName;
   /** What the season is and has: its header, champions, and which sections have nothing to show. */
   readonly summary = this.store.summary;
+  /** When open voting closes, as the page shows it. */
+  readonly votingCloses = computed(() => {
+    const closes = this.summary()?.awardVotingClosesAt;
+    return closes ? (pageDate(fromRequiredApiDate(closes)) ?? '') : '';
+  });
   /** A backfilled or ended season without any matches: the schedule and this week say so. */
   readonly noMatches = computed(() => missing(this.summary(), s => s.matchCount));
   /** The same, and no playoff match with a time either: the calendar has nothing. */
